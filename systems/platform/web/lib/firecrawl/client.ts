@@ -39,7 +39,10 @@ function reduceMetadata(raw: Record<string, unknown>): Record<string, unknown> {
   return result;
 }
 
-function screenshotFormat(mode: "viewport" | "fullPage"): { type: "viewport" | "fullPage"; fullPage: boolean } {
+function screenshotFormat(mode: "viewport" | "fullPage"): {
+  type: "viewport" | "fullPage";
+  fullPage: boolean;
+} {
   return { type: mode, fullPage: mode === "fullPage" };
 }
 
@@ -95,19 +98,27 @@ export class FirecrawlError extends Error {
 type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
 
 export class FirecrawlClient {
-  constructor(private options: {
-    baseUrl: string;
-    fetchImpl?: FetchImpl;
-  }) {}
+  constructor(
+    private options: {
+      baseUrl: string;
+      fetchImpl?: FetchImpl;
+    },
+  ) {}
 
   private get fetch(): FetchImpl {
-    return this.options.fetchImpl ?? (globalThis.fetch as unknown as FetchImpl);
+    return this.options.fetchImpl ?? globalThis.fetch;
   }
 
   private async request(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
-    const combined = AbortSignal.any?.([signal, controller.signal]) ?? signal;
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 30_000);
+    const combined =
+      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any?.([
+        signal,
+        controller.signal,
+      ]) ?? signal;
     try {
       const response = await this.fetch(`${this.options.baseUrl}/v2${path}`, {
         method: "POST",
@@ -120,7 +131,11 @@ export class FirecrawlClient {
     } catch (error) {
       if (error instanceof FirecrawlError) throw error;
       if (error instanceof Error && error.name === "AbortError") {
-        throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, "Permintaan Firecrawl melewati batas waktu.");
+        throw new FirecrawlError(
+          "FIRECRAWL_UNAVAILABLE",
+          true,
+          "Permintaan Firecrawl melewati batas waktu.",
+        );
       }
       throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, "Koneksi Firecrawl gagal.");
     } finally {
@@ -130,10 +145,18 @@ export class FirecrawlClient {
 
   private async parseJson<T>(response: Response, schema: { parse(data: unknown): T }): Promise<T> {
     if (response.status === 429 || response.status >= 500) {
-      throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, `Firecrawl merespons ${response.status}.`);
+      throw new FirecrawlError(
+        "FIRECRAWL_UNAVAILABLE",
+        true,
+        `Firecrawl merespons ${String(response.status)}.`,
+      );
     }
     if (response.status >= 400) {
-      throw new FirecrawlError("FIRECRAWL_REJECTED", false, `Firecrawl menolak permintaan (${response.status}).`);
+      throw new FirecrawlError(
+        "FIRECRAWL_REJECTED",
+        false,
+        `Firecrawl menolak permintaan (${String(response.status)}).`,
+      );
     }
     let text: string;
     try {
@@ -146,11 +169,15 @@ export class FirecrawlClient {
       throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, "Gagal membaca respons Firecrawl.");
     }
     try {
-      const parsed = JSON.parse(text);
+      const parsed: unknown = JSON.parse(text);
       const result = schema.parse(parsed);
       return result;
     } catch {
-      throw new FirecrawlError("FIRECRAWL_CONTRACT", false, "Respons Firecrawl tidak sesuai kontrak.");
+      throw new FirecrawlError(
+        "FIRECRAWL_CONTRACT",
+        false,
+        "Respons Firecrawl tidak sesuai kontrak.",
+      );
     }
   }
 
@@ -245,27 +272,33 @@ export class FirecrawlClient {
     // sitemap, despite the page exposing links.  Scrape's `links` format is a
     // reliable same-request fallback; scope enforcement still occurs in the
     // pipeline before any discovery is stored.
-    const document = await this.scrape({
-      url: input.url,
-      formats: ["links"],
-      screenshot: "none",
-      attributes: [],
-      onlyMainContent: true,
-      includeTags: [],
-      excludeTags: [],
-      waitFor: 0,
-      timeout: input.timeout,
-      mobile: false,
-      blockAds: true,
-    }, signal);
+    const document = await this.scrape(
+      {
+        url: input.url,
+        formats: ["links"],
+        screenshot: "none",
+        attributes: [],
+        onlyMainContent: true,
+        includeTags: [],
+        excludeTags: [],
+        waitFor: 0,
+        timeout: input.timeout,
+        mobile: false,
+        blockAds: true,
+      },
+      signal,
+    );
     return [...new Set(document.links)]
       .slice(0, input.limit)
       .map((url) => ({ url, title: null, description: null }));
   }
 
-  async startBatch(request: {
-    urls: string[];
-  }, signal: AbortSignal): Promise<{ jobId: string }> {
+  async startBatch(
+    request: {
+      urls: string[];
+    },
+    signal: AbortSignal,
+  ): Promise<{ jobId: string }> {
     const payload = {
       urls: request.urls,
       formats: ["markdown", "html", "links"],
@@ -319,7 +352,11 @@ export class FirecrawlClient {
     if (cursor?.startsWith("http://") || cursor?.startsWith("https://")) {
       const nextUrl = new URL(cursor);
       if (nextUrl.origin !== baseUrl.origin) {
-        throw new FirecrawlError("FIRECRAWL_CONTRACT", false, "Pagination Firecrawl berada di luar layanan internal.");
+        throw new FirecrawlError(
+          "FIRECRAWL_CONTRACT",
+          false,
+          "Pagination Firecrawl berada di luar layanan internal.",
+        );
       }
       url = nextUrl.toString();
     } else {
@@ -329,8 +366,14 @@ export class FirecrawlClient {
       url = `${this.options.baseUrl}/v2${path}`;
     }
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
-    const combined = AbortSignal.any?.([signal, controller.signal]) ?? signal;
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 30_000);
+    const combined =
+      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any?.([
+        signal,
+        controller.signal,
+      ]) ?? signal;
     try {
       const response = await this.fetch(url, {
         method: "GET",
@@ -356,7 +399,11 @@ export class FirecrawlClient {
       };
     } catch (error) {
       if (error instanceof FirecrawlError) throw error;
-      throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, "Gagal mengambil halaman pekerjaan Firecrawl.");
+      throw new FirecrawlError(
+        "FIRECRAWL_UNAVAILABLE",
+        true,
+        "Gagal mengambil halaman pekerjaan Firecrawl.",
+      );
     } finally {
       clearTimeout(timeout);
     }
@@ -369,8 +416,14 @@ export class FirecrawlClient {
   ): Promise<void> {
     const resource = operation === "legacy_batch" ? "batch/scrape" : "crawl";
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
-    const combined = AbortSignal.any?.([signal, controller.signal]) ?? signal;
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, 30_000);
+    const combined =
+      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any?.([
+        signal,
+        controller.signal,
+      ]) ?? signal;
     try {
       const response = await this.fetch(
         `${this.options.baseUrl}/v2/${resource}/${encodeURIComponent(jobId)}`,
@@ -382,14 +435,26 @@ export class FirecrawlClient {
         },
       );
       if (response.status === 429 || response.status >= 500) {
-        throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, `Firecrawl gagal membatalkan (${response.status}).`);
+        throw new FirecrawlError(
+          "FIRECRAWL_UNAVAILABLE",
+          true,
+          `Firecrawl gagal membatalkan (${String(response.status)}).`,
+        );
       }
       if (response.status >= 400) {
-        throw new FirecrawlError("FIRECRAWL_REJECTED", false, `Firecrawl menolak pembatalan (${response.status}).`);
+        throw new FirecrawlError(
+          "FIRECRAWL_REJECTED",
+          false,
+          `Firecrawl menolak pembatalan (${String(response.status)}).`,
+        );
       }
     } catch (error) {
       if (error instanceof FirecrawlError) throw error;
-      throw new FirecrawlError("FIRECRAWL_UNAVAILABLE", true, "Gagal membatalkan pekerjaan Firecrawl.");
+      throw new FirecrawlError(
+        "FIRECRAWL_UNAVAILABLE",
+        true,
+        "Gagal membatalkan pekerjaan Firecrawl.",
+      );
     } finally {
       clearTimeout(timeout);
     }

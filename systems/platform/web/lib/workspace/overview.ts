@@ -39,9 +39,18 @@ export type WorkspaceOverviewViewModel = {
   activity: Array<Omit<SummaryActivityItem, "ownerLabel">>;
 };
 
-function countBy<T extends string>(values: T[]) {
-  const counts: Record<string, number> = {};
-  for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
+function isCountKey<K extends string>(keys: readonly K[], value: string): value is K {
+  return (keys as readonly string[]).includes(value);
+}
+
+function countBy<K extends string>(
+  values: readonly string[],
+  keys: readonly K[],
+): Record<K, number> {
+  const counts = Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
+  for (const value of values) {
+    if (isCountKey(keys, value)) counts[value] += 1;
+  }
   return counts;
 }
 
@@ -50,10 +59,14 @@ export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewV
   const unconfiguredAgent = input.agents.find((agent) => agent.activeSkillCount === 0);
   const configured = input.agents.length > 0 && !unconfiguredAgent;
   const knowledgeReady = input.knowledge.some((source) => source.status === "ready");
-  const mcpHealthy = input.connections.length > 0 && input.connections.every((connection) => connection.status === "healthy");
+  const mcpHealthy =
+    input.connections.length > 0 &&
+    input.connections.every((connection) => connection.status === "healthy");
   const prerequisites = [configured, knowledgeReady, mcpHealthy];
   const blockers = [
-    ...(!input.agents.length ? [{ label: "Invariant workspace belum siap", href: `${base}/skills` }] : []),
+    ...(!input.agents.length
+      ? [{ label: "Invariant workspace belum siap", href: `${base}/skills` }]
+      : []),
     ...(unconfiguredAgent ? [{ label: "Lengkapi Skills", href: `${base}/skills` }] : []),
     ...(!knowledgeReady ? [{ label: "Belum ada knowledge siap", href: `${base}/knowledge` }] : []),
     ...(!mcpHealthy ? [{ label: "Koneksi MCP belum seluruhnya sehat", href: `${base}/mcp` }] : []),
@@ -66,15 +79,27 @@ export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewV
         ? { label: "Tambahkan knowledge resmi", href: `${base}/knowledge` }
         : !mcpHealthy
           ? { label: "Pulihkan integrasi MCP", href: `${base}/mcp` }
-          : blockers[0] ? { label: blockers[0].label, href: blockers[0].href } : null;
+          : blockers[0]
+            ? { label: blockers[0].label, href: blockers[0].href }
+            : null;
 
   const published = input.skills.filter((s) => s.publication_status === "published").length;
-  const unpublished = input.skills.filter((s) => s.publication_status === "unpublished" && s.archived_at === null).length;
+  const unpublished = input.skills.filter(
+    (s) => s.publication_status === "unpublished" && s.archived_at === null,
+  ).length;
   const archived = input.skills.filter((s) => s.archived_at !== null).length;
   const hasPublishedSkill = published > 0;
 
-  const knowledgeCounts = countBy(input.knowledge.map((source) => source.status));
-  const connectionCounts = countBy(input.connections.map((connection) => connection.status === "unhealthy" ? "degraded" : connection.status));
+  const knowledgeCounts = countBy(
+    input.knowledge.map((source) => source.status),
+    ["ready", "pending", "processing", "failed"] as const,
+  );
+  const connectionCounts = countBy(
+    input.connections.map((connection) =>
+      connection.status === "unhealthy" ? "degraded" : connection.status,
+    ),
+    ["healthy", "degraded", "unknown"] as const,
+  );
   return {
     institutionName: input.institutionName,
     mode: hasPublishedSkill ? "operational" : "onboarding",
@@ -82,8 +107,16 @@ export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewV
     nextAction,
     blockers,
     skillCounts: { published, unpublished, archived },
-    knowledgeCounts: { ready: knowledgeCounts.ready ?? 0, processing: (knowledgeCounts.pending ?? 0) + (knowledgeCounts.processing ?? 0), failed: knowledgeCounts.failed ?? 0 },
-    connectionCounts: { healthy: connectionCounts.healthy ?? 0, degraded: connectionCounts.degraded ?? 0, unknown: connectionCounts.unknown ?? 0 },
+    knowledgeCounts: {
+      ready: knowledgeCounts.ready,
+      processing: knowledgeCounts.pending + knowledgeCounts.processing,
+      failed: knowledgeCounts.failed,
+    },
+    connectionCounts: {
+      healthy: connectionCounts.healthy,
+      degraded: connectionCounts.degraded,
+      unknown: connectionCounts.unknown,
+    },
     activity: input.activity,
   };
 }
@@ -99,43 +132,47 @@ export async function getWorkspaceOverview({
 }) {
   void institutionId;
   const base = `/api/workspaces/${institutionSlug}`;
-  const [agentResult, skillsResult, knowledgeResult, connectionsResult, activityResult] = await Promise.all([
-    apiServerRequest<{
-      agent: {
-        id: string;
-        name: string;
-        description: string;
-        instructions: string;
-        fallback_message: string;
-      };
-    }>(`${base}/agent`),
-    apiServerRequest<{
-      skills: Array<{
-        agentId: string;
-        publicationStatus: string;
-        archivedAt: string | null;
-      }>;
-    }>(`${base}/skills`),
-    apiServerRequest<{ sources: Array<{ status: "pending" | "processing" | "ready" | "failed" }> }>(
-      `${base}/knowledge`,
-    ),
-    apiServerRequest<{ connections: Array<{ status: "healthy" | "unhealthy" | "unknown" }> }>(
-      `${base}/mcp/connections`,
-    ),
-    apiServerRequest<{
-      events: Array<{
-        id: number;
-        action: string;
-        target_type?: string | null;
-        object_type?: string | null;
-        result: string;
-        created_at: string;
-      }>;
-    }>(`${base}/audit?limit=8`),
-  ]);
+  const [agentResult, skillsResult, knowledgeResult, connectionsResult, activityResult] =
+    await Promise.all([
+      apiServerRequest<{
+        agent: {
+          id: string;
+          name: string;
+          description: string;
+          instructions: string;
+          fallback_message: string;
+        };
+      }>(`${base}/agent`),
+      apiServerRequest<{
+        skills: Array<{
+          agentId: string;
+          publicationStatus: string;
+          archivedAt: string | null;
+        }>;
+      }>(`${base}/skills`),
+      apiServerRequest<{
+        sources: Array<{ status: "pending" | "processing" | "ready" | "failed" }>;
+      }>(`${base}/knowledge`),
+      apiServerRequest<{ connections: Array<{ status: "healthy" | "unhealthy" | "unknown" }> }>(
+        `${base}/mcp/connections`,
+      ),
+      apiServerRequest<{
+        events: Array<{
+          id: number;
+          action: string;
+          target_type?: string | null;
+          object_type?: string | null;
+          result: string;
+          created_at: string;
+        }>;
+      }>(`${base}/audit?limit=8`),
+    ]);
   if (
-    !agentResult.ok || !skillsResult.ok || !knowledgeResult.ok
-    || !connectionsResult.ok || !activityResult.ok
+    !agentResult.ok ||
+    !skillsResult.ok ||
+    !knowledgeResult.ok ||
+    !connectionsResult.ok ||
+    !activityResult.ok
   ) {
     throw new Error("Ringkasan workspace tidak dapat dimuat.");
   }
@@ -143,17 +180,24 @@ export async function getWorkspaceOverview({
   const agent = agentResult.data?.agent;
   const skills = skillsResult.data?.skills ?? [];
   const agents = agent
-    ? [{
-        id: agent.id,
-        name: agent.name,
-        identityComplete: [agent.name, agent.description, agent.instructions, agent.fallback_message]
-          .every((value) => value.trim().length > 0),
-        activeSkillCount: skills.filter((skill) => (
-          skill.agentId === GLOBAL_AGENT_ID
-          && skill.publicationStatus === "published"
-          && skill.archivedAt === null
-        )).length,
-      }]
+    ? [
+        {
+          id: agent.id,
+          name: agent.name,
+          identityComplete: [
+            agent.name,
+            agent.description,
+            agent.instructions,
+            agent.fallback_message,
+          ].every((value) => value.trim().length > 0),
+          activeSkillCount: skills.filter(
+            (skill) =>
+              skill.agentId === GLOBAL_AGENT_ID &&
+              skill.publicationStatus === "published" &&
+              skill.archivedAt === null,
+          ).length,
+        },
+      ]
     : [];
 
   return buildWorkspaceOverview({

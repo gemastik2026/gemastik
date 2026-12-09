@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import type { AgentLiveConfig, SkillDraft } from "@/lib/agents/types";
-import type { Json } from "@/lib/supabase/database.types";
 import { createTextSource } from "@/lib/knowledge/service";
 import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
@@ -39,7 +38,14 @@ export type PpidBootstrapResult = {
   skills: SkillDraft[];
   packages: Array<{
     name: string;
-    files: Array<{ path: "SKILL.md" | "agents/openai.yaml" | "references/alur-layanan.md" | "references/data-dan-tool.md"; text: string }>;
+    files: Array<{
+      path:
+        | "SKILL.md"
+        | "agents/openai.yaml"
+        | "references/alur-layanan.md"
+        | "references/data-dan-tool.md";
+      text: string;
+    }>;
   }>;
   knowledgeSources: Array<{ sourceId: string; title: string }>;
   mcpConnection: { connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog };
@@ -73,23 +79,21 @@ export function assertPpidLivePostcondition(input: {
   const actualSkillNames = input.live.skills.map((skill) => skill.name).sort();
   const expectedSkillNames = [...PPID_CANONICAL_SKILL_NAMES].sort();
   if (
-    actualSkillNames.length !== expectedSkillNames.length
-    || actualSkillNames.some((name, index) => name !== expectedSkillNames[index])
-    || canonicalSkills.some((skill) => !skill || !skill.packageRevisionId)
+    actualSkillNames.length !== expectedSkillNames.length ||
+    actualSkillNames.some((name, index) => name !== expectedSkillNames[index]) ||
+    canonicalSkills.some((skill) => !skill || !skill.packageRevisionId)
   ) {
     throw new Error("PPID live Skill postcondition failed.");
   }
 
-  const adapterTools = input.live.tools.filter(
-    (tool) => tool.connectionId === input.connectionId,
-  );
+  const adapterTools = input.live.tools.filter((tool) => tool.connectionId === input.connectionId);
   const actualNames = adapterTools.map((tool) => tool.name).sort();
   const expectedNames = [...PPID_ADAPTER_TOOL_NAMES].sort();
   if (
-    actualNames.length !== expectedNames.length
-    || actualNames.some((name, index) => name !== expectedNames[index])
-    || adapterTools.some((tool) => !tool.available)
-    || adapterTools.some((tool) => input.toolsByName[tool.name as PpidAdapterToolName] !== tool.id)
+    actualNames.length !== expectedNames.length ||
+    actualNames.some((name, index) => name !== expectedNames[index]) ||
+    adapterTools.some((tool) => !tool.available) ||
+    adapterTools.some((tool) => input.toolsByName[tool.name as PpidAdapterToolName] !== tool.id)
   ) {
     throw new Error("PPID live MCP tool postcondition failed.");
   }
@@ -101,12 +105,16 @@ export function formatPpidBootstrapReport(input: {
   skills: string[];
   verification: "passed" | "failed";
 }): string {
-  return `${JSON.stringify({
-    connectionId: input.connectionId,
-    discoveryRevision: input.discoveryRevision,
-    skills: input.skills,
-    verification: input.verification,
-  }, null, 2)}\n`;
+  return `${JSON.stringify(
+    {
+      connectionId: input.connectionId,
+      discoveryRevision: input.discoveryRevision,
+      skills: input.skills,
+      verification: input.verification,
+    },
+    null,
+    2,
+  )}\n`;
 }
 
 const PPID_SKILL_INSTRUCTIONS = [
@@ -139,15 +147,8 @@ const skillToolNames: Record<string, readonly PpidAdapterToolName[]> = {
     "ppid.validate_information_request",
     "ppid.create_information_request",
   ],
-  "Pelacakan Status Permohonan": [
-    "ppid.lookup_status",
-    "ppid.reconcile_information_request",
-  ],
-  "Pengajuan Keberatan": [
-    "ppid.lookup_status",
-    "ppid.validate_objection",
-    "ppid.create_objection",
-  ],
+  "Pelacakan Status Permohonan": ["ppid.lookup_status", "ppid.reconcile_information_request"],
+  "Pengajuan Keberatan": ["ppid.lookup_status", "ppid.validate_objection", "ppid.create_objection"],
 };
 
 function toolDraft(
@@ -166,15 +167,21 @@ function toolDraft(
   };
 }
 
+function lookupRecord<T>(record: Record<string, T>, key: string, errorMessage: string): T {
+  if (!Object.hasOwn(record, key)) throw new Error(errorMessage);
+  return record[key];
+}
+
 function toolsForSkill(toolsByName: PpidAdapterToolCatalog, name: string) {
-  const names = skillToolNames[name];
-  if (!names) throw new Error(`Unknown PPID skill: ${name}`);
-  return names.map((toolName) => toolDraft(
-    toolsByName,
-    toolName,
-    toolName === "ppid.create_information_request" || toolName === "ppid.create_objection",
-    toolName !== "ppid.reconcile_information_request",
-  ));
+  const names = lookupRecord(skillToolNames, name, `Unknown PPID skill: ${name}`);
+  return names.map((toolName) =>
+    toolDraft(
+      toolsByName,
+      toolName,
+      toolName === "ppid.create_information_request" || toolName === "ppid.create_objection",
+      toolName !== "ppid.reconcile_information_request",
+    ),
+  );
 }
 
 export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapResult {
@@ -189,16 +196,96 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       active: true,
       sortOrder: 1,
       fields: [
-        { id: randomUUID(), fieldKey: "nama_lengkap", label: "Nama Lengkap", fieldType: "text", required: true, sortOrder: 1, validation: { minLength: 1, maxLength: 255 } },
-        { id: randomUUID(), fieldKey: "nik", label: "NIK", fieldType: "text", required: true, sortOrder: 2, validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" } },
-        { id: randomUUID(), fieldKey: "alamat", label: "Alamat", fieldType: "textarea", required: true, sortOrder: 3, validation: { minLength: 1, maxLength: 5000 } },
-        { id: randomUUID(), fieldKey: "pekerjaan", label: "Pekerjaan", fieldType: "text", required: true, sortOrder: 4, validation: { minLength: 1, maxLength: 255 } },
-        { id: randomUUID(), fieldKey: "no_telpon", label: "Nomor Telepon", fieldType: "phone", required: true, sortOrder: 5, validation: { minLength: 8, maxLength: 15, pattern: "^[0-9]{8,15}$" } },
-        { id: randomUUID(), fieldKey: "email", label: "Email", fieldType: "email", required: true, sortOrder: 6, validation: { minLength: 1, maxLength: 255 } },
-        { id: randomUUID(), fieldKey: "rincian_informasi", label: "Rincian Informasi", fieldType: "textarea", required: true, sortOrder: 7, validation: { minLength: 1, maxLength: 20000 } },
-        { id: randomUUID(), fieldKey: "tujuan_penggunaan", label: "Tujuan Penggunaan", fieldType: "textarea", required: true, sortOrder: 8, validation: { minLength: 1, maxLength: 20000 } },
-        { id: randomUUID(), fieldKey: "cara_memperoleh", label: "Cara Memperoleh", fieldType: "select", required: true, sortOrder: 9, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] } },
-        { id: randomUUID(), fieldKey: "cara_mendapatkan_salinan", label: "Cara Mendapatkan Salinan", fieldType: "select", required: true, sortOrder: 10, validation: { options: ["ambil_langsung", "email", "pos", "kurir"] } },
+        {
+          id: randomUUID(),
+          fieldKey: "nama_lengkap",
+          label: "Nama Lengkap",
+          fieldType: "text",
+          required: true,
+          sortOrder: 1,
+          validation: { minLength: 1, maxLength: 255 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "nik",
+          label: "NIK",
+          fieldType: "text",
+          required: true,
+          sortOrder: 2,
+          validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "alamat",
+          label: "Alamat",
+          fieldType: "textarea",
+          required: true,
+          sortOrder: 3,
+          validation: { minLength: 1, maxLength: 5000 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "pekerjaan",
+          label: "Pekerjaan",
+          fieldType: "text",
+          required: true,
+          sortOrder: 4,
+          validation: { minLength: 1, maxLength: 255 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "no_telpon",
+          label: "Nomor Telepon",
+          fieldType: "phone",
+          required: true,
+          sortOrder: 5,
+          validation: { minLength: 8, maxLength: 15, pattern: "^[0-9]{8,15}$" },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "email",
+          label: "Email",
+          fieldType: "email",
+          required: true,
+          sortOrder: 6,
+          validation: { minLength: 1, maxLength: 255 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "rincian_informasi",
+          label: "Rincian Informasi",
+          fieldType: "textarea",
+          required: true,
+          sortOrder: 7,
+          validation: { minLength: 1, maxLength: 20000 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "tujuan_penggunaan",
+          label: "Tujuan Penggunaan",
+          fieldType: "textarea",
+          required: true,
+          sortOrder: 8,
+          validation: { minLength: 1, maxLength: 20000 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "cara_memperoleh",
+          label: "Cara Memperoleh",
+          fieldType: "select",
+          required: true,
+          sortOrder: 9,
+          validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "cara_mendapatkan_salinan",
+          label: "Cara Mendapatkan Salinan",
+          fieldType: "select",
+          required: true,
+          sortOrder: 10,
+          validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
+        },
       ],
       knowledge: [{ sourceId, required: true }],
       tools: toolsForSkill(input.toolsByName, "Permohonan Informasi Publik"),
@@ -221,14 +308,19 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       active: true,
       sortOrder: 2,
       fields: [
-        { id: randomUUID(), fieldKey: "ticket_number", label: "Nomor Tiket", fieldType: "text", required: true, sortOrder: 1, validation: { minLength: 1, maxLength: 50 } },
+        {
+          id: randomUUID(),
+          fieldKey: "ticket_number",
+          label: "Nomor Tiket",
+          fieldType: "text",
+          required: true,
+          sortOrder: 1,
+          validation: { minLength: 1, maxLength: 50 },
+        },
       ],
       knowledge: [{ sourceId, required: true }],
       tools: toolsForSkill(input.toolsByName, "Pelacakan Status Permohonan"),
-      intentExamples: [
-        "Saya ingin mengecek status permohonan",
-        "Cek tiket PPID saya",
-      ],
+      intentExamples: ["Saya ingin mengecek status permohonan", "Cek tiket PPID saya"],
       humanHandoff: { enabled: true, reason: "Permohonan tidak ditemukan" },
       runtimeMetadata: {
         statusTool: "ppid.lookup_status",
@@ -243,14 +335,88 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       active: true,
       sortOrder: 3,
       fields: [
-        { id: randomUUID(), fieldKey: "nomor_permohonan", label: "Nomor Permohonan", fieldType: "text", required: true, sortOrder: 1, validation: { minLength: 1, maxLength: 50 } },
-        { id: randomUUID(), fieldKey: "nama_lengkap", label: "Nama Lengkap", fieldType: "text", required: true, sortOrder: 2, validation: { minLength: 2, maxLength: 255 } },
-        { id: randomUUID(), fieldKey: "email", label: "Email", fieldType: "email", required: true, sortOrder: 3, validation: { minLength: 1, maxLength: 255 } },
-        { id: randomUUID(), fieldKey: "alamat", label: "Alamat", fieldType: "textarea", required: true, sortOrder: 4, validation: { minLength: 5, maxLength: 5000 } },
-        { id: randomUUID(), fieldKey: "no_telpon", label: "Nomor Telepon", fieldType: "phone", required: true, sortOrder: 5, validation: { minLength: 8, maxLength: 30 } },
-        { id: randomUUID(), fieldKey: "jenis_keberatan", label: "Jenis Keberatan", fieldType: "select", required: true, sortOrder: 6, validation: { options: ["Penolakan atas permintaan informasi berdasarkan alasan pengecualian", "Tidak disediakannya informasi berkala", "Tidak ditanggapinya permintaan informasi", "Permintaan informasi ditanggapi tidak sebagaimana yang diminta", "Tidak dipenuhinya permintaan informasi", "Pengenaan biaya yang tidak wajar", "Penyampaian informasi yang melebihi waktu yang diatur"] } },
-        { id: randomUUID(), fieldKey: "alasan_keberatan", label: "Alasan Keberatan", fieldType: "textarea", required: true, sortOrder: 7, validation: { minLength: 10, maxLength: 20000 } },
-        { id: randomUUID(), fieldKey: "kasus_posisi", label: "Kasus Posisi", fieldType: "textarea", required: true, sortOrder: 8, validation: { minLength: 10, maxLength: 20000 } },
+        {
+          id: randomUUID(),
+          fieldKey: "nomor_permohonan",
+          label: "Nomor Permohonan",
+          fieldType: "text",
+          required: true,
+          sortOrder: 1,
+          validation: { minLength: 1, maxLength: 50 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "nama_lengkap",
+          label: "Nama Lengkap",
+          fieldType: "text",
+          required: true,
+          sortOrder: 2,
+          validation: { minLength: 2, maxLength: 255 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "email",
+          label: "Email",
+          fieldType: "email",
+          required: true,
+          sortOrder: 3,
+          validation: { minLength: 1, maxLength: 255 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "alamat",
+          label: "Alamat",
+          fieldType: "textarea",
+          required: true,
+          sortOrder: 4,
+          validation: { minLength: 5, maxLength: 5000 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "no_telpon",
+          label: "Nomor Telepon",
+          fieldType: "phone",
+          required: true,
+          sortOrder: 5,
+          validation: { minLength: 8, maxLength: 30 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "jenis_keberatan",
+          label: "Jenis Keberatan",
+          fieldType: "select",
+          required: true,
+          sortOrder: 6,
+          validation: {
+            options: [
+              "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
+              "Tidak disediakannya informasi berkala",
+              "Tidak ditanggapinya permintaan informasi",
+              "Permintaan informasi ditanggapi tidak sebagaimana yang diminta",
+              "Tidak dipenuhinya permintaan informasi",
+              "Pengenaan biaya yang tidak wajar",
+              "Penyampaian informasi yang melebihi waktu yang diatur",
+            ],
+          },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "alasan_keberatan",
+          label: "Alasan Keberatan",
+          fieldType: "textarea",
+          required: true,
+          sortOrder: 7,
+          validation: { minLength: 10, maxLength: 20000 },
+        },
+        {
+          id: randomUUID(),
+          fieldKey: "kasus_posisi",
+          label: "Kasus Posisi",
+          fieldType: "textarea",
+          required: true,
+          sortOrder: 8,
+          validation: { minLength: 10, maxLength: 20000 },
+        },
       ],
       knowledge: [{ sourceId, required: true }],
       tools: toolsForSkill(input.toolsByName, "Pengajuan Keberatan"),
@@ -270,7 +436,8 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
     institutionId: input.institutionId,
     name: "PPID Agent",
     description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
-    instructions: "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
+    instructions:
+      "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
     fallbackMessage: "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
     lockVersion: input.lockVersion,
   };
@@ -335,7 +502,8 @@ const flowReferences: Record<string, string> = {
 
 const operationGuidance: Record<PpidAdapterToolName, string> = {
   "ppid.validate_information_request": "baca untuk memvalidasi draft permohonan",
-  "ppid.create_information_request": "tulis untuk mengirim permohonan informasi setelah gate Gov Agent",
+  "ppid.create_information_request":
+    "tulis untuk mengirim permohonan informasi setelah gate Gov Agent",
   "ppid.validate_objection": "baca untuk memvalidasi draft keberatan dan kecocokan pemohon",
   "ppid.create_objection": "tulis untuk mengirim keberatan setelah gate Gov Agent",
   "ppid.lookup_status": "baca untuk mengambil status permohonan",
@@ -345,21 +513,20 @@ const operationGuidance: Record<PpidAdapterToolName, string> = {
 };
 
 function flowReference(name: string) {
-  const reference = flowReferences[name];
-  if (!reference) throw new Error(`Unknown PPID skill: ${name}`);
-  return reference;
+  return lookupRecord(flowReferences, name, `Unknown PPID skill: ${name}`);
 }
 
 function dataAndToolReference(name: string) {
-  const operations = skillToolNames[name];
-  if (!operations) throw new Error(`Unknown PPID skill: ${name}`);
+  const operations = lookupRecord(skillToolNames, name, `Unknown PPID skill: ${name}`);
   return [
     "# Data dan tool PPID",
     "",
     `Operasi utama paket ini: ${operations.map((operation) => `\`${operation}\``).join(", ")}.`,
     "",
     "Operasi yang tersedia dari koneksi PPID Adapter yang sehat:",
-    ...PPID_ADAPTER_TOOL_NAMES.map((operation) => `- \`${operation}\`: ${operationGuidance[operation]}.`),
+    ...PPID_ADAPTER_TOOL_NAMES.map(
+      (operation) => `- \`${operation}\`: ${operationGuidance[operation]}.`,
+    ),
     "",
     "Operasi tulis tidak boleh dijalankan sebelum data lengkap, setiap perubahan lolos validator MCP, dan satu persetujuan atas ringkasan diterima melalui gate Gov Agent.",
     "`idempotency_key` dibuat oleh platform setelah persetujuan ringkasan; jangan mengumpulkannya dari warga.",
@@ -389,13 +556,13 @@ async function loadGlobalAgentLockVersion(
     .select("lock_version")
     .eq("id", GLOBAL_AGENT_ID)
     .single();
-  if (error || !data) throw new Error(`Global agent lookup failed: ${error?.message ?? "not found"}`);
+  if (error) throw new Error(`Global agent lookup failed: ${error.message}`);
   return data.lock_version;
 }
 
 export function resolveKnowledgeSourceLookup(input: {
   data: { id: string } | null;
-  error: unknown | null;
+  error: unknown;
 }): string | null {
   if (input.error) throw new Error("PPID knowledge source lookup failed.");
   return input.data?.id ?? null;
@@ -409,21 +576,22 @@ export function resolveActiveKnowledgeSourceLookup(input: {
     active_revision_id: string | null;
     serving_state: "serving" | "not_serving";
   } | null;
-  error: unknown | null;
+  error: unknown;
 }): string | null {
   if (input.error) throw new Error("PPID knowledge source lookup failed.");
   if (
-    !input.data?.is_active
-    || !input.data.indexed_revision_id
-    || input.data.active_revision_id !== input.data.indexed_revision_id
-    || input.data.serving_state !== "serving"
-  ) return null;
+    !input.data?.is_active ||
+    !input.data.indexed_revision_id ||
+    input.data.active_revision_id !== input.data.indexed_revision_id ||
+    input.data.serving_state !== "serving"
+  )
+    return null;
   return input.data.id;
 }
 
 export function resolvePpidKnowledgeSpaceLookup(input: {
   data: { id: string } | null;
-  error: unknown | null;
+  error: unknown;
 }): string | null {
   if (input.error) throw new Error("PPID knowledge space lookup failed.");
   return input.data?.id ?? null;
@@ -443,7 +611,11 @@ async function ensureKnowledgeSource(
   }
   if (!text.trim()) throw new Error("PPID source file is empty.");
 
-  const { data: institution } = await supabase.from("institutions").select("slug").eq("id", institutionId).maybeSingle();
+  const { data: institution } = await supabase
+    .from("institutions")
+    .select("slug")
+    .eq("id", institutionId)
+    .maybeSingle();
   if (!institution?.slug) throw new Error("Bootstrap institution slug is unavailable.");
   const spaceLookup = await supabase
     .from("knowledge_spaces")
@@ -452,22 +624,29 @@ async function ensureKnowledgeSource(
     .eq("institution_id", institutionId)
     .maybeSingle();
   const spaceId = resolvePpidKnowledgeSpaceLookup(spaceLookup);
-  const existingId = spaceId === null
-    ? null
-    : resolveActiveKnowledgeSourceLookup(await supabase
-      .from("knowledge_sources")
-      .select("id,is_active,indexed_revision_id,active_revision_id,serving_state")
-      .eq("knowledge_space_id", spaceId)
-      .eq("title", "PPID Regulasi")
-      .eq("is_active", true)
-      .not("indexed_revision_id", "is", null)
-      .not("active_revision_id", "is", null)
-      .eq("serving_state", "serving")
-      .maybeSingle());
+  const existingId =
+    spaceId === null
+      ? null
+      : resolveActiveKnowledgeSourceLookup(
+          await supabase
+            .from("knowledge_sources")
+            .select("id,is_active,indexed_revision_id,active_revision_id,serving_state")
+            .eq("knowledge_space_id", spaceId)
+            .eq("title", "PPID Regulasi")
+            .eq("is_active", true)
+            .not("indexed_revision_id", "is", null)
+            .not("active_revision_id", "is", null)
+            .eq("serving_state", "serving")
+            .maybeSingle(),
+        );
   if (existingId !== null) return existingId;
 
   const result = await createTextSource({
-    context: createSystemKnowledgeContext({ actorId: adminId, institutionId, institutionSlug: institution.slug }),
+    context: createSystemKnowledgeContext({
+      actorId: adminId,
+      institutionId,
+      institutionSlug: institution.slug,
+    }),
     title: "PPID Regulasi",
     text,
   });
@@ -480,9 +659,7 @@ async function ensurePublishedSkills(input: {
   skills: SkillDraft[];
   packages: PpidBootstrapResult["packages"];
 }) {
-  const lifecycle = createSkillLifecycleService(
-    createSupabaseSkillRepository(),
-  );
+  const lifecycle = createSkillLifecycleService(createSupabaseSkillRepository());
   const context = {
     management: input.management,
     targetScope: input.management.scope,
@@ -492,11 +669,12 @@ async function ensurePublishedSkills(input: {
   const publishedSkillIds: string[] = [];
 
   for (const skill of input.skills) {
-    const legacyName = skill.name === "Permohonan Informasi Publik"
-      ? "Permohonan Informasi"
-      : skill.name === "Pelacakan Status Permohonan"
-        ? "Pelacakan Status"
-        : null;
+    const legacyName =
+      skill.name === "Permohonan Informasi Publik"
+        ? "Permohonan Informasi"
+        : skill.name === "Pelacakan Status Permohonan"
+          ? "Pelacakan Status"
+          : null;
     const { data: existingSkills, error: existingError } = await input.supabase
       .from("skills")
       .select("id,name,lock_version,publication_status")
@@ -506,9 +684,8 @@ async function ensurePublishedSkills(input: {
     if (existingError) {
       throw new Error(`Skill lookup failed: ${existingError.message}`);
     }
-    const existing = existingSkills?.find((candidate) => candidate.name === skill.name)
-      ?? existingSkills?.[0]
-      ?? null;
+    const existing =
+      existingSkills.find((candidate) => candidate.name === skill.name) ?? existingSkills.at(0);
     const packageFiles = input.packages.find((candidate) => candidate.name === skill.name)?.files;
     if (!packageFiles) throw new Error(`PPID package files missing for ${skill.name}`);
     const files = packageFiles.map((file) => ({
@@ -569,9 +746,8 @@ async function ensurePublishedSkills(input: {
     }
 
     if (skill.fields.length > 0) {
-      const { error: fieldsError } = await input.supabase
-        .from("skill_fields")
-        .insert(skill.fields.map((field) => ({
+      const { error: fieldsError } = await input.supabase.from("skill_fields").insert(
+        skill.fields.map((field) => ({
           id: randomUUID(),
           institution_id: institutionId,
           skill_id: skillId,
@@ -580,8 +756,9 @@ async function ensurePublishedSkills(input: {
           field_type: field.fieldType,
           is_required: field.required,
           sort_order: field.sortOrder,
-          validation: field.validation as Json,
-        })));
+          validation: field.validation,
+        })),
+      );
       if (fieldsError) {
         throw new Error(`Skill fields insert failed: ${fieldsError.message}`);
       }
@@ -593,7 +770,7 @@ async function ensurePublishedSkills(input: {
     }
     const { error: metadataError } = await input.supabase
       .from("skills")
-      .update({ runtime_metadata: (skill.runtimeMetadata ?? {}) as Json })
+      .update({ runtime_metadata: skill.runtimeMetadata ?? {} })
       .eq("institution_id", institutionId)
       .eq("id", skillId);
     if (metadataError) {
@@ -609,7 +786,9 @@ export async function main() {
   const slug = process.argv[2];
   const sourcePath = process.argv[3];
   if (!slug || !sourcePath) {
-    process.stderr.write("Usage: tsx scripts/bootstrap-ppid-mvp.ts <institution-slug> <source-path>\n");
+    process.stderr.write(
+      "Usage: tsx scripts/bootstrap-ppid-mvp.ts <institution-slug> <source-path>\n",
+    );
     process.exit(1);
   }
   assertPpidInstitutionSlug(slug);
@@ -621,7 +800,7 @@ export async function main() {
     .select("id,slug,name,status")
     .eq("slug", slug)
     .single();
-  if (instError || !institution) {
+  if (instError) {
     process.stderr.write(`Institution "${slug}" not found.\n`);
     process.exit(1);
   }
@@ -644,7 +823,7 @@ export async function main() {
     .select("email,display_name,global_role,disabled_at")
     .eq("id", adminId)
     .single();
-  if (profileError || !profile) {
+  if (profileError) {
     process.stderr.write("Institution admin profile not found.\n");
     process.exit(1);
   }
@@ -665,18 +844,24 @@ export async function main() {
     disabled: profile.disabled_at !== null,
     memberships: [verifiedMembership],
   };
-  const management = createInstitutionManagementContext({
-    actor,
-    membership: verifiedMembership,
-  }, slug);
+  const management = createInstitutionManagementContext(
+    {
+      actor,
+      membership: verifiedMembership,
+    },
+    slug,
+  );
 
   const { endpoint, bearerToken } = readPpidBootstrapConfig(process.env);
-  const synced = await syncPpidAdapterConnection({
-    management,
-    institutionId,
-    endpoint,
-    bearerToken,
-  }, createProductionPpidAdapterSyncPorts(supabase));
+  const synced = await syncPpidAdapterConnection(
+    {
+      management,
+      institutionId,
+      endpoint,
+      bearerToken,
+    },
+    createProductionPpidAdapterSyncPorts(supabase),
+  );
 
   const sourceId = await ensureKnowledgeSource(supabase, institutionId, adminId, sourcePath);
 
@@ -704,12 +889,14 @@ export async function main() {
     toolsByName: synced.toolsByName,
   });
 
-  process.stdout.write(formatPpidBootstrapReport({
-    connectionId: synced.connectionId,
-    discoveryRevision: synced.revision,
-    skills: [...PPID_CANONICAL_SKILL_NAMES],
-    verification: "passed",
-  }));
+  process.stdout.write(
+    formatPpidBootstrapReport({
+      connectionId: synced.connectionId,
+      discoveryRevision: synced.revision,
+      skills: [...PPID_CANONICAL_SKILL_NAMES],
+      verification: "passed",
+    }),
+  );
 }
 
 if (process.argv[1]?.endsWith("bootstrap-ppid-mvp.ts")) {

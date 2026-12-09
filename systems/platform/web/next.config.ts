@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: repositoryRoot,
   reactStrictMode: true,
   allowedDevOrigins: ["127.0.0.1"],
-  async rewrites() {
+  rewrites() {
     const apiInternalUrl = process.env.API_INTERNAL_URL;
     if (!apiInternalUrl) return [];
     const target = apiInternalUrl.replace(/\/+$/, "");
@@ -28,10 +28,7 @@ const nextConfig: NextConfig = {
     root: repositoryRoot,
   },
   typescript: {
-    tsconfigPath:
-      process.env.NODE_ENV === "production"
-        ? "tsconfig.build.json"
-        : "tsconfig.json",
+    tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json",
   },
   experimental: {
     optimizePackageImports: ["lucide-react"],

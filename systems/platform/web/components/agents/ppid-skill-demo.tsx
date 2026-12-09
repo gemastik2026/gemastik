@@ -24,7 +24,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileEditor } from "@/components/skill-studio/file-editor";
 import { FileTree } from "@/components/skill-studio/file-tree";
@@ -52,9 +59,11 @@ export function PpidSkillDemo() {
     const query = search.trim().toLowerCase();
     return skills.filter((skill) => {
       if (filter !== "all" && skill.status !== filter) return false;
-      return !query
-        || skill.name.toLowerCase().includes(query)
-        || skill.description.toLowerCase().includes(query);
+      return (
+        !query ||
+        skill.name.toLowerCase().includes(query) ||
+        skill.description.toLowerCase().includes(query)
+      );
     });
   }, [filter, search, skills]);
 
@@ -74,7 +83,7 @@ export function PpidSkillDemo() {
     const saved = { ...skill, updatedAt: "Baru saja" };
     setSkills((current) => {
       if (isNew) return [saved, ...current];
-      return current.map((item) => item.id === saved.id ? saved : item);
+      return current.map((item) => (item.id === saved.id ? saved : item));
     });
     setEditing(null);
     setIsNew(false);
@@ -83,30 +92,45 @@ export function PpidSkillDemo() {
   };
 
   const duplicateSkill = (skill: PpidSkillDemoItem) => {
-    setSkills((current) => [{
-      ...structuredClone(skill),
-      id: `${skill.id}-copy-${Date.now()}`,
-      name: `${skill.name} (Salinan)`,
-      status: "draft",
-      updatedAt: "Baru saja",
-    }, ...current]);
+    setSkills((current) => [
+      {
+        ...structuredClone(skill),
+        id: `${skill.id}-copy-${String(Date.now())}`,
+        name: `${skill.name} (Salinan)`,
+        status: "draft",
+        updatedAt: "Baru saja",
+      },
+      ...current,
+    ]);
     setNotice(`${skill.name} berhasil diduplikasi.`);
   };
 
   const toggleArchive = (skill: PpidSkillDemoItem) => {
     const nextStatus = skill.status === "archived" ? "draft" : "archived";
-    setSkills((current) => current.map((item) =>
-      item.id === skill.id ? { ...item, status: nextStatus, updatedAt: "Baru saja" } : item,
-    ));
-    setNotice(nextStatus === "archived" ? `${skill.name} diarsipkan.` : `${skill.name} dipulihkan sebagai draf.`);
+    setSkills((current) =>
+      current.map((item) =>
+        item.id === skill.id ? { ...item, status: nextStatus, updatedAt: "Baru saja" } : item,
+      ),
+    );
+    setNotice(
+      nextStatus === "archived"
+        ? `${skill.name} diarsipkan.`
+        : `${skill.name} dipulihkan sebagai draf.`,
+    );
   };
 
   const togglePublication = (skill: PpidSkillDemoItem) => {
     const nextStatus = skill.status === "published" ? "draft" : "published";
-    setSkills((current) => current.map((item) =>
-      item.id === skill.id ? { ...item, status: nextStatus, updatedAt: "Baru saja" } : item,
-    ));
-    setNotice(nextStatus === "published" ? `${skill.name} berhasil diaktifkan.` : `${skill.name} dijadikan draf.`);
+    setSkills((current) =>
+      current.map((item) =>
+        item.id === skill.id ? { ...item, status: nextStatus, updatedAt: "Baru saja" } : item,
+      ),
+    );
+    setNotice(
+      nextStatus === "published"
+        ? `${skill.name} berhasil diaktifkan.`
+        : `${skill.name} dijadikan draf.`,
+    );
   };
 
   if (editing) {
@@ -114,7 +138,9 @@ export function PpidSkillDemo() {
       <PpidSkillEditor
         value={editing}
         isNew={isNew}
-        onBack={() => setEditing(null)}
+        onBack={() => {
+          setEditing(null);
+        }}
         onSave={saveSkill}
       />
     );
@@ -130,16 +156,31 @@ export function PpidSkillDemo() {
       </div>
 
       {notice ? (
-        <div className="flex items-center justify-between border border-[#b7b9be] bg-white px-3 py-2 text-sm text-[#292a2e]" role="status">
-          <span className="flex items-center gap-2"><CheckIcon className="size-4 text-[#1868db]" />{notice}</span>
-          <button className="text-[#1868db] hover:underline" onClick={() => setNotice(null)}>Tutup</button>
+        <div
+          className="flex items-center justify-between border border-[#b7b9be] bg-white px-3 py-2 text-sm text-[#292a2e]"
+          role="status"
+        >
+          <span className="flex items-center gap-2">
+            <CheckIcon className="size-4 text-[#1868db]" />
+            {notice}
+          </span>
+          <button
+            className="text-[#1868db] hover:underline"
+            onClick={() => {
+              setNotice(null);
+            }}
+          >
+            Tutup
+          </button>
         </div>
       ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Input
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
           placeholder="Cari Skill..."
           aria-label="Cari Skill"
           className="max-w-xs rounded-[3px]"
@@ -150,7 +191,12 @@ export function PpidSkillDemo() {
         </Button>
       </div>
 
-      <Tabs value={filter} onValueChange={(value) => setFilter(value as CollectionFilter)}>
+      <Tabs
+        value={filter}
+        onValueChange={(value) => {
+          setFilter(value as CollectionFilter);
+        }}
+      >
         <TabsList>
           <TabsTrigger value="all">Semua</TabsTrigger>
           <TabsTrigger value="published">Aktif</TabsTrigger>
@@ -168,7 +214,9 @@ export function PpidSkillDemo() {
               <TableHead>Tool</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Terakhir diperbarui</TableHead>
-              <TableHead><span className="sr-only">Tindakan</span></TableHead>
+              <TableHead>
+                <span className="sr-only">Tindakan</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -177,7 +225,9 @@ export function PpidSkillDemo() {
                 <TableCell>
                   <button
                     className="font-medium text-[#101214] hover:text-[#1868db] hover:underline"
-                    onClick={() => editSkill(skill)}
+                    onClick={() => {
+                      editSkill(skill);
+                    }}
                   >
                     {skill.name}
                   </button>
@@ -186,22 +236,57 @@ export function PpidSkillDemo() {
                   <span className="line-clamp-2">{skill.description}</span>
                 </TableCell>
                 <TableCell className="text-[#505258]">{skill.tools.length} tool</TableCell>
-                <TableCell><StatusBadge status={skill.status} /></TableCell>
-                <TableCell className="whitespace-nowrap text-[#505258]">{skill.updatedAt}</TableCell>
+                <TableCell>
+                  <StatusBadge status={skill.status} />
+                </TableCell>
+                <TableCell className="whitespace-nowrap text-[#505258]">
+                  {skill.updatedAt}
+                </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Buka tindakan ${skill.name}`} />}>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Buka tindakan ${skill.name}`}
+                        />
+                      }
+                    >
                       <MoreHorizontalIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => editSkill(skill)}><EyeIcon />Buka</DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => duplicateSkill(skill)}><CopyIcon />Duplikasi</DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          editSkill(skill);
+                        }}
+                      >
+                        <EyeIcon />
+                        Buka
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          duplicateSkill(skill);
+                        }}
+                      >
+                        <CopyIcon />
+                        Duplikasi
+                      </DropdownMenuItem>
                       {skill.status !== "archived" ? (
-                        <DropdownMenuItem onClick={() => togglePublication(skill)}>
-                          <ZapIcon />{skill.status === "published" ? "Jadikan draf" : "Aktifkan"}
+                        <DropdownMenuItem
+                          onClick={() => {
+                            togglePublication(skill);
+                          }}
+                        >
+                          <ZapIcon />
+                          {skill.status === "published" ? "Jadikan draf" : "Aktifkan"}
                         </DropdownMenuItem>
                       ) : null}
-                      <DropdownMenuItem onClick={() => toggleArchive(skill)}>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          toggleArchive(skill);
+                        }}
+                      >
                         {skill.status === "archived" ? <RotateCcwIcon /> : <ArchiveIcon />}
                         {skill.status === "archived" ? "Pulihkan" : "Arsipkan"}
                       </DropdownMenuItem>
@@ -249,31 +334,35 @@ function PpidSkillEditor({
   const [validation, setValidation] = useState<"idle" | "valid" | "invalid">("idle");
   const activeFile = files.find((file) => file.path === selectedPath);
   const hasSkillMd = files.some((file) => file.path === "SKILL.md" && file.text?.trim());
-  const mcpConnections = [{
-    id: "ppid-adapter",
-    name: "PPID Adapter",
-    health: "healthy" as const,
-    owner: {
-      ownerScope: "institution" as const,
-      institutionId: "00000000-0000-4000-8000-000000000002",
-      institutionSlug: "demo-ppid",
-      institutionName: "Instansi Demo",
-      institutionStatus: "active" as const,
+  const mcpConnections = [
+    {
+      id: "ppid-adapter",
+      name: "PPID Adapter",
+      health: "healthy" as const,
+      owner: {
+        ownerScope: "institution" as const,
+        institutionId: "00000000-0000-4000-8000-000000000002",
+        institutionSlug: "demo-ppid",
+        institutionName: "Instansi Demo",
+        institutionStatus: "active" as const,
+      },
+      tools: value.tools.map((tool) => ({
+        id: tool.name,
+        name: tool.name,
+        description: describeMcpTool(tool.name),
+        inputSchema: inputSchemaForMcpTool(tool.name),
+      })),
     },
-    tools: value.tools.map((tool) => ({
-      id: tool.name,
-      name: tool.name,
-      description: describeMcpTool(tool.name),
-      inputSchema: inputSchemaForMcpTool(tool.name),
-    })),
-  }];
+  ];
 
   const updateText = (text: string) => {
-    setFiles((current) => current.map((file) =>
-      file.path === selectedPath
-        ? { ...file, text, byteSize: new TextEncoder().encode(text).byteLength }
-        : file,
-    ));
+    setFiles((current) =>
+      current.map((file) =>
+        file.path === selectedPath
+          ? { ...file, text, byteSize: new TextEncoder().encode(text).byteLength }
+          : file,
+      ),
+    );
     setDirty(true);
     setValidation("idle");
   };
@@ -306,9 +395,9 @@ function PpidSkillEditor({
         name: heading || projection.name,
         description: projection.description,
         instructions: projection.instructions,
-        packageFiles: files
-          .filter((file) => file.isText && file.text !== null)
-          .map((file) => ({ path: file.path, text: file.text! })),
+        packageFiles: files.flatMap((file) =>
+          file.isText && file.text !== null ? [{ path: file.path, text: file.text }] : [],
+        ),
       });
     } catch {
       setValidation("invalid");
@@ -323,8 +412,12 @@ function PpidSkillEditor({
             <ArrowLeftIcon />
           </Button>
           <div>
-            <h2 className="text-lg font-semibold text-[#101214]">{isNew ? "Tambah Skill" : "Skill Studio"}</h2>
-            <p className="text-sm text-[#505258]">{isNew ? "Susun paket Skill baru untuk layanan PPID." : value.name}</p>
+            <h2 className="text-lg font-semibold text-[#101214]">
+              {isNew ? "Tambah Skill" : "Skill Studio"}
+            </h2>
+            <p className="text-sm text-[#505258]">
+              {isNew ? "Susun paket Skill baru untuk layanan PPID." : value.name}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -336,7 +429,9 @@ function PpidSkillEditor({
         <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertTitle>SKILL.md belum valid</AlertTitle>
-          <AlertDescription>Pastikan frontmatter berisi nama dan deskripsi yang valid.</AlertDescription>
+          <AlertDescription>
+            Pastikan frontmatter berisi nama dan deskripsi yang valid.
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -349,12 +444,17 @@ function PpidSkillEditor({
             onAdd={() => {
               const path = window.prompt("Nama file baru:");
               if (!path || files.some((file) => file.path === path)) return;
-              setFiles((current) => [...current, textFile(`${value.id}-${Date.now()}`, path, "")]);
+              setFiles((current) => [
+                ...current,
+                textFile(`${value.id}-${String(Date.now())}`, path, ""),
+              ]);
               setSelectedPath(path);
               setDirty(true);
             }}
             onRename={(from, to) => {
-              setFiles((current) => current.map((file) => file.path === from ? { ...file, path: to } : file));
+              setFiles((current) =>
+                current.map((file) => (file.path === from ? { ...file, path: to } : file)),
+              );
               if (selectedPath === from) setSelectedPath(to);
               setDirty(true);
             }}
@@ -366,7 +466,8 @@ function PpidSkillEditor({
           />
           <div className="mt-4 border border-[#dddee1] bg-white p-3 text-xs leading-5 text-[#505258]">
             <strong className="block text-[#101214]">Paket Skill</strong>
-            `SKILL.md` menjadi panduan utama. Simpan alur dan referensi pendukung di dalam folder `references/`.
+            `SKILL.md` menjadi panduan utama. Simpan alur dan referensi pendukung di dalam folder
+            `references/`.
           </div>
         </div>
 
@@ -378,20 +479,31 @@ function PpidSkillEditor({
               Pilih file untuk mulai menyunting.
             </div>
           )}
-          <McpReferencePanel
-            initialConnections={mcpConnections}
-            onRefresh={() => undefined}
-          />
+          <McpReferencePanel initialConnections={mcpConnections} onRefresh={() => undefined} />
         </div>
       </div>
 
       <div className="management-sticky-action sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#dddee1] bg-white/95 py-4 backdrop-blur">
         <div className="flex items-center gap-3">
           <p role="status" className="flex items-center gap-2 text-sm text-[#505258]">
-            {dirty ? <><CircleIcon className="size-3.5" />Belum disimpan</> : <><CheckIcon className="size-3.5" />Tersimpan</>}
+            {dirty ? (
+              <>
+                <CircleIcon className="size-3.5" />
+                Belum disimpan
+              </>
+            ) : (
+              <>
+                <CheckIcon className="size-3.5" />
+                Tersimpan
+              </>
+            )}
           </p>
-          {validation === "valid" ? <span className="text-xs text-[#4c6b1f]">Validasi berhasil</span> : null}
-          <Button variant="outline" size="sm" className="rounded-full" onClick={validate}>Validasi</Button>
+          {validation === "valid" ? (
+            <span className="text-xs text-[#4c6b1f]">Validasi berhasil</span>
+          ) : null}
+          <Button variant="outline" size="sm" className="rounded-full" onClick={validate}>
+            Validasi
+          </Button>
         </div>
         <Button
           className="rounded-full bg-[#1868db] hover:bg-[#1558bc]"
@@ -408,7 +520,7 @@ function PpidSkillEditor({
 function createSkillFiles(skill: PpidSkillDemoItem): SkillPackageFile[] {
   if (skill.packageFiles?.length) {
     return skill.packageFiles.map((file, index) =>
-      textFile(`${skill.id}-saved-${index}`, file.path, file.text),
+      textFile(`${skill.id}-saved-${String(index)}`, file.path, file.text),
     );
   }
 
@@ -432,7 +544,7 @@ ${body}
 `;
   const flow = `# Alur layanan
 
-${skill.steps.map((step, index) => `${index + 1}. **${step.title}** — ${step.description}${step.tool ? `\n   - Tool: \`${step.tool}\`` : ""}`).join("\n")}
+${skill.steps.map((step, index) => `${String(index + 1)}. **${step.title}** — ${step.description}${step.tool ? `\n   - Tool: \`${step.tool}\`` : ""}`).join("\n")}
 `;
   const dataAndTools = `# Data dan Tool
 
@@ -465,13 +577,14 @@ function textFile(id: string, path: string, text: string): SkillPackageFile {
 }
 
 function normalizeName(name: string) {
-  return name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    || "skill-baru";
+  return (
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "skill-baru"
+  );
 }
 
 function describeMcpTool(name: string) {

@@ -57,14 +57,23 @@ function parseMatrix(evidencePath?: string): AcceptanceRow[] {
     }
     if (line.startsWith("| ---")) continue;
     if (line.startsWith("|") && inTable) {
-      const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+      const cells = line
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim());
       if (cells.length >= 6 && cells[0].startsWith("AC-")) {
         rows.push({
           id: cells[0],
           criterion: cells[1],
           owner: cells[2],
-          testIds: cells[3].split(",").map((t) => t.trim()).filter(Boolean),
-          requiredGates: cells[4].split(",").map((g) => g.trim()).filter(Boolean),
+          testIds: cells[3]
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean),
+          requiredGates: cells[4]
+            .split(",")
+            .map((g) => g.trim())
+            .filter(Boolean),
           status: cells[5],
         });
       }
@@ -86,17 +95,20 @@ it("accepts passed AC only when every required gate ran without skips", () => {
     ["log", "-1", "--format=%H", "--", "docs/quality/gov-agent-mvp-run.json"],
     { cwd: REPOSITORY_ROOT, encoding: "utf8" },
   ).trim();
-  const expectedGovAgentSha = process.env.MVP_EXPECTED_GOV_AGENT_SHA ?? execFileSync(
-    "git",
-    ["rev-parse", `${evidenceCommit}^`],
-    { cwd: REPOSITORY_ROOT, encoding: "utf8" },
-  ).trim();
+  const expectedGovAgentSha =
+    process.env.MVP_EXPECTED_GOV_AGENT_SHA ??
+    execFileSync("git", ["rev-parse", `${evidenceCommit}^`], {
+      cwd: REPOSITORY_ROOT,
+      encoding: "utf8",
+    }).trim();
   expect(evidence.govAgentImplementationSha).toBe(expectedGovAgentSha);
-  expect(evidence.ppidSha).toBe(execFileSync(
-    "git",
-    ["-C", process.env.PPID_REPO_PATH ?? "/home/faishal/ppid", "rev-parse", "HEAD"],
-    { encoding: "utf8" },
-  ).trim());
+  expect(evidence.ppidSha).toBe(
+    execFileSync(
+      "git",
+      ["-C", process.env.PPID_REPO_PATH ?? "/home/faishal/ppid", "rev-parse", "HEAD"],
+      { encoding: "utf8" },
+    ).trim(),
+  );
   for (const gate of evidence.gates) {
     expect(gate.status).toBe("passed");
     expect(gate.skippedTests).toBe(0);
@@ -104,7 +116,11 @@ it("accepts passed AC only when every required gate ran without skips", () => {
   for (const row of parseMatrix().filter((row) => row.status === "passed")) {
     expect(row.owner).not.toBe("");
     expect(row.testIds).not.toEqual([]);
-    expect(row.requiredGates.every((id) => evidence.gates.some((gate) => gate.id === id && gate.status === "passed"))).toBe(true);
+    expect(
+      row.requiredGates.every((id) =>
+        evidence.gates.some((gate) => gate.id === id && gate.status === "passed"),
+      ),
+    ).toBe(true);
   }
 });
 
@@ -114,15 +130,12 @@ describe("owner-scoped agent resource evidence contract", () => {
     "utf8",
   );
 
-  const FORBIDDEN_EVIDENCE = [
-    "credential",
-    "signed urls",
-    "raw content",
-    "external raw error",
-  ];
+  const FORBIDDEN_EVIDENCE = ["credential", "signed urls", "raw content", "external raw error"];
 
   it("documents that evidence excludes credentials, signed URLs, raw content, and external raw errors", () => {
-    expect(doc).toMatch(/Evidence excludes credentials, signed URLs, raw content, and external raw errors/i);
+    expect(doc).toMatch(
+      /Evidence excludes credentials, signed URLs, raw content, and external raw errors/i,
+    );
     for (const token of FORBIDDEN_EVIDENCE) {
       expect(doc.toLowerCase()).toContain(token.toLowerCase());
     }

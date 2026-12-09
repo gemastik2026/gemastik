@@ -67,7 +67,11 @@ function MemberStatusAction({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction disabled={isPending} onClick={update} variant={nextStatus === "inactive" ? "destructive" : "default"}>
+          <AlertDialogAction
+            disabled={isPending}
+            onClick={update}
+            variant={nextStatus === "inactive" ? "destructive" : "default"}
+          >
             {verb}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -98,8 +102,12 @@ export function MemberTable({
           <TableRow key={member.id}>
             <TableCell className="font-medium">{member.displayName ?? "Belum diatur"}</TableCell>
             <TableCell>{member.email}</TableCell>
-            <TableCell><StatusBadge status={member.status} /></TableCell>
-            <TableCell><MemberStatusAction institutionId={institutionId} member={member} /></TableCell>
+            <TableCell>
+              <StatusBadge status={member.status} />
+            </TableCell>
+            <TableCell>
+              <MemberStatusAction institutionId={institutionId} member={member} />
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

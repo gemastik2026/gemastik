@@ -5,7 +5,7 @@ export type Membership = {
   institutionLogoPath?: string | null;
   institutionStatus: "active" | "inactive";
   membershipStatus: "active" | "inactive";
-  role: "institution_admin";
+  role: string;
 };
 
 export type UserActor = {

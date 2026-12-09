@@ -33,20 +33,20 @@ type JsonSchema = {
   required?: string[];
 };
 
-function fieldTransportSchema(field: LiveGovAgent["skills"][number]["fields"][number]): z.ZodTypeAny {
+function fieldTransportSchema(field: LiveGovAgent["skills"][number]["fields"][number]): z.ZodType {
   if (field.fieldType === "number") return z.number();
   if (field.fieldType === "boolean") return z.boolean();
   return z.string();
 }
 
-function nullableOptional(schema: z.ZodTypeAny): z.ZodTypeAny {
+function nullableOptional(schema: z.ZodType): z.ZodType {
   return schema.nullable().optional();
 }
 
 function transportSchemaFor(
   property: JsonSchema,
   payloadSkill?: LiveGovAgent["skills"][number],
-): z.ZodTypeAny {
+): z.ZodType {
   switch (property.type) {
     case "integer":
     case "number":
@@ -57,7 +57,7 @@ function transportSchemaFor(
       return z.array(z.unknown());
     case "object": {
       const staticProperties = property.properties ?? {};
-      const shape: Record<string, z.ZodTypeAny> = {};
+      const shape: Record<string, z.ZodType> = {};
       if (Object.keys(staticProperties).length > 0) {
         for (const [key, nestedProperty] of Object.entries(staticProperties)) {
           shape[key] = nullableOptional(transportSchemaFor(nestedProperty));
@@ -78,10 +78,13 @@ function platformManagedFieldKeys(
   live: LiveGovAgent,
   mutationTool: LiveGovAgent["tools"][number],
 ): Set<string> {
-  const policies = mutationTool.documentPolicies.length > 0
-    ? mutationTool.documentPolicies
-    : live.documentPolicies.filter((policy) => policy.operation === mutationTool.runtimeName);
-  return new Set(policies.flatMap((policy) => policy.documentFields.map((field) => field.fieldKey)));
+  const policies =
+    mutationTool.documentPolicies.length > 0
+      ? mutationTool.documentPolicies
+      : live.documentPolicies.filter((policy) => policy.operation === mutationTool.runtimeName);
+  return new Set(
+    policies.flatMap((policy) => policy.documentFields.map((field) => field.fieldKey)),
+  );
 }
 
 function isDocumentArraySchema(property: JsonSchema): boolean {
@@ -89,9 +92,7 @@ function isDocumentArraySchema(property: JsonSchema): boolean {
     return false;
   }
   const itemProperties = property.items.properties ?? {};
-  return ["field_key", "filename", "mime_type", "size_bytes"].every(
-    (key) => key in itemProperties,
-  );
+  return ["field_key", "filename", "mime_type", "size_bytes"].every((key) => key in itemProperties);
 }
 
 function platformManagedInputKeys(
@@ -99,7 +100,7 @@ function platformManagedInputKeys(
   mutationTool: LiveGovAgent["tools"][number],
 ): Set<string> {
   const managed = platformManagedFieldKeys(live, mutationTool);
-  const properties = ((mutationTool.inputSchema as JsonSchema).properties ?? {});
+  const properties = (mutationTool.inputSchema as JsonSchema).properties ?? {};
   for (const [key, property] of Object.entries(properties)) {
     if (isDocumentArraySchema(property)) managed.add(key);
   }
@@ -113,20 +114,17 @@ function platformManagedInputKeys(
 export function compileSubmitParameters(
   live: LiveGovAgent,
   mutationTool: LiveGovAgent["tools"][number],
-): z.ZodObject<Record<string, z.ZodTypeAny>> {
+): z.ZodObject<Record<string, z.ZodType>> {
   const inputSchema = mutationTool.inputSchema as JsonSchema;
   const skill = resolveSkillForOperation(live, mutationTool.runtimeName);
   if (!skill) throw new Error("MUTATION_SKILL_NOT_FOUND");
   const properties = inputSchema.properties ?? {};
   const managedFieldKeys = platformManagedInputKeys(live, mutationTool);
-  const shape: Record<string, z.ZodTypeAny> = {};
+  const shape: Record<string, z.ZodType> = {};
 
   for (const [key, property] of Object.entries(properties)) {
-    if (
-      key === "idempotency_key"
-      || key === "idempotencyKey"
-      || managedFieldKeys.has(key)
-    ) continue;
+    if (key === "idempotency_key" || key === "idempotencyKey" || managedFieldKeys.has(key))
+      continue;
     // Keep only primitive transport typing here. The MCP server owns
     // requiredness, enum, format, bounds, and all other business validation.
     // OpenAI strict tool schemas require every object property to be required;
@@ -149,7 +147,7 @@ export type SubmitToolDeps = {
 export type SubmitTool = {
   name: string;
   description: string;
-  parameters: z.ZodObject<Record<string, z.ZodTypeAny>>;
+  parameters: z.ZodObject<Record<string, z.ZodType>>;
   needsApproval: boolean;
   execute: (args: Record<string, unknown>, context?: unknown) => Promise<string>;
 };
@@ -159,14 +157,15 @@ export type SubmitTool = {
  * needsApproval is unconditionally true; execute re-validates the GateState
  * server-side (defense in depth) before dispatching the MCP mutation.
  */
-export function buildSubmitTools(
-  live: LiveGovAgent,
-  deps: SubmitToolDeps,
-): SubmitTool[] {
+export function buildSubmitTools(live: LiveGovAgent, deps: SubmitToolDeps): SubmitTool[] {
   const seenOperations = new Set<string>();
   return live.tools
     .filter((candidate) => {
-      if (!candidate.available || !candidate.mutation || seenOperations.has(candidate.runtimeName)) {
+      if (
+        !candidate.available ||
+        !candidate.mutation ||
+        seenOperations.has(candidate.runtimeName)
+      ) {
         return false;
       }
       seenOperations.add(candidate.runtimeName);
@@ -176,29 +175,32 @@ export function buildSubmitTools(
       if (!resolveSkillForOperation(live, mutationTool.runtimeName)) return [];
       const parameters = compileSubmitParameters(live, mutationTool);
       const operation = mutationTool.runtimeName;
-      return [{
-        name: submitToolName(operation),
-        description: [
-          mutationTool.description || `Siapkan pengajuan ${operation} untuk dikirim ke sistem instansi.`,
-          "Ini adalah tool workflow untuk membuka gerbang persetujuan platform, bukan instruksi untuk menulis ringkasan secara manual.",
-          "Panggil segera setelah validator bound menyatakan draf valid dan prepare_mcp_attachments berhasil.",
-          "Jangan menulis ringkasan pengajuan atau pertanyaan persetujuan di prosa; pemanggilan tool ini yang membuat platform menampilkan ringkasan dan meminta persetujuan warga.",
-        ].join(" "),
-        parameters,
-        needsApproval: true,
-        execute: async (args) => {
-          const typedArgs = args as Record<string, unknown>;
-          assertExecutionAuthorized(deps.gate.current, operation, typedArgs);
-          const result = await deps.dispatch({
-            conversationId: deps.conversationId,
-            live,
-            operation,
-            arguments: typedArgs,
-            confirmationId: deps.gate.current.confirmationId ?? crypto.randomUUID(),
-            reviewVersion: deps.gate.current.reviewVersion,
-          });
-          return result.message;
+      return [
+        {
+          name: submitToolName(operation),
+          description: [
+            mutationTool.description ||
+              `Siapkan pengajuan ${operation} untuk dikirim ke sistem instansi.`,
+            "Ini adalah tool workflow untuk membuka gerbang persetujuan platform, bukan instruksi untuk menulis ringkasan secara manual.",
+            "Panggil segera setelah validator bound menyatakan draf valid dan prepare_mcp_attachments berhasil.",
+            "Jangan menulis ringkasan pengajuan atau pertanyaan persetujuan di prosa; pemanggilan tool ini yang membuat platform menampilkan ringkasan dan meminta persetujuan warga.",
+          ].join(" "),
+          parameters,
+          needsApproval: true,
+          execute: async (args) => {
+            const typedArgs = args;
+            assertExecutionAuthorized(deps.gate.current, operation, typedArgs);
+            const result = await deps.dispatch({
+              conversationId: deps.conversationId,
+              live,
+              operation,
+              arguments: typedArgs,
+              confirmationId: deps.gate.current.confirmationId ?? crypto.randomUUID(),
+              reviewVersion: deps.gate.current.reviewVersion,
+            });
+            return result.message;
+          },
         },
-      }];
+      ];
     });
 }

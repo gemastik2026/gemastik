@@ -8,17 +8,22 @@ import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import { KNOWLEDGE_SNAPSHOT_BUCKET } from "@/lib/knowledge/snapshots";
 const suite = integrationEnabled ? describe : describe.skip;
 
-beforeAll(() => stubServerEnv());
+beforeAll(() => {
+  stubServerEnv();
+});
 
 function contextForActor(
   actor: Parameters<typeof authorizeInstitutionAdmin>[0],
   fixture: Pick<Fixture, "institutionSlug"> & { institutionId: string },
 ) {
   const membership = authorizeInstitutionAdmin(actor, fixture.institutionSlug);
-  return createWorkspaceKnowledgeContext({
-    actor,
-    membership,
-  } satisfies AuthorizedInstitutionAdmin, fixture.institutionSlug);
+  return createWorkspaceKnowledgeContext(
+    {
+      actor,
+      membership,
+    } satisfies AuthorizedInstitutionAdmin,
+    fixture.institutionSlug,
+  );
 }
 
 type Fixture = {
@@ -64,10 +69,14 @@ async function createEditableFixture(): Promise<Fixture> {
     role: "institution_admin",
     status: "active",
   });
-  const { data: space, error: spaceError } = await db.from("knowledge_spaces").insert({
-    owner_scope: "institution",
-    institution_id: institutionId,
-  }).select("id").single();
+  const { data: space, error: spaceError } = await db
+    .from("knowledge_spaces")
+    .insert({
+      owner_scope: "institution",
+      institution_id: institutionId,
+    })
+    .select("id")
+    .single();
   if (spaceError) throw spaceError;
   const spaceId = space.id;
 
@@ -79,11 +88,12 @@ async function createEditableFixture(): Promise<Fixture> {
   const checksum = createHash("sha256").update(markdown).digest("hex");
   const path = `${institutionId}/${sourceId}/revisions/${latestRevisionId}/${checksum}.md`;
 
-  const upload = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-    path,
-    new Blob([markdown], { type: "text/markdown" }),
-    { contentType: "text/markdown", upsert: false },
-  );
+  const upload = await db.storage
+    .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+    .upload(path, new Blob([markdown], { type: "text/markdown" }), {
+      contentType: "text/markdown",
+      upsert: false,
+    });
   if (upload.error) throw upload.error;
 
   await db.from("knowledge_sources").insert({
@@ -130,7 +140,8 @@ async function createEditableFixture(): Promise<Fixture> {
     progress: 60,
     max_attempts: 3,
   });
-  await db.from("knowledge_sources")
+  await db
+    .from("knowledge_sources")
     .update({ latest_revision_id: latestRevisionId, active_revision_id: activeRevisionId })
     .eq("id", sourceId)
     .eq("knowledge_space_id", spaceId);
@@ -148,14 +159,27 @@ async function createEditableFixture(): Promise<Fixture> {
     markdown,
     path,
     checksum,
-    context: createWorkspaceKnowledgeContext({
-      actor: {
-        id: adminId,
-        email,
-        displayName: email,
-        globalRole: null,
-        disabled: false,
-        memberships: [{
+    context: createWorkspaceKnowledgeContext(
+      {
+        actor: {
+          id: adminId,
+          email,
+          displayName: email,
+          globalRole: null,
+          disabled: false,
+          memberships: [
+            {
+              institutionId,
+              institutionSlug,
+              institutionName: `Editable ${suffix}`,
+              institutionLogoUrl: "",
+              institutionStatus: "active",
+              membershipStatus: "active",
+              role: "institution_admin",
+            },
+          ],
+        },
+        membership: {
           institutionId,
           institutionSlug,
           institutionName: `Editable ${suffix}`,
@@ -163,20 +187,16 @@ async function createEditableFixture(): Promise<Fixture> {
           institutionStatus: "active",
           membershipStatus: "active",
           role: "institution_admin",
-        }],
+        },
       },
-      membership: {
-        institutionId,
-        institutionSlug,
-        institutionName: `Editable ${suffix}`,
-        institutionLogoUrl: "",
-        institutionStatus: "active",
-        membershipStatus: "active",
-        role: "institution_admin",
-      },
-    }, institutionSlug),
+      institutionSlug,
+    ),
     cleanup: async () => {
-      await db.from("knowledge_sources").delete().eq("id", sourceId).eq("knowledge_space_id", spaceId);
+      await db
+        .from("knowledge_sources")
+        .delete()
+        .eq("id", sourceId)
+        .eq("knowledge_space_id", spaceId);
       await db.from("institutions").delete().eq("id", institutionId);
       await db.auth.admin.deleteUser(adminId);
     },
@@ -219,7 +239,10 @@ suite("knowledge inline editing services", () => {
 
     expect(Object.keys(status)).not.toContain("markdown");
     expect(Object.keys(status)).not.toContain("contentState");
-    expect(status.latestRevision).toMatchObject({ id: fixture.latestRevisionId, status: "processing" });
+    expect(status.latestRevision).toMatchObject({
+      id: fixture.latestRevisionId,
+      status: "processing",
+    });
     expect(status.activeRevision).toMatchObject({ id: fixture.activeRevisionId, status: "ready" });
   });
 
@@ -228,10 +251,12 @@ suite("knowledge inline editing services", () => {
     cleanup = fixture.cleanup;
     const other = await createEditableFixture();
 
-    await expect(getKnowledgeSourceDetail({
-      context: other.context,
-      sourceId: fixture.sourceId,
-    })).rejects.toThrow();
+    await expect(
+      getKnowledgeSourceDetail({
+        context: other.context,
+        sourceId: fixture.sourceId,
+      }),
+    ).rejects.toThrow();
     await other.cleanup();
   });
 
@@ -246,14 +271,19 @@ suite("knowledge inline editing services", () => {
     });
     if (error) throw error;
 
-    expect(() => contextForActor({
-      id: outsider.user.id,
-      email: outsider.user.email ?? "",
-      displayName: outsider.user.email ?? "Outsider",
-      globalRole: null,
-      disabled: false,
-      memberships: [],
-    }, fixture)).toThrow();
+    expect(() =>
+      contextForActor(
+        {
+          id: outsider.user.id,
+          email: outsider.user.email ?? "",
+          displayName: outsider.user.email ?? "Outsider",
+          globalRole: null,
+          disabled: false,
+          memberships: [],
+        },
+        fixture,
+      ),
+    ).toThrow();
     await db.auth.admin.deleteUser(outsider.user.id);
   });
 
@@ -261,24 +291,34 @@ suite("knowledge inline editing services", () => {
     const fixture = await createEditableFixture();
     cleanup = fixture.cleanup;
     const db = adminClient();
-    await db.from("profiles").update({ disabled_at: new Date().toISOString() }).eq("id", fixture.adminId);
+    await db
+      .from("profiles")
+      .update({ disabled_at: new Date().toISOString() })
+      .eq("id", fixture.adminId);
 
-    expect(() => contextForActor({
-      id: fixture.adminId,
-      email: "disabled@example.invalid",
-      displayName: "Disabled",
-      globalRole: null,
-      disabled: true,
-      memberships: [{
-        institutionId: fixture.institutionId,
-        institutionSlug: fixture.institutionSlug,
-        institutionName: "",
-        institutionLogoUrl: "",
-        institutionStatus: "active",
-        membershipStatus: "active",
-        role: "institution_admin",
-      }],
-    }, fixture)).toThrow();
+    expect(() =>
+      contextForActor(
+        {
+          id: fixture.adminId,
+          email: "disabled@example.invalid",
+          displayName: "Disabled",
+          globalRole: null,
+          disabled: true,
+          memberships: [
+            {
+              institutionId: fixture.institutionId,
+              institutionSlug: fixture.institutionSlug,
+              institutionName: "",
+              institutionLogoUrl: "",
+              institutionStatus: "active",
+              membershipStatus: "active",
+              role: "institution_admin",
+            },
+          ],
+        },
+        fixture,
+      ),
+    ).toThrow();
   });
 
   it("reports content_unavailable when the snapshot object is missing", async () => {
@@ -300,11 +340,9 @@ suite("knowledge inline editing services", () => {
     const fixture = await createEditableFixture();
     cleanup = fixture.cleanup;
     const { db, sourceId } = fixture;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).update(
-      fixture.path,
-      new Blob(["# Isi B\n"], { type: "text/markdown" }),
-      { upsert: true },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .update(fixture.path, new Blob(["# Isi B\n"], { type: "text/markdown" }), { upsert: true });
 
     const detail = await getKnowledgeSourceDetail({
       context: fixture.context,
@@ -320,7 +358,8 @@ suite("knowledge inline editing services", () => {
     cleanup = fixture.cleanup;
     const { db, sourceId, latestRevisionId, activeRevisionId } = fixture;
     await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).remove([fixture.path]);
-    await db.from("knowledge_source_revisions")
+    await db
+      .from("knowledge_source_revisions")
       .update({
         title_snapshot: null,
         content_storage_bucket: null,
@@ -370,7 +409,11 @@ suite("knowledge inline editing services", () => {
       markdown: "# Kedaluwarsa\n",
     });
     expect(conflict).toMatchObject({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 4 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 4,
+      },
     });
 
     const detail = await getKnowledgeSourceDetail({
@@ -389,10 +432,34 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
   it("dropped the four legacy snapshot-ingestion functions", async () => {
     const db = adminClient();
     const calls = [
-      { name: "create_knowledge_revision", args: { actor_id: crypto.randomUUID(), target_institution_id: crypto.randomUUID(), source_id: crypto.randomUUID() } },
-      { name: "reindex_knowledge_source", args: { actor_id: crypto.randomUUID(), target_institution_id: crypto.randomUUID(), source_id: crypto.randomUUID() } },
-      { name: "retry_knowledge_source", args: { actor_id: crypto.randomUUID(), target_institution_id: crypto.randomUUID(), source_id: crypto.randomUUID() } },
-      { name: "retry_knowledge_index", args: { p_institution_id: crypto.randomUUID(), p_source_id: crypto.randomUUID() } },
+      {
+        name: "create_knowledge_revision",
+        args: {
+          actor_id: crypto.randomUUID(),
+          target_institution_id: crypto.randomUUID(),
+          source_id: crypto.randomUUID(),
+        },
+      },
+      {
+        name: "reindex_knowledge_source",
+        args: {
+          actor_id: crypto.randomUUID(),
+          target_institution_id: crypto.randomUUID(),
+          source_id: crypto.randomUUID(),
+        },
+      },
+      {
+        name: "retry_knowledge_source",
+        args: {
+          actor_id: crypto.randomUUID(),
+          target_institution_id: crypto.randomUUID(),
+          source_id: crypto.randomUUID(),
+        },
+      },
+      {
+        name: "retry_knowledge_index",
+        args: { p_institution_id: crypto.randomUUID(), p_source_id: crypto.randomUUID() },
+      },
     ];
     for (const call of calls) {
       const { error } = await rpcCall(db, call.name, call.args);
@@ -411,11 +478,12 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     const markdown = "# Teks lengkap\n";
     const checksum = createHash("sha256").update(markdown).digest("hex");
     const path = `${institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
-    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      path,
-      new Blob([markdown], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    const uploaded = await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(path, new Blob([markdown], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
     expect(uploaded.error).toBeNull();
 
     const { data, error } = await db.rpc("create_knowledge_text_source_with_snapshot", {
@@ -433,8 +501,11 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     });
     expect(error).toBeNull();
 
-    const { data: revisions, error: revisionsError } = await db.from("knowledge_source_revisions")
-      .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum,revision_number")
+    const { data: revisions, error: revisionsError } = await db
+      .from("knowledge_source_revisions")
+      .select(
+        "title_snapshot,content_storage_bucket,content_storage_path,content_checksum,revision_number",
+      )
       .eq("knowledge_space_id", fixture.spaceId)
       .eq("source_id", sourceId)
       .order("revision_number", { ascending: true });
@@ -474,34 +545,40 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     const { adminId, institutionId, institutionSlug } = fixture;
 
     const originalPath = `${institutionId}/fixture/approve.md`;
-    const original = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      originalPath,
-      new Blob(["# Konten asli\n"], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    const original = await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(originalPath, new Blob(["# Konten asli\n"], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
     expect(original.error).toBeNull();
 
-    const { data: draftData, error: draftError } = await rpcCall(db, "create_knowledge_file_draft", {
-      p_actor_id: adminId,
-      p_portal: "workspace",
-      p_context_institution_id: institutionId,
-      p_context_institution_slug: institutionSlug,
-      p_batch_id: null,
-      p_created_by: adminId,
-      p_title: "Draft approval",
-      p_mime: "text/markdown",
-      p_size: 15,
-      p_checksum: createHash("sha256").update("# Konten asli\n").digest("hex"),
-      p_path: originalPath,
-      p_kind: "file",
-    });
+    const { data: draftData, error: draftError } = await rpcCall(
+      db,
+      "create_knowledge_file_draft",
+      {
+        p_actor_id: adminId,
+        p_portal: "workspace",
+        p_context_institution_id: institutionId,
+        p_context_institution_slug: institutionSlug,
+        p_batch_id: null,
+        p_created_by: adminId,
+        p_title: "Draft approval",
+        p_mime: "text/markdown",
+        p_size: 15,
+        p_checksum: createHash("sha256").update("# Konten asli\n").digest("hex"),
+        p_path: originalPath,
+        p_kind: "file",
+      },
+    );
     expect(draftError).toBeNull();
     const draft = (draftData as Array<Record<string, unknown>> | null)?.[0] as unknown as {
       source_id: string;
       draft_id: string;
       job_id: string;
     };
-    if (!draft?.source_id || !draft.draft_id || !draft.job_id) throw new Error("file draft not created");
+    if (!draft?.source_id || !draft.draft_id || !draft.job_id)
+      throw new Error("file draft not created");
 
     const parse = await rpcCall(db, "complete_knowledge_parse", {
       p_job_id: draft.job_id,
@@ -520,31 +597,39 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     const checksum = createHash("sha256").update(markdown).digest("hex");
     const revisionId = crypto.randomUUID();
     const revisionPath = `${institutionId}/${draft.source_id}/revisions/${revisionId}/${checksum}.md`;
-    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      revisionPath,
-      new Blob([markdown], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    const uploaded = await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(revisionPath, new Blob([markdown], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
     expect(uploaded.error).toBeNull();
 
-    const { data: approved, error: approveError } = await rpcCall(db, "approve_knowledge_parse_draft", {
-      p_actor_id: adminId,
-      p_portal: "workspace",
-      p_context_institution_id: institutionId,
-      p_context_institution_slug: institutionSlug,
-      p_source_id: draft.source_id,
-      p_draft_id: draft.draft_id,
-      p_expected_version: 1,
-      p_revision_id: revisionId,
-      p_title: "Hasil disetujui",
-      p_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
-      p_path: revisionPath,
-      p_checksum: checksum,
-    });
+    const { data: approved, error: approveError } = await rpcCall(
+      db,
+      "approve_knowledge_parse_draft",
+      {
+        p_actor_id: adminId,
+        p_portal: "workspace",
+        p_context_institution_id: institutionId,
+        p_context_institution_slug: institutionSlug,
+        p_source_id: draft.source_id,
+        p_draft_id: draft.draft_id,
+        p_expected_version: 1,
+        p_revision_id: revisionId,
+        p_title: "Hasil disetujui",
+        p_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+        p_path: revisionPath,
+        p_checksum: checksum,
+      },
+    );
     expect(approveError).toBeNull();
-    expect((approved as Array<Record<string, unknown>> | null)?.[0]).toMatchObject({ revision_id: revisionId });
+    expect((approved as Array<Record<string, unknown>> | null)?.[0]).toMatchObject({
+      revision_id: revisionId,
+    });
 
-    const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
+    const { data: revision, error: revisionError } = await db
+      .from("knowledge_source_revisions")
       .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum")
       .eq("id", revisionId)
       .eq("knowledge_space_id", fixture.spaceId)
@@ -582,60 +667,73 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     expect(jobError).toBeNull();
     if (!jobId) throw new Error("web scrape job not created");
 
-    const { data: run } = await db.from("web_scrape_runs")
+    const { data: run } = await db
+      .from("web_scrape_runs")
       .select("id")
-      .eq("job_id", jobId as string)
+      .eq("job_id", jobId)
       .single();
     if (!run) throw new Error("web scrape run not created");
 
     const markdown = "# Berita web\n\nIsi web.\n";
     const checksum = createHash("sha256").update(markdown).digest("hex");
-    const { data: item, error: itemError } = await db.from("web_scrape_items").insert({
-      knowledge_space_id: spaceId,
-      canonical_url: canonicalUrl,
-    }).select("id").single();
+    const { data: item, error: itemError } = await db
+      .from("web_scrape_items")
+      .insert({
+        knowledge_space_id: spaceId,
+        canonical_url: canonicalUrl,
+      })
+      .select("id")
+      .single();
     expect(itemError).toBeNull();
     if (!item) throw new Error("web scrape item not created");
 
-    const { data: candidate, error: candidateError } = await db.from("web_scrape_item_revisions").insert({
-      knowledge_space_id: spaceId,
-      item_id: item.id,
-      run_id: run.id,
-      attempt_id: run.id,
-      job_id: jobId as string,
-      canonical_url: canonicalUrl,
-      final_url: canonicalUrl,
-      media_type: "text/markdown",
-      byte_size: markdown.length,
-      raw_checksum: createHash("sha256").update("raw").digest("hex"),
-      normalized_checksum: checksum,
-      original_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/original.md`,
-      normalized_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/normalized.md`,
-      candidate_workspace_key: createHash("sha256").update("workspace").digest("hex"),
-      candidate_document_key: createHash("sha256").update("document").digest("hex"),
-      result_kind: "content",
-      state: "needs_review",
-    }).select("id").single();
+    const { data: candidate, error: candidateError } = await db
+      .from("web_scrape_item_revisions")
+      .insert({
+        knowledge_space_id: spaceId,
+        item_id: item.id,
+        run_id: run.id,
+        attempt_id: run.id,
+        job_id: jobId,
+        canonical_url: canonicalUrl,
+        final_url: canonicalUrl,
+        media_type: "text/markdown",
+        byte_size: markdown.length,
+        raw_checksum: createHash("sha256").update("raw").digest("hex"),
+        normalized_checksum: checksum,
+        original_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/original.md`,
+        normalized_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/normalized.md`,
+        candidate_workspace_key: createHash("sha256").update("workspace").digest("hex"),
+        candidate_document_key: createHash("sha256").update("document").digest("hex"),
+        result_kind: "content",
+        state: "needs_review",
+      })
+      .select("id")
+      .single();
     expect(candidateError).toBeNull();
     if (!candidate) throw new Error("web scrape candidate not created");
 
-    const { data: sourceId, error: resolveError } = await db.rpc("find_or_create_web_scrape_source", {
-      p_actor_id: adminId,
-      p_portal: "workspace",
-      p_context_institution_id: institutionId,
-      p_context_institution_slug: institutionSlug,
-      p_candidate_revision_id: candidate.id,
-    });
+    const { data: sourceId, error: resolveError } = await db.rpc(
+      "find_or_create_web_scrape_source",
+      {
+        p_actor_id: adminId,
+        p_portal: "workspace",
+        p_context_institution_id: institutionId,
+        p_context_institution_slug: institutionSlug,
+        p_candidate_revision_id: candidate.id,
+      },
+    );
     expect(resolveError).toBeNull();
     const sourceIdNonNull = sourceId as string;
 
     const revisionId = crypto.randomUUID();
     const revisionPath = `${institutionId}/${sourceIdNonNull}/revisions/${revisionId}/${checksum}.md`;
-    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      revisionPath,
-      new Blob([markdown], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    const uploaded = await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(revisionPath, new Blob([markdown], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
     expect(uploaded.error).toBeNull();
 
     const { data: prepared, error: prepareError } = await db.rpc("prepare_web_scrape_promotion", {
@@ -655,8 +753,11 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     expect(prepareError).toBeNull();
     expect(prepared?.[0]).toMatchObject({ source_id: sourceIdNonNull, revision_id: revisionId });
 
-    const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
-      .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum,knowledge_space_id")
+    const { data: revision, error: revisionError } = await db
+      .from("knowledge_source_revisions")
+      .select(
+        "title_snapshot,content_storage_bucket,content_storage_path,content_checksum,knowledge_space_id",
+      )
       .eq("id", revisionId)
       .eq("knowledge_space_id", spaceId)
       .single();

@@ -10,9 +10,19 @@ export type KnowledgeRouteDescriptor = {
 export type KnowledgePublicationState = "unpublished" | "published";
 export type KnowledgePublicationAction = "publish" | "unpublish";
 export type KnowledgeProcessingStatus =
-  | "uploaded" | "parsing" | "awaiting_review" | "rejected" | "approved"
-  | "indexing" | "ready" | "parse_failed" | "index_failed"
-  | "pending" | "processing" | "failed" | "superseded";
+  | "uploaded"
+  | "parsing"
+  | "awaiting_review"
+  | "rejected"
+  | "approved"
+  | "indexing"
+  | "ready"
+  | "parse_failed"
+  | "index_failed"
+  | "pending"
+  | "processing"
+  | "failed"
+  | "superseded";
 
 export type KnowledgeSourceListItem = {
   id: string;
@@ -23,12 +33,7 @@ export type KnowledgeSourceListItem = {
 };
 
 export type KnowledgeJobStatus =
-  | "pending"
-  | "processing"
-  | "ready"
-  | "completed"
-  | "failed"
-  | "superseded";
+  "pending" | "processing" | "ready" | "completed" | "failed" | "superseded";
 
 export type KnowledgeContentState = "available" | "content_unavailable";
 
@@ -74,10 +79,11 @@ type KnowledgeSourceDetailBase = KnowledgeSourceListItem & {
   reviewAvailable: boolean;
 };
 
-export type KnowledgeSourceDetail = KnowledgeSourceDetailBase & (
-  | { contentState: "available"; markdown: string; scrapingConfigName?: string }
-  | { contentState: "content_unavailable"; markdown: null; scrapingConfigName?: string }
-);
+export type KnowledgeSourceDetail = KnowledgeSourceDetailBase &
+  (
+    | { contentState: "available"; markdown: string; scrapingConfigName?: string }
+    | { contentState: "content_unavailable"; markdown: null; scrapingConfigName?: string }
+  );
 
 export type KnowledgeSaveSuccess = {
   revisionId: string;
@@ -148,7 +154,8 @@ export type KnowledgeBatchDetail = {
   }>;
 };
 
-export type KnowledgeReviewStatus = "parsing" | "awaiting_review" | "rejected" | "approved" | "parse_failed";
+export type KnowledgeReviewStatus =
+  "parsing" | "awaiting_review" | "rejected" | "approved" | "parse_failed";
 
 export type KnowledgeReviewDetail = {
   sourceId: string;

@@ -118,7 +118,7 @@ describe("reloadKnowledgeDocument", () => {
   });
 
   it("reloads text kind from inline content", async () => {
-    const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
+    const db = mockDbWithStorage(contentBytes);
     const source: SourceRow = {
       id: IDS.source,
       knowledge_space_id: IDS.space,
@@ -134,7 +134,7 @@ describe("reloadKnowledgeDocument", () => {
   });
 
   it("rejects text kind with empty content", async () => {
-    const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
+    const db = mockDbWithStorage(contentBytes);
     const source: SourceRow = {
       id: IDS.source,
       knowledge_space_id: IDS.space,
@@ -148,7 +148,7 @@ describe("reloadKnowledgeDocument", () => {
   });
 
   it("rejects file kind checksum mismatch", async () => {
-    const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
+    const db = mockDbWithStorage(contentBytes);
     const source: SourceRow = {
       id: IDS.source,
       knowledge_space_id: IDS.space,
@@ -175,15 +175,15 @@ describe("reloadWebCandidate", () => {
             eq: () => ({
               eq: () => ({
                 single: vi.fn(async () => ({
-                data: {
-                  knowledge_space_id: "global",
-                  result_id: IDS.revision,
-                  format: "markdown",
-                  storage_key: "job/result/normalized.md",
-                  media_type: "text/markdown",
-                  checksum: contentHash,
-                },
-                error: null,
+                  data: {
+                    knowledge_space_id: "global",
+                    result_id: IDS.revision,
+                    format: "markdown",
+                    storage_key: "job/result/normalized.md",
+                    media_type: "text/markdown",
+                    checksum: contentHash,
+                  },
+                  error: null,
                 })),
               }),
             }),
@@ -205,8 +205,8 @@ describe("reloadWebCandidate", () => {
             eq: () => ({
               eq: () => ({
                 single: vi.fn(async () => ({
-                data: null,
-                error: new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"),
+                  data: null,
+                  error: new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"),
                 })),
               }),
             }),
@@ -227,15 +227,15 @@ describe("reloadWebCandidate", () => {
             eq: () => ({
               eq: () => ({
                 single: vi.fn(async () => ({
-                data: {
-                  knowledge_space_id: "global",
-                  result_id: IDS.revision,
-                  format: "markdown",
-                  storage_key: "job/result/normalized.md",
-                  media_type: "text/markdown",
-                  checksum: "a".repeat(64),
-                },
-                error: null,
+                  data: {
+                    knowledge_space_id: "global",
+                    result_id: IDS.revision,
+                    format: "markdown",
+                    storage_key: "job/result/normalized.md",
+                    media_type: "text/markdown",
+                    checksum: "a".repeat(64),
+                  },
+                  error: null,
                 })),
               }),
             }),

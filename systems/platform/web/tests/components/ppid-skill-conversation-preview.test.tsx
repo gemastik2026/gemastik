@@ -23,8 +23,12 @@ const previews: Array<{ skillName: PpidSkillPreviewKey; firstTool: string }> = [
 
 describe("PpidSkillConversationPreview", () => {
   it("recognizes the normalized package names persisted in SKILL.md", () => {
-    expect(getPpidSkillPreviewKey("permohonan-informasi-publik")).toBe("Permohonan Informasi Publik");
-    expect(getPpidSkillPreviewKey("pelacakan-status-permohonan")).toBe("Pelacakan Status Permohonan");
+    expect(getPpidSkillPreviewKey("permohonan-informasi-publik")).toBe(
+      "Permohonan Informasi Publik",
+    );
+    expect(getPpidSkillPreviewKey("pelacakan-status-permohonan")).toBe(
+      "Pelacakan Status Permohonan",
+    );
     expect(getPpidSkillPreviewKey("pengajuan-keberatan")).toBe("Pengajuan Keberatan");
   });
 

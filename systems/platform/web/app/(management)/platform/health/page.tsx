@@ -7,5 +7,13 @@ export default async function PlatformHealthPage() {
   const actor = await requirePlatformAdmin();
   const health = await getPlatformHealth(actor);
   const summary = summarizePlatformHealth(health);
-  return <div className="flex flex-col gap-6"><PageHeader title="Kesehatan platform" description="Status layanan berbasis metadata tanpa detail tenant atau rahasia." /><HealthOverview summary={summary} /></div>;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Kesehatan platform"
+        description="Status layanan berbasis metadata tanpa detail tenant atau rahasia."
+      />
+      <HealthOverview summary={summary} />
+    </div>
+  );
 }

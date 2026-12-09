@@ -75,12 +75,14 @@ describe("owner-scoped Knowledge snapshots", () => {
   it("rejects every non-owner top-level storage prefix", async () => {
     const checksum = "a".repeat(64);
 
-    expect(() => knowledgeRevisionSnapshotPath({
-      space: platformSpace,
-      sourceId,
-      revisionId,
-      checksum,
-    })).not.toThrow();
+    expect(() =>
+      knowledgeRevisionSnapshotPath({
+        space: platformSpace,
+        sourceId,
+        revisionId,
+        checksum,
+      }),
+    ).not.toThrow();
 
     for (const path of [
       `${sourceId}/revisions/${revisionId}/${checksum}.md`,
@@ -89,11 +91,13 @@ describe("owner-scoped Knowledge snapshots", () => {
       `global/../${sourceId}/revisions/${revisionId}/${checksum}.md`,
       `../platform/${sourceId}/revisions/${revisionId}/${checksum}.md`,
     ]) {
-      await expect(downloadVerifiedKnowledgeSnapshot({
-        bucket: "knowledge-files",
-        path,
-        expectedChecksum: checksum,
-      })).rejects.toThrow("SNAPSHOT_PATH_INVALID");
+      await expect(
+        downloadVerifiedKnowledgeSnapshot({
+          bucket: "knowledge-files",
+          path,
+          expectedChecksum: checksum,
+        }),
+      ).rejects.toThrow("SNAPSHOT_PATH_INVALID");
     }
     expect(storageDownload).not.toHaveBeenCalled();
   });
@@ -103,17 +107,21 @@ describe("owner-scoped Knowledge snapshots", () => {
     const checksum = createHash("sha256").update(bytes).digest("hex");
     storageDownload.mockResolvedValue({ data: new Blob([bytes]), error: null });
 
-    await expect(downloadVerifiedKnowledgeSnapshot({
-      bucket: "knowledge-files",
-      path: `platform/${sourceId}/revisions/${revisionId}/${checksum}.md`,
-      expectedChecksum: checksum,
-    })).resolves.toBe("# Isi\n");
+    await expect(
+      downloadVerifiedKnowledgeSnapshot({
+        bucket: "knowledge-files",
+        path: `platform/${sourceId}/revisions/${revisionId}/${checksum}.md`,
+        expectedChecksum: checksum,
+      }),
+    ).resolves.toBe("# Isi\n");
 
-    await expect(downloadVerifiedKnowledgeSnapshot({
-      bucket: "knowledge-files",
-      path: `${institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`,
-      expectedChecksum: checksum,
-    })).resolves.toBe("# Isi\n");
+    await expect(
+      downloadVerifiedKnowledgeSnapshot({
+        bucket: "knowledge-files",
+        path: `${institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`,
+        expectedChecksum: checksum,
+      }),
+    ).resolves.toBe("# Isi\n");
   });
 
   it("verifies checksum and rejects invalid UTF-8", async () => {
@@ -121,20 +129,24 @@ describe("owner-scoped Knowledge snapshots", () => {
     const checksum = createHash("sha256").update(bytes).digest("hex");
     storageDownload.mockResolvedValue({ data: new Blob([bytes]), error: null });
 
-    await expect(downloadVerifiedKnowledgeSnapshot({
-      bucket: "knowledge-files",
-      path: `platform/${sourceId}/revisions/${revisionId}/${checksum}.md`,
-      expectedChecksum: checksum,
-    })).rejects.toThrow("SNAPSHOT_UTF8_INVALID");
+    await expect(
+      downloadVerifiedKnowledgeSnapshot({
+        bucket: "knowledge-files",
+        path: `platform/${sourceId}/revisions/${revisionId}/${checksum}.md`,
+        expectedChecksum: checksum,
+      }),
+    ).rejects.toThrow("SNAPSHOT_UTF8_INVALID");
   });
 
   it("rejects snapshots larger than the markdown limit before hashing", () => {
-    expect(() => createKnowledgeSnapshot({
-      space: platformSpace,
-      sourceId,
-      revisionId,
-      markdown: "x".repeat(20 * 1024 * 1024 + 1),
-    })).toThrow("SNAPSHOT_TOO_LARGE");
+    expect(() =>
+      createKnowledgeSnapshot({
+        space: platformSpace,
+        sourceId,
+        revisionId,
+        markdown: "x".repeat(20 * 1024 * 1024 + 1),
+      }),
+    ).toThrow("SNAPSHOT_TOO_LARGE");
   });
 });
 
@@ -146,10 +158,12 @@ describe("owner-scoped Knowledge cache tags", () => {
       `knowledge:platform:batch:${batchId}`,
     ]);
     expect(knowledgeOwnerCacheTag(institutionSpace)).toBe(`knowledge:institution:${institutionId}`);
-    expect(knowledgeSourceCacheTag(institutionSpace, sourceId))
-      .toBe(`knowledge:institution:${institutionId}:source:${sourceId}`);
-    expect(knowledgeBatchCacheTag(institutionSpace, batchId))
-      .toBe(`knowledge:institution:${institutionId}:batch:${batchId}`);
+    expect(knowledgeSourceCacheTag(institutionSpace, sourceId)).toBe(
+      `knowledge:institution:${institutionId}:source:${sourceId}`,
+    );
+    expect(knowledgeBatchCacheTag(institutionSpace, batchId)).toBe(
+      `knowledge:institution:${institutionId}:batch:${batchId}`,
+    );
   });
 
   it("returns only the owner tag when no resource identity is supplied", () => {

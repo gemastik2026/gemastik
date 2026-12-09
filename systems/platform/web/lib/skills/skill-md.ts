@@ -5,7 +5,8 @@ import type { SkillMarkdownDocument, SkillProjection } from "./types";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
 
-const compatibilityNameSchema = z.string()
+const compatibilityNameSchema = z
+  .string()
   .trim()
   .min(1, "Nama Skill wajib diisi.")
   .max(120, "Nama Skill maksimal 120 karakter untuk paket kompatibilitas.")
@@ -39,7 +40,7 @@ export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
   if (!match) throw new Error("SKILL.md wajib memiliki YAML frontmatter.");
   const document = parseDocument(match[1], { uniqueKeys: true });
   if (document.errors.length) throw new Error("Frontmatter SKILL.md tidak valid.");
-  const value = document.toJS();
+  const value: unknown = document.toJS();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Frontmatter SKILL.md harus berupa object.");
   }
@@ -64,11 +65,12 @@ function recoverSafeScalarFrontmatter(source: string) {
     // incompatibility. Collections, comments, and already quoted values are
     // deliberately left untouched so malformed YAML is not silently changed.
     if (
-      !value.includes(":")
-      || /^["']/.test(value)
-      || /^[\[\]{}|>-]/.test(value)
-      || /\s+#/.test(value)
-    ) return line;
+      !value.includes(":") ||
+      /^["']/.test(value) ||
+      /^[\[\]{}|>-]/.test(value) ||
+      /\s+#/.test(value)
+    )
+      return line;
     recovered = true;
     return `${match[1]}${match[2]}: ${JSON.stringify(value)}`;
   });
@@ -101,13 +103,15 @@ export function parseCompatibleSkillMarkdown(
     frontmatterSource = recovered.source;
     document = parseDocument(frontmatterSource, { uniqueKeys: true });
     if (document.errors.length > 0) throw new Error("Frontmatter SKILL.md tidak valid.");
-    warnings.push(compatibilityWarning(
-      "FRONTMATTER_RECOVERED",
-      "Frontmatter dipulihkan dari scalar YAML yang tidak dikutip.",
-    ));
+    warnings.push(
+      compatibilityWarning(
+        "FRONTMATTER_RECOVERED",
+        "Frontmatter dipulihkan dari scalar YAML yang tidak dikutip.",
+      ),
+    );
   }
 
-  const value = document.toJS();
+  const value: unknown = document.toJS();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Frontmatter SKILL.md harus berupa object.");
   }
@@ -119,42 +123,54 @@ export function parseCompatibleSkillMarkdown(
 
   for (const key of ["license", "compatibility", "allowed-tools"] as const) {
     if (frontmatter[key] !== undefined && typeof frontmatter[key] !== "string") {
-      warnings.push(compatibilityWarning(
-        "OPTIONAL_FRONTMATTER_SHAPE",
-        `Frontmatter '${key}' bukan scalar string; nilainya dipertahankan sebagai metadata.`,
-      ));
+      warnings.push(
+        compatibilityWarning(
+          "OPTIONAL_FRONTMATTER_SHAPE",
+          `Frontmatter '${key}' bukan scalar string; nilainya dipertahankan sebagai metadata.`,
+        ),
+      );
     }
   }
   if (
-    frontmatter.metadata !== undefined
-    && (!frontmatter.metadata || typeof frontmatter.metadata !== "object" || Array.isArray(frontmatter.metadata))
+    frontmatter.metadata !== undefined &&
+    (!frontmatter.metadata ||
+      typeof frontmatter.metadata !== "object" ||
+      Array.isArray(frontmatter.metadata))
   ) {
-    warnings.push(compatibilityWarning(
-      "OPTIONAL_FRONTMATTER_SHAPE",
-      "Frontmatter 'metadata' bukan object; nilainya dipertahankan sebagai metadata.",
-    ));
+    warnings.push(
+      compatibilityWarning(
+        "OPTIONAL_FRONTMATTER_SHAPE",
+        "Frontmatter 'metadata' bukan object; nilainya dipertahankan sebagai metadata.",
+      ),
+    );
   }
 
   if (!skillNameSchema.safeParse(rawName).success) {
-    warnings.push(compatibilityWarning(
-      "NAME_NON_CANONICAL",
-      "Nama Skill dipertahankan untuk kompatibilitas, tetapi belum memenuhi format canonical.",
-    ));
+    warnings.push(
+      compatibilityWarning(
+        "NAME_NON_CANONICAL",
+        "Nama Skill dipertahankan untuk kompatibilitas, tetapi belum memenuhi format canonical.",
+      ),
+    );
   }
   if (parentDirectory) {
     const directory = parentDirectory.replaceAll("\\", "/").split("/").filter(Boolean).at(-1);
     if (directory && directory !== rawName) {
-      warnings.push(compatibilityWarning(
-        "NAME_DIRECTORY_MISMATCH",
-        "Nama Skill tidak sama dengan nama direktori paket dan dipertahankan apa adanya.",
-      ));
+      warnings.push(
+        compatibilityWarning(
+          "NAME_DIRECTORY_MISMATCH",
+          "Nama Skill tidak sama dengan nama direktori paket dan dipertahankan apa adanya.",
+        ),
+      );
     }
   }
   if (body.length > 20_000 || body.split(/\r?\n/).length > 500) {
-    warnings.push(compatibilityWarning(
-      "SKILL_BODY_RECOMMENDED_LIMIT",
-      "Instruksi Skill melampaui ukuran rekomendasi 20.000 karakter atau 500 baris.",
-    ));
+    warnings.push(
+      compatibilityWarning(
+        "SKILL_BODY_RECOMMENDED_LIMIT",
+        "Instruksi Skill melampaui ukuran rekomendasi 20.000 karakter atau 500 baris.",
+      ),
+    );
   }
 
   return {
@@ -198,8 +214,7 @@ export function createSkillMarkdownFromProjection(projection: SkillProjection) {
   return serializeSkillMarkdown({
     frontmatter: {
       name: normalizeSkillName(projection.name),
-      description: projection.description.trim()
-        || "Jelaskan kapan Skill ini harus digunakan.",
+      description: projection.description.trim() || "Jelaskan kapan Skill ini harus digunakan.",
     },
     body: projection.instructions,
   });
@@ -223,11 +238,17 @@ export function createManualOpenAiYaml(initialName: string) {
     .join(" ")
     .slice(0, 64);
   const shortDescription = `Gunakan Skill ${name} untuk bantuan terarah.`.slice(0, 64);
-  return stringify({
-    interface: {
-      display_name: displayName || "Skill",
-      short_description: shortDescription.length >= 25 ? shortDescription : "Buat dan perbarui Skill secara terarah.",
-      default_prompt: `Gunakan $${name} untuk menyelesaikan tugas ini.`,
+  return stringify(
+    {
+      interface: {
+        display_name: displayName || "Skill",
+        short_description:
+          shortDescription.length >= 25
+            ? shortDescription
+            : "Buat dan perbarui Skill secara terarah.",
+        default_prompt: `Gunakan $${name} untuk menyelesaikan tugas ini.`,
+      },
     },
-  }, { lineWidth: 0 });
+    { lineWidth: 0 },
+  );
 }

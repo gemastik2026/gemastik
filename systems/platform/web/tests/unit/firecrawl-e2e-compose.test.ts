@@ -19,8 +19,9 @@ const EXPECTED_SERVICES = [
 
 describe("Firecrawl E2E Compose conformance", () => {
   it("defines exactly 5 firecrawl-* services (excluding firecrawl-fixture)", () => {
-    const firecrawlServices = Object.keys(compose.services ?? {})
-      .filter((name) => name.startsWith("firecrawl-") && name !== "firecrawl-fixture");
+    const firecrawlServices = Object.keys(compose.services ?? {}).filter(
+      (name) => name.startsWith("firecrawl-") && name !== "firecrawl-fixture",
+    );
     expect(firecrawlServices.sort()).toEqual([...EXPECTED_SERVICES].sort());
   });
 
@@ -31,27 +32,27 @@ describe("Firecrawl E2E Compose conformance", () => {
       expect(service.image, `${svc} must have an image`).toBeDefined();
       const lockEntry = imagesLock.images[svc];
       expect(lockEntry, `${svc} not found in images.lock.json`).toBeDefined();
-      expect(service.image, `${svc} image must match lock reference`)
-        .toBe(lockEntry.reference);
+      expect(service.image, `${svc} image must match lock reference`).toBe(lockEntry.reference);
     }
   });
 
   it("uses the harness command on firecrawl-api", () => {
-    expect(compose.services["firecrawl-api"]?.command).toEqual(
-      ["node", "dist/src/harness.js", "--start-docker"],
-    );
+    expect(compose.services["firecrawl-api"]?.command).toEqual([
+      "node",
+      "dist/src/harness.js",
+      "--start-docker",
+    ]);
   });
 
   it("sets DISABLE_BLOCKLIST=true on firecrawl-api", () => {
-    expect(compose.services["firecrawl-api"]?.environment?.DISABLE_BLOCKLIST)
-      .toBe("true");
+    expect(compose.services["firecrawl-api"]?.environment?.DISABLE_BLOCKLIST).toBe("true");
   });
 
   it("sets NODE_ENV=test and FIRECRAWL_BASE_URL on platform-scraping-worker", () => {
-    expect(compose.services["platform-scraping-worker"]?.environment?.NODE_ENV)
-      .toBe("test");
-    expect(compose.services["platform-scraping-worker"]?.environment?.FIRECRAWL_BASE_URL)
-      .toBe("http://firecrawl-api:3002");
+    expect(compose.services["platform-scraping-worker"]?.environment?.NODE_ENV).toBe("test");
+    expect(compose.services["platform-scraping-worker"]?.environment?.FIRECRAWL_BASE_URL).toBe(
+      "http://firecrawl-api:3002",
+    );
   });
 
   it("uses literal test-only credentials (no ${FIRECRAWL_POSTGRES_PASSWORD} interpolation)", () => {
@@ -65,8 +66,7 @@ describe("Firecrawl E2E Compose conformance", () => {
       if (service.ports) {
         for (const port of service.ports) {
           const portStr = String(port);
-          expect(portStr, `${svc} has a published port: ${portStr}`)
-            .not.toMatch(/^\d+:/);
+          expect(portStr, `${svc} has a published port: ${portStr}`).not.toMatch(/^\d+:/);
         }
       }
     }
@@ -82,8 +82,9 @@ describe("Firecrawl E2E Compose conformance", () => {
   it("excludes firecrawl-postgres, firecrawl-rabbitmq, and firecrawl-redis from firecrawl-fixture-net", () => {
     for (const svc of ["firecrawl-postgres", "firecrawl-rabbitmq", "firecrawl-redis"]) {
       const nets = compose.services[svc]?.networks ?? [];
-      expect(nets, `${svc} should NOT be on firecrawl-fixture-net`)
-        .not.toContain("firecrawl-fixture-net");
+      expect(nets, `${svc} should NOT be on firecrawl-fixture-net`).not.toContain(
+        "firecrawl-fixture-net",
+      );
     }
   });
 
@@ -91,13 +92,11 @@ describe("Firecrawl E2E Compose conformance", () => {
     const platformServices = Object.keys(compose.services ?? {})
       .filter((name) => name.startsWith("platform-"))
       .sort();
-    expect(platformServices).toEqual([
-      "platform-scraping-worker",
-      "platform-web",
-    ]);
+    expect(platformServices).toEqual(["platform-scraping-worker", "platform-web"]);
     expect(platformServices.some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);
-    expect(Object.keys(compose.services ?? {})
-      .some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);
+    expect(
+      Object.keys(compose.services ?? {}).some((name) => /vue|frontend|nginx/i.test(name)),
+    ).toBe(false);
   });
 
   it("exposes no published ports on the platform services", () => {
@@ -105,8 +104,7 @@ describe("Firecrawl E2E Compose conformance", () => {
       const ports = compose.services[svc]?.ports;
       if (!ports) continue;
       for (const port of ports) {
-        expect(String(port), `${svc} has a published port: ${port}`)
-          .not.toMatch(/^\d+:/);
+        expect(String(port), `${svc} has a published port: ${port}`).not.toMatch(/^\d+:/);
       }
     }
   });

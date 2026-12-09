@@ -70,7 +70,12 @@ function agentBuilder() {
   return q;
 }
 
-function skillRow(id: string, ownerScope: "platform" | "institution", institutionId: string | null, runtimeMetadata: unknown = undefined) {
+function skillRow(
+  id: string,
+  ownerScope: "platform" | "institution",
+  institutionId: string | null,
+  runtimeMetadata?: unknown,
+) {
   return {
     id,
     owner_scope: ownerScope,
@@ -121,9 +126,12 @@ function knowledgeRow(documentKey: string, ownerScope: string, institutionId: st
  * tools leave the runtime.
  */
 function healthyToolsBuilder(rows: unknown[]) {
-  return listBuilder(rows.filter((row) =>
-    (row as { mcp_connections: { status: string } }).mcp_connections.status === "healthy",
-  ));
+  return listBuilder(
+    rows.filter(
+      (row) =>
+        (row as { mcp_connections: { status: string } }).mcp_connections.status === "healthy",
+    ),
+  );
 }
 
 /**
@@ -132,7 +140,7 @@ function healthyToolsBuilder(rows: unknown[]) {
  * the active-institution batch), so the loader's two scope loads read their
  * own owner-scoped fixtures.
  */
-function install(tables: Record<string, unknown | unknown[]>) {
+function install(tables: Record<string, unknown>) {
   const counters = new Map<string, number>();
   const from = vi.fn((table: string) => {
     const value = tables[table];
@@ -143,11 +151,11 @@ function install(tables: Record<string, unknown | unknown[]>) {
     }
     return value ?? emptyBuilder();
   });
-  mocks.client = { from } as never;
+  mocks.client = { from };
   return { from };
 }
 
-function baseTables(overrides: Record<string, unknown | unknown[]> = {}) {
+function baseTables(overrides: Record<string, unknown> = {}) {
   return {
     agents: agentBuilder(),
     skills: [emptyBuilder(), emptyBuilder()],
@@ -164,25 +172,27 @@ function baseTables(overrides: Record<string, unknown | unknown[]> = {}) {
 describe("loadLiveGovAgent", () => {
   it("throws when zero agent rows returned", async () => {
     const q = queryStub();
-    mocks.client = { from: vi.fn(() => q) } as never;
+    mocks.client = { from: vi.fn(() => q) };
     q.single.mockRejectedValue(new Error("not found"));
     await expect(loadLiveGovAgent()).rejects.toThrow("not found");
   });
 
   it("aggregates platform and active-institution skills and excludes inactive-institution skills", async () => {
-    install(baseTables({
-      skills: [
-        listBuilder([skillRow(platformSkillId, "platform", null)]),
-        listBuilder([
-          skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
-          skillRow(inactiveInstitutionSkillId, "institution", inactiveInstitutionId),
+    install(
+      baseTables({
+        skills: [
+          listBuilder([skillRow(platformSkillId, "platform", null)]),
+          listBuilder([
+            skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
+            skillRow(inactiveInstitutionSkillId, "institution", inactiveInstitutionId),
+          ]),
+        ],
+        institutions: listBuilder([
+          { id: activeInstitutionId, status: "active" },
+          { id: inactiveInstitutionId, status: "inactive" },
         ]),
-      ],
-      institutions: listBuilder([
-        { id: activeInstitutionId, status: "active" },
-        { id: inactiveInstitutionId, status: "inactive" },
-      ]),
-    }));
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
 
@@ -196,19 +206,21 @@ describe("loadLiveGovAgent", () => {
   });
 
   it("restores an institution's resources when it is reactivated", async () => {
-    install(baseTables({
-      skills: [
-        listBuilder([skillRow(platformSkillId, "platform", null)]),
-        listBuilder([
-          skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
-          skillRow(inactiveInstitutionSkillId, "institution", inactiveInstitutionId),
+    install(
+      baseTables({
+        skills: [
+          listBuilder([skillRow(platformSkillId, "platform", null)]),
+          listBuilder([
+            skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
+            skillRow(inactiveInstitutionSkillId, "institution", inactiveInstitutionId),
+          ]),
+        ],
+        institutions: listBuilder([
+          { id: activeInstitutionId, status: "active" },
+          { id: inactiveInstitutionId, status: "active" },
         ]),
-      ],
-      institutions: listBuilder([
-        { id: activeInstitutionId, status: "active" },
-        { id: inactiveInstitutionId, status: "active" },
-      ]),
-    }));
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
 
@@ -225,10 +237,12 @@ describe("loadLiveGovAgent", () => {
       skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
     ]);
     const institutionsQ = listBuilder([{ id: activeInstitutionId, status: "active" }]);
-    install(baseTables({
-      skills: [platformSkillsQ, institutionSkillsQ],
-      institutions: institutionsQ,
-    }));
+    install(
+      baseTables({
+        skills: [platformSkillsQ, institutionSkillsQ],
+        institutions: institutionsQ,
+      }),
+    );
 
     await loadLiveGovAgent();
 
@@ -238,20 +252,22 @@ describe("loadLiveGovAgent", () => {
   });
 
   it("loads tools only from healthy connections of eligible owners", async () => {
-    install(baseTables({
-      institutions: listBuilder([
-        { id: activeInstitutionId, status: "active" },
-        { id: inactiveInstitutionId, status: "inactive" },
-      ]),
-      mcp_tools: [
-        healthyToolsBuilder([toolRow("tool-platform", "platform", null)]),
-        healthyToolsBuilder([
-          toolRow("tool-active", "institution", activeInstitutionId),
-          toolRow("tool-inactive", "institution", inactiveInstitutionId),
-          toolRow("tool-unhealthy", "institution", activeInstitutionId, "unhealthy"),
+    install(
+      baseTables({
+        institutions: listBuilder([
+          { id: activeInstitutionId, status: "active" },
+          { id: inactiveInstitutionId, status: "inactive" },
         ]),
-      ],
-    }));
+        mcp_tools: [
+          healthyToolsBuilder([toolRow("tool-platform", "platform", null)]),
+          healthyToolsBuilder([
+            toolRow("tool-active", "institution", activeInstitutionId),
+            toolRow("tool-inactive", "institution", inactiveInstitutionId),
+            toolRow("tool-unhealthy", "institution", activeInstitutionId, "unhealthy"),
+          ]),
+        ],
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
 
@@ -275,13 +291,12 @@ describe("loadLiveGovAgent", () => {
       validationTool: validator.name,
     };
 
-    install(baseTables({
-      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
-      mcp_tools: [
-        emptyBuilder(),
-        healthyToolsBuilder([validator, mutation]),
-      ],
-    }));
+    install(
+      baseTables({
+        institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+        mcp_tools: [emptyBuilder(), healthyToolsBuilder([validator, mutation])],
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
     const createTool = agent.tools.find((tool) => tool.name === mutation.name);
@@ -290,19 +305,21 @@ describe("loadLiveGovAgent", () => {
   });
 
   it("loads serving knowledge only from eligible owner spaces", async () => {
-    install(baseTables({
-      institutions: listBuilder([
-        { id: activeInstitutionId, status: "active" },
-        { id: inactiveInstitutionId, status: "inactive" },
-      ]),
-      lightrag_document_mappings: [
-        listBuilder([knowledgeRow("a".repeat(64), "platform", null)]),
-        listBuilder([
-          knowledgeRow("b".repeat(64), "institution", activeInstitutionId),
-          knowledgeRow("c".repeat(64), "institution", inactiveInstitutionId),
+    install(
+      baseTables({
+        institutions: listBuilder([
+          { id: activeInstitutionId, status: "active" },
+          { id: inactiveInstitutionId, status: "inactive" },
         ]),
-      ],
-    }));
+        lightrag_document_mappings: [
+          listBuilder([knowledgeRow("a".repeat(64), "platform", null)]),
+          listBuilder([
+            knowledgeRow("b".repeat(64), "institution", activeInstitutionId),
+            knowledgeRow("c".repeat(64), "institution", inactiveInstitutionId),
+          ]),
+        ],
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
 
@@ -313,13 +330,15 @@ describe("loadLiveGovAgent", () => {
   });
 
   it("preserves owner metadata internally on aggregated skills", async () => {
-    install(baseTables({
-      skills: [
-        listBuilder([skillRow(platformSkillId, "platform", null)]),
-        listBuilder([skillRow(activeInstitutionSkillId, "institution", activeInstitutionId)]),
-      ],
-      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
-    }));
+    install(
+      baseTables({
+        skills: [
+          listBuilder([skillRow(platformSkillId, "platform", null)]),
+          listBuilder([skillRow(activeInstitutionSkillId, "institution", activeInstitutionId)]),
+        ],
+        institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
 
@@ -337,15 +356,35 @@ describe("loadLiveGovAgent", () => {
 
   it("projects resource manifests without exposing storage locators", async () => {
     const revision = `revision-${platformSkillId}`;
-    install(baseTables({
-      skills: [listBuilder([skillRow(platformSkillId, "platform", null)]), emptyBuilder()],
-      skill_package_files: listBuilder([
-        { revision_id: revision, path: "SKILL.md", mime_type: "text/markdown", byte_size: 20, checksum: "a".repeat(64), is_text: true, storage_key: "private/skill-md" },
-        { revision_id: revision, path: "references/alur.md", mime_type: "text/markdown", byte_size: 10, checksum: "b".repeat(64), is_text: true, storage_key: "private/reference" },
-      ]),
-    }));
+    install(
+      baseTables({
+        skills: [listBuilder([skillRow(platformSkillId, "platform", null)]), emptyBuilder()],
+        skill_package_files: listBuilder([
+          {
+            revision_id: revision,
+            path: "SKILL.md",
+            mime_type: "text/markdown",
+            byte_size: 20,
+            checksum: "a".repeat(64),
+            is_text: true,
+            storage_key: "private/skill-md",
+          },
+          {
+            revision_id: revision,
+            path: "references/alur.md",
+            mime_type: "text/markdown",
+            byte_size: 10,
+            checksum: "b".repeat(64),
+            is_text: true,
+            storage_key: "private/reference",
+          },
+        ]),
+      }),
+    );
     const agent = await loadLiveGovAgent();
-    expect(agent.skills[0]?.resources).toEqual([expect.objectContaining({ path: "references/alur.md" })]);
+    expect(agent.skills[0]?.resources).toEqual([
+      expect.objectContaining({ path: "references/alur.md" }),
+    ]);
     expect(agent.skills[0]?.resources?.[0]).not.toHaveProperty("storageKey");
     expect(JSON.stringify(agent.skills)).not.toContain("private/reference");
     expect(agent.resourceLocations?.[0]).not.toHaveProperty("storageKey");
@@ -361,7 +400,12 @@ describe("loadLiveGovAgent", () => {
       submissionTool: "dpmptsp.submit_research_clearance",
       statusTool: "dpmptsp.get_application_status",
     };
-    const skill = skillRow(activeInstitutionSkillId, "institution", activeInstitutionId, skillMetadata);
+    const skill = skillRow(
+      activeInstitutionSkillId,
+      "institution",
+      activeInstitutionId,
+      skillMetadata,
+    );
     const tool = toolRow("tool-capability", "institution", activeInstitutionId);
     tool.capability_metadata = {
       annotations: { readOnlyHint: false },
@@ -370,17 +414,13 @@ describe("loadLiveGovAgent", () => {
       validationTool: "dpmptsp.validate_research_clearance",
     };
 
-    install(baseTables({
-      skills: [
-        emptyBuilder(),
-        listBuilder([skill]),
-      ],
-      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
-      mcp_tools: [
-        emptyBuilder(),
-        healthyToolsBuilder([tool]),
-      ],
-    }));
+    install(
+      baseTables({
+        skills: [emptyBuilder(), listBuilder([skill])],
+        institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+        mcp_tools: [emptyBuilder(), healthyToolsBuilder([tool])],
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
     expect(agent.skills[0]?.runtimeMetadata).toEqual(skillMetadata);
@@ -398,18 +438,20 @@ describe("loadLiveGovAgent", () => {
       operation: "ppid.submit",
       document_policy: {
         operation: "ppid.submit",
-        documentFields: [{
-          fieldKey: "file",
-          label: "File",
-          required: true,
-          minFiles: 1,
-          maxFiles: 1,
-          allowedMimeTypes: ["application/pdf"],
-          maxBytesPerFile: 1048576,
-          maxTotalBytes: 1048576,
-          uploadMode: "direct",
-          adapterPolicyRef: null,
-        }],
+        documentFields: [
+          {
+            fieldKey: "file",
+            label: "File",
+            required: true,
+            minFiles: 1,
+            maxFiles: 1,
+            allowedMimeTypes: ["application/pdf"],
+            maxBytesPerFile: 1048576,
+            maxTotalBytes: 1048576,
+            uploadMode: "direct",
+            adapterPolicyRef: null,
+          },
+        ],
       },
     };
     const accessPolicy = { tool_id: toolId, access_policy: { allowedOperations: ["ppid.submit"] } };
@@ -423,20 +465,22 @@ describe("loadLiveGovAgent", () => {
       sort_order: 1,
       validation: {},
     };
-    install(baseTables({
-      skills: [
-        listBuilder([skillRow(platformSkillId, "platform", null)]),
-        listBuilder([skillRow(activeInstitutionSkillId, "institution", activeInstitutionId)]),
-      ],
-      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
-      mcp_tools: [
-        emptyBuilder(),
-        healthyToolsBuilder([toolRow(toolId, "institution", activeInstitutionId)]),
-      ],
-      mcp_document_policy_mappings: listBuilder([documentPolicy]),
-      mcp_tool_access_policies: listBuilder([accessPolicy]),
-      skill_fields: listBuilder([field]),
-    }));
+    install(
+      baseTables({
+        skills: [
+          listBuilder([skillRow(platformSkillId, "platform", null)]),
+          listBuilder([skillRow(activeInstitutionSkillId, "institution", activeInstitutionId)]),
+        ],
+        institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+        mcp_tools: [
+          emptyBuilder(),
+          healthyToolsBuilder([toolRow(toolId, "institution", activeInstitutionId)]),
+        ],
+        mcp_document_policy_mappings: listBuilder([documentPolicy]),
+        mcp_tool_access_policies: listBuilder([accessPolicy]),
+        skill_fields: listBuilder([field]),
+      }),
+    );
 
     const agent = await loadLiveGovAgent();
 

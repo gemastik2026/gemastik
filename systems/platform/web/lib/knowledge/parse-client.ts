@@ -1,10 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { signAdapterRequest } from "@/lib/lightrag/signature";
-import {
-  parseJobResponseSchema,
-  parseManifestSchema,
-} from "./parse-contracts";
+import { parseJobResponseSchema, parseManifestSchema } from "./parse-contracts";
 
 const MAX_RESPONSE_BYTES = 65_536;
 const MAX_MARKDOWN_BYTES = 20_971_520;
@@ -16,7 +13,8 @@ async function parseResponse(response: Response): Promise<unknown> {
     throw Object.assign(new Error(text), { code: "ADAPTER_ERROR", status: response.status });
   }
   const body = await response.arrayBuffer();
-  if (body.byteLength > MAX_RESPONSE_BYTES) throw Object.assign(new Error("Response too large"), { code: "RESPONSE_TOO_LARGE" });
+  if (body.byteLength > MAX_RESPONSE_BYTES)
+    throw Object.assign(new Error("Response too large"), { code: "RESPONSE_TOO_LARGE" });
   return JSON.parse(new TextDecoder().decode(body));
 }
 
@@ -26,7 +24,8 @@ async function parseBinary(response: Response, limit: number): Promise<Uint8Arra
     throw Object.assign(new Error(text), { code: "ADAPTER_ERROR", status: response.status });
   }
   const body = new Uint8Array(await response.arrayBuffer());
-  if (body.byteLength > limit) throw Object.assign(new Error("Artifact too large"), { code: "ARTIFACT_TOO_LARGE" });
+  if (body.byteLength > limit)
+    throw Object.assign(new Error("Artifact too large"), { code: "ARTIFACT_TOO_LARGE" });
   return body;
 }
 
@@ -35,11 +34,11 @@ function multipart(metadata: Record<string, unknown>, file: Uint8Array) {
   const encoder = new TextEncoder();
   const head = encoder.encode(
     `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
-    `${JSON.stringify(metadata)}\r\n` +
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="input"\r\n` +
-    `Content-Type: application/octet-stream\r\n\r\n`,
+      `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="input"\r\n` +
+      `Content-Type: application/octet-stream\r\n\r\n`,
   );
   const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
   const body = new Uint8Array(head.length + file.length + tail.length);
@@ -71,8 +70,13 @@ export class LightRagParseClient {
   ) {
     const correlationId = randomUUID();
     const headers = signAdapterRequest({
-      method, path, workspaceKey, body, correlationId,
-      nonce: randomUUID(), timestamp: Math.floor(Date.now() / 1000).toString(),
+      method,
+      path,
+      workspaceKey,
+      body,
+      correlationId,
+      nonce: randomUUID(),
+      timestamp: Math.floor(Date.now() / 1000).toString(),
       idempotencyKey: idempotencyKey ?? "",
       serviceToken: this.config.token,
       signingSecret: this.config.signingSecret,
@@ -105,28 +109,44 @@ export class LightRagParseClient {
     signal?: AbortSignal,
   ) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs`;
-    const { body, contentType } = multipart(metadata as unknown as Record<string, unknown>, file);
-    const response = await this.request("POST", path, workspaceKey, body, contentType, idempotencyKey, signal);
+    const { body, contentType } = multipart(metadata, file);
+    const response = await this.request(
+      "POST",
+      path,
+      workspaceKey,
+      body,
+      contentType,
+      idempotencyKey,
+      signal,
+    );
     return parseJobResponseSchema.parse(await parseResponse(response));
   }
 
-  async getParseJob(
-    workspaceKey: string,
-    parseJobKey: string,
-    signal?: AbortSignal,
-  ) {
+  async getParseJob(workspaceKey: string, parseJobKey: string, signal?: AbortSignal) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}`;
-    const response = await this.request("GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal);
+    const response = await this.request(
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
+    );
     return parseJobResponseSchema.parse(await parseResponse(response));
   }
 
-  async getParseManifest(
-    workspaceKey: string,
-    parseJobKey: string,
-    signal?: AbortSignal,
-  ) {
+  async getParseManifest(workspaceKey: string, parseJobKey: string, signal?: AbortSignal) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}/manifest`;
-    const response = await this.request("GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal);
+    const response = await this.request(
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
+    );
     return parseManifestSchema.parse(await parseResponse(response));
   }
 
@@ -137,7 +157,15 @@ export class LightRagParseClient {
     signal?: AbortSignal,
   ) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}/artifacts/${artifactName}`;
-    const response = await this.request("GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal);
+    const response = await this.request(
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
+    );
     const limit = artifactName === "markdown" ? MAX_MARKDOWN_BYTES : MAX_DERIVATIVE_BYTES;
     return parseBinary(response, limit);
   }
@@ -149,7 +177,15 @@ export class LightRagParseClient {
     signal?: AbortSignal,
   ) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}`;
-    const response = await this.request("DELETE", path, workspaceKey, new Uint8Array(), undefined, idempotencyKey, signal);
+    const response = await this.request(
+      "DELETE",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      idempotencyKey,
+      signal,
+    );
     return parseJobResponseSchema.parse(await parseResponse(response));
   }
 }

@@ -63,7 +63,22 @@ function query(table: string) {
   builder.eq.mockReturnValue(builder);
   builder.is.mockReturnValue(builder);
   builder.maybeSingle.mockImplementation(async () => {
-    if (table === "mcp_connections") return { data: { id: connectionId, owner_scope: "institution", institution_id: institutionId, endpoint: "https://endpoint-b.example.test/mcp", reference_adapter: false, auth_type: "none", encrypted_credential: null, credential_iv: null, credential_tag: null, status: "unknown" }, error: null };
+    if (table === "mcp_connections")
+      return {
+        data: {
+          id: connectionId,
+          owner_scope: "institution",
+          institution_id: institutionId,
+          endpoint: "https://endpoint-b.example.test/mcp",
+          reference_adapter: false,
+          auth_type: "none",
+          encrypted_credential: null,
+          credential_iv: null,
+          credential_tag: null,
+          status: "unknown",
+        },
+        error: null,
+      };
     if (table === "mcp_tools") return { data: mappedTool(), error: null };
     return { data: null, error: null };
   });
@@ -109,13 +124,15 @@ describe("MCP connection edit invalidation", () => {
       referenceAdapter: false,
     });
 
-    await expect(testTool({ management, toolId, input: {} }))
-      .rejects.toThrow("TOOL_INACTIVE");
+    await expect(testTool({ management, toolId, input: {} })).rejects.toThrow("TOOL_INACTIVE");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 
   it("updates connection state and invalidates tools and mappings in one guarded transaction", () => {
-    const sql = readFileSync(path.resolve("supabase/migrations/20260725224000_remove_skill_mcp_tools.sql"), "utf8").toLowerCase();
+    const sql = readFileSync(
+      path.resolve("supabase/migrations/20260725224000_remove_skill_mcp_tools.sql"),
+      "utf8",
+    ).toLowerCase();
     expect(sql).toContain("drop table if exists public.skill_mcp_tools");
     expect(sql).toContain("create or replace function public.update_mcp_connection");
     expect(sql).toContain("security definer");
@@ -129,7 +146,10 @@ describe("MCP connection edit invalidation", () => {
   });
 
   it("replaces the broken text credential RPC with bytea parameters", () => {
-    const sql = readFileSync(path.resolve("supabase/migrations/20260719124735_fix_update_mcp_connection_bytea.sql"), "utf8").toLowerCase();
+    const sql = readFileSync(
+      path.resolve("supabase/migrations/20260719124735_fix_update_mcp_connection_bytea.sql"),
+      "utf8",
+    ).toLowerCase();
     expect(sql).toContain("drop function if exists public.update_mcp_connection");
     expect(sql).toContain("new_encrypted_credential bytea");
     expect(sql).toContain("new_credential_iv bytea");

@@ -37,22 +37,43 @@ export default async function PlatformScrapeJobPage({ params, searchParams }: Pa
     attemptsPage: rawQuery.attemptsPage ? String(rawQuery.attemptsPage) : undefined,
     resultsPage: rawQuery.resultsPage ? String(rawQuery.resultsPage) : undefined,
     discoveriesPage: rawQuery.discoveriesPage ? String(rawQuery.discoveriesPage) : undefined,
-    knowledgeLinksPage: rawQuery.knowledgeLinksPage ? String(rawQuery.knowledgeLinksPage) : undefined,
+    knowledgeLinksPage: rawQuery.knowledgeLinksPage
+      ? String(rawQuery.knowledgeLinksPage)
+      : undefined,
   };
-  return <div className="flex flex-col gap-6">
-    <PageHeader title="Scrape Job" description={job.sourceUrl} />
-    <div className="rounded-lg border p-4">
-      <dl className="grid gap-3 sm:grid-cols-2">
-        <div><dt className="text-sm text-muted-foreground">Pemilik</dt><dd><ResourceOwnerLabel owner={job.owner} /></dd></div>
-        <div><dt className="text-sm text-muted-foreground">State</dt><dd>{job.state}</dd></div>
-        <div><dt className="text-sm text-muted-foreground">Results</dt><dd>{job.results.totalItems ?? job.results.items.length}</dd></div>
-        <div><dt className="text-sm text-muted-foreground">Attempts</dt><dd>{job.attemptCount}</dd></div>
-      </dl>
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Scrape Job" description={job.sourceUrl} />
+      <div className="rounded-lg border p-4">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="text-sm text-muted-foreground">Pemilik</dt>
+            <dd>
+              <ResourceOwnerLabel owner={job.owner} />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">State</dt>
+            <dd>{job.state}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">Results</dt>
+            <dd>{job.results.totalItems ?? job.results.items.length}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">Attempts</dt>
+            <dd>{job.attemptCount}</dd>
+          </div>
+        </dl>
+      </div>
+      <ScrapeJobDetail
+        portal="platform"
+        job={job}
+        paginationBase={{
+          pathname: `/platform/knowledge/web-scraping/jobs/${jobId}`,
+          current: paginationCurrent,
+        }}
+      />
     </div>
-    <ScrapeJobDetail
-      portal="platform"
-      job={job}
-      paginationBase={{ pathname: `/platform/knowledge/web-scraping/jobs/${jobId}`, current: paginationCurrent }}
-    />
-  </div>;
+  );
 }

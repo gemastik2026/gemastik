@@ -10,8 +10,10 @@ import {
 } from "./helpers/platform-fixture";
 
 test.describe.configure({ mode: "serial" });
-test.skip(!platformE2EEnabled(),
-  "Requires RUN_PLATFORM_E2E=true, confirmed Supabase target, cleanup flags, and development credentials");
+test.skip(
+  !platformE2EEnabled(),
+  "Requires RUN_PLATFORM_E2E=true, confirmed Supabase target, cleanup flags, and development credentials",
+);
 
 const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -35,20 +37,26 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
         .is("institution_id", null);
       expect((platformSpaces as Array<Record<string, unknown>> | null)?.length).toBe(1);
 
-      const { data: allSpaces } = await queryTable(fixture.admin, "knowledge_spaces")
-        .select("id,owner_scope,institution_id");
+      const { data: allSpaces } = await queryTable(fixture.admin, "knowledge_spaces").select(
+        "id,owner_scope,institution_id",
+      );
       const rows = allSpaces as Array<Record<string, unknown>> | null;
-      expect(rows?.every((row) => row.owner_scope === "platform" || row.owner_scope === "institution")).toBe(true);
+      expect(
+        rows?.every((row) => row.owner_scope === "platform" || row.owner_scope === "institution"),
+      ).toBe(true);
       expect(rows?.every((row) => row.owner_scope !== "global")).toBe(true);
 
       // No legacy owner-shaped columns survive.
-      const { data: legacyColumns } = await queryTable(fixture.admin, "knowledge_sources")
-        .select("id,knowledge_space_id");
-      expect((legacyColumns as Array<Record<string, unknown>> | null)).toBeTruthy();
+      const { data: legacyColumns } = await queryTable(fixture.admin, "knowledge_sources").select(
+        "id,knowledge_space_id",
+      );
+      expect(legacyColumns as Array<Record<string, unknown>> | null).toBeTruthy();
     });
   });
 
-  test("SC-2: created resources carry a real institution owner for workspace visibility", async ({ page: _page }, testInfo) => {
+  test("SC-2: created resources carry a real institution owner for workspace visibility", async ({
+    page: _page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const tenantId = crypto.randomUUID();
@@ -74,7 +82,9 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-3: Platform skill is runtime-eligible after publication and archive removes it", async ({ page: _page }, testInfo) => {
+  test("SC-3: Platform skill is runtime-eligible after publication and archive removes it", async ({
+    page: _page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const skill = await fixture.createPlatformSkill({
@@ -98,14 +108,21 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-4: Platform cross-owner edits are recorded in the owner-scoped audit", async ({ page: _page }, testInfo) => {
+  test("SC-4: Platform cross-owner edits are recorded in the owner-scoped audit", async ({
+    page: _page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const skill = await fixture.createPlatformSkill({
         name: `e2e-audit-skill-${fixture.tag}`,
         published: false,
       });
-      const pub = await fixture.setSkillPublication(skill.skillId, fixture.userIds[0], 0, "published");
+      const pub = await fixture.setSkillPublication(
+        skill.skillId,
+        fixture.userIds[0],
+        0,
+        "published",
+      );
       expect(pub.publication_status).toBe("published");
 
       const { data: audits } = await queryTable(fixture.admin, "audit_events")
@@ -133,7 +150,9 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-6: Platform portal still renders after owner-scoped management", async ({ page }, testInfo) => {
+  test("SC-6: Platform portal still renders after owner-scoped management", async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
@@ -179,31 +198,39 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
         .eq("job_id", jobId)
         .single();
       if (!run) throw new Error("SC-7 promotion created no run");
-      const { data: item, error: itemError } = await fixture.admin.from("web_scrape_items").insert({
-        knowledge_space_id: jobSpaceId,
-        canonical_url: canonicalUrl,
-      }).select("id").single();
+      const { data: item, error: itemError } = await fixture.admin
+        .from("web_scrape_items")
+        .insert({
+          knowledge_space_id: jobSpaceId,
+          canonical_url: canonicalUrl,
+        })
+        .select("id")
+        .single();
       if (itemError) throw itemError;
       const markdown = `# SC-7 promoted ${fixture.tag}\n\nBody.\n`;
-      const { data: candidate, error: candidateError } = await fixture.admin.from("web_scrape_item_revisions").insert({
-        knowledge_space_id: jobSpaceId,
-        item_id: item.id,
-        run_id: (run as { id: string }).id,
-        attempt_id: (run as { id: string }).id,
-        job_id: jobId,
-        canonical_url: canonicalUrl,
-        final_url: canonicalUrl,
-        media_type: "text/markdown",
-        byte_size: markdown.length,
-        raw_checksum: hex64(),
-        normalized_checksum: hex64(),
-        original_storage_key: `${jobSpaceId}/candidates/${crypto.randomUUID()}/original.md`,
-        normalized_storage_key: `${jobSpaceId}/candidates/${crypto.randomUUID()}/normalized.md`,
-        candidate_workspace_key: hex64(),
-        candidate_document_key: hex64(),
-        result_kind: "content",
-        state: "needs_review",
-      }).select("id").single();
+      const { data: candidate, error: candidateError } = await fixture.admin
+        .from("web_scrape_item_revisions")
+        .insert({
+          knowledge_space_id: jobSpaceId,
+          item_id: item.id,
+          run_id: (run as { id: string }).id,
+          attempt_id: (run as { id: string }).id,
+          job_id: jobId,
+          canonical_url: canonicalUrl,
+          final_url: canonicalUrl,
+          media_type: "text/markdown",
+          byte_size: markdown.length,
+          raw_checksum: hex64(),
+          normalized_checksum: hex64(),
+          original_storage_key: `${jobSpaceId}/candidates/${crypto.randomUUID()}/original.md`,
+          normalized_storage_key: `${jobSpaceId}/candidates/${crypto.randomUUID()}/normalized.md`,
+          candidate_workspace_key: hex64(),
+          candidate_document_key: hex64(),
+          result_kind: "content",
+          state: "needs_review",
+        })
+        .select("id")
+        .single();
       if (candidateError) throw candidateError;
 
       const { data: sourceId, error: resolveError } = await rpcCall(
@@ -223,11 +250,12 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
       const checksum = createHash("sha256").update(markdown).digest("hex");
       const ownerPrefix = await ownerStoragePrefixOf(fixture, jobSpaceId);
       const revisionPath = `${ownerPrefix}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
-      const uploaded = await fixture.admin.storage.from("knowledge-files").upload(
-        revisionPath,
-        new Blob([markdown], { type: "text/markdown" }),
-        { contentType: "text/markdown", upsert: false },
-      );
+      const uploaded = await fixture.admin.storage
+        .from("knowledge-files")
+        .upload(revisionPath, new Blob([markdown], { type: "text/markdown" }), {
+          contentType: "text/markdown",
+          upsert: false,
+        });
       expect(uploaded.error).toBeNull();
 
       const { data: prepared, error: prepareError } = await rpcCall(
@@ -270,7 +298,7 @@ async function platformSpaceIdOf(fixture: PlatformFixture): Promise<string> {
     .is("institution_id", null);
   const rows = spaces as Array<Record<string, unknown>> | null;
   if (!rows?.length) throw new Error("Platform Knowledge Space missing");
-  return rows[0]!.id as string;
+  return rows[0].id as string;
 }
 
 async function ownerStoragePrefixOf(fixture: PlatformFixture, spaceId: string): Promise<string> {

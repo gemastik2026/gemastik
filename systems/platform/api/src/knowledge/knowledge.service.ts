@@ -66,8 +66,18 @@ export type KnowledgeCollectionQuery = {
 };
 
 const KNOWLEDGE_STATUSES = [
-  "uploaded", "parsing", "awaiting_review", "rejected", "approved", "indexing",
-  "ready", "parse_failed", "index_failed", "pending", "processing", "failed",
+  "uploaded",
+  "parsing",
+  "awaiting_review",
+  "rejected",
+  "approved",
+  "indexing",
+  "ready",
+  "parse_failed",
+  "index_failed",
+  "pending",
+  "processing",
+  "failed",
   "superseded",
 ] as const;
 
@@ -76,11 +86,37 @@ const SOURCE_KINDS = ["file", "text", "url", "web"] as const;
 const ownerParameter = z.union([z.literal("all"), z.literal("platform"), z.uuid()]);
 
 type OwnerFilter =
-  | { kind: "all" }
-  | { kind: "platform" }
-  | { kind: "institution"; institutionId: string };
+  { kind: "all" } | { kind: "platform" } | { kind: "institution"; institutionId: string };
 
 type SqlFilter = { sql: string; params: unknown[] };
+
+type KnowledgeSourceListRow = {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  source_url?: string | null;
+  mime_type?: string | null;
+  byte_size?: string | number | null;
+  is_active?: boolean;
+  serving_state?: string | null;
+  edit_version?: number;
+  updated_at: Date;
+  created_at?: Date;
+  owner_scope?: string;
+  institution_id?: string | null;
+  institution_slug?: string | null;
+  institution_name?: string | null;
+  institution_status?: string | null;
+};
+
+type KnowledgeIntakeRow = {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  updated_at: Date;
+};
 
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
@@ -131,7 +167,10 @@ function normalizeTitle(value: string): string | null {
 }
 
 function titleFromFilename(value: string): string {
-  const withoutExtension = value.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  const withoutExtension = value
+    .replace(/\.[^.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
   return normalizeTitle(withoutExtension) ?? normalizeTitle(value) ?? "Berkas tanpa judul";
 }
 
@@ -157,35 +196,41 @@ function validateKnowledgeFile(file: UploadedKnowledgeFile): FileValidation {
     return { ok: false, name, error: `Format .${extension || "?"} tidak didukung.` };
   }
   if (
-    file.mimetype
-    && file.mimetype !== "application/octet-stream"
-    && file.mimetype !== expectedMediaType
+    file.mimetype &&
+    file.mimetype !== "application/octet-stream" &&
+    file.mimetype !== expectedMediaType
   ) {
     return { ok: false, name, error: "Tipe MIME tidak sesuai dengan ekstensi file." };
   }
 
   const bytes = Buffer.from(file.buffer);
-  if (expectedMediaType === "application/pdf" && !hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
+  if (
+    expectedMediaType === "application/pdf" &&
+    !hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])
+  ) {
     return { ok: false, name, error: "File PDF tidak valid." };
   }
-  if (expectedMediaType === "image/png" && !hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+  if (
+    expectedMediaType === "image/png" &&
+    !hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  ) {
     return { ok: false, name, error: "File PNG tidak valid." };
   }
   if (expectedMediaType === "image/jpeg" && !hasPrefix(bytes, [0xff, 0xd8, 0xff])) {
     return { ok: false, name, error: "File JPEG tidak valid." };
   }
   if (
-    expectedMediaType === "image/webp"
-    && (!hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46])
-      || !hasPrefix(bytes.subarray(8), [0x57, 0x45, 0x42, 0x50]))
+    expectedMediaType === "image/webp" &&
+    (!hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46]) ||
+      !hasPrefix(bytes.subarray(8), [0x57, 0x45, 0x42, 0x50]))
   ) {
     return { ok: false, name, error: "File WEBP tidak valid." };
   }
   if (
-    officeMediaTypes.has(expectedMediaType)
-    && !hasPrefix(bytes, [0x50, 0x4b, 0x03, 0x04])
-    && !hasPrefix(bytes, [0x50, 0x4b, 0x05, 0x06])
-    && !hasPrefix(bytes, [0x50, 0x4b, 0x07, 0x08])
+    officeMediaTypes.has(expectedMediaType) &&
+    !hasPrefix(bytes, [0x50, 0x4b, 0x03, 0x04]) &&
+    !hasPrefix(bytes, [0x50, 0x4b, 0x05, 0x06]) &&
+    !hasPrefix(bytes, [0x50, 0x4b, 0x07, 0x08])
   ) {
     return { ok: false, name, error: "File Office tidak valid." };
   }
@@ -263,9 +308,11 @@ export class KnowledgeService {
   }
 
   private async removeObjects(keys: string[]) {
-    await Promise.all(keys.map((key) =>
-      this.storage.deleteObject(this.storage.buckets.knowledge, key).catch(() => undefined),
-    ));
+    await Promise.all(
+      keys.map((key) =>
+        this.storage.deleteObject(this.storage.buckets.knowledge, key).catch(() => undefined),
+      ),
+    );
   }
 
   private async uploadFiles(scope: KnowledgeScope, input: KnowledgeUploadInput) {
@@ -294,8 +341,7 @@ export class KnowledgeService {
     }> = [];
     for (const inspection of valid) {
       const sourceId = randomUUID();
-      const storagePath =
-        `${this.storagePrefix(scope)}/${sourceId}/original/${randomUUID()}-${safeFilename(inspection.name)}`;
+      const storagePath = `${this.storagePrefix(scope)}/${sourceId}/original/${randomUUID()}-${safeFilename(inspection.name)}`;
       try {
         await this.storage.putObject({
           bucket: this.storage.buckets.knowledge,
@@ -310,13 +356,14 @@ export class KnowledgeService {
     }
     if (uploaded.length === 0) return { batchId: "", files: results };
 
-    const owner = scope.portal === "workspace" || scope.institutionId
-      ? {
-          institutionId: scope.institutionId,
-          institutionSlug: scope.institutionSlug,
-          portal: scope.portal,
-        }
-      : { institutionId: null, institutionSlug: null, portal: scope.portal };
+    const owner =
+      scope.portal === "workspace" || scope.institutionId
+        ? {
+            institutionId: scope.institutionId,
+            institutionSlug: scope.institutionSlug,
+            portal: scope.portal,
+          }
+        : { institutionId: null, institutionSlug: null, portal: scope.portal };
 
     if (input.files.length === 1 && uploaded.length === 1) {
       const item = uploaded[0];
@@ -416,8 +463,7 @@ export class KnowledgeService {
     const revisionId = randomUUID();
     const bytes = Buffer.from(markdown.replace(/\r\n?/g, "\n"), "utf8");
     const checksum = createHash("sha256").update(bytes).digest("hex");
-    const storagePath =
-      `${this.storagePrefix(scope)}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
+    const storagePath = `${this.storagePrefix(scope)}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
 
     try {
       await this.storage.putObject({
@@ -450,8 +496,9 @@ export class KnowledgeService {
             storagePath,
             checksum,
           ],
-        ));
-      const row = rows[0];
+        ),
+      );
+      const row = rows.at(0);
       if (!row) throw new Error("KNOWLEDGE_SOURCE_NOT_CREATED");
       return {
         sourceId: row.source_id,
@@ -490,13 +537,15 @@ export class KnowledgeService {
     const params: unknown[] = [batchId];
     const spaceClause = spaceId ? `and b.knowledge_space_id = $2` : "";
     if (spaceId) params.push(spaceId);
-    const [batch] = await this.dataSource.query<Array<{
-      id: string;
-      file_count: number;
-      total_bytes: string | number;
-      knowledge_space_id: string;
-      aggregate_status: string;
-    }>>(
+    const batches = await this.dataSource.query<
+      Array<{
+        id: string;
+        file_count: number;
+        total_bytes: string | number;
+        knowledge_space_id: string;
+        aggregate_status: string;
+      }>
+    >(
       `select b.id, b.file_count, b.total_bytes, b.knowledge_space_id,
               case
                 when count(d.id) filter (where d.review_status in ('parsing', 'awaiting_review')) > 0 then 'processing'
@@ -510,17 +559,20 @@ export class KnowledgeService {
         group by b.id, b.file_count, b.total_bytes, b.knowledge_space_id`,
       params,
     );
+    const batch = batches.at(0);
     if (!batch) throw new AppError(404, "KNOWLEDGE_BATCH_NOT_FOUND");
 
-    const files = await this.dataSource.query<Array<{
-      source_id: string;
-      title: string;
-      source_status: string;
-      review_status: string | null;
-      progress: number | null;
-      error_code: string | null;
-      error_message: string | null;
-    }>>(
+    const files = await this.dataSource.query<
+      Array<{
+        source_id: string;
+        title: string;
+        source_status: string;
+        review_status: string | null;
+        progress: number | null;
+        error_code: string | null;
+        error_message: string | null;
+      }>
+    >(
       `select d.source_id, s.title, s.status::text as source_status,
               d.review_status::text as review_status, j.progress,
               d.error_code, d.error_message
@@ -550,9 +602,7 @@ export class KnowledgeService {
         sourceStatus: file.source_status,
         reviewStatus: file.review_status,
         progress: file.progress,
-        error: file.error_code
-          ? `${file.error_code}: ${file.error_message ?? ""}`.trim()
-          : null,
+        error: file.error_code ? `${file.error_code}: ${file.error_message ?? ""}`.trim() : null,
       })),
     };
   }
@@ -562,30 +612,32 @@ export class KnowledgeService {
     const params: unknown[] = [sourceId];
     const spaceClause = spaceId ? `and d.knowledge_space_id = $2` : "";
     if (spaceId) params.push(spaceId);
-    const [draft] = await this.dataSource.query<Array<{
-      id: string;
-      source_id: string;
-      review_status: string;
-      version: number;
-      parser_version: string | null;
-      pipeline_version: string | null;
-      parser_markdown_path: string | null;
-      edited_markdown_path: string | null;
-      parse_statistics: Record<string, unknown>;
-      warnings: unknown;
-      error_code: string | null;
-      error_message: string | null;
-      approved_at: Date | null;
-      final_markdown_checksum: string | null;
-      title: string;
-      source_status: string;
-      mime_type: string | null;
-      indexed_revision_id: string | null;
-      active_revision_id: string | null;
-      owner_scope: "platform" | "institution";
-      institution_id: string | null;
-      source_checksum: string | null;
-    }>>(
+    const drafts = await this.dataSource.query<
+      Array<{
+        id: string;
+        source_id: string;
+        review_status: string;
+        version: number;
+        parser_version: string | null;
+        pipeline_version: string | null;
+        parser_markdown_path: string | null;
+        edited_markdown_path: string | null;
+        parse_statistics: Record<string, unknown>;
+        warnings: unknown;
+        error_code: string | null;
+        error_message: string | null;
+        approved_at: Date | null;
+        final_markdown_checksum: string | null;
+        title: string;
+        source_status: string;
+        mime_type: string | null;
+        indexed_revision_id: string | null;
+        active_revision_id: string | null;
+        owner_scope: "platform" | "institution";
+        institution_id: string | null;
+        source_checksum: string | null;
+      }>
+    >(
       `select d.id, d.source_id, d.review_status::text as review_status, d.version,
               d.parser_version, d.pipeline_version, d.parser_markdown_path,
               d.edited_markdown_path, d.parse_statistics, d.warnings,
@@ -609,13 +661,12 @@ export class KnowledgeService {
         limit 1`,
       params,
     );
+    const draft = drafts.at(0);
     if (!draft) throw new AppError(404, "KNOWLEDGE_DRAFT_NOT_FOUND");
 
     let markdown: string | null = null;
     const markdownPath = draft.edited_markdown_path ?? draft.parser_markdown_path;
-    const prefix = draft.owner_scope === "platform"
-      ? "platform"
-      : draft.institution_id;
+    const prefix = draft.owner_scope === "platform" ? "platform" : draft.institution_id;
     if (markdownPath && prefix && markdownPath.startsWith(`${prefix}/${sourceId}/`)) {
       try {
         const bytes = await this.storage.getObjectBytes(
@@ -663,7 +714,7 @@ export class KnowledgeService {
     const params: unknown[] = [];
     const push = (value: unknown) => {
       params.push(value);
-      return `$${params.length}`;
+      return `$${String(params.length)}`;
     };
 
     if (owner.kind === "platform") {
@@ -680,9 +731,9 @@ export class KnowledgeService {
       clauses.push(`src.kind::text = ${push(query.type)}`);
     }
     if (
-      options.includeStatus
-      && query.status
-      && (KNOWLEDGE_STATUSES as readonly string[]).includes(query.status)
+      options.includeStatus &&
+      query.status &&
+      (KNOWLEDGE_STATUSES as readonly string[]).includes(query.status)
     ) {
       clauses.push(`src.status::text = ${push(query.status)}`);
     }
@@ -721,16 +772,17 @@ export class KnowledgeService {
 
     if (isNumberedPageQuery(query)) {
       const window = parsePageWindow(query);
-      const [totalRows] = await this.dataSource.query<Array<{ count: string }>>(
+      const totalRows = await this.dataSource.query<Array<{ count: string }>>(
         `select count(*)::text as count
            from public.knowledge_sources src
            join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
           where ${filter.sql}`,
         filter.params,
       );
-      const totalItems = Number.parseInt(totalRows?.count ?? "0", 10);
+      const totalRow = totalRows.at(0);
+      const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
       const page = effectivePage(window.page, totalItems, window.pageSize);
-      const items = await this.dataSource.query(
+      const items = await this.dataSource.query<KnowledgeSourceListRow[]>(
         `select src.id, src.title, src.kind::text as kind, src.status::text as status,
                 src.updated_at, ks.owner_scope::text as owner_scope,
                 ks.institution_id, inst.slug::text as institution_slug,
@@ -740,7 +792,7 @@ export class KnowledgeService {
            left join public.institutions inst on inst.id = ks.institution_id
           where ${filter.sql}
           order by src.updated_at desc, src.id desc
-          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+          limit $${String(filter.params.length + 1)} offset $${String(filter.params.length + 2)}`,
         [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
       );
       return {
@@ -757,14 +809,14 @@ export class KnowledgeService {
     const cursor = this.collectionCursor(query);
     const limit = this.collectionLimit(query);
     const cursorSql = cursor
-      ? ` and (src.updated_at, src.id) ${cursor.direction === "previous" ? ">" : "<"} ($${filter.params.length + 1}::timestamptz, $${filter.params.length + 2}::uuid)`
+      ? ` and (src.updated_at, src.id) ${cursor.direction === "previous" ? ">" : "<"} ($${String(filter.params.length + 1)}::timestamptz, $${String(filter.params.length + 2)}::uuid)`
       : "";
     const cursorParams = cursor ? [cursor.value, cursor.id] : [];
     const order = cursor?.direction === "previous" ? "asc" : "desc";
-    const limitParameter = `$${filter.params.length + cursorParams.length + 1}`;
+    const limitParameter = `$${String(filter.params.length + cursorParams.length + 1)}`;
 
     const [rows, totalRows] = await Promise.all([
-      this.dataSource.query(
+      this.dataSource.query<KnowledgeSourceListRow[]>(
         `select src.id, src.title, src.kind::text as kind, src.status::text as status,
                 src.updated_at, ks.owner_scope::text as owner_scope,
                 ks.institution_id, inst.slug::text as institution_slug,
@@ -787,7 +839,7 @@ export class KnowledgeService {
     ]);
 
     return {
-      items: rows as Array<Record<string, unknown>>,
+      items: rows,
       totalCount: Number.parseInt(totalRows[0]?.count ?? "0", 10),
     };
   }
@@ -803,13 +855,13 @@ export class KnowledgeService {
         group by src.status`,
       filter.params,
     );
-    const counts = Object.fromEntries(
-      KNOWLEDGE_STATUSES.map((status) => [status, 0]),
-    ) as Record<(typeof KNOWLEDGE_STATUSES)[number], number>;
+    const counts = Object.fromEntries(KNOWLEDGE_STATUSES.map((status) => [status, 0])) as Record<
+      (typeof KNOWLEDGE_STATUSES)[number],
+      number
+    >;
     for (const row of rows) {
       if ((KNOWLEDGE_STATUSES as readonly string[]).includes(row.status)) {
-        counts[row.status as (typeof KNOWLEDGE_STATUSES)[number]] =
-          Number.parseInt(row.count, 10);
+        counts[row.status as (typeof KNOWLEDGE_STATUSES)[number]] = Number.parseInt(row.count, 10);
       }
     }
     return counts;
@@ -826,23 +878,24 @@ export class KnowledgeService {
           and src.kind::text in ('file', 'text', 'url')`;
     if (isNumberedPageQuery(query)) {
       const window = parsePageWindow(query);
-      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      const totalRows = await this.dataSource.query<Array<{ count: string }>>(
         `select count(*)::text as count
            from public.knowledge_sources src
            join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
           where ${baseWhere}`,
         filter.params,
       );
+      const totalRow = totalRows.at(0);
       const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
       const page = effectivePage(window.page, totalItems, window.pageSize);
-      const items = await this.dataSource.query(
+      const items = await this.dataSource.query<KnowledgeIntakeRow[]>(
         `select src.id, src.title, src.kind::text as kind,
                 src.status::text as status, src.updated_at
            from public.knowledge_sources src
            join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
           where ${baseWhere}
           order by src.updated_at desc, src.id desc
-          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+          limit $${String(filter.params.length + 1)} offset $${String(filter.params.length + 2)}`,
         [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
       );
       return numberedPage({
@@ -852,7 +905,7 @@ export class KnowledgeService {
         totalItems,
       });
     }
-    const items = await this.dataSource.query(
+    const items = await this.dataSource.query<KnowledgeIntakeRow[]>(
       `select src.id, src.title, src.kind::text as kind,
               src.status::text as status, src.updated_at
          from public.knowledge_sources src
@@ -861,13 +914,19 @@ export class KnowledgeService {
         order by src.updated_at desc, src.id desc
         limit 25`,
       filter.params,
-    ) as Array<Record<string, unknown>>;
-    return { items, page: 1, pageSize: 25, totalItems: items.length, totalPages: items.length > 0 ? 1 : 0 };
+    );
+    return {
+      items,
+      page: 1,
+      pageSize: 25,
+      totalItems: items.length,
+      totalPages: items.length > 0 ? 1 : 0,
+    };
   }
 
-  async listSources(scope: KnowledgeScope) {
+  async listSources(scope: KnowledgeScope): Promise<KnowledgeSourceListRow[]> {
     const spaceId = await this.spaceId(scope);
-    return this.dataSource.query(
+    return this.dataSource.query<KnowledgeSourceListRow[]>(
       `select id, kind::text as kind, title, source_url, mime_type, byte_size,
               status::text as status, is_active, serving_state::text as serving_state,
               edit_version, created_at, updated_at
@@ -894,7 +953,7 @@ export class KnowledgeService {
         where id = $1 and knowledge_space_id = $2 and is_active`,
       [sourceId, spaceId],
     );
-    const source = rows[0];
+    const source = rows.at(0);
     if (!source?.storage_path) throw new AppError(404, "KNOWLEDGE_SOURCE_NOT_FOUND");
     const bytes = await this.storage.getObjectBytes(
       this.storage.buckets.knowledge,
@@ -903,23 +962,15 @@ export class KnowledgeService {
     return {
       bytes,
       mimeType: source.mime_type ?? "application/octet-stream",
-      filename: `${source.title.replace(/["\\\r\n]/g, "_")}`,
+      filename: source.title.replace(/["\\\r\n]/g, "_"),
     };
   }
 
-  async publish(input: {
-    scope: KnowledgeScope;
-    sourceId: string;
-    idempotencyKey: string;
-  }) {
+  async publish(input: { scope: KnowledgeScope; sourceId: string; idempotencyKey: string }) {
     return this.changePublication("publish", input);
   }
 
-  async unpublish(input: {
-    scope: KnowledgeScope;
-    sourceId: string;
-    idempotencyKey: string;
-  }) {
+  async unpublish(input: { scope: KnowledgeScope; sourceId: string; idempotencyKey: string }) {
     return this.changePublication("unpublish", input);
   }
 
@@ -930,7 +981,7 @@ export class KnowledgeService {
       sourceId: string;
       idempotencyKey: string;
     },
-  ) {
+  ): Promise<Record<string, unknown>> {
     const { scope } = input;
     const rows = await this.dataSource.query<Array<{ id: string }>>(
       `select id from public.knowledge_sources
@@ -951,7 +1002,7 @@ export class KnowledgeService {
         ? "public.request_knowledge_publication"
         : "public.request_knowledge_unpublication";
     try {
-      const result = await this.dataSource.query(
+      const result = await this.dataSource.query<Array<{ result: Record<string, unknown> | null }>>(
         `select ${fn}($1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6, $7::uuid) as result`,
         [
           scope.actorId,
@@ -963,7 +1014,7 @@ export class KnowledgeService {
           input.idempotencyKey,
         ],
       );
-      return result[0]?.result ?? { ok: true };
+      return result.at(0)?.result ?? { ok: true };
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message.includes("IDEMPOTENCY_CONFLICT")) {

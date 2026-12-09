@@ -1,19 +1,173 @@
 import { InstitutionMcpError } from "./errors.js";
-import type { InstitutionClient, InstitutionDraft, InstitutionStatusInput, InstitutionStatusPage, InstitutionSubmission, InstitutionValidation } from "./server.js";
+import type {
+  InstitutionClient,
+  InstitutionDraft,
+  InstitutionStatusInput,
+  InstitutionStatusPage,
+  InstitutionSubmission,
+  InstitutionValidation,
+} from "./server.js";
 const MAX_BODY_BYTES = 24 * 1024 * 1024;
 export class InstitutionApiClient implements InstitutionClient {
-  readonly #baseUrl: string; readonly #token: string; readonly #requestTimeoutMs: number;
-  constructor(config: { baseUrl: string; token: string; requestTimeoutMs?: number }) { this.#baseUrl = config.baseUrl.replace(/\/$/, ""); this.#token = config.token; this.#requestTimeoutMs = config.requestTimeoutMs ?? 30_000; }
-  #headers(extra?: Record<string, string>) { return { "X-Integration-Token": this.#token, "Content-Type": "application/json", Accept: "application/json", ...extra }; }
-  async #request<T>(options: { method: "GET" | "POST"; path: string; body?: unknown; idempotencyKey?: string; signal: AbortSignal; mutation?: boolean }): Promise<T> {
-    const body = options.body === undefined ? undefined : JSON.stringify(options.body); if (body && Buffer.byteLength(body) > MAX_BODY_BYTES) throw new InstitutionMcpError("INVALID_INPUT", "Request input is invalid", false); const timeout = AbortSignal.timeout(this.#requestTimeoutMs); const signal = AbortSignal.any([options.signal, timeout]);
-    try { const response = await fetch(`${this.#baseUrl}${options.path}`, { method: options.method, headers: this.#headers(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined), ...(body ? { body } : {}), signal }); const text = await response.text(); if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw new InstitutionMcpError("UPSTREAM_CONTRACT_INVALID", "Layanan instansi mengembalikan respons tidak valid", false); let data: unknown; try { data = text ? JSON.parse(text) : undefined; } catch { throw new InstitutionMcpError("UPSTREAM_CONTRACT_INVALID", "Layanan instansi mengembalikan respons tidak valid", false); } if (!response.ok) throw this.#map(response.status, data); return data as T; } catch (error) { if (error instanceof InstitutionMcpError) throw error; if (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")) { if (options.mutation) throw new InstitutionMcpError("MUTATION_RESULT_UNKNOWN", "Hasil pengajuan belum dapat dipastikan; periksa status sebelum mencoba lagi", true); throw new InstitutionMcpError("TEMPORARY_FAILURE", "Layanan instansi sedang tidak tersedia", true); } throw new InstitutionMcpError("TEMPORARY_FAILURE", "Layanan instansi sedang tidak tersedia", true); }
+  readonly #baseUrl: string;
+  readonly #token: string;
+  readonly #requestTimeoutMs: number;
+  constructor(config: { baseUrl: string; token: string; requestTimeoutMs?: number }) {
+    this.#baseUrl = config.baseUrl.replace(/\/$/, "");
+    this.#token = config.token;
+    this.#requestTimeoutMs = config.requestTimeoutMs ?? 30_000;
   }
-  #map(status: number, data: unknown) { const detail = data && typeof data === "object" && "detail" in data ? (data as { detail?: unknown }).detail : undefined; if (status === 401) return new InstitutionMcpError("AUTHENTICATION_FAILED", "Kredensial integrasi instansi ditolak", false); if (status === 404) return new InstitutionMcpError("NOT_FOUND", "Pengajuan atau layanan tidak ditemukan", false); if (status === 409) return new InstitutionMcpError("IDEMPOTENCY_CONFLICT", "Kunci idempotensi bertentangan dengan pengajuan lain", false); if (status === 400 || status === 422) return new InstitutionMcpError("INVALID_INPUT", "Data pengajuan belum memenuhi persyaratan", false, detail); if (status === 429) return new InstitutionMcpError("RATE_LIMITED", "Batas permintaan layanan instansi tercapai", true); return new InstitutionMcpError("TEMPORARY_FAILURE", "Layanan instansi sedang tidak tersedia", true); }
-  ready(signal: AbortSignal) { return this.#request<{ status: string }>({ method: "GET", path: "/api/health", signal }).then((data) => data.status === "ok"); }
-  listServices(signal: AbortSignal) { return this.#request<unknown[]>({ method: "GET", path: "/integration/v1/services", signal }); }
-  getRequirements(code: string, signal: AbortSignal) { return this.#request<unknown>({ method: "GET", path: `/integration/v1/services/${encodeURIComponent(code)}/requirements`, signal }); }
-  validate(code: string, draft: InstitutionDraft, signal: AbortSignal) { return this.#request<InstitutionValidation>({ method: "POST", path: `/integration/v1/${encodeURIComponent(code)}/validate`, body: draft, signal }); }
-  submit(code: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal) { return this.#request<InstitutionSubmission>({ method: "POST", path: `/integration/v1/${encodeURIComponent(code)}`, body: draft, idempotencyKey, signal, mutation: true }); }
-  status(input: InstitutionStatusInput, signal: AbortSignal) { return this.#request<InstitutionStatusPage>({ method: "POST", path: "/integration/v1/status", body: input, signal }); }
+  #headers(extra?: Record<string, string>) {
+    return {
+      "X-Integration-Token": this.#token,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...extra,
+    };
+  }
+  async #request<T>(options: {
+    method: "GET" | "POST";
+    path: string;
+    body?: unknown;
+    idempotencyKey?: string;
+    signal: AbortSignal;
+    mutation?: boolean;
+  }): Promise<T> {
+    const body = options.body === undefined ? undefined : JSON.stringify(options.body);
+    if (body && Buffer.byteLength(body) > MAX_BODY_BYTES)
+      throw new InstitutionMcpError("INVALID_INPUT", "Request input is invalid", false);
+    const timeout = AbortSignal.timeout(this.#requestTimeoutMs);
+    const signal = AbortSignal.any([options.signal, timeout]);
+    try {
+      const response = await fetch(`${this.#baseUrl}${options.path}`, {
+        method: options.method,
+        headers: this.#headers(
+          options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined,
+        ),
+        ...(body ? { body } : {}),
+        signal,
+      });
+      const text = await response.text();
+      if (Buffer.byteLength(text) > MAX_BODY_BYTES)
+        throw new InstitutionMcpError(
+          "UPSTREAM_CONTRACT_INVALID",
+          "Layanan instansi mengembalikan respons tidak valid",
+          false,
+        );
+      let data: unknown;
+      try {
+        data = text ? JSON.parse(text) : undefined;
+      } catch {
+        throw new InstitutionMcpError(
+          "UPSTREAM_CONTRACT_INVALID",
+          "Layanan instansi mengembalikan respons tidak valid",
+          false,
+        );
+      }
+      if (!response.ok) throw this.#map(response.status, data);
+      return data as T;
+    } catch (error) {
+      if (error instanceof InstitutionMcpError) throw error;
+      if (
+        error instanceof DOMException &&
+        (error.name === "AbortError" || error.name === "TimeoutError")
+      ) {
+        if (options.mutation)
+          throw new InstitutionMcpError(
+            "MUTATION_RESULT_UNKNOWN",
+            "Hasil pengajuan belum dapat dipastikan; periksa status sebelum mencoba lagi",
+            true,
+          );
+        throw new InstitutionMcpError(
+          "TEMPORARY_FAILURE",
+          "Layanan instansi sedang tidak tersedia",
+          true,
+        );
+      }
+      throw new InstitutionMcpError(
+        "TEMPORARY_FAILURE",
+        "Layanan instansi sedang tidak tersedia",
+        true,
+      );
+    }
+  }
+  #map(status: number, data: unknown) {
+    const detail =
+      data && typeof data === "object" && "detail" in data
+        ? (data as { detail?: unknown }).detail
+        : undefined;
+    if (status === 401)
+      return new InstitutionMcpError(
+        "AUTHENTICATION_FAILED",
+        "Kredensial integrasi instansi ditolak",
+        false,
+      );
+    if (status === 404)
+      return new InstitutionMcpError("NOT_FOUND", "Pengajuan atau layanan tidak ditemukan", false);
+    if (status === 409)
+      return new InstitutionMcpError(
+        "IDEMPOTENCY_CONFLICT",
+        "Kunci idempotensi bertentangan dengan pengajuan lain",
+        false,
+      );
+    if (status === 400 || status === 422)
+      return new InstitutionMcpError(
+        "INVALID_INPUT",
+        "Data pengajuan belum memenuhi persyaratan",
+        false,
+        detail,
+      );
+    if (status === 429)
+      return new InstitutionMcpError(
+        "RATE_LIMITED",
+        "Batas permintaan layanan instansi tercapai",
+        true,
+      );
+    return new InstitutionMcpError(
+      "TEMPORARY_FAILURE",
+      "Layanan instansi sedang tidak tersedia",
+      true,
+    );
+  }
+  ready(signal: AbortSignal) {
+    return this.#request<{ status: string }>({ method: "GET", path: "/api/health", signal }).then(
+      (data) => data.status === "ok",
+    );
+  }
+  listServices(signal: AbortSignal) {
+    return this.#request<unknown[]>({ method: "GET", path: "/integration/v1/services", signal });
+  }
+  getRequirements(code: string, signal: AbortSignal) {
+    return this.#request<unknown>({
+      method: "GET",
+      path: `/integration/v1/services/${encodeURIComponent(code)}/requirements`,
+      signal,
+    });
+  }
+  validate(code: string, draft: InstitutionDraft, signal: AbortSignal) {
+    return this.#request<InstitutionValidation>({
+      method: "POST",
+      path: `/integration/v1/${encodeURIComponent(code)}/validate`,
+      body: draft,
+      signal,
+    });
+  }
+  submit(code: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal) {
+    return this.#request<InstitutionSubmission>({
+      method: "POST",
+      path: `/integration/v1/${encodeURIComponent(code)}`,
+      body: draft,
+      idempotencyKey,
+      signal,
+      mutation: true,
+    });
+  }
+  status(input: InstitutionStatusInput, signal: AbortSignal) {
+    return this.#request<InstitutionStatusPage>({
+      method: "POST",
+      path: "/integration/v1/status",
+      body: input,
+      signal,
+    });
+  }
 }

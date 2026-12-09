@@ -7,22 +7,15 @@ export type BindingCookieOptions = {
 };
 
 export function hmacBinding(token: string, keyBase64: string): string {
-  return createHmac("sha256", Buffer.from(keyBase64, "base64"))
-    .update(token)
-    .digest("hex");
+  return createHmac("sha256", Buffer.from(keyBase64, "base64")).update(token).digest("hex");
 }
 
-export function generateBindingToken(
-  keyBase64: string,
-): { token: string; hash: string } {
+export function generateBindingToken(keyBase64: string): { token: string; hash: string } {
   const token = randomUUID();
   return { token, hash: hmacBinding(token, keyBase64) };
 }
 
-export function readCookie(
-  header: string | undefined,
-  name: string,
-): string | undefined {
+export function readCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const index = part.indexOf("=");

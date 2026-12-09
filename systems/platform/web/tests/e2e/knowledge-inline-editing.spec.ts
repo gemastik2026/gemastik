@@ -23,9 +23,7 @@ const test = base.extend<KnowledgeFixtures>({
 async function expectAccessible(page: Page) {
   const scan = await new AxeBuilder({ page }).analyze();
   expect(
-    scan.violations.filter(({ impact }) =>
-      impact === "serious" || impact === "critical"
-    ),
+    scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),
   ).toEqual([]);
 }
 
@@ -51,8 +49,15 @@ test.describe("knowledge inline editing", () => {
     { kind: "text", title: "Dokumen Teks" },
     { kind: "web", title: "Dokumen Web" },
   ] as const) {
-    test(`${source.kind} can be opened, edited, saved, and activated`, async ({ page, knowledge }) => {
-      const seeded = await knowledge.seedEditableSource(source.kind, source.title, "# Versi lama\n");
+    test(`${source.kind} can be opened, edited, saved, and activated`, async ({
+      page,
+      knowledge,
+    }) => {
+      const seeded = await knowledge.seedEditableSource(
+        source.kind,
+        source.title,
+        "# Versi lama\n",
+      );
       await login(page, seeded.email);
       await page.goto(seeded.detailUrl);
 
@@ -187,7 +192,10 @@ test.describe("knowledge inline editing", () => {
       dialogs += 1;
       await dialog.dismiss();
     });
-    await page.getByRole("link", { name: /Sumber pengetahuan/i }).first().click();
+    await page
+      .getByRole("link", { name: /Sumber pengetahuan/i })
+      .first()
+      .click();
     await expect(page.getByLabel("Markdown Knowledge")).toHaveValue("# Belum disimpan\n");
     expect(dialogs).toBeGreaterThan(0);
 
@@ -208,8 +216,9 @@ test.describe("knowledge inline editing", () => {
     // Materialize a serving mapping for revision 1 (like the worker would after
     // the first index), then prove it exists before deleting anything.
     await knowledge.completeLatestIndex(seeded.sourceId);
-    const servingBefore = (await knowledge.readMappingStates(seeded.sourceId))
-      .filter((row) => row.state === "serving");
+    const servingBefore = (await knowledge.readMappingStates(seeded.sourceId)).filter(
+      (row) => row.state === "serving",
+    );
     expect(servingBefore.length).toBeGreaterThan(0);
     const activeBefore = await knowledge.readPointers(seeded.sourceId);
 
@@ -235,10 +244,12 @@ test.describe("knowledge inline editing", () => {
 
     // Simulate the worker's async mapping deletion, then assert serving goes to 0.
     await knowledge.awaitMappingDeletion(seeded.sourceId);
-    await expect.poll(async () => {
-      const states = await knowledge.readMappingStates(seeded.sourceId);
-      return states.filter((row) => row.state === "serving").length;
-    }).toBe(0);
+    await expect
+      .poll(async () => {
+        const states = await knowledge.readMappingStates(seeded.sourceId);
+        return states.filter((row) => row.state === "serving").length;
+      })
+      .toBe(0);
   });
 
   test("re-uploading the same title creates a distinct source and leaves pointers alone", async ({

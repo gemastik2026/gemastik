@@ -6,13 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { paginationHref, type PageMeta } from "@/lib/management/pagination";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertCircle } from "lucide-react";
@@ -27,10 +21,21 @@ import type {
 import { ScrapeJobActions } from "./scrape-job-actions";
 import { JobResultReview } from "./job-result-review";
 
-const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Jakarta",
+});
 
-function pageMetaOf(page: { page?: number; pageSize?: number; totalItems?: number; totalPages?: number } | undefined): PageMeta | undefined {
-  if (!page || page.page === undefined || page.pageSize === undefined || page.totalItems === undefined) {
+function pageMetaOf(
+  page: { page?: number; pageSize?: number; totalItems?: number; totalPages?: number } | undefined,
+): PageMeta | undefined {
+  if (
+    !page ||
+    page.page === undefined ||
+    page.pageSize === undefined ||
+    page.totalItems === undefined
+  ) {
     return undefined;
   }
   return {
@@ -42,17 +47,24 @@ function pageMetaOf(page: { page?: number; pageSize?: number; totalItems?: numbe
 }
 
 function JobProgress({ state, counts }: { state: ScrapeJobState; counts: ScrapeJobCounts }) {
-  const total = counts.discovered + counts.acquired + counts.failed
-    + counts.needsReview + counts.indexing + counts.indexed + counts.rejected;
-  const progress = total > 0 ? Math.round(((counts.indexed + counts.rejected + counts.failed) / total) * 100) : 0;
+  const total =
+    counts.discovered +
+    counts.acquired +
+    counts.failed +
+    counts.needsReview +
+    counts.indexing +
+    counts.indexed +
+    counts.rejected;
+  const progress =
+    total > 0 ? Math.round(((counts.indexed + counts.rejected + counts.failed) / total) * 100) : 0;
   const parts: string[] = [];
-  if (counts.discovered) parts.push(`${counts.discovered} discovered`);
-  if (counts.acquired) parts.push(`${counts.acquired} acquired`);
-  if (counts.failed) parts.push(`${counts.failed} failed`);
-  if (counts.needsReview) parts.push(`${counts.needsReview} needs review`);
-  if (counts.indexing) parts.push(`${counts.indexing} indexing`);
-  if (counts.indexed) parts.push(`${counts.indexed} indexed`);
-  if (counts.rejected) parts.push(`${counts.rejected} rejected`);
+  if (counts.discovered) parts.push(`${String(counts.discovered)} discovered`);
+  if (counts.acquired) parts.push(`${String(counts.acquired)} acquired`);
+  if (counts.failed) parts.push(`${String(counts.failed)} failed`);
+  if (counts.needsReview) parts.push(`${String(counts.needsReview)} needs review`);
+  if (counts.indexing) parts.push(`${String(counts.indexing)} indexing`);
+  if (counts.indexed) parts.push(`${String(counts.indexed)} indexed`);
+  if (counts.rejected) parts.push(`${String(counts.rejected)} rejected`);
   return (
     <Card aria-label="Job progress">
       <CardHeader>
@@ -61,7 +73,9 @@ function JobProgress({ state, counts }: { state: ScrapeJobState; counts: ScrapeJ
       <CardContent className="flex flex-col gap-3">
         <Badge>{state}</Badge>
         <Progress value={progress} />
-        <p className="text-sm text-muted-foreground">{parts.length > 0 ? parts.join(" · ") : "0 hasil"}</p>
+        <p className="text-sm text-muted-foreground">
+          {parts.length > 0 ? parts.join(" · ") : "0 hasil"}
+        </p>
       </CardContent>
     </Card>
   );
@@ -87,13 +101,20 @@ function AttemptHistory({ attempts }: { attempts: ScrapeJobAttemptSummary[] }) {
       <CardContent>
         <ul className="flex flex-col gap-2">
           {attempts.map((attempt) => (
-            <li key={attempt.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-input px-3 py-2 text-sm">
+            <li
+              key={attempt.id}
+              className="flex flex-wrap items-center gap-3 rounded-lg border border-input px-3 py-2 text-sm"
+            >
               <span className="font-medium">Attempt {attempt.attempt}</span>
               <Badge variant="outline">{attempt.state}</Badge>
-              {attempt.failure ? <span className="text-xs text-destructive">{attempt.failure.code}</span> : null}
+              {attempt.failure ? (
+                <span className="text-xs text-destructive">{attempt.failure.code}</span>
+              ) : null}
               <span className="ml-auto text-xs text-muted-foreground">
                 {attempt.startedAt ? dateTimeFormatter.format(new Date(attempt.startedAt)) : "—"}
-                {attempt.completedAt ? ` → ${dateTimeFormatter.format(new Date(attempt.completedAt))}` : ""}
+                {attempt.completedAt
+                  ? ` → ${dateTimeFormatter.format(new Date(attempt.completedAt))}`
+                  : ""}
               </span>
             </li>
           ))}
@@ -117,8 +138,15 @@ function KnowledgeItemLinks({ links }: { links: KnowledgeItemLink[] }) {
           <ul className="flex flex-col gap-2">
             {links.map((link) => (
               <li key={link.sourceId} className="flex items-center gap-2 text-sm">
-                <Link className="min-w-0 flex-1 truncate text-primary underline underline-offset-4" href={link.href}>{link.title}</Link>
-                <Badge variant="outline">{link.publicationState === "published" ? "Published" : "Unpublished"}</Badge>
+                <Link
+                  className="min-w-0 flex-1 truncate text-primary underline underline-offset-4"
+                  href={link.href}
+                >
+                  {link.title}
+                </Link>
+                <Badge variant="outline">
+                  {link.publicationState === "published" ? "Published" : "Unpublished"}
+                </Badge>
               </li>
             ))}
           </ul>
@@ -128,7 +156,12 @@ function KnowledgeItemLinks({ links }: { links: KnowledgeItemLink[] }) {
   );
 }
 
-export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job, paginationBase }: {
+export function ScrapeJobDetail({
+  portal = "workspace",
+  institutionSlug,
+  job,
+  paginationBase,
+}: {
   portal?: "workspace" | "platform";
   institutionSlug?: string;
   job: ScrapeJobDetailView;
@@ -158,23 +191,39 @@ export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job, pa
         </CardHeader>
         <CardContent className="flex flex-col gap-1 text-sm">
           <p className="min-w-0 truncate">{current.sourceUrl}</p>
-          <p>Created <span>{dateTimeFormatter.format(new Date(current.createdAt))}</span></p>
-          <p>Updated <span>{dateTimeFormatter.format(new Date(current.updatedAt))}</span></p>
+          <p>
+            Created <span>{dateTimeFormatter.format(new Date(current.createdAt))}</span>
+          </p>
+          <p>
+            Updated <span>{dateTimeFormatter.format(new Date(current.updatedAt))}</span>
+          </p>
           <p>{current.attemptCount} attempts</p>
-          {current.optionsPurgedAt ? <p>Options purged <span>{dateTimeFormatter.format(new Date(current.optionsPurgedAt))}</span></p> : null}
+          {current.optionsPurgedAt ? (
+            <p>
+              Options purged{" "}
+              <span>{dateTimeFormatter.format(new Date(current.optionsPurgedAt))}</span>
+            </p>
+          ) : null}
         </CardContent>
       </Card>
       <JobProgress state={current.state} counts={current.counts} />
       {current.failure ? <SafeFailureAlert failure={current.failure} /> : null}
-      <ScrapeJobActions portal={portal} institutionSlug={institutionSlug} job={current} onChanged={setCurrent} />
+      <ScrapeJobActions
+        portal={portal}
+        institutionSlug={institutionSlug}
+        job={current}
+        onChanged={setCurrent}
+      />
       <AttemptHistory attempts={current.attempts} />
-      {attemptsPage && attemptsPage.totalItems > attemptsPage.pageSize ? <NumberedPagination
-        page={attemptsPage.page}
-        pageSize={attemptsPage.pageSize}
-        totalItems={attemptsPage.totalItems}
-        hrefForPage={(page) => paginationHref(basePathname, currentQuery, "attemptsPage", page)}
-        label="Navigasi halaman percobaan"
-      /> : null}
+      {attemptsPage && attemptsPage.totalItems > attemptsPage.pageSize ? (
+        <NumberedPagination
+          page={attemptsPage.page}
+          pageSize={attemptsPage.pageSize}
+          totalItems={attemptsPage.totalItems}
+          hrefForPage={(page) => paginationHref(basePathname, currentQuery, "attemptsPage", page)}
+          label="Navigasi halaman percobaan"
+        />
+      ) : null}
       <JobResultReview
         portal={portal}
         institutionSlug={institutionSlug}
@@ -186,16 +235,22 @@ export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job, pa
         discoveriesPage={discoveriesPage}
         paginationBase={{ pathname: basePathname, current: currentQuery }}
         onChanged={setCurrent}
-        onReload={() => { if (typeof router.refresh === "function") router.refresh(); }}
+        onReload={() => {
+          if (typeof router.refresh === "function") router.refresh();
+        }}
       />
       <KnowledgeItemLinks links={current.knowledgeLinks} />
-      {knowledgeLinksPage && knowledgeLinksPage.totalItems > knowledgeLinksPage.pageSize ? <NumberedPagination
-        page={knowledgeLinksPage.page}
-        pageSize={knowledgeLinksPage.pageSize}
-        totalItems={knowledgeLinksPage.totalItems}
-        hrefForPage={(page) => paginationHref(basePathname, currentQuery, "knowledgeLinksPage", page)}
-        label="Navigasi halaman tautan Knowledge"
-      /> : null}
+      {knowledgeLinksPage && knowledgeLinksPage.totalItems > knowledgeLinksPage.pageSize ? (
+        <NumberedPagination
+          page={knowledgeLinksPage.page}
+          pageSize={knowledgeLinksPage.pageSize}
+          totalItems={knowledgeLinksPage.totalItems}
+          hrefForPage={(page) =>
+            paginationHref(basePathname, currentQuery, "knowledgeLinksPage", page)
+          }
+          label="Navigasi halaman tautan Knowledge"
+        />
+      ) : null}
     </div>
   );
 }

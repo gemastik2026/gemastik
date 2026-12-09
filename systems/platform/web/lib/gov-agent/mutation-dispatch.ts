@@ -56,9 +56,9 @@ function safeReference(envelope: Record<string, unknown>): string | null {
       if (typeof value !== "string") continue;
       const normalized = value.trim();
       if (
-        normalized.length > 0
-        && normalized.length <= 200
-        && !/[\u0000-\u001f\u007f]/.test(normalized)
+        normalized.length > 0 &&
+        normalized.length <= 200 &&
+        !/[\u0000-\u001f\u007f]/.test(normalized)
       ) {
         return normalized;
       }
@@ -69,9 +69,14 @@ function safeReference(envelope: Record<string, unknown>): string | null {
 
 function validationFeedback(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const feedback = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 500);
+  const feedback = value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, 500);
   if (!feedback) return null;
-  return /validation|validasi|invalid|tidak valid|parameter|argument|argumen|required|wajib|schema|format|enum|field/i.test(feedback)
+  return /validation|validasi|invalid|tidak valid|parameter|argument|argumen|required|wajib|schema|format|enum|field/i.test(
+    feedback,
+  )
     ? feedback
     : null;
 }
@@ -85,7 +90,9 @@ function validationDetailsFeedback(value: unknown): string | null {
   const issues = Array.isArray(details.issues)
     ? details.issues.filter((issue): issue is string => typeof issue === "string").slice(0, 20)
     : [];
-  const feedback = [...issues, ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : [])].join("; ");
+  const feedback = [...issues, ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : [])].join(
+    "; ",
+  );
   return validationFeedback(`MCP validation: ${feedback}`);
 }
 
@@ -96,11 +103,14 @@ function envelopeValidationFeedback(envelope: Record<string, unknown>): string |
     const details = validationDetailsFeedback(error.details);
     if (details) return details;
     const message = validationFeedback(error.message);
-    if (message && /validation|valid|invalid|parameter|argument|schema|field|format|enum/i.test(code + message)) {
+    if (
+      message &&
+      /validation|valid|invalid|parameter|argument|schema|field|format|enum/i.test(code + message)
+    ) {
       return message;
     }
     return /validation|invalid|parameter|argument|schema|field|format|enum/i.test(code)
-      ? validationFeedback(error.message) ?? code.slice(0, 500)
+      ? (validationFeedback(error.message) ?? code.slice(0, 500))
       : null;
   }
   return validationFeedback(envelope.error);
@@ -108,16 +118,18 @@ function envelopeValidationFeedback(envelope: Record<string, unknown>): string |
 
 function encodeDocumentForSchema(input: {
   schema: Record<string, unknown>;
-  document: { bytes: Uint8Array; checksum: string; displayName: string; detectedMime: string; byteSize: number };
+  document: {
+    bytes: Uint8Array;
+    checksum: string;
+    displayName: string;
+    detectedMime: string;
+    byteSize: number;
+  };
 }): Record<string, unknown> {
   const properties = (input.schema.properties as Record<string, unknown> | undefined) ?? {};
   const base64 = Buffer.from(input.document.bytes).toString("base64");
 
-  if (
-    "data" in properties
-    && "sha256" in properties
-    && "mime_type" in properties
-  ) {
+  if ("data" in properties && "sha256" in properties && "mime_type" in properties) {
     return {
       data: base64,
       sha256: input.document.checksum,
@@ -144,10 +156,10 @@ function documentArraySchema(properties: Record<string, unknown>): {
     const items = asRecord(schema?.items);
     const itemProperties = asRecord(items?.properties);
     if (
-      schema?.type === "array"
-      && items?.type === "object"
-      && itemProperties
-      && ["field_key", "filename", "mime_type", "size_bytes"].every((field) => field in itemProperties)
+      schema?.type === "array" &&
+      items?.type === "object" &&
+      itemProperties &&
+      ["field_key", "filename", "mime_type", "size_bytes"].every((field) => field in itemProperties)
     ) {
       return { key, schema: items };
     }
@@ -170,28 +182,28 @@ export function buildValidationArguments(input: {
 }): Record<string, unknown> {
   const tool = input.live.tools.find(
     (candidate) =>
-      candidate.available
-      && candidate.mutation
-      && candidate.runtimeName === input.operation,
+      candidate.available && candidate.mutation && candidate.runtimeName === input.operation,
   );
   if (!tool || input.preparedAttachments.length === 0) {
     return { ...input.arguments };
   }
 
-  const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+  const properties =
+    (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
   const managedDocumentArray = documentArraySchema(properties);
   if (!managedDocumentArray) return { ...input.arguments };
 
   const existing = Array.isArray(input.arguments[managedDocumentArray.key])
-    ? input.arguments[managedDocumentArray.key] as unknown[]
+    ? (input.arguments[managedDocumentArray.key] as unknown[])
     : [];
   const preparedFieldKeys = new Set(
     input.preparedAttachments.map((attachment) => attachment.fieldKey),
   );
   const citizenEntries = existing.filter((entry): entry is Record<string, unknown> => {
     const record = asRecord(entry);
-    return record !== null && !preparedFieldKeys.has(
-      typeof record.field_key === "string" ? record.field_key : "",
+    return (
+      record !== null &&
+      !preparedFieldKeys.has(typeof record.field_key === "string" ? record.field_key : "")
     );
   });
   const preparedEntries = input.preparedAttachments.map((attachment) => {
@@ -213,7 +225,13 @@ export function buildValidationArguments(input: {
 function encodeDocumentArrayEntry(input: {
   schema: Record<string, unknown>;
   fieldKey: string;
-  document: { bytes: Uint8Array; checksum: string; displayName: string; detectedMime: string; byteSize: number };
+  document: {
+    bytes: Uint8Array;
+    checksum: string;
+    displayName: string;
+    detectedMime: string;
+    byteSize: number;
+  };
 }): Record<string, unknown> {
   const properties = asRecord(input.schema.properties) ?? {};
   const entry: Record<string, unknown> = {};
@@ -222,7 +240,10 @@ function encodeDocumentArrayEntry(input: {
   if ("mime_type" in properties) entry.mime_type = input.document.detectedMime;
   if ("size_bytes" in properties) entry.size_bytes = input.document.byteSize;
   if ("data" in properties && "sha256" in properties) {
-    Object.assign(entry, encodeDocumentForSchema({ schema: input.schema, document: input.document }));
+    Object.assign(
+      entry,
+      encodeDocumentForSchema({ schema: input.schema, document: input.document }),
+    );
   }
   if (Object.keys(entry).length === 0) throw new Error("MCP_DOCUMENT_SCHEMA_UNSUPPORTED");
   return entry;
@@ -289,7 +310,8 @@ export function createDispatchMutationFn(
 
     try {
       const args: Record<string, unknown> = { ...input.arguments };
-      const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+      const properties =
+        (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
       if ("idempotency_key" in properties) args.idempotency_key = input.confirmationId;
       if ("idempotencyKey" in properties) args.idempotencyKey = input.confirmationId;
 
@@ -306,11 +328,13 @@ export function createDispatchMutationFn(
             document,
           });
         } else if (managedDocumentArray) {
-          documentArrayEntries.push(encodeDocumentArrayEntry({
-            schema: managedDocumentArray.schema,
-            fieldKey: prepared.fieldKey,
-            document,
-          }));
+          documentArrayEntries.push(
+            encodeDocumentArrayEntry({
+              schema: managedDocumentArray.schema,
+              fieldKey: prepared.fieldKey,
+              document,
+            }),
+          );
         } else {
           throw new Error("MCP_DOCUMENT_SCHEMA_UNSUPPORTED");
         }
@@ -318,13 +342,14 @@ export function createDispatchMutationFn(
 
       if (managedDocumentArray) {
         const existing: unknown[] = Array.isArray(args[managedDocumentArray.key])
-          ? args[managedDocumentArray.key] as unknown[]
+          ? (args[managedDocumentArray.key] as unknown[])
           : [];
         const preparedFieldKeys = new Set(locked.map((prepared) => prepared.fieldKey));
         const citizenEntries = existing.filter((entry): entry is Record<string, unknown> => {
           const record = asRecord(entry);
-          return record !== null && !preparedFieldKeys.has(
-            typeof record.field_key === "string" ? record.field_key : "",
+          return (
+            record !== null &&
+            !preparedFieldKeys.has(typeof record.field_key === "string" ? record.field_key : "")
           );
         });
         args[managedDocumentArray.key] = [...citizenEntries, ...documentArrayEntries];
@@ -341,8 +366,7 @@ export function createDispatchMutationFn(
       if (result.status === "error" && result.validationFeedback) {
         return {
           outcome: "validation_failed",
-          message:
-            `MCP_VALIDATION_ERROR: ${result.validationFeedback}. Perbaiki argumen berdasarkan umpan balik ini lalu coba kirim ulang; jangan nyatakan pengajuan berhasil.`,
+          message: `MCP_VALIDATION_ERROR: ${result.validationFeedback}. Perbaiki argumen berdasarkan umpan balik ini lalu coba kirim ulang; jangan nyatakan pengajuan berhasil.`,
         };
       }
       if (result.status === "unknown") {
@@ -366,8 +390,7 @@ export function createDispatchMutationFn(
         if (feedback) {
           return {
             outcome: "validation_failed",
-            message:
-              `MCP_VALIDATION_ERROR: ${feedback}. Perbaiki argumen berdasarkan umpan balik ini lalu coba kirim ulang; jangan nyatakan pengajuan berhasil.`,
+            message: `MCP_VALIDATION_ERROR: ${feedback}. Perbaiki argumen berdasarkan umpan balik ini lalu coba kirim ulang; jangan nyatakan pengajuan berhasil.`,
           };
         }
         return {

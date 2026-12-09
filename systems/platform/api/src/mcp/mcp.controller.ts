@@ -20,7 +20,7 @@ import {
   MaxLength,
   MinLength,
 } from "class-validator";
-import { Transform } from "class-transformer";
+import { Transform, type TransformFnParams } from "class-transformer";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin, requireWorkspace } from "../common/access";
@@ -30,7 +30,9 @@ import { isNumberedPageQuery, parsePageWindow, type NumberedPageQuery } from "..
 
 class CreateConnectionDto {
   @IsString()
-  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @Transform(({ value }: TransformFnParams): unknown =>
+    typeof value === "string" ? value.trim() : value,
+  )
   @MinLength(1)
   @MaxLength(120)
   name!: string;
@@ -82,10 +84,11 @@ export class McpReferenceController {
       throw new AppError(401, "UNAUTHENTICATED");
     }
     if (actor.disabled) throw new AppError(403, "ACCOUNT_DISABLED");
-    const institutionId = actor.globalRole === "platform_admin"
-      ? null
-      : actor.memberships.find((membership) => membership.membershipStatus === "active")
-          ?.institutionId ?? null;
+    const institutionId =
+      actor.globalRole === "platform_admin"
+        ? null
+        : (actor.memberships.find((membership) => membership.membershipStatus === "active")
+            ?.institutionId ?? null);
     return { connections: await this.mcp.reference(institutionId) };
   }
 }
@@ -132,9 +135,10 @@ export class McpManagementController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const scope = this.scope(actor, slug);
-    const institution = slug === undefined
-      ? await this.mcp.resolveInstitution(body.institutionId)
-      : { institutionId: scope.institutionId, institutionSlug: slug };
+    const institution =
+      slug === undefined
+        ? await this.mcp.resolveInstitution(body.institutionId)
+        : { institutionId: scope.institutionId, institutionSlug: slug };
     return this.mcp.createConnection({
       ...scope,
       ...institution,
@@ -154,7 +158,15 @@ export class McpManagementController {
     @Body() body: CreateConnectionDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.mcp.updateConnection({ ...this.scope(actor, slug), connectionId, ...body });
+    return this.mcp.updateConnection({
+      ...this.scope(actor, slug),
+      connectionId,
+      name: body.name,
+      endpoint: body.endpoint,
+      referenceAdapter: body.referenceAdapter,
+      authType: body.authType,
+      bearerToken: body.bearerToken,
+    });
   }
 
   @Delete("connections/:connectionId")
@@ -195,7 +207,12 @@ export class McpManagementController {
     @Body() body: ToolActiveDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.mcp.setToolActive({ ...this.scope(actor, slug), toolId, ...body });
+    return this.mcp.setToolActive({
+      ...this.scope(actor, slug),
+      toolId,
+      isActive: body.isActive,
+      connectionId: body.connectionId,
+    });
   }
 
   @Post("tools/:toolId/test")
@@ -215,19 +232,13 @@ export class McpController {
   constructor(private readonly mcp: McpService) {}
 
   @Get("connections")
-  async connections(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async connections(@Param("slug") slug: string, @CurrentActor() actor: RequestActor | undefined) {
     const { membership } = requireWorkspace(actor, slug);
     return { connections: await this.mcp.listConnections(membership.institutionId) };
   }
 
   @Get("tools")
-  async tools(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async tools(@Param("slug") slug: string, @CurrentActor() actor: RequestActor | undefined) {
     const { membership } = requireWorkspace(actor, slug);
     return { tools: await this.mcp.listTools(membership.institutionId) };
   }

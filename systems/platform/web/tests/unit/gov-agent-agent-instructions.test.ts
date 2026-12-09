@@ -22,13 +22,21 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
         instructions: "Pastikan NIK valid.",
         fields: [
           {
-            id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text",
-            required: true, sortOrder: 1,
+            id: "f1",
+            fieldKey: "nik",
+            label: "NIK",
+            fieldType: "text",
+            required: true,
+            sortOrder: 1,
             validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
           {
-            id: "f2", fieldKey: "topik", label: "Topik", fieldType: "select",
-            required: true, sortOrder: 2,
+            id: "f2",
+            fieldKey: "topik",
+            label: "Topik",
+            fieldType: "select",
+            required: true,
+            sortOrder: 2,
             validation: { options: ["anggaran", "kepegawaian"] },
           },
         ],
@@ -42,19 +50,34 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
     knowledge: [{ sourceId: "src-1", revisionId: "rev-1", documentKey: "doc-1" }],
     tools: [
       {
-        id: "t-status", ownerScope: "institution", connectionId: "c1",
-        name: "ppid.lookup_status", runtimeName: "ppid/ppid.lookup_status",
+        id: "t-status",
+        ownerScope: "institution",
+        connectionId: "c1",
+        name: "ppid.lookup_status",
+        runtimeName: "ppid/ppid.lookup_status",
         description: "Periksa status permohonan berdasarkan nomor tiket.",
         inputSchema: { properties: { ticket_number: { type: "string" } } },
-        mutation: false, requiresConfirmation: false, accessPolicy: null,
-        documentPolicies: [], available: true, unavailableReason: null,
+        mutation: false,
+        requiresConfirmation: false,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
       {
-        id: "t1", ownerScope: "institution", connectionId: "c1",
-        name: "Submit PPID", runtimeName: "ppid_submit_request", description: "",
+        id: "t1",
+        ownerScope: "institution",
+        connectionId: "c1",
+        name: "Submit PPID",
+        runtimeName: "ppid_submit_request",
+        description: "",
         inputSchema: { properties: { nik: { type: "string" }, topik: { type: "string" } } },
-        mutation: true, requiresConfirmation: true, accessPolicy: null,
-        documentPolicies: [], available: true, unavailableReason: null,
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
     ],
     mcpEndpoints: [],
@@ -67,15 +90,38 @@ describe("compileGovAgentInstructions", () => {
     const base = live();
     const registry = createGovSkillRegistry({
       ...base,
-      skills: [{
-        ...base.skills[0]!,
-        name: "pdf-processing",
-        description: "Bantu membaca PDF",
-        instructions: "RAHASIA-INSTRUKSI",
-        resources: [{ path: "references/alur.md", mimeType: "text/markdown", byteSize: 10, checksum: "a".repeat(64), isText: true }],
-      }],
+      skills: [
+        {
+          ...base.skills[0],
+          name: "pdf-processing",
+          description: "Bantu membaca PDF",
+          instructions: "RAHASIA-INSTRUKSI",
+          resources: [
+            {
+              path: "references/alur.md",
+              mimeType: "text/markdown",
+              byteSize: 10,
+              checksum: "a".repeat(64),
+              isText: true,
+            },
+          ],
+        },
+      ],
     });
-    const initial = compileGovAgentInstructions({ ...base, skills: [{ ...base.skills[0]!, name: "pdf-processing", description: "Bantu membaca PDF", instructions: "RAHASIA-INSTRUKSI" }] }, registry);
+    const initial = compileGovAgentInstructions(
+      {
+        ...base,
+        skills: [
+          {
+            ...base.skills[0],
+            name: "pdf-processing",
+            description: "Bantu membaca PDF",
+            instructions: "RAHASIA-INSTRUKSI",
+          },
+        ],
+      },
+      registry,
+    );
     expect(initial).toContain("<name>pdf-processing</name>");
     expect(initial).toContain("Bantu membaca PDF");
     expect(initial).not.toContain("RAHASIA-INSTRUKSI");
@@ -121,10 +167,10 @@ describe("compileGovAgentInstructions", () => {
   it("guides the agent to show a complete live form with rules and internal schema", () => {
     const base = live();
     const skill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       fields: [
         {
-          ...base.skills[0]!.fields[1]!,
+          ...base.skills[0].fields[1],
           fieldKey: "delivery_method",
           label: "Delivery Method",
           fieldType: "select" as const,
@@ -132,7 +178,7 @@ describe("compileGovAgentInstructions", () => {
           validation: { options: ["email", "post"] },
         },
         {
-          ...base.skills[0]!.fields[0]!,
+          ...base.skills[0].fields[0],
           fieldKey: "full_name",
           label: "Full Name",
           fieldType: "text" as const,
@@ -162,27 +208,39 @@ describe("compileGovAgentInstructions", () => {
   it("keeps technical schema details internal and guides a citizen-friendly form", () => {
     const prompt = compileGovAgentInstructions(live());
 
-    expect(prompt).toContain("Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.");
-    expect(prompt).toContain("Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.");
+    expect(prompt).toContain(
+      "Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.",
+    );
+    expect(prompt).toContain(
+      "Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.",
+    );
     expect(prompt).toContain("Tampilkan nama isian dan aturan pengisian yang mudah dipahami.");
-    expect(prompt).toContain("Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.");
+    expect(prompt).toContain(
+      "Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.",
+    );
     expect(prompt).toContain("Gunakan tanda bintang (*) pada nama isian yang wajib diisi.");
     expect(prompt).toContain("Jangan menulis kata wajib atau opsional pada setiap baris.");
-    expect(prompt).toContain("Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.");
-    expect(prompt).toContain("Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.");
-    expect(prompt).toContain("Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.");
+    expect(prompt).toContain(
+      "Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.",
+    );
+    expect(prompt).toContain(
+      "Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.",
+    );
+    expect(prompt).toContain(
+      "Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.",
+    );
     expect(prompt).toContain("fieldKey: nik");
     expect(prompt).toContain("pola ^[0-9]{16}$");
   });
 
   it("renders a mutation tool only for the Skill with an explicit submission binding", () => {
     const base = live();
-    const baseSkill = base.skills[0]!;
+    const baseSkill = base.skills[0];
     const narrowSkill = {
       ...baseSkill,
       id: "narrow-skill",
       name: "Layanan Satu Field",
-      fields: [baseSkill.fields[0]!],
+      fields: [baseSkill.fields[0]],
       runtimeMetadata: undefined,
     };
     const broadSkill = {
@@ -207,7 +265,7 @@ describe("compileGovAgentInstructions", () => {
   it("scopes requirements, validation, submission, status, and documents to each bound Skill", () => {
     const base = live();
     const birthSkill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       id: "birth-skill",
       name: "Akta Kelahiran",
       description: "Pengajuan akta kelahiran.",
@@ -220,7 +278,7 @@ describe("compileGovAgentInstructions", () => {
       },
     };
     const researchSkill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       id: "research-skill",
       name: "Rekomendasi Penelitian",
       description: "Pengajuan rekomendasi penelitian.",
@@ -235,14 +293,38 @@ describe("compileGovAgentInstructions", () => {
     const birthSubmit = "dukcapil/dukcapil.submit_birth_certificate";
     const researchSubmit = "dpmptsp/dpmptsp.submit_research_clearance";
     const tools = [
-      { name: "dukcapil.get_requirements", runtimeName: "dukcapil/dukcapil.get_requirements", mutation: false },
-      { name: "dukcapil.validate_birth_certificate", runtimeName: "dukcapil/dukcapil.validate_birth_certificate", mutation: false },
+      {
+        name: "dukcapil.get_requirements",
+        runtimeName: "dukcapil/dukcapil.get_requirements",
+        mutation: false,
+      },
+      {
+        name: "dukcapil.validate_birth_certificate",
+        runtimeName: "dukcapil/dukcapil.validate_birth_certificate",
+        mutation: false,
+      },
       { name: "dukcapil.submit_birth_certificate", runtimeName: birthSubmit, mutation: true },
-      { name: "dukcapil.get_application_status", runtimeName: "dukcapil/dukcapil.get_application_status", mutation: false },
-      { name: "dpmptsp.get_requirements", runtimeName: "dpmptsp/dpmptsp.get_requirements", mutation: false },
-      { name: "dpmptsp.validate_research_clearance", runtimeName: "dpmptsp/dpmptsp.validate_research_clearance", mutation: false },
+      {
+        name: "dukcapil.get_application_status",
+        runtimeName: "dukcapil/dukcapil.get_application_status",
+        mutation: false,
+      },
+      {
+        name: "dpmptsp.get_requirements",
+        runtimeName: "dpmptsp/dpmptsp.get_requirements",
+        mutation: false,
+      },
+      {
+        name: "dpmptsp.validate_research_clearance",
+        runtimeName: "dpmptsp/dpmptsp.validate_research_clearance",
+        mutation: false,
+      },
       { name: "dpmptsp.submit_research_clearance", runtimeName: researchSubmit, mutation: true },
-      { name: "dpmptsp.get_application_status", runtimeName: "dpmptsp/dpmptsp.get_application_status", mutation: false },
+      {
+        name: "dpmptsp.get_application_status",
+        runtimeName: "dpmptsp/dpmptsp.get_application_status",
+        mutation: false,
+      },
     ].map((tool, index) => ({
       id: `tool-${index}`,
       ownerScope: "institution" as const,
@@ -257,38 +339,60 @@ describe("compileGovAgentInstructions", () => {
       unavailableReason: null,
       ...tool,
     }));
-    const prompt = compileGovAgentInstructions(live({
-      skills: [birthSkill, researchSkill],
-      tools,
-      documentPolicies: [
-        {
-          operation: birthSubmit,
-          documentFields: [{
-            fieldKey: "birth_statement", label: "Surat Pernyataan Kelahiran", required: true,
-            minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
-            maxBytesPerFile: 5_242_880, maxTotalBytes: 5_242_880,
-            uploadMode: "direct", adapterPolicyRef: null,
-          }],
-        },
-        {
-          operation: researchSubmit,
-          documentFields: [
-            {
-              fieldKey: "research_letter", label: "Surat pengantar penelitian", required: true,
-              minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
-              maxBytesPerFile: 5_242_880, maxTotalBytes: 5_242_880,
-              uploadMode: "direct", adapterPolicyRef: null,
-            },
-            {
-              fieldKey: "proposal", label: "Proposal kegiatan", required: true,
-              minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
-              maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760,
-              uploadMode: "direct", adapterPolicyRef: null,
-            },
-          ],
-        },
-      ],
-    }));
+    const prompt = compileGovAgentInstructions(
+      live({
+        skills: [birthSkill, researchSkill],
+        tools,
+        documentPolicies: [
+          {
+            operation: birthSubmit,
+            documentFields: [
+              {
+                fieldKey: "birth_statement",
+                label: "Surat Pernyataan Kelahiran",
+                required: true,
+                minFiles: 1,
+                maxFiles: 1,
+                allowedMimeTypes: ["application/pdf"],
+                maxBytesPerFile: 5_242_880,
+                maxTotalBytes: 5_242_880,
+                uploadMode: "direct",
+                adapterPolicyRef: null,
+              },
+            ],
+          },
+          {
+            operation: researchSubmit,
+            documentFields: [
+              {
+                fieldKey: "research_letter",
+                label: "Surat pengantar penelitian",
+                required: true,
+                minFiles: 1,
+                maxFiles: 1,
+                allowedMimeTypes: ["application/pdf"],
+                maxBytesPerFile: 5_242_880,
+                maxTotalBytes: 5_242_880,
+                uploadMode: "direct",
+                adapterPolicyRef: null,
+              },
+              {
+                fieldKey: "proposal",
+                label: "Proposal kegiatan",
+                required: true,
+                minFiles: 1,
+                maxFiles: 1,
+                allowedMimeTypes: ["application/pdf"],
+                maxBytesPerFile: 10_485_760,
+                maxTotalBytes: 10_485_760,
+                uploadMode: "direct",
+                adapterPolicyRef: null,
+              },
+            ],
+          },
+        ],
+      }),
+    );
     const birthStart = prompt.indexOf("### Akta Kelahiran");
     const researchStart = prompt.indexOf("### Rekomendasi Penelitian");
     const birthSection = prompt.slice(birthStart, researchStart);
@@ -357,8 +461,12 @@ describe("compileGovAgentInstructions", () => {
     const prompt = compileGovAgentInstructions(live());
 
     expect(prompt).toMatch(/setelah.*prepare_mcp_attachments.*berhasil.*submit_/is);
-    expect(prompt).toMatch(/jangan.*berhenti.*menunggu|jangan.*membalas.*prosa.*setelah.*prepare/is);
-    expect(prompt).toMatch(/panggil submit_.*gerbang.*belum.*persetujuan|submit_.*membuka.*gerbang/is);
+    expect(prompt).toMatch(
+      /jangan.*berhenti.*menunggu|jangan.*membalas.*prosa.*setelah.*prepare/is,
+    );
+    expect(prompt).toMatch(
+      /panggil submit_.*gerbang.*belum.*persetujuan|submit_.*membuka.*gerbang/is,
+    );
   });
 
   it("treats tool results as completed actions instead of future promises", () => {
@@ -404,15 +512,30 @@ describe("compileGovAgentInstructions", () => {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
-              allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
-              maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
+              fieldKey: "ktp",
+              label: "KTP",
+              required: true,
+              minFiles: 1,
+              maxFiles: 2,
+              allowedMimeTypes: ["application/pdf"],
+              maxBytesPerFile: 5_000_000,
+              maxTotalBytes: 10_000_000,
+              uploadMode: "direct",
+              adapterPolicyRef: null,
             },
             {
-              fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
-              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
-              uploadMode: "direct", adapterPolicyRef: null,
+              fieldKey: "tor",
+              label: "ToR",
+              required: false,
+              minFiles: 0,
+              maxFiles: 1,
+              allowedMimeTypes: [
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ],
+              maxBytesPerFile: 5_000_000,
+              maxTotalBytes: 5_000_000,
+              uploadMode: "direct",
+              adapterPolicyRef: null,
             },
           ],
         },
@@ -430,15 +553,30 @@ describe("compileGovAgentInstructions", () => {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 1,
-              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_242_880,
-              maxTotalBytes: 5_242_880, uploadMode: "direct", adapterPolicyRef: null,
+              fieldKey: "ktp",
+              label: "KTP",
+              required: true,
+              minFiles: 1,
+              maxFiles: 1,
+              allowedMimeTypes: ["image/png"],
+              maxBytesPerFile: 5_242_880,
+              maxTotalBytes: 5_242_880,
+              uploadMode: "direct",
+              adapterPolicyRef: null,
             },
             {
-              fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
-              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-              maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760,
-              uploadMode: "direct", adapterPolicyRef: null,
+              fieldKey: "tor",
+              label: "ToR",
+              required: false,
+              minFiles: 0,
+              maxFiles: 1,
+              allowedMimeTypes: [
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ],
+              maxBytesPerFile: 10_485_760,
+              maxTotalBytes: 10_485_760,
+              uploadMode: "direct",
+              adapterPolicyRef: null,
             },
           ],
         },
@@ -453,13 +591,23 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/ToR.*maksimal 10 MiB/is);
     expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
     expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
-    expect(prompt).toContain("Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.");
-    expect(prompt).toContain("Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku.");
+    expect(prompt).toContain(
+      "Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.",
+    );
+    expect(prompt).toContain(
+      "Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku.",
+    );
     expect(prompt).toContain("Gunakan tanda bintang (*) pada nama dokumen yang wajib.");
     expect(prompt).toContain("Jangan menulis kata wajib atau opsional pada baris dokumen.");
-    expect(prompt).toContain("Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).");
-    expect(prompt).toContain("Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.");
-    expect(prompt).toContain("Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.");
+    expect(prompt).toContain(
+      "Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).",
+    );
+    expect(prompt).toContain(
+      "Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.",
+    );
+    expect(prompt).toContain(
+      "Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.",
+    );
     expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
     expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
     expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);
@@ -472,28 +620,32 @@ describe("compileGovAgentInstructions", () => {
     const base = live();
     const policy = {
       operation: "ppid_submit_request",
-      documentFields: [{
-        fieldKey: "identity_attachment",
-        label: "Identity Attachment",
-        required: true,
-        minFiles: 1,
-        maxFiles: 1,
-        allowedMimeTypes: ["application/pdf", "image/png"],
-        maxBytesPerFile: 5_242_880,
-        maxTotalBytes: 5_242_880,
-        uploadMode: "direct" as const,
-        adapterPolicyRef: null,
-      }],
+      documentFields: [
+        {
+          fieldKey: "identity_attachment",
+          label: "Identity Attachment",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["application/pdf", "image/png"],
+          maxBytesPerFile: 5_242_880,
+          maxTotalBytes: 5_242_880,
+          uploadMode: "direct" as const,
+          adapterPolicyRef: null,
+        },
+      ],
     };
-    const requestPrompt = compileGovAgentInstructions(live({
-      documentPolicies: [policy],
-    }));
+    const requestPrompt = compileGovAgentInstructions(
+      live({
+        documentPolicies: [policy],
+      }),
+    );
 
     const objectionSkill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       id: "objection-skill",
       name: "Objection Skill",
-      fields: [base.skills[0]!.fields[1]!],
+      fields: [base.skills[0].fields[1]],
     };
     const objectionTool = {
       ...base.tools.find((tool) => tool.mutation)!,
@@ -503,11 +655,13 @@ describe("compileGovAgentInstructions", () => {
       inputSchema: { properties: { topik: { type: "string" } } },
       documentPolicies: [],
     };
-    const objectionPrompt = compileGovAgentInstructions(live({
-      skills: [objectionSkill],
-      tools: [objectionTool],
-      documentPolicies: [policy],
-    }));
+    const objectionPrompt = compileGovAgentInstructions(
+      live({
+        skills: [objectionSkill],
+        tools: [objectionTool],
+        documentPolicies: [policy],
+      }),
+    );
 
     expect(requestPrompt).toMatch(/Identity Attachment.*wajib/is);
     expect(requestPrompt).toMatch(/maks.*5 MiB/is);

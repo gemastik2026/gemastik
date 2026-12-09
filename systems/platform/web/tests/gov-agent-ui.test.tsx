@@ -20,36 +20,35 @@ vi.mock("@/components/gov-agent/client", () => ({
     pending: PendingTurn,
     errorCode: string | undefined,
     currentVersion: number,
-  ) => errorCode === "OLLAMA_UNAVAILABLE"
-    ? { ...pending, expectedVersion: currentVersion, idempotencyKey: crypto.randomUUID() }
-    : pending,
-  createConversation: vi.fn(
-    (dispatch: (action: ClientAction) => void) => {
-      const conversation: ConversationView = {
-        conversationId: "conv-1",
+  ) =>
+    errorCode === "OLLAMA_UNAVAILABLE"
+      ? { ...pending, expectedVersion: currentVersion, idempotencyKey: crypto.randomUUID() }
+      : pending,
+  createConversation: vi.fn((dispatch: (action: ClientAction) => void) => {
+    const conversation: ConversationView = {
+      conversationId: "conv-1",
+      version: 0,
+      state: "active" as const,
+      messages: [],
+      prompt: null,
+    };
+    setTimeout(() => {
+      dispatch({ type: "connected", conversation });
+    }, 0);
+  }),
+  startNewConversation: vi.fn((dispatch: (action: ClientAction) => void) => {
+    testVars.newConversationCalls += 1;
+    dispatch({
+      type: "connected",
+      conversation: {
+        conversationId: `conv-new-${testVars.newConversationCalls}`,
         version: 0,
         state: "active" as const,
         messages: [],
         prompt: null,
-      };
-      setTimeout(() => dispatch({ type: "connected", conversation }), 0);
-    },
-  ),
-  startNewConversation: vi.fn(
-    (dispatch: (action: ClientAction) => void) => {
-      testVars.newConversationCalls += 1;
-      dispatch({
-        type: "connected",
-        conversation: {
-          conversationId: `conv-new-${testVars.newConversationCalls}`,
-          version: 0,
-          state: "active" as const,
-          messages: [],
-          prompt: null,
-        },
-      });
-    },
-  ),
+      },
+    });
+  }),
   reloadConversation: vi.fn(
     async (_conversationId: string, _dispatch: (action: ClientAction) => void) => {
       /* noop - the mock always starts fresh */
@@ -109,7 +108,9 @@ function renderAgent(children?: ReactNode) {
           <button
             ref={heroEntryRef as unknown as React.RefObject<HTMLButtonElement | null>}
             type="button"
-            onClick={(event) => openAgent(event.currentTarget)}
+            onClick={(event) => {
+              openAgent(event.currentTarget);
+            }}
           >
             Ceritakan kebutuhan Anda
           </button>
@@ -139,24 +140,26 @@ describe("Gov-Agent UI", () => {
         message={{
           id: crypto.randomUUID(),
           role: "assistant",
-            content: "Jawaban berdasarkan sumber resmi [1].",
+          content: "Jawaban berdasarkan sumber resmi [1].",
           status: "committed",
-          citations: [{
-            sourceId: crypto.randomUUID(),
-            title: "Permohonan Informasi",
-            location: {
-              type: "url",
-              url: "https://ppid.bojonegorokab.go.id/permohonan",
+          citations: [
+            {
+              sourceId: crypto.randomUUID(),
+              title: "Permohonan Informasi",
+              location: {
+                type: "url",
+                url: "https://ppid.bojonegorokab.go.id/permohonan",
+              },
+              links: [
+                "https://ppid.bojonegorokab.go.id/formulir.pdf",
+                "https://ppid.bojonegorokab.go.id/panduan.pdf",
+              ],
+              images: [
+                "https://ppid.bojonegorokab.go.id/images/alur.png",
+                "https://ppid.bojonegorokab.go.id/images/diagram.png",
+              ],
             },
-            links: [
-              "https://ppid.bojonegorokab.go.id/formulir.pdf",
-              "https://ppid.bojonegorokab.go.id/panduan.pdf",
-            ],
-            images: [
-              "https://ppid.bojonegorokab.go.id/images/alur.png",
-              "https://ppid.bojonegorokab.go.id/images/diagram.png",
-            ],
-          }],
+          ],
           attachments: [],
         }}
         error={null}
@@ -164,14 +167,20 @@ describe("Gov-Agent UI", () => {
     );
 
     const pageLink = screen.getByRole("link", { name: "Permohonan Informasi" });
-    const documentLink = screen.getByRole("link", { name: "https://ppid.bojonegorokab.go.id/formulir.pdf" });
-    const imageLink = screen.getByRole("link", { name: "https://ppid.bojonegorokab.go.id/images/alur.png" });
+    const documentLink = screen.getByRole("link", {
+      name: "https://ppid.bojonegorokab.go.id/formulir.pdf",
+    });
+    const imageLink = screen.getByRole("link", {
+      name: "https://ppid.bojonegorokab.go.id/images/alur.png",
+    });
     const documentUrls = screen.getByTestId("citation-links");
     const imageUrls = screen.getByTestId("citation-images");
 
     expect(screen.getByText("Sumber")).toBeInTheDocument();
-    expect(screen.getByTestId("message-citations").querySelector("li"))
-      .toHaveAttribute("id", expect.stringMatching(/^citation-1$/));
+    expect(screen.getByTestId("message-citations").querySelector("li")).toHaveAttribute(
+      "id",
+      expect.stringMatching(/^citation-1$/),
+    );
     expect(pageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/permohonan");
     expect(documentLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/formulir.pdf");
     expect(imageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/images/alur.png");
@@ -213,9 +222,7 @@ describe("Gov-Agent UI", () => {
     const dialogMascot = screen.getByAltText(/mascot gov-agent/i);
     expect(dialogMascot).toHaveAttribute("width", "1254");
     expect(dialogMascot).toHaveAttribute("height", "1254");
-    expect(dialogMascot.parentElement).toHaveClass(
-      "gov-agent-welcome__mascot-viewport",
-    );
+    expect(dialogMascot.parentElement).toHaveClass("gov-agent-welcome__mascot-viewport");
     expect(document.body).toHaveStyle({ overflow: "hidden" });
     expect(screen.getByRole("textbox")).toHaveFocus();
 
@@ -229,9 +236,7 @@ describe("Gov-Agent UI", () => {
   it("adds a quick topic and its simulated reply", async () => {
     const user = userEvent.setup();
     renderAgent();
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
     await vi.waitFor(
       () => {
@@ -240,13 +245,9 @@ describe("Gov-Agent UI", () => {
       { timeout: 2000 },
     );
 
-    await user.click(
-      screen.getByRole("button", { name: /persyaratan ktp/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
 
-    expect(
-      screen.getByText("Apa saja persyaratan untuk membuat KTP?"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Apa saja persyaratan untuk membuat KTP?")).toBeInTheDocument();
 
     await vi.waitFor(
       () => {
@@ -261,9 +262,7 @@ describe("Gov-Agent UI", () => {
   it("sends manual text, rejects whitespace, and enforces 500 characters", async () => {
     const user = userEvent.setup();
     renderAgent();
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
     await vi.waitFor(
       () => {
@@ -298,9 +297,7 @@ describe("Gov-Agent UI", () => {
   it("groups the initial content and omits the security footer", async () => {
     const user = userEvent.setup();
     renderAgent();
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
     await vi.waitFor(
       () => {
@@ -317,14 +314,10 @@ describe("Gov-Agent UI", () => {
       screen.getByRole("heading", { name: "Halo!" }).closest("section"),
     );
     expect(intro).toContainElement(
-      screen
-        .getByRole("heading", { name: /coba tanyakan tentang/i })
-        .closest("section"),
+      screen.getByRole("heading", { name: /coba tanyakan tentang/i }).closest("section"),
     );
     expect(body).not.toHaveClass("gov-agent-dialog__body--conversation");
-    expect(
-      screen.queryByText(/percakapan aman dan data anda dilindungi/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/percakapan aman dan data anda dilindungi/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
     await vi.waitFor(
@@ -386,25 +379,15 @@ describe("Gov-Agent UI", () => {
     const floatingTrigger = await screen.findByRole("button", {
       name: /buka bantuan gov-agent/i,
     });
-    expect(floatingTrigger.querySelector("img")).toHaveClass(
-      "floating-agent__mascot",
-    );
+    expect(floatingTrigger.querySelector("img")).toHaveClass("floating-agent__mascot");
     expect(floatingTrigger.querySelector("img")).toHaveAttribute(
       "src",
       expect.stringContaining("gov-agent-avatar"),
     );
-    expect(floatingTrigger.querySelector("img")).toHaveAttribute(
-      "width",
-      "137",
-    );
-    expect(floatingTrigger.querySelector("img")).toHaveAttribute(
-      "height",
-      "171",
-    );
+    expect(floatingTrigger.querySelector("img")).toHaveAttribute("width", "137");
+    expect(floatingTrigger.querySelector("img")).toHaveAttribute("height", "171");
 
-    const tooltip = screen.getByText("Butuh bantuan layanan?").closest(
-      ".floating-agent__tooltip",
-    );
+    const tooltip = screen.getByText("Butuh bantuan layanan?").closest(".floating-agent__tooltip");
     expect(tooltip).toBeInTheDocument();
 
     await user.click(
@@ -413,9 +396,7 @@ describe("Gov-Agent UI", () => {
       }),
     );
 
-    expect(
-      screen.queryByText("Butuh bantuan layanan?"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Butuh bantuan layanan?")).not.toBeInTheDocument();
     expect(floatingTrigger).toBeInTheDocument();
 
     await user.click(floatingTrigger);
@@ -429,26 +410,20 @@ describe("Gov-Agent UI", () => {
     expect(
       await screen.findByRole("button", { name: /buka bantuan gov-agent/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("Butuh bantuan layanan?"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Butuh bantuan layanan?")).not.toBeInTheDocument();
   });
 
   async function openConversationWithMessage() {
     const user = userEvent.setup();
     renderAgent();
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
     await vi.waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
       { timeout: 2000 },
     );
-    await user.click(
-      screen.getByRole("button", { name: /persyaratan ktp/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
     await vi.waitFor(
       () => {
         expect(
@@ -470,8 +445,7 @@ describe("Gov-Agent UI", () => {
 
     expect(headerActions).toContainElement(newConversationButton);
     expect(
-      newConversationButton.compareDocumentPosition(closeButton) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      newConversationButton.compareDocumentPosition(closeButton) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     await user.click(newConversationButton);
@@ -487,10 +461,7 @@ describe("Gov-Agent UI", () => {
     );
     await user.click(screen.getByRole("button", { name: "Hapus dan mulai baru" }));
     expect(await screen.findByText(/coba tanyakan tentang/i)).toBeVisible();
-    expect(screen.getByTestId("conversation-id")).toHaveAttribute(
-      "data-value",
-      "conv-new-1",
-    );
+    expect(screen.getByTestId("conversation-id")).toHaveAttribute("data-value", "conv-new-1");
     expect(testVars.newConversationCalls).toBe(1);
   });
 
@@ -500,9 +471,7 @@ describe("Gov-Agent UI", () => {
     testVars.failCount = 1;
 
     renderAgent();
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
     await vi.waitFor(
       () => {
@@ -511,9 +480,7 @@ describe("Gov-Agent UI", () => {
       { timeout: 2000 },
     );
 
-    await user.click(
-      screen.getByRole("button", { name: /persyaratan ktp/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
 
     await vi.waitFor(
       () => {
@@ -522,9 +489,7 @@ describe("Gov-Agent UI", () => {
       { timeout: 2000 },
     );
 
-    await user.click(
-      screen.getByRole("button", { name: /coba lagi/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /coba lagi/i }));
 
     await vi.waitFor(
       () => {

@@ -6,26 +6,54 @@ import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 import type { KnowledgeSourceKind, KnowledgeSourceListItem } from "@/lib/knowledge/types";
-import { createWorkspaceKnowledgeRouteContext, knowledgeSourceHref, type KnowledgeRouteContext } from "./knowledge-route-context";
+import {
+  createWorkspaceKnowledgeRouteContext,
+  knowledgeSourceHref,
+  type KnowledgeRouteContext,
+} from "./knowledge-route-context";
 
-const kindLabels: Record<KnowledgeSourceKind, string> = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
+const kindLabels: Record<KnowledgeSourceKind, string> = {
+  file: "File",
+  text: "Teks",
+  url: "URL",
+  web: "Web",
+} as const;
 
 export type KnowledgeCollectionItemView = KnowledgeSourceListItem & {
   owner?: ResourceOwnerSummary;
 };
 
-const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
-const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Jakarta",
+});
+const dateFormatter = new Intl.DateTimeFormat("id-ID", {
+  dateStyle: "medium",
+  timeZone: "Asia/Jakarta",
+});
 
-export function KnowledgeItemCollection({ institutionSlug, routeContext, items }: {
+export function KnowledgeItemCollection({
+  institutionSlug,
+  routeContext,
+  items,
+}: {
   institutionSlug?: string;
   routeContext?: KnowledgeRouteContext;
   items: KnowledgeCollectionItemView[];
 }) {
-  const resolvedContext = routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
+  const resolvedContext =
+    routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
   const href = (id: string) => knowledgeSourceHref(resolvedContext, id);
   const showOwner = items.some((item) => item.owner !== undefined);
   const table = (
@@ -43,11 +71,23 @@ export function KnowledgeItemCollection({ institutionSlug, routeContext, items }
         {items.map((item) => (
           <TableRow key={item.id}>
             <TableCell className="font-medium">
-              <Link className="text-primary underline underline-offset-4" href={href(item.id)}>{item.title}</Link>
+              <Link className="text-primary underline underline-offset-4" href={href(item.id)}>
+                {item.title}
+              </Link>
             </TableCell>
-            {showOwner ? <TableCell>{item.owner ? <ResourceOwnerLabel owner={item.owner} /> : <Badge variant="outline">—</Badge>}</TableCell> : null}
+            {showOwner ? (
+              <TableCell>
+                {item.owner ? (
+                  <ResourceOwnerLabel owner={item.owner} />
+                ) : (
+                  <Badge variant="outline">—</Badge>
+                )}
+              </TableCell>
+            ) : null}
             <TableCell>{kindLabels[item.kind]}</TableCell>
-            <TableCell><StatusBadge status={item.status} /></TableCell>
+            <TableCell>
+              <StatusBadge status={item.status} />
+            </TableCell>
             <TableCell>{dateTimeFormatter.format(new Date(item.updatedAt))}</TableCell>
           </TableRow>
         ))}
@@ -59,13 +99,29 @@ export function KnowledgeItemCollection({ institutionSlug, routeContext, items }
       {items.map((item) => (
         <Card key={item.id}>
           <CardHeader>
-            <CardTitle><Link className="text-primary underline underline-offset-4" href={href(item.id)}>{item.title}</Link></CardTitle>
+            <CardTitle>
+              <Link className="text-primary underline underline-offset-4" href={href(item.id)}>
+                {item.title}
+              </Link>
+            </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
-            {item.owner ? <><span>Pemilik</span><span><ResourceOwnerLabel owner={item.owner} /></span></> : null}
-            <span>Tipe</span><span>{kindLabels[item.kind]}</span>
-            <span>Status</span><span><StatusBadge status={item.status} /></span>
-            <span>Diperbarui</span><span>{dateFormatter.format(new Date(item.updatedAt))}</span>
+            {item.owner ? (
+              <>
+                <span>Pemilik</span>
+                <span>
+                  <ResourceOwnerLabel owner={item.owner} />
+                </span>
+              </>
+            ) : null}
+            <span>Tipe</span>
+            <span>{kindLabels[item.kind]}</span>
+            <span>Status</span>
+            <span>
+              <StatusBadge status={item.status} />
+            </span>
+            <span>Diperbarui</span>
+            <span>{dateFormatter.format(new Date(item.updatedAt))}</span>
           </CardContent>
         </Card>
       ))}

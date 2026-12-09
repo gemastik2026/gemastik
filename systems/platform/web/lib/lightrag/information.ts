@@ -23,27 +23,33 @@ function informationClient(input: InformationInput) {
     secret: env.LIGHTRAG_WORKSPACE_SECRET,
     agentId: GLOBAL_AGENT_ID,
   });
-  const client = input.client ?? new LightRagClient({
-    baseUrl: env.LIGHTRAG_ADAPTER_URL,
-    token: env.LIGHTRAG_SERVICE_TOKEN,
-    signingSecret: env.LIGHTRAG_SIGNING_SECRET,
-    // The AI plane allows the local query model up to 90 seconds. Keep the
-    // caller budget above that boundary so retrieval is not cancelled while
-    // LightRAG is still producing a valid, cited answer.
-    timeoutMs: 120_000,
-  });
+  const client =
+    input.client ??
+    new LightRagClient({
+      baseUrl: env.LIGHTRAG_ADAPTER_URL,
+      token: env.LIGHTRAG_SERVICE_TOKEN,
+      signingSecret: env.LIGHTRAG_SIGNING_SECRET,
+      // The AI plane allows the local query model up to 90 seconds. Keep the
+      // caller budget above that boundary so retrieval is not cancelled while
+      // LightRAG is still producing a valid, cited answer.
+      timeoutMs: 120_000,
+    });
   const citationGate = input.projectCitations ?? defaultProjectCitations;
   return { workspaceKey, client, citationGate };
 }
 
-async function projectReferences(input: InformationInput, references: Parameters<typeof defaultProjectCitations>[1]["references"]) {
+async function projectReferences(
+  input: InformationInput,
+  references: Parameters<typeof defaultProjectCitations>[1]["references"],
+) {
   const { citationGate } = informationClient(input);
-  const citations = references.length === 0
-    ? []
-    : await citationGate(createAdminSupabase(), {
-        references,
-        query: input.query,
-      });
+  const citations =
+    references.length === 0
+      ? []
+      : await citationGate(createAdminSupabase(), {
+          references,
+          query: input.query,
+        });
   if (references.length > 0 && citations.length === 0) {
     throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
       code: "REFERENCE_SCOPE_MISMATCH",

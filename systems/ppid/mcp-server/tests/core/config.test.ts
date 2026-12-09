@@ -21,17 +21,18 @@ it("loads PPID MCP defaults", () => {
 });
 
 it("accepts an overlap token and rejects duplicate or short credentials", () => {
-  expect(loadConfig({ ...valid, PPID_MCP_ACCESS_TOKEN_NEXT: "c".repeat(32) }).accessTokens)
-    .toEqual(["a".repeat(32), "c".repeat(32)]);
+  expect(loadConfig({ ...valid, PPID_MCP_ACCESS_TOKEN_NEXT: "c".repeat(32) }).accessTokens).toEqual(
+    ["a".repeat(32), "c".repeat(32)],
+  );
   expect(() => loadConfig({ ...valid, PPID_MCP_ACCESS_TOKEN_NEXT: "short" })).toThrow();
   expect(() => loadConfig({ ...valid, PPID_MCP_ACCESS_TOKEN_NEXT: "a".repeat(32) })).toThrow();
 });
 
-it.each([
-  "MCP_RUNTIME_INTERNAL_TOKEN",
-  "MCP_RUNTIME_PORT",
-  "PPID_API_BASE_URL",
-])("does not consume retired %s", (name) => {
-  expect(() => loadConfig({ ...valid, [name]: "x".repeat(40), PPID_MCP_ACCESS_TOKEN: undefined }))
-    .toThrow();
-});
+it.each(["MCP_RUNTIME_INTERNAL_TOKEN", "MCP_RUNTIME_PORT", "PPID_API_BASE_URL"])(
+  "does not consume retired %s",
+  (name) => {
+    expect(() =>
+      loadConfig({ ...valid, [name]: "x".repeat(40), PPID_MCP_ACCESS_TOKEN: undefined }),
+    ).toThrow();
+  },
+);

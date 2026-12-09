@@ -26,7 +26,13 @@ describe("MCP connection detail density", () => {
       </>,
     );
 
-    expect(screen.getByText("Detail koneksi").closest("[data-slot=card]")).toHaveAttribute("data-size", "sm");
-    expect(screen.getByText("Edit koneksi").closest("[data-slot=card]")).toHaveAttribute("data-size", "sm");
+    expect(screen.getByText("Detail koneksi").closest("[data-slot=card]")).toHaveAttribute(
+      "data-size",
+      "sm",
+    );
+    expect(screen.getByText("Edit koneksi").closest("[data-slot=card]")).toHaveAttribute(
+      "data-size",
+      "sm",
+    );
   });
 });

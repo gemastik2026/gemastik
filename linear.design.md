@@ -2,7 +2,7 @@
 version: alpha
 name: Linear
 website: "https://linear.app"
-description: "A near-black product-focused marketing canvas built around \"#010102\" (the deepest dark surface of any tool in this collection), light gray text (\"#f7f8f8\"), and the signature Linear lavender-blue (\"#5e6ad2\") used as the single chromatic accent. The system reads as software-craft documentation: dense, technical, and quietly luxurious. Display type is set in the Linear custom sans (SF Pro Display fallback) at 500-700 with measured negative tracking. Cards live as charcoal panels (\"#0f1011\") with hairline borders. The accent lavender appears on the brand mark, focus rings, and a few intentional CTAs — never decoratively. Page rhythm leans on product UI screenshots framed in dark panels rather than atmospheric color."
+description: 'A near-black product-focused marketing canvas built around "#010102" (the deepest dark surface of any tool in this collection), light gray text ("#f7f8f8"), and the signature Linear lavender-blue ("#5e6ad2") used as the single chromatic accent. The system reads as software-craft documentation: dense, technical, and quietly luxurious. Display type is set in the Linear custom sans (SF Pro Display fallback) at 500-700 with measured negative tracking. Cards live as charcoal panels ("#0f1011") with hairline borders. The accent lavender appears on the brand mark, focus rings, and a few intentional CTAs — never decoratively. Page rhythm leans on product UI screenshots framed in dark panels rather than atmospheric color.'
 
 seo:
   title: "Linear Design System for React — Lavender (#5e6ad2), Linear Display, 22 components"
@@ -39,10 +39,10 @@ seo:
   questions:
     - id: "primary-color"
       title: "What is Linear's primary brand color?"
-      answer: "Linear's brand color is lavender-blue at \"#5e6ad2\" — a desaturated blue-violet sitting between Slack purple and Discord blurple. The hover state lightens to \"#828fff\" and the focus tint settles at \"#5e69d1\". Linear uses lavender scarcely: brand mark, primary CTA, focus ring, and link emphasis only. It never fills cards, never appears as a section background, and never pairs with a second chromatic accent."
+      answer: 'Linear''s brand color is lavender-blue at "#5e6ad2" — a desaturated blue-violet sitting between Slack purple and Discord blurple. The hover state lightens to "#828fff" and the focus tint settles at "#5e69d1". Linear uses lavender scarcely: brand mark, primary CTA, focus ring, and link emphasis only. It never fills cards, never appears as a section background, and never pairs with a second chromatic accent.'
     - id: "dark-mode"
       title: "Does Linear's design system have a light mode?"
-      answer: "No — the marketing site is dark-only. Canvas is \"#010102\" (essentially pure black with a faint blue tint), with a four-step surface ladder running through \"#0f1011\", \"#141516\", \"#18191a\", and \"#191a1b\" for lifted panels. The spec documents three inverse tokens (\"#ffffff\" canvas, \"#f5f6f6\" and \"#f6f7f7\" surfaces) used only on the rare white pill CTA over a dark section opener. Linear's product UI ships a light theme, but it is not represented in this DESIGN.md."
+      answer: 'No — the marketing site is dark-only. Canvas is "#010102" (essentially pure black with a faint blue tint), with a four-step surface ladder running through "#0f1011", "#141516", "#18191a", and "#191a1b" for lifted panels. The spec documents three inverse tokens ("#ffffff" canvas, "#f5f6f6" and "#f6f7f7" surfaces) used only on the rare white pill CTA over a dark section opener. Linear''s product UI ships a light theme, but it is not represented in this DESIGN.md.'
     - id: "typography"
       title: "What typography does Linear use, and what should I use if Linear Display isn't available?"
       answer: "Linear runs three custom typefaces: Linear Display for headlines, Linear Text for body, and Linear Mono for code. The fallback stack documents SF Pro Display on macOS. None of these are publicly distributed. Inter at weights 500 / 600 / 700 is the closest free substitute, with Geist Sans as another viable option. For mono, JetBrains Mono or Geist Mono at weight 400 closely approximates Linear Mono. The display scale runs from 80px down to 12px with negative letter-spacing scaling aggressively at the top end."
@@ -51,7 +51,7 @@ seo:
       answer: "The display scale pulls tracking to -3.0px at 80px, -1.8px at 56px, -1.0px at 40px, and -0.6px at 28px — roughly 4% of font size at the top of the ramp. This compresses headlines optically and gives Linear's voice a precise, mechanical feel that matches the product's keyboard-shortcut-driven UI. Body tracking holds at -0.05px and eyebrow labels use positive tracking (+0.4px) to mark them as taxonomy rather than display."
     - id: "use-in-project"
       title: "Can I use this DESIGN.md to build my own React project management tool?"
-      answer: "Yes — the file is designed to be fed into Claude, Cursor, or any AI tool that reads structured design tokens. The agent will reproduce Linear's restraint: dark canvas, single lavender accent, surface ladder over shadows. Reference the tokens directly inside Tailwind config or CSS variables — every color, type style, radius, and spacing value is a quoted scalar. The 22 component definitions cover buttons, pricing cards, product screenshot panels, testimonial cards, and the changelog row used on \"/build\"."
+      answer: 'Yes — the file is designed to be fed into Claude, Cursor, or any AI tool that reads structured design tokens. The agent will reproduce Linear''s restraint: dark canvas, single lavender accent, surface ladder over shadows. Reference the tokens directly inside Tailwind config or CSS variables — every color, type style, radius, and spacing value is a quoted scalar. The 22 component definitions cover buttons, pricing cards, product screenshot panels, testimonial cards, and the changelog row used on "/build".'
     - id: "known-gaps"
       title: "What's missing from this DESIGN.md spec?"
       answer: "A handful of things, documented in the Known Gaps section: form-field error and validation styling is not visible on the inspected pages; light mode is not documented because Linear's marketing site does not ship a light theme; and Linear's actual product UI uses a richer color-tag palette (red, orange, yellow, green, blue, purple) for issue priorities and project labels that lives inside the in-product surfaces shown in mockups. The four-step surface ladder values are extracted directly from Linear's canonical CSS variables."
@@ -319,6 +319,7 @@ Display type runs Linear's custom sans (with `SF Pro Display` fallback) at weigh
 The page rhythm is **dense product screenshots** — Linear's marketing leads with high-fidelity captures of the product UI (issue list, project view, dashboard) framed in `{colors.surface-1}` panels with `{rounded.xl}` 16px corners. The chrome is intentionally minimal so the app screenshots can do the heavy lifting.
 
 **Key Characteristics:**
+
 - **Dark-canvas marketing system** — `{colors.canvas}` ("#010102") is the deepest dark in this collection.
 - **Lavender-blue brand accent** (`{colors.primary}` "#5e6ad2") — used scarcely on brand mark, focus, and the primary CTA.
 - Four-step surface ladder (canvas → surface-1 → surface-2 → surface-3 → surface-4) carries hierarchy without shadow.

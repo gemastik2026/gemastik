@@ -26,8 +26,22 @@ describe("opaque LightRAG keys", () => {
   });
 
   it("domain-separates stable revision document keys", () => {
-    const first = deriveDocumentKey({ secret, spaceKey: "platform", sourceId, revisionId, pipelineHash, ingestionId });
-    const second = deriveDocumentKey({ secret, spaceKey: "platform", sourceId, revisionId, pipelineHash, ingestionId });
+    const first = deriveDocumentKey({
+      secret,
+      spaceKey: "platform",
+      sourceId,
+      revisionId,
+      pipelineHash,
+      ingestionId,
+    });
+    const second = deriveDocumentKey({
+      secret,
+      spaceKey: "platform",
+      sourceId,
+      revisionId,
+      pipelineHash,
+      ingestionId,
+    });
     expect(first).toBe(second);
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(first).not.toBe(deriveWorkspaceKey({ secret, agentId }));
@@ -36,7 +50,9 @@ describe("opaque LightRAG keys", () => {
   it("derives a valid opaque parse key for a knowledge draft", () => {
     const key = deriveKnowledgeParseJobKey({ secret, spaceKey: "institution-space", draftId });
     expect(key).toMatch(/^[a-f0-9]{64}$/);
-    expect(key).toBe(deriveKnowledgeParseJobKey({ secret, spaceKey: "institution-space", draftId }));
+    expect(key).toBe(
+      deriveKnowledgeParseJobKey({ secret, spaceKey: "institution-space", draftId }),
+    );
     expect(key).not.toBe(deriveKnowledgeParseJobKey({ secret, spaceKey: "other-space", draftId }));
   });
 });
@@ -51,10 +67,20 @@ it("implements the approved global candidate workspace formula exactly", () => {
 
 it("domain-separates candidate documents by run and revision", () => {
   const key = deriveCandidateDocumentKey({
-    secret, spaceKey: "global", runId, revisionId,
+    secret,
+    spaceKey: "global",
+    runId,
+    revisionId,
   });
   expect(key).toMatch(/^[a-f0-9]{64}$/);
-  expect(key).not.toBe(deriveDocumentKey({
-    secret, spaceKey: "platform", sourceId, revisionId, pipelineHash, ingestionId,
-  }));
+  expect(key).not.toBe(
+    deriveDocumentKey({
+      secret,
+      spaceKey: "platform",
+      sourceId,
+      revisionId,
+      pipelineHash,
+      ingestionId,
+    }),
+  );
 });

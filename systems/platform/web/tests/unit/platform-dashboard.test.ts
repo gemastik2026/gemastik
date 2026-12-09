@@ -29,17 +29,18 @@ describe("Platform dashboard service", () => {
       now: () => new Date("2026-08-12T10:00:00.000Z"),
       loadActivity: async () => [],
       count: async (table, filters = {}) => {
-        const suffix = filters.status === "active"
-          ? ":active"
-          : filters.status === "healthy"
-            ? ":healthy"
-            : filters.status === "unknown"
-              ? ":unknown"
-              : filters.publication_status === "published"
-                ? ":published"
-                : filters.serving_state === "serving"
-                  ? ":serving"
-                  : "";
+        const suffix =
+          filters.status === "active"
+            ? ":active"
+            : filters.status === "healthy"
+              ? ":healthy"
+              : filters.status === "unknown"
+                ? ":unknown"
+                : filters.publication_status === "published"
+                  ? ":published"
+                  : filters.serving_state === "serving"
+                    ? ":serving"
+                    : "";
         return counts[`${table}${suffix}`] ?? null;
       },
     });
@@ -102,7 +103,9 @@ describe("Platform dashboard service", () => {
   });
 
   it("fails closed through the injected authorization boundary", async () => {
-    const authorize = vi.fn(() => { throw new Error("forbidden"); });
+    const authorize = vi.fn(() => {
+      throw new Error("forbidden");
+    });
     const count = vi.fn();
     const dashboard = createPlatformDashboardService({
       authorize,

@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/access", () => ({ requireInstitutionManagementContext: mocks.requireInstitutionManagementContext }));
+vi.mock("@/lib/auth/access", () => ({
+  requireInstitutionManagementContext: mocks.requireInstitutionManagementContext,
+}));
 vi.mock("@/lib/mcp/action-service", () => ({
   saveConnection: mocks.saveConnection,
   checkConnection: mocks.checkConnection,
@@ -63,7 +65,11 @@ describe("MCP server actions", () => {
   });
 
   it("runs health first and preserves discovery when unhealthy", async () => {
-    mocks.checkConnection.mockResolvedValue({ status: "unhealthy", checkedAt: "2026-07-19T00:00:00.000Z", metadata: { error: "MCP request failed" } });
+    mocks.checkConnection.mockResolvedValue({
+      status: "unhealthy",
+      checkedAt: "2026-07-19T00:00:00.000Z",
+      metadata: { error: "MCP request failed" },
+    });
 
     const result = await discoverToolsAction("ppid", connectionId);
 

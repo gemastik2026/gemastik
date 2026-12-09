@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import crypto from "node:crypto";
 
 export interface MockPpidApi {
@@ -10,11 +10,14 @@ export interface MockPpidApi {
   close(): Promise<void>;
 }
 
-type RequestHandler = (req: { method?: string; url?: string; headers: Record<string, string | string[] | undefined>; body?: unknown }) => Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
+type RequestHandler = (req: {
+  method?: string;
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}) => Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
 
-function defaultHandler(
-  token: string,
-): RequestHandler {
+function defaultHandler(token: string): RequestHandler {
   return async (req) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const path = url.pathname;
@@ -64,7 +67,10 @@ function defaultHandler(
         case "/integration/v1/objections": {
           const idempotencyKey = req.headers["idempotency-key"] as string | undefined;
           if (idempotencyKey === "objection-dup-key") {
-            return { status: 200, body: { status: "duplicate", ticket_number: "001/KBR/VII/2026" } };
+            return {
+              status: 200,
+              body: { status: "duplicate", ticket_number: "001/KBR/VII/2026" },
+            };
           }
           if (idempotencyKey === "objection-conflict-key") {
             return { status: 409, body: { error: "conflict" } };
@@ -86,21 +92,24 @@ function defaultHandler(
           return {
             status: 200,
             body: {
-              items: [{
-                record_type: "information_request",
-                ticket_number: (lookup.ticket_number as string) ?? "PPID-001",
-                parent_ticket_number: null,
-                rincian_informasi: "Data yang diminta",
-                objection_type: null,
-                objection_reason: null,
-                status: "pending",
-                created_at: "2024-01-01T00:00:00Z",
-                processed_at: null,
-                admin_response: null,
-                rejection_reason: null,
-              }],
+              items: [
+                {
+                  record_type: "information_request",
+                  ticket_number: (lookup.ticket_number as string) ?? "PPID-001",
+                  parent_ticket_number: null,
+                  rincian_informasi: "Data yang diminta",
+                  objection_type: null,
+                  objection_reason: null,
+                  status: "pending",
+                  created_at: "2024-01-01T00:00:00Z",
+                  processed_at: null,
+                  admin_response: null,
+                  rejection_reason: null,
+                },
+              ],
               page: typeof lookup.page === "number" ? lookup.page : 1,
-              page_size: typeof lookup.page_size === "number" ? lookup.page_size : (lookup.nik ? 5 : 1),
+              page_size:
+                typeof lookup.page_size === "number" ? lookup.page_size : lookup.nik ? 5 : 1,
               total_items: 1,
               total_pages: 1,
             },
@@ -111,13 +120,15 @@ function defaultHandler(
           return {
             status: 200,
             body: {
-              items: [{
-                ticket_number: "PPID-ARCHIVE-001",
-                rincian_informasi: "Data anggaran yang telah selesai diproses",
-                status: "approved",
-                created_at: "2024-01-01T00:00:00Z",
-                processed_at: "2024-01-02T00:00:00Z",
-              }],
+              items: [
+                {
+                  ticket_number: "PPID-ARCHIVE-001",
+                  rincian_informasi: "Data anggaran yang telah selesai diproses",
+                  status: "approved",
+                  created_at: "2024-01-01T00:00:00Z",
+                  processed_at: "2024-01-02T00:00:00Z",
+                },
+              ],
               total: 1,
               page: 1,
               page_size: 10,
@@ -175,7 +186,7 @@ export async function startMockPpidApi(handler?: RequestHandler): Promise<MockPp
   const token = crypto.randomBytes(32).toString("hex");
   const h = handler ?? defaultHandler(token);
 
-  const server: Server = createServer(async (req, res) => {
+  const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
 
@@ -185,13 +196,15 @@ export async function startMockPpidApi(handler?: RequestHandler): Promise<MockPp
     if (chunks.length > 0) {
       try {
         body = JSON.parse(Buffer.concat(chunks).toString());
-      } catch { /* empty */ }
+      } catch {
+        /* empty */
+      }
     }
 
     const result = await h({
       method: req.method,
       url: req.url,
-      headers: req.headers as Record<string, string | string[] | undefined>,
+      headers: req.headers,
       body,
     });
 
@@ -205,6 +218,10 @@ export async function startMockPpidApi(handler?: RequestHandler): Promise<MockPp
 
     res.writeHead(result.status, headers);
     res.end(bodyStr);
+  };
+
+  const server: Server = createServer((req, res) => {
+    void handleRequest(req, res);
   });
 
   return new Promise<MockPpidApi>((resolve, reject) => {
@@ -218,7 +235,12 @@ export async function startMockPpidApi(handler?: RequestHandler): Promise<MockPp
       resolve({
         baseUrl: `http://127.0.0.1:${addr.port}`,
         token,
-        close: () => new Promise<void>((res) => server.close(() => res())),
+        close: () =>
+          new Promise<void>((res) =>
+            server.close(() => {
+              res();
+            }),
+          ),
       });
     });
     server.once("error", reject);
@@ -236,13 +258,14 @@ export function createMockPpidFetch(token: string, handler?: RequestHandler) {
   const h = handler ?? defaultHandler(token);
 
   return async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const parsedUrl = new URL(url);
     const reqHeaders: Record<string, string | string[] | undefined> = {};
     if (init?.headers) {
-      const hdrs = new Headers(init.headers as Record<string, string>);
+      const hdrs = new Headers(init.headers);
       hdrs.forEach((value, key) => {
-        reqHeaders[key.toLowerCase()] = value as string;
+        reqHeaders[key.toLowerCase()] = value;
       });
     }
 
@@ -253,13 +276,25 @@ export function createMockPpidFetch(token: string, handler?: RequestHandler) {
         if (draftStr) {
           try {
             body = JSON.parse(draftStr as string);
-            body = { ...(body as Record<string, unknown>), ktp: init.body.get("ktp") ? { filename: (init.body.get("ktp") as File).name, size: (init.body.get("ktp") as File).size } : undefined };
-          } catch { /* empty */ }
+            body = {
+              ...(body as Record<string, unknown>),
+              ktp: init.body.get("ktp")
+                ? {
+                    filename: (init.body.get("ktp") as File).name,
+                    size: (init.body.get("ktp") as File).size,
+                  }
+                : undefined,
+            };
+          } catch {
+            /* empty */
+          }
         }
       } else {
         try {
           body = JSON.parse(init.body as string);
-        } catch { /* empty */ }
+        } catch {
+          /* empty */
+        }
       }
     }
 

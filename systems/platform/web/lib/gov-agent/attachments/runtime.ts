@@ -59,13 +59,15 @@ function attachmentError(code: string): Error & { code: string } {
   return Object.assign(new Error(code), { code });
 }
 
-function sanitizeDisplayName(name: unknown): string {
-  return String(name ?? "lampiran")
-    .normalize("NFKC")
-    .replace(/[<>]/g, "")
-    .replace(/[\u0000-\u001f\u007f]/g, "")
-    .trim()
-    .slice(0, 260) || "lampiran";
+function sanitizeDisplayName(name: string | null | undefined): string {
+  return (
+    (name ?? "lampiran")
+      .normalize("NFKC")
+      .replace(/[<>]/g, "")
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .trim()
+      .slice(0, 260) || "lampiran"
+  );
 }
 
 type OriginalAttachmentRow = {
@@ -94,19 +96,21 @@ type AttachmentArtifactStatusRow = {
 function validOriginalRow(row: unknown): row is OriginalAttachmentRow {
   if (!row || typeof row !== "object") return false;
   const candidate = row as Record<string, unknown>;
-  return typeof candidate.id === "string"
-    && typeof candidate.conversation_id === "string"
-    && typeof candidate.detected_mime === "string"
-    && typeof candidate.byte_size === "number"
-    && Number.isInteger(candidate.byte_size)
-    && candidate.byte_size >= 0
-    && typeof candidate.checksum === "string"
-    && HEX_CHECKSUM.test(candidate.checksum)
-    && typeof candidate.object_ref === "string"
-    && typeof candidate.object_iv === "string"
-    && typeof candidate.object_authentication_tag === "string"
-    && HEX_IV.test(candidate.object_iv)
-    && HEX_TAG.test(candidate.object_authentication_tag);
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.conversation_id === "string" &&
+    typeof candidate.detected_mime === "string" &&
+    typeof candidate.byte_size === "number" &&
+    Number.isInteger(candidate.byte_size) &&
+    candidate.byte_size >= 0 &&
+    typeof candidate.checksum === "string" &&
+    HEX_CHECKSUM.test(candidate.checksum) &&
+    typeof candidate.object_ref === "string" &&
+    typeof candidate.object_iv === "string" &&
+    typeof candidate.object_authentication_tag === "string" &&
+    HEX_IV.test(candidate.object_iv) &&
+    HEX_TAG.test(candidate.object_authentication_tag)
+  );
 }
 
 function turnAttachmentFromRows(
@@ -126,15 +130,19 @@ function turnAttachmentFromRows(
     contextFailureCode = null;
   } else if (PARSEABLE_DOCUMENT_MIMES.has(detectedMime)) {
     contextKind = "document";
-    if (!artifact || artifact.processing_state === "pending" || artifact.processing_state === "processing") {
+    if (
+      !artifact ||
+      artifact.processing_state === "pending" ||
+      artifact.processing_state === "processing"
+    ) {
       contextState = "pending";
     } else if (
-      artifact.processing_state === "ready"
-      && typeof artifact.encrypted_artifact_ref === "string"
-      && typeof artifact.artifact_iv === "string"
-      && typeof artifact.artifact_authentication_tag === "string"
-      && HEX_IV.test(artifact.artifact_iv)
-      && HEX_TAG.test(artifact.artifact_authentication_tag)
+      artifact.processing_state === "ready" &&
+      typeof artifact.encrypted_artifact_ref === "string" &&
+      typeof artifact.artifact_iv === "string" &&
+      typeof artifact.artifact_authentication_tag === "string" &&
+      HEX_IV.test(artifact.artifact_iv) &&
+      HEX_TAG.test(artifact.artifact_authentication_tag)
     ) {
       contextState = "ready";
       contextFailureCode = null;
@@ -158,10 +166,7 @@ function turnAttachmentFromRows(
   };
 }
 
-async function assertOwnedConversation(input: {
-  conversationId: string;
-  bindingHash: string;
-}) {
+async function assertOwnedConversation(input: { conversationId: string; bindingHash: string }) {
   const supabase = createAdminSupabase();
   const { data: conversation, error } = await supabase
     .from("agent_conversations")
@@ -182,16 +187,18 @@ function safeDataUrl(mime: string, bytes: Uint8Array): string {
 }
 
 function manifestFor(attachments: TurnAttachment[]): string {
-  return JSON.stringify(attachments.map((attachment) => ({
-    id: attachment.id,
-    displayName: attachment.displayName,
-    ...(attachment.createdAt ? { createdAt: attachment.createdAt } : {}),
-    detectedMime: attachment.detectedMime,
-    byteSize: attachment.byteSize,
-    contextKind: attachment.contextKind,
-    contextState: attachment.contextState,
-    transportReady: attachment.transportReady,
-  })));
+  return JSON.stringify(
+    attachments.map((attachment) => ({
+      id: attachment.id,
+      displayName: attachment.displayName,
+      ...(attachment.createdAt ? { createdAt: attachment.createdAt } : {}),
+      detectedMime: attachment.detectedMime,
+      byteSize: attachment.byteSize,
+      contextKind: attachment.contextKind,
+      contextState: attachment.contextState,
+      transportReady: attachment.transportReady,
+    })),
+  );
 }
 
 function readabilityPolicyFor(attachments: TurnAttachment[]): string {
@@ -227,14 +234,17 @@ function trustedPrompt(
     return rightTime - leftTime;
   });
   const currentIds = new Set(currentTurnAttachmentIds);
-  const readyCurrent = orderedAttachments.find((attachment) =>
-    currentIds.has(attachment.id)
-    && attachment.contextKind === "document"
-    && attachment.contextState === "ready",
+  const readyCurrent = orderedAttachments.find(
+    (attachment) =>
+      currentIds.has(attachment.id) &&
+      attachment.contextKind === "document" &&
+      attachment.contextState === "ready",
   );
-  const defaultReady = readyCurrent ?? orderedAttachments.find((attachment) =>
-    attachment.contextKind === "document" && attachment.contextState === "ready",
-  );
+  const defaultReady =
+    readyCurrent ??
+    orderedAttachments.find(
+      (attachment) => attachment.contextKind === "document" && attachment.contextState === "ready",
+    );
   const attachmentRoutingContext = JSON.stringify({
     current_turn_attachment_ids: currentTurnAttachmentIds,
     default_attachment_id: defaultReady?.id ?? null,
@@ -258,10 +268,7 @@ ${text}
 </citizen_message>`;
 }
 
-function throwIfIntegrityMismatch(
-  bytes: Uint8Array,
-  row: OriginalAttachmentRow,
-): void {
+function throwIfIntegrityMismatch(bytes: Uint8Array, row: OriginalAttachmentRow): void {
   const checksum = createHash("sha256").update(bytes).digest("hex");
   if (checksum !== row.checksum || bytes.byteLength !== row.byte_size) {
     throw attachmentError("ATTACHMENT_INTEGRITY_FAILED");
@@ -298,7 +305,7 @@ export async function resolveTurnAttachments(input: {
     )
     .eq("conversation_id", input.conversationId)
     .in("id", uniqueIds);
-  if (error || !data || data.length !== uniqueIds.length) {
+  if (error || data.length !== uniqueIds.length) {
     throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
   }
 
@@ -311,16 +318,13 @@ export async function resolveTurnAttachments(input: {
   if (artifactError) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
 
   const byId = new Map(data.map((row) => [row.id, row]));
-  const artifactById = new Map((artifacts ?? []).map((row) => [row.attachment_id, row]));
+  const artifactById = new Map(artifacts.map((row) => [row.attachment_id, row]));
   return uniqueIds.map((id) => {
     const row = byId.get(id);
     if (!row || (row.state !== "ready" && row.state !== "attached_to_form")) {
       throw attachmentError("ATTACHMENT_NOT_READY");
     }
-    return turnAttachmentFromRows(
-      row as unknown as OriginalAttachmentRow,
-      artifactById.get(id),
-    );
+    return turnAttachmentFromRows(row as unknown as OriginalAttachmentRow, artifactById.get(id));
   });
 }
 
@@ -336,10 +340,10 @@ export async function resolveConversationAttachments(input: {
     )
     .eq("conversation_id", input.conversationId)
     .in("state", ["ready", "attached_to_form", "submitted"]);
-  if (error || !data) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
+  if (error) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
 
   const activeRows = data.filter((row) => {
-    const expiresAt = "expires_at" in row ? Date.parse(String(row.expires_at)) : Number.NaN;
+    const expiresAt = "expires_at" in row ? Date.parse(row.expires_at) : Number.NaN;
     return !Number.isFinite(expiresAt) || expiresAt > Date.now();
   });
   const ids = activeRows.map((row) => row.id);
@@ -354,16 +358,13 @@ export async function resolveConversationAttachments(input: {
   if (artifactError) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
 
   const artifactById = new Map(
-    (artifacts ?? []).map((row) => [row.attachment_id, row as AttachmentArtifactStatusRow]),
+    artifacts.map((row) => [row.attachment_id, row as AttachmentArtifactStatusRow]),
   );
   const result: TurnAttachment[] = [];
   for (const row of activeRows) {
     try {
       result.push(
-        turnAttachmentFromRows(
-          row as unknown as OriginalAttachmentRow,
-          artifactById.get(row.id),
-        ),
+        turnAttachmentFromRows(row as unknown as OriginalAttachmentRow, artifactById.get(row.id)),
       );
     } catch {
       // A malformed or already-cleaned row is omitted from the trusted catalog.
@@ -378,7 +379,6 @@ export async function resolveConversationAttachments(input: {
 
 export function assertTurnAttachmentsSendable(attachments: TurnAttachment[]): void {
   for (const attachment of attachments) {
-    if (!attachment.transportReady) throw attachmentError("ATTACHMENT_NOT_READY");
     if (attachment.contextKind === "document" && attachment.contextState === "pending") {
       throw attachmentError("ATTACHMENT_CONTEXT_NOT_READY");
     }
@@ -390,12 +390,12 @@ export async function answerUsingTurnAttachments(input: {
   conversationId: string;
   attachments: TurnAttachment[];
   signal?: AbortSignal;
-  onCitation(citation: Citation): void;
-  onToken(delta: string): void;
+  onCitation: (citation: Citation) => void;
+  onToken: (delta: string) => void;
 }) {
   const { env, client } = attachmentClient();
   const allowedAttachments = input.attachments
-    .filter((attachment) => attachment.transportReady && attachment.contextState === "ready")
+    .filter((attachment) => attachment.contextState === "ready")
     .map((attachment) => ({
       ...attachment,
       state: "ready" as const,
@@ -417,11 +417,11 @@ export async function suggestTurnAttachmentFields(input: {
   attachments: TurnAttachment[];
   fields: FieldDescriptor[];
   signal?: AbortSignal;
-  vaultPut(fieldKey: string, value: string): Promise<string>;
+  vaultPut: (fieldKey: string, value: string) => Promise<string>;
 }) {
   const { env, client } = attachmentClient();
   const allowedAttachments = input.attachments
-    .filter((attachment) => attachment.transportReady && attachment.contextState === "ready")
+    .filter((attachment) => attachment.contextState === "ready")
     .map((attachment) => ({
       ...attachment,
       state: "ready" as const,
@@ -459,7 +459,7 @@ export async function readTurnAttachmentArtifacts(input: {
     )
     .eq("conversation_id", input.conversationId)
     .in("id", requested);
-  if (rowError || !rows || rows.length !== requested.length) {
+  if (rowError || rows.length !== requested.length) {
     throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
   }
 
@@ -470,7 +470,7 @@ export async function readTurnAttachmentArtifacts(input: {
     )
     .in("attachment_id", requested);
   if (artifactError) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
-  const artifactById = new Map((artifacts ?? []).map((artifact) => [artifact.attachment_id, artifact]));
+  const artifactById = new Map(artifacts.map((artifact) => [artifact.attachment_id, artifact]));
 
   const key = attachmentKey();
   const chunks: string[] = [];
@@ -479,20 +479,22 @@ export async function readTurnAttachmentArtifacts(input: {
   let totalChars = 0;
   try {
     for (const id of requested) {
-      const attachment = allowed.get(id)!;
-      const row = rows.find((candidate) => candidate.id === id) as unknown as OriginalAttachmentRow | undefined;
+      const attachment = allowed.get(id);
+      if (!attachment) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
+      const row = rows.find((candidate) => candidate.id === id) as unknown as
+        OriginalAttachmentRow | undefined;
 
       if (attachment.contextKind === "native_image") {
         if (
-          attachment.contextState !== "ready"
-          || !row
-          || !validOriginalRow(row)
-          || row.conversation_id !== input.conversationId
-          || row.detected_mime !== attachment.detectedMime
-          || row.byte_size !== attachment.byteSize
-          || row.checksum !== attachment.checksum
-          || !NATIVE_IMAGE_MIMES.has(row.detected_mime)
-          || !row.object_ref.startsWith(`encrypted/${input.conversationId}/${id}`)
+          attachment.contextState !== "ready" ||
+          !row ||
+          !validOriginalRow(row) ||
+          row.conversation_id !== input.conversationId ||
+          row.detected_mime !== attachment.detectedMime ||
+          row.byte_size !== attachment.byteSize ||
+          row.checksum !== attachment.checksum ||
+          !NATIVE_IMAGE_MIMES.has(row.detected_mime) ||
+          !row.object_ref.startsWith(`encrypted/${input.conversationId}/${id}`)
         ) {
           throw attachmentError("ATTACHMENT_INTEGRITY_FAILED");
         }
@@ -500,10 +502,8 @@ export async function readTurnAttachmentArtifacts(input: {
           throw attachmentError("ATTACHMENT_IMAGE_TOO_LARGE");
         }
 
-        const download = await supabase.storage
-          .from("attachments")
-          .download(row.object_ref);
-        if (download.error || !download.data) throw attachmentError("ATTACHMENT_DOWNLOAD_FAILED");
+        const download = await supabase.storage.from("attachments").download(row.object_ref);
+        if (download.error) throw attachmentError("ATTACHMENT_DOWNLOAD_FAILED");
         const ciphertext = new Uint8Array(await download.data.arrayBuffer());
         let plaintext: Uint8Array | null = null;
         try {
@@ -527,22 +527,18 @@ export async function readTurnAttachmentArtifacts(input: {
         continue;
       }
 
-      if (
-        attachment.contextKind !== "document"
-        || attachment.contextState !== "ready"
-        || !attachment.transportReady
-      ) continue;
+      if (attachment.contextKind !== "document" || attachment.contextState !== "ready") continue;
       const artifact = artifactById.get(id);
       if (
-        !artifact
-        || artifact.processing_state !== "ready"
-        || typeof artifact.encrypted_artifact_ref !== "string"
-        || !/^artifacts\/[^/]+\/[^/]+\/[^/]+$/.test(artifact.encrypted_artifact_ref)
-        || !artifact.encrypted_artifact_ref.startsWith(`artifacts/${input.conversationId}/${id}/`)
-        || typeof artifact.artifact_iv !== "string"
-        || typeof artifact.artifact_authentication_tag !== "string"
-        || !HEX_IV.test(artifact.artifact_iv)
-        || !HEX_TAG.test(artifact.artifact_authentication_tag)
+        !artifact ||
+        artifact.processing_state !== "ready" ||
+        typeof artifact.encrypted_artifact_ref !== "string" ||
+        !/^artifacts\/[^/]+\/[^/]+\/[^/]+$/.test(artifact.encrypted_artifact_ref) ||
+        !artifact.encrypted_artifact_ref.startsWith(`artifacts/${input.conversationId}/${id}/`) ||
+        typeof artifact.artifact_iv !== "string" ||
+        typeof artifact.artifact_authentication_tag !== "string" ||
+        !HEX_IV.test(artifact.artifact_iv) ||
+        !HEX_TAG.test(artifact.artifact_authentication_tag)
       ) {
         throw attachmentError(artifact?.safe_failure_code ?? "ATTACHMENT_ARTIFACT_UNAVAILABLE");
       }
@@ -550,8 +546,9 @@ export async function readTurnAttachmentArtifacts(input: {
       const download = await supabase.storage
         .from("attachments")
         .download(artifact.encrypted_artifact_ref);
-      if (download.error || !download.data) throw attachmentError("ATTACHMENT_DOWNLOAD_FAILED");
-      if (download.data.size > MAX_ARTIFACT_BYTES) throw attachmentError("ATTACHMENT_ARTIFACT_TOO_LARGE");
+      if (download.error) throw attachmentError("ATTACHMENT_DOWNLOAD_FAILED");
+      if (download.data.size > MAX_ARTIFACT_BYTES)
+        throw attachmentError("ATTACHMENT_ARTIFACT_TOO_LARGE");
       const ciphertext = new Uint8Array(await download.data.arrayBuffer());
       let plaintext: Uint8Array | null = null;
       try {
@@ -564,7 +561,8 @@ export async function readTurnAttachmentArtifacts(input: {
           key,
           { conversationId: input.conversationId, attachmentId: id, purpose: "artifact" },
         );
-        if (plaintext.byteLength > MAX_ARTIFACT_BYTES) throw attachmentError("ATTACHMENT_ARTIFACT_TOO_LARGE");
+        if (plaintext.byteLength > MAX_ARTIFACT_BYTES)
+          throw attachmentError("ATTACHMENT_ARTIFACT_TOO_LARGE");
         const markdown = new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
         const bounded = markdown.slice(0, MAX_ARTIFACT_CHARS_PER_ATTACHMENT);
         const remaining = MAX_ARTIFACT_CHARS_TOTAL - totalChars;
@@ -594,31 +592,35 @@ export async function readTurnAttachmentArtifacts(input: {
   };
 }
 
-export async function buildTurnModelInput(input: {
+export function buildTurnModelInput(input: {
   text: string;
   conversationId: string;
   attachments: TurnAttachment[];
   availableAttachments?: TurnAttachment[];
   currentTurnAttachmentIds?: string[];
-}): Promise<PreparedTurnModelInput> {
+}): PreparedTurnModelInput {
   // A newly uploaded image may be an operational document (for example an
   // identity document) whose pixels are irrelevant to the citizen's request.
   // Keep every attachment metadata-only here. The model can agentically call
   // read_turn_attachments when the citizen actually asks about file content;
   // that tool performs the scoped integrity checks before returning any bytes.
-  const content = [{
-    type: "input_text",
-    text: trustedPrompt(
-      input.text,
-      input.availableAttachments ?? input.attachments,
-      input.currentTurnAttachmentIds,
-    ),
-  }] as unknown;
-  const prepared: AgentInputItem[] = [{
-    type: "message",
-    role: "user",
-    content,
-  } as unknown as AgentInputItem];
+  const content = [
+    {
+      type: "input_text",
+      text: trustedPrompt(
+        input.text,
+        input.availableAttachments ?? input.attachments,
+        input.currentTurnAttachmentIds,
+      ),
+    },
+  ] as unknown;
+  const prepared: AgentInputItem[] = [
+    {
+      type: "message",
+      role: "user",
+      content,
+    } as unknown as AgentInputItem,
+  ];
   return {
     input: prepared,
     cleanup() {},
@@ -641,7 +643,7 @@ export async function loadAttachmentDocuments(input: {
     )
     .eq("conversation_id", input.conversationId)
     .in("id", uniqueIds);
-  if (error || !data || data.length !== uniqueIds.length) {
+  if (error || data.length !== uniqueIds.length) {
     throw new Error("ATTACHMENT_SCOPE_VIOLATION");
   }
 
@@ -650,18 +652,18 @@ export async function loadAttachmentDocuments(input: {
   for (const id of uniqueIds) {
     const row = byId.get(id);
     if (
-      !row
-      || !new Set(["ready", "attached_to_form"]).has(row.state)
-      || !row.detected_mime
-      || !row.object_ref
-      || !/^[a-f0-9]{64}$/.test(row.checksum)
+      !row ||
+      !new Set(["ready", "attached_to_form"]).has(row.state) ||
+      !row.detected_mime ||
+      !row.object_ref ||
+      !/^[a-f0-9]{64}$/.test(row.checksum)
     ) {
       throw new Error("ATTACHMENT_NOT_READY");
     }
     const { data: encryptedBlob, error: downloadError } = await supabase.storage
       .from("attachments")
       .download(row.object_ref);
-    if (downloadError || !encryptedBlob) throw new Error("ATTACHMENT_DOWNLOAD_FAILED");
+    if (downloadError) throw new Error("ATTACHMENT_DOWNLOAD_FAILED");
 
     const bytes = decryptAttachmentObject(
       {

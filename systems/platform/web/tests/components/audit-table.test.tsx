@@ -18,9 +18,21 @@ const event = {
 
 describe("audit explorer", () => {
   it("encodes every filter and has one apply action", () => {
-    render(<AuditFilters values={{ actor: event.actorId, action: event.action, object: event.objectType, result: event.result, start: "2026-07-18", end: "2026-07-19" }} />);
+    render(
+      <AuditFilters
+        values={{
+          actor: event.actorId,
+          action: event.action,
+          object: event.objectType,
+          result: event.result,
+          start: "2026-07-18",
+          end: "2026-07-19",
+        }}
+      />,
+    );
     expect(screen.getByLabelText("Aktor")).toHaveAttribute("name", "actor");
-    for (const name of ["action", "object", "result", "start", "end"]) expect(document.querySelector(`[name="${name}"]`)).toBeInTheDocument();
+    for (const name of ["action", "object", "result", "start", "end"])
+      expect(document.querySelector(`[name="${name}"]`)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Terapkan filter" })).toHaveLength(1);
   });
 

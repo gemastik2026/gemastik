@@ -21,7 +21,9 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
     for (const label of ["A", "B"]) {
       const email = `gov-agent-${label}-${suffix}@example.invalid`;
       const { data: user, error: userError } = await admin!.auth.admin.createUser({
-        email, password, email_confirm: true,
+        email,
+        password,
+        email_confirm: true,
       });
       if (userError) throw userError;
       users.push(user.user.id);
@@ -36,26 +38,45 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
       institutions.push(tenant.institutionId);
 
       await admin!.from("institution_members").insert({
-        institution_id: tenant.institutionId, user_id: user.user.id, role: "institution_admin", status: "active",
+        institution_id: tenant.institutionId,
+        user_id: user.user.id,
+        role: "institution_admin",
+        status: "active",
       });
 
       const { data: version, error: verError } = await admin!
         .from("agent_versions")
-        .insert({ agent_id: tenant.agentId, institution_id: tenant.institutionId, version_number: 1, published_by: user.user.id, snapshot: {} })
+        .insert({
+          agent_id: tenant.agentId,
+          institution_id: tenant.institutionId,
+          version_number: 1,
+          published_by: user.user.id,
+          snapshot: {},
+        })
         .select("id")
         .single();
       if (verError || !version) throw verError ?? new Error("Version missing");
 
       const sourceId = crypto.randomUUID();
-      const { error: srcError } = await admin!
-        .from("knowledge_sources")
-        .insert({ id: sourceId, institution_id: tenant.institutionId, kind: "text", title: `Source ${label}`, content_text: "Content", created_by: user.user.id, status: "ready" });
+      const { error: srcError } = await admin!.from("knowledge_sources").insert({
+        id: sourceId,
+        institution_id: tenant.institutionId,
+        kind: "text",
+        title: `Source ${label}`,
+        content_text: "Content",
+        created_by: user.user.id,
+        status: "ready",
+      });
       if (srcError) throw srcError;
 
       const revisionId = crypto.randomUUID();
-      const { error: revError } = await admin!
-        .from("knowledge_source_revisions")
-        .insert({ id: revisionId, institution_id: tenant.institutionId, source_id: sourceId, revision_number: 1, status: "ready" });
+      const { error: revError } = await admin!.from("knowledge_source_revisions").insert({
+        id: revisionId,
+        institution_id: tenant.institutionId,
+        source_id: sourceId,
+        revision_number: 1,
+        status: "ready",
+      });
       if (revError) throw revError;
 
       if (label === "A") {
@@ -75,7 +96,9 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
   it("blocks anon read on agent_sensitive_values", async () => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-    const anon = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anon = createClient<Database>(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { data } = await anon.from("agent_sensitive_values").select("id");
     expect(data).toEqual([]);
   });
@@ -88,10 +111,13 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
         agent_id: agentA,
         source_id: sourceA,
         revision_id: revisionA,
-        workspace_key: crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
+        workspace_key:
+          crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
         document_key: crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
-        content_checksum: crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
-        pipeline_hash: crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
+        content_checksum:
+          crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
+        pipeline_hash:
+          crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, ""),
         state: "pending",
       })
       .select("id")

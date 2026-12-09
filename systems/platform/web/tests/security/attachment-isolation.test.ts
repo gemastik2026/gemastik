@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AttachmentServiceImpl } from "@/lib/gov-agent/attachments/service";
-import type { AttachmentRecord, AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
+import type {
+  AttachmentRecord,
+  AttachmentRepository,
+} from "@/lib/gov-agent/attachments/repository";
 import type { StorageOps } from "@/lib/gov-agent/attachments/service";
 import { validateAttachmentAssignments } from "@/lib/gov-agent/attachments/policy";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
@@ -12,37 +15,71 @@ const uuid = () => crypto.randomUUID();
 
 function nullRepo(): AttachmentRepository {
   return {
-    createAttachment: async () => { throw new Error("unexpected"); },
+    createAttachment: async () => {
+      throw new Error("unexpected");
+    },
     loadOwnedAttachment: async () => null,
-    updateAttachmentState: async () => { throw new Error("unexpected"); },
-    updateAttachment: async () => { throw new Error("unexpected"); },
-    deleteAttachment: async () => { throw new Error("unexpected"); },
-    touchSession: async () => { throw new Error("unexpected"); },
-    enqueueJob: async () => { throw new Error("unexpected"); },
-    lockReview: async () => { throw new Error("unexpected"); },
+    updateAttachmentState: async () => {
+      throw new Error("unexpected");
+    },
+    updateAttachment: async () => {
+      throw new Error("unexpected");
+    },
+    deleteAttachment: async () => {
+      throw new Error("unexpected");
+    },
+    touchSession: async () => {
+      throw new Error("unexpected");
+    },
+    enqueueJob: async () => {
+      throw new Error("unexpected");
+    },
+    lockReview: async () => {
+      throw new Error("unexpected");
+    },
     loadArtifact: async () => null,
     replaceReview: async () => 1,
     listPreparedAttachments: async () => [],
     hasUndeliveredLockedReview: async () => false,
-    linkDelivery: async () => { throw new Error("unexpected"); },
-    invalidateReview: async () => { throw new Error("unexpected"); },
-    upsertPendingArtifact: async () => { throw new Error("unexpected"); },
-    completeArtifact: async () => { throw new Error("unexpected"); },
-    failArtifact: async () => { throw new Error("unexpected"); },
+    linkDelivery: async () => {
+      throw new Error("unexpected");
+    },
+    invalidateReview: async () => {
+      throw new Error("unexpected");
+    },
+    upsertPendingArtifact: async () => {
+      throw new Error("unexpected");
+    },
+    completeArtifact: async () => {
+      throw new Error("unexpected");
+    },
+    failArtifact: async () => {
+      throw new Error("unexpected");
+    },
     loadAttachmentLinks: async () => [],
     getCurrentReviewVersion: async () => 0,
     loadDelivery: async () => null,
-    saveDelivery: async () => { throw new Error("unexpected"); },
+    saveDelivery: async () => {
+      throw new Error("unexpected");
+    },
     listLinkedFormAttachments: async () => [],
   };
 }
 
 function nullStorage(): StorageOps {
   return {
-    createSignedUploadUrl: async () => { throw new Error("unexpected"); },
-    download: async () => { throw new Error("unexpected"); },
-    upload: async () => { throw new Error("unexpected"); },
-    remove: async () => { throw new Error("unexpected"); },
+    createSignedUploadUrl: async () => {
+      throw new Error("unexpected");
+    },
+    download: async () => {
+      throw new Error("unexpected");
+    },
+    upload: async () => {
+      throw new Error("unexpected");
+    },
+    remove: async () => {
+      throw new Error("unexpected");
+    },
   };
 }
 
@@ -121,34 +158,40 @@ describe("attachment isolation", () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.finalizeUpload({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "attacker-binding",
-        idempotencyKey: uuid(),
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.finalizeUpload({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "attacker-binding",
+          idempotencyKey: uuid(),
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
 
     it("another binding cannot delete an attachment", async () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "attacker-binding",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "attacker-binding",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
 
     it("another binding cannot retry an attachment", async () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.retryProcessing({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "attacker-binding",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.retryProcessing({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "attacker-binding",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
 
     it("owner binding succeeds with valid attachment", async () => {
@@ -175,12 +218,14 @@ describe("attachment isolation", () => {
       repo.enqueueJob = async () => {};
       repo.touchSession = async () => {};
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
-      await expect(svc.finalizeUpload({
-        conversationId: convId,
-        attachmentId: attId,
-        bindingHash: "owner-binding",
-        idempotencyKey: uuid(),
-      })).resolves.not.toThrow();
+      await expect(
+        svc.finalizeUpload({
+          conversationId: convId,
+          attachmentId: attId,
+          bindingHash: "owner-binding",
+          idempotencyKey: uuid(),
+        }),
+      ).resolves.not.toThrow();
     });
   });
 
@@ -189,12 +234,14 @@ describe("attachment isolation", () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.finalizeUpload({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "hash",
-        idempotencyKey: uuid(),
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.finalizeUpload({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "hash",
+          idempotencyKey: uuid(),
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
 
     it("mismatched conversation and attachment id returns NOT_FOUND", async () => {
@@ -207,28 +254,34 @@ describe("attachment isolation", () => {
         return null;
       };
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: uuid(),
-        attachmentId: "real-attachment",
-        bindingHash: "hash",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: uuid(),
+          attachmentId: "real-attachment",
+          bindingHash: "hash",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
   });
 
   describe("expired upload", () => {
     it("fails finalization when download is unavailable (signed URL expired)", async () => {
       const repo = nullRepo();
-      repo.loadOwnedAttachment = async () =>
-        makeRecord({ objectRef: "staging/expired-path" });
+      repo.loadOwnedAttachment = async () => makeRecord({ objectRef: "staging/expired-path" });
       const storage = nullStorage();
-      storage.download = async () => ({ data: null, error: new Error("The resource could not be found") });
+      storage.download = async () => ({
+        data: null,
+        error: new Error("The resource could not be found"),
+      });
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
-      await expect(svc.finalizeUpload({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "hash",
-        idempotencyKey: uuid(),
-      })).rejects.toThrowError(expect.objectContaining({ code: "DOWNLOAD_FAILED" }));
+      await expect(
+        svc.finalizeUpload({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "hash",
+          idempotencyKey: uuid(),
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "DOWNLOAD_FAILED" }));
     });
 
     it("sets expiresAt approximately 5 minutes from creation", async () => {
@@ -239,7 +292,10 @@ describe("attachment isolation", () => {
         return { id: uuid() };
       };
       const storage = nullStorage();
-      storage.createSignedUploadUrl = async () => ({ data: { signedUrl: "https://example.com/upload" }, error: null });
+      storage.createSignedUploadUrl = async () => ({
+        data: { signedUrl: "https://example.com/upload" },
+        error: null,
+      });
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
       await svc.createUploadIntent({
         conversationId: uuid(),

@@ -5,8 +5,10 @@ import { resolve } from "node:path";
 const execFileAsync = promisify(execFile);
 const platform = resolve(process.cwd(), "..");
 const files = [
-  "-f", resolve(platform, "compose.yml"),
-  "-f", resolve(platform, "compose.firecrawl-e2e.yml"),
+  "-f",
+  resolve(platform, "compose.yml"),
+  "-f",
+  resolve(platform, "compose.firecrawl-e2e.yml"),
 ];
 
 export async function setFirecrawlService(

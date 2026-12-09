@@ -49,7 +49,10 @@ export default async function EditPlatformSkillPage({
     loadStudio,
     queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
-      (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
+      (e: unknown): [McpReferenceConnection[], string] => [
+        [],
+        e instanceof Error ? e.message : "Gagal memuat referensi MCP.",
+      ],
     ),
   ]).then(([studio, [connections, error]]) => [studio, connections, error] as const);
 
@@ -66,7 +69,7 @@ export default async function EditPlatformSkillPage({
         basePath="/platform/skills"
         revisionId={packageRevisionId ?? undefined}
         initialMcpConnections={mcpConnections}
-        onRefreshMcpReference={loadMcpReferenceAction}
+        onRefreshMcpReference={() => void loadMcpReferenceAction()}
         mcpReferenceError={mcpError}
       />
     </div>

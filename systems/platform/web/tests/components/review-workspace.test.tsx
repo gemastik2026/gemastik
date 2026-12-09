@@ -4,9 +4,13 @@ import { ReviewWorkspace } from "@/components/knowledge/review-workspace";
 import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
 
 vi.mock("react-resizable-panels", () => ({
-  Group: ({ children }: { children: React.ReactNode }) => <div data-mock="panel-group">{children}</div>,
+  Group: ({ children }: { children: React.ReactNode }) => (
+    <div data-mock="panel-group">{children}</div>
+  ),
   Panel: ({ children }: { children: React.ReactNode }) => <div data-mock="panel">{children}</div>,
-  Separator: ({ children }: { children: React.ReactNode }) => <div data-mock="separator">{children}</div>,
+  Separator: ({ children }: { children: React.ReactNode }) => (
+    <div data-mock="separator">{children}</div>
+  ),
 }));
 
 const baseDetail: KnowledgeReviewDetail = {
@@ -21,7 +25,13 @@ const baseDetail: KnowledgeReviewDetail = {
   originalPreviewUrl: "/preview",
   parserVersion: "mineru-local",
   pipelineVersion: "pipe-1",
-  statistics: { textLength: 100, headingCount: 1, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
+  statistics: {
+    textLength: 100,
+    headingCount: 1,
+    tableCount: 0,
+    formulaCount: 0,
+    visualDescriptionCount: 0,
+  },
   warnings: [],
   error: null,
   approvedAt: null,

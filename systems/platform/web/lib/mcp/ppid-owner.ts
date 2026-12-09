@@ -18,9 +18,9 @@ export function assertPpidMcpOwner(
   }
 
   if (
-    management.kind !== "institution_admin"
-    || management.scope.institutionSlug !== PPID_INSTITUTION_SLUG
-    || (institutionId !== undefined && management.scope.institutionId !== institutionId)
+    management.kind !== "institution_admin" ||
+    management.scope.institutionSlug !== PPID_INSTITUTION_SLUG ||
+    (institutionId !== undefined && management.scope.institutionId !== institutionId)
   ) {
     throw new Error("PPID_MCP_OWNER_INVALID");
   }

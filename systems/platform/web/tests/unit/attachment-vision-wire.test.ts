@@ -15,32 +15,39 @@ describe("Gov-Agent vision provider boundary", () => {
       baseURL: "http://127.0.0.1:21434/v1",
       fetch: vi.fn(async (_input, init) => {
         requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return new Response(JSON.stringify({
-          id: "vision-test",
-          choices: [{
-            index: 0,
-            finish_reason: "stop",
-            message: { role: "assistant", content: "terbaca" },
-          }],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-        }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({
+            id: "vision-test",
+            choices: [
+              {
+                index: 0,
+                finish_reason: "stop",
+                message: { role: "assistant", content: "terbaca" },
+              },
+            ],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }),
     });
     const model = new OpenAIChatCompletionsModel(client, GENERATION_MODEL);
 
     await withTrace("vision provider test", async () => {
       await model.getResponse({
-        input: [{
-          type: "message",
-          role: "user",
-          content: [
-            { type: "input_text", text: "Baca gambar ini." },
-            { type: "input_image", image, detail: "auto" },
-          ],
-        }],
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [
+              { type: "input_text", text: "Baca gambar ini." },
+              { type: "input_image", image, detail: "auto" },
+            ],
+          },
+        ],
         modelSettings: {},
         tools: [],
         outputType: "text",

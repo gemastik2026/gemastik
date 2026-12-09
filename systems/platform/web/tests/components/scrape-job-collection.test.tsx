@@ -1,7 +1,15 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScrapeJobCollection, type ScrapeJobCollectionQuery } from "@/components/web-scraping/scrape-job-collection";
-import type { CursorPage, ScrapeJobCounts, ScrapeJobState, ScrapeJobSummary } from "@/lib/web-scraping/job-types";
+import {
+  ScrapeJobCollection,
+  type ScrapeJobCollectionQuery,
+} from "@/components/web-scraping/scrape-job-collection";
+import type {
+  CursorPage,
+  ScrapeJobCounts,
+  ScrapeJobState,
+  ScrapeJobSummary,
+} from "@/lib/web-scraping/job-types";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -53,7 +61,9 @@ function makeJob(overrides: Partial<ScrapeJobSummary> = {}): ScrapeJobSummary {
   };
 }
 
-function stateCounts(overrides: Partial<Record<ScrapeJobState, number>> = {}): Record<ScrapeJobState, number> {
+function stateCounts(
+  overrides: Partial<Record<ScrapeJobState, number>> = {},
+): Record<ScrapeJobState, number> {
   return {
     queued: 0,
     scraping: 0,
@@ -98,24 +108,39 @@ describe("ScrapeJobCollection", () => {
   it("renders Platform owner labels and the owner filter on a platform collection", () => {
     render(
       <ScrapeJobCollection
-        routeContext={{ portal: "platform", basePath: "/platform/knowledge", apiBasePath: "/api/platform/knowledge" }}
-        page={{ items: [makeJob({ owner: platformOwner }), makeJob({ id: "job-2", owner: acmeOwner })], nextCursor: null }}
+        routeContext={{
+          portal: "platform",
+          basePath: "/platform/knowledge",
+          apiBasePath: "/api/platform/knowledge",
+        }}
+        page={{
+          items: [makeJob({ owner: platformOwner }), makeJob({ id: "job-2", owner: acmeOwner })],
+          nextCursor: null,
+        }}
         counts={stateCounts({ completed: 2 })}
         ownerFilter="20000000-0000-4000-8000-000000000001"
         ownerOptions={[{ value: "20000000-0000-4000-8000-000000000001", label: "Acme · Aktif" }]}
       />,
     );
 
-    const filter = screen.getByLabelText("Pemilik") as HTMLSelectElement;
+    const filter = screen.getByLabelText("Pemilik");
     expect(filter).toHaveValue("20000000-0000-4000-8000-000000000001");
-    expect(Array.from(filter.options).map((option) => option.textContent)).toEqual(["Semua", "Platform", "Acme · Aktif"]);
+    expect(Array.from(filter.options).map((option) => option.textContent)).toEqual([
+      "Semua",
+      "Platform",
+      "Acme · Aktif",
+    ]);
     expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Acme · Aktif").length).toBeGreaterThan(0);
   });
 
   it("omits the owner filter and owner column for a workspace collection", () => {
     render(
-      <ScrapeJobCollection institutionSlug="acme" page={{ items: [makeJob()], nextCursor: null }} counts={stateCounts({ completed: 1 })} />,
+      <ScrapeJobCollection
+        institutionSlug="acme"
+        page={{ items: [makeJob()], nextCursor: null }}
+        counts={stateCounts({ completed: 1 })}
+      />,
     );
 
     expect(screen.queryByLabelText("Pemilik")).not.toBeInTheDocument();
@@ -123,7 +148,13 @@ describe("ScrapeJobCollection", () => {
   });
 
   it("renders operation/state/search filters and accessible desktop table plus mobile cards", () => {
-    render(<ScrapeJobCollection institutionSlug="acme" page={samplePage()} counts={stateCounts({ completed: 1, failed: 1 })} />);
+    render(
+      <ScrapeJobCollection
+        institutionSlug="acme"
+        page={samplePage()}
+        counts={stateCounts({ completed: 1, failed: 1 })}
+      />,
+    );
 
     expect(screen.getByRole("search")).toBeInTheDocument();
     expect(screen.getByLabelText("Cari pekerjaan")).toBeInTheDocument();
@@ -138,12 +169,23 @@ describe("ScrapeJobCollection", () => {
     expect(screen.getAllByText("2 failed").length).toBeGreaterThan(0);
 
     const detailLinks = screen.getAllByRole("link", { name: "Detail" });
-    expect(detailLinks[0]).toHaveAttribute("href", "/workspace/acme/knowledge/web-scraping/jobs/job-1");
-    expect(detailLinks[1]).toHaveAttribute("href", "/workspace/acme/knowledge/web-scraping/jobs/job-2");
+    expect(detailLinks[0]).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/web-scraping/jobs/job-1",
+    );
+    expect(detailLinks[1]).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/web-scraping/jobs/job-2",
+    );
   });
 
   it("shows state-count chips that link to filtered views and prefills filters from the query", () => {
-    const query: ScrapeJobCollectionQuery = { operation: "crawl", state: null, search: "kominfo", cursor: null };
+    const query: ScrapeJobCollectionQuery = {
+      operation: "crawl",
+      state: null,
+      search: "kominfo",
+      cursor: null,
+    };
     render(
       <ScrapeJobCollection
         institutionSlug="acme"
@@ -182,27 +224,45 @@ describe("ScrapeJobCollection", () => {
   it("polls the collection once per interval while at least one item is active", async () => {
     vi.useFakeTimers();
     const fetchCollection = vi.fn().mockResolvedValue({
-      items: [makeJob({ state: "scraping", allowedActions: ["cancel"] }), makeJob({ id: "job-2", state: "queued", allowedActions: ["cancel"] })],
+      items: [
+        makeJob({ state: "scraping", allowedActions: ["cancel"] }),
+        makeJob({ id: "job-2", state: "queued", allowedActions: ["cancel"] }),
+      ],
       nextCursor: null,
     });
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => fetchCollection() }) as unknown as Response));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => fetchCollection() }) as unknown as Response),
+    );
 
     render(
       <ScrapeJobCollection
         institutionSlug="acme"
-        page={{ items: [makeJob({ state: "scraping", allowedActions: ["cancel"] }), makeJob({ id: "job-2", state: "queued", allowedActions: ["cancel"] })], nextCursor: null }}
+        page={{
+          items: [
+            makeJob({ state: "scraping", allowedActions: ["cancel"] }),
+            makeJob({ id: "job-2", state: "queued", allowedActions: ["cancel"] }),
+          ],
+          nextCursor: null,
+        }}
         counts={stateCounts()}
       />,
     );
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchCollection).toHaveBeenCalledTimes(1);
     const [url] = vi.mocked(globalThis.fetch).mock.calls[0] as unknown as [string];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs");
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
     expect(fetchCollection).toHaveBeenCalledTimes(2);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
     expect(fetchCollection).toHaveBeenCalledTimes(3);
   });
 
@@ -212,27 +272,39 @@ describe("ScrapeJobCollection", () => {
       items: [makeJob({ state: "scraping", allowedActions: ["cancel"] })],
       nextCursor: null,
     });
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => fetchCollection() }) as unknown as Response));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => fetchCollection() }) as unknown as Response),
+    );
 
     render(
       <ScrapeJobCollection
         institutionSlug="acme"
-        page={{ items: [makeJob({ state: "scraping", allowedActions: ["cancel"] })], nextCursor: null }}
+        page={{
+          items: [makeJob({ state: "scraping", allowedActions: ["cancel"] })],
+          nextCursor: null,
+        }}
         counts={stateCounts()}
       />,
     );
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchCollection).toHaveBeenCalledTimes(1);
 
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
-    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
     expect(fetchCollection).toHaveBeenCalledTimes(1);
 
     Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
     document.dispatchEvent(new Event("visibilitychange"));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchCollection.mock.calls.length).toBeGreaterThan(1);
   });
 
@@ -249,7 +321,9 @@ describe("ScrapeJobCollection", () => {
       />,
     );
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
     expect(fetchCollection).not.toHaveBeenCalled();
   });
 });

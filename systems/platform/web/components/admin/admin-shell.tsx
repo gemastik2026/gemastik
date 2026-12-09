@@ -4,21 +4,49 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 import {
-  Activity, Bot, CircleHelp, Database,
-  HeartPulse, Home, Landmark, PlugZap, ScrollText,
+  Activity,
+  Bot,
+  CircleHelp,
+  Database,
+  HeartPulse,
+  Home,
+  Landmark,
+  PlugZap,
+  ScrollText,
 } from "lucide-react";
 import { AccountMenu } from "@/components/admin/account-menu";
 import { ManagementBreadcrumbs } from "@/components/admin/breadcrumbs";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent,
-  SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
-  SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 
 type WorkspaceOption = { slug: string; name: string; logoUrl?: string };
-type NavigationItem = { label: string; href: string; icon: ComponentType<{ className?: string } & { "aria-hidden"?: boolean | "true" }> };
+type NavigationItem = {
+  label: string;
+  href: string;
+  icon: ComponentType<{ className?: string } & { "aria-hidden"?: boolean | "true" }>;
+};
 type AdminShellProps = {
   scope: "platform" | "workspace";
   actor: { name: string; email: string };
@@ -27,16 +55,17 @@ type AdminShellProps = {
 };
 
 function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationItem[] {
-  if (scope === "platform") return [
-    { label: "Ringkasan", href: "/platform", icon: Home },
-    { label: "Instansi", href: "/platform/institutions", icon: Landmark },
-    { label: "Skills", href: "/platform/skills", icon: Bot },
-    { label: "Knowledge", href: "/platform/knowledge", icon: Database },
-    { label: "Integrasi MCP", href: "/platform/mcp", icon: PlugZap },
-    { label: "Audit", href: "/platform/audit", icon: ScrollText },
-    { label: "Kesehatan", href: "/platform/health", icon: HeartPulse },
-  ];
-  const base = `/workspace/${slug}`;
+  if (scope === "platform")
+    return [
+      { label: "Ringkasan", href: "/platform", icon: Home },
+      { label: "Instansi", href: "/platform/institutions", icon: Landmark },
+      { label: "Skills", href: "/platform/skills", icon: Bot },
+      { label: "Knowledge", href: "/platform/knowledge", icon: Database },
+      { label: "Integrasi MCP", href: "/platform/mcp", icon: PlugZap },
+      { label: "Audit", href: "/platform/audit", icon: ScrollText },
+      { label: "Kesehatan", href: "/platform/health", icon: HeartPulse },
+    ];
+  const base = `/workspace/${String(slug)}`;
   return [
     { label: "Ringkasan", href: base, icon: Home },
     { label: "Skills", href: `${base}/skills`, icon: Bot },
@@ -49,57 +78,115 @@ function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationI
 function ShellLink({ item, active }: { item: NavigationItem; active: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const Icon = item.icon;
-  return <SidebarMenuItem>
-    <SidebarMenuButton isActive={active} render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => { if (isMobile) setOpenMobile(false); }} />}>
-      <Icon aria-hidden="true" />
-      <span>{item.label}</span>
-    </SidebarMenuButton>
-  </SidebarMenuItem>;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={active}
+        render={
+          <Link
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            onClick={() => {
+              if (isMobile) setOpenMobile(false);
+            }}
+          />
+        }
+      >
+        <Icon aria-hidden="true" />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
 }
 
 export function AdminShell({ scope, actor, institution, children }: AdminShellProps) {
-  if (scope === "workspace" && !institution) throw new Error("Metadata instansi wajib untuk workspace.");
+  if (scope === "workspace" && !institution)
+    throw new Error("Metadata instansi wajib untuk workspace.");
+  const workspaceSlug = institution?.slug ?? "";
+  const workspaceName = institution?.name ?? "Gov-Agent";
+  const workspaceLogoUrl = institution?.logoUrl ?? null;
   const pathname = usePathname();
   const items = navigation(scope, institution?.slug);
   const activeHref = items
-    .filter((item) => pathname === item.href || (item.href !== `/workspace/${institution?.slug}` && pathname.startsWith(`${item.href}/`)))
+    .filter(
+      (item) =>
+        pathname === item.href ||
+        (item.href !== `/workspace/${String(institution?.slug)}` &&
+          pathname.startsWith(`${item.href}/`)),
+    )
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
-  return <div className="management-theme">
-    <a className="management-skip-link" href="#management-content">Lewati ke konten utama</a>
-    <SidebarProvider>
-      <Sidebar collapsible="offcanvas">
-        <SidebarHeader className="gap-4 border-b border-sidebar-border p-4">
-          <Link href={scope === "platform" ? "/platform" : `/workspace/${institution!.slug}`} className="flex min-w-0 items-center gap-3">
-            <span className={`management-institution-mark${scope === "platform" ? " management-institution-mark--platform" : ""}`}>
-              {scope === "workspace" && institution!.logoUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */
-                <img src={institution!.logoUrl} alt={`Logo ${institution!.name}`} />
-              ) : <Activity aria-hidden="true" />}
-            </span>
-            <span className="min-w-0"><strong className="block truncate">Gov-Agent</strong><span className="block truncate text-xs text-muted-foreground">{scope === "platform" ? "Platform" : institution!.name}</span></span>
-          </Link>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupLabel>Manajemen</SidebarGroupLabel>
-            <SidebarGroupContent><nav aria-label={scope === "platform" ? "Navigasi platform" : "Navigasi workspace"}><SidebarMenu>
-              {items.map((item) => <ShellLink key={item.href} item={item} active={item.href === activeHref} />)}
-            </SidebarMenu></nav></SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
-      <SidebarInset id="management-content" tabIndex={-1}>
-        <header className="flex min-h-[72px] items-center gap-3 border-b border-border px-4 md:px-8">
-          <SidebarTrigger aria-label="Buka navigasi" />
-          <div className="min-w-0 flex-1"><ManagementBreadcrumbs institution={institution} /></div>
-          <Dialog>
-            <DialogTrigger render={<Button variant="ghost" aria-label="Bantuan" />}><CircleHelp aria-hidden="true" /><span className="hidden md:inline">Bantuan</span></DialogTrigger>
-            <DialogContent><DialogHeader><DialogTitle>Bantuan manajemen</DialogTitle><DialogDescription>Gunakan navigasi kontekstual untuk berpindah area. Status gagal dan tidak pasti selalu menyertakan tindakan recovery; hubungi Platform Admin jika akses workspace terblokir.</DialogDescription></DialogHeader></DialogContent>
-          </Dialog>
-          <AccountMenu actor={actor} />
-        </header>
-        <div className="management-canvas">{children}</div>
-      </SidebarInset>
-    </SidebarProvider>
-  </div>;
+  return (
+    <div className="management-theme">
+      <a className="management-skip-link" href="#management-content">
+        Lewati ke konten utama
+      </a>
+      <SidebarProvider>
+        <Sidebar collapsible="offcanvas">
+          <SidebarHeader className="gap-4 border-b border-sidebar-border p-4">
+            <Link
+              href={scope === "platform" ? "/platform" : `/workspace/${workspaceSlug}`}
+              className="flex min-w-0 items-center gap-3"
+            >
+              <span
+                className={`management-institution-mark${scope === "platform" ? " management-institution-mark--platform" : ""}`}
+              >
+                {scope === "workspace" && workspaceLogoUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */
+                  <img src={workspaceLogoUrl} alt={`Logo ${workspaceName}`} />
+                ) : (
+                  <Activity aria-hidden="true" />
+                )}
+              </span>
+              <span className="min-w-0">
+                <strong className="block truncate">Gov-Agent</strong>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {scope === "platform" ? "Platform" : workspaceName}
+                </span>
+              </span>
+            </Link>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupLabel>Manajemen</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <nav aria-label={scope === "platform" ? "Navigasi platform" : "Navigasi workspace"}>
+                  <SidebarMenu>
+                    {items.map((item) => (
+                      <ShellLink key={item.href} item={item} active={item.href === activeHref} />
+                    ))}
+                  </SidebarMenu>
+                </nav>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+        </Sidebar>
+        <SidebarInset id="management-content" tabIndex={-1}>
+          <header className="flex min-h-[72px] items-center gap-3 border-b border-border px-4 md:px-8">
+            <SidebarTrigger aria-label="Buka navigasi" />
+            <div className="min-w-0 flex-1">
+              <ManagementBreadcrumbs institution={institution} />
+            </div>
+            <Dialog>
+              <DialogTrigger render={<Button variant="ghost" aria-label="Bantuan" />}>
+                <CircleHelp aria-hidden="true" />
+                <span className="hidden md:inline">Bantuan</span>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Bantuan manajemen</DialogTitle>
+                  <DialogDescription>
+                    Gunakan navigasi kontekstual untuk berpindah area. Status gagal dan tidak pasti
+                    selalu menyertakan tindakan recovery; hubungi Platform Admin jika akses
+                    workspace terblokir.
+                  </DialogDescription>
+                </DialogHeader>
+              </DialogContent>
+            </Dialog>
+            <AccountMenu actor={actor} />
+          </header>
+          <div className="management-canvas">{children}</div>
+        </SidebarInset>
+      </SidebarProvider>
+    </div>
+  );
 }

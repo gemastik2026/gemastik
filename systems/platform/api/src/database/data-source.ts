@@ -1,18 +1,14 @@
 import { DataSource, type DataSourceOptions } from "typeorm";
 import { migrations } from "./migrations/migrations";
 
-export function dataSourceOptions(
-  overrides: Partial<DataSourceOptions> = {},
-): DataSourceOptions {
-  const url =
-    process.env.DATABASE_URL ??
-    "postgres://govagent:govagent@localhost:5432/govagent";
+export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
+  const url = process.env.DATABASE_URL ?? "postgres://govagent:govagent@localhost:5432/govagent";
   const ssl =
     process.env.DATABASE_SSL === "true" || process.env.DATABASE_SSL === "1"
       ? { rejectUnauthorized: false }
       : false;
 
-  return {
+  const base: DataSourceOptions = {
     type: "postgres",
     url,
     ssl,
@@ -25,12 +21,10 @@ export function dataSourceOptions(
     migrationsRun: false,
     synchronize: false,
     logging: process.env.DATABASE_LOG === "true",
-    ...overrides,
-  } as DataSourceOptions;
+  };
+  return { ...base, ...overrides } as DataSourceOptions;
 }
 
-export function createDataSource(
-  overrides: Partial<DataSourceOptions> = {},
-): DataSource {
+export function createDataSource(overrides: Partial<DataSourceOptions> = {}): DataSource {
   return new DataSource(dataSourceOptions(overrides));
 }

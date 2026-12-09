@@ -1,11 +1,7 @@
 import type { SkillPublicationStatus, SkillCollectionFilter, SkillLifecycleState } from "./types";
 export type { SkillPublicationStatus, SkillCollectionFilter, SkillLifecycleState };
 
-export type LifecycleTransition =
-  | "publish"
-  | "unpublish"
-  | "archive"
-  | "restore";
+export type LifecycleTransition = "publish" | "unpublish" | "archive" | "restore";
 
 export class SkillLifecycleTransitionError extends Error {
   constructor(message: string) {

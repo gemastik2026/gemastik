@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
-import { GovAgentRepository, GovAgentRepositoryImpl } from "@/lib/gov-agent/repository";
+import { type GovAgentRepository, GovAgentRepositoryImpl } from "@/lib/gov-agent/repository";
 
 const suite = integrationEnabled ? describe : describe.skip;
 const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
@@ -11,13 +11,17 @@ suite("Gov-Agent repository lifecycle", () => {
   let repo: GovAgentRepository;
   let institutionId = "";
   let agentId = "";
-  const bindingHash = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const bindingHash = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 
   beforeAll(async () => {
     if (!admin) return;
     const userId = crypto.randomUUID();
 
-    await admin.from("profiles").upsert({ id: userId, email: `repo-test-${suffix}@example.invalid` });
+    await admin
+      .from("profiles")
+      .upsert({ id: userId, email: `repo-test-${suffix}@example.invalid` });
 
     const tenant = await insertInstitutionWithDefaultAgent(admin, {
       name: `Repo-Test-${suffix}`,
@@ -28,7 +32,10 @@ suite("Gov-Agent repository lifecycle", () => {
     agentId = tenant.agentId;
 
     await admin.from("institution_members").insert({
-      institution_id: institutionId, user_id: userId, role: "institution_admin", status: "active",
+      institution_id: institutionId,
+      user_id: userId,
+      role: "institution_admin",
+      status: "active",
     });
 
     repo = new GovAgentRepositoryImpl(admin);
@@ -58,13 +65,15 @@ suite("Gov-Agent repository lifecycle", () => {
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const loaded = await repo.loadOwnedConversation({
-      conversationId: created.id, bindingHash,
+      conversationId: created.id,
+      bindingHash,
     });
     expect(loaded).not.toBeNull();
     expect(loaded!.id).toBe(created.id);
 
     const notFound = await repo.loadOwnedConversation({
-      conversationId: created.id, bindingHash: "0000000000000000000000000000000000000000000000000000000000000000",
+      conversationId: created.id,
+      bindingHash: "0000000000000000000000000000000000000000000000000000000000000000",
     });
     expect(notFound).toBeNull();
   });
@@ -80,7 +89,9 @@ suite("Gov-Agent repository lifecycle", () => {
       conversationId: created.id,
       expectedVersion: 999,
       idempotencyKey: crypto.randomUUID(),
-      requestHash: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join(""),
+      requestHash: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join(""),
     });
     expect(result.kind).toBe("conflict");
     if (result.kind === "conflict") {
@@ -96,7 +107,9 @@ suite("Gov-Agent repository lifecycle", () => {
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const idempotencyKey = crypto.randomUUID();
-    const requestHash = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const requestHash = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
 
     const first = await repo.beginTurn({
       conversationId: created.id,
@@ -126,7 +139,9 @@ suite("Gov-Agent repository lifecycle", () => {
       conversationId: created.id,
       expectedVersion: 0,
       idempotencyKey: crypto.randomUUID(),
-      requestHash: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join(""),
+      requestHash: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join(""),
     });
     expect(turn.kind).toBe("started");
   });
@@ -139,12 +154,14 @@ suite("Gov-Agent repository lifecycle", () => {
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const deleted = await repo.deleteConversation({
-      conversationId: created.id, bindingHash,
+      conversationId: created.id,
+      bindingHash,
     });
     expect(deleted).toBe(true);
 
     const loaded = await repo.loadOwnedConversation({
-      conversationId: created.id, bindingHash,
+      conversationId: created.id,
+      bindingHash,
     });
     expect(loaded).toBeNull();
   });

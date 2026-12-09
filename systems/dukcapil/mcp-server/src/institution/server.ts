@@ -53,16 +53,28 @@ export interface InstitutionClient {
   ready(signal: AbortSignal): Promise<boolean>;
   listServices(signal: AbortSignal): Promise<unknown>;
   getRequirements(serviceCode: string, signal: AbortSignal): Promise<unknown>;
-  validate(serviceCode: string, draft: InstitutionDraft, signal: AbortSignal): Promise<InstitutionValidation>;
-  submit(serviceCode: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal): Promise<InstitutionSubmission>;
+  validate(
+    serviceCode: string,
+    draft: InstitutionDraft,
+    signal: AbortSignal,
+  ): Promise<InstitutionValidation>;
+  submit(
+    serviceCode: string,
+    draft: InstitutionDraft,
+    idempotencyKey: string,
+    signal: AbortSignal,
+  ): Promise<InstitutionSubmission>;
   status(input: InstitutionStatusInput, signal: AbortSignal): Promise<InstitutionStatusPage>;
 }
 
-type DocumentPolicy = Record<string, {
-  required: boolean;
-  format: readonly string[];
-  maxBytes: number;
-}>;
+type DocumentPolicy = Record<
+  string,
+  {
+    required: boolean;
+    format: readonly string[];
+    maxBytes: number;
+  }
+>;
 
 type InstitutionService = {
   code: string;
@@ -77,11 +89,22 @@ export type InstitutionConfig = {
   services: readonly InstitutionService[];
 };
 
-const base64Schema = z.string().min(4).max(14_000_000).regex(/^[A-Za-z0-9+/]*={0,2}$/);
+const base64Schema = z
+  .string()
+  .min(4)
+  .max(14_000_000)
+  .regex(/^[A-Za-z0-9+/]*={0,2}$/);
 const checksumSchema = z.string().regex(/^[0-9a-fA-F]{64}$/);
 const documentSchema = z.object({
   field_key: z.string().min(1).max(80),
-  filename: z.string().min(1).max(255).refine((value) => !value.includes("/") && !value.includes("\\"), "filename must not contain a path"),
+  filename: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine(
+      (value) => !value.includes("/") && !value.includes("\\"),
+      "filename must not contain a path",
+    ),
   mime_type: z.string().min(1).max(127),
   size_bytes: z.number().int().min(1).max(10_485_760),
   data: base64Schema.optional(),
@@ -95,15 +118,17 @@ const draftSchema = z.object({
 
 const submitSchema = draftSchema.extend({
   documents: z.array(documentSchema.extend({ data: base64Schema, sha256: checksumSchema })).max(12),
-  idempotency_key: z.string().uuid(),
+  idempotency_key: z.uuid(),
 });
 const statusSchema = z.union([
   z.object({ ticket_number: z.string().min(1).max(40) }).strict(),
-  z.object({
-    nik: z.string().regex(/^\d{16}$/),
-    page: z.number().int().min(1).optional(),
-    page_size: z.number().int().min(1).max(10).optional(),
-  }).strict(),
+  z
+    .object({
+      nik: z.string().regex(/^\d{16}$/),
+      page: z.number().int().min(1).optional(),
+      page_size: z.number().int().min(1).max(10).optional(),
+    })
+    .strict(),
 ]);
 
 const validationOutputSchema = {
@@ -138,9 +163,20 @@ function envelope(data: unknown, isError = false) {
 }
 
 function errorEnvelope(error: unknown) {
-  const candidate = error as { code?: unknown; message?: unknown; retryable?: unknown; details?: unknown };
+  const candidate = error as
+    | {
+        code?: unknown;
+        message?: unknown;
+        retryable?: unknown;
+        details?: unknown;
+      }
+    | null
+    | undefined;
   const code = typeof candidate?.code === "string" ? candidate.code : "TEMPORARY_FAILURE";
-  const message = typeof candidate?.message === "string" ? candidate.message : "Layanan instansi sedang tidak tersedia";
+  const message =
+    typeof candidate?.message === "string"
+      ? candidate.message
+      : "Layanan instansi sedang tidak tersedia";
   const retryable = typeof candidate?.retryable === "boolean" ? candidate.retryable : true;
   const result = {
     success: false as const,
@@ -172,7 +208,12 @@ function invalidValidation(validation: InstitutionValidation) {
   return error;
 }
 
-function registerServiceTools(server: McpServer, client: InstitutionClient, config: InstitutionConfig, service: InstitutionService) {
+function registerServiceTools(
+  server: McpServer,
+  client: InstitutionClient,
+  config: InstitutionConfig,
+  service: InstitutionService,
+) {
   const validateName = `${config.institution}.validate_${service.code}`;
   const submitName = `${config.institution}.submit_${service.code}`;
 
@@ -183,7 +224,12 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
       description: `Validasi draf ${service.name} tanpa mengirim pengajuan. Panggil segera ketika data warga tersedia.`,
       inputSchema: draftSchema.shape,
       outputSchema: validationOutputSchema,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: {
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/operationRole": "validation",
@@ -191,7 +237,7 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
     },
     async (input, { signal }) => {
       try {
-        const data = await client.validate(service.code, input as InstitutionDraft, signalOrNew(signal));
+        const data = await client.validate(service.code, input, signalOrNew(signal));
         return envelope(data);
       } catch (error) {
         return errorEnvelope(error);
@@ -206,7 +252,12 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
       description: `Kirim pengajuan ${service.name} setelah validasi berhasil.`,
       inputSchema: submitSchema.shape,
       outputSchema: genericOutputSchema,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: {
         "gov.gemastik/validationTool": validateName,
         "gov.gemastik/documentPolicy": service.documentPolicy,
@@ -216,7 +267,9 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
     },
     async (input, { signal }) => {
       try {
-        const { idempotency_key, ...draft } = input as InstitutionDraft & { idempotency_key: string };
+        const { idempotency_key, ...draft } = input as InstitutionDraft & {
+          idempotency_key: string;
+        };
         const validation = await client.validate(service.code, draft, signalOrNew(signal));
         if (!validation.valid) throw invalidValidation(validation);
         const data = await client.submit(service.code, draft, idempotency_key, signalOrNew(signal));
@@ -228,7 +281,10 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
   );
 }
 
-export function createInstitutionMcpServer(client: InstitutionClient, config: InstitutionConfig): McpServer {
+export function createInstitutionMcpServer(
+  client: InstitutionClient,
+  config: InstitutionConfig,
+): McpServer {
   const server = new McpServer(
     { name: `${config.institution}-mcp-server`, version: "0.1.0" },
     { capabilities: { tools: {} } },
@@ -241,7 +297,12 @@ export function createInstitutionMcpServer(client: InstitutionClient, config: In
       description: `Tampilkan katalog layanan ${config.displayName} yang tersedia melalui kanal digital.`,
       inputSchema: {},
       outputSchema: genericOutputSchema,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (_input, { signal }) => {
       try {
@@ -259,11 +320,21 @@ export function createInstitutionMcpServer(client: InstitutionClient, config: In
       description: "Ambil field dan dokumen persyaratan untuk satu layanan instansi.",
       inputSchema: { service_code: z.string().min(1).max(80) },
       outputSchema: genericOutputSchema,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input, { signal }) => {
       try {
-        return envelope(await client.getRequirements((input as { service_code: string }).service_code, signalOrNew(signal)));
+        return envelope(
+          await client.getRequirements(
+            (input as { service_code: string }).service_code,
+            signalOrNew(signal),
+          ),
+        );
       } catch (error) {
         return errorEnvelope(error);
       }
@@ -274,14 +345,20 @@ export function createInstitutionMcpServer(client: InstitutionClient, config: In
     `${config.institution}.get_application_status`,
     {
       title: "Status pengajuan",
-      description: "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
+      description:
+        "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
       inputSchema: statusSchema,
       outputSchema: genericOutputSchema,
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input, { signal }) => {
       try {
-        return envelope(await client.status(input as InstitutionStatusInput, signalOrNew(signal)));
+        return envelope(await client.status(input, signalOrNew(signal)));
       } catch (error) {
         return errorEnvelope(error);
       }

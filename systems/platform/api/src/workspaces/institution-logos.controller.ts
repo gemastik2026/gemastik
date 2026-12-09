@@ -1,10 +1,4 @@
-import {
-  Controller,
-  Get,
-  Query,
-  Req,
-  Res,
-} from "@nestjs/common";
+import { Controller, Get, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";

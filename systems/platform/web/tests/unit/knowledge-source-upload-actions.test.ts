@@ -21,7 +21,9 @@ vi.mock("@/lib/knowledge/context", () => ({
   createPlatformKnowledgeContext: mocks.createPlatformKnowledgeContext,
   loadKnowledgeSpaceForResource: mocks.loadKnowledgeSpaceForResource,
 }));
-vi.mock("@/lib/knowledge/upload-client", () => ({ uploadKnowledgeSource: mocks.uploadKnowledgeSource }));
+vi.mock("@/lib/knowledge/upload-client", () => ({
+  uploadKnowledgeSource: mocks.uploadKnowledgeSource,
+}));
 vi.mock("@/lib/knowledge/review", () => ({
   approveKnowledgeDraft: mocks.approveKnowledgeDraft,
   rejectKnowledgeDraft: mocks.rejectKnowledgeDraft,
@@ -99,7 +101,12 @@ describe("knowledge source upload actions", () => {
   });
 
   it("forwards pasted text without touching the file path", async () => {
-    const uploaded = { sourceId: "source-2", revisionId: "revision-1", jobId: "job-1", kind: "text" };
+    const uploaded = {
+      sourceId: "source-2",
+      revisionId: "revision-1",
+      jobId: "job-1",
+      kind: "text",
+    };
     mocks.uploadKnowledgeSource.mockResolvedValue(uploaded);
 
     const result = await addSourceAction({

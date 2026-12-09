@@ -9,5 +9,9 @@ export function ResourceOwnerLabel({ owner }: { owner: ResourceOwnerSummary }) {
     return <Badge variant="outline">Platform</Badge>;
   }
   const status = owner.institutionStatus === "active" ? "Aktif" : "Tidak aktif";
-  return <Badge variant="outline">{owner.institutionName ?? owner.institutionSlug ?? "Instansi"} · {status}</Badge>;
+  return (
+    <Badge variant="outline">
+      {owner.institutionName ?? owner.institutionSlug ?? "Instansi"} · {status}
+    </Badge>
+  );
 }

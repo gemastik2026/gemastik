@@ -16,10 +16,7 @@ export type EncryptedAttachmentObject = {
 };
 
 function buildAad(input: AttachmentAad): Buffer {
-  return Buffer.from(
-    `${input.conversationId}\0${input.attachmentId}\0${input.purpose}`,
-    "utf8",
-  );
+  return Buffer.from(`${input.conversationId}\0${input.attachmentId}\0${input.purpose}`, "utf8");
 }
 
 export function encryptAttachmentObject(
@@ -48,10 +45,7 @@ export function decryptAttachmentObject(
   decipher.setAuthTag(Buffer.from(encrypted.authenticationTag));
   try {
     return new Uint8Array(
-      Buffer.concat([
-        decipher.update(Buffer.from(encrypted.ciphertext)),
-        decipher.final(),
-      ]),
+      Buffer.concat([decipher.update(Buffer.from(encrypted.ciphertext)), decipher.final()]),
     );
   } catch {
     throw new Error("ATTACHMENT_AUTHENTICATION_FAILED");

@@ -16,20 +16,13 @@ export function authorizePlatform(actor: VerifiedActor) {
   return actor;
 }
 
-export function authorizeWorkspace(
-  actor: VerifiedActor,
-  slug: string,
-): VerifiedMembership {
+export function authorizeWorkspace(actor: VerifiedActor, slug: string): VerifiedMembership {
   if (actor.disabled) throw new Error("profile disabled");
-  const activeMemberships = actor.memberships.filter(
-    (item) => item.membershipStatus === "active",
-  );
+  const activeMemberships = actor.memberships.filter((item) => item.membershipStatus === "active");
   if (activeMemberships.length > 1) {
     throw new Error("single active institution membership required");
   }
-  const membership = actor.memberships.find(
-    (item) => item.institutionSlug === slug,
-  );
+  const membership = actor.memberships.find((item) => item.institutionSlug === slug);
   if (!membership) throw new Error("institution membership required");
   if (membership.institutionStatus !== "active") {
     throw new Error("institution inactive");

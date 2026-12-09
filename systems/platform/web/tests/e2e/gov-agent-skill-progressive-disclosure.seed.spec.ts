@@ -1,8 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  platformE2EEnabled,
-  withPlatformFixture,
-} from "./helpers/platform-fixture";
+import { platformE2EEnabled, withPlatformFixture } from "./helpers/platform-fixture";
 
 test.describe.configure({ mode: "serial" });
 test.skip(
@@ -10,7 +7,9 @@ test.skip(
   "Requires RUN_PLATFORM_E2E=true, confirmed Supabase credentials, and cleanup authorization",
 );
 
-test("publishes a SKILL.md-only package and keeps the public Gov-Agent entrypoint available", async ({ page }) => {
+test("publishes a SKILL.md-only package and keeps the public Gov-Agent entrypoint available", async ({
+  page,
+}) => {
   await withPlatformFixture(async (fixture) => {
     const name = `progressive-disclosure-${fixture.tag}`;
     const skill = await fixture.createProgressiveDisclosureSkill({

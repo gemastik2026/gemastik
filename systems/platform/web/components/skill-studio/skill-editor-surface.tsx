@@ -5,11 +5,7 @@ import { AlertCircleIcon, Check, Circle, LoaderCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { SkillStudioAction } from "@/lib/skills/editor-state";
-import type {
-  SkillImportPreview,
-  SkillStudioState,
-  SkillWorkingFile,
-} from "@/lib/skills/types";
+import type { SkillImportPreview, SkillStudioState, SkillWorkingFile } from "@/lib/skills/types";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { FileTree } from "./file-tree";
@@ -41,11 +37,11 @@ export type McpReferenceProps = {
 
 export type SkillEditorSurfaceProps = {
   state: SkillStudioState;
-  dispatch(action: SkillStudioAction): void;
-  onSave(): void;
-  onReload(): void;
+  dispatch: (action: SkillStudioAction) => void;
+  onSave: () => void;
+  onReload: () => void;
   onInspect: SkillStudioInspectAction;
-  onValidate(): void;
+  onValidate: () => void;
   pending: boolean;
   conflict: SkillStudioConflict | null;
   outcome: ManagementActionResult<SkillSaveData> | null;
@@ -78,136 +74,154 @@ export function SkillEditorSurface({
   const validationStatus = state.validation?.status;
   const canSave = validationStatus !== "invalid" && hasSkillMd;
 
-  const renderAlerts = (
-    <>
-      {outcome && outcome.status !== "success" ? (
-        <Alert
-          ref={summaryRef}
-          tabIndex={-1}
-          role="alert"
-          aria-label="Periksa input skill"
-          variant="destructive"
-        >
-          <AlertCircleIcon />
-          <AlertTitle>
-            {outcome.status === "conflict" ? "Konflik penyimpanan" : "Skill belum tersimpan"}
-          </AlertTitle>
-          <AlertDescription>{outcome.message}</AlertDescription>
-          {conflict && !conflict.latest ? (
-            <Button type="button" variant="outline" onClick={onReload}>
-              Muat versi terbaru
-            </Button>
-          ) : null}
-          {conflict?.latest ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => dispatch({ type: "LOAD_STATE", state: conflict.latest! })}
-              >
-                Gunakan versi server
+  const renderAlerts = () => {
+    const latestState = conflict?.latest ?? null;
+    return (
+      <>
+        {outcome && outcome.status !== "success" ? (
+          <Alert
+            ref={summaryRef}
+            tabIndex={-1}
+            role="alert"
+            aria-label="Periksa input skill"
+            variant="destructive"
+          >
+            <AlertCircleIcon />
+            <AlertTitle>
+              {outcome.status === "conflict" ? "Konflik penyimpanan" : "Skill belum tersimpan"}
+            </AlertTitle>
+            <AlertDescription>{outcome.message}</AlertDescription>
+            {conflict && !conflict.latest ? (
+              <Button type="button" variant="outline" onClick={onReload}>
+                Muat versi terbaru
               </Button>
-              <Button
-                type="button"
-                onClick={() =>
-                  dispatch({
-                    type: "LOAD_STATE",
-                    state: {
-                      ...state,
-                      lockVersion: conflict.latest!.lockVersion,
-                    },
-                  })
-                }
-              >
-                Terapkan ulang perubahan lokal
-              </Button>
-            </div>
-          ) : null}
-        </Alert>
-      ) : null}
+            ) : null}
+            {latestState ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    dispatch({ type: "LOAD_STATE", state: latestState });
+                  }}
+                >
+                  Gunakan versi server
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    dispatch({
+                      type: "LOAD_STATE",
+                      state: {
+                        ...state,
+                        lockVersion: latestState.lockVersion,
+                      },
+                    });
+                  }}
+                >
+                  Terapkan ulang perubahan lokal
+                </Button>
+              </div>
+            ) : null}
+          </Alert>
+        ) : null}
 
-      {state.validation?.errors && state.validation.errors.length > 0 ? (
-        <Alert variant="destructive">
-          <AlertCircleIcon />
-          <AlertTitle>Validasi Skill</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-4">
-              {state.validation.errors.map((issue, i) => (
-                <li key={i}>
-                  {issue.path ? (
-                    <button
-                      type="button"
-                      className="underline hover:no-underline"
-                      onClick={() => dispatch({ type: "SET_SELECTED_PATH", path: issue.path! })}
-                    >
-                      {issue.message}
-                    </button>
-                  ) : (
-                    issue.message
-                  )}
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      ) : null}
+        {state.validation?.errors && state.validation.errors.length > 0 ? (
+          <Alert variant="destructive">
+            <AlertCircleIcon />
+            <AlertTitle>Validasi Skill</AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {state.validation.errors.map((issue, i) => {
+                  const issuePath = issue.path;
+                  return (
+                    <li key={i}>
+                      {issuePath ? (
+                        <button
+                          type="button"
+                          className="underline hover:no-underline"
+                          onClick={() => {
+                            dispatch({ type: "SET_SELECTED_PATH", path: issuePath });
+                          }}
+                        >
+                          {issue.message}
+                        </button>
+                      ) : (
+                        issue.message
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
-      {state.validation?.warnings && state.validation.warnings.length > 0 ? (
-        <Alert variant="default">
-          <AlertCircleIcon />
-          <AlertTitle>Peringatan Skill</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-4">
-              {state.validation.warnings.map((issue, i) => (
-                <li key={i}>
-                  {issue.path ? (
-                    <button
-                      type="button"
-                      className="underline hover:no-underline"
-                      onClick={() => dispatch({ type: "SET_SELECTED_PATH", path: issue.path! })}
-                    >
-                      {issue.message}
-                    </button>
-                  ) : (
-                    issue.message
-                  )}
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-    </>
-  );
+        {state.validation?.warnings && state.validation.warnings.length > 0 ? (
+          <Alert variant="default">
+            <AlertCircleIcon />
+            <AlertTitle>Peringatan Skill</AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {state.validation.warnings.map((issue, i) => {
+                  const issuePath = issue.path;
+                  return (
+                    <li key={i}>
+                      {issuePath ? (
+                        <button
+                          type="button"
+                          className="underline hover:no-underline"
+                          onClick={() => {
+                            dispatch({ type: "SET_SELECTED_PATH", path: issuePath });
+                          }}
+                        >
+                          {issue.message}
+                        </button>
+                      ) : (
+                        issue.message
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </>
+    );
+  };
 
   const renderFileTree = () => (
     <FileTree
       files={state.files}
       activePath={state.selectedPath}
-      onSelect={(path) => dispatch({ type: "SET_SELECTED_PATH", path })}
+      onSelect={(path) => {
+        dispatch({ type: "SET_SELECTED_PATH", path });
+      }}
       onAdd={() => {
         const name = window.prompt("Nama file baru:");
         if (name) {
-          const files = [...state.files, {
-            id: crypto.randomUUID(),
-            path: name,
-            mimeType: "text/plain",
-            byteSize: 0,
-            checksum: "",
-            isText: true,
-            text: "",
-            stagedFileToken: null,
-            origin: { kind: "inline" } as const,
-          } as SkillWorkingFile];
+          const files = [
+            ...state.files,
+            {
+              id: crypto.randomUUID(),
+              path: name,
+              mimeType: "text/plain",
+              byteSize: 0,
+              checksum: "",
+              isText: true,
+              text: "",
+              stagedFileToken: null,
+              origin: { kind: "inline" } as const,
+            } as SkillWorkingFile,
+          ];
           dispatch({ type: "SET_FILES", files });
           dispatch({ type: "SET_SELECTED_PATH", path: name });
         }
       }}
       onRename={(from, to) => {
         if (from === "SKILL.md") return;
-        const files = state.files.map((f) =>
-          f.path === from ? { ...f, path: to } : f,
-        );
+        const files = state.files.map((f) => (f.path === from ? { ...f, path: to } : f));
         dispatch({ type: "SET_FILES", files });
         const path = state.selectedPath === from ? to : state.selectedPath;
         dispatch({ type: "SET_SELECTED_PATH", path });
@@ -250,9 +264,9 @@ export function SkillEditorSurface({
           {activeFile ? (
             <FileEditor
               file={activeFile}
-              onTextChange={(text) =>
-                dispatch({ type: "UPDATE_FILE", path: activeFile.path, text })
-              }
+              onTextChange={(text) => {
+                dispatch({ type: "UPDATE_FILE", path: activeFile.path, text });
+              }}
             />
           ) : (
             <p className="text-muted-foreground p-4 text-center">

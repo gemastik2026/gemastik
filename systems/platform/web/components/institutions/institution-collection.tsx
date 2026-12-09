@@ -17,7 +17,24 @@ import type { CursorPageItem, InstitutionQuery } from "@/lib/institutions/querie
 import { InstitutionStatusAction } from "./institution-status-action";
 
 function InstitutionCards({ items }: { items: CursorPageItem[] }) {
-  return <div className="flex flex-col gap-3">{items.map((item) => <div key={item.id} className="flex items-center justify-between rounded-lg border p-4"><div><Link className="font-medium underline underline-offset-4" href={`/platform/institutions/${item.id}`}>{item.name}</Link><p className="text-sm text-muted-foreground">{item.slug}</p></div><StatusBadge status={item.status} /></div>)}</div>;
+  return (
+    <div className="flex flex-col gap-3">
+      {items.map((item) => (
+        <div key={item.id} className="flex items-center justify-between rounded-lg border p-4">
+          <div>
+            <Link
+              className="font-medium underline underline-offset-4"
+              href={`/platform/institutions/${item.id}`}
+            >
+              {item.name}
+            </Link>
+            <p className="text-sm text-muted-foreground">{item.slug}</p>
+          </div>
+          <StatusBadge status={item.status} />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function InstitutionCollection({
@@ -34,16 +51,25 @@ export function InstitutionCollection({
   totalItems: number;
 }) {
   function buildHref(target: number): string {
-    return paginationHref("/platform/institutions", {
-      search: query.search,
-      status: query.status,
-    }, "page", target);
+    return paginationHref(
+      "/platform/institutions",
+      {
+        search: query.search,
+        status: query.status,
+      },
+      "page",
+      target,
+    );
   }
 
   const statusFilter = (
     <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
       Status
-      <select name="status" defaultValue={query.status || ""} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors">
+      <select
+        name="status"
+        defaultValue={query.status || ""}
+        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors"
+      >
         <option value="">Semua</option>
         <option value="active">Aktif</option>
         <option value="inactive">Nonaktif</option>
@@ -54,11 +80,19 @@ export function InstitutionCollection({
   if (!items.length) {
     return (
       <div className="flex flex-col gap-6">
-        <CollectionToolbar search={query.search ?? ""} searchLabel="Cari instansi" filters={statusFilter} />
+        <CollectionToolbar
+          search={query.search ?? ""}
+          searchLabel="Cari instansi"
+          filters={statusFilter}
+        />
         <PageState
           kind={query.search || query.status ? "filtered-empty" : "empty"}
           title="Belum ada instansi"
-          description={query.search || query.status ? "Coba ubah kata kunci atau filter." : "Buat instansi pertama untuk mulai mengelola workspace."}
+          description={
+            query.search || query.status
+              ? "Coba ubah kata kunci atau filter."
+              : "Buat instansi pertama untuk mulai mengelola workspace."
+          }
         />
       </div>
     );
@@ -87,13 +121,20 @@ export function InstitutionCollection({
               {items.map((institution) => (
                 <TableRow key={institution.id}>
                   <TableCell className="font-medium">
-                    <Link className="underline underline-offset-4" href={`/platform/institutions/${institution.id}`}>
+                    <Link
+                      className="underline underline-offset-4"
+                      href={`/platform/institutions/${institution.id}`}
+                    >
                       {institution.name}
                     </Link>
                   </TableCell>
                   <TableCell>{institution.slug}</TableCell>
-                  <TableCell><StatusBadge status={institution.status} /></TableCell>
-                  <TableCell><InstitutionStatusAction institution={institution} /></TableCell>
+                  <TableCell>
+                    <StatusBadge status={institution.status} />
+                  </TableCell>
+                  <TableCell>
+                    <InstitutionStatusAction institution={institution} />
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -101,7 +142,13 @@ export function InstitutionCollection({
         }
         cards={<InstitutionCards items={items} />}
       />
-      <NumberedPagination page={page} pageSize={pageSize} totalItems={totalItems} hrefForPage={buildHref} showSinglePage />
+      <NumberedPagination
+        page={page}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        hrefForPage={buildHref}
+        showSinglePage
+      />
     </div>
   );
 }

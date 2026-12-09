@@ -43,23 +43,43 @@ function toolRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function result(table: string, tool?: unknown, skill?: unknown, institution?: unknown, missing?: { missing: true }) {
-  if (table === "skills") return { data: skill ?? { publication_status: "published" }, error: null };
+function result(
+  table: string,
+  tool?: unknown,
+  skill?: unknown,
+  institution?: unknown,
+  missing?: { missing: true },
+) {
+  if (table === "skills")
+    return { data: skill ?? { publication_status: "published" }, error: null };
   if (table === "mcp_tools") return { data: missing ? null : (tool ?? toolRow()), error: null };
   if (table === "institutions") return { data: institution ?? { status: "active" }, error: null };
   throw new Error(`Unexpected table ${table}`);
 }
 
-function query(table: string, tool?: unknown, skill?: unknown, institution?: unknown, missing?: { missing: true }) {
+function query(
+  table: string,
+  tool?: unknown,
+  skill?: unknown,
+  institution?: unknown,
+  missing?: { missing: true },
+) {
   const builder = {
-    select: vi.fn(), eq: vi.fn(), is: vi.fn(), in: vi.fn(), or: vi.fn(), maybeSingle: vi.fn(),
+    select: vi.fn(),
+    eq: vi.fn(),
+    is: vi.fn(),
+    in: vi.fn(),
+    or: vi.fn(),
+    maybeSingle: vi.fn(),
   };
   builder.select.mockReturnValue(builder);
   builder.eq.mockReturnValue(builder);
   builder.is.mockReturnValue(builder);
   builder.in.mockReturnValue(builder);
   builder.or.mockReturnValue(builder);
-  builder.maybeSingle.mockImplementation(async () => result(table, tool, skill, institution, missing));
+  builder.maybeSingle.mockImplementation(async () =>
+    result(table, tool, skill, institution, missing),
+  );
   return builder;
 }
 
@@ -81,7 +101,12 @@ vi.mock("@/lib/mcp/crypto", () => ({
   fromPostgresBytea: vi.fn((value: string) => Buffer.from(value.slice(2), "hex")),
 }));
 
-import { callRuntimeMcpTool, callWorkspaceTool, testTool, validateRuntimeMcpTool } from "@/lib/mcp/service";
+import {
+  callRuntimeMcpTool,
+  callWorkspaceTool,
+  testTool,
+  validateRuntimeMcpTool,
+} from "@/lib/mcp/service";
 import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 
 describe("callWorkspaceTool", () => {
@@ -92,24 +117,58 @@ describe("callWorkspaceTool", () => {
   });
 
   it("calls tool when skill, connection, and institution are active", async () => {
-    await expect(callWorkspaceTool({ institutionId, agentId, skillId, toolName: "published-tool", input: {}, confirmed: false }))
-      .resolves.toMatchObject({ status: "success" });
-    expect(fixtures.callMcpTool).toHaveBeenCalledWith(expect.objectContaining({ id: connectionId }), "published-tool", {}, false, undefined);
+    await expect(
+      callWorkspaceTool({
+        institutionId,
+        agentId,
+        skillId,
+        toolName: "published-tool",
+        input: {},
+        confirmed: false,
+      }),
+    ).resolves.toMatchObject({ status: "success" });
+    expect(fixtures.callMcpTool).toHaveBeenCalledWith(
+      expect.objectContaining({ id: connectionId }),
+      "published-tool",
+      {},
+      false,
+      undefined,
+    );
   });
 
   it("rejects when tool is not found", async () => {
-    fixtures.from.mockImplementation((table: string) => query(table, undefined, undefined, undefined, { missing: true }));
+    fixtures.from.mockImplementation((table: string) =>
+      query(table, undefined, undefined, undefined, { missing: true }),
+    );
 
-    await expect(callWorkspaceTool({ institutionId, agentId, skillId, toolName: "nonexistent-tool", input: {}, confirmed: false }))
-      .rejects.toThrow("TOOL_NOT_OFFERED");
+    await expect(
+      callWorkspaceTool({
+        institutionId,
+        agentId,
+        skillId,
+        toolName: "nonexistent-tool",
+        input: {},
+        confirmed: false,
+      }),
+    ).rejects.toThrow("TOOL_NOT_OFFERED");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 
   it("rejects tools owned by an inactive institution", async () => {
-    fixtures.from.mockImplementation((table: string) => query(table, undefined, undefined, { status: "inactive" }));
+    fixtures.from.mockImplementation((table: string) =>
+      query(table, undefined, undefined, { status: "inactive" }),
+    );
 
-    await expect(callWorkspaceTool({ institutionId, agentId, skillId, toolName: "published-tool", input: {}, confirmed: false }))
-      .rejects.toThrow("TOOL_NOT_OFFERED");
+    await expect(
+      callWorkspaceTool({
+        institutionId,
+        agentId,
+        skillId,
+        toolName: "published-tool",
+        input: {},
+        confirmed: false,
+      }),
+    ).rejects.toThrow("TOOL_NOT_OFFERED");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 });
@@ -130,17 +189,28 @@ describe("callRuntimeMcpTool", () => {
     });
 
     expect(result.status).toBe("success");
-    expect(fixtures.callMcpTool).toHaveBeenCalledWith(expect.objectContaining({ id: connectionId }), "published-tool", {}, false, undefined);
+    expect(fixtures.callMcpTool).toHaveBeenCalledWith(
+      expect.objectContaining({ id: connectionId }),
+      "published-tool",
+      {},
+      false,
+      undefined,
+    );
   });
 
   it("delegates business-invalid runtime arguments to the MCP validator", async () => {
-    fixtures.from.mockImplementation((table: string) => query(table, toolRow({
-      input_schema: {
-        type: "object",
-        properties: { count: { type: "integer" } },
-        required: ["count"],
-      },
-    })));
+    fixtures.from.mockImplementation((table: string) =>
+      query(
+        table,
+        toolRow({
+          input_schema: {
+            type: "object",
+            properties: { count: { type: "integer" } },
+            required: ["count"],
+          },
+        }),
+      ),
+    );
 
     const result = await callRuntimeMcpTool({
       qualifiedName: "pemkab/published-tool",
@@ -160,9 +230,18 @@ describe("callRuntimeMcpTool", () => {
   });
 
   it("calls a Platform-owned tool without an institution", async () => {
-    fixtures.from.mockImplementation((table: string) => query(table, toolRow({
-      mcp_connections: connectionRow({ owner_scope: "platform", institution_id: null, institutions: null }),
-    })));
+    fixtures.from.mockImplementation((table: string) =>
+      query(
+        table,
+        toolRow({
+          mcp_connections: connectionRow({
+            owner_scope: "platform",
+            institution_id: null,
+            institutions: null,
+          }),
+        }),
+      ),
+    );
 
     const result = await callRuntimeMcpTool({
       qualifiedName: "platform/published-tool",
@@ -175,30 +254,46 @@ describe("callRuntimeMcpTool", () => {
   });
 
   it("isolates an unhealthy connection so its tools are not offered", async () => {
-    fixtures.from.mockImplementation((table: string) => query(table, toolRow({
-      mcp_connections: connectionRow({ status: "unhealthy" }),
-    })));
+    fixtures.from.mockImplementation((table: string) =>
+      query(
+        table,
+        toolRow({
+          mcp_connections: connectionRow({ status: "unhealthy" }),
+        }),
+      ),
+    );
 
-    await expect(callRuntimeMcpTool({
-      qualifiedName: "pemkab/published-tool",
-      input: {},
-      mutation: false,
-      confirmed: false,
-    })).rejects.toThrow("TOOL_INACTIVE");
+    await expect(
+      callRuntimeMcpTool({
+        qualifiedName: "pemkab/published-tool",
+        input: {},
+        mutation: false,
+        confirmed: false,
+      }),
+    ).rejects.toThrow("TOOL_INACTIVE");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 
   it("does not offer tools owned by an inactive institution", async () => {
-    fixtures.from.mockImplementation((table: string) => query(table, toolRow({
-      mcp_connections: connectionRow({ institutions: [{ id: institutionId, status: "inactive" }] }),
-    })));
+    fixtures.from.mockImplementation((table: string) =>
+      query(
+        table,
+        toolRow({
+          mcp_connections: connectionRow({
+            institutions: [{ id: institutionId, status: "inactive" }],
+          }),
+        }),
+      ),
+    );
 
-    await expect(callRuntimeMcpTool({
-      qualifiedName: "pemkab/published-tool",
-      input: {},
-      mutation: false,
-      confirmed: false,
-    })).rejects.toThrow("TOOL_NOT_OFFERED");
+    await expect(
+      callRuntimeMcpTool({
+        qualifiedName: "pemkab/published-tool",
+        input: {},
+        mutation: false,
+        confirmed: false,
+      }),
+    ).rejects.toThrow("TOOL_NOT_OFFERED");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 
@@ -264,10 +359,12 @@ describe("callRuntimeMcpTool", () => {
       retryable: true,
     });
 
-    await expect(validateRuntimeMcpTool({
-      qualifiedName: "pemkab/published-validator",
-      arguments: { email: "bukan-email" },
-    })).resolves.toEqual({
+    await expect(
+      validateRuntimeMcpTool({
+        qualifiedName: "pemkab/published-validator",
+        arguments: { email: "bukan-email" },
+      }),
+    ).resolves.toEqual({
       status: "invalid",
       message: "MCP_VALIDATION_ERROR: MCP validation: field: email",
     });
@@ -283,10 +380,12 @@ describe("callRuntimeMcpTool", () => {
     });
 
     const argumentsValue = { nama: "Budi", nik: "1234567890123456" };
-    await expect(validateRuntimeMcpTool({
-      qualifiedName: "pemkab/published-validator",
-      arguments: argumentsValue,
-    })).resolves.toEqual({
+    await expect(
+      validateRuntimeMcpTool({
+        qualifiedName: "pemkab/published-validator",
+        arguments: argumentsValue,
+      }),
+    ).resolves.toEqual({
       status: "valid",
       fingerprint: fingerprintArguments(argumentsValue),
     });

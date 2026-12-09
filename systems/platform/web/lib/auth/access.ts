@@ -4,13 +4,8 @@ import { redirect } from "next/navigation";
 import { apiServerRequest } from "@/lib/api/server-request";
 import { institutionLogoUrl } from "@/lib/institutions/logo";
 import type { VerifiedActor } from "./types";
-import {
-  authorizeInstitutionAdmin,
-  authorizePlatform,
-} from "./authorization";
-import type {
-  AuthorizedInstitutionAdmin,
-} from "./authorization";
+import { authorizeInstitutionAdmin, authorizePlatform } from "./authorization";
+import type { AuthorizedInstitutionAdmin } from "./authorization";
 import {
   createInstitutionManagementContext,
   createPlatformManagementContext,
@@ -20,15 +15,8 @@ import {
 
 export type { ManagementActorContext } from "@/lib/resources/management-context";
 
-export {
-  authorizeInstitutionAdmin,
-  authorizePlatform,
-  authorizeWorkspace,
-} from "./authorization";
-export type {
-  AuthorizedInstitutionAdmin,
-  InstitutionAdminMembership,
-} from "./authorization";
+export { authorizeInstitutionAdmin, authorizePlatform, authorizeWorkspace } from "./authorization";
+export type { AuthorizedInstitutionAdmin, InstitutionAdminMembership } from "./authorization";
 
 type SessionResponse = {
   user: {

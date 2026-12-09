@@ -28,13 +28,32 @@ export const PPID_SKILL_DEMO_ITEMS: PpidSkillDemoItem[] = [
       { name: "ppid.validate_information_request", mode: "Baca" },
       { name: "ppid.create_information_request", mode: "Tulis" },
     ],
-    fields: ["Nama lengkap", "NIK", "Alamat", "Nomor WhatsApp", "Rincian informasi", "Tujuan penggunaan", "Lampiran KTP"],
+    fields: [
+      "Nama lengkap",
+      "NIK",
+      "Alamat",
+      "Nomor WhatsApp",
+      "Rincian informasi",
+      "Tujuan penggunaan",
+      "Lampiran KTP",
+    ],
     steps: [
-      { title: "Pahami kebutuhan", description: "Tanyakan informasi yang dicari dan tujuan penggunaannya." },
+      {
+        title: "Pahami kebutuhan",
+        description: "Tanyakan informasi yang dicari dan tujuan penggunaannya.",
+      },
       { title: "Lengkapi identitas", description: "Kumpulkan identitas serta kontak pemohon." },
-      { title: "Validasi data", description: "Periksa kelengkapan data permohonan.", tool: "ppid.validate_information_request" },
+      {
+        title: "Validasi data",
+        description: "Periksa kelengkapan data permohonan.",
+        tool: "ppid.validate_information_request",
+      },
       { title: "Minta konfirmasi", description: "Tampilkan ringkasan sebelum permohonan dikirim." },
-      { title: "Registrasikan", description: "Kirim permohonan dan tampilkan nomor tiket.", tool: "ppid.create_information_request" },
+      {
+        title: "Registrasikan",
+        description: "Kirim permohonan dan tampilkan nomor tiket.",
+        tool: "ppid.create_information_request",
+      },
     ],
     samplePrompt: "Saya ingin meminta data realisasi APBD tahun 2025.",
     sampleResponse:
@@ -55,7 +74,11 @@ export const PPID_SKILL_DEMO_ITEMS: PpidSkillDemoItem[] = [
     fields: ["Nomor registrasi", "Nomor WhatsApp"],
     steps: [
       { title: "Minta nomor registrasi", description: "Pastikan format nomor tiket sesuai." },
-      { title: "Cari permohonan", description: "Ambil status terbaru dari PPID.", tool: "ppid.lookup_status" },
+      {
+        title: "Cari permohonan",
+        description: "Ambil status terbaru dari PPID.",
+        tool: "ppid.lookup_status",
+      },
       { title: "Jelaskan progres", description: "Sampaikan tahapan aktif dan tindak lanjut." },
     ],
     samplePrompt: "Cek permohonan PPID-2026-00128.",
@@ -76,10 +99,18 @@ export const PPID_SKILL_DEMO_ITEMS: PpidSkillDemoItem[] = [
     ],
     fields: ["Nomor permohonan", "Alasan keberatan", "Uraian keberatan", "Kontak pemohon"],
     steps: [
-      { title: "Verifikasi permohonan", description: "Pastikan permohonan awal ditemukan.", tool: "ppid.lookup_status" },
+      {
+        title: "Verifikasi permohonan",
+        description: "Pastikan permohonan awal ditemukan.",
+        tool: "ppid.lookup_status",
+      },
       { title: "Pilih alasan", description: "Tentukan dasar keberatan yang sesuai." },
       { title: "Susun uraian", description: "Rangkum keberatan secara jelas." },
-      { title: "Konfirmasi dan kirim", description: "Registrasikan setelah disetujui.", tool: "ppid.create_objection" },
+      {
+        title: "Konfirmasi dan kirim",
+        description: "Registrasikan setelah disetujui.",
+        tool: "ppid.create_objection",
+      },
     ],
     samplePrompt: "Saya ingin mengajukan keberatan atas permohonan yang ditolak.",
     sampleResponse:
@@ -97,7 +128,11 @@ export const PPID_SKILL_DEMO_ITEMS: PpidSkillDemoItem[] = [
     fields: ["Topik informasi", "Perangkat daerah", "Rentang tahun"],
     steps: [
       { title: "Pahami topik", description: "Perjelas informasi dan periode yang dicari." },
-      { title: "Cari katalog", description: "Telusuri daftar informasi publik.", tool: "ppid.search_public_information" },
+      {
+        title: "Cari katalog",
+        description: "Telusuri daftar informasi publik.",
+        tool: "ppid.search_public_information",
+      },
       { title: "Tampilkan hasil", description: "Berikan sumber dan tautan dokumen." },
     ],
     samplePrompt: "Ada data proyek jalan tahun 2025?",
@@ -116,7 +151,11 @@ export const PPID_SKILL_DEMO_ITEMS: PpidSkillDemoItem[] = [
     fields: ["Periode laporan", "Jenis layanan"],
     steps: [
       { title: "Tentukan periode", description: "Tanyakan rentang waktu laporan." },
-      { title: "Ambil statistik", description: "Muat data agregat PPID.", tool: "ppid.get_service_statistics" },
+      {
+        title: "Ambil statistik",
+        description: "Muat data agregat PPID.",
+        tool: "ppid.get_service_statistics",
+      },
       { title: "Susun ringkasan", description: "Jelaskan metrik utama." },
     ],
     samplePrompt: "Berapa permohonan yang masuk bulan ini?",
@@ -127,7 +166,7 @@ export const PPID_SKILL_DEMO_ITEMS: PpidSkillDemoItem[] = [
 
 export function createBlankPpidSkill(): PpidSkillDemoItem {
   return {
-    id: `ppid-skill-${Date.now()}`,
+    id: `ppid-skill-${String(Date.now())}`,
     name: "",
     description: "",
     status: "draft",

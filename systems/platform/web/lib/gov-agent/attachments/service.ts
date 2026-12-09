@@ -13,11 +13,7 @@ import { MAX_ATTACHMENT_FILE_BYTES } from "./limits";
 const STAGING_BUCKET = "attachments-staging";
 const FINAL_BUCKET = "attachments";
 
-export const NATIVE_IMAGE_MIMES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-]);
+export const NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export const PARSEABLE_DOCUMENT_MIMES = new Set([
   "application/pdf",
@@ -66,16 +62,18 @@ export interface AttachmentService {
   }): Promise<void>;
 }
 
-const RETRYABLE_CODES = new Set([
-  "TRANSIENT_ERROR",
-  "VIRUS_SCAN_FAILED",
-  "PROCESSING_TIMEOUT",
-]);
+const RETRYABLE_CODES = new Set(["TRANSIENT_ERROR", "VIRUS_SCAN_FAILED", "PROCESSING_TIMEOUT"]);
 
 export type StorageOps = {
-  createSignedUploadUrl(path: string): Promise<{ data: { signedUrl: string }; error: null } | { data: null; error: Error }>;
+  createSignedUploadUrl(
+    path: string,
+  ): Promise<{ data: { signedUrl: string }; error: null } | { data: null; error: Error }>;
   download(path: string): Promise<{ data: Blob; error: null } | { data: null; error: Error }>;
-  upload(path: string, data: BodyInit, options?: { contentType?: string; upsert?: boolean }): Promise<{ error: null } | { error: Error }>;
+  upload(
+    path: string,
+    data: BodyInit,
+    options?: { contentType?: string; upsert?: boolean },
+  ): Promise<{ error: null } | { error: Error }>;
   remove(paths: string[]): Promise<{ error: null } | { error: Error }>;
 };
 
@@ -84,7 +82,7 @@ function hexFromBuffer(buffer: ArrayBuffer): string {
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes) as BufferSource);
+  const hash = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return hexFromBuffer(hash);
 }
 
@@ -94,10 +92,12 @@ function attachmentKey(): Uint8Array {
 }
 
 function isUniqueViolation(error: unknown): boolean {
-  return typeof error === "object"
-    && error !== null
-    && "code" in error
-    && (error as { code?: unknown }).code === "23505";
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "23505"
+  );
 }
 
 export class AttachmentServiceImpl implements AttachmentService {
@@ -119,16 +119,17 @@ export class AttachmentServiceImpl implements AttachmentService {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     return {
-      createSignedUploadUrl: (path) => client.storage.from(STAGING_BUCKET).createSignedUploadUrl(path) as ReturnType<StorageOps["createSignedUploadUrl"]>,
-      download: (path) => client.storage.from(STAGING_BUCKET).download(path) as ReturnType<StorageOps["download"]>,
-      upload: (path, data, opts) => client.storage.from(FINAL_BUCKET).upload(path, data, opts) as ReturnType<StorageOps["upload"]>,
+      createSignedUploadUrl: (path) =>
+        client.storage.from(STAGING_BUCKET).createSignedUploadUrl(path),
+      download: (path) => client.storage.from(STAGING_BUCKET).download(path),
+      upload: (path, data, opts) => client.storage.from(FINAL_BUCKET).upload(path, data, opts),
       remove: (paths) => {
         const staging = paths.filter((p) => p.startsWith("staging/"));
         const rest = paths.filter((p) => !p.startsWith("staging/"));
         const ops: Array<ReturnType<StorageOps["remove"]>> = [];
         if (staging.length > 0) ops.push(client.storage.from(STAGING_BUCKET).remove(staging));
         if (rest.length > 0) ops.push(client.storage.from(FINAL_BUCKET).remove(rest));
-        return Promise.all(ops).then(([r]) => r ?? { error: null });
+        return Promise.all(ops).then(([r]) => r);
       },
     };
   }
@@ -195,7 +196,7 @@ export class AttachmentServiceImpl implements AttachmentService {
 
     const { data: fileData, error: downloadError } = await this.storage.download(stagingPath);
 
-    if (downloadError || !fileData) {
+    if (downloadError) {
       throw new AttachmentInspectionError("DOWNLOAD_FAILED", "Failed to download uploaded file");
     }
 
@@ -206,7 +207,7 @@ export class AttachmentServiceImpl implements AttachmentService {
 
       const checksum = await sha256(bytes);
 
-      const declaredMime = attachment.declaredMime ?? "application/octet-stream";
+      const declaredMime = attachment.declaredMime;
       const inspection = inspectAttachment(bytes, declaredMime);
 
       const aad: AttachmentAad = {
@@ -219,10 +220,14 @@ export class AttachmentServiceImpl implements AttachmentService {
 
       const finalPath = `encrypted/${input.conversationId}/${input.attachmentId}`;
 
-      const { error: uploadError } = await this.storage.upload(finalPath, Buffer.from(encrypted.ciphertext), {
-        contentType: "application/octet-stream",
-        upsert: false,
-      });
+      const { error: uploadError } = await this.storage.upload(
+        finalPath,
+        Buffer.from(encrypted.ciphertext),
+        {
+          contentType: "application/octet-stream",
+          upsert: false,
+        },
+      );
 
       if (uploadError) {
         throw new AttachmentInspectionError("UPLOAD_FAILED", "Failed to upload encrypted file");
@@ -288,10 +293,12 @@ export class AttachmentServiceImpl implements AttachmentService {
       throw new AttachmentInspectionError("NOT_FOUND", "Attachment not found");
     }
 
-    if (await this.repo.hasUndeliveredLockedReview({
-      conversationId: input.conversationId,
-      attachmentId: input.attachmentId,
-    })) {
+    if (
+      await this.repo.hasUndeliveredLockedReview({
+        conversationId: input.conversationId,
+        attachmentId: input.attachmentId,
+      })
+    ) {
       throw new AttachmentInspectionError(
         "ATTACHMENT_REVIEW_LOCKED",
         "Attachment is locked by an undelivered review",
@@ -299,8 +306,9 @@ export class AttachmentServiceImpl implements AttachmentService {
     }
 
     const artifact = await this.repo.loadArtifact(input.attachmentId);
-    const refs = [attachment.objectRef, artifact?.encryptedArtifactRef]
-      .filter((ref): ref is string => Boolean(ref));
+    const refs = [attachment.objectRef, artifact?.encryptedArtifactRef].filter(
+      (ref): ref is string => Boolean(ref),
+    );
     if (refs.length > 0) {
       await this.storage.remove(Array.from(new Set(refs)));
     }
@@ -335,11 +343,14 @@ export class AttachmentServiceImpl implements AttachmentService {
     if (artifact) {
       const code = artifact.safeFailureCode ?? "";
       if (
-        attachment.state !== "ready"
-        || artifact.processingState !== "failed"
-        || !RETRYABLE_CODES.has(code)
+        attachment.state !== "ready" ||
+        artifact.processingState !== "failed" ||
+        !RETRYABLE_CODES.has(code)
       ) {
-        throw new AttachmentInspectionError("NOT_RETRYABLE", "Attachment is not in a retryable context state");
+        throw new AttachmentInspectionError(
+          "NOT_RETRYABLE",
+          "Attachment is not in a retryable context state",
+        );
       }
       await this.repo.upsertPendingArtifact({
         attachmentId: input.attachmentId,
@@ -383,15 +394,19 @@ export class AttachmentServiceImpl implements AttachmentService {
     attachment: Awaited<ReturnType<AttachmentRepository["loadOwnedAttachment"]>>,
   ): Promise<void> {
     if (
-      attachment?.state !== "ready"
-      || !attachment.checksum
-      || !PARSEABLE_DOCUMENT_MIMES.has(attachment.detectedMime ?? attachment.declaredMime)
+      attachment?.state !== "ready" ||
+      !attachment.checksum ||
+      !PARSEABLE_DOCUMENT_MIMES.has(attachment.detectedMime ?? attachment.declaredMime)
     ) {
       return;
     }
 
     const artifact = await this.repo.loadArtifact(input.attachmentId);
-    if (artifact?.processingState === "ready" || artifact?.processingState === "processing" || artifact?.processingState === "failed") {
+    if (
+      artifact?.processingState === "ready" ||
+      artifact?.processingState === "processing" ||
+      artifact?.processingState === "failed"
+    ) {
       return;
     }
 

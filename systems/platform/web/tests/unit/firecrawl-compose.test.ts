@@ -3,10 +3,7 @@ import { resolve } from "node:path";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
 
-const compose = YAML.parse(readFileSync(
-  resolve(process.cwd(), "../compose.yml"),
-  "utf8",
-)) as {
+const compose = YAML.parse(readFileSync(resolve(process.cwd(), "../compose.yml"), "utf8")) as {
   services: Record<string, { ports?: unknown; environment?: Record<string, unknown> }>;
   networks?: Record<string, unknown>;
   volumes?: Record<string, unknown>;
@@ -14,12 +11,14 @@ const compose = YAML.parse(readFileSync(
 
 function publishedHostPorts(ports: unknown): string[] {
   const entries = Array.isArray(ports) ? ports.map(String) : [];
-  return entries.map((entry) => {
-    const idx = entry.lastIndexOf(":");
-    const host = idx >= 0 ? entry.slice(0, idx).trim() : entry;
-    const interpolated = host.match(/^\$\{[^}]*:-([^}]*)\}$/);
-    return interpolated ? interpolated[1] : host;
-  }).filter(Boolean);
+  return entries
+    .map((entry) => {
+      const idx = entry.lastIndexOf(":");
+      const host = idx >= 0 ? entry.slice(0, idx).trim() : entry;
+      const interpolated = host.match(/^\$\{[^}]*:-([^}]*)\}$/);
+      return interpolated ? interpolated[1] : host;
+    })
+    .filter(Boolean);
 }
 
 // Baseline topology snapshot: the only published port is platform-web's host
@@ -31,18 +30,22 @@ const BASELINE_PUBLISHED_PORTS: Array<[string, string[]]> = [
 
 describe("self-hosted Firecrawl deployment", () => {
   it("no production Firecrawl services remain", () => {
-    const firecrawlServices = Object.keys(compose.services)
-      .filter((name) => name.startsWith("firecrawl-"));
+    const firecrawlServices = Object.keys(compose.services).filter((name) =>
+      name.startsWith("firecrawl-"),
+    );
     expect(firecrawlServices).toEqual([]);
     expect(compose.networks?.["firecrawl-backend"]).toBeUndefined();
     expect(compose.networks?.["firecrawl-egress"]).toBeUndefined();
     expect(compose.volumes?.firecrawl_postgres).toBeUndefined();
-    expect(compose.services["platform-web"].environment!.FIRECRAWL_BASE_URL)
-      .toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
-    expect(compose.services["platform-scraping-worker"].environment!.FIRECRAWL_BASE_URL)
-      .toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
-    expect(compose.services["platform-knowledge-worker"].environment!.FIRECRAWL_BASE_URL)
-      .toBeUndefined();
+    expect(compose.services["platform-web"].environment!.FIRECRAWL_BASE_URL).toBe(
+      "${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}",
+    );
+    expect(compose.services["platform-scraping-worker"].environment!.FIRECRAWL_BASE_URL).toBe(
+      "${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}",
+    );
+    expect(
+      compose.services["platform-knowledge-worker"].environment!.FIRECRAWL_BASE_URL,
+    ).toBeUndefined();
   });
 
   it("keeps the platform service set with no Vue/frontend/Nginx service", () => {

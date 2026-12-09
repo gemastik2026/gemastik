@@ -1,8 +1,4 @@
-import type {
-  ConversationView,
-  PromptDescriptor,
-  TurnInput,
-} from "@/lib/gov-agent/contracts";
+import type { ConversationView, PromptDescriptor, TurnInput } from "@/lib/gov-agent/contracts";
 
 export type { ConversationView, PromptDescriptor, TurnInput };
 
@@ -21,13 +17,7 @@ export type GovAgentViewState = {
 export type ClientAttachment = {
   clientId: string;
   file: File;
-  uploadStatus:
-    | "pending"
-    | "uploading"
-    | "finalizing"
-    | "ready"
-    | "failed"
-    | "deleting";
+  uploadStatus: "pending" | "uploading" | "finalizing" | "ready" | "failed" | "deleting";
   contextStatus: "pending" | "ready" | "failed" | "unavailable";
   progress: number;
   attachmentId: string | null;

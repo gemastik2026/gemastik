@@ -31,32 +31,53 @@ describe("numbered pagination helpers", () => {
   });
 
   it("slices fully-loaded detail collections on the server helper", () => {
-    const page = slicePage(Array.from({ length: 30 }, (_, index) => index), 2, 25);
+    const page = slicePage(
+      Array.from({ length: 30 }, (_, index) => index),
+      2,
+      25,
+    );
     expect(page.page).toBe(2);
     expect(page.items).toEqual([25, 26, 27, 28, 29]);
     expect(page.totalItems).toBe(30);
   });
 
   it("preserves filters and drops legacy cursors when changing page", () => {
-    expect(paginationHref("/platform/audit", {
-      action: "institution.created",
-      owner: "platform",
-      cursor: "legacy",
-      page: "2",
-    }, "page", 1)).toBe("/platform/audit?action=institution.created&owner=platform");
+    expect(
+      paginationHref(
+        "/platform/audit",
+        {
+          action: "institution.created",
+          owner: "platform",
+          cursor: "legacy",
+          page: "2",
+        },
+        "page",
+        1,
+      ),
+    ).toBe("/platform/audit?action=institution.created&owner=platform");
   });
 });
 
 describe("NumberedPagination", () => {
   it("hides controls for zero or one page", () => {
-    const { container, rerender } = render(<NumberedPagination page={1} pageSize={25} totalItems={0} hrefForPage={() => "#"} />);
+    const { container, rerender } = render(
+      <NumberedPagination page={1} pageSize={25} totalItems={0} hrefForPage={() => "#"} />,
+    );
     expect(container).toBeEmptyDOMElement();
     rerender(<NumberedPagination page={1} pageSize={25} totalItems={25} hrefForPage={() => "#"} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("keeps a single page visible with disabled previous and next controls when requested", () => {
-    render(<NumberedPagination page={1} pageSize={10} totalItems={10} hrefForPage={(page) => `/items?page=${page}`} showSinglePage />);
+    render(
+      <NumberedPagination
+        page={1}
+        pageSize={10}
+        totalItems={10}
+        hrefForPage={(page) => `/items?page=${page}`}
+        showSinglePage
+      />,
+    );
 
     expect(screen.getByRole("navigation", { name: "Navigasi halaman" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Halaman 1" })).toHaveAttribute("aria-current", "page");
@@ -67,19 +88,38 @@ describe("NumberedPagination", () => {
 
   it("still hides controls for an empty collection when single-page controls are requested", () => {
     const { container } = render(
-      <NumberedPagination page={1} pageSize={10} totalItems={0} hrefForPage={() => "#"} showSinglePage />,
+      <NumberedPagination
+        page={1}
+        pageSize={10}
+        totalItems={0}
+        hrefForPage={() => "#"}
+        showSinglePage
+      />,
     );
     expect(container).toBeEmptyDOMElement();
   });
 
   it("marks the active page and keeps previous/next links keyboard reachable", () => {
-    render(<NumberedPagination page={5} pageSize={25} totalItems={500} hrefForPage={(page) => `/items?page=${page}`} />);
+    render(
+      <NumberedPagination
+        page={5}
+        pageSize={25}
+        totalItems={500}
+        hrefForPage={(page) => `/items?page=${page}`}
+      />,
+    );
     expect(screen.getByRole("navigation", { name: "Navigasi halaman" })).toBeInTheDocument();
     const active = screen.getByRole("link", { name: "Halaman 5" });
     expect(active).toHaveAttribute("aria-current", "page");
     expect(active).toHaveAttribute("href", "/items?page=5");
-    expect(screen.getByRole("link", { name: "Halaman sebelumnya" })).toHaveAttribute("href", "/items?page=4");
-    expect(screen.getByRole("link", { name: "Halaman berikutnya" })).toHaveAttribute("href", "/items?page=6");
+    expect(screen.getByRole("link", { name: "Halaman sebelumnya" })).toHaveAttribute(
+      "href",
+      "/items?page=4",
+    );
+    expect(screen.getByRole("link", { name: "Halaman berikutnya" })).toHaveAttribute(
+      "href",
+      "/items?page=6",
+    );
     expect(screen.getAllByText("…")).toHaveLength(2);
   });
 });

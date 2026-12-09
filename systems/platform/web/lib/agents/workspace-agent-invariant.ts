@@ -10,7 +10,7 @@ export class WorkspaceAgentInvariantError extends Error {
     readonly institutionId: string,
     readonly count: number,
   ) {
-    super(`Workspace ${institutionId} must contain exactly one agent; found ${count}.`);
+    super(`Workspace ${institutionId} must contain exactly one agent; found ${String(count)}.`);
     this.name = "WorkspaceAgentInvariantError";
   }
 }

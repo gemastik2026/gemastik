@@ -5,8 +5,7 @@ import type { KnowledgeAuthorizationContext } from "./context";
 import type { KnowledgeBatchResult } from "./types";
 
 export type KnowledgeUploadResult =
-  | KnowledgeBatchResult
-  | { sourceId: string; revisionId?: string; jobId: string; kind: "text" };
+  KnowledgeBatchResult | { sourceId: string; revisionId?: string; jobId: string; kind: "text" };
 
 function knowledgeApiBasePath(context: KnowledgeAuthorizationContext): string {
   if (context.portal === "platform") return "/api/platform/knowledge";

@@ -10,10 +10,7 @@ function key(secret: string) {
   return decoded;
 }
 
-export function deriveWorkspaceKey(input: {
-  secret: string;
-  agentId: string;
-}) {
+export function deriveWorkspaceKey(input: { secret: string; agentId: string }) {
   const agentId = uuid.parse(input.agentId);
   return createHmac("sha256", key(input.secret))
     .update(`global-agent-workspace:v1:${agentId}`)
@@ -32,7 +29,10 @@ export function deriveDocumentKey(input: {
     z.string().min(1).max(120).parse(input.spaceKey),
     uuid.parse(input.sourceId),
     uuid.parse(input.revisionId),
-    z.string().regex(/^[a-f0-9]{64}$/).parse(input.pipelineHash),
+    z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .parse(input.pipelineHash),
     uuid.parse(input.ingestionId),
   ];
   return createHmac("sha256", key(input.secret))
@@ -68,10 +68,7 @@ export function deriveCandidateDocumentKey(input: {
     .digest("hex");
 }
 
-export function deriveSessionWorkspaceKey(input: {
-  secret: string;
-  conversationId: string;
-}) {
+export function deriveSessionWorkspaceKey(input: { secret: string; conversationId: string }) {
   const conversationId = uuid.parse(input.conversationId);
   return createHmac("sha256", key(input.secret))
     .update(`session-workspace:v1:${conversationId}`)
@@ -83,10 +80,7 @@ export function deriveSessionDocumentKey(input: {
   conversationId: string;
   attachmentId: string;
 }) {
-  const fields = [
-    uuid.parse(input.conversationId),
-    uuid.parse(input.attachmentId),
-  ];
+  const fields = [uuid.parse(input.conversationId), uuid.parse(input.attachmentId)];
   return createHmac("sha256", key(input.secret))
     .update(`session-document:v1:${fields.join(":")}`)
     .digest("hex");
@@ -110,20 +104,13 @@ export function deriveScrapeIndexDocumentKey(input: {
   resultId: string;
 }) {
   const spaceKey = z.string().min(1).max(120).parse(input.spaceKey);
-  const fields = [
-    spaceKey,
-    uuid.parse(input.jobId),
-    uuid.parse(input.resultId),
-  ];
+  const fields = [spaceKey, uuid.parse(input.jobId), uuid.parse(input.resultId)];
   return createHmac("sha256", key(input.secret))
     .update(`scrape-result:v2:${fields.join(":")}`)
     .digest("hex");
 }
 
-export function deriveKnowledgeIndexWorkspaceKey(input: {
-  secret: string;
-  spaceKey: string;
-}) {
+export function deriveKnowledgeIndexWorkspaceKey(input: { secret: string; spaceKey: string }) {
   const spaceKey = z.string().min(1).max(120).parse(input.spaceKey);
   return createHmac("sha256", key(input.secret))
     .update(`knowledge-index:v2:${spaceKey}`)
@@ -151,10 +138,7 @@ export function deriveKnowledgeParseJobKey(input: {
   spaceKey: string;
   draftId: string;
 }) {
-  const fields = [
-    z.string().min(1).max(120).parse(input.spaceKey),
-    uuid.parse(input.draftId),
-  ];
+  const fields = [z.string().min(1).max(120).parse(input.spaceKey), uuid.parse(input.draftId)];
   return createHmac("sha256", key(input.secret))
     .update(`knowledge-parse:v1:${fields.join(":")}`)
     .digest("hex");

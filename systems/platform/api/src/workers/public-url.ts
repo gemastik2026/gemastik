@@ -16,7 +16,10 @@ export type PublicDocument = {
 };
 
 export class PublicUrlError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
     this.name = "PublicUrlError";
   }
@@ -53,46 +56,43 @@ function validateAddress(address: string): void {
   }
 }
 
-export function createPinnedLookup(
-  address: string,
-  family: number,
-): LookupFunction {
-  return ((_hostname: string, options: { all?: boolean } | number, callback: (
-    error: NodeJS.ErrnoException | null,
-    result: string | DnsAddress[],
-    resultFamily?: number,
-  ) => void) => {
+export function createPinnedLookup(address: string, family: number): LookupFunction {
+  return (
+    _hostname: string,
+    options: { all?: boolean } | number,
+    callback: (
+      error: NodeJS.ErrnoException | null,
+      result: string | DnsAddress[],
+      resultFamily?: number,
+    ) => void,
+  ) => {
     if (typeof options === "object" && options.all) {
       callback(null, [{ address, family }]);
       return;
     }
     callback(null, address, family);
-  }) as unknown as LookupFunction;
+  };
 }
 
 function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
-    return Promise.reject(
-      urlError("URL_TIMEOUT", "Permintaan URL melewati batas waktu."),
-    );
+    return Promise.reject(urlError("URL_TIMEOUT", "Permintaan URL melewati batas waktu."));
   }
   return Promise.race([
     operation,
-    new Promise<T>((_resolve, reject) =>
+    new Promise<T>((_resolve, reject) => {
       signal.addEventListener(
         "abort",
-        () =>
-          reject(urlError("URL_TIMEOUT", "Permintaan URL melewati batas waktu.")),
+        () => {
+          reject(urlError("URL_TIMEOUT", "Permintaan URL melewati batas waktu."));
+        },
         { once: true },
-      ),
-    ),
+      );
+    }),
   ]);
 }
 
-async function bodyBytes(
-  response: Response,
-  signal: AbortSignal,
-): Promise<Uint8Array> {
+async function bodyBytes(response: Response, signal: AbortSignal): Promise<Uint8Array> {
   const declared = response.headers.get("content-length");
   if (declared && Number(declared) > MAX_BYTES) {
     throw urlError("URL_TOO_LARGE", "Ukuran konten URL melebihi batas.");
@@ -101,7 +101,7 @@ async function bodyBytes(
   if (!reader) return new Uint8Array();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (true) {
+  for (;;) {
     if (signal.aborted) {
       throw urlError("URL_TIMEOUT", "Permintaan URL melewati batas waktu.");
     }
@@ -128,8 +128,16 @@ export async function fetchPublicDocument(
   signal?: AbortSignal,
 ): Promise<PublicDocument> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
-  signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, TOTAL_TIMEOUT_MS);
+  signal?.addEventListener(
+    "abort",
+    () => {
+      controller.abort();
+    },
+    { once: true },
+  );
   let current = parseHttpUrl(rawUrl);
   try {
     for (let redirectCount = 0; ; redirectCount += 1) {
@@ -165,10 +173,10 @@ export async function fetchPublicDocument(
           continue;
         }
         if (response.status < 200 || response.status >= 300) {
-          throw Object.assign(
-            new Error(`URL merespons HTTP ${response.status}.`),
-            { status: response.status, code: "URL_HTTP" },
-          );
+          throw Object.assign(new Error(`URL merespons HTTP ${String(response.status)}.`), {
+            status: response.status,
+            code: "URL_HTTP",
+          });
         }
         return {
           finalUrl: current.toString(),

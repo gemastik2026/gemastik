@@ -38,7 +38,9 @@ function renderAgent() {
         <button
           ref={heroEntryRef as unknown as React.RefObject<HTMLButtonElement | null>}
           type="button"
-          onClick={(event) => openAgent(event.currentTarget)}
+          onClick={(event) => {
+            openAgent(event.currentTarget);
+          }}
         >
           Ceritakan kebutuhan Anda
         </button>
@@ -56,9 +58,7 @@ const messageAttachment: ConversationAttachmentSummary = {
   contextState: "ready",
 };
 
-function makeClientAttachment(
-  overrides: Partial<ClientAttachment> = {},
-): ClientAttachment {
+function makeClientAttachment(overrides: Partial<ClientAttachment> = {}): ClientAttachment {
   return {
     clientId: "client-card",
     file: new File(["file"], "proposal.pdf", { type: "application/pdf" }),
@@ -80,14 +80,16 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
       conversationId: "00000000-0000-4000-8000-000000000102",
       version: 1,
       state: "active",
-      messages: [{
-        id: "00000000-0000-4000-8000-000000000103",
-        role: "user",
-        content: "tes",
-        status: "committed",
-        citations: [],
-        attachments: [messageAttachment],
-      }],
+      messages: [
+        {
+          id: "00000000-0000-4000-8000-000000000103",
+          role: "user",
+          content: "tes",
+          status: "committed",
+          citations: [],
+          attachments: [messageAttachment],
+        },
+      ],
       prompt: null,
     },
     ...overrides,
@@ -263,9 +265,7 @@ describe("Gov-Agent Attachments", () => {
     const user = userEvent.setup();
     renderAgent();
 
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan anda/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan anda/i }));
 
     await vi.waitFor(
       () => {
@@ -282,9 +282,7 @@ describe("Gov-Agent Attachments", () => {
     const user = userEvent.setup();
     renderAgent();
 
-    await user.click(
-      screen.getByRole("button", { name: /ceritakan kebutuhan anda/i }),
-    );
+    await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan anda/i }));
 
     await vi.waitFor(
       () => {
@@ -296,17 +294,19 @@ describe("Gov-Agent Attachments", () => {
 
   it("keeps pending cards inside the composer and sent cards inside the user message", () => {
     renderDialog({
-      attachments: [{
-        clientId: "client-pending",
-        file: new File(["file"], "pending.pdf", { type: "application/pdf" }),
-        uploadStatus: "ready",
-        contextStatus: "ready",
-        progress: 100,
-        attachmentId: "00000000-0000-4000-8000-000000000104",
-        uploadUrl: null,
-        idempotencyKey: "00000000-0000-4000-8000-000000000105",
-        error: null,
-      }],
+      attachments: [
+        {
+          clientId: "client-pending",
+          file: new File(["file"], "pending.pdf", { type: "application/pdf" }),
+          uploadStatus: "ready",
+          contextStatus: "ready",
+          progress: 100,
+          attachmentId: "00000000-0000-4000-8000-000000000104",
+          uploadUrl: null,
+          idempotencyKey: "00000000-0000-4000-8000-000000000105",
+          error: null,
+        },
+      ],
     });
 
     expect(document.querySelector(".gov-agent-composer .attachment-list")).toBeTruthy();
@@ -317,17 +317,19 @@ describe("Gov-Agent Attachments", () => {
   it("disables send while a parseable attachment is still pending", async () => {
     const user = userEvent.setup();
     renderDialog({
-      attachments: [{
-        clientId: "client-pending-parse",
-        file: new File(["file"], "pending.pdf", { type: "application/pdf" }),
-        uploadStatus: "ready",
-        contextStatus: "pending",
-        progress: 100,
-        attachmentId: "00000000-0000-4000-8000-000000000106",
-        uploadUrl: null,
-        idempotencyKey: "00000000-0000-4000-8000-000000000107",
-        error: null,
-      }],
+      attachments: [
+        {
+          clientId: "client-pending-parse",
+          file: new File(["file"], "pending.pdf", { type: "application/pdf" }),
+          uploadStatus: "ready",
+          contextStatus: "pending",
+          progress: 100,
+          attachmentId: "00000000-0000-4000-8000-000000000106",
+          uploadUrl: null,
+          idempotencyKey: "00000000-0000-4000-8000-000000000107",
+          error: null,
+        },
+      ],
     });
 
     await user.type(screen.getByRole("textbox"), "tes");

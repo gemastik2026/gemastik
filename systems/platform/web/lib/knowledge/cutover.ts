@@ -107,7 +107,7 @@ const phaseHandlers: Record<OwnerScopedCutoverPhase, keyof OwnerScopedCutoverPor
 function checkpointPhase(checkpoint: string): OwnerScopedCutoverPhase | null {
   if (checkpoint === "owner-scoped-resource-cutover-complete") return "schema-applied";
   return (OWNER_SCOPED_CUTOVER_PHASES as readonly string[]).includes(checkpoint)
-    ? checkpoint as OwnerScopedCutoverPhase
+    ? (checkpoint as OwnerScopedCutoverPhase)
     : null;
 }
 
@@ -189,13 +189,14 @@ export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
     }
   }
 
-  const state = target === "synthetic-smoke"
-    ? { mode: "active" as const, checkpoint: "synthetic-smoke" }
-    : { mode: "maintenance" as const, checkpoint: target };
+  const state =
+    target === "synthetic-smoke"
+      ? { mode: "active" as const, checkpoint: "synthetic-smoke" }
+      : { mode: "maintenance" as const, checkpoint: target };
   return { completed, state };
 }
 
-export function assertConfirmedRemoteDeletion(result: "deleted" | "not_found"): void {
+export function assertConfirmedRemoteDeletion(result: string): void {
   if (result !== "deleted" && result !== "not_found") {
     throw new Error("REMOTE_DELETE_NOT_CONFIRMED");
   }

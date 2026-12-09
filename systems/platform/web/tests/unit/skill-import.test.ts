@@ -37,7 +37,8 @@ async function zipWithUnsafePath(safePath: string, unsafePath: string, body: str
       replacements += 1;
     }
   }
-  if (replacements !== 2) throw new Error(`Expected local and central ZIP path entries, found ${replacements}.`);
+  if (replacements !== 2)
+    throw new Error(`Expected local and central ZIP path entries, found ${replacements}.`);
   return archive;
 }
 
@@ -95,7 +96,11 @@ describe("inspectSkillImport", () => {
 
     expect(preview.kind).toBe("package");
     expect(preview.files).toHaveLength(3);
-    expect(preview.files.map((f) => f.path)).toEqual(["SKILL.md", "agents/openai.yaml", "scripts/read.ts"]);
+    expect(preview.files.map((f) => f.path)).toEqual([
+      "SKILL.md",
+      "agents/openai.yaml",
+      "scripts/read.ts",
+    ]);
     expect(preview.files.every((f) => f.origin.kind === "import")).toBe(true);
     expect(preview.validation.status).toBe("valid");
     expect(preview.rootChecksum).toMatch(/^[a-f0-9]{64}$/);
@@ -110,7 +115,11 @@ describe("inspectSkillImport", () => {
     const file = new File([zipBytes], "wrapped.zip", { type: "application/zip" });
     const preview = await inspectSkillImport(file);
 
-    expect(preview.files.map((f) => f.path)).toEqual(["SKILL.md", "agents/openai.yaml", "scripts/read.ts"]);
+    expect(preview.files.map((f) => f.path)).toEqual([
+      "SKILL.md",
+      "agents/openai.yaml",
+      "scripts/read.ts",
+    ]);
   });
 
   it("rejects .skill file containing ZIP bytes as invalid UTF-8", async () => {

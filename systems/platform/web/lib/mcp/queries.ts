@@ -18,11 +18,7 @@ import {
   type ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
 import type { McpConnectionListItem } from "./types";
-import {
-  DEFAULT_PAGE_SIZE,
-  pageMeta,
-  parsePageParam,
-} from "@/lib/management/pagination";
+import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 
 export type McpCollectionHealth = "unknown" | "healthy" | "unhealthy";
 
@@ -54,7 +50,14 @@ export type McpConnectionQueryPort = {
     page?: number;
     pageSize?: number;
     order: Array<{ column: string; ascending: boolean }>;
-  }): Promise<{ items: McpConnectionListItem[]; totalCount: number; page?: number; pageSize?: number; totalItems?: number; totalPages?: number }>;
+  }): Promise<{
+    items: McpConnectionListItem[];
+    totalCount: number;
+    page?: number;
+    pageSize?: number;
+    totalItems?: number;
+    totalPages?: number;
+  }>;
 };
 
 export type McpConnectionListPort = McpConnectionQueryPort;
@@ -78,16 +81,12 @@ function effectiveOwnerFilter(
     : { kind: "institution", institutionId: management.scope.institutionId };
 }
 
-function ownerMatches(
-  owner: ResourceOwnerSummary,
-  filter: ResourceOwnerFilter,
-): boolean {
+function ownerMatches(owner: ResourceOwnerSummary, filter: ResourceOwnerFilter): boolean {
   if (filter.kind === "all") return true;
   if (filter.kind === "platform") {
     return owner.ownerScope === "platform" && owner.institutionId === null;
   }
-  return owner.ownerScope === "institution"
-    && owner.institutionId === filter.institutionId;
+  return owner.ownerScope === "institution" && owner.institutionId === filter.institutionId;
 }
 
 export function mcpApiPath(management: ManagementActorContext): string {
@@ -99,7 +98,9 @@ export function mcpApiPath(management: ManagementActorContext): string {
     : `/api/workspaces/${encodeURIComponent(management.scope.institutionSlug)}/mcp`;
 }
 
-export function parseMcpCollectionQuery(input: Record<string, SearchParamValue>): McpCollectionQuery {
+export function parseMcpCollectionQuery(
+  input: Record<string, SearchParamValue>,
+): McpCollectionQuery {
   const search = readSearchParam(input.search)?.slice(0, 120);
   const healthValue = readSearchParam(input.health);
   const health = healthValues.has(healthValue as McpCollectionHealth)
@@ -172,9 +173,9 @@ export async function queryMcpConnectionPage({
       nextCursor: null,
       totalCount: meta.totalItems,
       filtered: Boolean(
-        query.search
-        || query.health
-        || (management.kind === "platform_admin" && ownerFilter.kind !== "all"),
+        query.search ||
+        query.health ||
+        (management.kind === "platform_admin" && ownerFilter.kind !== "all"),
       ),
       ...meta,
     };
@@ -200,13 +201,11 @@ export async function queryMcpConnectionPage({
   });
   return {
     ...page,
-    totalCount: allowedRows.length === result.items.length
-      ? result.totalCount
-      : allowedRows.length,
+    totalCount: allowedRows.length === result.items.length ? result.totalCount : allowedRows.length,
     filtered: Boolean(
-      query.search
-      || query.health
-      || (management.kind === "platform_admin" && ownerFilter.kind !== "all"),
+      query.search ||
+      query.health ||
+      (management.kind === "platform_admin" && ownerFilter.kind !== "all"),
     ),
   };
 }
@@ -239,15 +238,14 @@ export async function getMcpConnectionPage(input: {
         }
         const response = await apiServerRequest<{
           items: McpConnectionListItem[];
-          totalCount: number;
+          totalCount?: number;
           page?: number;
           pageSize?: number;
           totalItems?: number;
           totalPages?: number;
-        }>(
-          `${mcpApiPath(input.management)}/collection?${params}`,
-        );
-        if (!response.ok || !response.data) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
+        }>(`${mcpApiPath(input.management)}/collection?${params}`);
+        if (!response.ok || !response.data)
+          throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
         return {
           items: response.data.items,
           totalCount: response.data.totalCount ?? response.data.totalItems ?? 0,

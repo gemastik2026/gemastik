@@ -36,7 +36,9 @@ export default async function PlatformInstitutionsPage({
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Buat instansi</DialogTitle>
-                <DialogDescription>Tambahkan instansi sebelum mengundang adminnya.</DialogDescription>
+                <DialogDescription>
+                  Tambahkan instansi sebelum mengundang adminnya.
+                </DialogDescription>
               </DialogHeader>
               <InstitutionForm />
             </DialogContent>

@@ -9,4 +9,5 @@ import { AttachmentsService } from "./attachments.service";
   providers: [AttachmentsService],
   exports: [AttachmentsService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class AttachmentsModule {}

@@ -30,9 +30,7 @@ function hasImageInput(messages: unknown): boolean {
   if (!Array.isArray(messages)) return false;
   return messages.some((message) => {
     if (!isRecord(message) || !Array.isArray(message.content)) return false;
-    return message.content.some(
-      (part) => isRecord(part) && part.type === "image_url",
-    );
+    return message.content.some((part) => isRecord(part) && part.type === "image_url");
   });
 }
 
@@ -45,7 +43,7 @@ function hasNullableMessageContent(messages: unknown): boolean {
 
 function normalizeNullableMessageContent(messages: unknown): unknown {
   if (!Array.isArray(messages)) return messages;
-  return messages.map((message) => {
+  return (messages as unknown[]).map((message) => {
     if (!isRecord(message) || (message.content !== null && message.content !== undefined)) {
       return message;
     }
@@ -80,17 +78,19 @@ function nativeFormatFromOpenAi(value: unknown): unknown {
 function nativeMessageContent(value: unknown): string {
   if (typeof value === "string") return value;
   if (!Array.isArray(value)) return "";
-  return value.flatMap((part) => {
-    if (typeof part === "string") return [part];
-    if (isRecord(part) && typeof part.text === "string") return [part.text];
-    return [];
-  }).join("");
+  return value
+    .flatMap((part) => {
+      if (typeof part === "string") return [part];
+      if (isRecord(part) && typeof part.text === "string") return [part.text];
+      return [];
+    })
+    .join("");
 }
 
 function nativeMessagesFromOpenAi(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   const toolNamesById = new Map<string, string>();
-  return value.map((message) => {
+  return (value as unknown[]).map((message) => {
     if (!isRecord(message)) return message;
     let normalizedMessage: JsonRecord = {
       ...message,
@@ -105,7 +105,7 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
       };
     }
     if (Array.isArray(message.tool_calls)) {
-      const toolCalls = message.tool_calls.map((toolCall) => {
+      const toolCalls = (message.tool_calls as unknown[]).map((toolCall) => {
         if (!isRecord(toolCall) || !isRecord(toolCall.function)) return toolCall;
         const fn = toolCall.function;
         if (typeof toolCall.id === "string" && typeof fn.name === "string") {
@@ -115,7 +115,7 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
         try {
           return {
             ...toolCall,
-            function: { ...fn, arguments: JSON.parse(fn.arguments) },
+            function: { ...fn, arguments: JSON.parse(fn.arguments) as unknown },
           };
         } catch {
           return toolCall;
@@ -129,20 +129,21 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
     // the OpenAI chat-completions contract uses `tool_call_id`. Resolve the
     // name from the preceding assistant tool call before forwarding history.
     const toolCallId = typeof message.tool_call_id === "string" ? message.tool_call_id : null;
-    const toolName = typeof message.tool_name === "string"
-      ? message.tool_name
-      : toolCallId ? toolNamesById.get(toolCallId) : undefined;
+    const toolName =
+      typeof message.tool_name === "string"
+        ? message.tool_name
+        : toolCallId
+          ? toolNamesById.get(toolCallId)
+          : undefined;
     const withoutOpenAiToolId = { ...normalizedMessage };
     delete withoutOpenAiToolId.tool_call_id;
-    return toolName
-      ? { ...withoutOpenAiToolId, tool_name: toolName }
-      : withoutOpenAiToolId;
+    return toolName ? { ...withoutOpenAiToolId, tool_name: toolName } : withoutOpenAiToolId;
   });
 }
 
 function nativeToolsFromOpenAi(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
-  return value.map((tool) => {
+  return (value as unknown[]).map((tool) => {
     if (!isRecord(tool) || !isRecord(tool.function)) return tool;
     const fn = { ...tool.function };
     delete fn.strict;
@@ -161,7 +162,12 @@ function nativeToolsFromOpenAi(value: unknown): unknown {
 function nativeToolNames(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((candidate) => {
-    if (!isRecord(candidate) || !isRecord(candidate.function) || typeof candidate.function.name !== "string") return [];
+    if (
+      !isRecord(candidate) ||
+      !isRecord(candidate.function) ||
+      typeof candidate.function.name !== "string"
+    )
+      return [];
     return [candidate.function.name];
   });
 }
@@ -196,8 +202,10 @@ function canonicalToolName(rawName: string, availableNames: string[]): string {
   // new capability; the available tool registry remains authoritative.
   const asciiName = rawName.normalize("NFKC").replace(/[^\x20-\x7e]/g, "");
   if (availableNames.includes(asciiName)) return asciiName;
-  const closeMatches = availableNames.filter((name) => differsByAtMostOneCharacter(asciiName, name));
-  return closeMatches.length === 1 ? closeMatches[0]! : asciiName;
+  const closeMatches = availableNames.filter((name) =>
+    differsByAtMostOneCharacter(asciiName, name),
+  );
+  return closeMatches.length === 1 ? closeMatches[0] : asciiName;
 }
 
 function toolCallsFromNative(value: unknown, availableNames: string[] = []): Array<JsonRecord> {
@@ -207,46 +215,53 @@ function toolCallsFromNative(value: unknown, availableNames: string[] = []): Arr
     const fn = candidate.function;
     if (typeof fn.name !== "string" || fn.name.length === 0) return [];
     const rawArguments = fn.arguments;
-    const args = typeof rawArguments === "string"
-      ? rawArguments
-      : JSON.stringify(rawArguments ?? {});
-    return [{
-      id: typeof candidate.id === "string" && candidate.id.length > 0
-        ? candidate.id
-        : `ollama-tool-call-${index + 1}`,
-      type: "function",
-      function: { name: canonicalToolName(fn.name, availableNames), arguments: args },
-    }];
+    const args =
+      typeof rawArguments === "string" ? rawArguments : JSON.stringify(rawArguments ?? {});
+    return [
+      {
+        id:
+          typeof candidate.id === "string" && candidate.id.length > 0
+            ? candidate.id
+            : `ollama-tool-call-${String(index + 1)}`,
+        type: "function",
+        function: { name: canonicalToolName(fn.name, availableNames), arguments: args },
+      },
+    ];
   });
 }
 
-function openAiResponseFromNative(body: JsonRecord, model: string, availableNames: string[] = []): JsonRecord {
+function openAiResponseFromNative(
+  body: JsonRecord,
+  model: string,
+  availableNames: string[] = [],
+): JsonRecord {
   const message = isRecord(body.message) ? body.message : {};
   const toolCalls = toolCallsFromNative(message.tool_calls, availableNames);
   const content = typeof message.content === "string" ? message.content : null;
   const thinking = typeof message.thinking === "string" ? message.thinking : undefined;
-  const finishReason = toolCalls.length > 0
-    ? "tool_calls"
-    : body.done_reason === "length" ? "length" : "stop";
+  const finishReason =
+    toolCalls.length > 0 ? "tool_calls" : body.done_reason === "length" ? "length" : "stop";
   const promptTokens = asFiniteNumber(body.prompt_eval_count) ?? 0;
   const completionTokens = asFiniteNumber(body.eval_count) ?? 0;
-  const responseId = `ollama-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const responseId = `ollama-${String(Date.now())}-${Math.random().toString(36).slice(2)}`;
 
   return {
     id: responseId,
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
     model,
-    choices: [{
-      index: 0,
-      message: {
-        role: "assistant",
-        content,
-        ...(thinking ? { reasoning: thinking } : {}),
-        ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: "assistant",
+          content,
+          ...(thinking ? { reasoning: thinking } : {}),
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+        },
+        finish_reason: finishReason,
       },
-      finish_reason: finishReason,
-    }],
+    ],
     usage: {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,
@@ -273,11 +288,13 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
     object: "chat.completion.chunk",
     created: response.created,
     model,
-    choices: [{
-      index: 0,
-      delta,
-      finish_reason: choice?.finish_reason ?? "stop",
-    }],
+    choices: [
+      {
+        index: 0,
+        delta,
+        finish_reason: choice?.finish_reason ?? "stop",
+      },
+    ],
     usage: response.usage,
   };
   return `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`;
@@ -345,13 +362,10 @@ export function createBoundedOllamaFetch(
     const nativeFormat = nativeFormatFromOpenAi(body.response_format ?? body.format);
     if (nativeFormat !== undefined) nativeBody.format = nativeFormat;
 
-    const nativeResponse = await fetchImpl(
-      `${baseUrl}/api/chat`,
-      {
-        ...init,
-        body: JSON.stringify(nativeBody),
-      },
-    );
+    const nativeResponse = await fetchImpl(`${baseUrl}/api/chat`, {
+      ...init,
+      body: JSON.stringify(nativeBody),
+    });
     const nativeText = await nativeResponse.text();
     let nativeBodyResponse: JsonRecord = {};
     try {
@@ -361,17 +375,25 @@ export function createBoundedOllamaFetch(
       nativeBodyResponse = { error: nativeText || "Ollama returned an invalid response" };
     }
     if (!nativeResponse.ok) {
-      return new Response(JSON.stringify({
-        error: typeof nativeBodyResponse.error === "string"
-          ? nativeBodyResponse.error
-          : `Ollama returned HTTP ${nativeResponse.status}`,
-      }), {
-        status: nativeResponse.status,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({
+          error:
+            typeof nativeBodyResponse.error === "string"
+              ? nativeBodyResponse.error
+              : `Ollama returned HTTP ${String(nativeResponse.status)}`,
+        }),
+        {
+          status: nativeResponse.status,
+          headers: { "content-type": "application/json" },
+        },
+      );
     }
 
-    const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body.model), nativeToolNames(body.tools));
+    const openAiResponse = openAiResponseFromNative(
+      nativeBodyResponse,
+      String(body.model),
+      nativeToolNames(body.tools),
+    );
     if (body.stream === true) {
       return new Response(openAiStreamFromNative(openAiResponse, String(body.model)), {
         status: 200,
@@ -422,11 +444,9 @@ export function ensureAgentsSdkBootstrap(): void {
     apiKey: providerOptions.apiKey,
     baseURL: providerOptions.baseURL,
     dangerouslyAllowBrowser: process.env.NODE_ENV === "test",
-    fetch: createBoundedOllamaFetch(
-      providerOptions.baseURL.replace(/\/v1$/, ""),
-      fetch,
-      { thinkForToolCalls: true },
-    ),
+    fetch: createBoundedOllamaFetch(providerOptions.baseURL.replace(/\/v1$/, ""), fetch, {
+      thinkForToolCalls: true,
+    }),
   });
   setDefaultModelProvider(
     new OpenAIProvider({

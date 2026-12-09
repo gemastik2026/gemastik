@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { adminClient, anonymousClient, integrationEnabled, seedKnowledgeFixture } from "./helpers/supabase";
-import type { Database } from "@/lib/supabase/database.types";
+import {
+  adminClient,
+  anonymousClient,
+  integrationEnabled,
+  seedKnowledgeFixture,
+} from "./helpers/supabase";
 import { processClaimedAttempt } from "@/lib/web-scraping/pipeline";
-import type {
-  ClaimedScrapeAttempt,
-  ScrapeAcquisitionPorts,
-} from "@/lib/web-scraping/worker-types";
+import type { ClaimedScrapeAttempt, ScrapeAcquisitionPorts } from "@/lib/web-scraping/worker-types";
 import type { FirecrawlDocument } from "@/lib/firecrawl/contracts";
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
@@ -81,7 +81,7 @@ describe("web scrape attempt lease recovery", () => {
         getJobPage: vi.fn(),
         map: vi.fn(),
         cancel: vi.fn(),
-      } as unknown as ScrapeAcquisitionPorts["firecrawl"],
+      },
       persistAcquiredDocument: vi.fn().mockResolvedValue(undefined),
       persistDiscovery: vi.fn().mockResolvedValue(undefined),
       persistSafeFailure: vi.fn().mockResolvedValue(undefined),
@@ -89,7 +89,7 @@ describe("web scrape attempt lease recovery", () => {
       renewLease: vi.fn().mockResolvedValue({ cancelRequestedAt: null }),
       validatePublicUrl: vi.fn().mockImplementation(async (url: string) => new URL(url)),
       now: vi.fn(() => new Date()),
-    } as unknown as ScrapeAcquisitionPorts;
+    };
   }
 
   it("recovery recycles an in-flight attempt whose lease expired before claiming", () => {
@@ -162,12 +162,12 @@ describe("web scrape attempt lease recovery", () => {
       { storageKey: "run-2/page.md", checksum: "abc123" },
     ];
     const checksums = new Set(artifacts.map((a) => a.checksum));
-    const unique = artifacts.filter((a) => !checksums.has(a.checksum) && checksums.delete(a.checksum));
+    const unique = artifacts.filter(
+      (a) => !checksums.has(a.checksum) && checksums.delete(a.checksum),
+    );
     expect(unique).toHaveLength(0);
   });
 });
-
-type Untyped = SupabaseClient<Database>;
 
 const recoverySuite = integrationEnabled ? describe : describe.skip;
 
@@ -178,13 +178,17 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
   it("renews the attempt lease and reports cancellation intent", async () => {
     const fixture = await seedKnowledgeFixture({ withPublishedAgent: true });
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const created = await db.rpc("create_web_scrape_job", {
       p_actor_id: fixture.adminId,
       p_portal: "workspace",
       p_context_institution_id: fixture.institutionId,
       p_context_institution_slug: fixture.institutionSlug,
-      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/a", options: { onlyMainContent: true } },
+      p_payload: {
+        operation: "scrape",
+        sourceUrl: "https://example.go.id/a",
+        options: { onlyMainContent: true },
+      },
       p_key: crypto.randomUUID(),
       p_checksum: "a".repeat(64),
     } as never);
@@ -196,7 +200,9 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
     } as never);
     expect(claimed.error).toBeNull();
     expect(Array.isArray(claimed.data)).toBe(true);
-    const attempt = (claimed.data as unknown as Array<{ id: string; job_id: string; state: string }>)[0];
+    const attempt = (
+      claimed.data as unknown as Array<{ id: string; job_id: string; state: string }>
+    )[0];
     expect(attempt).toBeTruthy();
 
     const renewed = await db.rpc("renew_web_scrape_attempt_lease", {
@@ -217,13 +223,17 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
   it("transitions a claimed result only with a matching lease", async () => {
     const fixture = await seedKnowledgeFixture({ withPublishedAgent: true });
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const created = await db.rpc("create_web_scrape_job", {
       p_actor_id: fixture.adminId,
       p_portal: "workspace",
       p_context_institution_id: fixture.institutionId,
       p_context_institution_slug: fixture.institutionSlug,
-      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/b", options: { onlyMainContent: true } },
+      p_payload: {
+        operation: "scrape",
+        sourceUrl: "https://example.go.id/b",
+        options: { onlyMainContent: true },
+      },
       p_key: crypto.randomUUID(),
       p_checksum: "b".repeat(64),
     } as never);
@@ -249,18 +259,24 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
   it("keeps a failed purge in purging for an idempotent retry", async () => {
     const fixture = await seedKnowledgeFixture({ withPublishedAgent: true });
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const created = await db.rpc("create_web_scrape_job", {
       p_actor_id: fixture.adminId,
       p_portal: "workspace",
       p_context_institution_id: fixture.institutionId,
       p_context_institution_slug: fixture.institutionSlug,
-      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/purge", options: { onlyMainContent: true } },
+      p_payload: {
+        operation: "scrape",
+        sourceUrl: "https://example.go.id/purge",
+        options: { onlyMainContent: true },
+      },
       p_key: crypto.randomUUID(),
       p_checksum: "p".repeat(64),
     } as never);
     expect(created.error).toBeNull();
-    await db.from("web_scrape_jobs").update({ state: "purging" } as never)
+    await db
+      .from("web_scrape_jobs")
+      .update({ state: "purging" } as never)
       .eq("id", created.data!);
 
     const failed = await db.rpc("purge_web_scrape_job_options", {
@@ -269,7 +285,8 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
     } as never);
     expect(failed.error?.message).toContain("WEB_SCRAPE_PURGE_NOT_ELIGIBLE");
 
-    const { data: job } = await db.from("web_scrape_jobs")
+    const { data: job } = await db
+      .from("web_scrape_jobs")
       .select("state, request_options")
       .eq("id", created.data!)
       .single();
@@ -280,13 +297,17 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
   it("keeps purge and index claims service-role only against forged attempts", async () => {
     const fixture = await seedKnowledgeFixture({ withPublishedAgent: true });
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const created = await db.rpc("create_web_scrape_job", {
       p_actor_id: fixture.adminId,
       p_portal: "workspace",
       p_context_institution_id: fixture.institutionId,
       p_context_institution_slug: fixture.institutionSlug,
-      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/forged", options: { onlyMainContent: true } },
+      p_payload: {
+        operation: "scrape",
+        sourceUrl: "https://example.go.id/forged",
+        options: { onlyMainContent: true },
+      },
       p_key: crypto.randomUUID(),
       p_checksum: "f".repeat(64),
     } as never);

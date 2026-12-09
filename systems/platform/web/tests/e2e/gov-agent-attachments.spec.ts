@@ -7,9 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 async function openGovAgent(page: Page) {
   await page.goto("/");
   await expect(page).toHaveTitle(/Pemkab Bojonegoro/);
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -61,8 +59,6 @@ test.describe("Gov-Agent Attachments", () => {
     const textbox = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
     await textbox.fill("Bagaimana cara mengajukan KTP?");
     await dialog.getByRole("button", { name: /kirim pesan/i }).click();
-    await expect(
-      dialog.getByText("Bagaimana cara mengajukan KTP?"),
-    ).toBeVisible();
+    await expect(dialog.getByText("Bagaimana cara mengajukan KTP?")).toBeVisible();
   });
 });

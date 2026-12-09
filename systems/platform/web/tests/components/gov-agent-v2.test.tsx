@@ -14,9 +14,7 @@ vi.mock("next/image", () => ({
   ),
 }));
 
-function makeState(
-  overrides: Partial<GovAgentClientState> = {},
-): GovAgentClientState {
+function makeState(overrides: Partial<GovAgentClientState> = {}): GovAgentClientState {
   return {
     conversation: null,
     draftAssistant: null,
@@ -29,9 +27,7 @@ function makeState(
   };
 }
 
-function makeConversation(
-  overrides: Partial<ConversationView> = {},
-): ConversationView {
+function makeConversation(overrides: Partial<ConversationView> = {}): ConversationView {
   return {
     conversationId: "conv-1",
     version: 0,
@@ -49,7 +45,8 @@ describe("Message component", () => {
         message={{
           id: "msg-1",
           role: "assistant",
-          content: "**GEMASTIK** adalah kompetisi.\n\n### References\n\n- [1] gemastik.pdf\n\n<script>alert('xss')</script>",
+          content:
+            "**GEMASTIK** adalah kompetisi.\n\n### References\n\n- [1] gemastik.pdf\n\n<script>alert('xss')</script>",
           status: "committed",
           citations: [],
         }}
@@ -110,14 +107,13 @@ describe("Message component", () => {
       />,
     );
 
-    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute(
-      "href",
-      "#citation-1",
-    );
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute("href", "#citation-1");
     expect(screen.getByText("Halaman resmi")).toBeInTheDocument();
     expect(screen.queryByText("Sumber tidak digunakan")).not.toBeInTheDocument();
-    expect(screen.getByTestId("message-citations").querySelector("li"))
-      .toHaveAttribute("id", "citation-1");
+    expect(screen.getByTestId("message-citations").querySelector("li")).toHaveAttribute(
+      "id",
+      "citation-1",
+    );
   });
 
   it("keeps structured citations when the source markers only appear in a model References section", () => {
@@ -137,7 +133,12 @@ describe("Message component", () => {
           status: "committed",
           citations: [
             { referenceId: "1", sourceId: "src-1", title: "FAQ PPID", location: { type: "file" } },
-            { referenceId: "2", sourceId: "src-2", title: "Alur Keberatan", location: { type: "file" } },
+            {
+              referenceId: "2",
+              sourceId: "src-2",
+              title: "Alur Keberatan",
+              location: { type: "file" },
+            },
           ],
         }}
         error={null}
@@ -183,14 +184,8 @@ describe("Message component", () => {
       />,
     );
 
-    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute(
-      "href",
-      "#citation-1",
-    );
-    expect(screen.getByRole("link", { name: "[3]" })).toHaveAttribute(
-      "href",
-      "#citation-3",
-    );
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute("href", "#citation-1");
+    expect(screen.getByRole("link", { name: "[3]" })).toHaveAttribute("href", "#citation-3");
     expect(screen.getByText("Sumber pertama")).toBeInTheDocument();
     expect(screen.getByText("Sumber ketiga")).toBeInTheDocument();
     expect(screen.queryByText("Sumber tidak digunakan")).not.toBeInTheDocument();
@@ -204,20 +199,19 @@ describe("Message component", () => {
           role: "assistant",
           content: "Informasi tersedia pada sumber [1].",
           status: "committed",
-          citations: [{
-            sourceId: "src-legacy",
-            title: "Sumber lama",
-            location: { type: "file" },
-          }],
+          citations: [
+            {
+              sourceId: "src-legacy",
+              title: "Sumber lama",
+              location: { type: "file" },
+            },
+          ],
         }}
         error={null}
       />,
     );
 
-    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute(
-      "href",
-      "#citation-1",
-    );
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute("href", "#citation-1");
     expect(screen.getByText("Sumber lama")).toBeInTheDocument();
   });
 
@@ -235,7 +229,9 @@ describe("Message component", () => {
       />,
     );
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi."),
+    ).toBeInTheDocument();
     expect(screen.queryByText("STREAM_ERROR")).not.toBeInTheDocument();
     expect(screen.queryByText(/Kode:/)).not.toBeInTheDocument();
   });
@@ -328,7 +324,9 @@ describe("GovAgentDialog component", () => {
     expect(screen.getByTestId("workflow-prompt")).toHaveTextContent(expected);
     expect(screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Kirim pesan" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /setuju|konfirmasi|review/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /setuju|konfirmasi|review/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders prepared documents inside the review chat bubble", () => {
@@ -341,15 +339,17 @@ describe("GovAgentDialog component", () => {
               operation: "ppid.create_information_request",
               reviewVersion: 1,
               fields: [{ fieldKey: "nama", label: "Nama", value: "Budi E2E" }],
-              attachments: [{
-                id: "attachment-1",
-                displayName: "ktp.pdf",
-                detectedMime: "application/pdf",
-                byteSize: 123,
-                fieldKey: "ktp",
-                eligible: true,
-                reasons: [],
-              }],
+              attachments: [
+                {
+                  id: "attachment-1",
+                  displayName: "ktp.pdf",
+                  detectedMime: "application/pdf",
+                  byteSize: 123,
+                  fieldKey: "ktp",
+                  eligible: true,
+                  reasons: [],
+                },
+              ],
             },
           }),
         })}
@@ -359,30 +359,20 @@ describe("GovAgentDialog component", () => {
     );
 
     expect(screen.getByTestId("workflow-prompt")).toHaveTextContent("ktp.pdf");
-    expect(screen.queryByRole("button", { name: /setuju|konfirmasi|review/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /setuju|konfirmasi|review/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders welcome screen when there are no messages", () => {
-    render(
-      <GovAgentDialog
-        state={makeState()}
-        onClose={noop}
-        onSend={noop}
-      />,
-    );
+    render(<GovAgentDialog state={makeState()} onClose={noop} onSend={noop} />);
     expect(screen.getByText("Gov-Agent", { selector: "h2" })).toBeInTheDocument();
     expect(screen.getByText(/asisten layanan publik/)).toBeInTheDocument();
     expect(screen.getByText(/Coba tanyakan tentang/)).toBeInTheDocument();
   });
 
   it("renders an icon inside each topic card", () => {
-    render(
-      <GovAgentDialog
-        state={makeState()}
-        onClose={noop}
-        onSend={noop}
-      />,
-    );
+    render(<GovAgentDialog state={makeState()} onClose={noop} onSend={noop} />);
     for (const topic of SERVICE_TOPICS) {
       const card = screen.getByRole("button", {
         name: `${topic.title}: ${topic.description}`,
@@ -397,8 +387,20 @@ describe("GovAgentDialog component", () => {
         state={makeState({
           conversation: makeConversation({
             messages: [
-              { id: "u-1", role: "user", content: "Apa itu KTP?", status: "committed", citations: [] },
-              { id: "a-1", role: "assistant", content: "Ini adalah jawaban dari Gov-Agent.", status: "committed", citations: [] },
+              {
+                id: "u-1",
+                role: "user",
+                content: "Apa itu KTP?",
+                status: "committed",
+                citations: [],
+              },
+              {
+                id: "a-1",
+                role: "assistant",
+                content: "Ini adalah jawaban dari Gov-Agent.",
+                status: "committed",
+                citations: [],
+              },
             ],
           }),
         })}
@@ -416,7 +418,13 @@ describe("GovAgentDialog component", () => {
         state={makeState({
           conversation: makeConversation({
             messages: [
-              { id: "u-1", role: "user", content: "Cek bansos", status: "committed", citations: [] },
+              {
+                id: "u-1",
+                role: "user",
+                content: "Cek bansos",
+                status: "committed",
+                citations: [],
+              },
               {
                 id: "a-1",
                 role: "assistant",
@@ -440,7 +448,13 @@ describe("GovAgentDialog component", () => {
         state={makeState({
           conversation: makeConversation({
             messages: [
-              { id: "u-1", role: "user", content: "Check status", status: "committed", citations: [] },
+              {
+                id: "u-1",
+                role: "user",
+                content: "Check status",
+                status: "committed",
+                citations: [],
+              },
             ],
             prompt: {
               kind: "handoff",
@@ -452,9 +466,7 @@ describe("GovAgentDialog component", () => {
         onSend={noop}
       />,
     );
-    expect(
-      screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" })).toBeInTheDocument();
   });
 
   it("renders error state with friendly message", () => {
@@ -473,7 +485,9 @@ describe("GovAgentDialog component", () => {
         onSend={noop}
       />,
     );
-    expect(screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi."),
+    ).toBeInTheDocument();
     expect(screen.queryByText("STREAM_ERROR")).not.toBeInTheDocument();
   });
 
@@ -586,9 +600,8 @@ describe("GovAgentDialog component", () => {
     );
     await user.click(screen.getByRole("button", { name: "Kirim pesan" }));
 
-    expect(onSend).toHaveBeenCalledWith(
-      "Ringkas dokumen ini",
-      ["00000000-0000-4000-8000-000000000100"],
-    );
+    expect(onSend).toHaveBeenCalledWith("Ringkas dokumen ini", [
+      "00000000-0000-4000-8000-000000000100",
+    ]);
   });
 });

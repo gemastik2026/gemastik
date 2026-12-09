@@ -6,21 +6,14 @@ import { DataSource } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
 import { StorageService } from "../storage/storage.service";
-import {
-  encryptAttachmentObject,
-  type AttachmentAad,
-} from "./crypto";
+import { encryptAttachmentObject, type AttachmentAad } from "./crypto";
 import {
   AttachmentInspectionError,
   inspectAttachment,
   MAX_ATTACHMENT_FILE_BYTES,
 } from "./inspection";
 
-export const NATIVE_IMAGE_MIMES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-]);
+export const NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export const PARSEABLE_DOCUMENT_MIMES = new Set([
   "application/pdf",
@@ -72,10 +65,7 @@ export class AttachmentsService {
     }
   }
 
-  private async assertConversation(
-    conversationId: string,
-    bindingHash: string,
-  ): Promise<void> {
+  private async assertConversation(conversationId: string, bindingHash: string): Promise<void> {
     const rows = await this.dataSource.query<Array<{ id: string }>>(
       `select id from public.agent_conversations
         where id = $1 and binding_hash = $2 limit 1`,
@@ -195,10 +185,7 @@ export class AttachmentsService {
     const stagingKey = attachment.object_ref;
     let bytes: Buffer;
     try {
-      bytes = await this.storage.getObjectBytes(
-        this.storage.buckets.staging,
-        stagingKey,
-      );
+      bytes = await this.storage.getObjectBytes(this.storage.buckets.staging, stagingKey);
     } catch {
       throw new AppError(422, "DOWNLOAD_FAILED");
     }
@@ -273,27 +260,20 @@ export class AttachmentsService {
            (attachment_id, job_kind, idempotency_key)
          values ($1, 'parse_document', $2)
          on conflict (idempotency_key) do nothing`,
-        [
-          attachment.id,
-          `parse-${attachment.id}-${sha256(bytes)}`,
-        ],
+        [attachment.id, `parse-${attachment.id}-${sha256(bytes)}`],
       );
     }
 
     await this.storage
       .deleteObject(this.storage.buckets.staging, stagingKey)
       .catch(() => undefined);
-    await this.dataSource.query(
-      `select public.touch_agent_session($1, $2)`,
-      [input.conversationId, input.bindingHash],
-    );
+    await this.dataSource.query(`select public.touch_agent_session($1, $2)`, [
+      input.conversationId,
+      input.bindingHash,
+    ]);
   }
 
-  async status(input: {
-    conversationId: string;
-    attachmentId: string;
-    bindingHash: string;
-  }) {
+  async status(input: { conversationId: string; attachmentId: string; bindingHash: string }) {
     const attachment = await this.loadOwned(
       input.conversationId,
       input.attachmentId,
@@ -348,13 +328,10 @@ export class AttachmentsService {
     const bucket = attachment.object_ref.startsWith("staging/")
       ? this.storage.buckets.staging
       : this.storage.buckets.attachments;
-    await this.storage
-      .deleteObject(bucket, attachment.object_ref)
-      .catch(() => undefined);
-    await this.dataSource.query(
-      `delete from public.agent_attachments where id = $1`,
-      [attachment.id],
-    );
+    await this.storage.deleteObject(bucket, attachment.object_ref).catch(() => undefined);
+    await this.dataSource.query(`delete from public.agent_attachments where id = $1`, [
+      attachment.id,
+    ]);
   }
 
   async retryProcessing(input: {
@@ -368,11 +345,7 @@ export class AttachmentsService {
       input.bindingHash,
     );
     if (!attachment) throw new AppError(404, "NOT_FOUND");
-    const retryable = new Set([
-      "TRANSIENT_ERROR",
-      "VIRUS_SCAN_FAILED",
-      "PROCESSING_TIMEOUT",
-    ]);
+    const retryable = new Set(["TRANSIENT_ERROR", "VIRUS_SCAN_FAILED", "PROCESSING_TIMEOUT"]);
     if (!retryable.has(attachment.safe_failure_code ?? "")) {
       throw new AppError(409, "NOT_RETRYABLE");
     }

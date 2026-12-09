@@ -79,11 +79,11 @@ npm run ai:tunnel
 The command uses the existing `ai-server` SSH alias and forwards loopback
 ports only:
 
-| Host tunnel | AI-server loopback | Service |
-| --- | --- | --- |
-| `127.0.0.1:19621` | `127.0.0.1:9621` | LightRAG |
-| `127.0.0.1:13002` | `127.0.0.1:3002` | Firecrawl |
-| `127.0.0.1:21434` | `127.0.0.1:11434` | Ollama |
+| Host tunnel       | AI-server loopback | Service   |
+| ----------------- | ------------------ | --------- |
+| `127.0.0.1:19621` | `127.0.0.1:9621`   | LightRAG  |
+| `127.0.0.1:13002` | `127.0.0.1:3002`   | Firecrawl |
+| `127.0.0.1:21434` | `127.0.0.1:11434`  | Ollama    |
 
 Containers use `host.docker.internal` with those local ports; processes running
 directly on the host use `127.0.0.1` with the same ports. The SSH command uses
@@ -126,18 +126,19 @@ Platform uses an OpenAI Agents SDK-based Gov-Agent for citizen-facing conversati
 The legacy LlamaIndex Gov-Agent has been replaced.
 
 Key operations:
+
 - [Agents SDK Gov-Agent Runbook](../../docs/operations/agents-sdk-gov-agent.md)
 - Retention purge: `npm run retention:gov-agent`
 
 ## Commands
 
-| Perintah | Keterangan |
-|---|---|
-| `npm run dev` | Development (dari workspace root `systems/platform/web/`) |
-| `npm run build` | Build production |
-| `npm run lint` | Lint |
-| `npm test` | Unit & integration tests |
-| `scripts/firecrawl-e2e` | Local Firecrawl E2E stack (start + automatic teardown) |
+| Perintah                | Keterangan                                                |
+| ----------------------- | --------------------------------------------------------- |
+| `npm run dev`           | Development (dari workspace root `systems/platform/web/`) |
+| `npm run build`         | Build production                                          |
+| `npm run lint`          | Lint                                                      |
+| `npm test`              | Unit & integration tests                                  |
+| `scripts/firecrawl-e2e` | Local Firecrawl E2E stack (start + automatic teardown)    |
 
 Related AI-plane commands (run from monorepo root):
 
@@ -161,10 +162,10 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 
 ## Key URLs
 
-| Service | URL |
-|---|---|
-| Platform web | `http://localhost:3000` |
-| Web health | `http://localhost:3000/api/health` |
+| Service                              | URL                                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------- |
+| Platform web                         | `http://localhost:3000`                                                            |
+| Web health                           | `http://localhost:3000/api/health`                                                 |
 | Firecrawl API (via local SSH tunnel) | `http://host.docker.internal:13002` (containers) / `http://127.0.0.1:13002` (host) |
 
 ## Environment
@@ -202,21 +203,22 @@ otomatis oleh container `platform-api` (`npm run migration:run`).
 Each attachment distinguishes **transport readiness** (can the original bytes
 be decrypted?) from **context readiness** (can the model read the text?).
 
-| Transport State | Meaning |
-|---|---|
-| `ready` | Encrypted original stored; can be loaded for MCP dispatch or native image input |
-| `uploading` | Staging object exists but not yet encrypted |
+| Transport State | Meaning                                                                         |
+| --------------- | ------------------------------------------------------------------------------- |
+| `ready`         | Encrypted original stored; can be loaded for MCP dispatch or native image input |
+| `uploading`     | Staging object exists but not yet encrypted                                     |
 
-| Context State | Meaning |
-|---|---|
-| `ready` | Artifact parsed and encrypted; document text is readable |
-| `pending` | Parse job enqueued but not completed yet |
-| `failed` | Parse job failed; original remains transport-ready; failure code is safe |
+| Context State | Meaning                                                                    |
+| ------------- | -------------------------------------------------------------------------- |
+| `ready`       | Artifact parsed and encrypted; document text is readable                   |
+| `pending`     | Parse job enqueued but not completed yet                                   |
+| `failed`      | Parse job failed; original remains transport-ready; failure code is safe   |
 | `unavailable` | MIME type is not parseable (images: context arrives as native input_image) |
 
 ### Worker Behavior
 
 The `platform-attachment-worker` processes `parse_document` jobs:
+
 1. Downloads encrypted original from the `attachments` bucket
 2. Decrypts with `GOV_AGENT_ATTACHMENT_KEY` and purpose `original`
 3. Submits to the LightRAG adapter parse-job API
@@ -248,14 +250,15 @@ ingestion keeps its existing hybrid parser profile.
 
 ### Transfer Modes
 
-| Mode | Current Status |
-|---|---|
-| `direct` | Bytes inject into the MCP mutation call under the policy `fieldKey`. Schema-aware encoding: `{data, sha256, filename, mime_type}` (PPID shape) or `{contentBase64, checksum, filename, mimeType, byteSize}` (standard envelope). |
-| `upload_intent` / `opaque_reference` | Fail closed with `TRANSFER_ADAPTER_UNAVAILABLE`. Adapter resolution requires a non-null `adapterPolicyRef`. |
+| Mode                                 | Current Status                                                                                                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `direct`                             | Bytes inject into the MCP mutation call under the policy `fieldKey`. Schema-aware encoding: `{data, sha256, filename, mime_type}` (PPID shape) or `{contentBase64, checksum, filename, mimeType, byteSize}` (standard envelope). |
+| `upload_intent` / `opaque_reference` | Fail closed with `TRANSFER_ADAPTER_UNAVAILABLE`. Adapter resolution requires a non-null `adapterPolicyRef`.                                                                                                                      |
 
 ### Republishing Service Skills
 
 After changing document policy:
+
 ```bash
 cd systems/platform/web
 npx tsx scripts/bootstrap-ppid-mvp.ts --repackage
@@ -264,6 +267,7 @@ npx tsx scripts/bootstrap-ppid-mvp.ts --repackage
 ### Safe Diagnostics
 
 Server logs never contain:
+
 - Attachment content bytes
 - Base64-encoded bodies
 - `data:image` URLs

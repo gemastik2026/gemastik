@@ -97,7 +97,39 @@ function tests(environment) {
   return {
     files: ["**/*.{test,spec}.{js,mjs,cjs,jsx,ts,tsx}", "**/tests/**/*.{js,mjs,cjs,jsx,ts,tsx}"],
     languageOptions: {
-      globals: { ...environment, ...globals.vitest },
+      globals: {
+        ...environment,
+        ...globals.vitest,
+        // k6 load-test globals used by tests/load/*.js
+        __ENV: "readonly",
+        __ITER: "readonly",
+        __VU: "readonly",
+      },
+    },
+    rules: {
+      /*
+       * Test doubles are intentionally dynamically shaped: fixtures build
+       * partial Supabase/HTTP clients, `vi.fn()` stubs are untyped on
+       * purpose, and async stubs frequently exist only to satisfy a
+       * promise-returning signature. Enforcing the strict type-checked
+       * rules here only produces noise, so they are relaxed for tests
+       * while the rules that catch real mistakes (unused code, floating
+       * promises, deprecations) stay enabled.
+       */
+      "@typescript-eslint/no-base-to-string": "off",
+      "@typescript-eslint/no-dynamic-delete": "off",
+      "@typescript-eslint/no-misused-spread": "off",
+      "@typescript-eslint/no-non-null-assertion": "off",
+      "@typescript-eslint/no-unsafe-argument": "off",
+      "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-call": "off",
+      "@typescript-eslint/no-unsafe-member-access": "off",
+      "@typescript-eslint/no-unsafe-return": "off",
+      "@typescript-eslint/no-unnecessary-condition": "off",
+      "@typescript-eslint/only-throw-error": "off",
+      "@typescript-eslint/require-await": "off",
+      "@typescript-eslint/restrict-template-expressions": "off",
+      "@typescript-eslint/unbound-method": "off",
     },
   };
 }
@@ -128,8 +160,8 @@ export function createNodeConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
     ...javascript(globals.node),
-    tests(globals.node),
     typescript(tsconfigRootDir, globals.node),
+    tests(globals.node),
   );
 }
 
@@ -137,9 +169,9 @@ export function createReactConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
     ...javascript(globals.browser),
-    tests(globals.browser),
     typescript(tsconfigRootDir, globals.browser),
     ...reactRules(),
+    tests(globals.browser),
   );
 }
 
@@ -149,12 +181,12 @@ export function createNextConfig(tsconfigRootDir) {
     ...javascript({ ...globals.browser, ...globals.node }),
     ...nextVitals,
     ...nextTypescript,
-    tests({ ...globals.browser, ...globals.node }),
     typescript(tsconfigRootDir, { ...globals.browser, ...globals.node }),
     {
       rules: {
         "@typescript-eslint/no-unused-vars": unusedVars,
       },
     },
+    tests({ ...globals.browser, ...globals.node }),
   );
 }

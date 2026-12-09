@@ -21,8 +21,9 @@ describe("resolvePlatformOwnerTarget", () => {
   it("returns the Platform scope for the Platform owner request", async () => {
     const loadInstitution = vi.fn();
 
-    await expect(resolvePlatformOwnerTarget(platformActor, { kind: "platform" }, { loadInstitution }))
-      .resolves.toEqual({ kind: "platform" });
+    await expect(
+      resolvePlatformOwnerTarget(platformActor, { kind: "platform" }, { loadInstitution }),
+    ).resolves.toEqual({ kind: "platform" });
     expect(loadInstitution).not.toHaveBeenCalled();
   });
 
@@ -34,12 +35,13 @@ describe("resolvePlatformOwnerTarget", () => {
       status: "active" as const,
     }));
 
-    await expect(resolvePlatformOwnerTarget(platformActor, request, { loadInstitution }))
-      .resolves.toEqual({
-        kind: "institution",
-        institutionId: INSTITUTION_ID,
-        institutionSlug: "dinkes",
-      });
+    await expect(
+      resolvePlatformOwnerTarget(platformActor, request, { loadInstitution }),
+    ).resolves.toEqual({
+      kind: "institution",
+      institutionId: INSTITUTION_ID,
+      institutionSlug: "dinkes",
+    });
   });
 
   it.each([
@@ -55,11 +57,13 @@ describe("resolvePlatformOwnerTarget", () => {
   it("rejects a missing institution", async () => {
     const loadInstitution = vi.fn(async () => null);
 
-    await expect(resolvePlatformOwnerTarget(
-      platformActor,
-      { kind: "institution", institutionId: INSTITUTION_ID },
-      { loadInstitution },
-    )).rejects.toMatchObject({ code: "PLATFORM_OWNER_INVALID" });
+    await expect(
+      resolvePlatformOwnerTarget(
+        platformActor,
+        { kind: "institution", institutionId: INSTITUTION_ID },
+        { loadInstitution },
+      ),
+    ).rejects.toMatchObject({ code: "PLATFORM_OWNER_INVALID" });
   });
 
   it("rejects an inactive institution", async () => {
@@ -69,17 +73,18 @@ describe("resolvePlatformOwnerTarget", () => {
       status: "inactive" as const,
     }));
 
-    await expect(resolvePlatformOwnerTarget(
-      platformActor,
-      { kind: "institution", institutionId: INSTITUTION_ID },
-      { loadInstitution },
-    )).rejects.toMatchObject({ code: "PLATFORM_OWNER_INACTIVE" });
+    await expect(
+      resolvePlatformOwnerTarget(
+        platformActor,
+        { kind: "institution", institutionId: INSTITUTION_ID },
+        { loadInstitution },
+      ),
+    ).rejects.toMatchObject({ code: "PLATFORM_OWNER_INACTIVE" });
   });
 
   it("fails closed for a non-platform actor", async () => {
-    await expect(resolvePlatformOwnerTarget(
-      { ...platformActor, globalRole: null },
-      { kind: "platform" },
-    )).rejects.toThrow("platform_admin required");
+    await expect(
+      resolvePlatformOwnerTarget({ ...platformActor, globalRole: null }, { kind: "platform" }),
+    ).rejects.toThrow("platform_admin required");
   });
 });

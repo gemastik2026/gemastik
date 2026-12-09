@@ -28,18 +28,19 @@ describe("PpidSkillDemo", () => {
     await user.click(screen.getByRole("button", { name: "Permohonan Informasi Publik" }));
 
     expect(screen.getByRole("heading", { name: "Skill Studio" })).toBeInTheDocument();
-    expect((screen.getByLabelText("Edit SKILL.md") as HTMLTextAreaElement).value)
-      .toContain("# Permohonan Informasi Publik");
+    expect(screen.getByLabelText("Edit SKILL.md").value).toContain("# Permohonan Informasi Publik");
     expect(screen.getAllByText("Referensi MCP").length).toBeGreaterThan(0);
     expect(screen.getAllByText("PPID Adapter").length).toBeGreaterThan(0);
 
     await user.click(screen.getByText("references/data-dan-tool.md"));
-    expect((screen.getByLabelText("Edit references/data-dan-tool.md") as HTMLTextAreaElement).value)
-      .toContain("ppid.create_information_request");
+    expect(screen.getByLabelText("Edit references/data-dan-tool.md").value).toContain(
+      "ppid.create_information_request",
+    );
 
     await user.click(screen.getByText("references/alur-layanan.md"));
-    expect((screen.getByLabelText("Edit references/alur-layanan.md") as HTMLTextAreaElement).value)
-      .toContain("Registrasikan");
+    expect(screen.getByLabelText("Edit references/alur-layanan.md").value).toContain(
+      "Registrasikan",
+    );
   });
 
   it("menambahkan Skill melalui alur Skill Studio sebelumnya", async () => {
@@ -51,21 +52,25 @@ describe("PpidSkillDemo", () => {
 
     const editor = screen.getByLabelText("Edit SKILL.md");
     await user.clear(editor);
-    await user.type(editor, `---
+    await user.type(
+      editor,
+      `---
 name: pelacakan-tiket-cepat
 description: Membantu pelacakan tiket PPID.
 ---
 # Pelacakan Tiket Cepat
 
 Gunakan nomor tiket untuk mencari status permohonan.
-`);
+`,
+    );
     await user.click(screen.getByRole("button", { name: "Simpan Skill" }));
 
     expect(await screen.findByText("Pelacakan Tiket Cepat berhasil disimpan.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pelacakan Tiket Cepat" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Pelacakan Tiket Cepat" }));
-    expect((screen.getByLabelText("Edit SKILL.md") as HTMLTextAreaElement).value)
-      .toContain("Gunakan nomor tiket untuk mencari status permohonan.");
+    expect(screen.getByLabelText("Edit SKILL.md").value).toContain(
+      "Gunakan nomor tiket untuk mencari status permohonan.",
+    );
   });
 });

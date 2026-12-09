@@ -28,40 +28,49 @@ export function UploadSurface({
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const inspectFile = useCallback(async (file: File) => {
-    setBusy(true);
-    setError(null);
-    setPreview(null);
+  const inspectFile = useCallback(
+    async (file: File) => {
+      setBusy(true);
+      setError(null);
+      setPreview(null);
 
-    const formData = new FormData();
-    formData.set("package", file);
+      const formData = new FormData();
+      formData.set("package", file);
 
-    try {
-      const result = await onInspect(formData);
-      if (result.status === "success") {
-        setPreview(result.data);
-      } else {
-        setError(result.message);
+      try {
+        const result = await onInspect(formData);
+        if (result.status === "success") {
+          setPreview(result.data);
+        } else {
+          setError(result.message);
+        }
+      } catch {
+        setError("Gagal memeriksa paket skill.");
+      } finally {
+        setBusy(false);
       }
-    } catch {
-      setError("Gagal memeriksa paket skill.");
-    } finally {
-      setBusy(false);
-    }
-  }, [onInspect]);
+    },
+    [onInspect],
+  );
 
-  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) inspectFile(file);
-    e.target.value = "";
-  }, [inspectFile]);
+  const handleFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) void inspectFile(file);
+      e.target.value = "";
+    },
+    [inspectFile],
+  );
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) inspectFile(file);
-  }, [inspectFile]);
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragOver(false);
+      const file = e.dataTransfer.files.item(0);
+      if (file) void inspectFile(file);
+    },
+    [inspectFile],
+  );
 
   const handleApply = useCallback(() => {
     if (!preview) return;
@@ -69,9 +78,7 @@ export function UploadSurface({
     setPreview(null);
   }, [preview, onApply]);
 
-  const totalBytes = preview
-    ? preview.files.reduce((sum, f) => sum + f.byteSize, 0)
-    : 0;
+  const totalBytes = preview ? preview.files.reduce((sum, f) => sum + f.byteSize, 0) : 0;
 
   return (
     <div className="rounded-lg border border-border p-4">
@@ -91,12 +98,21 @@ export function UploadSurface({
         tabIndex={0}
         aria-label="Unggah paket skill"
         className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-6 text-center text-sm transition-colors ${
-          dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/25 hover:border-muted-foreground/50"
+          dragOver
+            ? "border-primary bg-primary/5"
+            : "border-muted-foreground/25 hover:border-muted-foreground/50"
         }`}
         onClick={() => fileInputRef.current?.click()}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click(); }}
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-        onDragLeave={() => setDragOver(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click();
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => {
+          setDragOver(false);
+        }}
         onDrop={handleDrop}
       >
         {busy ? (
@@ -104,12 +120,8 @@ export function UploadSurface({
         ) : (
           <UploadIcon aria-hidden="true" className="h-8 w-8 text-muted-foreground" />
         )}
-        <span>
-          {busy ? "Memeriksa paket..." : "Pilih SKILL.md, .zip, atau .skill"}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          atau seret ke sini
-        </span>
+        <span>{busy ? "Memeriksa paket..." : "Pilih SKILL.md, .zip, atau .skill"}</span>
+        <span className="text-xs text-muted-foreground">atau seret ke sini</span>
       </div>
 
       {error ? (
@@ -129,7 +141,9 @@ export function UploadSurface({
             </span>
           </div>
           <span className="text-xs text-muted-foreground">
-            {preview.kind === "entrypoint" ? "Impor entrypoint (file pendamping dipertahankan)" : "Impor paket ZIP (semua file akan diganti)"}
+            {preview.kind === "entrypoint"
+              ? "Impor entrypoint (file pendamping dipertahankan)"
+              : "Impor paket ZIP (semua file akan diganti)"}
           </span>
 
           {preview.validation.warnings.length > 0 ? (
@@ -179,7 +193,8 @@ export function UploadSurface({
                 <ul className="list-disc pl-4">
                   {preview.validation.errors.map((e, i) => (
                     <li key={i}>
-                      {e.path ? `${e.path}: ` : ""}{e.message}
+                      {e.path ? `${e.path}: ` : ""}
+                      {e.message}
                     </li>
                   ))}
                 </ul>
@@ -207,5 +222,5 @@ function formatBytes(bytes: number) {
   const k = 1024;
   const sizes = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+  return `${String(parseFloat((bytes / Math.pow(k, i)).toFixed(1)))} ${sizes[i]}`;
 }

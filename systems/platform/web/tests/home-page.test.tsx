@@ -13,18 +13,16 @@ const testVars = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/gov-agent/client", () => ({
-  createConversation: vi.fn(
-    async (dispatch: (action: ClientAction) => void) => {
-      const conversation: ConversationView = {
-        conversationId: "conv-1",
-        version: 0,
-        state: "active" as const,
-        messages: [],
-        prompt: null,
-      };
-      dispatch({ type: "connected", conversation });
-    },
-  ),
+  createConversation: vi.fn(async (dispatch: (action: ClientAction) => void) => {
+    const conversation: ConversationView = {
+      conversationId: "conv-1",
+      version: 0,
+      state: "active" as const,
+      messages: [],
+      prompt: null,
+    };
+    dispatch({ type: "connected", conversation });
+  }),
   startNewConversation: vi.fn(),
   reloadConversation: vi.fn(
     async (_conversationId: string, _dispatch: (action: ClientAction) => void) => {
@@ -54,7 +52,6 @@ class IntersectionObserverStub implements IntersectionObserver {
   readonly root = null;
   readonly rootMargin = "0px";
   readonly thresholds = [0];
-  constructor() {}
   disconnect() {}
   observe() {}
   takeRecords(): IntersectionObserverEntry[] {
@@ -96,8 +93,13 @@ describe("Pemkab Bojonegoro homepage", () => {
     expect(await screen.findByRole("dialog", { name: /gov-agent/i })).toBeVisible();
     expect(await screen.findByText("Apa syarat KTP?")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Halo!" })).not.toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: /ketik pertanyaan/i }), "baris 1{shift>}{enter}{/shift}baris 2");
-    expect(screen.getByRole("textbox", { name: /ketik pertanyaan/i })).toHaveValue("baris 1\nbaris 2");
+    await user.type(
+      screen.getByRole("textbox", { name: /ketik pertanyaan/i }),
+      "baris 1{shift>}{enter}{/shift}baris 2",
+    );
+    expect(screen.getByRole("textbox", { name: /ketik pertanyaan/i })).toHaveValue(
+      "baris 1\nbaris 2",
+    );
   });
 
   it("places the Gov-Agent entry inside the hero after the title and shows six services", () => {
@@ -115,8 +117,6 @@ describe("Pemkab Bojonegoro homepage", () => {
     ).toBeTruthy();
 
     expect(screen.getAllByTestId("popular-service")).toHaveLength(6);
-    expect(
-      screen.getByText(/prototipe tidak menyimpan data pribadi/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/prototipe tidak menyimpan data pribadi/i)).toBeInTheDocument();
   });
 });

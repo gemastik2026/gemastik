@@ -138,15 +138,17 @@ describe("scrape-jobs route", () => {
         displayName: "Editor",
         globalRole: null,
         disabled: false,
-        memberships: [{
-          institutionId: INSTITUTION_ID,
-          institutionSlug: SLUG,
-          institutionName: "Acme",
-          institutionLogoUrl: "",
-          institutionStatus: "active",
-          membershipStatus: "active",
-          role: "institution_admin",
-        }],
+        memberships: [
+          {
+            institutionId: INSTITUTION_ID,
+            institutionSlug: SLUG,
+            institutionName: "Acme",
+            institutionLogoUrl: "",
+            institutionStatus: "active",
+            membershipStatus: "active",
+            role: "institution_admin",
+          },
+        ],
       },
       membership: { institutionId: INSTITUTION_ID, institutionSlug: SLUG },
     });
@@ -165,23 +167,18 @@ describe("scrape-jobs route", () => {
 
   describe("POST /scrape-jobs", () => {
     it("creates a job and returns 201 with a safe view that never carries request options", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       mocks.createScrapeJob.mockResolvedValue(jobDetail);
 
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "idempotency-key": IDEMPOTENCY_KEY,
-            origin: APP_URL,
-          },
-          body: JSON.stringify(validScrapeRequest),
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": IDEMPOTENCY_KEY,
+          origin: APP_URL,
         },
-      );
+        body: JSON.stringify(validScrapeRequest),
+      });
       const response = await POST(request, {
         params: Promise.resolve({ institutionSlug: SLUG }),
       });
@@ -195,29 +192,22 @@ describe("scrape-jobs route", () => {
         body: validScrapeRequest,
       });
       const body = await response.json();
-      expect(body).not.toEqual(
-        expect.objectContaining({ requestOptions: expect.anything() }),
-      );
+      expect(body).not.toEqual(expect.objectContaining({ requestOptions: expect.anything() }));
       expect(body.allowedActions).toEqual(["cancel"]);
       expect(JSON.stringify(body)).not.toContain("requestOptions");
       expect(JSON.stringify(body)).not.toContain("apiKey");
     });
 
     it("requires a UUID Idempotency-Key header", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            origin: APP_URL,
-          },
-          body: JSON.stringify(validScrapeRequest),
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: APP_URL,
         },
-      );
+        body: JSON.stringify(validScrapeRequest),
+      });
       const response = await POST(request, {
         params: Promise.resolve({ institutionSlug: SLUG }),
       });
@@ -226,9 +216,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects a malformed Idempotency-Key with a stable 400", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
         validScrapeRequest,
@@ -242,9 +230,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects a missing Origin on creation", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
         validScrapeRequest,
@@ -258,9 +244,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects a cross-site Origin on creation", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
         validScrapeRequest,
@@ -274,9 +258,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects a wrong media type with a stable 400", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
         validScrapeRequest,
@@ -290,13 +272,11 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects an oversized body with a stable 400", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
-      const request = mutationRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
-        { operation: "scrape", blob: "x".repeat(70 * 1024) },
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
+      const request = mutationRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`, {
+        operation: "scrape",
+        blob: "x".repeat(70 * 1024),
+      });
       const response = await POST(request, {
         params: Promise.resolve({ institutionSlug: SLUG }),
       });
@@ -305,9 +285,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects unsupported operations or unknown fields with a stable 400", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       const invalidBody = { ...validScrapeRequest, operation: "extract" };
       let zodError: unknown;
       try {
@@ -316,10 +294,7 @@ describe("scrape-jobs route", () => {
         zodError = caught;
       }
       mocks.createScrapeJob.mockRejectedValue(zodError);
-      const request = mutationRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
-        invalidBody,
-      );
+      const request = mutationRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`, invalidBody);
       const response = await POST(request, {
         params: Promise.resolve({ institutionSlug: SLUG }),
       });
@@ -330,9 +305,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("returns 409 for the same key with a different request checksum before purge", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       mocks.createScrapeJob.mockRejectedValue(
         Object.assign(new Error("WEB_SCRAPE_IDEMPOTENCY_CONFLICT"), {
           code: "WEB_SCRAPE_IDEMPOTENCY_CONFLICT",
@@ -349,9 +322,7 @@ describe("scrape-jobs route", () => {
     });
 
     it("replays the existing safe resource for a duplicate key, never recreating options after purge", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       mocks.createScrapeJob.mockResolvedValue(purgedDetail);
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs`,
@@ -364,16 +335,12 @@ describe("scrape-jobs route", () => {
       const body = await response.json();
       expect(body.id).toBe(JOB_ID);
       expect(body.optionsPurgedAt).toBe("2026-08-02T01:00:00Z");
-      expect(body).not.toEqual(
-        expect.objectContaining({ requestOptions: expect.anything() }),
-      );
+      expect(body).not.toEqual(expect.objectContaining({ requestOptions: expect.anything() }));
       expect(JSON.stringify(body)).not.toContain("requestOptions");
     });
 
     it("returns the established authorization response for tenant mismatch or non-admin", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       mocks.requireApiInstitutionAdmin.mockRejectedValue(
         new ApiRequestError(403, "INSTITUTION_ADMIN_REQUIRED"),
       );
@@ -391,16 +358,12 @@ describe("scrape-jobs route", () => {
 
   describe("GET /scrape-jobs", () => {
     it("returns a bounded cursor collection with a private no-store response", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { GET } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       mocks.getScrapeJobCollection.mockResolvedValue({
         items: [jobSummary],
         nextCursor: "next-page",
       });
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs?limit=10`,
-      );
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs?limit=10`);
       const response = await GET(request, {
         params: Promise.resolve({ institutionSlug: SLUG }),
       });
@@ -421,12 +384,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects malformed query parameters with a stable 400", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs?limit=abc`,
-      );
+      const { GET } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs?limit=abc`);
       const response = await GET(request, {
         params: Promise.resolve({ institutionSlug: SLUG }),
       });
@@ -436,13 +395,10 @@ describe("scrape-jobs route", () => {
 
   describe("GET /scrape-jobs/[jobId]", () => {
     it("returns 200 with the safe detail view", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { GET } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       mocks.getScrapeJobDetail.mockResolvedValue(jobDetail);
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}`,
-      );
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}`);
       const response = await GET(request, {
         params: Promise.resolve({ institutionSlug: SLUG, jobId: JOB_ID }),
       });
@@ -454,13 +410,10 @@ describe("scrape-jobs route", () => {
     });
 
     it("returns 404 when the job is not found in this tenant", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { GET } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       mocks.getScrapeJobDetail.mockResolvedValue(null);
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}`,
-      );
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}`);
       const response = await GET(request, {
         params: Promise.resolve({ institutionSlug: SLUG, jobId: JOB_ID }),
       });
@@ -469,9 +422,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("returns bounded cursor results from the detail page", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { GET } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       mocks.getScrapeJobDetail.mockResolvedValue({
         ...jobDetail,
         results: { items: [], nextCursor: "next-page" },
@@ -487,9 +439,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("emits a validated result artifact when resultId and artifact are both present", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { GET } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       mocks.loadResultArtifact.mockResolvedValue(
         new Response("artifact-bytes", {
           status: 200,
@@ -518,9 +469,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects artifact query parameters that are not given together with a stable 400", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { GET } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       const request = new NextRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}?resultId=${RESULT_ID}`,
       );
@@ -531,12 +481,9 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects an invalid job UUID with a stable 400", async () => {
-      const { GET } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
-      const request = new NextRequest(
-        `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/not-a-uuid`,
-      );
+      const { GET } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
+      const request = new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/not-a-uuid`);
       const response = await GET(request, {
         params: Promise.resolve({ institutionSlug: SLUG, jobId: "not-a-uuid" }),
       });
@@ -546,9 +493,8 @@ describe("scrape-jobs route", () => {
 
   describe("DELETE /scrape-jobs/[jobId]", () => {
     it("returns 204 only after the service confirms deletion", async () => {
-      const { DELETE } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { DELETE } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       mocks.mutateScrapeJob.mockResolvedValue(null);
       const deleteRequest = new NextRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}`,
@@ -571,9 +517,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("requires the Idempotency-Key header before deletion", async () => {
-      const { DELETE } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route"
-      );
+      const { DELETE } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/route");
       const deleteRequest = new NextRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}`,
         { method: "DELETE", headers: { origin: APP_URL } },
@@ -654,9 +599,8 @@ describe("scrape-jobs route", () => {
 
   describe("POST /scrape-jobs/[jobId]/review", () => {
     it("reviews decisions and returns the safe job view", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/review/route"
-      );
+      const { POST } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/review/route");
       mocks.reviewScrapeJob.mockResolvedValue(jobDetail);
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}/review`,
@@ -677,9 +621,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects an invalid review body with a stable 400", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/review/route"
-      );
+      const { POST } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/review/route");
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}/review`,
         { decisions: [{ resultId: "not-a-uuid", decision: "approve" }] },
@@ -694,11 +637,16 @@ describe("scrape-jobs route", () => {
 
   describe("POST /scrape-jobs/[jobId]/selections", () => {
     it("creates jobs from Map selections and returns only safe job links", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/selections/route"
-      );
+      const { POST } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/selections/route");
       mocks.createScrapeJobsFromMapSelections.mockResolvedValue({
-        jobs: [{ id: JOB_ID, sourceUrl: "https://example.go.id/a", href: `/workspace/${SLUG}/knowledge/web-scraping/jobs/${JOB_ID}` }],
+        jobs: [
+          {
+            id: JOB_ID,
+            sourceUrl: "https://example.go.id/a",
+            href: `/workspace/${SLUG}/knowledge/web-scraping/jobs/${JOB_ID}`,
+          },
+        ],
       });
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}/selections`,
@@ -715,9 +663,8 @@ describe("scrape-jobs route", () => {
     });
 
     it("rejects an invalid selection body with a stable 400", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/selections/route"
-      );
+      const { POST } =
+        await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/selections/route");
       const request = mutationRequest(
         `${APP_URL}/api/workspaces/${SLUG}/scrape-jobs/${JOB_ID}/selections`,
         { resultIds: [] },
@@ -731,9 +678,7 @@ describe("scrape-jobs route", () => {
 
   describe("shared authorization", () => {
     it("returns 403 INSTITUTION_ADMIN_REQUIRED for non-admin access", async () => {
-      const { POST } = await import(
-        "@/app/api/workspaces/[institutionSlug]/scrape-jobs/route"
-      );
+      const { POST } = await import("@/app/api/workspaces/[institutionSlug]/scrape-jobs/route");
       mocks.requireApiInstitutionAdmin.mockRejectedValue(
         new ApiRequestError(403, "INSTITUTION_ADMIN_REQUIRED"),
       );

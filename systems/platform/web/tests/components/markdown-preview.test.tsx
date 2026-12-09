@@ -49,13 +49,7 @@ describe("MarkdownPreview", () => {
   });
 
   it("never renders event handlers from raw HTML", () => {
-    render(
-      <MarkdownPreview
-        markdown={
-          '<p onclick="window.pwned = true">teks berbahaya</p>'
-        }
-      />,
-    );
+    render(<MarkdownPreview markdown={'<p onclick="window.pwned = true">teks berbahaya</p>'} />);
 
     expect(document.querySelector("[onclick]")).toBeNull();
     expect(document.querySelector("p")).toBeNull();
@@ -83,11 +77,7 @@ describe("MarkdownPreview", () => {
   });
 
   it("does not render remote images written as Markdown", () => {
-    render(
-      <MarkdownPreview
-        markdown="![logo](https://evil.example.com/pixel.png)"
-      />,
-    );
+    render(<MarkdownPreview markdown="![logo](https://evil.example.com/pixel.png)" />);
 
     expect(document.querySelector("img")).toBeNull();
   });
@@ -105,6 +95,9 @@ describe("MarkdownPreview", () => {
 
     expect(screen.getByRole("link", { name: "bagian" })).toHaveAttribute("href", "#bagian-2");
     expect(screen.getByRole("link", { name: "dokumen" })).toHaveAttribute("href", "/dokumen/bab-1");
-    expect(screen.getByRole("link", { name: "mail" })).toHaveAttribute("href", "mailto:help@example.go.id");
+    expect(screen.getByRole("link", { name: "mail" })).toHaveAttribute(
+      "href",
+      "mailto:help@example.go.id",
+    );
   });
 });

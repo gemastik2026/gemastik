@@ -12,15 +12,20 @@ export function LoginForm() {
   const [isPending, startTransition] = useTransition();
 
   function submit(formData: FormData) {
-    const email = String(formData.get("email") ?? "");
-    const password = String(formData.get("password") ?? "");
-    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) {
+    const email = formData.get("email");
+    const password = formData.get("password");
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !/^\S+@\S+\.\S+$/.test(email) ||
+      password.length < 8
+    ) {
       setError("Email atau password tidak valid.");
       return;
     }
     startTransition(async () => {
       const result = await login(formData);
-      setError(result?.error ?? null);
+      setError(result.error);
     });
   }
 
@@ -59,7 +64,9 @@ export function LoginForm() {
             type="password"
           />
         </Field>
-        <Button disabled={isPending} type="submit">Masuk</Button>
+        <Button disabled={isPending} type="submit">
+          Masuk
+        </Button>
       </FieldGroup>
     </form>
   );

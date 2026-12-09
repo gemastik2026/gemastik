@@ -1,19 +1,13 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { cn } from "@/lib/utils"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 type MetadataCardProps = {
-  title: string
-  description?: string
-  children: React.ReactNode
-  className?: string
-  contentClassName?: string
-}
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+  className?: string;
+  contentClassName?: string;
+};
 
 export function MetadataCard({
   title,
@@ -30,5 +24,5 @@ export function MetadataCard({
       </CardHeader>
       <CardContent className={cn(contentClassName)}>{children}</CardContent>
     </Card>
-  )
+  );
 }

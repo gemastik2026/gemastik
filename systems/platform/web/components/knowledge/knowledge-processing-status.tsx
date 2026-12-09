@@ -14,26 +14,28 @@ function statusCopyFor(
     return "Gagal indeks — simpan lagi untuk mencoba kembali";
   }
   if (
-    latestRevision?.status === "indexing"
-    || latestRevision?.status === "processing"
-    || latestRevision?.status === "pending"
-    || sourceStatus === "indexing"
+    latestRevision?.status === "indexing" ||
+    latestRevision?.status === "processing" ||
+    latestRevision?.status === "pending" ||
+    sourceStatus === "indexing"
   ) {
-    return latestRevision ? `Mengindeks versi ${latestRevision.revisionNumber}` : "Mengindeks...";
+    return latestRevision
+      ? `Mengindeks versi ${String(latestRevision.revisionNumber)}`
+      : "Mengindeks...";
   }
   if (
-    latestRevision?.status === "ready"
-    || sourceStatus === "ready"
-    || latestJob?.status === "ready"
-    || latestJob?.status === "completed"
+    latestRevision?.status === "ready" ||
+    sourceStatus === "ready" ||
+    latestJob?.status === "ready" ||
+    latestJob?.status === "completed"
   ) {
     return "Siap";
   }
   if (
-    latestJob?.status === "pending"
-    || latestJob?.status === "processing"
-    || sourceStatus === "pending"
-    || sourceStatus === "processing"
+    latestJob?.status === "pending" ||
+    latestJob?.status === "processing" ||
+    sourceStatus === "pending" ||
+    sourceStatus === "processing"
   ) {
     return "Diproses";
   }
@@ -52,9 +54,9 @@ export function KnowledgeProcessingStatus({
   sourceStatus: KnowledgeProcessingStatus;
 }) {
   const showProgress =
-    latestJob !== null
-    && (latestJob.status === "pending" || latestJob.status === "processing")
-    && latestJob.progress > 0;
+    latestJob !== null &&
+    (latestJob.status === "pending" || latestJob.status === "processing") &&
+    latestJob.progress > 0;
   return (
     <Card>
       <CardHeader>

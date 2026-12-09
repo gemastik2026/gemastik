@@ -24,12 +24,17 @@ describe("LightRAG adapter v1 contract", () => {
       "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/manifest",
       "/v1/workspaces/{workspaceKey}/query/stream",
     ]);
-    const postParams = contract.paths["/v1/workspaces/{workspaceKey}/documents"].post.parameters as unknown[];
-    const deleteParams = contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}"].delete.parameters as unknown[];
+    const postParams = contract.paths["/v1/workspaces/{workspaceKey}/documents"].post
+      .parameters as unknown[];
+    const deleteParams = contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}"]
+      .delete.parameters as unknown[];
     function hasIdempotencyRef(p: unknown): p is { $ref: string } | { name: string } {
       if (typeof p !== "object" || p === null) return false;
-      return ("$ref" in p && (p as { $ref: string }).$ref === "#/components/parameters/IdempotencyKey")
-        || ("name" in p && (p as { name: string }).name === "Idempotency-Key");
+      return (
+        ("$ref" in p &&
+          (p as { $ref: string }).$ref === "#/components/parameters/IdempotencyKey") ||
+        ("name" in p && (p as { name: string }).name === "Idempotency-Key")
+      );
     }
     expect(postParams.some(hasIdempotencyRef)).toBe(true);
     expect(deleteParams.some(hasIdempotencyRef)).toBe(true);
@@ -46,8 +51,14 @@ describe("LightRAG adapter v1 contract", () => {
   it("accepts approved image and Office originals only", () => {
     const contract = YAML.parse(readFileSync(contractPath, "utf8"));
     expect(contract.components.schemas.DocumentMetadata.properties.mediaType.enum).toEqual([
-      "application/pdf", "text/plain", "text/markdown", "text/x-markdown",
-      "text/html", "image/png", "image/jpeg", "image/webp",
+      "application/pdf",
+      "text/plain",
+      "text/markdown",
+      "text/x-markdown",
+      "text/html",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -56,20 +67,26 @@ describe("LightRAG adapter v1 contract", () => {
 
   it("exposes only the signed read-only Office derivative route", () => {
     const contract = YAML.parse(readFileSync(contractPath, "utf8"));
-    const route = contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative"];
+    const route =
+      contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative"];
     expect(Object.keys(route)).toEqual(["get"]);
     expect(route.get.responses["200"].content["application/pdf"]).toBeDefined();
   });
 
   it("places references before tokens in the shared NDJSON fixture", () => {
-    const events = fixture("query-stream.ndjson").trim().split("\n").map((line) => JSON.parse(line));
+    const events = fixture("query-stream.ndjson")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
     expect(events[0]).toEqual({
       version: 1,
       type: "references",
-      references: [{
-        referenceId: "1",
-        documentKey: "4c9a3d04f59bd90a3178e49a68b6f2ced247001686f6820559770fe299bf3345",
-      }],
+      references: [
+        {
+          referenceId: "1",
+          documentKey: "4c9a3d04f59bd90a3178e49a68b6f2ced247001686f6820559770fe299bf3345",
+        },
+      ],
     });
     expect(events.at(-1)).toEqual({ version: 1, type: "done", finishReason: "stop" });
   });
@@ -90,8 +107,9 @@ describe("LightRAG adapter v1 contract", () => {
   it("has closed parse schemas", () => {
     const contract = YAML.parse(readFileSync(contractPath, "utf8"));
     expect(contract.components.schemas.ParseManifest.additionalProperties).toBe(false);
-    expect(contract.components.schemas.ParseJobMetadata.properties.mediaType.enum)
-      .toEqual(contract.components.schemas.DocumentMetadata.properties.mediaType.enum);
+    expect(contract.components.schemas.ParseJobMetadata.properties.mediaType.enum).toEqual(
+      contract.components.schemas.DocumentMetadata.properties.mediaType.enum,
+    );
   });
 });
 

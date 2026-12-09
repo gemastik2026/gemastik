@@ -6,7 +6,12 @@ import {
   readSafeApiError,
   type PlaygroundResponseState,
 } from "@/components/web-scraping/playground-response";
-import type { ScrapeJobDetailView, ScrapeJobCounts, ScrapeResultDetail, ScrapeResultSummary } from "@/lib/web-scraping/job-types";
+import type {
+  ScrapeJobDetailView,
+  ScrapeJobCounts,
+  ScrapeResultDetail,
+  ScrapeResultSummary,
+} from "@/lib/web-scraping/job-types";
 
 const ZERO_COUNTS: ScrapeJobCounts = {
   discovered: 0,
@@ -78,20 +83,28 @@ function renderResponse(state: PlaygroundResponseState) {
 }
 
 function stubJsonAndTextFetch(detail: ScrapeResultDetail, textByArtifact: Record<string, string>) {
-  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), "http://localhost");
-    const artifact = url.searchParams.get("artifact");
-    if (artifact === "json") {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const artifact = url.searchParams.get("artifact");
+      if (artifact === "json") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => detail,
+          text: async () => JSON.stringify(detail),
+        } as unknown as Response;
+      }
+      const text = textByArtifact[artifact ?? ""];
       return {
         ok: true,
         status: 200,
-        json: async () => detail,
-        text: async () => JSON.stringify(detail),
+        text: async () => text,
+        json: async () => ({}),
       } as unknown as Response;
-    }
-    const text = textByArtifact[artifact ?? ""];
-    return { ok: true, status: 200, text: async () => text, json: async () => ({}) } as unknown as Response;
-  }));
+    }),
+  );
 }
 
 function stubClipboard() {
@@ -130,7 +143,9 @@ describe("PlaygroundResponse", () => {
         fieldErrors: { sourceUrl: ["Enter a valid URL."] },
       },
     });
-    expect(screen.getByRole("alert", { name: "Request error" })).toHaveTextContent("INVALID_REQUEST_BODY");
+    expect(screen.getByRole("alert", { name: "Request error" })).toHaveTextContent(
+      "INVALID_REQUEST_BODY",
+    );
     expect(screen.getByText("The request body is invalid.")).toBeInTheDocument();
     expect(screen.getByText(/Enter a valid URL/)).toBeInTheDocument();
   });
@@ -212,7 +227,10 @@ describe("PlaygroundResponse", () => {
     expect(previewUrl.searchParams.get("artifact")).toBe("preview");
     await user.click(screen.getByRole("tab", { name: "Screenshot" }));
     const screenshot = screen.getByRole("img", { name: "Stored result screenshot" });
-    expect(screenshot).toHaveAttribute("src", expect.stringContaining("/api/workspaces/ppid/scrape-jobs/job-1"));
+    expect(screenshot).toHaveAttribute(
+      "src",
+      expect.stringContaining("/api/workspaces/ppid/scrape-jobs/job-1"),
+    );
     expect((screenshot as HTMLImageElement).src).not.toContain("images.example.go.id");
   });
 
@@ -268,7 +286,9 @@ describe("PlaygroundResponse", () => {
   it("does not render absent raw HTML as its own tab", () => {
     renderResponse({
       kind: "job",
-      job: makeJob({ results: { items: [{ ...RESULTS[0], availableArtifacts: ["preview"] }], nextCursor: null } }),
+      job: makeJob({
+        results: { items: [{ ...RESULTS[0], availableArtifacts: ["preview"] }], nextCursor: null },
+      }),
       selectedResultId: null,
     });
     expect(screen.getByRole("tab", { name: "Preview" })).toBeInTheDocument();

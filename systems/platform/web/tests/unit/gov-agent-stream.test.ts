@@ -15,7 +15,8 @@ describe("encodeStreamEvent", () => {
     expect(decoded.endsWith("\n")).toBe(true);
     const parsed = JSON.parse(decoded.trim());
     expect(parsed).toEqual({
-      version: 1, type: "session",
+      version: 1,
+      type: "session",
       conversationId: "00000000-0000-4000-8000-000000000001",
       snapshotVersion: 0,
     });
@@ -43,8 +44,10 @@ describe("encodeStreamEvent", () => {
     const decoded = new TextDecoder().decode(encoded);
     const parsed = JSON.parse(decoded.trim());
     expect(parsed).toEqual({
-      version: 1, type: "done",
-      messageId: null, finalState: "completed",
+      version: 1,
+      type: "done",
+      messageId: null,
+      finalState: "completed",
       snapshotVersion: 2,
     });
   });
@@ -90,7 +93,13 @@ describe("createEventStream", () => {
     async function* source() {
       yield { version: 1, type: "state", state: "active" } as StreamEvent;
       yield { version: 1, type: "state", state: "awaiting_consent" } as StreamEvent;
-      yield { version: 1, type: "done", messageId: null, finalState: "completed", snapshotVersion: 2 } as StreamEvent;
+      yield {
+        version: 1,
+        type: "done",
+        messageId: null,
+        finalState: "completed",
+        snapshotVersion: 2,
+      } as StreamEvent;
     }
 
     const stream = createEventStream(source());

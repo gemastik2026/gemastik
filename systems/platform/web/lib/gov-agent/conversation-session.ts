@@ -14,14 +14,14 @@ function toInputItem(message: StoredConversationMessage): AgentInputItem {
       type: "message",
       role: "user",
       content: [{ type: "input_text", text: message.content }],
-    } as AgentInputItem;
+    };
   }
   return {
     type: "message",
     role: "assistant",
     status: "completed",
     content: [{ type: "output_text", text: message.content }],
-  } as AgentInputItem;
+  };
 }
 
 export class GovConversationSession implements Session {
@@ -29,16 +29,13 @@ export class GovConversationSession implements Session {
   private readonly load: () => Promise<StoredConversationMessage[]>;
   private items: AgentInputItem[] | null = null;
 
-  constructor(input: {
-    sessionId: string;
-    load: () => Promise<StoredConversationMessage[]>;
-  }) {
+  constructor(input: { sessionId: string; load: () => Promise<StoredConversationMessage[]> }) {
     this.sessionId = input.sessionId;
     this.load = input.load;
   }
 
-  async getSessionId(): Promise<string> {
-    return this.sessionId;
+  getSessionId(): Promise<string> {
+    return Promise.resolve(this.sessionId);
   }
 
   async getItems(limit?: number): Promise<AgentInputItem[]> {
@@ -55,13 +52,14 @@ export class GovConversationSession implements Session {
     // No-op by design: the service layer persists user/assistant messages.
   }
 
-  async popItem(): Promise<AgentInputItem | undefined> {
-    if (this.items === null || this.items.length === 0) return undefined;
-    return this.items.pop();
+  popItem(): Promise<AgentInputItem | undefined> {
+    if (this.items === null || this.items.length === 0) return Promise.resolve(undefined);
+    return Promise.resolve(this.items.pop());
   }
 
-  async clearSession(): Promise<void> {
+  clearSession(): Promise<void> {
     this.items = [];
+    return Promise.resolve();
   }
 }
 
@@ -73,9 +71,9 @@ export function seededConversationSession(
   const messages: StoredConversationMessage[] = history
     .filter((entry) => entry.role === "user" || entry.role === "assistant")
     .map((entry, index) => ({
-      id: `seed-${index}`,
+      id: `seed-${String(index)}`,
       role: entry.role as "user" | "assistant",
       content: entry.content,
     }));
-  return new GovConversationSession({ sessionId, load: async () => messages });
+  return new GovConversationSession({ sessionId, load: () => Promise.resolve(messages) });
 }

@@ -11,10 +11,7 @@ import type { ResourceScope } from "@/lib/resources/scope";
 import { apiServerRequest } from "@/lib/api/server-request";
 import type { StableCursor } from "@/lib/management/query";
 import { DEFAULT_PAGE_SIZE, pageMeta, type PageMeta } from "@/lib/management/pagination";
-import {
-  getSkillCollectionFromApi,
-  getSkillTargetFromApi,
-} from "./api-client";
+import { getSkillCollectionFromApi, getSkillTargetFromApi } from "./api-client";
 import type { SkillCollectionFilter, SkillSummary } from "./types";
 
 export type SkillCollectionInput = {
@@ -75,9 +72,7 @@ function targetScope(owner: ResourceOwnerSummary): ResourceScope {
   };
 }
 
-function createApiSkillQueryPort(
-  management: ManagementActorContext,
-): SkillQueryPort {
+function createApiSkillQueryPort(management: ManagementActorContext): SkillQueryPort {
   return {
     async list(input) {
       return getSkillCollectionFromApi(management, {
@@ -123,7 +118,13 @@ export async function getSkillCollection(
       ...pageMeta(page, pageSize, result.length),
     };
   }
-  return { skills: result.skills, page: result.page, pageSize: result.pageSize, totalItems: result.totalItems, totalPages: result.totalPages };
+  return {
+    skills: result.skills,
+    page: result.page,
+    pageSize: result.pageSize,
+    totalItems: result.totalItems,
+    totalPages: result.totalPages,
+  };
 }
 
 export async function getSkillTarget(

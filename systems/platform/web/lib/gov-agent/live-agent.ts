@@ -104,9 +104,7 @@ const DOCUMENT_FORMAT_MIME_TYPES: Record<string, string[]> = {
   jpeg: ["image/jpeg"],
   jpg: ["image/jpeg"],
   png: ["image/png"],
-  docx: [
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ],
+  docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   txt: ["text/plain"],
 };
 
@@ -115,13 +113,13 @@ function discoveredDocumentPolicy(
   capabilityMetadata: unknown,
 ): OperationDocumentPolicy | null {
   if (
-    !capabilityMetadata
-    || typeof capabilityMetadata !== "object"
-    || Array.isArray(capabilityMetadata)
-  ) return null;
+    !capabilityMetadata ||
+    typeof capabilityMetadata !== "object" ||
+    Array.isArray(capabilityMetadata)
+  )
+    return null;
   const metadata = capabilityMetadata as Record<string, unknown>;
-  const candidate =
-    metadata.attachmentRequirements ?? metadata.documentPolicy;
+  const candidate = metadata.attachmentRequirements ?? metadata.documentPolicy;
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
     return null;
   }
@@ -129,24 +127,29 @@ function discoveredDocumentPolicy(
   const documentFields: OperationDocumentPolicy["documentFields"] = [];
   for (const [fieldKey, raw] of Object.entries(candidate as Record<string, unknown>)) {
     if (
-      !/^[a-z][a-z0-9_]*$/.test(fieldKey)
-      || !raw
-      || typeof raw !== "object"
-      || Array.isArray(raw)
-    ) continue;
+      !/^[a-z][a-z0-9_]*$/.test(fieldKey) ||
+      !raw ||
+      typeof raw !== "object" ||
+      Array.isArray(raw)
+    )
+      continue;
     const policy = raw as Record<string, unknown>;
     const maximum =
-      typeof policy.maxBytes === "number"
-      && Number.isInteger(policy.maxBytes)
-      && policy.maxBytes > 0
+      typeof policy.maxBytes === "number" &&
+      Number.isInteger(policy.maxBytes) &&
+      policy.maxBytes > 0
         ? Math.min(policy.maxBytes, 20 * 1024 * 1024)
         : 20 * 1024 * 1024;
     const allowedMimeTypes = Array.isArray(policy.format)
-      ? [...new Set(policy.format.flatMap((format) =>
-          typeof format === "string"
-            ? DOCUMENT_FORMAT_MIME_TYPES[format.toLowerCase()] ?? []
-            : []
-        ))]
+      ? [
+          ...new Set(
+            policy.format.flatMap((format) =>
+              typeof format === "string"
+                ? (DOCUMENT_FORMAT_MIME_TYPES[format.toLowerCase()] ?? [])
+                : [],
+            ),
+          ),
+        ]
       : [];
     if (allowedMimeTypes.length === 0) continue;
     const required = policy.required === true;
@@ -168,48 +171,52 @@ function discoveredDocumentPolicy(
 
 function discoveredValidationTool(capabilityMetadata: unknown): string | null {
   if (
-    !capabilityMetadata
-    || typeof capabilityMetadata !== "object"
-    || Array.isArray(capabilityMetadata)
-  ) return null;
+    !capabilityMetadata ||
+    typeof capabilityMetadata !== "object" ||
+    Array.isArray(capabilityMetadata)
+  )
+    return null;
   const value = (capabilityMetadata as Record<string, unknown>).validationTool;
-  return typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value)
-    ? value
-    : null;
+  return typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value) ? value : null;
 }
 
 function discoveredOperationCapability(
   capabilityMetadata: unknown,
 ): Pick<LiveGovAgent["tools"][number], "serviceCode" | "operationRole"> {
   if (
-    !capabilityMetadata
-    || typeof capabilityMetadata !== "object"
-    || Array.isArray(capabilityMetadata)
-  ) return {};
+    !capabilityMetadata ||
+    typeof capabilityMetadata !== "object" ||
+    Array.isArray(capabilityMetadata)
+  )
+    return {};
   const metadata = capabilityMetadata as Record<string, unknown>;
-  const serviceCode = typeof metadata.serviceCode === "string"
-    && /^[a-z][a-z0-9_:-]{0,79}$/.test(metadata.serviceCode)
-    ? metadata.serviceCode
-    : undefined;
-  const operationRole = metadata.operationRole === "requirements"
-    || metadata.operationRole === "validation"
-    || metadata.operationRole === "submission"
-    || metadata.operationRole === "status"
-    ? metadata.operationRole
-    : undefined;
+  const serviceCode =
+    typeof metadata.serviceCode === "string" &&
+    /^[a-z][a-z0-9_:-]{0,79}$/.test(metadata.serviceCode)
+      ? metadata.serviceCode
+      : undefined;
+  const operationRole =
+    metadata.operationRole === "requirements" ||
+    metadata.operationRole === "validation" ||
+    metadata.operationRole === "submission" ||
+    metadata.operationRole === "status"
+      ? metadata.operationRole
+      : undefined;
   return {
     ...(serviceCode ? { serviceCode } : {}),
     ...(operationRole ? { operationRole } : {}),
   };
 }
 
+function hasDefinedValue(record: Record<string, string | undefined>): boolean {
+  return Object.values(record).some((entry) => entry !== undefined);
+}
+
 function skillRuntimeMetadata(value: unknown): SkillRuntimeMetadata | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const metadata = value as Record<string, unknown>;
   const stringValue = (key: string, pattern: RegExp) =>
-    typeof metadata[key] === "string" && pattern.test(metadata[key] as string)
-      ? metadata[key] as string
-      : undefined;
+    typeof metadata[key] === "string" && pattern.test(metadata[key]) ? metadata[key] : undefined;
   const result: SkillRuntimeMetadata = {
     serviceCode: stringValue("serviceCode", /^[a-z][a-z0-9_:-]{0,79}$/),
     requirementsTool: stringValue("requirementsTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
@@ -217,7 +224,7 @@ function skillRuntimeMetadata(value: unknown): SkillRuntimeMetadata | undefined 
     submissionTool: stringValue("submissionTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
     statusTool: stringValue("statusTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
   };
-  return Object.values(result).some((entry) => entry !== undefined) ? result : undefined;
+  return hasDefinedValue(result) ? result : undefined;
 }
 
 function adminClient() {
@@ -300,8 +307,7 @@ type ToolRow = {
 };
 
 type RuntimeOwnerFilter =
-  | { ownerScope: "platform" }
-  | { ownerScope: "institution"; institutionStatus: "active" };
+  { ownerScope: "platform" } | { ownerScope: "institution"; institutionStatus: "active" };
 
 type RuntimeResourceBatch = {
   agent: {
@@ -353,17 +359,19 @@ export async function loadLiveGovAgent(): Promise<LiveGovAgent> {
 /** Download a manifest-approved object through the server-only storage client. */
 export async function downloadLiveSkillObject(storageKey: string): Promise<Uint8Array> {
   const { data, error } = await adminClient().storage.from("skill-packages").download(storageKey);
-  if (error || !data) throw error ?? new Error("SKILL_RESOURCE_DOWNLOAD_FAILED");
+  if (error) throw error;
   return new Uint8Array(await data.arrayBuffer());
 }
 
 async function loadSkillResourceRows(): Promise<SkillResourceRow[]> {
   const loose = adminClient() as unknown as LooseClient;
-  const result = await asLoosePromise<SkillResourceRow[]>(loose
-    .from("skill_package_files")
-    .select("revision_id, path, mime_type, byte_size, checksum, is_text, storage_key"));
+  const result = await asLoosePromise<SkillResourceRow[]>(
+    loose
+      .from("skill_package_files")
+      .select("revision_id, path, mime_type, byte_size, checksum, is_text, storage_key"),
+  );
   if (result.error) throw new Error(result.error.message);
-  return result.data ?? [];
+  return result.data;
 }
 
 /**
@@ -374,26 +382,26 @@ async function loadSkillResourceRows(): Promise<SkillResourceRow[]> {
 async function loadSharedRuntimeTables(): Promise<SharedRuntimeTables> {
   const loose = adminClient() as unknown as LooseClient;
   const [accessPoliciesResult, documentPoliciesResult, skillFieldsResult] = await Promise.all([
-    asLoosePromise<AccessPolicyRow[]>(loose
-      .from("mcp_tool_access_policies")
-      .select("tool_id, access_policy")),
-    asLoosePromise<DocumentPolicyRow[]>(loose
-      .from("mcp_document_policy_mappings")
-      .select("tool_id, operation, document_policy")),
-    asLoosePromise<SkillFieldRow[]>(loose
-      .from("skill_fields")
-      .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation")),
+    asLoosePromise<AccessPolicyRow[]>(
+      loose.from("mcp_tool_access_policies").select("tool_id, access_policy"),
+    ),
+    asLoosePromise<DocumentPolicyRow[]>(
+      loose.from("mcp_document_policy_mappings").select("tool_id, operation, document_policy"),
+    ),
+    asLoosePromise<SkillFieldRow[]>(
+      loose
+        .from("skill_fields")
+        .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation"),
+    ),
   ]);
   return {
-    accessPolicyRows: accessPoliciesResult.data ?? [],
-    documentPolicyRows: documentPoliciesResult.data ?? [],
-    fieldRows: skillFieldsResult.data ?? [],
+    accessPolicyRows: accessPoliciesResult.data,
+    documentPolicyRows: documentPoliciesResult.data,
+    fieldRows: skillFieldsResult.data,
   };
 }
 
-async function loadRuntimeResources(
-  filter: RuntimeOwnerFilter,
-): Promise<RuntimeResourceBatch> {
+async function loadRuntimeResources(filter: RuntimeOwnerFilter): Promise<RuntimeResourceBatch> {
   const supabase = adminClient();
   const loose = supabase as unknown as LooseClient;
 
@@ -403,60 +411,66 @@ async function loadRuntimeResources(
     .eq("id", GLOBAL_AGENT_ID)
     .single();
 
-  const skillsPromise = asLoosePromise<SkillRow[]>(loose
-    .from("skills")
-    .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id, runtime_metadata, sort_order")
-    .eq("agent_id", GLOBAL_AGENT_ID)
-    .eq("publication_status", "published")
-    .is("archived_at", null)
-    .eq("owner_scope", filter.ownerScope)
-    .order("sort_order", { ascending: true }));
+  const skillsPromise = asLoosePromise<SkillRow[]>(
+    loose
+      .from("skills")
+      .select(
+        "id, owner_scope, institution_id, name, description, instructions, package_revision_id, runtime_metadata, sort_order",
+      )
+      .eq("agent_id", GLOBAL_AGENT_ID)
+      .eq("publication_status", "published")
+      .is("archived_at", null)
+      .eq("owner_scope", filter.ownerScope)
+      .order("sort_order", { ascending: true }),
+  );
 
-  const knowledgePromise = asLoosePromise<KnowledgeRow[]>(loose
-    .from("lightrag_document_mappings")
-    .select("source_id, revision_id, document_key, knowledge_spaces!inner(owner_scope, institution_id)")
-    .eq("agent_id", GLOBAL_AGENT_ID)
-    .eq("state", "serving")
-    .eq("knowledge_spaces.owner_scope", filter.ownerScope));
+  const knowledgePromise = asLoosePromise<KnowledgeRow[]>(
+    loose
+      .from("lightrag_document_mappings")
+      .select(
+        "source_id, revision_id, document_key, knowledge_spaces!inner(owner_scope, institution_id)",
+      )
+      .eq("agent_id", GLOBAL_AGENT_ID)
+      .eq("state", "serving")
+      .eq("knowledge_spaces.owner_scope", filter.ownerScope),
+  );
 
-  const toolsPromise = asLoosePromise<ToolRow[]>(loose
-    .from("mcp_tools")
-    .select("id, connection_id, name, qualified_name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(owner_scope,institution_id,status,endpoint,auth_type,encrypted_credential,credential_iv,credential_tag)")
-    .eq("is_active", true)
-    .eq("mcp_connections.status", "healthy")
-    .eq("mcp_connections.owner_scope", filter.ownerScope));
+  const toolsPromise = asLoosePromise<ToolRow[]>(
+    loose
+      .from("mcp_tools")
+      .select(
+        "id, connection_id, name, qualified_name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(owner_scope,institution_id,status,endpoint,auth_type,encrypted_credential,credential_iv,credential_tag)",
+      )
+      .eq("is_active", true)
+      .eq("mcp_connections.status", "healthy")
+      .eq("mcp_connections.owner_scope", filter.ownerScope),
+  );
 
-  const institutionsPromise = filter.ownerScope === "institution"
-    ? asLoosePromise<InstitutionStatusRow[]>(loose
-        .from("institutions")
-        .select("id, status"))
-    : Promise.resolve<LooseResult<InstitutionStatusRow[]>>({ data: [], error: null });
+  const institutionsPromise =
+    filter.ownerScope === "institution"
+      ? asLoosePromise<InstitutionStatusRow[]>(loose.from("institutions").select("id, status"))
+      : Promise.resolve<LooseResult<InstitutionStatusRow[]>>({ data: [], error: null });
 
-  const [
-    agentResult,
-    skillsResult,
-    knowledgeResult,
-    toolsResult,
-    institutionsResult,
-  ] = await Promise.all([
-    agentPromise,
-    skillsPromise,
-    knowledgePromise,
-    toolsPromise,
-    institutionsPromise,
-  ]);
+  const [agentResult, skillsResult, knowledgeResult, toolsResult, institutionsResult] =
+    await Promise.all([
+      agentPromise,
+      skillsPromise,
+      knowledgePromise,
+      toolsPromise,
+      institutionsPromise,
+    ]);
 
-  if (agentResult.error || !agentResult.data) {
+  if (agentResult.error) {
     throw new Error("Agent not found");
   }
 
   const institutionStatus = new Map<string, string>(
-    (institutionsResult.data ?? []).map((row) => [row.id, row.status]),
+    institutionsResult.data.map((row) => [row.id, row.status]),
   );
 
-  let skills = skillsResult.data ?? [];
-  let knowledgeRows = knowledgeResult.data ?? [];
-  let toolRows = toolsResult.data ?? [];
+  let skills = skillsResult.data;
+  let knowledgeRows = knowledgeResult.data;
+  let toolRows = toolsResult.data;
 
   if (filter.ownerScope === "institution") {
     skills = skills.filter(
@@ -528,60 +542,55 @@ function mergeRuntimeResources(
   const resourceLocations: NonNullable<LiveGovAgent["resourceLocations"]> = [];
   const resourceStorageLocations: NonNullable<LiveGovAgent["resourceStorageLocations"]> = [];
 
-  const discoveredTools: LiveGovAgent["tools"] = toolRows
-    .flatMap((t) => {
-      const connection = t.mcp_connections;
-      if (!connection) return [];
-      const annotations =
-        t.capability_metadata &&
-        typeof t.capability_metadata === "object" &&
-        !Array.isArray(t.capability_metadata) &&
-        "annotations" in t.capability_metadata &&
-        t.capability_metadata.annotations &&
-        typeof t.capability_metadata.annotations === "object" &&
-        !Array.isArray(t.capability_metadata.annotations)
-          ? t.capability_metadata.annotations as Record<string, unknown>
-          : {};
-      // Unknown effects default to mutation. Only an explicit read-only
-      // annotation may run without the confirmation boundary.
-      const mutation = annotations.readOnlyHint !== true;
-      const connectionHealthy = t.mcp_connections?.status === "healthy";
-      const capability = discoveredOperationCapability(t.capability_metadata);
+  const discoveredTools: LiveGovAgent["tools"] = toolRows.flatMap((t) => {
+    const connection = t.mcp_connections;
+    if (!connection) return [];
+    const annotations =
+      t.capability_metadata &&
+      typeof t.capability_metadata === "object" &&
+      !Array.isArray(t.capability_metadata) &&
+      "annotations" in t.capability_metadata &&
+      t.capability_metadata.annotations &&
+      typeof t.capability_metadata.annotations === "object" &&
+      !Array.isArray(t.capability_metadata.annotations)
+        ? (t.capability_metadata.annotations as Record<string, unknown>)
+        : {};
+    // Unknown effects default to mutation. Only an explicit read-only
+    // annotation may run without the confirmation boundary.
+    const mutation = annotations.readOnlyHint !== true;
+    const connectionHealthy = t.mcp_connections?.status === "healthy";
+    const capability = discoveredOperationCapability(t.capability_metadata);
 
-      const storedDocumentPolicies = documentPoliciesByTool.get(t.id) ?? [];
-      const discoveredPolicy = discoveredDocumentPolicy(
-        t.qualified_name ?? t.name,
-        t.capability_metadata,
-      );
-      return {
-        id: t.id,
-        ownerScope: connection.owner_scope,
-        institutionId: connection.institution_id ?? undefined,
-        connectionId: t.connection_id,
-        name: t.name,
-        runtimeName: t.qualified_name,
-        description: t.description,
-        inputSchema: t.input_schema as Record<string, unknown>,
-        mutation,
-        requiresConfirmation: mutation,
-        accessPolicy: accessPolicyByTool.get(t.id) ?? null,
-        documentPolicies: storedDocumentPolicies.length > 0
+    const storedDocumentPolicies = documentPoliciesByTool.get(t.id) ?? [];
+    const discoveredPolicy = discoveredDocumentPolicy(t.qualified_name, t.capability_metadata);
+    return {
+      id: t.id,
+      ownerScope: connection.owner_scope,
+      institutionId: connection.institution_id ?? undefined,
+      connectionId: t.connection_id,
+      name: t.name,
+      runtimeName: t.qualified_name,
+      description: t.description,
+      inputSchema: t.input_schema as Record<string, unknown>,
+      mutation,
+      requiresConfirmation: mutation,
+      accessPolicy: accessPolicyByTool.get(t.id) ?? null,
+      documentPolicies:
+        storedDocumentPolicies.length > 0
           ? storedDocumentPolicies
           : discoveredPolicy
             ? [discoveredPolicy]
             : [],
-        validationTool: mutation
-          ? discoveredValidationTool(t.capability_metadata)
-          : null,
-        ...capability,
-        available: t.is_active && connectionHealthy,
-        unavailableReason: !t.is_active
-          ? "Tool is inactive"
-          : connectionHealthy
-            ? null
-            : "MCP connection is not healthy",
-      };
-    });
+      validationTool: mutation ? discoveredValidationTool(t.capability_metadata) : null,
+      ...capability,
+      available: t.is_active && connectionHealthy,
+      unavailableReason: !t.is_active
+        ? "Tool is inactive"
+        : connectionHealthy
+          ? null
+          : "MCP connection is not healthy",
+    };
+  });
 
   const tools: LiveGovAgent["tools"] = discoveredTools;
 
@@ -590,7 +599,12 @@ function mergeRuntimeResources(
     const conn = t.mcp_connections;
     if (!conn || endpointByConnection.has(t.connection_id)) continue;
     let headers: Record<string, string> = {};
-    if (conn.auth_type === "bearer_token" && conn.encrypted_credential && conn.credential_iv && conn.credential_tag) {
+    if (
+      conn.auth_type === "bearer_token" &&
+      conn.encrypted_credential &&
+      conn.credential_iv &&
+      conn.credential_tag
+    ) {
       try {
         const bearer = decryptCredential(
           {
@@ -616,9 +630,7 @@ function mergeRuntimeResources(
     description: agent.description ?? "",
     instructions: agent.instructions ?? "",
     fallbackMessage: agent.fallback_message ?? "",
-    accessPolicies: tools.flatMap((tool) =>
-      tool.accessPolicy ? [tool.accessPolicy] : []
-    ),
+    accessPolicies: tools.flatMap((tool) => (tool.accessPolicy ? [tool.accessPolicy] : [])),
     documentPolicies: tools.flatMap((tool) => tool.documentPolicies),
     skills: skills.map((s, index) => {
       const revisionId = s.package_revision_id ?? "";
@@ -634,13 +646,21 @@ function mergeRuntimeResources(
             isText: row.is_text,
           };
           resourceLocations.push({ skillId: s.id, revisionId, ...resource });
-          resourceStorageLocations.push({ skillId: s.id, revisionId, ...resource, storageKey: row.storage_key });
+          resourceStorageLocations.push({
+            skillId: s.id,
+            revisionId,
+            ...resource,
+            storageKey: row.storage_key,
+          });
           return resource;
         })
         .sort((left, right) => left.path.localeCompare(right.path));
-      const runtimeRecord = s.runtime_metadata && typeof s.runtime_metadata === "object" && !Array.isArray(s.runtime_metadata)
-        ? s.runtime_metadata as Record<string, unknown>
-        : null;
+      const runtimeRecord =
+        s.runtime_metadata &&
+        typeof s.runtime_metadata === "object" &&
+        !Array.isArray(s.runtime_metadata)
+          ? (s.runtime_metadata as Record<string, unknown>)
+          : null;
       return {
         id: s.id,
         ownerScope: s.owner_scope === "platform" ? "platform" : "institution",
@@ -649,7 +669,8 @@ function mergeRuntimeResources(
         description: s.description ?? "",
         instructions: s.instructions ?? "",
         resources,
-        compatibility: typeof runtimeRecord?.compatibility === "string" ? runtimeRecord.compatibility : null,
+        compatibility:
+          typeof runtimeRecord?.compatibility === "string" ? runtimeRecord.compatibility : null,
         sortOrder: typeof s.sort_order === "number" ? s.sort_order : index,
         fields: fieldsBySkill.get(s.id) ?? [],
         runtimeMetadata: skillRuntimeMetadata(s.runtime_metadata),

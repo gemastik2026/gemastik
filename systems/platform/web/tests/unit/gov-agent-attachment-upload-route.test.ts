@@ -31,7 +31,7 @@ vi.mock("@/lib/gov-agent/http", () => ({
 }));
 
 vi.mock("@/lib/gov-agent/attachments/repository", () => ({
-  AttachmentRepositoryImpl: class {},
+  AttachmentRepositoryImpl: vi.fn(),
 }));
 
 vi.mock("@/lib/gov-agent/attachments/inspection", () => ({
@@ -59,19 +59,14 @@ describe("POST /api/gov-agent/conversations/:id/attachments", () => {
 
   it("returns a structured 413 error for an oversized upload intent", async () => {
     mocks.createUploadIntent.mockRejectedValue(
-      new mocks.MockAttachmentInspectionError(
-        "FILE_TOO_LARGE",
-        "File exceeds maximum size",
-      ),
+      new mocks.MockAttachmentInspectionError("FILE_TOO_LARGE", "File exceeds maximum size"),
     );
 
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/attachments/route"
-    );
-    const response = await POST(
-      new NextRequest("http://localhost", { method: "POST" }),
-      { params: Promise.resolve({ conversationId: "conv-1" }) },
-    );
+    const { POST } =
+      await import("@/app/api/gov-agent/conversations/[conversationId]/attachments/route");
+    const response = await POST(new NextRequest("http://localhost", { method: "POST" }), {
+      params: Promise.resolve({ conversationId: "conv-1" }),
+    });
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ error: "FILE_TOO_LARGE" });

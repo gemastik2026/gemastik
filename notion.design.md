@@ -505,6 +505,7 @@ Below the hero, the page cycles through a distinctive sequence of feature sectio
 The system uses a Notion-Sans typeface (Inter-based) across every UI surface — humanist-geometric character that pairs naturally with the colorful illustrations. Buttons are 8px rectangles, NOT pills — distinguishing Notion's sober rectangular geometry from competitors that use pills universally. Cards use 12px corner rounding consistently.
 
 **Key Characteristics:**
+
 - Deep navy hero band ("#0a1530") with scattered sticky-note dots + mesh wire decorative illustrations
 - **Signature purple pill** ("#5645d4") primary CTA — Notion's recognizable "Get Notion free" button color
 - Real Notion workspace UI mockup card embedded in the hero with deep drop shadow

@@ -135,17 +135,19 @@ describe("SkillLifecycleService", () => {
       specFlavor: "generic",
       validation: { status: "valid", errors: [], warnings: [] },
       projection: { name: "source-skill", description: "Original", instructions: "" },
-      files: [{
-        id: "file-1",
-        path: "SKILL.md",
-        mimeType: "text/markdown",
-        byteSize: 62,
-        checksum: "abc123",
-        isText: true,
-        text: "---\nname: source-skill\ndescription: Original\n---\nDo the thing",
-        stagedFileToken: null,
-        storageKey: null,
-      }],
+      files: [
+        {
+          id: "file-1",
+          path: "SKILL.md",
+          mimeType: "text/markdown",
+          byteSize: 62,
+          checksum: "abc123",
+          isText: true,
+          text: "---\nname: source-skill\ndescription: Original\n---\nDo the thing",
+          stagedFileToken: null,
+          storageKey: null,
+        },
+      ],
       publicationStatus: "unpublished",
       archivedAt: null,
       systemRole: null,
@@ -199,17 +201,19 @@ describe("SkillLifecycleService", () => {
       specFlavor: "generic",
       validation: { status: "valid", errors: [], warnings: [] },
       projection: { name: "source-skill", description: "Original", instructions: "" },
-      files: [{
-        id: "file-1",
-        path: "SKILL.md",
-        mimeType: "text/markdown",
-        byteSize: 62,
-        checksum: "abc123",
-        isText: true,
-        text: "---\nname: source-skill\ndescription: Original\n---\nDo the thing",
-        stagedFileToken: null,
-        storageKey: null,
-      }],
+      files: [
+        {
+          id: "file-1",
+          path: "SKILL.md",
+          mimeType: "text/markdown",
+          byteSize: 62,
+          checksum: "abc123",
+          isText: true,
+          text: "---\nname: source-skill\ndescription: Original\n---\nDo the thing",
+          stagedFileToken: null,
+          storageKey: null,
+        },
+      ],
       publicationStatus: "unpublished",
       archivedAt: null,
       systemRole: null,
@@ -231,13 +235,17 @@ describe("SkillLifecycleService", () => {
     );
 
     expect(result.status).toBe("success");
-    expect(repo.loadStudio).toHaveBeenCalledWith(expect.objectContaining({
-      scope: platformContext.targetScope,
-    }));
-    expect(repo.createUpload).toHaveBeenCalledWith(expect.objectContaining({
-      scope: { kind: "platform" },
-      actorId: platformActor.id,
-    }));
+    expect(repo.loadStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: platformContext.targetScope,
+      }),
+    );
+    expect(repo.createUpload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: { kind: "platform" },
+        actorId: platformActor.id,
+      }),
+    );
     expect(repo.commitSkillRevision).toHaveBeenCalledWith(
       expect.objectContaining({
         management: platformContext.management,
@@ -281,7 +289,10 @@ describe("SkillLifecycleService", () => {
     expect(publishResult.status).toBe("success");
     expect(repo.setSkillPublication).toHaveBeenCalledWith(
       ctx,
-      expect.objectContaining({ skillId: "00000000-0000-4000-8000-000000000004", status: "published" }),
+      expect.objectContaining({
+        skillId: "00000000-0000-4000-8000-000000000004",
+        status: "published",
+      }),
     );
 
     setup("unpublished", null);
@@ -289,7 +300,10 @@ describe("SkillLifecycleService", () => {
     expect(unpublishResult.status).toBe("success");
     expect(repo.setSkillPublication).toHaveBeenCalledWith(
       ctx,
-      expect.objectContaining({ skillId: "00000000-0000-4000-8000-000000000004", status: "unpublished" }),
+      expect.objectContaining({
+        skillId: "00000000-0000-4000-8000-000000000004",
+        status: "unpublished",
+      }),
     );
 
     setup("unpublished", "2026-07-26T00:00:00.000Z");

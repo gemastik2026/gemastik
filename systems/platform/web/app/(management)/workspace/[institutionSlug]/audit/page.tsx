@@ -3,7 +3,13 @@ import { AuditWorkspace } from "@/components/audit/audit-workspace";
 import { listTenantAuditEvents, parseAuditFilters } from "@/lib/audit/service";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 
-export default async function AuditPage({ params, searchParams }: { params: Promise<{ institutionSlug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function AuditPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ institutionSlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { institutionSlug } = await params;
   const raw = await searchParams;
   const { actor } = await requireInstitutionAdmin(institutionSlug);
@@ -18,16 +24,21 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
     ...(filters.start ? { start: filters.start } : {}),
     ...(filters.end ? { end: filters.end } : {}),
   };
-  return <div className="flex flex-col gap-6">
-    <PageHeader title="Audit aktivitas" description="Riwayat baca-saja tindakan administratif di workspace ini." />
-    <AuditWorkspace
-      institutionSlug={institutionSlug}
-      filters={current}
-      events={page.items}
-      previousCursor={page.previousCursor}
-      nextCursor={page.nextCursor}
-      pathname={pathname}
-      current={current}
-    />
-  </div>;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Audit aktivitas"
+        description="Riwayat baca-saja tindakan administratif di workspace ini."
+      />
+      <AuditWorkspace
+        institutionSlug={institutionSlug}
+        filters={current}
+        events={page.items}
+        previousCursor={page.previousCursor}
+        nextCursor={page.nextCursor}
+        pathname={pathname}
+        current={current}
+      />
+    </div>
+  );
 }

@@ -12,15 +12,11 @@ const migration = fs.readFileSync(
 
 describe("single global Agent migration contract", () => {
   it("removes institution Agent creation and enforces one deterministic Agent", () => {
-    expect(migration).toContain(
-      "drop trigger if exists institutions_create_default_agent",
-    );
+    expect(migration).toContain("drop trigger if exists institutions_create_default_agent");
     expect(migration).toContain("truncate table public.agents cascade");
     expect(migration).toContain("agents_global_id_check");
     expect(migration).toContain("agents_global_scope_check");
-    expect(migration).toContain(
-      "'00000000-0000-4000-8000-000000000001'::uuid",
-    );
+    expect(migration).toContain("'00000000-0000-4000-8000-000000000001'::uuid");
   });
 
   it("keeps Skills flat and permits platform or institution ownership", () => {
@@ -35,8 +31,6 @@ describe("single global Agent migration contract", () => {
   it("retains Knowledge and MCP while scheduling global Knowledge re-indexing", () => {
     expect(migration).toContain("delete from public.knowledge_jobs");
     expect(migration).toContain("'index_revision'::public.knowledge_job_operation");
-    expect(migration).not.toMatch(
-      /truncate table public\.(knowledge_sources|mcp_connections)/,
-    );
+    expect(migration).not.toMatch(/truncate table public\.(knowledge_sources|mcp_connections)/);
   });
 });

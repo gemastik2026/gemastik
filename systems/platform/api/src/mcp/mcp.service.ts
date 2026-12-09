@@ -13,16 +13,8 @@ import {
   parsePageWindow,
 } from "../common/pagination";
 import { resolveActiveInstitution } from "../common/resource-owner";
-import {
-  callTool,
-  checkConnection,
-  discoverTools,
-  type McpConnectionSecret,
-} from "./mcp.gateway";
-import {
-  credentialKeyFromBase64,
-  encryptCredential,
-} from "./mcp.crypto";
+import { callTool, checkConnection, discoverTools, type McpConnectionSecret } from "./mcp.gateway";
+import { credentialKeyFromBase64, encryptCredential } from "./mcp.crypto";
 import { validateMcpEndpoint, mcpEndpointOptions, McpEndpointError } from "./mcp.endpoint";
 
 type ConnectionRow = {
@@ -44,6 +36,45 @@ type ConnectionRow = {
   updated_at: Date;
 };
 
+type McpConnectionListRow = {
+  id: string;
+  name: string;
+  endpoint: string;
+  reference_adapter: boolean;
+  auth_type: "none" | "bearer_token";
+  status: string | null;
+  discovery_revision: number;
+  last_checked_at: Date | null;
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+type McpToolDetailRow = {
+  id: string;
+  name: string;
+  qualifiedName: string;
+  description: string | null;
+  inputSchema: unknown;
+  capabilityMetadata: unknown;
+  discoveryRevision: number;
+  active: boolean;
+};
+
+type McpToolListRow = {
+  id: string;
+  name: string;
+  qualified_name: string;
+  description: string | null;
+  input_schema: unknown;
+  discovery_revision: number;
+  is_active: boolean;
+  connection_id: string;
+  connection_name: string;
+  connection_status: string | null;
+};
+
 export type McpCollectionQuery = {
   search?: string;
   owner?: string;
@@ -57,7 +88,10 @@ export type McpCollectionQuery = {
   pageSize?: string;
 };
 
-type ManagedConnectionRow = Omit<ConnectionRow, "encrypted_credential" | "credential_iv" | "credential_tag"> & {
+type ManagedConnectionRow = Omit<
+  ConnectionRow,
+  "encrypted_credential" | "credential_iv" | "credential_tag"
+> & {
   credential_stored: boolean;
   institution_slug: string | null;
   institution_name: string | null;
@@ -131,7 +165,7 @@ export class McpService {
     const filters: string[] = [];
     const bind = (value: unknown) => {
       params.push(value);
-      return `$${params.length}`;
+      return `$${String(params.length)}`;
     };
     const owner = institutionId ?? query.owner;
     if (owner === "platform") {
@@ -147,16 +181,17 @@ export class McpService {
 
     if (isNumberedPageQuery(input)) {
       const window = parsePageWindow(input);
-      const [total] = await this.dataSource.query<Array<{ count: number }>>(
+      const totals = await this.dataSource.query<Array<{ count: number }>>(
         `select count(*)::int as count from public.mcp_connections c ${where}`,
         params,
       );
-      const totalItems = Number(total?.count ?? 0);
+      const total = totals.at(0);
+      const totalItems = total?.count ?? 0;
       const page = effectivePage(window.page, totalItems, window.pageSize);
       const rows = await this.dataSource.query<ManagedConnectionRow[]>(
         `${managedConnections} ${where}
          order by c.name asc, c.id asc
-         limit $${params.length + 1} offset $${params.length + 2}`,
+         limit $${String(params.length + 1)} offset $${String(params.length + 2)}`,
         [...params, window.pageSize, numberedPageOffset(page, window.pageSize)],
       );
       return {
@@ -175,11 +210,13 @@ export class McpService {
     const order = backwards ? "desc" : "asc";
     const comparison = backwards ? "<" : ">";
     if (query.cursorId && query.cursorValue) {
-      filters.push(`(c.name, c.id) ${comparison} (${bind(query.cursorValue)}, ${bind(query.cursorId)})`);
+      filters.push(
+        `(c.name, c.id) ${comparison} (${bind(query.cursorValue)}, ${bind(query.cursorId)})`,
+      );
     }
     const pageWhere = filters.length ? `where ${filters.join(" and ")}` : "";
     const limit = bind(query.limit);
-    const [rows, [total]] = await Promise.all([
+    const [rows, totals] = await Promise.all([
       this.dataSource.query<ManagedConnectionRow[]>(
         `${managedConnections} ${pageWhere} order by c.name ${order}, c.id ${order} limit ${limit}`,
         params,
@@ -189,7 +226,7 @@ export class McpService {
         countParams,
       ),
     ]);
-    return { items: rows.map(connectionItem), totalCount: total.count };
+    return { items: rows.map(connectionItem), totalCount: totals.at(0)?.count ?? 0 };
   }
 
   resolveInstitution(institutionId?: string) {
@@ -203,7 +240,7 @@ export class McpService {
   ) {
     const row = await this.managedConnection(institutionId, connectionId);
     if (!input) {
-      const tools = await this.dataSource.query(
+      const tools = await this.dataSource.query<McpToolDetailRow[]>(
         `select id, name, qualified_name as "qualifiedName", description,
                 input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
                 discovery_revision as "discoveryRevision", is_active as active
@@ -223,15 +260,16 @@ export class McpService {
       };
     }
     const pageSize = Math.min(Math.max(input.pageSize ?? 25, 1), 100);
-    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+    const totalRows = await this.dataSource.query<Array<{ count: string }>>(
       `select count(*)::text as count
          from public.mcp_tools
         where connection_id = $1 and discovery_revision = $2`,
       [connectionId, row.discovery_revision],
     );
+    const totalRow = totalRows.at(0);
     const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
     const page = effectivePage(input.page ?? 1, totalItems, pageSize);
-    const tools = await this.dataSource.query(
+    const tools = await this.dataSource.query<McpToolDetailRow[]>(
       `select id, name, qualified_name as "qualifiedName", description,
               input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
               discovery_revision as "discoveryRevision", is_active as active
@@ -253,8 +291,8 @@ export class McpService {
     };
   }
 
-  async listConnections(institutionId: string) {
-    return this.dataSource.query(
+  async listConnections(institutionId: string): Promise<McpConnectionListRow[]> {
+    return this.dataSource.query<McpConnectionListRow[]>(
       `select id, name, endpoint, reference_adapter, auth_type::text as auth_type,
               status::text as status, discovery_revision, last_checked_at,
               owner_scope::text as owner_scope, institution_id, created_at, updated_at
@@ -265,8 +303,8 @@ export class McpService {
     );
   }
 
-  async listTools(institutionId: string) {
-    return this.dataSource.query(
+  async listTools(institutionId: string): Promise<McpToolListRow[]> {
+    return this.dataSource.query<McpToolListRow[]>(
       `select t.id, t.name, t.qualified_name, t.description, t.input_schema,
               t.discovery_revision, t.is_active, t.connection_id,
               c.name as connection_name, c.status::text as connection_status
@@ -318,30 +356,35 @@ export class McpService {
         order by name`,
       [connections.map((connection) => connection.id)],
     );
-    const toolsByConnection = new Map<string, Array<{
-      id: string;
-      name: string;
-      description: string;
-      inputSchema: Record<string, unknown>;
-    }>>();
+    const toolsByConnection = new Map<
+      string,
+      Array<{
+        id: string;
+        name: string;
+        description: string;
+        inputSchema: Record<string, unknown>;
+      }>
+    >();
     for (const tool of tools) {
       const list = toolsByConnection.get(tool.connection_id) ?? [];
       list.push({
         id: tool.id,
         name: tool.name,
         description: tool.description ?? "",
-        inputSchema: tool.input_schema && typeof tool.input_schema === "object"
-          ? tool.input_schema as Record<string, unknown>
-          : {},
+        inputSchema:
+          tool.input_schema && typeof tool.input_schema === "object"
+            ? (tool.input_schema as Record<string, unknown>)
+            : {},
       });
       toolsByConnection.set(tool.connection_id, list);
     }
     return connections.map((connection) => ({
       id: connection.id,
       name: connection.name,
-      health: connection.status === "healthy" || connection.status === "unhealthy"
-        ? connection.status
-        : "unknown",
+      health:
+        connection.status === "healthy" || connection.status === "unhealthy"
+          ? connection.status
+          : "unknown",
       owner: {
         ownerScope: connection.owner_scope,
         institutionId: connection.institution_id,
@@ -407,10 +450,9 @@ export class McpService {
   }) {
     await this.managedConnection(input.institutionId, input.connectionId);
     const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
-    const replace = input.authType === "bearer_token" && Boolean(input.bearerToken);
-    const encrypted = replace
-      ? encryptCredential(input.bearerToken!, this.key)
-      : null;
+    const bearerToken = input.authType === "bearer_token" ? input.bearerToken : undefined;
+    const encrypted = bearerToken ? encryptCredential(bearerToken, this.key) : null;
+    const replace = encrypted !== null;
     await this.dataSource.query(
       `select public.update_mcp_connection(
          $1::uuid, $2::uuid, $3::text, $4::text, $5::boolean,
@@ -438,17 +480,13 @@ export class McpService {
     connectionId: string;
   }) {
     await this.managedConnection(input.institutionId, input.connectionId);
-    await this.dataSource.query(
-      `select public.delete_mcp_connection($1::uuid, $2::uuid)`,
-      [input.actorId, input.connectionId],
-    );
+    await this.dataSource.query(`select public.delete_mcp_connection($1::uuid, $2::uuid)`, [
+      input.actorId,
+      input.connectionId,
+    ]);
   }
 
-  async discover(input: {
-    actorId: string;
-    institutionId: string | null;
-    connectionId: string;
-  }) {
+  async discover(input: { actorId: string; institutionId: string | null; connectionId: string }) {
     const secret = await this.loadSecret(input.institutionId, input.connectionId);
     try {
       const result = await discoverTools(secret, this.key);
@@ -489,12 +527,7 @@ export class McpService {
     const health = await checkConnection(secret, this.key);
     await this.dataSource.query(
       `select public.record_mcp_health($1::uuid, $2::uuid, $3::public.connection_status, $4::jsonb)`,
-      [
-        input.actorId,
-        input.connectionId,
-        health.status,
-        JSON.stringify(health),
-      ],
+      [input.actorId, input.connectionId, health.status, JSON.stringify(health)],
     );
     return health;
   }
@@ -529,12 +562,14 @@ export class McpService {
     toolId: string;
     args: Record<string, unknown>;
   }) {
-    const [tool] = await this.dataSource.query<Array<{
-      name: string;
-      connection_id: string;
-      is_active: boolean;
-      input_schema: Record<string, unknown>;
-    }>>(
+    const tools = await this.dataSource.query<
+      Array<{
+        name: string;
+        connection_id: string;
+        is_active: boolean;
+        input_schema: Record<string, unknown>;
+      }>
+    >(
       `select t.name, t.connection_id, t.is_active, t.input_schema
          from public.mcp_tools t
          join public.mcp_connections c on c.id = t.connection_id
@@ -542,6 +577,7 @@ export class McpService {
           and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))`,
       [input.toolId, input.institutionId],
     );
+    const tool = tools.at(0);
     if (!tool) throw new AppError(404, "MCP_TOOL_NOT_FOUND");
     if (!tool.is_active) throw new AppError(409, "TOOL_INACTIVE");
     try {
@@ -554,7 +590,11 @@ export class McpService {
     const secret = await this.loadSecret(input.institutionId, tool.connection_id);
     try {
       const result = await callTool(secret, this.key, tool.name, input.args);
-      return { status: (result as { isError?: boolean }).isError ? "error" : "success", result, retryable: false };
+      return {
+        status: (result as { isError?: boolean }).isError ? "error" : "success",
+        result,
+        retryable: false,
+      };
     } catch {
       return { status: "unknown", error: "MCP_UNAVAILABLE", retryable: false };
     }
@@ -565,9 +605,7 @@ export class McpService {
     toolId: string;
     args: Record<string, unknown>;
   }) {
-    const rows = await this.dataSource.query<
-      Array<{ name: string; connection_id: string }>
-    >(
+    const rows = await this.dataSource.query<Array<{ name: string; connection_id: string }>>(
       `select t.name, t.connection_id
          from public.mcp_tools t
          join public.mcp_connections c on c.id = t.connection_id
@@ -580,12 +618,13 @@ export class McpService {
   }
 
   private async managedConnection(institutionId: string | null, connectionId: string) {
-    const [row] = await this.dataSource.query<ManagedConnectionRow[]>(
+    const rows = await this.dataSource.query<ManagedConnectionRow[]>(
       `${managedConnections}
         where c.id = $1
           and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))`,
       [connectionId, institutionId],
     );
+    const row = rows.at(0);
     if (!row) throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
     return row;
   }
@@ -613,7 +652,7 @@ export class McpService {
           and ($2::uuid is null or (institution_id = $2 and owner_scope = 'institution'))`,
       [connectionId, institutionId],
     );
-    const row = rows[0];
+    const row = rows.at(0);
     if (!row) throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
     return {
       id: row.id,

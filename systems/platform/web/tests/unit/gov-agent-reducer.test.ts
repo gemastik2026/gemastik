@@ -23,17 +23,19 @@ function stateWithPendingAttachment() {
       messages: [],
       prompt: null,
     },
-    attachments: [{
-      clientId: "client-1",
-      file: new File(["file"], summary.displayName, { type: summary.detectedMime }),
-      uploadStatus: "ready" as const,
-      contextStatus: "ready" as const,
-      progress: 100,
-      attachmentId,
-      uploadUrl: null,
-      idempotencyKey: "00000000-0000-4000-8000-000000000002",
-      error: null,
-    }],
+    attachments: [
+      {
+        clientId: "client-1",
+        file: new File(["file"], summary.displayName, { type: summary.detectedMime }),
+        uploadStatus: "ready" as const,
+        contextStatus: "ready" as const,
+        progress: 100,
+        attachmentId,
+        uploadUrl: null,
+        idempotencyKey: "00000000-0000-4000-8000-000000000002",
+        error: null,
+      },
+    ],
   };
 }
 

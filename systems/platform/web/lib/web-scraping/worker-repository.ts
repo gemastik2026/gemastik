@@ -5,7 +5,12 @@ import type { Json } from "@/lib/supabase/database.types";
 import { scrapeJobCreateSchema } from "./job-schema";
 import type { ScrapeJobRequestOptions, ScrapeOptions } from "./job-schema";
 import type { ScrapeJobState } from "./job-types";
-import type { ClaimedOwner, ClaimedScrapeAttempt, LegacyBatchJobOptions, ScrapeAttemptNextState } from "./worker-types";
+import type {
+  ClaimedOwner,
+  ClaimedScrapeAttempt,
+  LegacyBatchJobOptions,
+  ScrapeAttemptNextState,
+} from "./worker-types";
 import { safeFailureSummary } from "./worker-types";
 import type { FirecrawlDiscovery } from "@/lib/firecrawl/contracts";
 import type { LightRagClient } from "@/lib/lightrag/client";
@@ -40,7 +45,9 @@ async function rpcRowsWithDb(
   name: string,
   args: Record<string, unknown>,
 ): Promise<Array<Record<string, unknown>>> {
-  const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(name, args);
+  const result = await (
+    db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+  )(name, args);
   if (result.error || !Array.isArray(result.data)) {
     throw new Error(rpcCode(result.error as RpcError | undefined));
   }
@@ -65,13 +72,15 @@ async function loadOwnerIdentity(
   db: ReturnType<typeof createAdminSupabase>,
   spaceId: string,
 ): Promise<ClaimedOwner> {
-  const { data, error } = await db.from("knowledge_spaces")
+  const { data, error } = await db
+    .from("knowledge_spaces")
     .select("owner_scope,institution_id")
     .eq("id", spaceId)
     .maybeSingle();
   if (error || !data) throw new Error("WEB_SCRAPE_SPACE_INVALID");
-  const ownerScope: ClaimedOwner["ownerScope"] = data.owner_scope === "platform" ? "platform" : "institution";
-  const institutionId = ownerScope === "platform" ? null : (data.institution_id as string | null);
+  const ownerScope: ClaimedOwner["ownerScope"] =
+    data.owner_scope === "platform" ? "platform" : "institution";
+  const institutionId = ownerScope === "platform" ? null : data.institution_id;
   if (ownerScope === "institution" && !institutionId) throw new Error("WEB_SCRAPE_SPACE_INVALID");
   return {
     spaceId,
@@ -83,21 +92,27 @@ async function loadOwnerIdentity(
 
 const RETAINED_PLACEHOLDER_SOURCE_URL = "https://retained.example.invalid/";
 
-function isLegacyBatchShape(value: unknown): value is { legacyBatch: true; urls: string[]; scrape: unknown } {
-  return value !== null
-    && typeof value === "object"
-    && !Array.isArray(value)
-    && "legacyBatch" in value
-    && (value as { legacyBatch: unknown }).legacyBatch === true;
+function isLegacyBatchShape(
+  value: unknown,
+): value is { legacyBatch: true; urls: string[]; scrape: unknown } {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    "legacyBatch" in value &&
+    value.legacyBatch === true
+  );
 }
 
 function isRetainedRequestShape(value: unknown): value is { options: unknown } {
-  return value !== null
-    && typeof value === "object"
-    && !Array.isArray(value)
-    && "operation" in value
-    && "sourceUrl" in value
-    && "options" in value;
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    "operation" in value &&
+    "sourceUrl" in value &&
+    "options" in value
+  );
 }
 
 export function validateRetainedJobOptions(input: {
@@ -156,12 +171,13 @@ export async function claimNextAttempt(input: {
   const spaceId = row.knowledge_space_id as string;
   if (!spaceId) throw new Error("WEB_SCRAPE_SPACE_INVALID");
   const owner = await loadOwnerIdentity(db, spaceId);
-  const { data: job, error: jobError } = await db.from("web_scrape_jobs")
+  const { data: job, error: jobError } = await db
+    .from("web_scrape_jobs")
     .select("source_url, request_options, cancel_requested_at")
     .eq("knowledge_space_id", spaceId)
     .eq("id", row.job_id as string)
     .single();
-  if (jobError || !job) throw jobError ?? new Error("WEB_SCRAPE_JOB_NOT_FOUND");
+  if (jobError) throw jobError;
   const options = validateRetainedJobOptions({
     operation: mapAttemptOperation(row.operation as string),
     options: job.request_options,
@@ -169,15 +185,16 @@ export async function claimNextAttempt(input: {
   return {
     jobId: row.job_id as string,
     attemptId: row.id as string,
-    attempt: (row.attempt as number) ?? 1,
+    attempt: typeof row.attempt === "number" ? row.attempt : 1,
     ...owner,
     operation: mapAttemptOperation(row.operation as string),
     sourceUrl: job.source_url,
     requestOptions: options,
     firecrawlJobId: (row.firecrawl_job_id as string | null) ?? null,
     cancelRequestedAt: job.cancel_requested_at ?? null,
-    leaseOwner: (row.lease_owner as string) ?? input.workerId,
-    maxAutomaticRetries: (row.max_automatic_retries as number) ?? 5,
+    leaseOwner: typeof row.lease_owner === "string" ? row.lease_owner : input.workerId,
+    maxAutomaticRetries:
+      typeof row.max_automatic_retries === "number" ? row.max_automatic_retries : 5,
   };
 }
 
@@ -187,25 +204,26 @@ export async function renewAttemptLease(input: {
   leaseSeconds: number;
 }): Promise<{ cancelRequestedAt: string | null }> {
   const db = createAdminSupabase();
-  const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(
-    "renew_web_scrape_attempt_lease",
-    {
-      attempt_id: input.attemptId,
-      worker_id: input.workerId,
-      lease_seconds: input.leaseSeconds,
-    },
-  );
-  if (result.error) throw new Error(rpcCode(result.error as RpcError | undefined));
+  const result = await (
+    db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+  )("renew_web_scrape_attempt_lease", {
+    attempt_id: input.attemptId,
+    worker_id: input.workerId,
+    lease_seconds: input.leaseSeconds,
+  });
+  if (result.error) throw new Error(rpcCode(result.error));
   if (result.data === null || result.data === undefined) {
-    const { data, error } = await db.from("web_scrape_runs")
+    const { data, error } = await db
+      .from("web_scrape_runs")
       .select("lease_owner, lease_expires_at")
       .eq("id", input.attemptId)
       .maybeSingle();
     if (error) throw error;
-    const stillOwned = data !== null
-      && data.lease_owner === input.workerId
-      && data.lease_expires_at !== null
-      && new Date(data.lease_expires_at).getTime() > Date.now();
+    const stillOwned =
+      data !== null &&
+      data.lease_owner === input.workerId &&
+      data.lease_expires_at !== null &&
+      new Date(data.lease_expires_at).getTime() > Date.now();
     if (!stillOwned) throw new Error("WEB_SCRAPE_LEASE_LOST");
     return { cancelRequestedAt: null };
   }
@@ -229,15 +247,19 @@ async function upsertJobPage(
     canonicalUrl: string;
   },
 ): Promise<{ itemId: string }> {
-  const { data, error } = await db.from("web_scrape_items")
-    .upsert({
-      knowledge_space_id: ref.spaceId,
-      canonical_url: input.canonicalUrl,
-      last_seen_at: new Date().toISOString(),
-    } as never, { onConflict: "knowledge_space_id,canonical_url" })
+  const { data, error } = await db
+    .from("web_scrape_items")
+    .upsert(
+      {
+        knowledge_space_id: ref.spaceId,
+        canonical_url: input.canonicalUrl,
+        last_seen_at: new Date().toISOString(),
+      } as never,
+      { onConflict: "knowledge_space_id,canonical_url" },
+    )
     .select("id")
     .single();
-  if (error || !data) throw error ?? new Error("WEB_SCRAPE_ITEM_UPSERT_FAILED");
+  if (error) throw error;
   return { itemId: data.id };
 }
 
@@ -272,7 +294,8 @@ async function createContentResult(
   input: CreateContentResultInput,
 ): Promise<{ resultId: string; outcome: "created" | "deduplicated" }> {
   const { attempt, itemId, canonicalUrl } = input;
-  const existing = await db.from("web_scrape_item_revisions")
+  const existing = await db
+    .from("web_scrape_item_revisions")
     .select("id")
     .eq("knowledge_space_id", attempt.spaceId)
     .eq("job_id", attempt.jobId)
@@ -281,7 +304,8 @@ async function createContentResult(
     .in("state", ["indexed", "rejected"] as never)
     .maybeSingle();
   if (!existing.error && existing.data) {
-    const superseded = await db.from("web_scrape_item_revisions")
+    const superseded = await db
+      .from("web_scrape_item_revisions")
       .select("id")
       .eq("knowledge_space_id", attempt.spaceId)
       .eq("job_id", attempt.jobId)
@@ -290,17 +314,23 @@ async function createContentResult(
       .in("state", ["failed", "retrying"] as never)
       .maybeSingle();
     if (!superseded.error && superseded.data) {
-      await db.from("web_scrape_result_artifacts")
+      await db
+        .from("web_scrape_result_artifacts")
         .delete()
         .eq("knowledge_space_id", attempt.spaceId)
         .eq("result_id", superseded.data.id);
-      await db.from("web_scrape_item_revisions").delete().eq("knowledge_space_id", attempt.spaceId).eq("id", superseded.data.id);
+      await db
+        .from("web_scrape_item_revisions")
+        .delete()
+        .eq("knowledge_space_id", attempt.spaceId)
+        .eq("id", superseded.data.id);
     }
     await incrementAttemptDeduplicatedCount(db, attempt.spaceId, attempt.attemptId);
     return { resultId: existing.data.id, outcome: "deduplicated" };
   }
 
-  const reopened = await db.from("web_scrape_item_revisions")
+  const reopened = await db
+    .from("web_scrape_item_revisions")
     .select("id")
     .eq("knowledge_space_id", attempt.spaceId)
     .eq("job_id", attempt.jobId)
@@ -309,12 +339,19 @@ async function createContentResult(
     .in("state", ["failed", "retrying"] as never)
     .maybeSingle();
   if (!reopened.error && reopened.data) {
-    await db.from("web_scrape_result_artifacts")
+    await db
+      .from("web_scrape_result_artifacts")
       .delete()
       .eq("knowledge_space_id", attempt.spaceId)
       .eq("result_id", reopened.data.id);
-    const markdownStorageKey = artifactStorageKey(attempt, reopened.data.id, "markdown", input.normalizedChecksum);
-    const { error: reopenError } = await db.from("web_scrape_item_revisions")
+    const markdownStorageKey = artifactStorageKey(
+      attempt,
+      reopened.data.id,
+      "markdown",
+      input.normalizedChecksum,
+    );
+    const { error: reopenError } = await db
+      .from("web_scrape_item_revisions")
       .update({
         attempt_id: attempt.attemptId,
         run_id: attempt.attemptId,
@@ -327,7 +364,12 @@ async function createContentResult(
         original_storage_key: markdownStorageKey,
         normalized_storage_key: markdownStorageKey,
         candidate_workspace_key: deterministicKey("scrape-index", attempt.spaceId, attempt.jobId),
-        candidate_document_key: deterministicKey("scrape-result", attempt.spaceId, attempt.jobId, reopened.data.id),
+        candidate_document_key: deterministicKey(
+          "scrape-result",
+          attempt.spaceId,
+          attempt.jobId,
+          reopened.data.id,
+        ),
         result_kind: "content",
         state: "processing",
         title: contentResultTitle(input.metadata, input.markdown),
@@ -349,7 +391,12 @@ async function createContentResult(
   }
 
   const resultId = randomUUID();
-  const markdownStorageKey = artifactStorageKey(attempt, resultId, "markdown", input.normalizedChecksum);
+  const markdownStorageKey = artifactStorageKey(
+    attempt,
+    resultId,
+    "markdown",
+    input.normalizedChecksum,
+  );
   const resultRow = {
     id: resultId,
     knowledge_space_id: attempt.spaceId,
@@ -366,7 +413,12 @@ async function createContentResult(
     original_storage_key: markdownStorageKey,
     normalized_storage_key: markdownStorageKey,
     candidate_workspace_key: deterministicKey("scrape-index", attempt.spaceId, attempt.jobId),
-    candidate_document_key: deterministicKey("scrape-result", attempt.spaceId, attempt.jobId, resultId),
+    candidate_document_key: deterministicKey(
+      "scrape-result",
+      attempt.spaceId,
+      attempt.jobId,
+      resultId,
+    ),
     result_kind: "content",
     state: "processing",
     title: contentResultTitle(input.metadata, input.markdown),
@@ -379,7 +431,8 @@ async function createContentResult(
     available_artifacts: input.availableArtifacts,
     retryable: false,
   };
-  const { data: created, error } = await db.from("web_scrape_item_revisions")
+  const { data: created, error } = await db
+    .from("web_scrape_item_revisions")
     .insert(resultRow as never)
     .select("id")
     .single();
@@ -392,16 +445,21 @@ async function incrementAttemptDeduplicatedCount(
   spaceId: string,
   attemptId: string,
 ): Promise<void> {
-  const { data, error } = await db.from("web_scrape_runs")
+  const { data, error } = await db
+    .from("web_scrape_runs")
     .select("counts")
     .eq("knowledge_space_id", spaceId)
     .eq("id", attemptId)
     .maybeSingle();
   if (error) throw error;
-  const counts = (data?.counts as Record<string, number> | null) ?? {};
-  await db.from("web_scrape_runs").update({
-    counts: { ...counts, unchanged: ((counts.unchanged as number) ?? 0) + 1 },
-  } as never).eq("knowledge_space_id", spaceId).eq("id", attemptId);
+  const counts = (data?.counts as Record<string, number | undefined> | null) ?? {};
+  await db
+    .from("web_scrape_runs")
+    .update({
+      counts: { ...counts, unchanged: (counts.unchanged ?? 0) + 1 },
+    } as never)
+    .eq("knowledge_space_id", spaceId)
+    .eq("id", attemptId);
 }
 
 function artifactStorageKey(
@@ -429,12 +487,15 @@ async function storeArtifact(
     checksum: string;
   },
 ): Promise<void> {
-  const storageKey = artifactStorageKey(input.attempt, input.resultId, input.format, input.checksum);
-  const { error: uploadError } = await db.storage.from("web-scrape-files").upload(
-    storageKey,
-    input.bytes,
-    { contentType: input.mediaType, upsert: true },
+  const storageKey = artifactStorageKey(
+    input.attempt,
+    input.resultId,
+    input.format,
+    input.checksum,
   );
+  const { error: uploadError } = await db.storage
+    .from("web-scrape-files")
+    .upload(storageKey, input.bytes, { contentType: input.mediaType, upsert: true });
   if (uploadError) throw uploadError;
   const { error } = await db.from("web_scrape_result_artifacts").insert({
     knowledge_space_id: input.attempt.spaceId,
@@ -453,16 +514,15 @@ async function transitionResultToNeedsReview(
   resultId: string,
   workerId: string,
 ): Promise<void> {
-  const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(
-    "transition_web_scrape_result",
-    {
-      result_id: resultId,
-      expected_state: "processing",
-      next_state: "needs_review",
-      worker_id: workerId,
-    },
-  );
-  if (result.error) throw new Error(rpcCode(result.error as RpcError | undefined));
+  const result = await (
+    db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+  )("transition_web_scrape_result", {
+    result_id: resultId,
+    expected_state: "processing",
+    next_state: "needs_review",
+    worker_id: workerId,
+  });
+  if (result.error) throw new Error(rpcCode(result.error));
 }
 
 async function persistDiscovery(
@@ -470,14 +530,19 @@ async function persistDiscovery(
   attempt: ClaimedScrapeAttempt,
   discovery: FirecrawlDiscovery,
 ): Promise<void> {
-  const { itemId } = await upsertJobPage(db, {
-    jobId: attempt.jobId,
-    spaceId: attempt.spaceId,
-    sourceUrl: attempt.sourceUrl,
-  }, {
-    canonicalUrl: discovery.url,
-  });
-  const { data: existing, error: existingError } = await db.from("web_scrape_item_revisions")
+  const { itemId } = await upsertJobPage(
+    db,
+    {
+      jobId: attempt.jobId,
+      spaceId: attempt.spaceId,
+      sourceUrl: attempt.sourceUrl,
+    },
+    {
+      canonicalUrl: discovery.url,
+    },
+  );
+  const { data: existing, error: existingError } = await db
+    .from("web_scrape_item_revisions")
     .select("id")
     .eq("knowledge_space_id", attempt.spaceId)
     .eq("job_id", attempt.jobId)
@@ -510,14 +575,16 @@ async function persistSafeFailure(
     retryable: boolean;
   },
 ): Promise<void> {
-  const { data: attempt, error: attemptError } = await db.from("web_scrape_runs")
+  const { data: attempt, error: attemptError } = await db
+    .from("web_scrape_runs")
     .select("job_id, knowledge_space_id")
     .eq("id", input.attemptId)
     .single();
-  if (attemptError || !attempt) throw attemptError ?? new Error("WEB_SCRAPE_ATTEMPT_NOT_FOUND");
-  const spaceId = attempt.knowledge_space_id as string;
+  if (attemptError) throw attemptError;
+  const spaceId = attempt.knowledge_space_id;
   if (!spaceId) throw new Error("WEB_SCRAPE_SPACE_INVALID");
-  const { data: existing, error: existingError } = await db.from("web_scrape_item_revisions")
+  const { data: existing, error: existingError } = await db
+    .from("web_scrape_item_revisions")
     .select("id")
     .eq("knowledge_space_id", spaceId)
     .eq("job_id", attempt.job_id)
@@ -528,21 +595,29 @@ async function persistSafeFailure(
     .maybeSingle();
   if (existingError) throw existingError;
   if (existing) {
-    const { error } = await db.from("web_scrape_item_revisions").update({
-      state: "failed",
-      failure_code: input.code.slice(0, 100),
-      retryable: input.retryable,
-    } as never).eq("knowledge_space_id", spaceId).eq("id", existing.id);
+    const { error } = await db
+      .from("web_scrape_item_revisions")
+      .update({
+        state: "failed",
+        failure_code: input.code.slice(0, 100),
+        retryable: input.retryable,
+      } as never)
+      .eq("knowledge_space_id", spaceId)
+      .eq("id", existing.id);
     if (error) throw error;
     return;
   }
-  const { itemId } = await upsertJobPage(db, {
-    jobId: attempt.job_id as string,
-    spaceId,
-    sourceUrl: input.canonicalUrl,
-  }, {
-    canonicalUrl: input.canonicalUrl,
-  });
+  const { itemId } = await upsertJobPage(
+    db,
+    {
+      jobId: attempt.job_id,
+      spaceId,
+      sourceUrl: input.canonicalUrl,
+    },
+    {
+      canonicalUrl: input.canonicalUrl,
+    },
+  );
   const { error } = await db.from("web_scrape_item_revisions").insert({
     knowledge_space_id: spaceId,
     job_id: attempt.job_id,
@@ -559,11 +634,10 @@ async function persistSafeFailure(
 }
 
 export type AttemptDatabase = {
-  upsertJobPage(input: {
-    ref: JobPageRef;
-    canonicalUrl: string;
-  }): Promise<{ itemId: string }>;
-  createContentResult(input: CreateContentResultInput): Promise<{ resultId: string; outcome: "created" | "deduplicated" }>;
+  upsertJobPage(input: { ref: JobPageRef; canonicalUrl: string }): Promise<{ itemId: string }>;
+  createContentResult(
+    input: CreateContentResultInput,
+  ): Promise<{ resultId: string; outcome: "created" | "deduplicated" }>;
   storeArtifact(input: {
     attempt: ClaimedScrapeAttempt;
     resultId: string;
@@ -591,11 +665,13 @@ export function createAttemptDatabase(
     upsertJobPage: (input) => upsertJobPage(db, input.ref, input),
     createContentResult: (input) => createContentResult(db, input),
     storeArtifact: (input) => storeArtifact(db, input),
-    transitionResultToNeedsReview: (resultId, workerId) => transitionResultToNeedsReview(db, resultId, workerId),
+    transitionResultToNeedsReview: (resultId, workerId) =>
+      transitionResultToNeedsReview(db, resultId, workerId),
     persistDiscovery: (attempt, discovery) => persistDiscovery(db, attempt, discovery),
     persistSafeFailure: (input) => persistSafeFailure(db, input),
     finishAcquisition: (jobId, input) => finishAcquisition(db, jobId, input),
-    setAttemptFirecrawlJobId: (attemptId, firecrawlJobId) => setAttemptFirecrawlJobId(db, attemptId, firecrawlJobId),
+    setAttemptFirecrawlJobId: (attemptId, firecrawlJobId) =>
+      setAttemptFirecrawlJobId(db, attemptId, firecrawlJobId),
   };
 }
 
@@ -604,7 +680,8 @@ async function setAttemptFirecrawlJobId(
   attemptId: string,
   firecrawlJobId: string,
 ): Promise<void> {
-  const { error } = await db.from("web_scrape_runs")
+  const { error } = await db
+    .from("web_scrape_runs")
     .update({ firecrawl_job_id: firecrawlJobId } as never)
     .eq("id", attemptId);
   if (error) throw error;
@@ -622,7 +699,9 @@ type ResultStateCounts = {
   nonDiscovery: number;
 };
 
-function buildResultCounts(rows: Array<{ result_kind: string | null; state: string | null }>): ResultStateCounts {
+function buildResultCounts(
+  rows: Array<{ result_kind: string | null; state: string | null }>,
+): ResultStateCounts {
   return {
     discovered: rows.filter((r) => r.result_kind === "discovery").length,
     acquired: rows.filter((r) => r.result_kind === "content").length,
@@ -632,12 +711,12 @@ function buildResultCounts(rows: Array<{ result_kind: string | null; state: stri
     indexed: rows.filter((r) => r.state === "indexed").length,
     rejected: rows.filter((r) => r.state === "rejected").length,
     inflight: rows.filter(
-      (r) => r.result_kind === "content"
-        && (r.state === "discovered" || r.state === "processing" || r.state === "retrying"),
+      (r) =>
+        r.result_kind === "content" &&
+        (r.state === "discovered" || r.state === "processing" || r.state === "retrying"),
     ).length,
-    nonDiscovery: rows.filter(
-      (r) => r.result_kind !== "discovery" || r.state !== "discovered",
-    ).length,
+    nonDiscovery: rows.filter((r) => r.result_kind !== "discovery" || r.state !== "discovered")
+      .length,
   };
 }
 
@@ -667,7 +746,8 @@ export function deriveStateFromCounts(
   }
   if (counts.indexed > 0 && unreviewed <= 0) return "purging";
   if (counts.failed > 0 && counts.inflight <= 0) return "failed";
-  if (counts.rejected > 0 && counts.rejected === counts.acquired && counts.acquired > 0) return "failed";
+  if (counts.rejected > 0 && counts.rejected === counts.acquired && counts.acquired > 0)
+    return "failed";
   return "queued";
 }
 
@@ -676,25 +756,32 @@ async function finishAcquisition(
   jobId: string,
   input: { nextState: ScrapeAttemptNextState },
 ): Promise<void> {
-  const { data: job, error: jobError } = await db.from("web_scrape_jobs")
+  const { data: job, error: jobError } = await db
+    .from("web_scrape_jobs")
     .select("operation, state, cancel_requested_at, deleted_at")
     .eq("id", jobId)
     .single();
-  if (jobError || !job) throw jobError ?? new Error("WEB_SCRAPE_JOB_NOT_FOUND");
-  const cancelled = input.nextState === "cancelled" || job.state === "cancelled" || Boolean(job.cancel_requested_at);
+  if (jobError) throw jobError;
+  const cancelled =
+    input.nextState === "cancelled" ||
+    job.state === "cancelled" ||
+    Boolean(job.cancel_requested_at);
 
-  const { data: results, error: resultsError } = await db.from("web_scrape_item_revisions")
+  const { data: results, error: resultsError } = await db
+    .from("web_scrape_item_revisions")
     .select("result_kind, state")
     .eq("job_id", jobId);
   if (resultsError) throw resultsError;
-  const rows = (results ?? []) as Array<{ result_kind: string | null; state: string | null }>;
+  const rows = results as Array<{ result_kind: string | null; state: string | null }>;
   const counts = buildResultCounts(rows);
   const nextState: ScrapeJobState = cancelled
     ? "cancelled"
-    : deriveJobNextState(job.operation as string, job.state as string, counts);
+    : deriveJobNextState(job.operation, job.state, counts);
 
-  const isTerminal = nextState === "failed" || nextState === "cancelled" || nextState === "completed";
-  const { error: updateError } = await db.from("web_scrape_jobs")
+  const isTerminal =
+    nextState === "failed" || nextState === "cancelled" || nextState === "completed";
+  const { error: updateError } = await db
+    .from("web_scrape_jobs")
     .update({
       state: nextState,
       counts: {
@@ -715,7 +802,8 @@ async function finishAcquisition(
     .eq("id", jobId);
   if (updateError) throw updateError;
 
-  const { data: attempt, error: attemptError } = await db.from("web_scrape_runs")
+  const { data: attempt, error: attemptError } = await db
+    .from("web_scrape_runs")
     .select("id")
     .eq("job_id", jobId)
     .order("attempt", { ascending: false })
@@ -723,7 +811,8 @@ async function finishAcquisition(
     .maybeSingle();
   if (attemptError) throw attemptError;
   if (attempt) {
-    const { error: runError } = await db.from("web_scrape_runs")
+    const { error: runError } = await db
+      .from("web_scrape_runs")
       .update({
         state: "completed",
         completed_at: new Date().toISOString(),
@@ -735,7 +824,6 @@ async function finishAcquisition(
     if (runError) throw runError;
   }
 }
-
 
 export type ClaimedIndexResult = ClaimedOwner & {
   jobId: string;
@@ -780,9 +868,11 @@ async function rpcVoid(
   name: string,
   args: Record<string, unknown>,
 ): Promise<void> {
-  const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(name, args);
+  const result = await (
+    db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+  )(name, args);
   if (result.error) {
-    const error = result.error as RpcError;
+    const error = result.error;
     throw Object.assign(new Error(rpcCode(error)), {
       code: rpcCode(error),
       retryable: rpcCode(error) === "WEB_SCRAPE_RPC_FAILED",
@@ -813,7 +903,7 @@ async function claimNextIndexResultImpl(
     artifactBucket: "web-scrape-files",
     artifactStorageKey: row.artifact_storage_key as string,
     artifactMediaType: "text/markdown",
-    leaseOwner: (row.lease_owner as string) ?? workerId,
+    leaseOwner: typeof row.lease_owner === "string" ? row.lease_owner : workerId,
   };
 }
 
@@ -833,7 +923,7 @@ async function claimNextOptionsPurgeImpl(
   return {
     jobId: row.id as string,
     ...owner,
-    leaseOwner: (row.lease_owner as string) ?? workerId,
+    leaseOwner: typeof row.lease_owner === "string" ? row.lease_owner : workerId,
   };
 }
 
@@ -862,17 +952,21 @@ async function getSafeJob(
   db: ReturnType<typeof createAdminSupabase>,
   jobId: string,
 ): Promise<SafeIndexJob | null> {
-  const { data, error } = await db.from("web_scrape_jobs")
+  const { data, error } = await db
+    .from("web_scrape_jobs")
     .select("id, operation, state, counts")
     .eq("id", jobId)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
   return {
-    id: data.id as string,
-    operation: data.operation as string,
-    state: data.state as string,
-    counts: (data.counts && typeof data.counts === "object" ? data.counts : {}) as Record<string, number>,
+    id: data.id,
+    operation: data.operation,
+    state: data.state,
+    counts: (data.counts && typeof data.counts === "object" ? data.counts : {}) as Record<
+      string,
+      number
+    >,
   };
 }
 
@@ -884,7 +978,8 @@ async function findExistingIndexedRevision(
     normalizedChecksum: string;
   },
 ): Promise<ExistingIndexedRevision | null> {
-  const { data: source, error: sourceError } = await db.from("knowledge_sources")
+  const { data: source, error: sourceError } = await db
+    .from("knowledge_sources")
     .select("id, indexed_revision_id")
     .eq("knowledge_space_id", input.spaceId)
     .eq("kind", "web")
@@ -893,27 +988,29 @@ async function findExistingIndexedRevision(
     .maybeSingle();
   if (sourceError) throw sourceError;
   if (!source || !source.indexed_revision_id) return null;
-  const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
+  const { data: revision, error: revisionError } = await db
+    .from("knowledge_source_revisions")
     .select("content_checksum")
     .eq("knowledge_space_id", input.spaceId)
-    .eq("id", source.indexed_revision_id as string)
+    .eq("id", source.indexed_revision_id)
     .single();
   if (revisionError) throw revisionError;
-  if (!revision || revision.content_checksum !== input.normalizedChecksum) return null;
-  const { data: doc, error: docError } = await db.from("knowledge_indexed_documents")
+  if (revision.content_checksum !== input.normalizedChecksum) return null;
+  const { data: doc, error: docError } = await db
+    .from("knowledge_indexed_documents")
     .select("workspace_key, document_key, content_checksum, pipeline_hash")
     .eq("knowledge_space_id", input.spaceId)
-    .eq("revision_id", source.indexed_revision_id as string)
+    .eq("revision_id", source.indexed_revision_id)
     .maybeSingle();
   if (docError) throw docError;
   if (!doc) return null;
   return {
-    sourceId: source.id as string,
-    revisionId: source.indexed_revision_id as string,
-    workspaceKey: doc.workspace_key as string,
-    documentKey: doc.document_key as string,
-    contentChecksum: doc.content_checksum as string,
-    pipelineHash: doc.pipeline_hash as string,
+    sourceId: source.id,
+    revisionId: source.indexed_revision_id,
+    workspaceKey: doc.workspace_key,
+    documentKey: doc.document_key,
+    contentChecksum: doc.content_checksum,
+    pipelineHash: doc.pipeline_hash,
   };
 }
 
@@ -922,7 +1019,7 @@ async function downloadMarkdown(
   input: { bucket: string; storageKey: string },
 ): Promise<{ bytes: Uint8Array; checksum: string }> {
   const { data, error } = await db.storage.from(input.bucket).download(input.storageKey);
-  if (error || !data) {
+  if (error) {
     throw Object.assign(new Error("WEB_SCRAPE_INDEX_ARTIFACT_UNAVAILABLE"), {
       code: "WEB_SCRAPE_INDEX_ARTIFACT_UNAVAILABLE",
     });
@@ -936,35 +1033,41 @@ async function recomputeIndexedJob(
   db: ReturnType<typeof createAdminSupabase>,
   jobId: string,
 ): Promise<void> {
-  const { data: job, error: jobError } = await db.from("web_scrape_jobs")
+  const { data: job, error: jobError } = await db
+    .from("web_scrape_jobs")
     .select("operation, state")
     .eq("id", jobId)
     .single();
   if (jobError) throw jobError;
-  if (!job) return;
-  const { data: rows, error: rowsError } = await db.from("web_scrape_item_revisions")
+
+  const { data: rows, error: rowsError } = await db
+    .from("web_scrape_item_revisions")
     .select("result_kind, state")
     .eq("job_id", jobId);
   if (rowsError) throw rowsError;
-  const list = (rows ?? []) as Array<{ result_kind: string | null; state: string | null }>;
+  const list = rows as Array<{ result_kind: string | null; state: string | null }>;
   const counts = buildResultCounts(list);
-  const nextState = deriveJobNextState(job.operation as string, job.state as string, counts);
-  const isTerminal = nextState === "failed" || nextState === "cancelled" || nextState === "completed";
-  const { error } = await db.from("web_scrape_jobs").update({
-    state: nextState,
-    counts: {
-      discovered: counts.discovered,
-      acquired: counts.acquired,
-      failed: counts.failed,
-      needsReview: counts.needsReview,
-      indexing: counts.indexing,
-      indexed: counts.indexed,
-      rejected: counts.rejected,
-    } as unknown as Json,
-    state_changed_at: new Date().toISOString(),
-    terminal_at: isTerminal ? new Date().toISOString() : null,
-    updated_at: new Date().toISOString(),
-  } as never).eq("id", jobId);
+  const nextState = deriveJobNextState(job.operation, job.state, counts);
+  const isTerminal =
+    nextState === "failed" || nextState === "cancelled" || nextState === "completed";
+  const { error } = await db
+    .from("web_scrape_jobs")
+    .update({
+      state: nextState,
+      counts: {
+        discovered: counts.discovered,
+        acquired: counts.acquired,
+        failed: counts.failed,
+        needsReview: counts.needsReview,
+        indexing: counts.indexing,
+        indexed: counts.indexed,
+        rejected: counts.rejected,
+      } as unknown as Json,
+      state_changed_at: new Date().toISOString(),
+      terminal_at: isTerminal ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    } as never)
+    .eq("id", jobId);
   if (error) throw error;
 }
 
@@ -972,7 +1075,8 @@ async function markIndexResultFailed(
   db: ReturnType<typeof createAdminSupabase>,
   input: { resultId: string; workerId: string; code: string; retryable: boolean; spaceId: string },
 ): Promise<void> {
-  const { data: result, error: resultError } = await db.from("web_scrape_item_revisions")
+  const { data: result, error: resultError } = await db
+    .from("web_scrape_item_revisions")
     .select("job_id")
     .eq("knowledge_space_id", input.spaceId)
     .eq("id", input.resultId)
@@ -984,16 +1088,21 @@ async function markIndexResultFailed(
       code: "WEB_SCRAPE_INDEX_LEASE_INVALID",
     });
   }
-  const { error: updateError } = await db.from("web_scrape_item_revisions").update({
-    state: "failed",
-    failure_code: input.code.slice(0, 100),
-    retryable: input.retryable,
-    index_lease_owner: null,
-    index_lease_expires_at: null,
-    updated_at: new Date().toISOString(),
-  } as never).eq("knowledge_space_id", input.spaceId).eq("id", input.resultId).eq("index_lease_owner", input.workerId);
+  const { error: updateError } = await db
+    .from("web_scrape_item_revisions")
+    .update({
+      state: "failed",
+      failure_code: input.code.slice(0, 100),
+      retryable: input.retryable,
+      index_lease_owner: null,
+      index_lease_expires_at: null,
+      updated_at: new Date().toISOString(),
+    } as never)
+    .eq("knowledge_space_id", input.spaceId)
+    .eq("id", input.resultId)
+    .eq("index_lease_owner", input.workerId);
   if (updateError) throw updateError;
-  await recomputeIndexedJob(db, result.job_id as string);
+  await recomputeIndexedJob(db, result.job_id);
 }
 
 async function purgeJobOptionsImpl(
@@ -1053,15 +1162,11 @@ export function createIndexWorkerRepository(
   };
 }
 
-export async function claimNextIndexResult(
-  workerId: string,
-): Promise<ClaimedIndexResult | null> {
+export async function claimNextIndexResult(workerId: string): Promise<ClaimedIndexResult | null> {
   return createIndexWorkerRepository().claimNextIndexResult(workerId);
 }
 
-export async function claimNextOptionsPurge(
-  workerId: string,
-): Promise<ClaimedOptionsPurge | null> {
+export async function claimNextOptionsPurge(workerId: string): Promise<ClaimedOptionsPurge | null> {
   return createIndexWorkerRepository().claimNextOptionsPurge(workerId);
 }
 
@@ -1072,11 +1177,10 @@ export async function purgeJobOptions(jobId: string, workerId: string): Promise<
 export type IndexResultPorts = {
   repository: Pick<IndexWorkerRepository, "completeResultIndex" | "markIndexResultFailed">;
   client: LightRagClient;
-  deriveKeys(input: {
-    spaceId: string;
-    jobId: string;
-    resultId: string;
-  }): { workspaceKey: string; documentKey: string };
+  deriveKeys(input: { spaceId: string; jobId: string; resultId: string }): {
+    workspaceKey: string;
+    documentKey: string;
+  };
   downloadMarkdown(input: { bucket: string; storageKey: string }): Promise<{
     bytes: Uint8Array;
     checksum: string;
@@ -1145,8 +1249,8 @@ export async function processIndexResultWork(
 }
 
 export type IndexScrapingDependencies = {
-  claimIndexResult?(workerId: string): Promise<ClaimedIndexResult | null>;
-  claimOptionsPurge?(workerId: string): Promise<ClaimedOptionsPurge | null>;
+  claimIndexResult?: (workerId: string) => Promise<ClaimedIndexResult | null>;
+  claimOptionsPurge?: (workerId: string) => Promise<ClaimedOptionsPurge | null>;
   buildIndexPorts?(claimed: ClaimedIndexResult): Promise<IndexResultPorts>;
   processIndexResult?(claimed: ClaimedIndexResult, signal: AbortSignal): Promise<void>;
   processPurge?(purge: ClaimedOptionsPurge): Promise<void>;

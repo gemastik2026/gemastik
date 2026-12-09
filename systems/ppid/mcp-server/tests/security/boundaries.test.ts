@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AddressInfo } from "node:net";
+import { type AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
@@ -13,7 +13,7 @@ function createRuntime(logger = createLogger("error")) {
   return createPpidMcpRuntime({
     createServer: async () => {
       const server = new McpServer({ name: "security-test", version: "1.0.0" });
-      server.tool("greet", "A test tool", () => ({
+      server.registerTool("greet", { description: "A test tool" }, () => ({
         content: [{ type: "text" as const, text: "hello" }],
       }));
       return server;
@@ -150,24 +150,28 @@ describe("PPID MCP security boundary", () => {
         baseUrl: "http://localhost:8000",
         token: "test-token".repeat(4),
       });
-      const fetchMock = vi.fn()
-        .mockRejectedValueOnce(new DOMException("timed out", "AbortError"));
+      const fetchMock = vi.fn().mockRejectedValueOnce(new DOMException("timed out", "AbortError"));
       vi.stubGlobal("fetch", fetchMock);
 
       const signal = new AbortController().signal;
-      await expect(client.create({
-        nama_lengkap: "Test User",
-        nik: "1234567890123456",
-        alamat: "Jl. Test",
-        pekerjaan: "Test",
-        no_telpon: "081234567890",
-        email: "test@example.com",
-        rincian_informasi: "Test info",
-        tujuan_penggunaan: "Test purpose",
-        cara_memperoleh: "salinan",
-        cara_mendapatkan_salinan: "email",
-        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
-      }, signal)).rejects.toMatchObject({
+      await expect(
+        client.create(
+          {
+            nama_lengkap: "Test User",
+            nik: "1234567890123456",
+            alamat: "Jl. Test",
+            pekerjaan: "Test",
+            no_telpon: "081234567890",
+            email: "test@example.com",
+            rincian_informasi: "Test info",
+            tujuan_penggunaan: "Test purpose",
+            cara_memperoleh: "salinan",
+            cara_mendapatkan_salinan: "email",
+            idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+          },
+          signal,
+        ),
+      ).rejects.toMatchObject({
         code: "MUTATION_RESULT_UNKNOWN",
         retryable: false,
       });
@@ -192,18 +196,21 @@ describe("PPID MCP security boundary", () => {
       const signal = new AbortController().signal;
       let error: unknown;
       try {
-        await client.validate({
-          nama_lengkap: "Test User",
-          nik: "1234567890123456",
-          alamat: "Jl. Test",
-          pekerjaan: "Test",
-          no_telpon: "081234567890",
-          email: "test@example.com",
-          rincian_informasi: "Test info",
-          tujuan_penggunaan: "Test purpose",
-          cara_memperoleh: "salinan",
-          cara_mendapatkan_salinan: "email",
-        }, signal);
+        await client.validate(
+          {
+            nama_lengkap: "Test User",
+            nik: "1234567890123456",
+            alamat: "Jl. Test",
+            pekerjaan: "Test",
+            no_telpon: "081234567890",
+            email: "test@example.com",
+            rincian_informasi: "Test info",
+            tujuan_penggunaan: "Test purpose",
+            cara_memperoleh: "salinan",
+            cara_mendapatkan_salinan: "email",
+          },
+          signal,
+        );
       } catch (err) {
         error = err;
       }

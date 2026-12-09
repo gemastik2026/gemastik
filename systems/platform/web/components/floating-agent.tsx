@@ -7,11 +7,7 @@ type FloatingAgentProps = {
   onDismissTooltip: () => void;
 };
 
-export function FloatingAgent({
-  onOpen,
-  showTooltip,
-  onDismissTooltip,
-}: FloatingAgentProps) {
+export function FloatingAgent({ onOpen, showTooltip, onDismissTooltip }: FloatingAgentProps) {
   return (
     <div className="floating-agent" data-testid="floating-agent">
       {showTooltip ? (
@@ -34,7 +30,9 @@ export function FloatingAgent({
         className="floating-agent__button"
         type="button"
         aria-label="Buka bantuan Gov-Agent"
-        onClick={(event) => onOpen(event.currentTarget)}
+        onClick={(event) => {
+          onOpen(event.currentTarget);
+        }}
       >
         <Image
           className="floating-agent__mascot"

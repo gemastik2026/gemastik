@@ -10,7 +10,8 @@ type ActionResult = { ok: true } | { ok: false; error: string };
 const idInput = z.uuid();
 
 function formValue(formData: FormData, name: string) {
-  return typeof formData.get(name) === "string" ? String(formData.get(name)) : "";
+  const value = formData.get(name);
+  return typeof value === "string" ? value : "";
 }
 
 function safeError(error: unknown) {
@@ -19,20 +20,44 @@ function safeError(error: unknown) {
 }
 
 const logoTypes = {
-  "image/png": { extension: "png", signature: (bytes: Uint8Array) => bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a },
-  "image/jpeg": { extension: "jpg", signature: (bytes: Uint8Array) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff },
-  "image/webp": { extension: "webp", signature: (bytes: Uint8Array) => bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP" },
+  "image/png": {
+    extension: "png",
+    signature: (bytes: Uint8Array) =>
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a,
+  },
+  "image/jpeg": {
+    extension: "jpg",
+    signature: (bytes: Uint8Array) =>
+      bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+  },
+  "image/webp": {
+    extension: "webp",
+    signature: (bytes: Uint8Array) =>
+      bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP",
+  },
 } as const;
 
 type LogoContentType = keyof typeof logoTypes;
 
 async function parseLogo(file: FormDataEntryValue | null) {
-  if (!(file instanceof File) || file.size === 0) throw new Error("Pilih berkas logo terlebih dahulu.");
+  if (!(file instanceof File) || file.size === 0)
+    throw new Error("Pilih berkas logo terlebih dahulu.");
   if (file.size > 2 * 1024 * 1024) throw new Error("Ukuran logo maksimal 2 MiB.");
   if (!(file.type in logoTypes)) throw new Error("Format logo harus PNG, JPEG, atau WebP.");
   const contentType = file.type as LogoContentType;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!logoTypes[contentType].signature(bytes)) throw new Error("Isi berkas logo tidak sesuai dengan formatnya.");
+  if (!logoTypes[contentType].signature(bytes))
+    throw new Error("Isi berkas logo tidak sesuai dengan formatnya.");
   return { bytes, contentType, extension: logoTypes[contentType].extension };
 }
 
@@ -59,13 +84,10 @@ export async function setInstitutionStatus(formData: FormData): Promise<ActionRe
   await requirePlatformAdmin();
   try {
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
-    const result = await apiServerRequest(
-      `/api/platform/institutions/${institutionId}/status`,
-      {
-        method: "PATCH",
-        body: { status: formValue(formData, "status") },
-      },
-    );
+    const result = await apiServerRequest(`/api/platform/institutions/${institutionId}/status`, {
+      method: "PATCH",
+      body: { status: formValue(formData, "status") },
+    });
     if (!result.ok) throw new Error(result.error ?? "INSTITUTION_STATUS_FAILED");
     revalidatePath("/platform");
     revalidatePath("/platform/institutions");
@@ -81,16 +103,13 @@ export async function updateInstitutionLogo(formData: FormData): Promise<ActionR
   try {
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
     const logo = await parseLogo(formData.get("logo"));
-    const result = await apiServerRequest(
-      `/api/platform/institutions/${institutionId}/logo`,
-      {
-        method: "POST",
-        body: {
-          contentType: logo.contentType,
-          contentBase64: Buffer.from(logo.bytes).toString("base64"),
-        },
+    const result = await apiServerRequest(`/api/platform/institutions/${institutionId}/logo`, {
+      method: "POST",
+      body: {
+        contentType: logo.contentType,
+        contentBase64: Buffer.from(logo.bytes).toString("base64"),
       },
-    );
+    });
     if (!result.ok) throw new Error(result.error ?? "LOGO_UPDATE_FAILED");
     revalidatePath("/platform");
     revalidatePath("/platform/institutions");

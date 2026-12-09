@@ -28,14 +28,27 @@ const institutionId = "11111111-1111-4111-8111-111111111111";
 const sourceId = "22222222-2222-4222-8222-222222222222";
 const revisionId = "33333333-3333-4333-8333-333333333333";
 const jobId = "44444444-4444-4444-8444-444444444444";
-const context = createWorkspaceKnowledgeContext({
-  actor: {
-    id: actorId,
-    email: "editor@example.go.id",
-    displayName: "Editor",
-    globalRole: null,
-    disabled: false,
-    memberships: [{
+const context = createWorkspaceKnowledgeContext(
+  {
+    actor: {
+      id: actorId,
+      email: "editor@example.go.id",
+      displayName: "Editor",
+      globalRole: null,
+      disabled: false,
+      memberships: [
+        {
+          institutionId,
+          institutionSlug: "editor-workspace",
+          institutionName: "Editor Workspace",
+          institutionLogoUrl: "",
+          institutionStatus: "active",
+          membershipStatus: "active",
+          role: "institution_admin",
+        },
+      ],
+    },
+    membership: {
       institutionId,
       institutionSlug: "editor-workspace",
       institutionName: "Editor Workspace",
@@ -43,18 +56,10 @@ const context = createWorkspaceKnowledgeContext({
       institutionStatus: "active",
       membershipStatus: "active",
       role: "institution_admin",
-    }],
+    },
   },
-  membership: {
-    institutionId,
-    institutionSlug: "editor-workspace",
-    institutionName: "Editor Workspace",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  },
-}, "editor-workspace");
+  "editor-workspace",
+);
 const platformContext = createPlatformKnowledgeContext({
   id: actorId,
   email: "platform@example.go.id",
@@ -78,12 +83,10 @@ const input: SaveKnowledgeSourceInput = {
   sourceId,
   expectedEditVersion: 7,
   title: "Judul baru",
-    markdown: "# Isi baru\n",
+  markdown: "# Isi baru\n",
 };
 
-function editingPorts(
-  overrides: Partial<KnowledgeEditingPorts> = {},
-): KnowledgeEditingPorts {
+function editingPorts(overrides: Partial<KnowledgeEditingPorts> = {}): KnowledgeEditingPorts {
   return {
     assertAccess: async () => institutionSpace,
     upload: async () => undefined,
@@ -122,12 +125,14 @@ describe("knowledge snapshots", () => {
   });
 
   it("rejects malformed identifiers and checksums before making a path", () => {
-    expect(() => knowledgeRevisionSnapshotPath({
-      space: institutionSpace,
-      sourceId: "../tenant",
-      revisionId,
-      checksum: "a".repeat(64),
-    })).toThrow();
+    expect(() =>
+      knowledgeRevisionSnapshotPath({
+        space: institutionSpace,
+        sourceId: "../tenant",
+        revisionId,
+        checksum: "a".repeat(64),
+      }),
+    ).toThrow();
   });
 
   it("rejects a downloaded object whose bytes do not match the revision checksum", async () => {
@@ -135,12 +140,14 @@ describe("knowledge snapshots", () => {
     const otherChecksum = createHash("sha256").update(bytes).digest("hex");
     storageDownload.mockResolvedValue({ data: new Blob([bytes]), error: null });
 
-    await expect(downloadVerifiedKnowledgeSnapshot({
-      bucket: "knowledge-files",
-      path: [institutionId, sourceId, "revisions", revisionId, otherChecksum + ".md"].join("/"),
-      expectedChecksum: "0".repeat(64),
-      sourceId,
-    })).rejects.toThrow("SNAPSHOT_CHECKSUM_MISMATCH");
+    await expect(
+      downloadVerifiedKnowledgeSnapshot({
+        bucket: "knowledge-files",
+        path: [institutionId, sourceId, "revisions", revisionId, otherChecksum + ".md"].join("/"),
+        expectedChecksum: "0".repeat(64),
+        sourceId,
+      }),
+    ).rejects.toThrow("SNAPSHOT_CHECKSUM_MISMATCH");
   });
 });
 
@@ -160,18 +167,30 @@ describe("saveKnowledgeSourceRevision", () => {
     const calls: string[] = [];
     let savedPath = "";
     let savedContext = context;
-    const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      assertAccess: async () => { calls.push("access"); return institutionSpace; },
-      upload: async () => { calls.push("upload"); },
-      save: async ({ context: currentContext, path }) => {
-        calls.push("rpc");
-        savedContext = currentContext;
-        savedPath = path;
-        return { revision_id: revisionId, edit_version: 8, job_id: jobId };
-      },
-      remove: async () => { calls.push("remove"); },
-      logCleanupFailure: async () => { calls.push("log-cleanup"); },
-    }));
+    const result = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        assertAccess: async () => {
+          calls.push("access");
+          return institutionSpace;
+        },
+        upload: async () => {
+          calls.push("upload");
+        },
+        save: async ({ context: currentContext, path }) => {
+          calls.push("rpc");
+          savedContext = currentContext;
+          savedPath = path;
+          return { revision_id: revisionId, edit_version: 8, job_id: jobId };
+        },
+        remove: async () => {
+          calls.push("remove");
+        },
+        logCleanupFailure: async () => {
+          calls.push("log-cleanup");
+        },
+      }),
+    );
 
     expect(calls).toEqual(["access", "upload", "rpc"]);
     expect(savedContext).toBe(context);
@@ -192,12 +211,17 @@ describe("saveKnowledgeSourceRevision", () => {
       revisionId,
       markdown: input.markdown,
     }).path;
-    const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      save: async () => {
-        throw Object.assign(new Error("VERSION_CONFLICT:9"), { code: "40001" });
-      },
-      remove: async (object) => { removed.push(object); },
-    }));
+    const result = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        save: async () => {
+          throw Object.assign(new Error("VERSION_CONFLICT:9"), { code: "40001" });
+        },
+        remove: async (object) => {
+          removed.push(object);
+        },
+      }),
+    );
 
     expect(result).toEqual({
       error: {
@@ -235,10 +259,15 @@ describe("saveKnowledgeSourceRevision", () => {
 
   it("maps a Storage upload failure without calling the save RPC", async () => {
     const save = vi.fn();
-    const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      upload: async () => { throw new Error("object_exists"); },
-      save,
-    }));
+    const result = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        upload: async () => {
+          throw new Error("object_exists");
+        },
+        save,
+      }),
+    );
 
     expect(result).toEqual({
       error: { code: "STORAGE", message: "Penyimpanan gagal." },
@@ -254,10 +283,17 @@ describe("saveKnowledgeSourceRevision", () => {
       revisionId,
       markdown: input.markdown,
     }).path;
-    const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      save: async () => { throw new Error("unexpected database failure"); },
-      remove: async (object) => { removed.push(object); },
-    }));
+    const result = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        save: async () => {
+          throw new Error("unexpected database failure");
+        },
+        remove: async (object) => {
+          removed.push(object);
+        },
+      }),
+    );
 
     expect(result).toEqual({
       error: { code: "STORAGE", message: "Penyimpanan gagal." },
@@ -267,11 +303,18 @@ describe("saveKnowledgeSourceRevision", () => {
 
   it("logs a cleanup failure with only stable identifiers", async () => {
     const logCleanupFailure = vi.fn();
-    const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      save: async () => { throw new Error("unexpected database failure"); },
-      remove: async () => { throw new Error("remove failed"); },
-      logCleanupFailure,
-    }));
+    const result = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        save: async () => {
+          throw new Error("unexpected database failure");
+        },
+        remove: async () => {
+          throw new Error("remove failed");
+        },
+        logCleanupFailure,
+      }),
+    );
 
     expect(result).toMatchObject({ error: { code: "STORAGE" } });
     expect(logCleanupFailure).toHaveBeenCalledWith({
@@ -284,10 +327,15 @@ describe("saveKnowledgeSourceRevision", () => {
 
   it("rejects inactive or cross-tenant sources before any upload", async () => {
     const upload = vi.fn();
-    const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      assertAccess: async () => { throw new Error("Sumber tidak ditemukan."); },
-      upload,
-    }));
+    const result = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        assertAccess: async () => {
+          throw new Error("Sumber tidak ditemukan.");
+        },
+        upload,
+      }),
+    );
 
     expect(result).toEqual({
       error: { code: "UNAVAILABLE", message: "Sumber tidak tersedia." },
@@ -298,14 +346,24 @@ describe("saveKnowledgeSourceRevision", () => {
   it("produces a new UUID and snapshot path for a repeated unchanged save", async () => {
     uuids = [revisionId, "99999999-9999-4999-8999-999999999999"];
     const uploads: string[] = [];
-    const first = await saveKnowledgeSourceRevision(input, editingPorts({
-      save: async ({ revisionId: rid }) => ({ revision_id: rid, edit_version: 8, job_id: jobId }),
-      upload: async ({ path }) => { uploads.push(path); },
-    }));
-    const second = await saveKnowledgeSourceRevision(input, editingPorts({
-      save: async ({ revisionId: rid }) => ({ revision_id: rid, edit_version: 8, job_id: jobId }),
-      upload: async ({ path }) => { uploads.push(path); },
-    }));
+    const first = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        save: async ({ revisionId: rid }) => ({ revision_id: rid, edit_version: 8, job_id: jobId }),
+        upload: async ({ path }) => {
+          uploads.push(path);
+        },
+      }),
+    );
+    const second = await saveKnowledgeSourceRevision(
+      input,
+      editingPorts({
+        save: async ({ revisionId: rid }) => ({ revision_id: rid, edit_version: 8, job_id: jobId }),
+        upload: async ({ path }) => {
+          uploads.push(path);
+        },
+      }),
+    );
 
     expect(first).toEqual({ revisionId, editVersion: 8, jobId, status: "indexing" });
     expect(second).toEqual({

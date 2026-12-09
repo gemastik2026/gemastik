@@ -1,6 +1,6 @@
 import "server-only";
 
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import type { GovAgentService } from "@/lib/gov-agent/service";
 import { turnRequestSchema } from "@/lib/gov-agent/contracts";
 import {
@@ -14,12 +14,8 @@ let service: GovAgentService | null = null;
 
 async function getService(): Promise<GovAgentService> {
   if (!service) {
-    const { GovAgentRepositoryImpl } = await import(
-      "@/lib/gov-agent/repository"
-    );
-    const { GovAgentServiceImpl } = await import(
-      "@/lib/gov-agent/service"
-    );
+    const { GovAgentRepositoryImpl } = await import("@/lib/gov-agent/repository");
+    const { GovAgentServiceImpl } = await import("@/lib/gov-agent/service");
     service = new GovAgentServiceImpl(new GovAgentRepositoryImpl());
   }
   return service;
@@ -39,18 +35,14 @@ export async function POST(
   try {
     checkOrigin(request);
   } catch {
-    return NextResponse.json(
-      { error: "ORIGIN_REJECTED" },
-      { status: 403 },
-    );
+    return NextResponse.json({ error: "ORIGIN_REJECTED" }, { status: 403 });
   }
 
   let body: unknown;
   try {
     body = await parseRequestBody(request);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "INVALID_REQUEST";
+    const message = err instanceof Error ? err.message : "INVALID_REQUEST";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 

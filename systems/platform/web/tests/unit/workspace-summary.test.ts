@@ -24,7 +24,16 @@ const base = {
     { status: "unhealthy" as const },
     { status: "unknown" as const },
   ],
-  activity: [{ id: 1, action: "agent.updated", objectType: "agent", result: "success", createdAt: "2026-07-22T03:00:00.000Z", metadata: { status: "draft" } }],
+  activity: [
+    {
+      id: 1,
+      action: "agent.updated",
+      objectType: "agent",
+      result: "success",
+      createdAt: "2026-07-22T03:00:00.000Z",
+      metadata: { status: "draft" },
+    },
+  ],
 };
 
 describe("adaptive workspace overview", () => {
@@ -32,12 +41,14 @@ describe("adaptive workspace overview", () => {
     const view = buildWorkspaceOverview({
       ...base,
       connections: [{ status: "healthy" as const }],
-      agents: [{
-        id: "00000000-0000-4000-8000-000000000101",
-        name: "Agent PPID",
-        identityComplete: true,
-        activeSkillCount: 1,
-      }],
+      agents: [
+        {
+          id: "00000000-0000-4000-8000-000000000101",
+          name: "Agent PPID",
+          identityComplete: true,
+          activeSkillCount: 1,
+        },
+      ],
       skills: [
         { publication_status: "published", archived_at: null },
         { publication_status: "unpublished", archived_at: null },
@@ -51,12 +62,14 @@ describe("adaptive workspace overview", () => {
   it("does not require retired Agent identity fields for a ready global workspace", () => {
     const view = buildWorkspaceOverview({
       ...base,
-      agents: [{
-        id: "00000000-0000-4000-8000-000000000001",
-        name: "Agen Bojonegoro",
-        identityComplete: false,
-        activeSkillCount: 1,
-      }],
+      agents: [
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          name: "Agen Bojonegoro",
+          identityComplete: false,
+          activeSkillCount: 1,
+        },
+      ],
       skills: [{ publication_status: "published", archived_at: null }],
       knowledge: [{ status: "ready" as const }],
       connections: [{ status: "healthy" as const }],
@@ -89,14 +102,19 @@ describe("adaptive workspace overview", () => {
   it("never invents percentages and deep-links the earliest real blocker", () => {
     const view = buildWorkspaceOverview({ ...base, agents: [] });
     expect(view.progress).toEqual({ completed: 1, total: 3 });
-    expect(view.nextAction).toEqual({ label: "Periksa Skills", href: "/workspace/ppid-bojonegoro/skills" });
-    expect(view.blockers[0]).toEqual({ label: "Invariant workspace belum siap", href: "/workspace/ppid-bojonegoro/skills" });
+    expect(view.nextAction).toEqual({
+      label: "Periksa Skills",
+      href: "/workspace/ppid-bojonegoro/skills",
+    });
+    expect(view.blockers[0]).toEqual({
+      label: "Invariant workspace belum siap",
+      href: "/workspace/ppid-bojonegoro/skills",
+    });
     expect(JSON.stringify(view)).not.toContain("sandbox");
     expect(JSON.stringify(view)).not.toContain("Skenario");
     expect(JSON.stringify(view)).not.toContain("percent");
   });
 });
-
 
 type OverviewApiResult = {
   ok: boolean;
@@ -127,7 +145,9 @@ function overviewApiResult(path: string): OverviewApiResult {
       ok: true,
       status: 200,
       error: null,
-      data: { skills: [{ agentId: GLOBAL_AGENT_ID, publicationStatus: "published", archivedAt: null }] },
+      data: {
+        skills: [{ agentId: GLOBAL_AGENT_ID, publicationStatus: "published", archivedAt: null }],
+      },
     };
   }
   if (path.endsWith("/knowledge")) {
@@ -152,14 +172,16 @@ function overviewApiResult(path: string): OverviewApiResult {
       status: 200,
       error: null,
       data: {
-        events: [{
-          id: 1,
-          action: "agent.updated",
-          object_type: "agent",
-          result: "success",
-          created_at: "2026-07-22T03:00:00.000Z",
-          metadata: { status: "draft" },
-        }],
+        events: [
+          {
+            id: 1,
+            action: "agent.updated",
+            object_type: "agent",
+            result: "success",
+            created_at: "2026-07-22T03:00:00.000Z",
+            metadata: { status: "draft" },
+          },
+        ],
       },
     };
   }
@@ -197,7 +219,9 @@ describe("workspace overview data loading", () => {
       institutionSlug: "ppid",
     });
 
-    const agentCall = apiServerRequest.mock.calls.find(([path]) => path === "/api/workspaces/ppid/agent");
+    const agentCall = apiServerRequest.mock.calls.find(
+      ([path]) => path === "/api/workspaces/ppid/agent",
+    );
     expect(agentCall).toBeTruthy();
   });
 

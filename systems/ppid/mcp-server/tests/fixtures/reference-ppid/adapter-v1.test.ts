@@ -26,7 +26,9 @@ async function startAdapter() {
 
 afterEach(async () => {
   await Promise.all(closeables.splice(0).map((adapter) => adapter.close()));
-  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 function structuredContent(result: unknown) {
@@ -53,18 +55,21 @@ describe("PPID reference MCP adapter", () => {
         "ppid.validate_information_request",
         "validate_application_draft",
       ]);
-      expect(tools.tools.find((tool) => tool.name === "create_test_application")?.inputSchema.properties)
-        .toMatchObject({ idempotencyKey: { format: "uuid" } });
+      expect(
+        tools.tools.find((tool) => tool.name === "create_test_application")?.inputSchema.properties,
+      ).toMatchObject({ idempotencyKey: { format: "uuid" } });
 
-      const validation = structuredContent(await client.callTool({
-        name: "validate_application_draft",
-        arguments: {
-          applicantName: "  Rina  Pratama ",
-          email: "RINA@EXAMPLE.TEST ",
-          informationRequested: " Village budget data ",
-          purpose: " Public oversight ",
-        },
-      }));
+      const validation = structuredContent(
+        await client.callTool({
+          name: "validate_application_draft",
+          arguments: {
+            applicantName: "  Rina  Pratama ",
+            email: "RINA@EXAMPLE.TEST ",
+            informationRequested: " Village budget data ",
+            purpose: " Public oversight ",
+          },
+        }),
+      );
       expect(validation).toEqual({
         valid: true,
         missingFields: [],
@@ -77,61 +82,88 @@ describe("PPID reference MCP adapter", () => {
       });
 
       const idempotencyKey = "a0a1d098-2b7b-4ddc-88d3-1a06a581fa2a";
-      const first = structuredContent(await client.callTool({
-        name: "create_test_application",
-        arguments: {
-          applicantName: "Rina Pratama",
-          email: "rina@example.test",
-          informationRequested: "Village budget data",
-          purpose: "Public oversight",
-          idempotencyKey,
-        },
-      }));
-      const duplicate = structuredContent(await client.callTool({
-        name: "create_test_application",
-        arguments: {
-          applicantName: "Rina Pratama",
-          email: "rina@example.test",
-          informationRequested: "Village budget data",
-          purpose: "Public oversight",
-          idempotencyKey,
-        },
-      }));
+      const first = structuredContent(
+        await client.callTool({
+          name: "create_test_application",
+          arguments: {
+            applicantName: "Rina Pratama",
+            email: "rina@example.test",
+            informationRequested: "Village budget data",
+            purpose: "Public oversight",
+            idempotencyKey,
+          },
+        }),
+      );
+      const duplicate = structuredContent(
+        await client.callTool({
+          name: "create_test_application",
+          arguments: {
+            applicantName: "Rina Pratama",
+            email: "rina@example.test",
+            informationRequested: "Village budget data",
+            purpose: "Public oversight",
+            idempotencyKey,
+          },
+        }),
+      );
 
-      expect(first).toMatchObject({ status: "submitted", duplicate: false, reference: expect.any(String) });
-      expect(duplicate).toEqual({ status: "submitted", reference: first.reference, duplicate: true });
+      expect(first).toMatchObject({
+        status: "submitted",
+        duplicate: false,
+        reference: expect.any(String),
+      });
+      expect(duplicate).toEqual({
+        status: "submitted",
+        reference: first.reference,
+        duplicate: true,
+      });
 
-      const status = structuredContent(await client.callTool({
-        name: "get_test_application_status",
-        arguments: { reference: first.reference },
-      }));
-      expect(status).toMatchObject({ status: "found", applicationStatus: "submitted", updatedAt: expect.any(String) });
+      const status = structuredContent(
+        await client.callTool({
+          name: "get_test_application_status",
+          arguments: { reference: first.reference },
+        }),
+      );
+      expect(status).toMatchObject({
+        status: "found",
+        applicationStatus: "submitted",
+        updatedAt: expect.any(String),
+      });
 
-      const missingFields = structuredContent(await client.callTool({
-        name: "validate_application_draft",
-        arguments: { applicantName: "", email: "", informationRequested: "", purpose: "" },
-      }));
+      const missingFields = structuredContent(
+        await client.callTool({
+          name: "validate_application_draft",
+          arguments: { applicantName: "", email: "", informationRequested: "", purpose: "" },
+        }),
+      );
       expect(missingFields).toEqual({
         valid: false,
         missingFields: ["applicantName", "email", "informationRequested", "purpose"],
         normalizedDraft: { applicantName: "", email: "", informationRequested: "", purpose: "" },
       });
-      const rejected = structuredContent(await client.callTool({
-        name: "create_test_application",
-        arguments: {
-          applicantName: "", email: "", informationRequested: "", purpose: "",
-          idempotencyKey: "491ab438-a1c1-4d5e-9b9f-6bf1f798e270",
-        },
-      }));
+      const rejected = structuredContent(
+        await client.callTool({
+          name: "create_test_application",
+          arguments: {
+            applicantName: "",
+            email: "",
+            informationRequested: "",
+            purpose: "",
+            idempotencyKey: "491ab438-a1c1-4d5e-9b9f-6bf1f798e270",
+          },
+        }),
+      );
       expect(rejected).toEqual({
         status: "rejected",
         missingFields: ["applicantName", "email", "informationRequested", "purpose"],
       });
 
-      const unknown = structuredContent(await client.callTool({
-        name: "get_test_application_status",
-        arguments: { reference: "PPID-TEST-000000000000" },
-      }));
+      const unknown = structuredContent(
+        await client.callTool({
+          name: "get_test_application_status",
+          arguments: { reference: "PPID-TEST-000000000000" },
+        }),
+      );
       expect(unknown).toEqual({ status: "not_found" });
 
       const conflict = await client.callTool({

@@ -1,25 +1,11 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Query,
-  Res,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { IsIn, IsInt, Min } from "class-validator";
 import { Type } from "class-transformer";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin } from "../common/access";
-import {
-  isNumberedPageQuery,
-  parsePageWindow,
-  type NumberedPageQuery,
-} from "../common/pagination";
+import { isNumberedPageQuery, parsePageWindow, type NumberedPageQuery } from "../common/pagination";
 import { SkillsService, type SkillScope } from "./skills.service";
 
 class LifecycleDto {
@@ -140,11 +126,7 @@ export class WorkspaceSkillsController {
     @Body() body: DeleteSkillDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.skills.hardDelete(
-      workspaceScope(actor, slug),
-      skillId,
-      body.expectedLockVersion,
-    );
+    return this.skills.hardDelete(workspaceScope(actor, slug), skillId, body.expectedLockVersion);
   }
 
   @Get(":skillId/download")
@@ -168,11 +150,7 @@ export class WorkspaceSkillsController {
     @CurrentActor() actor: RequestActor | undefined,
     @Res() response: Response,
   ) {
-    const result = await this.skills.readFile(
-      workspaceScope(actor, slug),
-      skillId,
-      fileId,
-    );
+    const result = await this.skills.readFile(workspaceScope(actor, slug), skillId, fileId);
     response.setHeader("Content-Type", result.contentType);
     response.setHeader("Content-Disposition", contentDisposition(result.filename));
     response.send(Buffer.from(result.bytes));
@@ -186,11 +164,7 @@ export class WorkspaceSkillsController {
     @Body() body: LifecycleDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.skills.archive(
-      workspaceScope(actor, slug),
-      skillId,
-      body.expectedLockVersion,
-    );
+    return this.skills.archive(workspaceScope(actor, slug), skillId, body.expectedLockVersion);
   }
 
   @Post(":skillId/restore")
@@ -201,11 +175,7 @@ export class WorkspaceSkillsController {
     @Body() body: LifecycleDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.skills.restore(
-      workspaceScope(actor, slug),
-      skillId,
-      body.expectedLockVersion,
-    );
+    return this.skills.restore(workspaceScope(actor, slug), skillId, body.expectedLockVersion);
   }
 
   @Post(":skillId/publication")
@@ -232,7 +202,8 @@ export class PlatformSkillsController {
   @Get()
   async list(
     @CurrentActor() actor: RequestActor | undefined,
-    @Query() query: NumberedPageQuery & {
+    @Query()
+    query: NumberedPageQuery & {
       search?: string;
       status?: string;
       owner?: string;
@@ -259,28 +230,19 @@ export class PlatformSkillsController {
 
   @Post("validate")
   @HttpCode(200)
-  validate(
-    @Body() body: unknown,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  validate(@Body() body: unknown, @CurrentActor() actor: RequestActor | undefined) {
     platformScope(actor);
     return { validation: this.skills.validateFiles(body) };
   }
 
   @Post()
   @HttpCode(201)
-  async create(
-    @Body() body: unknown,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async create(@Body() body: unknown, @CurrentActor() actor: RequestActor | undefined) {
     return this.skills.save(platformScope(actor), body);
   }
 
   @Get(":skillId")
-  async detail(
-    @Param("skillId") skillId: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async detail(@Param("skillId") skillId: string, @CurrentActor() actor: RequestActor | undefined) {
     return this.skills.detail(platformScope(actor), skillId);
   }
 
@@ -310,11 +272,7 @@ export class PlatformSkillsController {
     @Body() body: DeleteSkillDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.skills.hardDelete(
-      platformScope(actor),
-      skillId,
-      body.expectedLockVersion,
-    );
+    return this.skills.hardDelete(platformScope(actor), skillId, body.expectedLockVersion);
   }
 
   @Get(":skillId/download")
@@ -336,11 +294,7 @@ export class PlatformSkillsController {
     @CurrentActor() actor: RequestActor | undefined,
     @Res() response: Response,
   ) {
-    const result = await this.skills.readFile(
-      platformScope(actor),
-      skillId,
-      fileId,
-    );
+    const result = await this.skills.readFile(platformScope(actor), skillId, fileId);
     response.setHeader("Content-Type", result.contentType);
     response.setHeader("Content-Disposition", contentDisposition(result.filename));
     response.send(Buffer.from(result.bytes));
@@ -353,11 +307,7 @@ export class PlatformSkillsController {
     @Body() body: LifecycleDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.skills.archive(
-      platformScope(actor),
-      skillId,
-      body.expectedLockVersion,
-    );
+    return this.skills.archive(platformScope(actor), skillId, body.expectedLockVersion);
   }
 
   @Post(":skillId/restore")
@@ -367,11 +317,7 @@ export class PlatformSkillsController {
     @Body() body: LifecycleDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.skills.restore(
-      platformScope(actor),
-      skillId,
-      body.expectedLockVersion,
-    );
+    return this.skills.restore(platformScope(actor), skillId, body.expectedLockVersion);
   }
 
   @Post(":skillId/publication")

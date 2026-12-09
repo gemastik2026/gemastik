@@ -14,39 +14,39 @@ describe("PpidContractValidators", () => {
   });
 
   it("rejects an undeclared upstream field without exposing its value", () => {
-    expect(() =>
+    expect(() => {
       contracts.assertIntegrationResponse("validateInformationRequest", {
         valid: true,
         missing_fields: [],
         token: "secret-upstream",
-      })
-    ).toThrow();
+      });
+    }).toThrow();
   });
 
   it("accepts a valid integration response", () => {
-    expect(() =>
+    expect(() => {
       contracts.assertIntegrationResponse("validateInformationRequest", {
         valid: true,
         missing_fields: [],
-      })
-    ).not.toThrow();
+      });
+    }).not.toThrow();
   });
 
   it("accepts a valid MCP tool output envelope", () => {
-    expect(() =>
+    expect(() => {
       contracts.assertMcpOutput("ppid.validate_information_request", {
         success: true,
         data: { valid: true, missing_fields: [] },
-      })
-    ).not.toThrow();
+      });
+    }).not.toThrow();
   });
 
   it("rejects invalid MCP output", () => {
-    expect(() =>
+    expect(() => {
       contracts.assertMcpOutput("ppid.validate_information_request", {
         success: true,
         data: { valid: "not-a-boolean" },
-      })
-    ).toThrow();
+      });
+    }).toThrow();
   });
 });

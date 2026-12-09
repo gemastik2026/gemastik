@@ -9,43 +9,63 @@ export const SKILL_PACKAGE_LIMITS = Object.freeze({
   pathSegments: 20,
 });
 
-export const skillNameSchema = z.string()
+export const skillNameSchema = z
+  .string()
   .min(1, "Nama Skill wajib diisi.")
   .max(64, "Nama Skill maksimal 64 karakter.")
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Nama Skill hanya boleh berisi huruf kecil, angka, dan hyphen.");
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    "Nama Skill hanya boleh berisi huruf kecil, angka, dan hyphen.",
+  );
 
-export const skillDescriptionSchema = z.string()
+export const skillDescriptionSchema = z
+  .string()
   .trim()
   .min(1, "Description Skill wajib diisi.")
   .max(1_024, "Description Skill maksimal 1.024 karakter.");
 
-export const skillInstructionsSchema = z.string()
+export const skillInstructionsSchema = z
+  .string()
   // Agent Skills does not impose the old six-thousand-character ceiling.
   // Package validation still bounds the value by the per-file limit.
   .max(SKILL_PACKAGE_LIMITS.maxFileBytes, "Instruksi Skill melebihi batas ukuran file.");
 
-export const normalizedSkillPathSchema = z.string()
+export const normalizedSkillPathSchema = z
+  .string()
   .min(1)
   .max(1_024)
   .refine((value) => !value.includes("\0"), "Path mengandung NUL.")
   .refine((value) => !/^(?:\/|[a-zA-Z]:[\\/])/.test(value), "Path absolut tidak diizinkan.")
-  .refine((value) => value.split("/").every((segment) => segment !== ".." && segment !== ""), "Path traversal tidak diizinkan.")
-  .refine((value) => value.split("/").length <= SKILL_PACKAGE_LIMITS.pathSegments, "Kedalaman path melebihi 20 segmen.");
+  .refine(
+    (value) => value.split("/").every((segment) => segment !== ".." && segment !== ""),
+    "Path traversal tidak diizinkan.",
+  )
+  .refine(
+    (value) => value.split("/").length <= SKILL_PACKAGE_LIMITS.pathSegments,
+    "Kedalaman path melebihi 20 segmen.",
+  );
 
-export const skillPackageFileSchema = z.object({
-  id: z.uuid(),
-  path: normalizedSkillPathSchema,
-  mimeType: z.string().min(1).max(255),
-  byteSize: z.number().int().min(0).max(SKILL_PACKAGE_LIMITS.expandedBytes),
-  checksum: z.string().regex(/^[a-f0-9]{64}$/),
-  isText: z.boolean(),
-  text: z.string().nullable(),
-  stagedFileToken: z.uuid().nullable(),
-}).strict().superRefine((file, context) => {
-  if (file.isText !== (file.text !== null)) {
-    context.addIssue({ code: "custom", path: ["text"], message: "Konten teks tidak sesuai penanda file." });
-  }
-});
+export const skillPackageFileSchema = z
+  .object({
+    id: z.uuid(),
+    path: normalizedSkillPathSchema,
+    mimeType: z.string().min(1).max(255),
+    byteSize: z.number().int().min(0).max(SKILL_PACKAGE_LIMITS.expandedBytes),
+    checksum: z.string().regex(/^[a-f0-9]{64}$/),
+    isText: z.boolean(),
+    text: z.string().nullable(),
+    stagedFileToken: z.uuid().nullable(),
+  })
+  .strict()
+  .superRefine((file, context) => {
+    if (file.isText !== (file.text !== null)) {
+      context.addIssue({
+        code: "custom",
+        path: ["text"],
+        message: "Konten teks tidak sesuai penanda file.",
+      });
+    }
+  });
 
 export const skillCommitInputSchema = z.object({
   agentId: z.uuid(),
@@ -59,10 +79,23 @@ export const skillCommitInputSchema = z.object({
 });
 
 export const skillFileOriginSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("stored"), fileId: z.string().uuid(), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
+  z.object({
+    kind: z.literal("stored"),
+    fileId: z.uuid(),
+    checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
   z.object({ kind: z.literal("inline") }),
-  z.object({ kind: z.literal("workspace"), sessionId: z.string().min(16).max(128), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
-  z.object({ kind: z.literal("import"), importId: z.string().uuid(), sourcePath: z.string().min(1), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
+  z.object({
+    kind: z.literal("workspace"),
+    sessionId: z.string().min(16).max(128),
+    checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+  z.object({
+    kind: z.literal("import"),
+    importId: z.uuid(),
+    sourcePath: z.string().min(1),
+    checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
 ]);
 
 export const skillWorkingFileSchema = skillPackageFileSchema.extend({
@@ -82,7 +115,7 @@ export const skillValidationResultSchema = z.object({
 });
 
 export const skillImportPreviewSchema = z.object({
-  importId: z.string().uuid(),
+  importId: z.uuid(),
   kind: z.enum(["entrypoint", "package"]),
   files: z.array(skillWorkingFileSchema),
   validation: skillValidationResultSchema,

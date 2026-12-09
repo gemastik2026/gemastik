@@ -22,6 +22,6 @@ export function registerGovAgentMcpServer(serverName: string): void {
  */
 export function invalidateGovAgentRuntimeCache(): void {
   for (const serverName of [...govAgentMcpServerNames]) {
-    invalidateServerToolsCache(serverName);
+    void invalidateServerToolsCache(serverName);
   }
 }

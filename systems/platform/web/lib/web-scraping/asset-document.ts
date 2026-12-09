@@ -49,13 +49,20 @@ function adapterIdempotencyKey(
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error("Asset parse aborted");
+}
+
 function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal.aborted) {
-      reject(signal.reason ?? new Error("Asset parse aborted"));
+      reject(abortReason(signal));
       return;
     }
-    const cleanup = () => signal.removeEventListener("abort", abort);
+    const cleanup = () => {
+      signal.removeEventListener("abort", abort);
+    };
     const timer = setTimeout(() => {
       cleanup();
       resolve();
@@ -63,7 +70,7 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
     const abort = () => {
       clearTimeout(timer);
       cleanup();
-      reject(signal.reason ?? new Error("Asset parse aborted"));
+      reject(abortReason(signal));
     };
     signal.addEventListener("abort", abort, { once: true });
   });
@@ -71,15 +78,23 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
 
 function extensionFor(mediaType: AcquiredAsset["mediaType"]): string {
   switch (mediaType) {
-    case "application/pdf": return "pdf";
-    case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return "docx";
-    case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return "xlsx";
-    case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return "pptx";
-    case "text/html": return "html";
+    case "application/pdf":
+      return "pdf";
+    case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+      return "docx";
+    case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+      return "xlsx";
+    case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+      return "pptx";
+    case "text/html":
+      return "html";
     case "text/markdown":
-    case "text/x-markdown": return "md";
-    case "text/plain": return "txt";
-    default: return "bin";
+    case "text/x-markdown":
+      return "md";
+    case "text/plain":
+      return "txt";
+    default:
+      return "bin";
   }
 }
 
@@ -89,7 +104,7 @@ function filenameFor(asset: AcquiredAsset): string {
     const pathname = new URL(asset.finalUrl).pathname;
     const segments = pathname.split("/").filter(Boolean);
     const downloadIndex = segments.findIndex((value) => value.toLowerCase() === "download");
-    segment = segments[Math.max(0, downloadIndex - 1)] ?? segments.at(-1) ?? segment;
+    segment = segments.at(Math.max(0, downloadIndex - 1)) ?? segments.at(-1) ?? segment;
     segment = decodeURIComponent(segment);
   } catch {
     // The URL has already passed public URL validation; keep a safe fallback if
@@ -129,9 +144,7 @@ function textDocument(asset: AcquiredAsset, filename: string): FirecrawlDocument
   };
 }
 
-function parserFailure(parseJob: {
-  failure: { code: string; retryable: boolean } | null;
-}): Error {
+function parserFailure(parseJob: { failure: { code: string; retryable: boolean } | null }): Error {
   const code = parseJob.failure?.code ?? "PROCESSING_FAILED";
   return Object.assign(new Error(code), {
     code,
@@ -181,7 +194,11 @@ async function parseBinaryAsset(
       });
     }
 
-    const manifest = await parseClient.getParseManifest(input.workspaceKey, parseJobKey, input.signal);
+    const manifest = await parseClient.getParseManifest(
+      input.workspaceKey,
+      parseJobKey,
+      input.signal,
+    );
     if (manifest.inputChecksum !== asset.rawChecksum) {
       throw new InputFailure("INPUT_CHECKSUM_MISMATCH", "Checksum input parser tidak sesuai.");
     }
@@ -192,7 +209,10 @@ async function parseBinaryAsset(
       input.signal,
     );
     if (sha256(markdownBytes) !== manifest.markdownChecksum) {
-      throw new InputFailure("APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "Checksum Markdown parser tidak sesuai.");
+      throw new InputFailure(
+        "APPROVED_MARKDOWN_CHECKSUM_MISMATCH",
+        "Checksum Markdown parser tidak sesuai.",
+      );
     }
     const markdown = new TextDecoder("utf-8", { fatal: true }).decode(markdownBytes);
     return {
@@ -217,12 +237,14 @@ async function parseBinaryAsset(
     };
   } finally {
     if (created) {
-      await parseClient.deleteParseJob(
-        input.workspaceKey,
-        parseJobKey,
-        deleteIdempotencyKey,
-        new AbortController().signal,
-      ).catch(() => undefined);
+      await parseClient
+        .deleteParseJob(
+          input.workspaceKey,
+          parseJobKey,
+          deleteIdempotencyKey,
+          new AbortController().signal,
+        )
+        .catch(() => undefined);
     }
   }
 }
@@ -231,7 +253,8 @@ export async function acquireAssetDocument(
   input: AssetDocumentInput,
   dependencies: AssetDocumentDependencies,
 ): Promise<FirecrawlDocument> {
-  const fetchAsset = dependencies.fetchAsset ?? ((request: FetchAssetInput) => fetchOriginalAsset(request));
+  const fetchAsset =
+    dependencies.fetchAsset ?? ((request: FetchAssetInput) => fetchOriginalAsset(request));
   const asset = await fetchAsset({
     url: input.url,
     policy: {
@@ -247,10 +270,5 @@ export async function acquireAssetDocument(
   if (!dependencies.parseClient) {
     throw new InputFailure("PARSER_UNAVAILABLE", "Parser dokumen tidak tersedia.");
   }
-  return parseBinaryAsset(
-    asset,
-    input,
-    dependencies.parseClient,
-    dependencies.wait ?? wait,
-  );
+  return parseBinaryAsset(asset, input, dependencies.parseClient, dependencies.wait ?? wait);
 }

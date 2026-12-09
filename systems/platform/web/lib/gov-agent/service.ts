@@ -3,12 +3,7 @@ import "server-only";
 import type { GovAgentRepository, ConversationRecord, PersistedTurn } from "./repository";
 import { loadLiveGovAgent, resolveConfiguredLiveGovAgent } from "./live-agent";
 import { sessionExpiry } from "./session";
-import type {
-  TurnRequest,
-  ConversationView,
-  StreamEvent,
-  PublicWorkflowState,
-} from "./contracts";
+import type { TurnRequest, ConversationView, StreamEvent, PublicWorkflowState } from "./contracts";
 import { runGovAgentTurn, type TurnBoundary } from "./turn-runner";
 import { encodeStreamEvent } from "./stream";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
@@ -18,10 +13,7 @@ import {
   resolveTurnAttachments,
 } from "./attachments/runtime";
 import { readTurnAttachments, prepareMcpAttachments } from "./attachments/orchestration";
-import {
-  buildValidationArguments,
-  createDispatchMutationFn,
-} from "./mutation-dispatch";
+import { buildValidationArguments, createDispatchMutationFn } from "./mutation-dispatch";
 import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
 import { validateRuntimeMcpTool } from "@/lib/mcp/service";
@@ -52,19 +44,24 @@ function mapAttachmentOrInternalError(error: unknown): {
   if (rawCode === "MCP_UNAVAILABLE") {
     return { code: "MCP_UNAVAILABLE", retryable: true };
   }
-  if (rawCode === "SKILL_RESOURCE_DENIED" || rawCode === "SKILL_RESOURCE_NOT_FOUND" || rawCode === "SKILL_RESOURCE_PATH" || rawCode === "SKILL_RESOURCE_CHECKSUM") {
+  if (
+    rawCode === "SKILL_RESOURCE_DENIED" ||
+    rawCode === "SKILL_RESOURCE_NOT_FOUND" ||
+    rawCode === "SKILL_RESOURCE_PATH" ||
+    rawCode === "SKILL_RESOURCE_CHECKSUM"
+  ) {
     return { code: "INTERNAL_ERROR", retryable: false };
   }
   return { code: "INTERNAL_ERROR", retryable: true };
 }
 
 function isSafeKnowledgeRetryBoundary(boundary: TurnBoundary): boolean {
-  return boundary.mutationOutcome === "none"
-    && boundary.events.some(
-      (event) => event.type === "error"
-        && event.code === "OLLAMA_UNAVAILABLE"
-        && event.retryable,
-    );
+  return (
+    boundary.mutationOutcome === "none" &&
+    boundary.events.some(
+      (event) => event.type === "error" && event.code === "OLLAMA_UNAVAILABLE" && event.retryable,
+    )
+  );
 }
 
 async function sha256(input: string): Promise<string> {
@@ -99,7 +96,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     const expiresAt = new Date(Date.now() + 86_400_000 * 30).toISOString();
     const result = await this.repo.createConversation({
       bindingHash,
-        institutionId: live.institutionId,
+      institutionId: live.institutionId,
       agentId: live.agentId,
       expiresAt,
     });
@@ -164,10 +161,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     return view;
   }
 
-  async getConversation(
-    conversationId: string,
-    bindingHash: string,
-  ): Promise<ConversationView> {
+  async getConversation(conversationId: string, bindingHash: string): Promise<ConversationView> {
     const view = await this.repo.loadView({ conversationId, bindingHash });
     if (!view) throw new Error("CONVERSATION_NOT_FOUND");
     return view;
@@ -207,11 +201,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     }
 
     if (beginResult.kind === "existing") {
-      return this.handleExistingTurn(
-        conversationId,
-        bindingHash,
-        beginResult.turn,
-      );
+      return this.handleExistingTurn(conversationId, bindingHash, beginResult.turn);
     }
 
     if (beginResult.kind === "idempotency_conflict") {
@@ -229,44 +219,52 @@ export class GovAgentServiceImpl implements GovAgentService {
     );
   }
 
-  private async handleExistingTurn(
+  private handleExistingTurn(
     conversationId: string,
     bindingHash: string,
     turn: PersistedTurn,
   ): Promise<ReadableStream<Uint8Array>> {
     if (turn.status === "completed" && turn.finalState && turn.finalVersion !== null) {
       const snapshotVersion = turn.finalVersion;
-      return new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(encodeStreamEvent({
-            version: 1,
-            type: "session",
-            conversationId,
-            snapshotVersion,
-          }));
-          controller.enqueue(encodeStreamEvent({
-            version: 1,
-            type: "state",
-            state: turn.finalState as PublicWorkflowState,
-          }));
-          controller.enqueue(encodeStreamEvent({
-            version: 1,
-            type: "done",
-            messageId: turn.messageId,
-            finalState: turn.finalState as PublicWorkflowState,
-            snapshotVersion,
-          }));
-          controller.close();
-        },
-      });
+      return Promise.resolve(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encodeStreamEvent({
+                version: 1,
+                type: "session",
+                conversationId,
+                snapshotVersion,
+              }),
+            );
+            controller.enqueue(
+              encodeStreamEvent({
+                version: 1,
+                type: "state",
+                state: turn.finalState as PublicWorkflowState,
+              }),
+            );
+            controller.enqueue(
+              encodeStreamEvent({
+                version: 1,
+                type: "done",
+                messageId: turn.messageId,
+                finalState: turn.finalState as PublicWorkflowState,
+                snapshotVersion,
+              }),
+            );
+            controller.close();
+          },
+        }),
+      );
     }
 
     if (turn.status === "failed") {
       const replay = persistedFailureStream(conversationId, turn);
-      if (replay) return replay;
+      if (replay) return Promise.resolve(replay);
     }
 
-    return mutationUnknownStream();
+    return Promise.resolve(mutationUnknownStream());
   }
 
   private async handleNewTurn(
@@ -312,13 +310,14 @@ export class GovAgentServiceImpl implements GovAgentService {
           });
 
           const liveEvents = new Set<StreamEvent>();
-          const turnAttachments = request.input.type === "message"
-            ? await resolveTurnAttachments({
-                conversationId,
-                bindingHash,
-                attachmentIds: request.input.attachmentIds,
-              })
-            : [];
+          const turnAttachments =
+            request.input.type === "message"
+              ? await resolveTurnAttachments({
+                  conversationId,
+                  bindingHash,
+                  attachmentIds: request.input.attachmentIds,
+                })
+              : [];
           if (request.input.type === "message") {
             assertTurnAttachmentsSendable(turnAttachments);
           }
@@ -342,27 +341,35 @@ export class GovAgentServiceImpl implements GovAgentService {
             availableAttachments,
             deps: {
               dispatch: createDispatchMutationFn(this.attachments),
-              validateSubmission: async ({ operation, arguments: args, preparedAttachments, signal }) => {
+              validateSubmission: async ({
+                operation,
+                arguments: args,
+                preparedAttachments,
+                signal,
+              }) => {
                 const mutationTool = live.tools.find(
                   (tool) => tool.available && tool.mutation && tool.runtimeName === operation,
                 );
                 if (!mutationTool?.validationTool) {
                   return {
                     status: "unavailable" as const,
-                    message: "Validator MCP untuk operasi ini belum tersedia; pengajuan belum dikirim.",
+                    message:
+                      "Validator MCP untuk operasi ini belum tersedia; pengajuan belum dikirim.",
                   };
                 }
                 const validator = live.tools.find(
                   (tool) =>
-                    tool.available
-                    && !tool.mutation
-                    && tool.connectionId === mutationTool.connectionId
-                    && (tool.runtimeName === mutationTool.validationTool || tool.name === mutationTool.validationTool),
+                    tool.available &&
+                    !tool.mutation &&
+                    tool.connectionId === mutationTool.connectionId &&
+                    (tool.runtimeName === mutationTool.validationTool ||
+                      tool.name === mutationTool.validationTool),
                 );
                 if (!validator) {
                   return {
                     status: "unavailable" as const,
-                    message: "Validator MCP untuk operasi ini tidak aktif; pengajuan belum dikirim.",
+                    message:
+                      "Validator MCP untuk operasi ini tidak aktif; pengajuan belum dikirim.",
                   };
                 }
                 const validation = await validateRuntimeMcpTool({
@@ -379,40 +386,44 @@ export class GovAgentServiceImpl implements GovAgentService {
                   ? { ...validation, fingerprint: fingerprintArguments(args) }
                   : validation;
               },
-              listLinkedFormAttachments: (input) => this.attachments.listLinkedFormAttachments(input),
+              listLinkedFormAttachments: (input) =>
+                this.attachments.listLinkedFormAttachments(input),
               listPreparedAttachments: (input) => this.attachments.listPreparedAttachments(input),
               lockAttachmentReview: (input) => this.attachments.lockReview(input),
               invalidateAttachmentReview: (input) => this.attachments.invalidateReview(input),
-              readAttachments: (input) => readTurnAttachments({
-                conversationId,
-                attachmentIds: input.attachmentIds,
-                attachments: availableAttachments,
-              }),
-              prepareAttachments: (input) => prepareMcpAttachments({
-                conversationId,
-                operation: input.operation,
-                assignments: input.assignments,
-                expectedReviewVersion: storedSnapshot?.gateState?.reviewVersion ?? 0,
-                attachments: availableAttachments,
-                live,
-                repository: this.attachments,
-              }).then((result) => {
-                if (result.status === "prepared") {
+              readAttachments: (input) =>
+                readTurnAttachments({
+                  conversationId,
+                  attachmentIds: input.attachmentIds,
+                  attachments: availableAttachments,
+                }),
+              prepareAttachments: (input) =>
+                prepareMcpAttachments({
+                  conversationId,
+                  operation: input.operation,
+                  assignments: input.assignments,
+                  expectedReviewVersion: storedSnapshot?.gateState.reviewVersion ?? 0,
+                  attachments: availableAttachments,
+                  live,
+                  repository: this.attachments,
+                }).then((result) => {
+                  if (result.status === "prepared") {
+                    return {
+                      message: `Siapkan lampiran untuk operasi ${input.operation} sukses. Review versi ${String(result.reviewVersion)} dibuat.`,
+                      reviewVersion: result.reviewVersion,
+                    };
+                  }
+                  if (result.status === "ambiguous") {
+                    return {
+                      message: `Lampiran ambigu. Pilihan field untuk setiap lampiran: ${JSON.stringify(result.choices)}. Tanyakan kepada warga.`,
+                    };
+                  }
                   return {
-                    message: `Siapkan lampiran untuk operasi ${input.operation} sukses. Review versi ${result.reviewVersion} dibuat.`,
-                    reviewVersion: result.reviewVersion,
+                    message: `Gagal menyiapkan lampiran: ${JSON.stringify(result.errors)}`,
                   };
-                }
-                if (result.status === "ambiguous") {
-                  return {
-                    message: `Lampiran ambigu. Pilihan field untuk setiap lampiran: ${JSON.stringify(result.choices)}. Tanyakan kepada warga.`,
-                  };
-                }
-                return {
-                  message: `Gagal menyiapkan lampiran: ${JSON.stringify(result.errors)}`,
-                };
-              }),
-              loadHistory: async (convId) => this.repo.listCommittedMessages({ conversationId: convId, limit: 50 }),
+                }),
+              loadHistory: async (convId) =>
+                this.repo.listCommittedMessages({ conversationId: convId, limit: 50 }),
             },
             onEvent: (event) => {
               liveEvents.add(event);
@@ -421,20 +432,12 @@ export class GovAgentServiceImpl implements GovAgentService {
           });
 
           for (const event of boundary.events) {
-            if (
-              event.type !== "session" &&
-              event.type !== "done" &&
-              !liveEvents.has(event)
-            ) enqueue(event);
+            if (event.type !== "session" && event.type !== "done" && !liveEvents.has(event))
+              enqueue(event);
           }
 
           if (signal.aborted) {
-            await this.cleanupAbortedTurn(
-              conversationId,
-              turnId,
-              conversation.version,
-              boundary,
-            );
+            await this.cleanupAbortedTurn(conversationId, turnId, conversation.version, boundary);
             return;
           }
 
@@ -490,14 +493,14 @@ export class GovAgentServiceImpl implements GovAgentService {
             status: boundary.terminal ? "completed" : "unknown",
             finalState: boundary.publicState,
             finalVersion: commitResult.version,
-            messageId: lastMessage?.id ?? null,
+            messageId: lastMessage.id,
             safeErrorCode: boundary.mutationOutcome === "unknown" ? "MUTATION_UNKNOWN" : null,
           });
 
           enqueue({
             version: 1,
             type: "done",
-            messageId: lastMessage?.id ?? null,
+            messageId: lastMessage.id,
             finalState: boundary.publicState,
             snapshotVersion: commitResult.version,
           });
@@ -505,26 +508,24 @@ export class GovAgentServiceImpl implements GovAgentService {
           // Keep diagnostics safe: client messages and model prompts may carry
           // personal data, while the sanitized error is enough to investigate
           // a failed turn without exposing either of them in server logs.
-          console.error("Gov-Agent turn failed", sanitizeTrace({
-            conversationId,
-            correlationId,
-            name: err instanceof Error ? err.name : "UnknownError",
-            message: err instanceof Error ? err.message : String(err),
-            code:
-              err && typeof err === "object" && "code" in err
-                ? (err as { code?: unknown }).code
-                : undefined,
-          }));
+          console.error(
+            "Gov-Agent turn failed",
+            sanitizeTrace({
+              conversationId,
+              correlationId,
+              name: err instanceof Error ? err.name : "UnknownError",
+              message: err instanceof Error ? err.message : String(err),
+              code:
+                err && typeof err === "object" && "code" in err
+                  ? (err as { code?: unknown }).code
+                  : undefined,
+            }),
+          );
 
           const mappedError = mapAttachmentOrInternalError(err);
 
           if (boundary) {
-            await this.cleanupAbortedTurn(
-              conversationId,
-              turnId,
-              conversation.version,
-              boundary,
-            );
+            await this.cleanupAbortedTurn(conversationId, turnId, conversation.version, boundary);
           } else {
             try {
               await this.repo.finishTurn({
@@ -633,19 +634,23 @@ export class GovAgentServiceImpl implements GovAgentService {
 function versionConflictStream(actualVersion: number): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encodeStreamEvent({
-        version: 1,
-        type: "error",
-        code: "VERSION_CONFLICT",
-        retryable: true,
-      }));
-      controller.enqueue(encodeStreamEvent({
-        version: 1,
-        type: "done",
-        messageId: null,
-        finalState: "failed",
-        snapshotVersion: actualVersion,
-      }));
+      controller.enqueue(
+        encodeStreamEvent({
+          version: 1,
+          type: "error",
+          code: "VERSION_CONFLICT",
+          retryable: true,
+        }),
+      );
+      controller.enqueue(
+        encodeStreamEvent({
+          version: 1,
+          type: "done",
+          messageId: null,
+          finalState: "failed",
+          snapshotVersion: actualVersion,
+        }),
+      );
       controller.close();
     },
   });
@@ -654,19 +659,23 @@ function versionConflictStream(actualVersion: number): ReadableStream<Uint8Array
 function mutationUnknownStream(): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encodeStreamEvent({
-        version: 1,
-        type: "error",
-        code: "MUTATION_UNKNOWN",
-        retryable: true,
-      }));
-      controller.enqueue(encodeStreamEvent({
-        version: 1,
-        type: "done",
-        messageId: null,
-        finalState: "failed",
-        snapshotVersion: 0,
-      }));
+      controller.enqueue(
+        encodeStreamEvent({
+          version: 1,
+          type: "error",
+          code: "MUTATION_UNKNOWN",
+          retryable: true,
+        }),
+      );
+      controller.enqueue(
+        encodeStreamEvent({
+          version: 1,
+          type: "done",
+          messageId: null,
+          finalState: "failed",
+          snapshotVersion: 0,
+        }),
+      );
       controller.close();
     },
   });
@@ -689,9 +698,9 @@ function persistedFailureStream(
 ): ReadableStream<Uint8Array> | null {
   const code = turn.safeErrorCode as SafeStreamErrorCode | null;
   if (
-    !code
-    || !Object.prototype.hasOwnProperty.call(PERSISTED_ERROR_RETRYABILITY, code)
-    || code === "MUTATION_UNKNOWN"
+    !code ||
+    !Object.prototype.hasOwnProperty.call(PERSISTED_ERROR_RETRYABILITY, code) ||
+    code === "MUTATION_UNKNOWN"
   ) {
     return null;
   }
@@ -699,19 +708,23 @@ function persistedFailureStream(
   const snapshotVersion = turn.finalVersion ?? 0;
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encodeStreamEvent({
-        version: 1,
-        type: "error",
-        code,
-        retryable: PERSISTED_ERROR_RETRYABILITY[code] ?? false,
-      }));
-      controller.enqueue(encodeStreamEvent({
-        version: 1,
-        type: "done",
-        messageId: null,
-        finalState: "failed",
-        snapshotVersion,
-      }));
+      controller.enqueue(
+        encodeStreamEvent({
+          version: 1,
+          type: "error",
+          code,
+          retryable: PERSISTED_ERROR_RETRYABILITY[code] ?? false,
+        }),
+      );
+      controller.enqueue(
+        encodeStreamEvent({
+          version: 1,
+          type: "done",
+          messageId: null,
+          finalState: "failed",
+          snapshotVersion,
+        }),
+      );
       controller.close();
     },
   });

@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Req,
-  Res,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import type { AppConfig } from "../config/configuration";
@@ -16,12 +6,7 @@ import { AppError } from "../common/errors";
 import { Public } from "../auth/decorators";
 import { ConversationsService } from "./conversations.service";
 import { turnRequestSchema } from "./contracts";
-import {
-  cookieAttributes,
-  generateBindingToken,
-  hmacBinding,
-  readCookie,
-} from "./binding";
+import { cookieAttributes, generateBindingToken, hmacBinding, readCookie } from "./binding";
 
 @Controller("gov-agent/conversations")
 export class ConversationsController {
@@ -35,10 +20,7 @@ export class ConversationsController {
   }
 
   private binding(request: Request): string | undefined {
-    const token = readCookie(
-      request.header("cookie"),
-      this.config.CITIZEN_COOKIE_NAME,
-    );
+    const token = readCookie(request.header("cookie"), this.config.CITIZEN_COOKIE_NAME);
     if (!token) return undefined;
     return hmacBinding(token, this.config.GOV_AGENT_COOKIE_HASH_KEY);
   }
@@ -64,9 +46,7 @@ export class ConversationsController {
       const view = await this.conversations.createConversation(existing);
       return view;
     }
-    const { token, hash } = generateBindingToken(
-      this.config.GOV_AGENT_COOKIE_HASH_KEY,
-    );
+    const { token, hash } = generateBindingToken(this.config.GOV_AGENT_COOKIE_HASH_KEY);
     const view = await this.conversations.createConversation(hash);
     this.setBinding(response, token);
     return view;
@@ -75,15 +55,10 @@ export class ConversationsController {
   @Public()
   @Post("current")
   @HttpCode(201)
-  async current(
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ) {
+  async current(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const existing = this.binding(request);
     if (!existing) {
-      const { token, hash } = generateBindingToken(
-        this.config.GOV_AGENT_COOKIE_HASH_KEY,
-      );
+      const { token, hash } = generateBindingToken(this.config.GOV_AGENT_COOKIE_HASH_KEY);
       const view = await this.conversations.resumeConversation(hash);
       this.setBinding(response, token);
       return view;
@@ -110,10 +85,7 @@ export class ConversationsController {
 
   @Public()
   @Get(":conversationId")
-  async get(
-    @Param("conversationId") conversationId: string,
-    @Req() request: Request,
-  ) {
+  async get(@Param("conversationId") conversationId: string, @Req() request: Request) {
     const binding = this.binding(request);
     if (!binding) throw new AppError(401, "UNAUTHORIZED");
     return this.conversations.getConversation(conversationId, binding);
@@ -122,10 +94,7 @@ export class ConversationsController {
   @Public()
   @Delete(":conversationId")
   @HttpCode(200)
-  async remove(
-    @Param("conversationId") conversationId: string,
-    @Req() request: Request,
-  ) {
+  async remove(@Param("conversationId") conversationId: string, @Req() request: Request) {
     const binding = this.binding(request);
     if (!binding) throw new AppError(401, "UNAUTHORIZED");
     await this.conversations.deleteConversation(conversationId, binding);
@@ -149,7 +118,9 @@ export class ConversationsController {
 
     const correlationId = crypto.randomUUID();
     const abort = new AbortController();
-    request.on("close", () => abort.abort());
+    request.on("close", () => {
+      abort.abort();
+    });
 
     response.status(200);
     response.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");

@@ -61,7 +61,7 @@ export async function assertKnowledgeAdminAccess(
       id: sourceRow.id,
       knowledge_space_id: sourceRow.knowledge_space_id,
       is_active: sourceRow.is_active,
-      kind: sourceRow.kind as KnowledgeSourceKind,
+      kind: sourceRow.kind,
       edit_version: sourceRow.edit_version,
     };
     const loaded = await loadKnowledgeSpaceById(supabase, source.knowledge_space_id);

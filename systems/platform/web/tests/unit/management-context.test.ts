@@ -22,15 +22,17 @@ const institutionActor: VerifiedActor = {
   displayName: "Institution Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: INSTITUTION_ID,
-    institutionSlug: "alpha",
-    institutionName: "Alpha",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  }],
+  memberships: [
+    {
+      institutionId: INSTITUTION_ID,
+      institutionSlug: "alpha",
+      institutionName: "Alpha",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
+  ],
 };
 
 const platformActor: VerifiedActor = {
@@ -92,34 +94,53 @@ describe("trusted management contexts", () => {
   });
 
   it("rejects a disabled platform actor", () => {
-    expect(() => createPlatformManagementContext({
-      ...platformActor,
-      disabled: true,
-    })).toThrow();
+    expect(() =>
+      createPlatformManagementContext({
+        ...platformActor,
+        disabled: true,
+      }),
+    ).toThrow();
   });
 
   it.each([
     ["disabled actor", { ...institutionActor, disabled: true }],
-    ["inactive membership", {
-      ...institutionActor,
-      memberships: [{ ...institutionActor.memberships[0]!, membershipStatus: "inactive" as const }],
-    }],
-    ["inactive institution", {
-      ...institutionActor,
-      memberships: [{ ...institutionActor.memberships[0]!, institutionStatus: "inactive" as const }],
-    }],
+    [
+      "inactive membership",
+      {
+        ...institutionActor,
+        memberships: [
+          { ...institutionActor.memberships[0], membershipStatus: "inactive" as const },
+        ],
+      },
+    ],
+    [
+      "inactive institution",
+      {
+        ...institutionActor,
+        memberships: [
+          { ...institutionActor.memberships[0], institutionStatus: "inactive" as const },
+        ],
+      },
+    ],
   ])("rejects a %s", (_label, actor) => {
-    expect(() => createInstitutionManagementContext({
-      actor,
-      membership: activeMembership,
-    }, "alpha")).toThrow();
+    expect(() =>
+      createInstitutionManagementContext(
+        {
+          actor,
+          membership: activeMembership,
+        },
+        "alpha",
+      ),
+    ).toThrow();
   });
 
   it("rejects a route slug that differs from the verified membership", () => {
-    expect(() => createInstitutionManagementContext(
-      { actor: institutionActor, membership: activeMembership },
-      "beta",
-    )).toThrow("institution slug does not match verified membership");
+    expect(() =>
+      createInstitutionManagementContext(
+        { actor: institutionActor, membership: activeMembership },
+        "beta",
+      ),
+    ).toThrow("institution slug does not match verified membership");
   });
 
   it("rejects a browser-shaped context that was not created on the server", () => {
@@ -171,13 +192,15 @@ describe("management owner helpers", () => {
     const platform = createPlatformManagementContext(platformActor);
 
     expect(canManageOwner(platform, institutionOwner)).toBe(true);
-    expect(canManageOwner(platform, {
-      ownerScope: "platform",
-      institutionId: null,
-      institutionSlug: null,
-      institutionName: null,
-      institutionStatus: null,
-    })).toBe(true);
+    expect(
+      canManageOwner(platform, {
+        ownerScope: "platform",
+        institutionId: null,
+        institutionSlug: null,
+        institutionName: null,
+        institutionStatus: null,
+      }),
+    ).toBe(true);
   });
 
   it("resolves only the institution admin's own target owner", () => {

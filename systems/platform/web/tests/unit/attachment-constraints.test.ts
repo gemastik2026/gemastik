@@ -96,7 +96,9 @@ describe("evaluateAttachmentEligibility", () => {
       constraint,
     );
     expect(result.eligible).toBe(false);
-    expect(result.reasons.some((r) => r.includes("20,000,000") || r.includes("20000000"))).toBe(true);
+    expect(result.reasons.some((r) => r.includes("20,000,000") || r.includes("20000000"))).toBe(
+      true,
+    );
   });
 
   it("rejects total bytes exceeding maxTotalBytes", () => {
@@ -109,7 +111,11 @@ describe("evaluateAttachmentEligibility", () => {
       constraint,
     );
     expect(result.eligible).toBe(false);
-    expect(result.reasons.some((r) => r.includes("22,000,000") || r.includes("22000000") || r.includes("total"))).toBe(true);
+    expect(
+      result.reasons.some(
+        (r) => r.includes("22,000,000") || r.includes("22000000") || r.includes("total"),
+      ),
+    ).toBe(true);
   });
 
   it("rejects file count below minFiles", () => {
@@ -137,9 +143,7 @@ describe("evaluateAttachmentEligibility", () => {
   it("collects multiple reasons", () => {
     const constraint = buildEffectiveConstraint(validReq());
     const result = evaluateAttachmentEligibility(
-      [
-        { mime: "text/html", byteSize: 100_000_000 },
-      ],
+      [{ mime: "text/html", byteSize: 100_000_000 }],
       constraint,
     );
     expect(result.eligible).toBe(false);
@@ -150,20 +154,14 @@ describe("evaluateAttachmentEligibility", () => {
 describe("projectEligibility", () => {
   it("returns projected: true", () => {
     const constraint = buildEffectiveConstraint(validReq());
-    const result = projectEligibility(
-      [{ mime: "image/jpeg", byteSize: 500_000 }],
-      constraint,
-    );
+    const result = projectEligibility([{ mime: "image/jpeg", byteSize: 500_000 }], constraint);
     expect(result.eligible).toBe(true);
     expect(result.projected).toBe(true);
   });
 
   it("evaluates the same eligibility checks", () => {
     const constraint = buildEffectiveConstraint(validReq());
-    const result = projectEligibility(
-      [{ mime: "text/html", byteSize: 1000 }],
-      constraint,
-    );
+    const result = projectEligibility([{ mime: "text/html", byteSize: 1000 }], constraint);
     expect(result.eligible).toBe(false);
     expect(result.projected).toBe(true);
   });

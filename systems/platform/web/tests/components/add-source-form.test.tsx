@@ -13,7 +13,10 @@ describe("AddSourceForm", () => {
   it("accepts all 11 approved file extensions", () => {
     render(<AddSourceForm onSubmit={vi.fn()} />);
     const input = screen.getByLabelText("File sumber");
-    expect(input).toHaveAttribute("accept", ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx");
+    expect(input).toHaveAttribute(
+      "accept",
+      ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx",
+    );
     expect(input).toHaveAttribute("multiple");
     expect(screen.getByText(/Maksimal 20 file/)).toBeInTheDocument();
   });
@@ -21,9 +24,13 @@ describe("AddSourceForm", () => {
   it("rejects a selection larger than the 100 MB batch limit", async () => {
     const user = userEvent.setup();
     render(<AddSourceForm onSubmit={vi.fn()} />);
-    const file = new File([new Uint8Array(MAX_KNOWLEDGE_FILE_BYTES + 1)], "besar.pdf", { type: "application/pdf" });
+    const file = new File([new Uint8Array(MAX_KNOWLEDGE_FILE_BYTES + 1)], "besar.pdf", {
+      type: "application/pdf",
+    });
     await user.upload(screen.getByLabelText("File sumber"), file);
-    expect(screen.getByRole("alert")).toHaveTextContent("Total ukuran file maksimal 100 MB per batch.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Total ukuran file maksimal 100 MB per batch.",
+    );
   });
 
   it("does not offer direct URL sources", () => {
@@ -74,10 +81,12 @@ describe("AddSourceForm", () => {
     await user.upload(screen.getByLabelText("File sumber"), files);
     await user.click(screen.getByRole("button", { name: "Tambahkan sumber" }));
 
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
-      kind: "file",
-      files,
-    }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "file",
+        files,
+      }),
+    );
     expect(await screen.findByText(/1 file berhasil diunggah/)).toBeInTheDocument();
     expect(screen.getByText(/1 file gagal/)).toBeInTheDocument();
     expect(screen.getByText("kedua.txt: Gagal parse.")).toBeInTheDocument();

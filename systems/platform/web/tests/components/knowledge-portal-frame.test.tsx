@@ -23,10 +23,18 @@ describe("KnowledgePortalFrame", () => {
     );
 
     expect(screen.queryByText("KNOWLEDGE GLOBAL")).not.toBeInTheDocument();
-    expect(screen.queryByText("Basis pengetahuan global untuk semua Agent dan instansi.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Basis pengetahuan global untuk semua Agent dan instansi."),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Navigasi Knowledge" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Knowledge Items" })).toHaveAttribute("href", "/platform/knowledge");
-    expect(screen.getByRole("link", { name: "Scrape Jobs" })).toHaveAttribute("href", "/platform/knowledge/web-scraping");
+    expect(screen.getByRole("link", { name: "Knowledge Items" })).toHaveAttribute(
+      "href",
+      "/platform/knowledge",
+    );
+    expect(screen.getByRole("link", { name: "Scrape Jobs" })).toHaveAttribute(
+      "href",
+      "/platform/knowledge/web-scraping",
+    );
     expect(screen.getByText("Isi Knowledge")).toBeInTheDocument();
   });
 
@@ -45,7 +53,13 @@ describe("KnowledgePortalFrame", () => {
       </KnowledgePortalFrame>,
     );
 
-    expect(screen.getByRole("link", { name: "Knowledge Items" })).not.toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Scrape Jobs" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Knowledge Items" })).not.toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Scrape Jobs" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });

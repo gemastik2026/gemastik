@@ -23,7 +23,9 @@ export type DocumentPolicyValidationResult = {
   errors: string[];
 };
 
-export function validateDocumentPolicyDocument(req: DocumentRequirement): DocumentPolicyValidationResult {
+export function validateDocumentPolicyDocument(
+  req: DocumentRequirement,
+): DocumentPolicyValidationResult {
   const errors: string[] = [];
 
   if (!req.fieldKey || req.fieldKey.trim().length === 0) {
@@ -45,13 +47,17 @@ export function validateDocumentPolicyDocument(req: DocumentRequirement): Docume
     errors.push("minFiles tidak boleh lebih besar dari maxFiles.");
   }
   if (req.maxFiles > MAX_FILES) {
-    errors.push(`maxFiles tidak boleh lebih dari ${MAX_FILES}.`);
+    errors.push(`maxFiles tidak boleh lebih dari ${String(MAX_FILES)}.`);
   }
   if (req.maxBytesPerFile > MAX_BYTES_PER_FILE) {
-    errors.push(`maxBytesPerFile tidak boleh lebih dari ${MAX_BYTES_PER_FILE / (1024 * 1024)}MiB.`);
+    errors.push(
+      `maxBytesPerFile tidak boleh lebih dari ${String(MAX_BYTES_PER_FILE / (1024 * 1024))}MiB.`,
+    );
   }
   if (req.maxTotalBytes > MAX_TOTAL_BYTES) {
-    errors.push(`maxTotalBytes tidak boleh lebih dari ${MAX_TOTAL_BYTES / (1024 * 1024)}MiB.`);
+    errors.push(
+      `maxTotalBytes tidak boleh lebih dari ${String(MAX_TOTAL_BYTES / (1024 * 1024))}MiB.`,
+    );
   }
   if (!VALID_UPLOAD_MODES.has(req.uploadMode)) {
     errors.push(`uploadMode harus salah satu dari: ${[...VALID_UPLOAD_MODES].join(", ")}.`);
@@ -65,7 +71,9 @@ export function validateDocumentPolicyDocument(req: DocumentRequirement): Docume
   return { valid: errors.length === 0, errors };
 }
 
-export function validateDocumentPolicy(policy: OperationDocumentPolicy): DocumentPolicyValidationResult {
+export function validateDocumentPolicy(
+  policy: OperationDocumentPolicy,
+): DocumentPolicyValidationResult {
   const errors: string[] = [];
 
   if (!policy.operation || policy.operation.trim().length === 0) {

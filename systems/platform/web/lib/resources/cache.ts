@@ -4,18 +4,16 @@ import type { ResourceOwnerScope, ResourceScope } from "./scope";
 export type ResourcePortalDomain = "skills" | "mcp" | "knowledge" | "scraping";
 
 const domainPaths: Record<ResourcePortalDomain, (institutionSlug: string | null) => string> = {
-  skills: (institutionSlug) => institutionSlug
-    ? `/workspace/${institutionSlug}/skills`
-    : "/platform/skills",
-  mcp: (institutionSlug) => institutionSlug
-    ? `/workspace/${institutionSlug}/mcp`
-    : "/platform/mcp",
-  knowledge: (institutionSlug) => institutionSlug
-    ? `/workspace/${institutionSlug}/knowledge`
-    : "/platform/knowledge",
-  scraping: (institutionSlug) => institutionSlug
-    ? `/workspace/${institutionSlug}/knowledge/web-scraping`
-    : "/platform/knowledge/web-scraping",
+  skills: (institutionSlug) =>
+    institutionSlug ? `/workspace/${institutionSlug}/skills` : "/platform/skills",
+  mcp: (institutionSlug) =>
+    institutionSlug ? `/workspace/${institutionSlug}/mcp` : "/platform/mcp",
+  knowledge: (institutionSlug) =>
+    institutionSlug ? `/workspace/${institutionSlug}/knowledge` : "/platform/knowledge",
+  scraping: (institutionSlug) =>
+    institutionSlug
+      ? `/workspace/${institutionSlug}/knowledge/web-scraping`
+      : "/platform/knowledge/web-scraping",
 };
 
 /** Cache tags for a resource in a management domain. The Platform collection
@@ -82,9 +80,10 @@ export function resourceRevalidationPaths(input: {
 }): string[] {
   const platform = resourcePortalBasePath(input.domain, null);
   const paths = [platform];
-  const workspace = input.scope.kind === "institution"
-    ? resourcePortalBasePath(input.domain, input.scope.institutionSlug)
-    : null;
+  const workspace =
+    input.scope.kind === "institution"
+      ? resourcePortalBasePath(input.domain, input.scope.institutionSlug)
+      : null;
   if (workspace) paths.push(workspace);
   if (input.resourceId) {
     paths.push(resourceDetailPath(platform, input.domain, input.resourceId));

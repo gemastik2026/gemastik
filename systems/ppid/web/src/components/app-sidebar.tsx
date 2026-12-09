@@ -1,9 +1,16 @@
-import { useState } from "react"
-import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ChevronRight, Clipboard, Home, LogOut, MessageSquareWarning, MoreVertical } from "lucide-react"
-import LogoBojonegoro from "@/assets/Logo-Bojonegoro.png"
-import { useAuth } from "@/contexts/AuthContext"
-import { getSidebarData } from "@/lib/sidebarData"
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  ChevronRight,
+  Clipboard,
+  Home,
+  LogOut,
+  MessageSquareWarning,
+  MoreVertical,
+} from "lucide-react";
+import LogoBojonegoro from "@/assets/Logo-Bojonegoro.png";
+import { useAuth } from "@/contexts/AuthContext";
+import { getSidebarData } from "@/lib/sidebarData";
 import {
   Sidebar,
   SidebarContent,
@@ -15,36 +22,49 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@/components/ui/sidebar"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
+} from "@/components/ui/sidebar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 
-const icons = { Clipboard, MessageSquareWarning }
+const icons = { Clipboard, MessageSquareWarning };
 
 export function AppSidebar() {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const { user, logout } = useAuth()
-  const data = getSidebarData(location.pathname)
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const data = getSidebarData(location.pathname);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
     "Kelola Permohonan": location.pathname.startsWith("/admin/permohonan"),
     "Kelola Keberatan": location.pathname.startsWith("/admin/keberatan"),
-  }))
+  }));
 
-  const handleLogout = async () => {
-    await logout()
-    navigate("/admin/login", { replace: true })
-  }
+  const handleLogout = () => {
+    void logout().then(() => {
+      void navigate("/admin/login", { replace: true });
+    });
+  };
 
   return (
     <Sidebar className="border-r border-sidebar-border bg-sidebar">
       <SidebarHeader className="p-4">
-        <Link to="/admin" className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-sidebar-accent">
+        <Link
+          to="/admin"
+          className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-sidebar-accent"
+        >
           <img src={LogoBojonegoro} className="h-9 w-9 object-contain" alt="" />
           <div className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-bold text-sidebar-foreground">Admin PPID</span>
-            <span className="block truncate text-xs text-sidebar-foreground/70">Kabupaten Bojonegoro</span>
+            <span className="block truncate text-sm font-bold text-sidebar-foreground">
+              Admin PPID
+            </span>
+            <span className="block truncate text-xs text-sidebar-foreground/70">
+              Kabupaten Bojonegoro
+            </span>
           </div>
         </Link>
       </SidebarHeader>
@@ -73,12 +93,21 @@ export function AppSidebar() {
               </SidebarMenuItem>
 
               {data.navMain.map((group) => {
-                const Icon = icons[group.icon]
-                const active = group.items.some((item) => item.isActive)
-                  || (group.icon === "Clipboard" && /^\/admin\/permohonan\/\d+$/.test(location.pathname))
-                  || (group.icon === "MessageSquareWarning" && /^\/admin\/keberatan\/\d+$/.test(location.pathname))
+                const Icon = icons[group.icon];
+                const active =
+                  group.items.some((item) => item.isActive) ||
+                  (group.icon === "Clipboard" &&
+                    /^\/admin\/permohonan\/\d+$/.test(location.pathname)) ||
+                  (group.icon === "MessageSquareWarning" &&
+                    /^\/admin\/keberatan\/\d+$/.test(location.pathname));
                 return (
-                  <Collapsible key={group.title} open={openGroups[group.title] || active} onOpenChange={(open) => setOpenGroups((current) => ({ ...current, [group.title]: open }))}>
+                  <Collapsible
+                    key={group.title}
+                    open={openGroups[group.title] || active}
+                    onOpenChange={(open) => {
+                      setOpenGroups((current) => ({ ...current, [group.title]: open }));
+                    }}
+                  >
                     <SidebarMenuItem>
                       <CollapsibleTrigger asChild>
                         <SidebarMenuButton
@@ -111,7 +140,9 @@ export function AppSidebar() {
                                   "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground",
                                 )}
                               >
-                                <Link to={item.url} className="block truncate">{item.title}</Link>
+                                <Link to={item.url} className="block truncate">
+                                  {item.title}
+                                </Link>
                               </SidebarMenuButton>
                             </SidebarMenuItem>
                           ))}
@@ -119,7 +150,7 @@ export function AppSidebar() {
                       </CollapsibleContent>
                     </SidebarMenuItem>
                   </Collapsible>
-                )
+                );
               })}
             </SidebarMenu>
           </SidebarGroupContent>
@@ -136,14 +167,21 @@ export function AppSidebar() {
                     {user?.username.slice(0, 1).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1 text-left leading-tight">
-                    <span className="block truncate text-sm font-bold text-sidebar-foreground">{user?.username}</span>
-                    <span className="block truncate text-xs text-sidebar-foreground/70">Administrator PPID</span>
+                    <span className="block truncate text-sm font-bold text-sidebar-foreground">
+                      {user?.username}
+                    </span>
+                    <span className="block truncate text-xs text-sidebar-foreground/70">
+                      Administrator PPID
+                    </span>
                   </div>
                   <MoreVertical className="shrink-0 text-sidebar-foreground/60" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="end" className="w-52 rounded-md p-1">
-                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer rounded-md p-2 text-sm font-semibold text-destructive focus:bg-destructive/10 focus:text-destructive">
+                <DropdownMenuItem
+                  onClick={handleLogout}
+                  className="cursor-pointer rounded-md p-2 text-sm font-semibold text-destructive focus:bg-destructive/10 focus:text-destructive"
+                >
                   <LogOut className="mr-2" /> Keluar Sesi
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -152,5 +190,5 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
-  )
+  );
 }

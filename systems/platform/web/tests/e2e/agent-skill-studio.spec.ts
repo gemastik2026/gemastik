@@ -5,19 +5,32 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import {
-  login, platformE2EEnabled, withPlatformFixture,
-  createSkillArchive, rpcCall, type PlatformFixture,
+  login,
+  platformE2EEnabled,
+  withPlatformFixture,
+  createSkillArchive,
+  rpcCall,
+  type PlatformFixture,
 } from "./helpers/platform-fixture";
 
 test.describe.configure({ mode: "serial" });
-test.skip(!platformE2EEnabled(), "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true");
+test.skip(
+  !platformE2EEnabled(),
+  "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true",
+);
 
 async function expectAccessible(page: Page) {
   const scan = await new AxeBuilder({ page }).analyze();
-  expect(scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+  expect(
+    scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),
+  ).toEqual([]);
 }
 
-async function createInstitutionAndAdmin(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
+async function createInstitutionAndAdmin(
+  page: Page,
+  fixture: PlatformFixture,
+  input: { name: string; slug: string; email: string },
+) {
   await page.goto("/platform/institutions");
   await page.getByRole("button", { name: "Buat instansi" }).click();
   await page.getByLabel("Nama instansi").fill(input.name);
@@ -26,7 +39,11 @@ async function createInstitutionAndAdmin(page: Page, fixture: PlatformFixture, i
   await expect(page.getByText("Instansi berhasil dibuat.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: input.name })).toBeVisible();
-  const institution = await fixture.admin.from("institutions").select("id").eq("slug", input.slug).single();
+  const institution = await fixture.admin
+    .from("institutions")
+    .select("id")
+    .eq("slug", input.slug)
+    .single();
   if (institution.error) throw institution.error;
   fixture.institutionIds.push(institution.data.id);
   await fixture.createInstitutionAdmin(input.email, institution.data.id);
@@ -36,7 +53,9 @@ async function createInstitutionAndAdmin(page: Page, fixture: PlatformFixture, i
 }
 
 test.describe("Workspace Skills Studio E2E", () => {
-  test("desktop creates manual skill, persists via commit_skill_revision", async ({ page }, testInfo) => {
+  test("desktop creates manual skill, persists via commit_skill_revision", async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
@@ -51,12 +70,19 @@ test.describe("Workspace Skills Studio E2E", () => {
 
       await page.goto(`${base}/skills/new?mode=manual`);
       await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
-      await page.getByLabel("Edit SKILL.md").fill(`---\nname: skill-manual-${fixture.tag}\ndescription: Manual test.\n---\nInstruksi manual.`);
+      await page
+        .getByLabel("Edit SKILL.md")
+        .fill(
+          `---\nname: skill-manual-${fixture.tag}\ndescription: Manual test.\n---\nInstruksi manual.`,
+        );
       await page.getByRole("button", { name: "Simpan skill" }).click();
       await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
       await expectAccessible(page);
 
-      const saved = await fixture.admin.from("skills").select("id,name").eq("institution_id", institutionId);
+      const saved = await fixture.admin
+        .from("skills")
+        .select("id,name")
+        .eq("institution_id", institutionId);
       expect(saved.data?.some((s) => s.name === `skill-manual-${fixture.tag}`)).toBe(true);
     });
   });
@@ -77,7 +103,10 @@ test.describe("Workspace Skills Studio E2E", () => {
       const tempDir = await mkdtemp(path.join(tmpdir(), `skill-import-${fixture.tag}-`));
       try {
         const skillMdPath = path.join(tempDir, "SKILL.md");
-        await writeFile(skillMdPath, `---\nname: imported-skill\ndescription: Imported.\n---\nBody.`);
+        await writeFile(
+          skillMdPath,
+          `---\nname: imported-skill\ndescription: Imported.\n---\nBody.`,
+        );
 
         await page.goto(`${base}/skills/new?mode=manual`);
         await page.getByLabel("Pilih file paket skill").setInputFiles(skillMdPath);
@@ -86,7 +115,10 @@ test.describe("Workspace Skills Studio E2E", () => {
         await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
 
         const archive = await createSkillArchive([
-          { path: "SKILL.md", text: `---\nname: archive-skill\ndescription: From archive.\n---\nArchive body.` },
+          {
+            path: "SKILL.md",
+            text: `---\nname: archive-skill\ndescription: From archive.\n---\nArchive body.`,
+          },
           { path: "companion.txt", text: "Companion file." },
         ]);
         const archivePath = path.join(tempDir, `archive-${fixture.tag}.skill`);
@@ -103,13 +135,17 @@ test.describe("Workspace Skills Studio E2E", () => {
         try {
           const { default: yazl } = await import("yazl");
           const zip = new yazl.ZipFile();
-          zip.addBuffer(Buffer.from("malicious"), "../../etc/passwd", { mtime: new Date("1980-01-01"), mode: 0o100644, compress: true });
+          zip.addBuffer(Buffer.from("malicious"), "../../etc/passwd", {
+            mtime: new Date("1980-01-01"),
+            mode: 0o100644,
+            compress: true,
+          });
           zip.end();
           const chunks: Buffer[] = [];
           zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
           await new Promise<void>((resolve) => zip.outputStream.on("end", resolve));
           await wf(traversalPath, Buffer.concat(chunks));
-        } catch { }
+        } catch {}
 
         await page.goto(`${base}/skills/new?mode=manual`);
         const fileChooserPromise = page.waitForEvent("filechooser");
@@ -168,16 +204,28 @@ test.describe("Workspace Skills Studio E2E", () => {
       await login(page, fixture.emails.tenantA);
 
       const result = await fixture.commitSkillRevision(
-        GLOBAL_AGENT_ID, institutionId, fixture.userIds[1],
+        GLOBAL_AGENT_ID,
+        institutionId,
+        fixture.userIds[1],
         { name: `lifecycle-skill-${fixture.tag}`, description: "Lifecycle test." },
       );
       expect(result.skill_id).toBeTruthy();
       expect(result.publication_status).toBe("unpublished");
 
-      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.userIds[1], result.lock_version, "published");
+      const pubResult = await fixture.setSkillPublication(
+        result.skill_id,
+        fixture.userIds[1],
+        result.lock_version,
+        "published",
+      );
       expect(pubResult.publication_status).toBe("published");
 
-      const unpubResult = await fixture.setSkillPublication(result.skill_id, fixture.userIds[1], pubResult.lock_version, "unpublished");
+      const unpubResult = await fixture.setSkillPublication(
+        result.skill_id,
+        fixture.userIds[1],
+        pubResult.lock_version,
+        "unpublished",
+      );
       expect(unpubResult.publication_status).toBe("unpublished");
     });
   });
@@ -195,24 +243,43 @@ test.describe("Workspace Skills Studio E2E", () => {
       await login(page, fixture.emails.tenantA);
 
       const result = await fixture.commitSkillRevision(
-        GLOBAL_AGENT_ID, institutionId, fixture.userIds[1],
+        GLOBAL_AGENT_ID,
+        institutionId,
+        fixture.userIds[1],
         { name: `harddel-skill-${fixture.tag}`, description: "Hard delete test." },
       );
 
-      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.userIds[1], result.lock_version, "published");
+      const pubResult = await fixture.setSkillPublication(
+        result.skill_id,
+        fixture.userIds[1],
+        result.lock_version,
+        "published",
+      );
 
-      const { error: hardDeleteError, data: hardDeleteData } = await rpcCall(fixture.admin, "hard_delete_skill", {
-        p_actor_id: fixture.userIds[1],
-        p_skill_id: result.skill_id,
-        p_expected_lock_version: pubResult.lock_version,
-      }).retry(false);
+      const { error: hardDeleteError, data: hardDeleteData } = await rpcCall(
+        fixture.admin,
+        "hard_delete_skill",
+        {
+          p_actor_id: fixture.userIds[1],
+          p_skill_id: result.skill_id,
+          p_expected_lock_version: pubResult.lock_version,
+        },
+      ).retry(false);
       expect(hardDeleteError).toBeNull();
       expect(hardDeleteData.cleanup_job_id).toBeTruthy();
 
-      const { data: job } = await fixture.admin.from("skill_package_cleanup_jobs").select("completed_at").eq("id", hardDeleteData.cleanup_job_id).single();
+      const { data: job } = await fixture.admin
+        .from("skill_package_cleanup_jobs")
+        .select("completed_at")
+        .eq("id", hardDeleteData.cleanup_job_id)
+        .single();
       expect(job?.completed_at).toBeNull();
 
-      const { data: deleted } = await fixture.admin.from("skills").select("id").eq("id", result.skill_id).maybeSingle();
+      const { data: deleted } = await fixture.admin
+        .from("skills")
+        .select("id")
+        .eq("id", result.skill_id)
+        .maybeSingle();
       expect(deleted).toBeNull();
     });
   });

@@ -13,8 +13,8 @@ function describeField(field: LiveGovAgent["skills"][number]["fields"][number]):
   ];
   const { minLength, maxLength, pattern, options } = field.validation;
   const rules: string[] = [];
-  if (minLength !== undefined) rules.push(`min ${minLength} karakter`);
-  if (maxLength !== undefined) rules.push(`maks ${maxLength} karakter`);
+  if (minLength !== undefined) rules.push(`min ${String(minLength)} karakter`);
+  if (maxLength !== undefined) rules.push(`maks ${String(maxLength)} karakter`);
   if (pattern) rules.push(`pola ${pattern}`);
   if (options && options.length > 0) rules.push(`pilihan: ${options.join(", ")}`);
   if (rules.length > 0) parts.push(`  validasi: ${rules.join("; ")}`);
@@ -23,7 +23,8 @@ function describeField(field: LiveGovAgent["skills"][number]["fields"][number]):
 
 function sortedFields(skill: LiveGovAgent["skills"][number]) {
   return [...skill.fields].sort(
-    (left, right) => left.sortOrder - right.sortOrder || left.fieldKey.localeCompare(right.fieldKey),
+    (left, right) =>
+      left.sortOrder - right.sortOrder || left.fieldKey.localeCompare(right.fieldKey),
   );
 }
 
@@ -71,7 +72,7 @@ function formatBytes(bytes: number): string {
     unitIndex += 1;
   }
   const rounded = Number(value.toFixed(2));
-  return `${rounded} ${units[unitIndex]}`;
+  return `${String(rounded)} ${units[unitIndex]}`;
 }
 
 type LiveDocumentField = LiveGovAgent["documentPolicies"][number]["documentFields"][number] & {
@@ -82,40 +83,51 @@ function documentFieldsForMutation(
   live: LiveGovAgent,
   mutationTool: LiveGovAgent["tools"][number],
 ): LiveDocumentField[] {
-  const policies = mutationTool.documentPolicies.length > 0
-    ? mutationTool.documentPolicies
-    : live.documentPolicies.filter((policy) => policy.operation === mutationTool.runtimeName);
+  const policies =
+    mutationTool.documentPolicies.length > 0
+      ? mutationTool.documentPolicies
+      : live.documentPolicies.filter((policy) => policy.operation === mutationTool.runtimeName);
 
   return policies
-    .flatMap((policy) => policy.documentFields.map((document) => ({
-      ...document,
-      operation: policy.operation,
-    })))
-    .filter((document, index, documents) =>
-      documents.findIndex((candidate) =>
-        candidate.operation === document.operation && candidate.fieldKey === document.fieldKey,
-      ) === index,
+    .flatMap((policy) =>
+      policy.documentFields.map((document) => ({
+        ...document,
+        operation: policy.operation,
+      })),
+    )
+    .filter(
+      (document, index, documents) =>
+        documents.findIndex(
+          (candidate) =>
+            candidate.operation === document.operation && candidate.fieldKey === document.fieldKey,
+        ) === index,
     );
 }
 
 function describeDocumentRequirement(document: LiveDocumentField): string {
-  const totalLimit = document.maxTotalBytes !== document.maxBytesPerFile
-    ? `, maksimal total ${formatBytes(document.maxTotalBytes)}`
-    : "";
+  const totalLimit =
+    document.maxTotalBytes !== document.maxBytesPerFile
+      ? `, maksimal total ${formatBytes(document.maxTotalBytes)}`
+      : "";
   return [
     `- ${describeDocumentLabel(document)}${document.required ? " *" : ""} (fieldKey: ${document.fieldKey})`,
-    `  jumlah: ${document.minFiles}-${document.maxFiles} berkas; format policy: ${document.allowedMimeTypes.join(", ") || "bebas"}; maksimal ${formatBytes(document.maxBytesPerFile)} per berkas${totalLimit}`,
+    `  jumlah: ${String(document.minFiles)}-${String(document.maxFiles)} berkas; format policy: ${document.allowedMimeTypes.join(", ") || "bebas"}; maksimal ${formatBytes(document.maxBytesPerFile)} per berkas${totalLimit}`,
   ].join("\n");
 }
 
-function describeDocumentLabel(field: LiveGovAgent["documentPolicies"][number]["documentFields"][number]): string {
+function describeDocumentLabel(
+  field: LiveGovAgent["documentPolicies"][number]["documentFields"][number],
+): string {
   return field.label.trim() || field.fieldKey;
 }
 
 /**
  * Compiles the published LiveGovAgent config into a single system prompt.
  */
-export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: GovSkillRegistry): string {
+export function compileGovAgentInstructions(
+  live: LiveGovAgent,
+  skillRuntime?: GovSkillRegistry,
+): string {
   const sections: string[] = [];
 
   sections.push(
@@ -132,18 +144,23 @@ export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: G
 
   if (skillRuntime) {
     if (skillRuntime.catalog.length > 0) {
-      sections.push([
-        "## AVAILABLE SKILLS",
-        "<available_skills>",
-        ...skillRuntime.catalog.map((skill) =>
-          `  <skill><name>${skill.name}</name><description>${skill.description}</description></skill>`,
-        ),
-        "</available_skills>",
-        "Gunakan activate_skill ketika permintaan warga cocok dengan description Skill. Skill hanya aktif setelah tool berhasil dipanggil; jangan mengarang isi Skill yang belum aktif.",
-      ].join("\n"));
+      sections.push(
+        [
+          "## AVAILABLE SKILLS",
+          "<available_skills>",
+          ...skillRuntime.catalog.map(
+            (skill) =>
+              `  <skill><name>${skill.name}</name><description>${skill.description}</description></skill>`,
+          ),
+          "</available_skills>",
+          "Gunakan activate_skill ketika permintaan warga cocok dengan description Skill. Skill hanya aktif setelah tool berhasil dipanggil; jangan mengarang isi Skill yang belum aktif.",
+        ].join("\n"),
+      );
     }
     if (skillRuntime.active.length > 0) {
-      sections.push(skillRuntime.active.map((skill) => skillRuntime.formatWrapper(skill)).join("\n\n"));
+      sections.push(
+        skillRuntime.active.map((skill) => skillRuntime.formatWrapper(skill)).join("\n\n"),
+      );
     }
   } else if (live.skills.length > 0) {
     const catalog = live.skills
@@ -170,26 +187,24 @@ export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: G
           (tool) => !tool.mutation,
         );
         const operation = submissionTool;
-        const documentFields = operation
-          ? documentFieldsForMutation(live, operation)
-          : [];
+        const documentFields = operation ? documentFieldsForMutation(live, operation) : [];
         const capability = runtimeMetadata
           ? [
-            "Capability layanan ini (binding eksplisit dari Skill live; gunakan hanya capability berikut untuk layanan ini):",
-            requirementsTool
-              ? `- Persyaratan live: ${modelToolReference(requirementsTool)}. Panggil tool ini sebelum menjelaskan atau meminta persyaratan; gunakan service_code \"${runtimeMetadata.serviceCode ?? ""}\" bila diminta, lalu ikuti hasil live terbaru.`
-              : "- Tool persyaratan live tidak tersedia pada runtime ini; jangan menggantinya dengan tool dari Skill atau instansi lain.",
-            validationTool
-              ? `- Validator draf: ${modelToolReference(validationTool)}. Setiap data baru atau perubahan field harus divalidasi dengan tool ini menggunakan draf terbaru, termasuk draf parsial.`
-              : "- Validator live tidak tersedia pada runtime ini; jangan mengarang validator pengganti.",
-            submissionTool
-              ? `- Pengiriman: \`${submitToolName(submissionTool.runtimeName)}\`. Setelah validator bound menyatakan draf valid dan prepare_mcp_attachments berhasil, panggil tool ini sebagai aksi berikutnya. Jangan menulis ringkasan atau pertanyaan persetujuan sendiri; pemanggilan tool ini membuka gerbang persetujuan platform.`
-              : "- Tool pengiriman live tidak tersedia pada runtime ini; jangan mengklaim pengajuan dapat dikirim.",
-            statusTool
-              ? `- Status: ${modelToolReference(statusTool)}. Gunakan tool ini untuk melacak tiket layanan ini.`
-              : "- Tool status bound tidak tersedia pada runtime ini; jangan menggantinya dengan status tool dari layanan lain.",
-            "Jangan mengambil field, dokumen, aturan, atau tool dari Skill/instansi lain. Jangan menggunakan tool persyaratan dari Skill lain. Jika hasil tool persyaratan berbeda dari katalog statis, ikuti hasil live untuk operasi ini dan jangan menebak kekurangannya.",
-          ].join("\n")
+              "Capability layanan ini (binding eksplisit dari Skill live; gunakan hanya capability berikut untuk layanan ini):",
+              requirementsTool
+                ? `- Persyaratan live: ${modelToolReference(requirementsTool)}. Panggil tool ini sebelum menjelaskan atau meminta persyaratan; gunakan service_code \"${runtimeMetadata.serviceCode ?? ""}\" bila diminta, lalu ikuti hasil live terbaru.`
+                : "- Tool persyaratan live tidak tersedia pada runtime ini; jangan menggantinya dengan tool dari Skill atau instansi lain.",
+              validationTool
+                ? `- Validator draf: ${modelToolReference(validationTool)}. Setiap data baru atau perubahan field harus divalidasi dengan tool ini menggunakan draf terbaru, termasuk draf parsial.`
+                : "- Validator live tidak tersedia pada runtime ini; jangan mengarang validator pengganti.",
+              submissionTool
+                ? `- Pengiriman: \`${submitToolName(submissionTool.runtimeName)}\`. Setelah validator bound menyatakan draf valid dan prepare_mcp_attachments berhasil, panggil tool ini sebagai aksi berikutnya. Jangan menulis ringkasan atau pertanyaan persetujuan sendiri; pemanggilan tool ini membuka gerbang persetujuan platform.`
+                : "- Tool pengiriman live tidak tersedia pada runtime ini; jangan mengklaim pengajuan dapat dikirim.",
+              statusTool
+                ? `- Status: ${modelToolReference(statusTool)}. Gunakan tool ini untuk melacak tiket layanan ini.`
+                : "- Tool status bound tidak tersedia pada runtime ini; jangan menggantinya dengan status tool dari layanan lain.",
+              "Jangan mengambil field, dokumen, aturan, atau tool dari Skill/instansi lain. Jangan menggunakan tool persyaratan dari Skill lain. Jika hasil tool persyaratan berbeda dari katalog statis, ikuti hasil live untuk operasi ini dan jangan menebak kekurangannya.",
+            ].join("\n")
           : null;
         const lines = [
           `### ${skill.name}`,
@@ -201,34 +216,34 @@ export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: G
             : null,
           skill.fields.length > 0
             ? [
-              "Form lengkap layanan (tampilkan dalam respons chat ketika warga meminta bantuan mengisi, membuat, atau mengajukan layanan ini):",
-              "Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.",
-              "Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.",
-              "Tampilkan nama isian dan aturan pengisian yang mudah dipahami. Tampilkan seluruh baris, tetapi tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
-              "Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.",
-              "Gunakan tanda bintang (*) pada nama isian yang wajib diisi. Jangan menulis kata wajib atau opsional pada setiap baris.",
-              "Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.",
-              "Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.",
-              "Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.",
-              "Pertahankan batas minimum/maksimum, pilihan, dan format dari data live; ubah aturan teknis menjadi petunjuk singkat tanpa menyalin kode regex.",
-              `Data teknis internal untuk pemetaan (jangan ditampilkan mentah kepada warga):\n${sortedFields(skill).map(describeField).join("\n")}`,
-            ].join("\n")
+                "Form lengkap layanan (tampilkan dalam respons chat ketika warga meminta bantuan mengisi, membuat, atau mengajukan layanan ini):",
+                "Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.",
+                "Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.",
+                "Tampilkan nama isian dan aturan pengisian yang mudah dipahami. Tampilkan seluruh baris, tetapi tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
+                "Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.",
+                "Gunakan tanda bintang (*) pada nama isian yang wajib diisi. Jangan menulis kata wajib atau opsional pada setiap baris.",
+                "Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.",
+                "Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.",
+                "Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.",
+                "Pertahankan batas minimum/maksimum, pilihan, dan format dari data live; ubah aturan teknis menjadi petunjuk singkat tanpa menyalin kode regex.",
+                `Data teknis internal untuk pemetaan (jangan ditampilkan mentah kepada warga):\n${sortedFields(skill).map(describeField).join("\n")}`,
+              ].join("\n")
             : null,
           documentFields.length > 0
             ? [
-              "Dokumen persyaratan untuk operasi ini (data teknis internal):",
-              documentFields.map(describeDocumentRequirement).join("\n"),
-              "Pada respons pertama saat warga memulai pengajuan, sebutkan setiap dokumen di atas dengan bahasa sederhana. Beri tanda bintang (*) pada nama dokumen yang diwajibkan, lalu jelaskan jumlah berkas, format file, dan batas ukuran. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
-              "Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.",
-              `Format kebijakan dokumen untuk operasi ini: ${documentFields.map((document) => document.allowedMimeTypes.join(", ") || "bebas").join(", ")}.`,
-              "Saat warga meminta bantuan pengajuan, gunakan tanda bintang pada dokumen yang diwajibkan dan jelaskan jumlah, format, serta maksimal ukuran berdasarkan aturan layanan yang sedang berlaku. Jangan menyebut persyaratan dokumen dari operasi lain.",
-              "Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.",
-              "Gunakan tanda bintang (*) pada nama dokumen yang wajib.",
-              "Jangan menulis kata wajib atau opsional pada baris dokumen.",
-              "Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).",
-              "Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.",
-              "Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku. Jangan menambah format yang tidak tercantum atau mengubah aturan.",
-            ].join("\n")
+                "Dokumen persyaratan untuk operasi ini (data teknis internal):",
+                documentFields.map(describeDocumentRequirement).join("\n"),
+                "Pada respons pertama saat warga memulai pengajuan, sebutkan setiap dokumen di atas dengan bahasa sederhana. Beri tanda bintang (*) pada nama dokumen yang diwajibkan, lalu jelaskan jumlah berkas, format file, dan batas ukuran. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
+                "Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.",
+                `Format kebijakan dokumen untuk operasi ini: ${documentFields.map((document) => document.allowedMimeTypes.join(", ") || "bebas").join(", ")}.`,
+                "Saat warga meminta bantuan pengajuan, gunakan tanda bintang pada dokumen yang diwajibkan dan jelaskan jumlah, format, serta maksimal ukuran berdasarkan aturan layanan yang sedang berlaku. Jangan menyebut persyaratan dokumen dari operasi lain.",
+                "Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.",
+                "Gunakan tanda bintang (*) pada nama dokumen yang wajib.",
+                "Jangan menulis kata wajib atau opsional pada baris dokumen.",
+                "Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).",
+                "Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.",
+                "Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku. Jangan menambah format yang tidak tercantum atau mengubah aturan.",
+              ].join("\n")
             : null,
         ];
         return lines.filter(Boolean).join("\n");
@@ -237,9 +252,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: G
     sections.push(`## Layanan yang tersedia\n\n${catalog}`);
   }
 
-  const readOnlyTools = live.tools.filter(
-    (tool) => tool.available && !tool.mutation,
-  );
+  const readOnlyTools = live.tools.filter((tool) => tool.available && !tool.mutation);
   if (readOnlyTools.length > 0) {
     const statusTools = readOnlyTools.filter((tool) =>
       /status|lookup/i.test(`${tool.name} ${tool.description}`),
@@ -251,9 +264,10 @@ export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: G
       [
         "## Tool baca sistem instansi",
         ...readOnlyTools.map(
-          (tool) => `- \`${toGovAgentModelToolName(tool.name)}\`: ${tool.description || "operasi baca resmi instansi"}`,
+          (tool) =>
+            `- \`${toGovAgentModelToolName(tool.name)}\`: ${tool.description || "operasi baca resmi instansi"}`,
         ),
-          statusToolNames
+        statusToolNames
           ? `Jika warga meminta cek atau lacak status, pilih tool status yang sesuai dari ${statusToolNames} dan panggil sebelum menjawab. Gunakan ticket_number jika warga memberi nomor tiket; gunakan NIK 16 digit jika warga lupa tiket, lalu gunakan page/page_size untuk menelusuri riwayat terbaru. Pesan seperti “halaman berikutnya”, “lanjutan”, atau “sisa riwayat” juga wajib memanggil tool status dengan page berikutnya dan identifier dari konteks percakapan; jangan menjawab dari ingatan atau mengarang nomor tiket. Jangan meminta kode verifikasi atau mengarahkan warga ke situs lain sebagai pengganti tool. Jangan mengulang NIK dalam jawaban.`
           : "Jika warga meminta cek atau lacak status, gunakan tool baca status yang tersedia sebelum menjawab; bila inputnya NIK, telusuri halaman riwayat terbaru sesuai envelope tool.",
       ].join("\n"),

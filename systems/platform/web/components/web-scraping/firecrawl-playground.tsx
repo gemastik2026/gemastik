@@ -2,13 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
 import {
@@ -27,7 +21,10 @@ import type { PlaygroundResponseState, SafeApiError } from "./playground-respons
 import { ScrapeRequestForm } from "./scrape-request-form";
 import type { ScrapeRequestDraft } from "./scrape-request-form";
 import { useScrapeJobPolling } from "./use-scrape-job-polling";
-import { PlatformOwnerSelect, type PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import {
+  PlatformOwnerSelect,
+  type PlatformOwnerOption,
+} from "@/components/admin/platform-owner-select";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type { PlaygroundResponseState, SafeApiError } from "./playground-response";
@@ -113,10 +110,12 @@ function validateUrl(value: string): string[] {
 function validateSelectors(selectors: readonly string[]): string[] {
   const errors: string[] = [];
   if (selectors.length > SCRAPE_JOB_POLICY.selectors.maxItems) {
-    errors.push(`At most ${SCRAPE_JOB_POLICY.selectors.maxItems} selectors are allowed.`);
+    errors.push(`At most ${String(SCRAPE_JOB_POLICY.selectors.maxItems)} selectors are allowed.`);
   }
   if (selectors.some((selector) => selector.length > SCRAPE_JOB_POLICY.selectors.maxLength)) {
-    errors.push(`Each selector is at most ${SCRAPE_JOB_POLICY.selectors.maxLength} characters.`);
+    errors.push(
+      `Each selector is at most ${String(SCRAPE_JOB_POLICY.selectors.maxLength)} characters.`,
+    );
   }
   return errors;
 }
@@ -124,7 +123,7 @@ function validateSelectors(selectors: readonly string[]): string[] {
 function validatePaths(paths: readonly string[]): string[] {
   const errors: string[] = [];
   if (paths.length > SCRAPE_JOB_POLICY.paths.maxItems) {
-    errors.push(`At most ${SCRAPE_JOB_POLICY.paths.maxItems} paths are allowed.`);
+    errors.push(`At most ${String(SCRAPE_JOB_POLICY.paths.maxItems)} paths are allowed.`);
   }
   for (const path of paths) {
     if (!path.startsWith("/")) {
@@ -142,7 +141,9 @@ function validatePaths(paths: readonly string[]): string[] {
 function validateSubdomains(subdomains: readonly string[]): string[] {
   const errors: string[] = [];
   if (subdomains.length > SCRAPE_JOB_POLICY.allowedSubdomains.maxItems) {
-    errors.push(`At most ${SCRAPE_JOB_POLICY.allowedSubdomains.maxItems} subdomains are allowed.`);
+    errors.push(
+      `At most ${String(SCRAPE_JOB_POLICY.allowedSubdomains.maxItems)} subdomains are allowed.`,
+    );
   }
   return errors;
 }
@@ -150,8 +151,8 @@ function validateSubdomains(subdomains: readonly string[]): string[] {
 function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]> {
   const fieldErrors: Record<string, string[]> = {};
   if (
-    options.additionalFormats.includes("screenshot")
-    && options.additionalFormats.includes("fullPageScreenshot")
+    options.additionalFormats.includes("screenshot") &&
+    options.additionalFormats.includes("fullPageScreenshot")
   ) {
     fieldErrors.additionalFormats = ["Choose one screenshot mode."];
   }
@@ -160,26 +161,26 @@ function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]>
   }
   if (options.additionalFormats.length > 8) {
     fieldErrors.additionalFormats = [
-      ...(fieldErrors.additionalFormats ?? []),
+      ...fieldErrors.additionalFormats,
       "Choose at most 8 additional formats.",
     ];
   }
   if (
-    !Number.isInteger(options.waitMs)
-    || options.waitMs < SCRAPE_JOB_POLICY.waitMs.min
-    || options.waitMs > SCRAPE_JOB_POLICY.waitMs.max
+    !Number.isInteger(options.waitMs) ||
+    options.waitMs < SCRAPE_JOB_POLICY.waitMs.min ||
+    options.waitMs > SCRAPE_JOB_POLICY.waitMs.max
   ) {
     fieldErrors.waitMs = [
-      `Wait must be between ${SCRAPE_JOB_POLICY.waitMs.min} and ${SCRAPE_JOB_POLICY.waitMs.max} ms.`,
+      `Wait must be between ${String(SCRAPE_JOB_POLICY.waitMs.min)} and ${String(SCRAPE_JOB_POLICY.waitMs.max)} ms.`,
     ];
   }
   if (
-    !Number.isInteger(options.timeoutMs)
-    || options.timeoutMs < SCRAPE_JOB_POLICY.timeoutMs.min
-    || options.timeoutMs > SCRAPE_JOB_POLICY.timeoutMs.max
+    !Number.isInteger(options.timeoutMs) ||
+    options.timeoutMs < SCRAPE_JOB_POLICY.timeoutMs.min ||
+    options.timeoutMs > SCRAPE_JOB_POLICY.timeoutMs.max
   ) {
     fieldErrors.timeoutMs = [
-      `Timeout must be between ${SCRAPE_JOB_POLICY.timeoutMs.min} and ${SCRAPE_JOB_POLICY.timeoutMs.max} ms.`,
+      `Timeout must be between ${String(SCRAPE_JOB_POLICY.timeoutMs.min)} and ${String(SCRAPE_JOB_POLICY.timeoutMs.max)} ms.`,
     ];
   }
   const includeErrors = validateSelectors(options.includeSelectors);
@@ -188,8 +189,8 @@ function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]>
   if (excludeErrors.length > 0) fieldErrors.excludeSelectors = excludeErrors;
   if (options.attributes.length > SCRAPE_JOB_POLICY.attributes.maxItems) {
     fieldErrors.attributes = [
-      ...(fieldErrors.attributes ?? []),
-      `At most ${SCRAPE_JOB_POLICY.attributes.maxItems} attributes are allowed.`,
+      ...fieldErrors.attributes,
+      `At most ${String(SCRAPE_JOB_POLICY.attributes.maxItems)} attributes are allowed.`,
     ];
   }
   return fieldErrors;
@@ -212,30 +213,30 @@ function validateRequest(draft: ScrapeJobRequest): Record<string, string[]> {
   if (draft.operation === "crawl") {
     const options = draft.options;
     if (
-      !Number.isInteger(options.maxPathDepth)
-      || options.maxPathDepth < SCRAPE_JOB_POLICY.depth.min
-      || options.maxPathDepth > SCRAPE_JOB_POLICY.depth.max
+      !Number.isInteger(options.maxPathDepth) ||
+      options.maxPathDepth < SCRAPE_JOB_POLICY.depth.min ||
+      options.maxPathDepth > SCRAPE_JOB_POLICY.depth.max
     ) {
       fieldErrors["options.maxPathDepth"] = [
-        `Path depth must be between ${SCRAPE_JOB_POLICY.depth.min} and ${SCRAPE_JOB_POLICY.depth.max}.`,
+        `Path depth must be between ${String(SCRAPE_JOB_POLICY.depth.min)} and ${String(SCRAPE_JOB_POLICY.depth.max)}.`,
       ];
     }
     if (
-      !Number.isInteger(options.maxDiscoveryDepth)
-      || options.maxDiscoveryDepth < SCRAPE_JOB_POLICY.depth.min
-      || options.maxDiscoveryDepth > SCRAPE_JOB_POLICY.depth.max
+      !Number.isInteger(options.maxDiscoveryDepth) ||
+      options.maxDiscoveryDepth < SCRAPE_JOB_POLICY.depth.min ||
+      options.maxDiscoveryDepth > SCRAPE_JOB_POLICY.depth.max
     ) {
       fieldErrors["options.maxDiscoveryDepth"] = [
-        `Discovery depth must be between ${SCRAPE_JOB_POLICY.depth.min} and ${SCRAPE_JOB_POLICY.depth.max}.`,
+        `Discovery depth must be between ${String(SCRAPE_JOB_POLICY.depth.min)} and ${String(SCRAPE_JOB_POLICY.depth.max)}.`,
       ];
     }
     if (
-      !Number.isInteger(options.limit)
-      || options.limit < SCRAPE_JOB_POLICY.crawlLimit.min
-      || options.limit > SCRAPE_JOB_POLICY.crawlLimit.max
+      !Number.isInteger(options.limit) ||
+      options.limit < SCRAPE_JOB_POLICY.crawlLimit.min ||
+      options.limit > SCRAPE_JOB_POLICY.crawlLimit.max
     ) {
       fieldErrors["options.limit"] = [
-        `Page limit must be between ${SCRAPE_JOB_POLICY.crawlLimit.min} and ${SCRAPE_JOB_POLICY.crawlLimit.max}.`,
+        `Page limit must be between ${String(SCRAPE_JOB_POLICY.crawlLimit.min)} and ${String(SCRAPE_JOB_POLICY.crawlLimit.max)}.`,
       ];
     }
     const includeErrors = validatePaths(options.includePaths);
@@ -252,21 +253,21 @@ function validateRequest(draft: ScrapeJobRequest): Record<string, string[]> {
   }
   const mapOptions = draft.options;
   if (
-    !Number.isInteger(mapOptions.limit)
-    || mapOptions.limit < SCRAPE_JOB_POLICY.mapLimit.min
-    || mapOptions.limit > SCRAPE_JOB_POLICY.mapLimit.max
+    !Number.isInteger(mapOptions.limit) ||
+    mapOptions.limit < SCRAPE_JOB_POLICY.mapLimit.min ||
+    mapOptions.limit > SCRAPE_JOB_POLICY.mapLimit.max
   ) {
     fieldErrors["options.limit"] = [
-      `Page limit must be between ${SCRAPE_JOB_POLICY.mapLimit.min} and ${SCRAPE_JOB_POLICY.mapLimit.max}.`,
+      `Page limit must be between ${String(SCRAPE_JOB_POLICY.mapLimit.min)} and ${String(SCRAPE_JOB_POLICY.mapLimit.max)}.`,
     ];
   }
   if (
-    !Number.isInteger(mapOptions.timeoutMs)
-    || mapOptions.timeoutMs < SCRAPE_JOB_POLICY.timeoutMs.min
-    || mapOptions.timeoutMs > SCRAPE_JOB_POLICY.timeoutMs.max
+    !Number.isInteger(mapOptions.timeoutMs) ||
+    mapOptions.timeoutMs < SCRAPE_JOB_POLICY.timeoutMs.min ||
+    mapOptions.timeoutMs > SCRAPE_JOB_POLICY.timeoutMs.max
   ) {
     fieldErrors["options.timeoutMs"] = [
-      `Timeout must be between ${SCRAPE_JOB_POLICY.timeoutMs.min} and ${SCRAPE_JOB_POLICY.timeoutMs.max} ms.`,
+      `Timeout must be between ${String(SCRAPE_JOB_POLICY.timeoutMs.min)} and ${String(SCRAPE_JOB_POLICY.timeoutMs.max)} ms.`,
     ];
   }
   if (mapOptions.search.length > 200) {
@@ -290,17 +291,17 @@ function OperationRequestPanel({
   drafts: Drafts;
   errors: Record<Operation, Record<string, string[]>>;
   disabled: boolean;
-  onOperationChange(operation: Operation): void;
-  onScrapeChange(value: ScrapeRequestDraft): void;
-  onCrawlChange(value: CrawlRequestDraft): void;
-  onMapChange(value: MapRequestDraft): void;
-  onSubmit(): void;
+  onOperationChange: (operation: Operation) => void;
+  onScrapeChange: (value: ScrapeRequestDraft) => void;
+  onCrawlChange: (value: CrawlRequestDraft) => void;
+  onMapChange: (value: MapRequestDraft) => void;
+  onSubmit: () => void;
 }) {
   return (
     <div className="flex flex-col gap-4">
       <Tabs
         value={operation}
-        onValueChange={(value) => {
+        onValueChange={(value: string) => {
           if (value === "scrape" || value === "crawl" || value === "map") onOperationChange(value);
         }}
       >
@@ -335,7 +336,9 @@ function OperationRequestPanel({
         </TabsContent>
       </Tabs>
       <div>
-        <Button type="button" onClick={onSubmit} disabled={disabled}>Start job</Button>
+        <Button type="button" onClick={onSubmit} disabled={disabled}>
+          Start job
+        </Button>
       </div>
     </div>
   );
@@ -369,13 +372,14 @@ export function FirecrawlPlayground({
   const polling = useScrapeJobPolling({ institutionSlug, jobId, initial: initialJob, apiBasePath });
   const job = polling.data;
 
-  const responseState: PlaygroundResponseState = phase === "submitting"
-    ? { kind: "submitting" }
-    : submitError !== null
-      ? { kind: "error", error: submitError }
-      : job !== null
-        ? { kind: "job", job, selectedResultId }
-        : { kind: "idle" };
+  const responseState: PlaygroundResponseState =
+    phase === "submitting"
+      ? { kind: "submitting" }
+      : submitError !== null
+        ? { kind: "error", error: submitError }
+        : job !== null
+          ? { kind: "job", job, selectedResultId }
+          : { kind: "idle" };
 
   const onScrapeChange = useCallback((value: ScrapeRequestDraft) => {
     setDrafts((prev) => ({ ...prev, scrape: value }));
@@ -389,7 +393,8 @@ export function FirecrawlPlayground({
 
   function resetOptionsFor(current: Operation) {
     setDrafts((prev) => {
-      if (current === "scrape") return { ...prev, scrape: { ...prev.scrape, options: makeScrapeOptions() } };
+      if (current === "scrape")
+        return { ...prev, scrape: { ...prev.scrape, options: makeScrapeOptions() } };
       if (current === "crawl") {
         return {
           ...prev,
@@ -428,7 +433,7 @@ export function FirecrawlPlayground({
         setPhase("idle");
         return;
       }
-      const created = await response.json() as ScrapeJobDetailView;
+      const created = (await response.json()) as ScrapeJobDetailView;
       setInitialJob(created);
       setJobId(created.id);
       setSelectedResultId(null);
@@ -455,7 +460,9 @@ export function FirecrawlPlayground({
           <CardDescription>Choose Scrape, Crawl, or Map for a public URL.</CardDescription>
         </CardHeader>
         <CardContent>
-          {ownerOptions.length ? <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} /> : null}
+          {ownerOptions.length ? (
+            <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} />
+          ) : null}
           <OperationRequestPanel
             operation={operation}
             drafts={drafts}
@@ -465,11 +472,17 @@ export function FirecrawlPlayground({
             onScrapeChange={onScrapeChange}
             onCrawlChange={onCrawlChange}
             onMapChange={onMapChange}
-            onSubmit={handleSubmit}
+            onSubmit={() => {
+              void handleSubmit();
+            }}
           />
         </CardContent>
       </Card>
-      <PlaygroundResponse state={responseState} institutionSlug={institutionSlug} apiBasePath={apiBasePath} />
+      <PlaygroundResponse
+        state={responseState}
+        institutionSlug={institutionSlug}
+        apiBasePath={apiBasePath}
+      />
     </div>
   );
 }

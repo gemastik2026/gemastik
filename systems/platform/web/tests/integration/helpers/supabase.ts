@@ -7,8 +7,7 @@ const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const secretKey = process.env.SUPABASE_SECRET_KEY;
 
 export const integrationEnabled = Boolean(
-  url && publishableKey && secretKey &&
-  process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true",
+  url && publishableKey && secretKey && process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true",
 );
 
 type DynamicRpcResult = { data: unknown; error: { message?: string; code?: string } | null };
@@ -25,10 +24,10 @@ export function rpcCall(
   name: string,
   args: Record<string, unknown>,
 ): DynamicRpcBuilder {
-  return (client.rpc as unknown as (
-    rpcName: string,
-    rpcArgs: Record<string, unknown>,
-  ) => DynamicRpcBuilder)(name, args);
+  return (client.rpc as (rpcName: string, rpcArgs: Record<string, unknown>) => DynamicRpcBuilder)(
+    name,
+    args,
+  );
 }
 
 type DynamicQueryResult = { data: unknown; error: unknown };
@@ -39,8 +38,8 @@ type DynamicQuery = {
   in(column: string, values: string[]): DynamicQuery;
   order(column: string, options?: { ascending?: boolean }): DynamicQuery;
   limit(count: number): DynamicQuery;
-  single<T = unknown>(): Promise<{ data: T; error: unknown }>;
-  maybeSingle<T = unknown>(): Promise<{ data: T | null; error: unknown }>;
+  single(): Promise<{ data: unknown; error: unknown }>;
+  maybeSingle(): Promise<{ data: unknown; error: unknown }>;
   then<TResult1 = DynamicQueryResult, TResult2 = never>(
     onfulfilled?: ((value: DynamicQueryResult) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -48,7 +47,7 @@ type DynamicQuery = {
 };
 
 export function queryTable(client: { from: unknown }, table: string): DynamicQuery {
-  return (client.from as unknown as (tableName: string) => DynamicQuery)(table);
+  return (client.from as (tableName: string) => DynamicQuery)(table);
 }
 
 // Server services that build an admin client through lib/supabase/admin rely on
@@ -99,16 +98,22 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   const email = `lightrag-${suffix}@example.invalid`;
   const password = "Only-for-confirmed-development-42!";
   const { data: created, error: userError } = await db.auth.admin.createUser({
-    email, password, email_confirm: true,
+    email,
+    password,
+    email_confirm: true,
   });
   if (userError) throw userError;
   const adminId = created.user.id;
   await db.from("profiles").upsert({ id: adminId, email });
-  const { data: institution, error: institutionError } = await db.from("institutions").insert({
-    name: `LightRAG ${suffix}`,
-    slug: `lightrag-${suffix}`,
-    created_by: adminId,
-  }).select("id").single();
+  const { data: institution, error: institutionError } = await db
+    .from("institutions")
+    .insert({
+      name: `LightRAG ${suffix}`,
+      slug: `lightrag-${suffix}`,
+      created_by: adminId,
+    })
+    .select("id")
+    .single();
   if (institutionError) throw institutionError;
   const institutionId = institution.id;
   const agentId = GLOBAL_AGENT_ID;
@@ -118,10 +123,14 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     role: "institution_admin",
     status: "active",
   });
-  const { data: space, error: spaceError } = await db.from("knowledge_spaces").insert({
-    owner_scope: "institution",
-    institution_id: institutionId,
-  }).select("id").single();
+  const { data: space, error: spaceError } = await db
+    .from("knowledge_spaces")
+    .insert({
+      owner_scope: "institution",
+      institution_id: institutionId,
+    })
+    .select("id")
+    .single();
   if (spaceError) throw spaceError;
   const spaceId = space.id;
   const sourceId = crypto.randomUUID();
@@ -165,11 +174,14 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     .select("id")
     .single();
   if (pendingError) throw pendingError;
-  await db.from("knowledge_sources").update({
-    active_revision_id: active.id,
-    latest_revision_id: pending.id,
-  })
-    .eq("id", sourceId).eq("knowledge_space_id", spaceId);
+  await db
+    .from("knowledge_sources")
+    .update({
+      active_revision_id: active.id,
+      latest_revision_id: pending.id,
+    })
+    .eq("id", sourceId)
+    .eq("knowledge_space_id", spaceId);
   await db.from("knowledge_jobs").insert({
     knowledge_space_id: spaceId,
     source_id: sourceId,

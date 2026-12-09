@@ -64,7 +64,12 @@ export async function discoverToolsAction(institutionSlug: string, connectionId:
   return { health, discovery };
 }
 
-export async function setToolActiveAction(institutionSlug: string, connectionId: string, toolId: string, active: boolean) {
+export async function setToolActiveAction(
+  institutionSlug: string,
+  connectionId: string,
+  toolId: string,
+  active: boolean,
+) {
   const management = await requireInstitutionManagementContext(institutionSlug);
   await setToolActive({ management }, { connectionId, toolId, active });
   refresh(institutionSlug, connectionId);
@@ -80,8 +85,9 @@ export async function testToolAction(institutionSlug: string, input: TestToolInp
   const management = await requireInstitutionManagementContext(institutionSlug);
   const parsed = testInputSchema.parse(input);
   const explicitKey = parsed.input.idempotencyKey;
-  const idempotencyKey = typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
-    ? explicitKey
-    : randomUUID();
+  const idempotencyKey =
+    typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
+      ? explicitKey
+      : randomUUID();
   return testTool({ management }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
 }

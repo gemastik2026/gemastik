@@ -7,7 +7,8 @@ for (const job of jobs) {
     await repository.removeObjects(job.objectKeys);
     await repository.completeCleanupJob(job.id);
   } catch (error) {
-    await repository.failCleanupJob(job.id,
+    await repository.failCleanupJob(
+      job.id,
       error instanceof Error ? error.message.slice(0, 300) : "unknown error",
     );
   }

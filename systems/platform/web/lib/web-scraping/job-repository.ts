@@ -14,10 +14,10 @@ function rpcCode(error: RpcError | undefined): string {
   for (const candidate of [error.message, error.hint, error.code]) {
     const value = typeof candidate === "string" && candidate.length > 0 ? candidate : "";
     if (
-      value === "institution admin required"
-      || value.startsWith("WEB_SCRAPE_")
-      || value.startsWith("IDEMPOTENCY_")
-      || value.startsWith("URL_")
+      value === "institution admin required" ||
+      value.startsWith("WEB_SCRAPE_") ||
+      value.startsWith("IDEMPOTENCY_") ||
+      value.startsWith("URL_")
     ) {
       return value;
     }
@@ -79,15 +79,21 @@ export type ScrapeJobRepository = {
 export function createScrapeJobRepository(): ScrapeJobRepository {
   const db = createAdminSupabase();
   const rpc = (name: string, args: Record<string, unknown>) =>
-    (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(name, args);
+    (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(
+      name,
+      args,
+    );
 
   async function rpcId(name: string, args: Record<string, unknown>): Promise<string> {
     const result = await rpc(name, args);
     if (result.error || !result.data) rpcError(result.error as RpcError | undefined);
-    return uuid.parse(result.data as string);
+    return uuid.parse(result.data);
   }
 
-  async function rpcRows(name: string, args: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
+  async function rpcRows(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<Array<Record<string, unknown>>> {
     const result = await rpc(name, args);
     if (result.error || !Array.isArray(result.data)) rpcError(result.error as RpcError | undefined);
     return result.data as Array<Record<string, unknown>>;
@@ -163,14 +169,15 @@ export function createScrapeJobRepository(): ScrapeJobRepository {
         p_key: uuid.parse(input.idempotencyKey),
         p_checksum: input.requestChecksum,
       });
-      const hrefBase = input.context.portal === "platform"
-        ? "/platform/knowledge"
-        : `/workspace/${input.context.contextInstitutionSlug}/knowledge`;
+      const hrefBase =
+        input.context.portal === "platform"
+          ? "/platform/knowledge"
+          : `/workspace/${String(input.context.contextInstitutionSlug)}/knowledge`;
       return {
         jobs: rows.map((row) => ({
           id: row.job_id as string,
           sourceUrl: row.source_url as string,
-          href: `${hrefBase}/web-scraping/jobs/${row.job_id}`,
+          href: `${hrefBase}/web-scraping/jobs/${String(row.job_id)}`,
         })),
       };
     },

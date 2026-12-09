@@ -22,9 +22,12 @@ function parseUrl(value: string, base?: string): URL | null {
  */
 export function isPpidDownloadAssetUrl(candidateUrl: string): boolean {
   const candidate = parseUrl(candidateUrl);
-  if (!candidate || candidate.protocol !== "https:" || candidate.hostname !== PPID_HOST) return false;
-  return PPID_DOWNLOAD_PATH.test(candidate.pathname)
-    || PPID_REGULASI_DOWNLOAD_PATH.test(candidate.pathname);
+  if (!candidate || candidate.protocol !== "https:" || candidate.hostname !== PPID_HOST)
+    return false;
+  return (
+    PPID_DOWNLOAD_PATH.test(candidate.pathname) ||
+    PPID_REGULASI_DOWNLOAD_PATH.test(candidate.pathname)
+  );
 }
 
 /**
@@ -58,43 +61,53 @@ export function isPpidDocumentDownloadUrl(sourceUrl: string, candidateUrl: strin
   const source = parseUrl(sourceUrl);
   const candidate = parseUrl(candidateUrl, sourceUrl);
   if (!source || !candidate) return false;
-  return source.protocol === candidate.protocol
-    && source.hostname === candidate.hostname
-    && source.pathname.replace(/\/$/, "") === PPID_LIST_PATH
-    && PPID_DOWNLOAD_PATH.test(candidate.pathname);
+  return (
+    source.protocol === candidate.protocol &&
+    source.hostname === candidate.hostname &&
+    source.pathname.replace(/\/$/, "") === PPID_LIST_PATH &&
+    PPID_DOWNLOAD_PATH.test(candidate.pathname)
+  );
 }
 
 export function isPpidRegulasiDownloadUrl(sourceUrl: string, candidateUrl: string): boolean {
   const source = parseUrl(sourceUrl);
   const candidate = parseUrl(candidateUrl, sourceUrl);
   if (!source || !candidate) return false;
-  return source.protocol === "https:"
-    && candidate.protocol === "https:"
-    && source.hostname === PPID_HOST
-    && candidate.hostname === PPID_HOST
-    && source.pathname.replace(/\/$/, "") === PPID_REGULASI_PATH
-    && PPID_REGULASI_DOWNLOAD_PATH.test(candidate.pathname);
+  return (
+    source.protocol === "https:" &&
+    candidate.protocol === "https:" &&
+    source.hostname === PPID_HOST &&
+    candidate.hostname === PPID_HOST &&
+    source.pathname.replace(/\/$/, "") === PPID_REGULASI_PATH &&
+    PPID_REGULASI_DOWNLOAD_PATH.test(candidate.pathname)
+  );
 }
 
 export function isPpidDirectDownloadUrl(sourceUrl: string, candidateUrl: string): boolean {
-  return isPpidDocumentDownloadUrl(sourceUrl, candidateUrl)
-    || isPpidRegulasiDownloadUrl(sourceUrl, candidateUrl);
+  return (
+    isPpidDocumentDownloadUrl(sourceUrl, candidateUrl) ||
+    isPpidRegulasiDownloadUrl(sourceUrl, candidateUrl)
+  );
 }
 
 export function isPpidNewsSourceUrl(sourceUrl: string): boolean {
   const source = parseUrl(sourceUrl);
   if (!source) return false;
-  return source.protocol === "https:"
-    && source.hostname === PPID_NEWS_HOST
-    && source.pathname.replace(/\/$/, "") === PPID_NEWS_PATH;
+  return (
+    source.protocol === "https:" &&
+    source.hostname === PPID_NEWS_HOST &&
+    source.pathname.replace(/\/$/, "") === PPID_NEWS_PATH
+  );
 }
 
 export function isPpidDipSetiapSaatSourceUrl(sourceUrl: string): boolean {
   const source = parseUrl(sourceUrl);
   if (!source) return false;
-  return source.protocol === "https:"
-    && source.hostname === PPID_HOST
-    && source.pathname.replace(/\/$/, "") === PPID_DIP_SETIAP_SAAT_PATH;
+  return (
+    source.protocol === "https:" &&
+    source.hostname === PPID_HOST &&
+    source.pathname.replace(/\/$/, "") === PPID_DIP_SETIAP_SAAT_PATH
+  );
 }
 
 export function isCrawlCandidateInScope(
@@ -109,7 +122,9 @@ export function isCrawlCandidateInScope(
 
   const sourceSegments = source.pathname.split("/").filter(Boolean);
   const candidateSegments = candidate.pathname.split("/").filter(Boolean);
-  return candidateSegments.length >= sourceSegments.length
-    && sourceSegments.every((segment, index) => candidateSegments[index] === segment)
-    && candidateSegments.length - sourceSegments.length <= maxPathDepth;
+  return (
+    candidateSegments.length >= sourceSegments.length &&
+    sourceSegments.every((segment, index) => candidateSegments[index] === segment) &&
+    candidateSegments.length - sourceSegments.length <= maxPathDepth
+  );
 }

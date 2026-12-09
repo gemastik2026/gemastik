@@ -17,7 +17,7 @@ export const turnInputSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("message"),
       text: z.string().trim().min(1).max(8_000),
-      attachmentIds: z.array(z.string().uuid()).max(10).default([]),
+      attachmentIds: z.array(z.uuid()).max(10).default([]),
     })
     .strict(),
   z
@@ -31,7 +31,10 @@ export const turnInputSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("review"),
       accepted: z.boolean(),
-      editField: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
+      editField: z
+        .string()
+        .regex(/^[a-z][a-z0-9_]*$/)
+        .optional(),
     })
     .strict(),
   z
@@ -64,9 +67,7 @@ export const conversationAttachmentSummarySchema = z
   })
   .strict();
 
-export type ConversationAttachmentSummary = z.infer<
-  typeof conversationAttachmentSummarySchema
->;
+export type ConversationAttachmentSummary = z.infer<typeof conversationAttachmentSummarySchema>;
 
 export const conversationViewSchema = z
   .object({

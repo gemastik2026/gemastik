@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 
 function jobMigrationSql() {
   const directory = path.join(process.cwd(), "supabase/migrations");
-  const filename = fs.readdirSync(directory).find((name) =>
-    name.endsWith("_web_scrape_jobs_additive.sql"));
+  const filename = fs
+    .readdirSync(directory)
+    .find((name) => name.endsWith("_web_scrape_jobs_additive.sql"));
   expect(filename).toBeDefined();
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
@@ -37,9 +38,13 @@ describe("web scrape job additive migration", () => {
     expect(sql.replace(/\s+/g, " ")).toContain(
       "state <> 'completed' or (request_options is null and options_purged_at is not null)",
     );
-    const runTable = sql.match(/alter table public\.web_scrape_runs[\s\S]*?(?=create |alter table public\.web_scrape_item_revisions|--)/);
+    const runTable = sql.match(
+      /alter table public\.web_scrape_runs[\s\S]*?(?=create |alter table public\.web_scrape_item_revisions|--)/,
+    );
     expect(runTable?.[0] ?? "").not.toContain("add column request_options");
-    const revisionAlter = sql.match(/alter table public\.web_scrape_item_revisions add column job_id uuid[\s\S]*?;/);
+    const revisionAlter = sql.match(
+      /alter table public\.web_scrape_item_revisions add column job_id uuid[\s\S]*?;/,
+    );
     expect(revisionAlter?.[0] ?? "").not.toContain("request_options");
   });
 
@@ -58,7 +63,9 @@ describe("web scrape job additive migration", () => {
     expect(sql).toContain("add column result_state public.web_scrape_result_state,");
     expect(sql).toContain("add column knowledge_source_id uuid");
     expect(sql).toContain("result_state = case state");
-    expect(sql).toContain("when 'ready_for_review' then 'needs_review'::public.web_scrape_result_state");
+    expect(sql).toContain(
+      "when 'ready_for_review' then 'needs_review'::public.web_scrape_result_state",
+    );
   });
 
   it("establishes the indexed-but-not-serving boundary", () => {
@@ -123,7 +130,9 @@ describe("web scrape job additive migration", () => {
   it("adds the one-active-attempt index and the six data indexes", () => {
     expect(sql).toContain("create unique index web_scrape_runs_job_attempt_key");
     expect(sql).toContain("create unique index web_scrape_runs_one_active_job_idx");
-    expect(sql).toContain("state in ('queued', 'claiming', 'submitted', 'acquiring', 'processing', 'cancelling')");
+    expect(sql).toContain(
+      "state in ('queued', 'claiming', 'submitted', 'acquiring', 'processing', 'cancelling')",
+    );
     expect(sql).toContain("create index web_scrape_jobs_collection_idx");
     expect(sql).toContain("create index web_scrape_results_review_idx");
     expect(sql).toContain("create unique index web_scrape_results_content_checksum_key");
@@ -150,7 +159,11 @@ describe("web scrape additive-to-cleanup migration chain", () => {
   });
 
   it("the cleanup removes only the legacy configuration model and keeps the job model", () => {
-    for (const dropped of ["web_scrape_configs", "web_scrape_run_items", "web_scrape_bulk_operations"]) {
+    for (const dropped of [
+      "web_scrape_configs",
+      "web_scrape_run_items",
+      "web_scrape_bulk_operations",
+    ]) {
       expect(cleanupLower).toContain(`drop table public.${dropped}`);
     }
     expect(cleanupLower).not.toContain("drop table public.web_scrape_jobs");
@@ -159,10 +172,14 @@ describe("web scrape additive-to-cleanup migration chain", () => {
   });
 
   it("the cleanup recreates the job RPCs without legacy config columns", () => {
-    const createJob = cleanup.match(/create or replace function public\.create_web_scrape_job[\s\S]*?\$\$;?/);
+    const createJob = cleanup.match(
+      /create or replace function public\.create_web_scrape_job[\s\S]*?\$\$;?/,
+    );
     expect(createJob?.[0] ?? "").not.toContain("config_id");
     expect(createJob?.[0] ?? "").not.toContain("config_snapshot");
-    const retry = cleanup.match(/create or replace function public\.request_web_scrape_retry[\s\S]*?\$\$;?/);
+    const retry = cleanup.match(
+      /create or replace function public\.request_web_scrape_retry[\s\S]*?\$\$;?/,
+    );
     expect(retry?.[0] ?? "").not.toContain("config_id");
     expect(retry?.[0] ?? "").not.toContain("config_snapshot");
   });
@@ -170,8 +187,9 @@ describe("web scrape additive-to-cleanup migration chain", () => {
 
 describe("web scrape request-options shape repair migration", () => {
   const directory = path.join(process.cwd(), "supabase/migrations");
-  const filename = fs.readdirSync(directory).find((name) =>
-    name.endsWith("_web_scrape_request_options_shape.sql"));
+  const filename = fs
+    .readdirSync(directory)
+    .find((name) => name.endsWith("_web_scrape_request_options_shape.sql"));
   expect(filename).toBeDefined();
   const repair = fs.readFileSync(path.join(directory, filename!), "utf8");
 
@@ -184,8 +202,9 @@ describe("web scrape request-options shape repair migration", () => {
 
 describe("web scrape review decisions migration", () => {
   const directory = path.join(process.cwd(), "supabase/migrations");
-  const filename = fs.readdirSync(directory).find((name) =>
-    name.endsWith("_web_scrape_review_decisions.sql"));
+  const filename = fs
+    .readdirSync(directory)
+    .find((name) => name.endsWith("_web_scrape_review_decisions.sql"));
   expect(filename).toBeDefined();
   const review = fs.readFileSync(path.join(directory, filename!), "utf8");
 
@@ -201,13 +220,16 @@ describe("web scrape review decisions migration", () => {
 
 describe("web scrape result index promotion migration", () => {
   const directory = path.join(process.cwd(), "supabase/migrations");
-  const filename = fs.readdirSync(directory).find((name) =>
-    name.endsWith("_web_scrape_result_index_promotion.sql"));
+  const filename = fs
+    .readdirSync(directory)
+    .find((name) => name.endsWith("_web_scrape_result_index_promotion.sql"));
   expect(filename).toBeDefined();
   const promotion = fs.readFileSync(path.join(directory, filename!), "utf8");
 
   it("records the indexed artifact in the Knowledge source graph", () => {
-    expect(promotion).toContain("create or replace function public.complete_web_scrape_result_index(");
+    expect(promotion).toContain(
+      "create or replace function public.complete_web_scrape_result_index(",
+    );
     expect(promotion).toContain("insert into public.knowledge_sources");
     expect(promotion).toContain("insert into public.knowledge_source_revisions");
     expect(promotion).toContain("insert into public.knowledge_indexed_documents");
@@ -219,8 +241,9 @@ describe("web scrape result index promotion migration", () => {
 
 describe("web scrape retry enqueue migration", () => {
   const directory = path.join(process.cwd(), "supabase/migrations");
-  const filename = fs.readdirSync(directory).find((name) =>
-    name.endsWith("_web_scrape_retry_enqueue.sql"));
+  const filename = fs
+    .readdirSync(directory)
+    .find((name) => name.endsWith("_web_scrape_retry_enqueue.sql"));
   expect(filename).toBeDefined();
   const retry = fs.readFileSync(path.join(directory, filename!), "utf8");
 
@@ -235,8 +258,9 @@ describe("web scrape retry enqueue migration", () => {
 
 describe("web scrape auto publication migration", () => {
   const directory = path.join(process.cwd(), "supabase/migrations");
-  const filename = fs.readdirSync(directory).find((name) =>
-    name.endsWith("_web_scrape_auto_publish.sql"));
+  const filename = fs
+    .readdirSync(directory)
+    .find((name) => name.endsWith("_web_scrape_auto_publish.sql"));
   const migration = filename ? fs.readFileSync(path.join(directory, filename), "utf8") : "";
 
   it("enqueues publication after an auto-publish result is indexed", () => {

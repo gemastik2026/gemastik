@@ -2,10 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const workerSource = readFileSync(
-  resolve(process.cwd(), "worker/knowledge-worker.ts"),
-  "utf8",
-);
+const workerSource = readFileSync(resolve(process.cwd(), "worker/knowledge-worker.ts"), "utf8");
 
 describe("knowledge worker runtime dependency boundary", () => {
   it("does not import the UI-bound Knowledge service", () => {

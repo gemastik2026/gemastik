@@ -13,7 +13,11 @@ type InstitutionLogoFormProps = {
   logoUrl: string;
 };
 
-export function InstitutionLogoForm({ institutionId, institutionName, logoUrl }: InstitutionLogoFormProps) {
+export function InstitutionLogoForm({
+  institutionId,
+  institutionName,
+  logoUrl,
+}: InstitutionLogoFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -56,10 +60,14 @@ export function InstitutionLogoForm({ institutionId, institutionName, logoUrl }:
             required
             type="file"
           />
-          <FieldDescription id="institution-logo-help">PNG, JPEG, atau WebP hingga 2 MiB.</FieldDescription>
+          <FieldDescription id="institution-logo-help">
+            PNG, JPEG, atau WebP hingga 2 MiB.
+          </FieldDescription>
         </Field>
         {error ? <FieldError>{error}</FieldError> : null}
-        <Button disabled={isPending} type="submit">{isPending ? "Mengunggah..." : "Simpan logo"}</Button>
+        <Button disabled={isPending} type="submit">
+          {isPending ? "Mengunggah..." : "Simpan logo"}
+        </Button>
       </FieldGroup>
     </form>
   );

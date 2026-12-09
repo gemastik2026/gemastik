@@ -12,11 +12,12 @@ export default async function PlatformAuditPage({
   const raw = await searchParams;
   const result = await listPlatformAuditEvents(actor, raw);
   const filters = parseAuditFilters(raw);
-  const ownerValue = result.ownerFilter.kind === "all"
-    ? undefined
-    : result.ownerFilter.kind === "platform"
-      ? "platform"
-      : result.ownerFilter.institutionId;
+  const ownerValue =
+    result.ownerFilter.kind === "all"
+      ? undefined
+      : result.ownerFilter.kind === "platform"
+        ? "platform"
+        : result.ownerFilter.institutionId;
   const current: Record<string, string | undefined> = {
     ...(filters.actor ? { actor: filters.actor } : {}),
     ...(filters.action ? { action: filters.action } : {}),
@@ -31,18 +32,23 @@ export default async function PlatformAuditPage({
     Object.entries(current).filter(([key]) => key !== "page"),
   );
 
-  return <div className="flex flex-col gap-6">
-    <PageHeader title="Audit aktivitas" description="Riwayat baca-saja tindakan administratif di Platform dan seluruh instansi." />
-    <AuditWorkspace
-      scope="platform"
-      filters={filterValues}
-      ownerOptions={result.ownerOptions}
-      events={result.page.items}
-      previousCursor={result.page.previousCursor}
-      nextCursor={result.page.nextCursor}
-      pathname="/platform/audit"
-      current={current}
-      pageInfo={result.page}
-    />
-  </div>;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Audit aktivitas"
+        description="Riwayat baca-saja tindakan administratif di Platform dan seluruh instansi."
+      />
+      <AuditWorkspace
+        scope="platform"
+        filters={filterValues}
+        ownerOptions={result.ownerOptions}
+        events={result.page.items}
+        previousCursor={result.page.previousCursor}
+        nextCursor={result.page.nextCursor}
+        pathname="/platform/audit"
+        current={current}
+        pageInfo={result.page}
+      />
+    </div>
+  );
 }

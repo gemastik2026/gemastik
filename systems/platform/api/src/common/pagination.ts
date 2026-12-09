@@ -17,8 +17,8 @@ export const MAX_PAGE_SIZE = 100;
 
 export function isNumberedPageQuery(query: NumberedPageQuery | undefined): boolean {
   return Boolean(
-    query
-    && (query.mode === "numbered" || query.page !== undefined || query.pageSize !== undefined),
+    query &&
+    (query.mode === "numbered" || query.page !== undefined || query.pageSize !== undefined),
   );
 }
 
@@ -55,18 +55,14 @@ export function effectivePage(page: number, totalItems: number, pageSize: number
   return Math.min(Math.max(page, 1), totalPages);
 }
 
-export function numberedPage<T>(
-  input: {
-    items: T[];
-    page: number;
-    pageSize: number;
-    totalItems: number;
-  },
-): NumberedPage<T> {
+export function numberedPage<T>(input: {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+}): NumberedPage<T> {
   const totalPages = pageCount(input.totalItems, input.pageSize);
-  const page = totalPages === 0
-    ? 1
-    : Math.min(Math.max(input.page, 1), totalPages);
+  const page = totalPages === 0 ? 1 : Math.min(Math.max(input.page, 1), totalPages);
   return {
     items: input.items,
     page,

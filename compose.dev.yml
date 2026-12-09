@@ -63,7 +63,12 @@ services:
   platform-knowledge-worker:
     build:
       target: base
-    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/knowledge-worker.js"]
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/knowledge-worker.js",
+      ]
     environment:
       NODE_ENV: development
     volumes:
@@ -72,7 +77,12 @@ services:
   platform-scraping-worker:
     build:
       target: base
-    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js"]
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js",
+      ]
     environment:
       NODE_ENV: development
       FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}
@@ -82,7 +92,12 @@ services:
   platform-attachment-worker:
     build:
       target: base
-    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/attachment-worker.js"]
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/attachment-worker.js",
+      ]
     environment:
       NODE_ENV: development
     volumes:

@@ -32,9 +32,8 @@ export async function saveAttachmentReview(
   repo: AttachmentRepository,
   input: SaveReviewInput,
 ): Promise<SaveReviewResult> {
-  const assignments = Object.entries(input.fieldKeys).flatMap(
-    ([fieldKey, attachmentIds]) =>
-      attachmentIds.map((attachmentId) => ({ attachmentId, fieldKey })),
+  const assignments = Object.entries(input.fieldKeys).flatMap(([fieldKey, attachmentIds]) =>
+    attachmentIds.map((attachmentId) => ({ attachmentId, fieldKey })),
   );
   if (assignments.length === 0) throw new Error("NO_ATTACHMENTS");
 

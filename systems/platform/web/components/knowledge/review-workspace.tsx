@@ -11,10 +11,18 @@ import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
 
 type Props = {
   detail: KnowledgeReviewDetail;
-  onSave: (input: { draftId: string; markdown: string; expectedVersion: number }) => Promise<{ newVersion: number }>;
+  onSave: (input: {
+    draftId: string;
+    markdown: string;
+    expectedVersion: number;
+  }) => Promise<{ newVersion: number }>;
   onReset: (input: { draftId: string }) => Promise<void>;
   onReject: (input: { draftId: string }) => Promise<void>;
-  onApprove: (input: { draftId: string; expectedVersion: number; markdown: string }) => Promise<{ jobId: string }>;
+  onApprove: (input: {
+    draftId: string;
+    expectedVersion: number;
+    markdown: string;
+  }) => Promise<{ jobId: string }>;
   onReparse: (input: { sourceId: string }) => Promise<void>;
 };
 
@@ -26,7 +34,14 @@ const STATUS_LABELS: Record<string, string> = {
   parse_failed: "Gagal Parse",
 };
 
-export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, onReparse }: Props) {
+export function ReviewWorkspace({
+  detail,
+  onSave,
+  onReset,
+  onReject,
+  onApprove,
+  onReparse,
+}: Props) {
   const [markdown, setMarkdown] = useState(detail.markdown ?? "");
   const [version, setVersion] = useState(detail.version);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -37,28 +52,38 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
     versionRef.current = version;
   }, [version]);
 
-  const doSave = useCallback(async (text: string, ver: number) => {
-    setSaveStatus("saving");
-    try {
-      const result = await onSave({ draftId: detail.draftId, markdown: text, expectedVersion: ver });
-      setVersion(result.newVersion);
-      setSaveStatus("saved");
-    } catch {
-      setSaveStatus("error");
-    }
-  }, [detail.draftId, onSave]);
+  const doSave = useCallback(
+    async (text: string, ver: number) => {
+      setSaveStatus("saving");
+      try {
+        const result = await onSave({
+          draftId: detail.draftId,
+          markdown: text,
+          expectedVersion: ver,
+        });
+        setVersion(result.newVersion);
+        setSaveStatus("saved");
+      } catch {
+        setSaveStatus("error");
+      }
+    },
+    [detail.draftId, onSave],
+  );
 
-  const handleChange = useCallback((value: string) => {
-    setMarkdown(value);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      doSave(value, versionRef.current);
-    }, 800);
-  }, [doSave]);
+  const handleChange = useCallback(
+    (value: string) => {
+      setMarkdown(value);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        void doSave(value, versionRef.current);
+      }, 800);
+    },
+    [doSave],
+  );
 
   const handleSave = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    doSave(markdown, version);
+    void doSave(markdown, version);
   }, [markdown, version, doSave]);
 
   const handleReset = useCallback(async () => {
@@ -78,7 +103,8 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
     await onApprove({ draftId: detail.draftId, expectedVersion: version, markdown });
   }, [detail.draftId, markdown, version, doSave, onApprove]);
 
-  const isEditable = detail.reviewStatus === "awaiting_review" || detail.reviewStatus === "rejected";
+  const isEditable =
+    detail.reviewStatus === "awaiting_review" || detail.reviewStatus === "rejected";
   const isApproved = detail.reviewStatus === "approved";
 
   return (
@@ -119,7 +145,9 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
                 aria-label="Markdown hasil parsing"
                 className="h-full font-mono text-sm resize-none"
                 value={markdown}
-                onChange={(e) => handleChange(e.target.value)}
+                onChange={(e) => {
+                  handleChange(e.target.value);
+                }}
                 disabled={isApproved || !isEditable}
               />
             </TabsContent>
@@ -133,21 +161,53 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
       <div className="flex items-center gap-2 p-3 border-t">
         {isEditable && (
           <>
-            <Button onClick={handleSave} disabled={isPending}>Simpan</Button>
-            <Button variant="outline" onClick={handleReset} disabled={isPending}>Reset ke hasil parser</Button>
-            <Button variant="outline" onClick={handleReject} disabled={isPending}>Tolak</Button>
-            <Button onClick={handleApprove} disabled={isPending} className="ml-auto">
+            <Button onClick={handleSave} disabled={isPending}>
+              Simpan
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void handleReset();
+              }}
+              disabled={isPending}
+            >
+              Reset ke hasil parser
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void handleReject();
+              }}
+              disabled={isPending}
+            >
+              Tolak
+            </Button>
+            <Button
+              onClick={() => {
+                void handleApprove();
+              }}
+              disabled={isPending}
+              className="ml-auto"
+            >
               Setujui versi {version} lalu indeks
             </Button>
           </>
         )}
         {detail.reviewStatus === "parse_failed" && (
-          <Button variant="outline" onClick={() => onReparse({ sourceId: detail.sourceId })} disabled={isPending}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void onReparse({ sourceId: detail.sourceId });
+            }}
+            disabled={isPending}
+          >
             Parsing Ulang
           </Button>
         )}
         {detail.reviewStatus === "rejected" && (
-          <span className="text-sm text-muted-foreground">Draft ditolak. Edit dan simpan untuk mengirim ulang review.</span>
+          <span className="text-sm text-muted-foreground">
+            Draft ditolak. Edit dan simpan untuk mengirim ulang review.
+          </span>
         )}
         {isApproved && detail.finalChecksum && (
           <span className="text-sm text-muted-foreground ml-auto">

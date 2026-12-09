@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddressInfo } from "node:net";
+import { type AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -14,7 +14,9 @@ describe("MCP HTTP endpoints", () => {
     return createPpidMcpRuntime({
       createServer: async () => {
         const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
-        server.tool("greet", "A greeting tool", () => ({ content: [{ type: "text" as const, text: "hello" }] }));
+        server.registerTool("greet", { description: "A greeting tool" }, () => ({
+          content: [{ type: "text" as const, text: "hello" }],
+        }));
         return server;
       },
       readiness: async () => true,
@@ -46,10 +48,9 @@ describe("MCP HTTP endpoints", () => {
     const runtime = createRuntime();
     const httpServer = await runtime.listen(0);
     const port = (httpServer.address() as AddressInfo).port;
-    const transport = new StreamableHTTPClientTransport(
-      new URL(`http://127.0.0.1:${port}/mcp`),
-      { requestInit: { headers: { Authorization: `Bearer ${token}` } } },
-    );
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    });
     const client = new Client({ name: "runtime-test", version: "1.0.0" });
     try {
       await client.connect(transport);

@@ -47,9 +47,20 @@ export class ScrapeCancelledError extends Error {
   }
 }
 
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error("Scrape attempt aborted");
+}
+
+function signalAborted(signal: AbortSignal): boolean {
+  return signal.aborted;
+}
+
 function sleep(milliseconds: number, signal: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const cleanup = () => signal.removeEventListener("abort", abort);
+    const cleanup = () => {
+      signal.removeEventListener("abort", abort);
+    };
     const timer = setTimeout(() => {
       cleanup();
       resolve();
@@ -57,26 +68,42 @@ function sleep(milliseconds: number, signal: AbortSignal): Promise<void> {
     const abort = () => {
       clearTimeout(timer);
       cleanup();
-      reject(signal.reason ?? new Error("Scrape attempt aborted"));
+      reject(abortReason(signal));
     };
     signal.addEventListener("abort", abort, { once: true });
   });
 }
 
 function isLeaseLostError(error: unknown): boolean {
-  return error instanceof ScrapeLeaseLostError
-    || (error instanceof Error && /WEB_SCRAPE_LEASE_LOST|WEB_SCRAPE_LEASE_INVALID/.test(error.message));
+  return (
+    error instanceof ScrapeLeaseLostError ||
+    (error instanceof Error && /WEB_SCRAPE_LEASE_LOST|WEB_SCRAPE_LEASE_INVALID/.test(error.message))
+  );
 }
 
 function isCancelledError(error: unknown): boolean {
-  return error instanceof ScrapeCancelledError
-    || (error instanceof Error && /SCRAPE_JOB_CANCELLED/.test(error.message));
+  return (
+    error instanceof ScrapeCancelledError ||
+    (error instanceof Error && /SCRAPE_JOB_CANCELLED/.test(error.message))
+  );
 }
 
 type AttemptContext = {
   cancelled: boolean;
   leaseLost: boolean;
 };
+
+/** Reads the mutable attempt flags behind a function boundary so control-flow
+ * narrowing cannot elide the re-checks that run after an await. */
+function leaseLost(context: AttemptContext): boolean {
+  return context.leaseLost;
+}
+
+/** Cancellation may be signalled by the lease observer or by the caller's
+ * AbortSignal; read both behind a boundary so the check is always evaluated. */
+function cancellationRequested(context: AttemptContext, signal: AbortSignal): boolean {
+  return context.cancelled || signal.aborted;
+}
 
 async function observeLease(
   attempt: ClaimedScrapeAttempt,
@@ -85,7 +112,7 @@ async function observeLease(
   context: AttemptContext,
   signal: AbortSignal,
 ): Promise<void> {
-  if (context.leaseLost || context.cancelled) return;
+  if (leaseLost(context) || context.cancelled) return;
   try {
     const { cancelRequestedAt } = await ports.renewLease(attempt.attemptId, signal);
     if (cancelRequestedAt) {
@@ -105,33 +132,30 @@ async function withDependencyRetry<T>(
   action: () => Promise<T>,
 ): Promise<T> {
   let retries = 0;
-  while (true) {
-    if (signal.aborted) throw signal.reason ?? new Error("Scrape attempt aborted");
+  for (;;) {
+    if (signalAborted(signal)) throw abortReason(signal);
     try {
       return await action();
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (signalAborted(signal)) throw error;
       const failure = classifyKnowledgeFailure(error);
       if (!failure.retryable) throw error;
       if (context.leaseLost) throw error;
       if (retries >= attempt.maxAutomaticRetries) throw error;
-      const backoff = DEPENDENCY_RETRY_BACKOFF_MS[
-        Math.min(retries, DEPENDENCY_RETRY_BACKOFF_MS.length - 1)
-      ];
+      const backoff =
+        DEPENDENCY_RETRY_BACKOFF_MS[Math.min(retries, DEPENDENCY_RETRY_BACKOFF_MS.length - 1)];
       retries++;
       await sleep(backoff, signal);
     }
   }
 }
 
-function buildScrapeInput(
-  sourceUrl: string,
-  options: ScrapeOptions,
-): FirecrawlScrapeInput {
+function buildScrapeInput(sourceUrl: string, options: ScrapeOptions): FirecrawlScrapeInput {
   const requested = new Set(options.additionalFormats);
   const formats: FirecrawlScrapeInput["formats"] = ["markdown"];
   for (const format of options.additionalFormats) {
-    if (format === "metadata" || format === "screenshot" || format === "fullPageScreenshot") continue;
+    if (format === "metadata" || format === "screenshot" || format === "fullPageScreenshot")
+      continue;
     formats.push(format);
   }
   let screenshot: "none" | "viewport" | "fullPage" = "none";
@@ -160,10 +184,9 @@ function buildCrawlInput(
   const formats = new Set<FirecrawlScrapeInput["formats"][number]>([...scrape.formats, "links"]);
   if (isPpidNewsSourceUrl(attempt.sourceUrl)) formats.add("images");
   if (isPpidDipSetiapSaatSourceUrl(attempt.sourceUrl)) formats.add("html");
-  const excludePaths = [...new Set([
-    ...ppidDocumentExcludePaths(attempt.sourceUrl),
-    ...options.excludePaths,
-  ])].slice(0, 100);
+  const excludePaths = [
+    ...new Set([...ppidDocumentExcludePaths(attempt.sourceUrl), ...options.excludePaths]),
+  ].slice(0, 100);
   return {
     url: attempt.sourceUrl,
     includePaths: options.includePaths,
@@ -235,7 +258,7 @@ export async function processScrapeAttempt(
   if ("legacyBatch" in attempt.requestOptions) {
     throw new TypeError("Legacy batch attempts must run through the crawl path.");
   }
-  const options = clampOptionsForExecution(attempt.requestOptions as ScrapeJobRequestOptions);
+  const options = clampOptionsForExecution(attempt.requestOptions);
   const canonicalSourceUrl = await safeCanonicalUrl(attempt.sourceUrl, ports);
   if (!canonicalSourceUrl) {
     return "failed";
@@ -245,7 +268,8 @@ export async function processScrapeAttempt(
   // Firecrawl would make Firecrawl parse the PDF before MinerU sees the
   // original bytes. Acquire and parse it through the worker-owned asset path.
   if (isPpidDownloadAssetUrl(canonicalSourceUrl)) {
-    if (!ports.acquireDocument) {
+    const acquireDocument = ports.acquireDocument?.bind(ports);
+    if (!acquireDocument) {
       await ports.persistSafeFailure({
         attemptId: attempt.attemptId,
         canonicalUrl: canonicalSourceUrl,
@@ -255,17 +279,14 @@ export async function processScrapeAttempt(
       return "failed";
     }
     try {
-      const document = await withDependencyRetry(
-        attempt,
-        context,
-        signal,
-        () => ports.acquireDocument!({ attempt, url: canonicalSourceUrl, signal }),
+      const document = await withDependencyRetry(attempt, context, signal, () =>
+        acquireDocument({ attempt, url: canonicalSourceUrl, signal }),
       );
       await ports.persistAcquiredDocument({ attempt, document, signal });
       return "needs_review";
     } catch (error) {
-      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
-      if (context.cancelled || signal.aborted) return "cancelled";
+      if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      if (cancellationRequested(context, signal)) return "cancelled";
       const failure = classifyKnowledgeFailure(error);
       await ports.persistSafeFailure({
         attemptId: attempt.attemptId,
@@ -278,15 +299,12 @@ export async function processScrapeAttempt(
   }
   let document: FirecrawlDocument;
   try {
-    document = await withDependencyRetry(
-      attempt,
-      context,
-      signal,
-      () => ports.firecrawl.scrape(buildScrapeInput(attempt.sourceUrl, options as ScrapeOptions), signal),
+    document = await withDependencyRetry(attempt, context, signal, () =>
+      ports.firecrawl.scrape(buildScrapeInput(attempt.sourceUrl, options as ScrapeOptions), signal),
     );
   } catch (error) {
-    if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
-    if (context.cancelled || signal.aborted) return "cancelled";
+    if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+    if (cancellationRequested(context, signal)) return "cancelled";
     const failure = classifyKnowledgeFailure(error);
     const canonical = await safeCanonicalUrl(attempt.sourceUrl, ports);
     if (canonical) {
@@ -299,15 +317,15 @@ export async function processScrapeAttempt(
     }
     return "failed";
   }
-  if (context.leaseLost) throw new ScrapeLeaseLostError();
-  if (context.cancelled || signal.aborted) return "cancelled";
+  if (leaseLost(context)) throw new ScrapeLeaseLostError();
+  if (cancellationRequested(context, signal)) return "cancelled";
   await observeLease(attempt, ports, controller, context, signal);
-  if (context.leaseLost) throw new ScrapeLeaseLostError();
-  if (context.cancelled || signal.aborted) return "cancelled";
+  if (leaseLost(context)) throw new ScrapeLeaseLostError();
+  if (cancellationRequested(context, signal)) return "cancelled";
   try {
     await ports.persistAcquiredDocument({ attempt, document, signal });
   } catch (error) {
-    if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+    if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
     const failure = classifyKnowledgeFailure(error);
     const canonical = await safeCanonicalUrl(document.finalUrl || attempt.sourceUrl, ports);
     if (canonical) {
@@ -377,21 +395,19 @@ export async function processCrawlAttempt(
     if (!canonical) return { handled: false, persisted: false };
     if (directUrls.has(canonical)) return { handled: true, persisted: false };
     directUrls.add(canonical);
-    if (!ports.acquireDocument) {
+    const acquireDocument = ports.acquireDocument?.bind(ports);
+    if (!acquireDocument) {
       await persistSafeFailure(canonical, "ASSET_ACQUISITION_UNAVAILABLE", false);
       return { handled: true, persisted: false };
     }
     try {
-      const document = await withDependencyRetry(
-        attempt,
-        context,
-        signal,
-        () => ports.acquireDocument!({ attempt, url: canonical, signal }),
+      const document = await withDependencyRetry(attempt, context, signal, () =>
+        acquireDocument({ attempt, url: canonical, signal }),
       );
       await ports.persistAcquiredDocument({ attempt, document, signal });
       return { handled: true, persisted: true };
     } catch (error) {
-      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
       const failure = classifyKnowledgeFailure(error);
       await persistSafeFailure(canonical, failure.code, failure.retryable);
       return { handled: true, persisted: false };
@@ -408,32 +424,28 @@ export async function processCrawlAttempt(
       await cancelRemoteJob(attempt, ports, signal).catch(() => undefined);
     }
     try {
-      const scrapeInput = buildScrapeInput(
-        attempt.sourceUrl,
-        (options as CrawlOptions).scrape,
-      );
-      scrapeInput.formats = [...new Set([...scrapeInput.formats, "links"])] as FirecrawlScrapeInput["formats"];
-      const listing = await withDependencyRetry(
-        attempt,
-        context,
-        signal,
-        () => ports.firecrawl.scrape(scrapeInput, signal),
+      const scrapeInput = buildScrapeInput(attempt.sourceUrl, (options as CrawlOptions).scrape);
+      scrapeInput.formats = [
+        ...new Set([...scrapeInput.formats, "links"]),
+      ] as FirecrawlScrapeInput["formats"];
+      const listing = await withDependencyRetry(attempt, context, signal, () =>
+        ports.firecrawl.scrape(scrapeInput, signal),
       );
       await observeLease(attempt, ports, controller, context, signal);
-      if (context.leaseLost) throw new ScrapeLeaseLostError();
-      if (context.cancelled || signal.aborted) return "cancelled";
+      if (leaseLost(context)) throw new ScrapeLeaseLostError();
+      if (cancellationRequested(context, signal)) return "cancelled";
 
-      for (const link of listing.links ?? []) {
+      for (const link of listing.links) {
         await observeLease(attempt, ports, controller, context, signal);
-        if (context.leaseLost) throw new ScrapeLeaseLostError();
-        if (context.cancelled || signal.aborted) return "cancelled";
+        if (leaseLost(context)) throw new ScrapeLeaseLostError();
+        if (cancellationRequested(context, signal)) return "cancelled";
         const direct = await acquireDirectDocument(link);
         if (direct.persisted) persistedAny = true;
       }
       return persistedAny ? "needs_review" : "failed";
     } catch (error) {
-      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
-      if (context.cancelled || isCancelledError(error) || signal.aborted) return "cancelled";
+      if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      if (cancellationRequested(context, signal) || isCancelledError(error)) return "cancelled";
       const failure = classifyKnowledgeFailure(error);
       await persistSafeFailure(attempt.sourceUrl, failure.code, failure.retryable);
       return persistedAny ? "needs_review" : "failed";
@@ -442,50 +454,47 @@ export async function processCrawlAttempt(
 
   try {
     if (!jobId) {
-      const started = await withDependencyRetry(
-        attempt,
-        context,
-        signal,
-        () => isLegacyBatch
+      const started = await withDependencyRetry(attempt, context, signal, () =>
+        isLegacyBatch
           ? startLegacyBatch(attempt, ports, signal)
-          : ports.firecrawl.startCrawl(
-            buildCrawlInput(attempt, options as CrawlOptions),
-            signal,
-          ),
+          : ports.firecrawl.startCrawl(buildCrawlInput(attempt, options as CrawlOptions), signal),
       );
       jobId = started.jobId;
       attempt.firecrawlJobId = jobId;
     }
 
-    while (true) {
+    for (;;) {
       await observeLease(attempt, ports, controller, context, signal);
-      if (context.leaseLost) throw new ScrapeLeaseLostError();
-      if (context.cancelled || signal.aborted) {
+      if (leaseLost(context)) throw new ScrapeLeaseLostError();
+      if (cancellationRequested(context, signal)) {
         await cancelRemoteJob(attempt, ports, signal);
         return "cancelled";
       }
-      const page = await withDependencyRetry(
-        attempt,
-        context,
-        signal,
-        () => ports.firecrawl.getJobPage(operation, jobId as string, cursor, signal),
+      const page = await withDependencyRetry(attempt, context, signal, () =>
+        ports.firecrawl.getJobPage(operation, jobId as string, cursor, signal),
       );
       for (const document of page.documents) {
         await observeLease(attempt, ports, controller, context, signal);
-        if (context.leaseLost) throw new ScrapeLeaseLostError();
-        if (context.cancelled || signal.aborted) {
+        if (leaseLost(context)) throw new ScrapeLeaseLostError();
+        if (cancellationRequested(context, signal)) {
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
         const directDocumentUrl = !isLegacyBatch
           ? [document.sourceUrl, document.finalUrl].find((candidate) =>
-            isPpidDirectDownloadUrl(attempt.sourceUrl, candidate))
+              isPpidDirectDownloadUrl(attempt.sourceUrl, candidate),
+            )
           : undefined;
-        if (!isLegacyBatch && !directDocumentUrl && !isCrawlCandidateInScope(
-          attempt.sourceUrl,
-          document.finalUrl || document.sourceUrl,
-          (options as CrawlOptions).maxPathDepth,
-        )) continue;
+        if (
+          !isLegacyBatch &&
+          !directDocumentUrl &&
+          !isCrawlCandidateInScope(
+            attempt.sourceUrl,
+            document.finalUrl || document.sourceUrl,
+            (options as CrawlOptions).maxPathDepth,
+          )
+        )
+          continue;
         const canonical = await safeCanonicalUrl(
           directDocumentUrl ?? (document.finalUrl || document.sourceUrl),
           ports,
@@ -500,14 +509,14 @@ export async function processCrawlAttempt(
           await ports.persistAcquiredDocument({ attempt, document, signal });
           persistedAny = true;
         } catch (error) {
-          if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+          if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
           const failure = classifyKnowledgeFailure(error);
           await persistSafeFailure(canonical, failure.code, failure.retryable);
         }
-        for (const link of document.links ?? []) {
+        for (const link of document.links) {
           await observeLease(attempt, ports, controller, context, signal);
-          if (context.leaseLost) throw new ScrapeLeaseLostError();
-          if (context.cancelled || signal.aborted) {
+          if (leaseLost(context)) throw new ScrapeLeaseLostError();
+          if (cancellationRequested(context, signal)) {
             await cancelRemoteJob(attempt, ports, signal);
             return "cancelled";
           }
@@ -515,39 +524,51 @@ export async function processCrawlAttempt(
           if (direct.persisted) persistedAny = true;
         }
       }
-      for (const failure of page.failures ?? []) {
+      for (const failure of page.failures) {
         await observeLease(attempt, ports, controller, context, signal);
-        if (context.leaseLost) throw new ScrapeLeaseLostError();
-        if (context.cancelled || signal.aborted) {
+        if (leaseLost(context)) throw new ScrapeLeaseLostError();
+        if (cancellationRequested(context, signal)) {
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
-        if (!isLegacyBatch && !isCrawlCandidateInScope(
-          attempt.sourceUrl,
-          failure.url,
-          (options as CrawlOptions).maxPathDepth,
-        )) continue;
+        if (
+          !isLegacyBatch &&
+          !isCrawlCandidateInScope(
+            attempt.sourceUrl,
+            failure.url,
+            (options as CrawlOptions).maxPathDepth,
+          )
+        )
+          continue;
         const direct = await acquireDirectDocument(failure.url);
         if (direct.handled) {
           if (direct.persisted) persistedAny = true;
           continue;
         }
-        const failureCode = classifyKnowledgeFailure({ code: failure.code, retryable: failure.retryable }).code;
+        const failureCode = classifyKnowledgeFailure({
+          code: failure.code,
+          retryable: failure.retryable,
+        }).code;
         await persistSafeFailure(failure.url, failureCode, failure.retryable);
       }
       if (page.status !== "scraping") break;
       const total = page.total;
       const completed = page.completed;
       if (
-        total !== undefined && total !== null && total > 0 &&
-        completed !== undefined && completed !== null && completed >= total
-      ) break;
+        total !== undefined &&
+        total !== null &&
+        total > 0 &&
+        completed !== undefined &&
+        completed !== null &&
+        completed >= total
+      )
+        break;
       cursor = page.nextCursor;
       await sleep(POLL_MS, signal);
     }
   } catch (error) {
-    if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
-    if (context.cancelled || isCancelledError(error) || signal.aborted) {
+    if (leaseLost(context) || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+    if (cancellationRequested(context, signal) || isCancelledError(error)) {
       await cancelRemoteJob(attempt, ports, signal);
       return "cancelled";
     }
@@ -568,17 +589,14 @@ export async function processMapAttempt(
   if ("legacyBatch" in attempt.requestOptions) {
     throw new TypeError("Legacy batch attempts cannot run Map.");
   }
-  const options = clampOptionsForExecution(attempt.requestOptions as ScrapeJobRequestOptions);
-  const discoveries = await withDependencyRetry(
-    attempt,
-    context,
-    signal,
-    () => ports.firecrawl.map(buildMapInput(attempt.sourceUrl, options as MapOptions), signal),
+  const options = clampOptionsForExecution(attempt.requestOptions);
+  const discoveries = await withDependencyRetry(attempt, context, signal, () =>
+    ports.firecrawl.map(buildMapInput(attempt.sourceUrl, options as MapOptions), signal),
   );
   let durable = 0;
   for (const discovery of discoveries) {
-    if (context.leaseLost) throw new ScrapeLeaseLostError();
-    if (context.cancelled || signal.aborted) return "cancelled";
+    if (leaseLost(context)) throw new ScrapeLeaseLostError();
+    if (cancellationRequested(context, signal)) return "cancelled";
     const canonical = await safeCanonicalUrl(discovery.url, ports);
     if (!canonical) continue;
     await ports.persistDiscovery({
@@ -602,7 +620,9 @@ export async function processClaimedAttempt(
 ): Promise<void> {
   const controller = new AbortController();
   const context: AttemptContext = { cancelled: false, leaseLost: false };
-  const onAbort = () => controller.abort(signal.reason);
+  const onAbort = () => {
+    controller.abort(signal.reason);
+  };
   if (signal.aborted) {
     controller.abort(signal.reason);
   } else {
@@ -616,7 +636,7 @@ export async function processClaimedAttempt(
 
   try {
     await observeLease(claimed, ports, controller, context, localSignal);
-    if (context.leaseLost) return;
+    if (leaseLost(context)) return;
     if (context.cancelled) {
       await ports.finishAcquisition(claimed.jobId, { nextState: "cancelled" });
       return;
@@ -635,14 +655,14 @@ export async function processClaimedAttempt(
         break;
       default: {
         const exhaustive: never = claimed.operation;
-        throw new TypeError(`Unsupported operation: ${exhaustive}`);
+        throw new TypeError(`Unsupported operation: ${String(exhaustive)}`);
       }
     }
 
-    if (context.leaseLost) return;
+    if (leaseLost(context)) return;
     await ports.finishAcquisition(claimed.jobId, { nextState });
   } catch (error) {
-    if (context.leaseLost || isLeaseLostError(error)) return;
+    if (leaseLost(context) || isLeaseLostError(error)) return;
     if (context.cancelled || isCancelledError(error)) {
       try {
         await ports.finishAcquisition(claimed.jobId, { nextState: "cancelled" });
@@ -687,7 +707,7 @@ const STORED_METADATA_ALLOWLIST = [
 function reduceStoredMetadata(document: FirecrawlDocument): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const key of STORED_METADATA_ALLOWLIST) {
-    const value = document.metadata?.[key];
+    const value = document.metadata[key];
     if (value !== undefined) result[key] = value;
   }
   return result;
@@ -695,11 +715,11 @@ function reduceStoredMetadata(document: FirecrawlDocument): Record<string, unkno
 
 export type PersistAcquiredDocumentPorts = {
   validatePublicUrl(url: string, allowedHosts: readonly string[]): Promise<URL>;
-  normalize(input: {
-    html: string;
+  normalize(input: { html: string; markdown: string; selectors: string[] }): {
     markdown: string;
-    selectors: string[];
-  }): { markdown: string; rawChecksum: string; normalizedChecksum: string };
+    rawChecksum: string;
+    normalizedChecksum: string;
+  };
   downloadScreenshot(url: string, signal: AbortSignal): Promise<Uint8Array>;
   upsertPage(input: {
     attempt: ClaimedScrapeAttempt;
@@ -765,18 +785,22 @@ export async function persistAcquiredDocument(
     validated = await ports.validatePublicUrl(document.finalUrl || source, []);
   } catch (error) {
     const failure = classifyKnowledgeFailure(error);
-    throw Object.assign(new Error(failure.code), { code: failure.code, retryable: failure.retryable });
+    throw Object.assign(new Error(failure.code), {
+      code: failure.code,
+      retryable: failure.retryable,
+    });
   }
   const canonicalUrl = validated.toString();
 
   const requestOptions = attempt.requestOptions;
-  const additionalFormats = "legacyBatch" in requestOptions
-    ? requestOptions.scrape.additionalFormats
-    : "additionalFormats" in requestOptions
-      ? requestOptions.additionalFormats
-      : "scrape" in requestOptions
-        ? requestOptions.scrape.additionalFormats
-        : [];
+  const additionalFormats =
+    "legacyBatch" in requestOptions
+      ? requestOptions.scrape.additionalFormats
+      : "additionalFormats" in requestOptions
+        ? requestOptions.additionalFormats
+        : "scrape" in requestOptions
+          ? requestOptions.scrape.additionalFormats
+          : [];
   const requested = new Set(additionalFormats);
 
   let normalized: { markdown: string; rawChecksum: string; normalizedChecksum: string };
@@ -788,8 +812,8 @@ export async function persistAcquiredDocument(
     });
   } catch (error) {
     const failure = classifyKnowledgeFailure(error);
-    throw Object.assign(new Error(failure.code ?? "NORMALIZATION_FAILED"), {
-      code: failure.code ?? "NORMALIZATION_FAILED",
+    throw Object.assign(new Error(failure.code), {
+      code: failure.code,
       retryable: failure.retryable,
     });
   }
@@ -813,11 +837,13 @@ export async function persistAcquiredDocument(
     format: "markdown" | "html" | "raw_html" | "screenshot";
     bytes: Uint8Array;
     checksum: string;
-  }> = [{
-    format: "markdown",
-    bytes: markdownBytes,
-    checksum: normalized.normalizedChecksum,
-  }];
+  }> = [
+    {
+      format: "markdown",
+      bytes: markdownBytes,
+      checksum: normalized.normalizedChecksum,
+    },
+  ];
   if (requested.has("html") && document.html) {
     availableArtifacts.push("html");
     artifactBytes.push({

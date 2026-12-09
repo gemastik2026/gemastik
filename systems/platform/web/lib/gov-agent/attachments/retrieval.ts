@@ -23,8 +23,8 @@ export type AnswerFromAttachmentsInput = {
   conversationId: string;
   client: LightRagClient;
   signal?: AbortSignal;
-  onCitation(citation: Citation): void;
-  onToken(delta: string): void;
+  onCitation: (citation: Citation) => void;
+  onToken: (delta: string) => void;
 };
 
 export function resolveAttachmentReference(input: {
@@ -51,7 +51,8 @@ export function resolveAttachmentReference(input: {
 export async function answerFromAttachments(
   input: AnswerFromAttachmentsInput,
 ): Promise<{ text: string }> {
-  const { query, allowedAttachments, secret, conversationId, client, signal, onCitation, onToken } = input;
+  const { query, allowedAttachments, secret, conversationId, client, signal, onCitation, onToken } =
+    input;
   const workspaceKey = deriveSessionWorkspaceKey({ secret, conversationId });
 
   const allowlist = new Set(

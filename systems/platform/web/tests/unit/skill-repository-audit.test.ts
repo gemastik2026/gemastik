@@ -76,20 +76,24 @@ describe("SkillRepository.appendFailureAudit", () => {
     });
 
     expect(mocks.from).toHaveBeenCalledWith("audit_events");
-    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({
-      institution_id: "00000000-0000-4000-8000-000000000701",
-      metadata: { phase: "upload", owner_scope: "institution" },
-    }));
+    expect(mocks.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        institution_id: "00000000-0000-4000-8000-000000000701",
+        metadata: { phase: "upload", owner_scope: "institution" },
+      }),
+    );
     expect(mocks.insert.mock.calls[0]?.[0]).not.toHaveProperty("owner_scope");
   });
 
   it("normalizes a complete lifecycle receipt", () => {
-    expect(parseSkillMutationReceipt({
-      skill_id: "00000000-0000-4000-8000-000000000703",
-      revision_id: "00000000-0000-4000-8000-000000000704",
-      publication_status: "unpublished",
-      lock_version: 1,
-    })).toMatchObject({
+    expect(
+      parseSkillMutationReceipt({
+        skill_id: "00000000-0000-4000-8000-000000000703",
+        revision_id: "00000000-0000-4000-8000-000000000704",
+        publication_status: "unpublished",
+        lock_version: 1,
+      }),
+    ).toMatchObject({
       skillId: "00000000-0000-4000-8000-000000000703",
       activePackageRevisionId: "00000000-0000-4000-8000-000000000704",
       publicationStatus: "unpublished",
@@ -99,10 +103,13 @@ describe("SkillRepository.appendFailureAudit", () => {
 
   it("scopes package tables by institution without requiring an owner_scope column", () => {
     const query = { eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis() };
-    const result = applyInstitutionScope(query, institutionScope({
-      institutionId: "00000000-0000-4000-8000-000000000701",
-      institutionSlug: "ppid",
-    }));
+    const result = applyInstitutionScope(
+      query,
+      institutionScope({
+        institutionId: "00000000-0000-4000-8000-000000000701",
+        institutionSlug: "ppid",
+      }),
+    );
 
     expect(result).toBe(query);
     expect(query.eq).toHaveBeenCalledWith("institution_id", "00000000-0000-4000-8000-000000000701");
@@ -122,41 +129,49 @@ describe("SkillRepository.appendFailureAudit", () => {
       error: null,
     });
     const repository = createSupabaseSkillRepository({ rpc } as never);
-    await repository.replaceUploadFiles("upload-id", [{
-      id: "file-id",
-      path: "SKILL.md",
-      storageKey: "8daa0c01-21bd-453f-bb06-431fd92021b7/skill/revision/checksum",
-      mimeType: "text/markdown",
-      byteSize: 1,
-      checksum: "a".repeat(64),
-      isText: true,
-    }]);
+    await repository.replaceUploadFiles("upload-id", [
+      {
+        id: "file-id",
+        path: "SKILL.md",
+        storageKey: "8daa0c01-21bd-453f-bb06-431fd92021b7/skill/revision/checksum",
+        mimeType: "text/markdown",
+        byteSize: 1,
+        checksum: "a".repeat(64),
+        isText: true,
+      },
+    ]);
 
     const management = institutionManagement();
-    await repository.commitSkillRevision({
-      management,
-      targetScope: management.scope,
-      agentId: GLOBAL_AGENT_ID,
-    }, {
-      skillId: "00000000-0000-4000-8000-000000000703",
-      packageId: "00000000-0000-4000-8000-000000000705",
-      revisionId: "00000000-0000-4000-8000-000000000704",
-      uploadId: "upload-id",
-      expectedLockVersion: 0,
-      source: "migration",
-      rootChecksum: "a".repeat(64),
-      specFlavor: "generic",
-      validation: { status: "valid", errors: [], warnings: [] },
-      modelName: null,
-      projection: { name: "ppid-test", description: "Test", instructions: "Test" },
-    });
+    await repository.commitSkillRevision(
+      {
+        management,
+        targetScope: management.scope,
+        agentId: GLOBAL_AGENT_ID,
+      },
+      {
+        skillId: "00000000-0000-4000-8000-000000000703",
+        packageId: "00000000-0000-4000-8000-000000000705",
+        revisionId: "00000000-0000-4000-8000-000000000704",
+        uploadId: "upload-id",
+        expectedLockVersion: 0,
+        source: "migration",
+        rootChecksum: "a".repeat(64),
+        specFlavor: "generic",
+        validation: { status: "valid", errors: [], warnings: [] },
+        modelName: null,
+        projection: { name: "ppid-test", description: "Test", instructions: "Test" },
+      },
+    );
 
-    expect(rpc).toHaveBeenCalledWith("commit_skill_revision", expect.objectContaining({
-      p_actor_id: actorId,
-      p_portal: "workspace",
-      p_context_institution_id: institutionId,
-      p_context_institution_slug: "ppid",
-    }));
+    expect(rpc).toHaveBeenCalledWith(
+      "commit_skill_revision",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_portal: "workspace",
+        p_context_institution_id: institutionId,
+        p_context_institution_slug: "ppid",
+      }),
+    );
     const args = rpc.mock.calls[0]?.[1];
     expect(args).not.toHaveProperty("p_owner_scope");
     expect(args).not.toHaveProperty("p_institution_id");
@@ -176,41 +191,49 @@ describe("SkillRepository.appendFailureAudit", () => {
       error: null,
     });
     const repository = createSupabaseSkillRepository({ rpc } as never);
-    await repository.replaceUploadFiles("upload-id", [{
-      id: "file-id",
-      path: "SKILL.md",
-      storageKey: "platform/skill/revision/checksum",
-      mimeType: "text/markdown",
-      byteSize: 1,
-      checksum: "a".repeat(64),
-      isText: true,
-    }]);
+    await repository.replaceUploadFiles("upload-id", [
+      {
+        id: "file-id",
+        path: "SKILL.md",
+        storageKey: "platform/skill/revision/checksum",
+        mimeType: "text/markdown",
+        byteSize: 1,
+        checksum: "a".repeat(64),
+        isText: true,
+      },
+    ]);
 
     const management = platformManagement();
-    const receipt = await repository.commitSkillRevision({
-      management,
-      targetScope: management.createScope,
-      agentId: GLOBAL_AGENT_ID,
-    }, {
-      skillId: "00000000-0000-4000-8000-000000000703",
-      packageId: "00000000-0000-4000-8000-000000000705",
-      revisionId: "00000000-0000-4000-8000-000000000704",
-      uploadId: "upload-id",
-      expectedLockVersion: 0,
-      source: "migration",
-      rootChecksum: "a".repeat(64),
-      specFlavor: "generic",
-      validation: { status: "valid", errors: [], warnings: [] },
-      modelName: null,
-      projection: { name: "platform-test", description: "Test", instructions: "Test" },
-    });
+    const receipt = await repository.commitSkillRevision(
+      {
+        management,
+        targetScope: management.createScope,
+        agentId: GLOBAL_AGENT_ID,
+      },
+      {
+        skillId: "00000000-0000-4000-8000-000000000703",
+        packageId: "00000000-0000-4000-8000-000000000705",
+        revisionId: "00000000-0000-4000-8000-000000000704",
+        uploadId: "upload-id",
+        expectedLockVersion: 0,
+        source: "migration",
+        rootChecksum: "a".repeat(64),
+        specFlavor: "generic",
+        validation: { status: "valid", errors: [], warnings: [] },
+        modelName: null,
+        projection: { name: "platform-test", description: "Test", instructions: "Test" },
+      },
+    );
 
-    expect(rpc).toHaveBeenCalledWith("commit_skill_revision", expect.objectContaining({
-      p_actor_id: actorId,
-      p_portal: "platform",
-      p_context_institution_id: null,
-      p_context_institution_slug: null,
-    }));
+    expect(rpc).toHaveBeenCalledWith(
+      "commit_skill_revision",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_portal: "platform",
+        p_context_institution_id: null,
+        p_context_institution_slug: null,
+      }),
+    );
     const args = rpc.mock.calls[0]?.[1];
     expect(args).not.toHaveProperty("p_owner_scope");
     expect(args).not.toHaveProperty("p_institution_id");

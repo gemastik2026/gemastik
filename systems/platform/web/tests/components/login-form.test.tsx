@@ -25,9 +25,7 @@ describe("LoginForm", () => {
     expect(submit).toHaveFocus();
 
     await user.click(submit);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Email atau password tidak valid.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Email atau password tidak valid.");
     expect(email).toHaveAttribute("aria-invalid", "true");
     expect(password).toHaveAttribute("aria-invalid", "true");
     expect(screen.getAllByRole("button")).toHaveLength(1);

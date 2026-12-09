@@ -93,9 +93,7 @@ describe("ScrapingWorker", () => {
     const repository = repositoryFixture();
     const claimed = attemptFixture();
     const processAttempt = vi.fn().mockResolvedValue(undefined);
-    const claimAttempt = vi.fn()
-      .mockResolvedValueOnce(claimed)
-      .mockResolvedValueOnce(null);
+    const claimAttempt = vi.fn().mockResolvedValueOnce(claimed).mockResolvedValueOnce(null);
     const worker = new ScrapingWorker(repository, {
       checkFirecrawl: vi.fn().mockResolvedValue({ status: "healthy" }),
       sleep: vi.fn(async () => worker.stop()),

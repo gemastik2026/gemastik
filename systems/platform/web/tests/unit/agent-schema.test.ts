@@ -20,26 +20,30 @@ export const validDraft: AgentDraft = {
   instructions: "Gunakan sumber resmi dan jelaskan bila informasi belum tersedia.",
   fallbackMessage: "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia.",
   lockVersion: 3,
-  skills: [{
-    id: ids.skill,
-    name: "Layanan PPID",
-    description: "Menjawab pertanyaan layanan PPID.",
-    instructions: "Pilih data yang relevan.",
-    active: true,
-    sortOrder: 1,
-    fields: [{
-      id: ids.field,
-      fieldKey: "nama_lengkap",
-      label: "Nama lengkap",
-      fieldType: "text",
-      required: true,
+  skills: [
+    {
+      id: ids.skill,
+      name: "Layanan PPID",
+      description: "Menjawab pertanyaan layanan PPID.",
+      instructions: "Pilih data yang relevan.",
+      active: true,
       sortOrder: 1,
-      validation: { minLength: 2, maxLength: 120 },
-    }],
-    knowledge: [{ sourceId: ids.source, required: true }],
-    tools: [{ toolId: ids.tool, required: false, mutation: false, requiresConfirmation: false }],
-    packageRevisionId: "00000000-0000-4000-8000-000000000101",
-  }],
+      fields: [
+        {
+          id: ids.field,
+          fieldKey: "nama_lengkap",
+          label: "Nama lengkap",
+          fieldType: "text",
+          required: true,
+          sortOrder: 1,
+          validation: { minLength: 2, maxLength: 120 },
+        },
+      ],
+      knowledge: [{ sourceId: ids.source, required: true }],
+      tools: [{ toolId: ids.tool, required: false, mutation: false, requiresConfirmation: false }],
+      packageRevisionId: "00000000-0000-4000-8000-000000000101",
+    },
+  ],
   agentKnowledge: [],
 };
 
@@ -49,23 +53,27 @@ describe("non-PPID schema flexibility", () => {
       ...validDraft,
       name: "Custom Application",
       description: "A non-PPID service agent",
-      skills: [{
-        ...validDraft.skills[0],
-        name: "Custom Service",
-        description: "Handles custom requests without PPID references",
-      }],
+      skills: [
+        {
+          ...validDraft.skills[0],
+          name: "Custom Service",
+          description: "Handles custom requests without PPID references",
+        },
+      ],
       runtime: {
-        accessPolicies: [{
-          operation: "custom-application",
-          mode: "public",
-          lookupKeys: [],
-          fieldSensitivity: {},
-          publicProjection: [],
-          documentVisibility: "none",
-          consentPurpose: null,
-          adapterPolicyRef: null,
-          fallback: "deny",
-        }],
+        accessPolicies: [
+          {
+            operation: "custom-application",
+            mode: "public",
+            lookupKeys: [],
+            fieldSensitivity: {},
+            publicProjection: [],
+            documentVisibility: "none",
+            consentPurpose: null,
+            adapterPolicyRef: null,
+            fallback: "deny",
+          },
+        ],
         resources: [],
         documentPolicy: { uploadMode: "disabled", maxBytes: 0, mimeTypes: [] },
       },
@@ -77,11 +85,13 @@ describe("non-PPID schema flexibility", () => {
   it("accepts skill with arbitrary operation string (not requiring PPID)", () => {
     const result = agentDraftSchema.safeParse({
       ...validDraft,
-      skills: [{
-        ...validDraft.skills[0],
-        name: "Info Layanan",
-        description: "Layanan informasi publik",
-      }],
+      skills: [
+        {
+          ...validDraft.skills[0],
+          name: "Info Layanan",
+          description: "Layanan informasi publik",
+        },
+      ],
     });
     expect(result.success).toBe(true);
   });
@@ -97,34 +107,52 @@ describe("agentDraftSchema", () => {
   });
 
   it("rejects field keys that cannot map to database fields", () => {
-    expect(agentDraftSchema.safeParse({
-      ...validDraft,
-      skills: [{ ...validDraft.skills[0], fields: [
-        { ...validDraft.skills[0].fields[0], fieldKey: "Nama Lengkap" },
-      ] }],
-    }).success).toBe(false);
+    expect(
+      agentDraftSchema.safeParse({
+        ...validDraft,
+        skills: [
+          {
+            ...validDraft.skills[0],
+            fields: [{ ...validDraft.skills[0].fields[0], fieldKey: "Nama Lengkap" }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 
   it("requires confirmation for mutation tools", () => {
-    expect(agentDraftSchema.safeParse({
-      ...validDraft,
-      skills: [{ ...validDraft.skills[0], tools: [{
-        ...validDraft.skills[0].tools[0],
-        mutation: true,
-        requiresConfirmation: false,
-      }] }],
-    }).success).toBe(false);
+    expect(
+      agentDraftSchema.safeParse({
+        ...validDraft,
+        skills: [
+          {
+            ...validDraft.skills[0],
+            tools: [
+              {
+                ...validDraft.skills[0].tools[0],
+                mutation: true,
+                requiresConfirmation: false,
+              },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 
   it("aligns editable agent names with the 160-character institution limit", () => {
-    expect(agentDraftSchema.safeParse({
-      ...validDraft,
-      name: "a".repeat(160),
-    }).success).toBe(true);
-    expect(agentDraftSchema.safeParse({
-      ...validDraft,
-      name: "a".repeat(161),
-    }).success).toBe(false);
+    expect(
+      agentDraftSchema.safeParse({
+        ...validDraft,
+        name: "a".repeat(160),
+      }).success,
+    ).toBe(true);
+    expect(
+      agentDraftSchema.safeParse({
+        ...validDraft,
+        name: "a".repeat(161),
+      }).success,
+    ).toBe(false);
   });
 
   it("creates a valid editable default for an agent without saved skills", () => {

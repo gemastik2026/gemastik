@@ -65,10 +65,12 @@ describe("platform Skills page", () => {
     mocks.getSkillOwnerFilterOptions.mockResolvedValue([]);
     render(await PlatformSkillsPage({ searchParams: Promise.resolve({}) }));
 
-    expect(mocks.getSkillCollection).toHaveBeenCalledWith(expect.objectContaining({
-      ownerFilter: { kind: "all" },
-      cursor: null,
-    }));
+    expect(mocks.getSkillCollection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerFilter: { kind: "all" },
+        cursor: null,
+      }),
+    );
     expect(mocks.skillCollectionProps?.onDuplicate).toBe(mocks.duplicateSkillCollectionAction);
     expect(mocks.skillCollectionProps?.ownerOptions).toEqual([]);
   });

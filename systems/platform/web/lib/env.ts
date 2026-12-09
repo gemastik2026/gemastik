@@ -10,50 +10,60 @@ const LOCAL_TUNNEL_HOSTS = new Set(["127.0.0.1", "localhost", "host.docker.inter
 
 function usesLocalTunnel(value: string, port: string) {
   const url = new URL(value);
-  return url.protocol === "http:"
-    && LOCAL_TUNNEL_HOSTS.has(url.hostname)
-    && url.port === port
-    && url.pathname === "/";
+  return (
+    url.protocol === "http:" &&
+    LOCAL_TUNNEL_HOSTS.has(url.hostname) &&
+    url.port === port &&
+    url.pathname === "/"
+  );
 }
 
 const serverSchema = publicSchema.extend({
   SUPABASE_SECRET_KEY: z.string().min(20),
   APP_URL: z.url(),
-  OLLAMA_BASE_URL: z.string().url().refine((value) => {
+  OLLAMA_BASE_URL: z.url().refine((value) => {
     const host = new URL(value).hostname;
     return LOCAL_TUNNEL_HOSTS.has(host) || host === "ollama";
   }, "OLLAMA_BASE_URL must be local"),
   OLLAMA_MODEL: z.literal(GENERATION_MODEL).default(GENERATION_MODEL),
-  GOV_AGENT_COOKIE_HASH_KEY: z.string().refine(
-    (value) => Buffer.from(value, "base64").byteLength === 32,
-    "GOV_AGENT_COOKIE_HASH_KEY must decode to 32 bytes",
-  ),
-  GOV_AGENT_TRUSTED_IP_HEADER: z.enum(["x-real-ip", "cf-connecting-ip"])
-    .default("x-real-ip"),
-  GOV_AGENT_ATTACHMENT_KEY: z.string().refine(
-    (value) => Buffer.from(value, "base64").byteLength === 32,
-    "GOV_AGENT_ATTACHMENT_KEY must decode to 32 bytes",
-  ),
-  LIGHTRAG_ADAPTER_URL: z.string().url().refine(
-    (value) => usesLocalTunnel(value, "19621"),
-    "LIGHTRAG_ADAPTER_URL must use the local SSH tunnel (host.docker.internal:19621 or 127.0.0.1:19621)",
-  ),
+  GOV_AGENT_COOKIE_HASH_KEY: z
+    .string()
+    .refine(
+      (value) => Buffer.from(value, "base64").byteLength === 32,
+      "GOV_AGENT_COOKIE_HASH_KEY must decode to 32 bytes",
+    ),
+  GOV_AGENT_TRUSTED_IP_HEADER: z.enum(["x-real-ip", "cf-connecting-ip"]).default("x-real-ip"),
+  GOV_AGENT_ATTACHMENT_KEY: z
+    .string()
+    .refine(
+      (value) => Buffer.from(value, "base64").byteLength === 32,
+      "GOV_AGENT_ATTACHMENT_KEY must decode to 32 bytes",
+    ),
+  LIGHTRAG_ADAPTER_URL: z
+    .url()
+    .refine(
+      (value) => usesLocalTunnel(value, "19621"),
+      "LIGHTRAG_ADAPTER_URL must use the local SSH tunnel (host.docker.internal:19621 or 127.0.0.1:19621)",
+    ),
   LIGHTRAG_SERVICE_TOKEN: z.string().min(32),
-  LIGHTRAG_SIGNING_SECRET: z.string().refine(
-    (value) => Buffer.from(value, "base64").byteLength === 32,
-    "LIGHTRAG_SIGNING_SECRET must decode to 32 bytes",
-  ),
-  LIGHTRAG_WORKSPACE_SECRET: z.string().refine(
-    (value) => Buffer.from(value, "base64").byteLength === 32,
-    "LIGHTRAG_WORKSPACE_SECRET must decode to 32 bytes",
-  ),
+  LIGHTRAG_SIGNING_SECRET: z
+    .string()
+    .refine(
+      (value) => Buffer.from(value, "base64").byteLength === 32,
+      "LIGHTRAG_SIGNING_SECRET must decode to 32 bytes",
+    ),
+  LIGHTRAG_WORKSPACE_SECRET: z
+    .string()
+    .refine(
+      (value) => Buffer.from(value, "base64").byteLength === 32,
+      "LIGHTRAG_WORKSPACE_SECRET must decode to 32 bytes",
+    ),
 });
 
 export function publicEnv() {
   return publicSchema.parse({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   });
 }
 
@@ -75,10 +85,12 @@ export function serverEnv() {
 }
 
 const scrapingWorkerSchema = serverSchema.extend({
-  FIRECRAWL_BASE_URL: z.string().url().refine(
-    (value) => usesLocalTunnel(value, "13002"),
-    "FIRECRAWL_BASE_URL must use the local SSH tunnel (host.docker.internal:13002 or 127.0.0.1:13002)",
-  ),
+  FIRECRAWL_BASE_URL: z
+    .url()
+    .refine(
+      (value) => usesLocalTunnel(value, "13002"),
+      "FIRECRAWL_BASE_URL must use the local SSH tunnel (host.docker.internal:13002 or 127.0.0.1:13002)",
+    ),
   SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
 });
 

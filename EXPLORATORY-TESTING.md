@@ -4,33 +4,34 @@ Target sesi: Platform lokal **http://localhost:3000** (gunakan `localhost`, buka
 
 ## Checkpoint akhir
 
-| Item | Nilai |
-| --- | --- |
-| Peran aktif | institution_admin `admin.ppid@govagent.local` (login terakhir); platform_admin `admin@govagent.local` dipakai untuk platform |
-| Workspace aktif | PPID (`/workspace/ppid`) |
-| Objek uji | Skill `skl-uji-20261209` (`11d19459-1637-4be8-a3e8-01ab6b80141e`); dokumen `catatan-uji-ppid.txt`; tidak ada scrape job yang dibuat |
-| Langkah terakhir terverifikasi | Logout → Back → Reload berakhir di `/login` tanpa data audit; login institution_admin kembali ke `/workspace/ppid` |
-| Masalah terbuka | #3 MCP UI (**terblokir**), #4 unggah/tindakan Knowledge (**terblokir**) |
-| Perbaikan terverifikasi | #1 filter instansi, #2 breadcrumb, #5 crash halaman kesehatan, #6 label breadcrumb "Baru" |
-| Klik berikutnya | Tidak ada; sesi selesai. Bila Supabase/API MCP tersedia, lanjutkan #3/#4 |
+| Item                           | Nilai                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Peran aktif                    | institution_admin `admin.ppid@govagent.local` (login terakhir); platform_admin `admin@govagent.local` dipakai untuk platform        |
+| Workspace aktif                | PPID (`/workspace/ppid`)                                                                                                            |
+| Objek uji                      | Skill `skl-uji-20261209` (`11d19459-1637-4be8-a3e8-01ab6b80141e`); dokumen `catatan-uji-ppid.txt`; tidak ada scrape job yang dibuat |
+| Langkah terakhir terverifikasi | Logout → Back → Reload berakhir di `/login` tanpa data audit; login institution_admin kembali ke `/workspace/ppid`                  |
+| Masalah terbuka                | #3 MCP UI (**terblokir**), #4 unggah/tindakan Knowledge (**terblokir**)                                                             |
+| Perbaikan terverifikasi        | #1 filter instansi, #2 breadcrumb, #5 crash halaman kesehatan, #6 label breadcrumb "Baru"                                           |
+| Klik berikutnya                | Tidak ada; sesi selesai. Bila Supabase/API MCP tersedia, lanjutkan #3/#4                                                            |
 
 > Catatan lingkungan: stack berjalan dari `systems/platform/compose.yml` (target development) **tanpa bind mount sumber**, sehingga perbaikan diuji dengan menyalin 4 berkas ke container (`docker cp`) dan hot reload Next.js. Sumber kebenaran ada di repo; image perlu di-build ulang agar perbaikan bertahan setelah container dibuat ulang.
 
 ## Alur dan hasil
 
-| Alur | Langkah dan hasil yang diharapkan | Status |
-| --- | --- | --- |
-| Masuk | Buka `/login` dalam sesi baru, kirim formulir kosong (validasi), masuk dengan akun uji, muat ulang halaman tujuan. Identitas dan halaman sesuai peran. | **Lulus** (dua peran). Formulir kosong: "Login gagal / Email atau password tidak valid.", kedua field `aria-invalid`. platform_admin → `/platform`; institution_admin → `/workspace/ppid`. Muat ulang mempertahankan sesi dan nama akun. |
-| Temukan instansi | Dari ringkasan buka daftar instansi, cari yang ada, cari tanpa hasil, hapus filter, buka detail, masuk workspace lewat kontrol yang tersedia. Nama konsisten. | **Lulus dengan perbaikan #1**. Cari "PPID" → baris PPID; "zzz-tidak-ada" → keadaan kosong; hapus filter → daftar pulih. Detail: PPID/`ppid`/1 admin. Cabang workspace hanya lewat login institution_admin; tidak ada kontrol dari detail instansi platform (dicatat). |
-| Telusuri pengetahuan | Buka daftar sumber, cari, buka detail. Unggah dokumen teks kecil di workspace uji bila peran mengizinkan. Pantau status batch, muat ulang, buka hasil dan review. | Daftar **lulus**: keadaan kosong, pencarian `zzz-tidak-ada` menampilkan istilah + "Tidak ada Knowledge Items", hapus filter memulihkan daftar. Unggah **terblokir (#4)**. Detail/batch/review **belum teruji** karena 0 sumber di DB. |
-| Jelajahi web scraping | Formulir pekerjaan baru: coba validasi lalu batal. Dari daftar, telusuri pekerjaan, riwayat proses, hasil. | **Lulus sebagian**. "Start job" kosong → "A public URL is required."; tidak ada tombol Batal (form inline, daftar tetap). Tidak ada job di DB → riwayat/detail/hasil **belum teruji**. Filter cari/Operation/State bekerja dan filter dapat dihapus. |
-| Skill dan MCP | Buat skill nama unik, buka ulang, ubah satu nilai, simpan, muat ulang. Buka koneksi MCP lalu kembali ke daftar. | Skill **lulus**: impor SKILL.md → `skl-uji-20261209`, buka via menu, ubah deskripsi, Validasi, Simpan ("Tersimpan"), muat ulang → deskripsi baru tetap ada; audit mencatat `skill.created` + `skill.revision_committed`. MCP **terblokir (#3)**. |
-| Audit dan kesehatan | Cari aktivitas uji di audit sesuai cakupan peran. Buka kesehatan, periksa status komponen. | Audit **lulus**: workspace PPID menampilkan aktor "Admin PPID", aksi `skill.revision_committed`, objek skill id uji, hasil Berhasil; filter Aksi + chip filter + metadata berfungsi. Platform audit menampilkan kolom Pemilik "PPID". Kesehatan **lulus setelah #5**: sehat (Firecrawl, kedua antrean), terdegradasi (AI, MCP "Belum ada data koneksi"), tidak sehat (Supabase, Knowledge worker), tombol Perbarui memperbarui waktu. |
-| Keluar | Keluar via UI, tekan Kembali, muat ulang halaman sebelumnya. Harus diminta masuk lagi. | **Lulus**: Keluar → `/login?logout=success`; Back menampilkan formulir masuk tanpa data audit; reload → `/login`. |
+| Alur                  | Langkah dan hasil yang diharapkan                                                                                                                                 | Status                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Masuk                 | Buka `/login` dalam sesi baru, kirim formulir kosong (validasi), masuk dengan akun uji, muat ulang halaman tujuan. Identitas dan halaman sesuai peran.            | **Lulus** (dua peran). Formulir kosong: "Login gagal / Email atau password tidak valid.", kedua field `aria-invalid`. platform_admin → `/platform`; institution_admin → `/workspace/ppid`. Muat ulang mempertahankan sesi dan nama akun.                                                                                                                                                                                              |
+| Temukan instansi      | Dari ringkasan buka daftar instansi, cari yang ada, cari tanpa hasil, hapus filter, buka detail, masuk workspace lewat kontrol yang tersedia. Nama konsisten.     | **Lulus dengan perbaikan #1**. Cari "PPID" → baris PPID; "zzz-tidak-ada" → keadaan kosong; hapus filter → daftar pulih. Detail: PPID/`ppid`/1 admin. Cabang workspace hanya lewat login institution_admin; tidak ada kontrol dari detail instansi platform (dicatat).                                                                                                                                                                 |
+| Telusuri pengetahuan  | Buka daftar sumber, cari, buka detail. Unggah dokumen teks kecil di workspace uji bila peran mengizinkan. Pantau status batch, muat ulang, buka hasil dan review. | Daftar **lulus**: keadaan kosong, pencarian `zzz-tidak-ada` menampilkan istilah + "Tidak ada Knowledge Items", hapus filter memulihkan daftar. Unggah **terblokir (#4)**. Detail/batch/review **belum teruji** karena 0 sumber di DB.                                                                                                                                                                                                 |
+| Jelajahi web scraping | Formulir pekerjaan baru: coba validasi lalu batal. Dari daftar, telusuri pekerjaan, riwayat proses, hasil.                                                        | **Lulus sebagian**. "Start job" kosong → "A public URL is required."; tidak ada tombol Batal (form inline, daftar tetap). Tidak ada job di DB → riwayat/detail/hasil **belum teruji**. Filter cari/Operation/State bekerja dan filter dapat dihapus.                                                                                                                                                                                  |
+| Skill dan MCP         | Buat skill nama unik, buka ulang, ubah satu nilai, simpan, muat ulang. Buka koneksi MCP lalu kembali ke daftar.                                                   | Skill **lulus**: impor SKILL.md → `skl-uji-20261209`, buka via menu, ubah deskripsi, Validasi, Simpan ("Tersimpan"), muat ulang → deskripsi baru tetap ada; audit mencatat `skill.created` + `skill.revision_committed`. MCP **terblokir (#3)**.                                                                                                                                                                                      |
+| Audit dan kesehatan   | Cari aktivitas uji di audit sesuai cakupan peran. Buka kesehatan, periksa status komponen.                                                                        | Audit **lulus**: workspace PPID menampilkan aktor "Admin PPID", aksi `skill.revision_committed`, objek skill id uji, hasil Berhasil; filter Aksi + chip filter + metadata berfungsi. Platform audit menampilkan kolom Pemilik "PPID". Kesehatan **lulus setelah #5**: sehat (Firecrawl, kedua antrean), terdegradasi (AI, MCP "Belum ada data koneksi"), tidak sehat (Supabase, Knowledge worker), tombol Perbarui memperbarui waktu. |
+| Keluar                | Keluar via UI, tekan Kembali, muat ulang halaman sebelumnya. Harus diminta masuk lagi.                                                                            | **Lulus**: Keluar → `/login?logout=success`; Back menampilkan formulir masuk tanpa data audit; reload → `/login`.                                                                                                                                                                                                                                                                                                                     |
 
 ## Masalah dan perbaikan
 
 ### #1 Filter instansi tidak terlihat (diperbaiki, lulus uji ulang)
+
 - Peran/halaman: platform_admin, `/platform/institutions`.
 - Reproduksi: isi "Cari instansi" = `PPID`, klik Terapkan; lalu cari `zzz-tidak-ada`.
 - Harapan: istilah aktif tampil di kotak; filter Status tetap tersedia saat hasil kosong.
@@ -40,6 +41,7 @@ Target sesi: Platform lokal **http://localhost:3000** (gunakan `localhost`, buka
 - Uji ulang UI: `?search=zzz-tidak-ada` menampilkan istilah + filter Status; hapus filter memulihkan baris PPID. **Lulus.**
 
 ### #2 Breadcrumb platform salah label/tujuan (diperbaiki, lulus uji ulang)
+
 - Peran/halaman: platform_admin, `/platform`, `/platform/institutions`, detail instansi.
 - Aktual: `/platform` berlabel "Instansi"; di detail, tautan "Instansi" menuju `/platform`.
 - Penyebab: label root hard-code dan segmen `institutions` difilter; href fallback menunjuk `/platform/institutions/...`.
@@ -47,6 +49,7 @@ Target sesi: Platform lokal **http://localhost:3000** (gunakan `localhost`, buka
 - Uji ulang: `/platform` → "Ringkasan"; `/platform/institutions` → "Ringkasan › Instansi". **Lulus.**
 
 ### #3 Halaman MCP gagal dimuat — TERBLOKIR
+
 - Peran/halaman: institution_admin, `/workspace/ppid/mcp`; platform_admin, `/platform/mcp` (log web).
 - Aktual: batas galat "Halaman tidak dapat dimuat". Konsol/log: `ZodError` `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` di `lib/env.ts:53` via `createAdminSupabase` (`lib/mcp/queries.ts:313`, `lib/mcp/service.ts`).
 - Penyebab: modul MCP web masih membaca Supabase, sedangkan stack ini tidak menjalankan Supabase dan `.env.example` menyatakan "Supabase is not used". API Platform sudah punya endpoint koneksi/tool, tetapi belum ada endpoint detail koneksi maupun koleksi lintas-instansi.
@@ -54,6 +57,7 @@ Target sesi: Platform lokal **http://localhost:3000** (gunakan `localhost`, buka
 - Langkah tertahan: buka daftar koneksi MCP, buka detail, kembali ke daftar.
 
 ### #4 Unggah Knowledge gagal — TERBLOKIR
+
 - Peran/halaman: institution_admin, `/workspace/ppid/knowledge`.
 - Data uji: `catatan-uji-ppid.txt` (UTF-8, ~200 B), judul "Catatan Uji Eksplorasi PPID".
 - Reproduksi: Tambah sumber → unggah file → "Tambahkan sumber".
@@ -64,6 +68,7 @@ Target sesi: Platform lokal **http://localhost:3000** (gunakan `localhost`, buka
 - Langkah tertahan: unggah sumber, pantau status batch, muat ulang, buka hasil/review.
 
 ### #5 Halaman kesehatan crash karena konfigurasi (diperbaiki, lulus uji ulang)
+
 - Peran/halaman: platform_admin, `/platform/health`.
 - Aktual: "Halaman tidak dapat dimuat"; konsol `ZodError` env Supabase dari `getAiHealth` → `lib/ai/health.ts:192` (dipanggil di luar `Promise.allSettled`).
 - Perbaikan: `getAiHealth` menangkap kegagalan konfigurasi dan mengembalikan status `ollama_unavailable` ("Konfigurasi layanan AI belum lengkap") agar halaman tetap merender status komponen.
@@ -71,6 +76,7 @@ Target sesi: Platform lokal **http://localhost:3000** (gunakan `localhost`, buka
 - Uji ulang: halaman menampilkan status platform + 8 komponen dengan tiga tingkat status; "Perbarui" memperbarui timestamp. **Lulus.**
 
 ### #6 Breadcrumb halaman baru menampilkan "new" (diperbaiki, lulus uji ulang)
+
 - Peran/halaman: institution_admin, `/workspace/ppid/skills/new`.
 - Aktual: breadcrumb "PPID › Skills › new".
 - Perbaikan: label rute `new` → "Baru" pada `components/admin/breadcrumbs.tsx`.

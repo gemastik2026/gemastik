@@ -32,15 +32,23 @@ export async function reloadKnowledgeDocument(
 ): Promise<ReloadResult> {
   const space = await loadKnowledgeSpaceById(supabase, source.knowledge_space_id);
   if (!space) {
-    throw new InputFailure("SOURCE_SCOPE_MISMATCH", "Sumber pengetahuan bukan bagian dari ruang pemilik.");
+    throw new InputFailure(
+      "SOURCE_SCOPE_MISMATCH",
+      "Sumber pengetahuan bukan bagian dari ruang pemilik.",
+    );
   }
   const ownerPrefix = knowledgeOwnerPrefix(space);
   if (source.kind === "file") {
-    if (!source.storage_path || !source.storage_path.startsWith(`${ownerPrefix}/${source.id}/`) || !source.mime_type) {
+    if (
+      !source.storage_path ||
+      !source.storage_path.startsWith(`${ownerPrefix}/${source.id}/`) ||
+      !source.mime_type
+    ) {
       throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
     }
     const { data: blob, error } = await supabase.storage.from(BUCKET).download(source.storage_path);
-    if (error || !blob) throw Object.assign(new Error("STORAGE_DOWNLOAD_FAILED"), { code: "STORAGE_DOWNLOAD" });
+    if (error)
+      throw Object.assign(new Error("STORAGE_DOWNLOAD_FAILED"), { code: "STORAGE_DOWNLOAD" });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const checksum = createHash("sha256").update(bytes).digest("hex");
     if (checksum !== expectedChecksum) {
@@ -59,16 +67,17 @@ export async function reloadKnowledgeDocument(
     }
     return { bytes, mediaType: "text/plain", checksum };
   }
-  if (source.kind === "url") {
-    if (!source.source_url) {
-      throw new InputFailure("URL_INVALID", "URL sumber tidak tersedia.");
-    }
-    const doc = await fetchPublicDocument(source.source_url);
-    const bytes = doc.bytes;
-    const checksum = createHash("sha256").update(bytes).digest("hex");
-    return { bytes, mediaType: doc.contentType, checksum };
+  const sourceKind: string = source.kind;
+  if (sourceKind !== "url") {
+    throw new InputFailure("UNSUPPORTED_SOURCE_KIND", "Jenis sumber tidak didukung.");
   }
-  throw new InputFailure("UNSUPPORTED_SOURCE_KIND", "Jenis sumber tidak didukung.");
+  if (!source.source_url) {
+    throw new InputFailure("URL_INVALID", "URL sumber tidak tersedia.");
+  }
+  const doc = await fetchPublicDocument(source.source_url);
+  const bytes = doc.bytes;
+  const checksum = createHash("sha256").update(bytes).digest("hex");
+  return { bytes, mediaType: doc.contentType, checksum };
 }
 
 export async function reloadWebCandidate(
@@ -83,14 +92,18 @@ export async function reloadWebCandidate(
     .eq("knowledge_space_id", spaceId)
     .eq("format", "markdown")
     .single();
-  if (error || !artifact || !artifact.storage_key) {
+  if (error || !artifact.storage_key) {
     throw Object.assign(new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"), {
       code: "WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING",
     });
   }
-  const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(artifact.storage_key);
-  if (storageError || !blob) {
-    throw Object.assign(new Error("WEB_SCRAPE_STORAGE_DOWNLOAD_FAILED"), { code: "STORAGE_DOWNLOAD" });
+  const { data: blob, error: storageError } = await supabase.storage
+    .from("web-scrape-files")
+    .download(artifact.storage_key);
+  if (storageError) {
+    throw Object.assign(new Error("WEB_SCRAPE_STORAGE_DOWNLOAD_FAILED"), {
+      code: "STORAGE_DOWNLOAD",
+    });
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const checksum = createHash("sha256").update(bytes).digest("hex");
@@ -109,18 +122,22 @@ export async function reloadAttachment(
 ): Promise<ReloadResult> {
   const { data: attachment, error } = await supabase
     .from("agent_attachments")
-    .select("id,conversation_id,object_ref,object_iv,object_authentication_tag,checksum,detected_mime,declared_mime")
+    .select(
+      "id,conversation_id,object_ref,object_iv,object_authentication_tag,checksum,detected_mime,declared_mime",
+    )
     .eq("id", attachmentId)
     .single();
-  if (error || !attachment) {
+  if (error) {
     throw Object.assign(new Error("ATTACHMENT_NOT_FOUND"), { code: "ATTACHMENT_NOT_FOUND" });
   }
 
   const { data: blob, error: storageError } = await supabase.storage
     .from("attachments")
     .download(attachment.object_ref);
-  if (storageError || !blob) {
-    throw Object.assign(new Error("ATTACHMENT_STORAGE_DOWNLOAD_FAILED"), { code: "STORAGE_DOWNLOAD" });
+  if (storageError) {
+    throw Object.assign(new Error("ATTACHMENT_STORAGE_DOWNLOAD_FAILED"), {
+      code: "STORAGE_DOWNLOAD",
+    });
   }
 
   const conversationId = attachment.conversation_id;

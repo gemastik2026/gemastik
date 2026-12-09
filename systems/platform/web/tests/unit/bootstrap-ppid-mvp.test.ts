@@ -51,15 +51,17 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
     revision: 17,
     toolsByName: input.toolsByName,
   });
-  expect(result.skills.map((skill) => ({
-    name: skill.name,
-    tools: skill.tools.map((tool) => ({
-      name: nameById.get(tool.toolId),
-      mutation: tool.mutation,
-      requiresConfirmation: tool.requiresConfirmation,
+  expect(
+    result.skills.map((skill) => ({
+      name: skill.name,
+      tools: skill.tools.map((tool) => ({
+        name: nameById.get(tool.toolId),
+        mutation: tool.mutation,
+        requiresConfirmation: tool.requiresConfirmation,
+      })),
+      requiredFields: skill.fields.filter((field) => field.required).map((field) => field.fieldKey),
     })),
-    requiredFields: skill.fields.filter((field) => field.required).map((field) => field.fieldKey),
-  }))).toEqual([
+  ).toEqual([
     {
       name: "Permohonan Informasi Publik",
       tools: [
@@ -68,15 +70,27 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
         { name: "ppid.create_information_request", mutation: true, requiresConfirmation: true },
       ],
       requiredFields: [
-        "nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon", "email",
-        "rincian_informasi", "tujuan_penggunaan", "cara_memperoleh", "cara_mendapatkan_salinan",
+        "nama_lengkap",
+        "nik",
+        "alamat",
+        "pekerjaan",
+        "no_telpon",
+        "email",
+        "rincian_informasi",
+        "tujuan_penggunaan",
+        "cara_memperoleh",
+        "cara_mendapatkan_salinan",
       ],
     },
     {
       name: "Pelacakan Status Permohonan",
       tools: [
         { name: "ppid.lookup_status", mutation: false, requiresConfirmation: false },
-        { name: "ppid.reconcile_information_request", mutation: false, requiresConfirmation: false },
+        {
+          name: "ppid.reconcile_information_request",
+          mutation: false,
+          requiresConfirmation: false,
+        },
       ],
       requiredFields: ["ticket_number"],
     },
@@ -88,30 +102,44 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
         { name: "ppid.create_objection", mutation: true, requiresConfirmation: true },
       ],
       requiredFields: [
-        "nomor_permohonan", "nama_lengkap", "email", "alamat", "no_telpon",
-        "jenis_keberatan", "alasan_keberatan", "kasus_posisi",
+        "nomor_permohonan",
+        "nama_lengkap",
+        "email",
+        "alamat",
+        "no_telpon",
+        "jenis_keberatan",
+        "alasan_keberatan",
+        "kasus_posisi",
       ],
     },
   ]);
-  expect(result.skills.flatMap((skill) => skill.tools).every((tool) =>
-    Object.values(input.toolsByName).includes(tool.toolId))).toBe(true);
+  expect(
+    result.skills
+      .flatMap((skill) => skill.tools)
+      .every((tool) => Object.values(input.toolsByName).includes(tool.toolId)),
+  ).toBe(true);
   expect(result.knowledgeSources).toHaveLength(1);
   expect(result.packages.map((pkg) => pkg.files.map((file) => file.path))).toEqual([
     ["SKILL.md", "agents/openai.yaml", "references/alur-layanan.md", "references/data-dan-tool.md"],
     ["SKILL.md", "agents/openai.yaml", "references/alur-layanan.md", "references/data-dan-tool.md"],
     ["SKILL.md", "agents/openai.yaml", "references/alur-layanan.md", "references/data-dan-tool.md"],
   ]);
-  expect(result.packages.flatMap((pkg) => pkg.files).some((file) => file.path.includes("README"))).toBe(false);
+  expect(
+    result.packages.flatMap((pkg) => pkg.files).some((file) => file.path.includes("README")),
+  ).toBe(false);
 
   const packageValidation = result.packages.map((pkg) => {
-    const validated = validatePackageFilesWithBytes(pkg.files.map((file, index) => ({
-      id: `${pkg.name}-${index}`,
-      path: file.path,
-      bytes: new TextEncoder().encode(file.text),
-    })));
+    const validated = validatePackageFilesWithBytes(
+      pkg.files.map((file, index) => ({
+        id: `${pkg.name}-${index}`,
+        path: file.path,
+        bytes: new TextEncoder().encode(file.text),
+      })),
+    );
     const skillFile = validated.package.files.find((file) => file.path === "SKILL.md");
     const skillMarkdown = parseSkillMarkdown(skillFile?.text ?? "");
-    const dataReference = pkg.files.find((file) => file.path === "references/data-dan-tool.md")?.text ?? "";
+    const dataReference =
+      pkg.files.find((file) => file.path === "references/data-dan-tool.md")?.text ?? "";
     return {
       name: pkg.name,
       status: validated.package.validation.status,
@@ -119,9 +147,23 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
       dataReference,
     };
   });
-  expect(packageValidation.map(({ name, status, frontmatterName }) => ({ name, status, frontmatterName }))).toEqual([
-    { name: "Permohonan Informasi Publik", status: "valid", frontmatterName: "permohonan-informasi-publik" },
-    { name: "Pelacakan Status Permohonan", status: "valid", frontmatterName: "pelacakan-status-permohonan" },
+  expect(
+    packageValidation.map(({ name, status, frontmatterName }) => ({
+      name,
+      status,
+      frontmatterName,
+    })),
+  ).toEqual([
+    {
+      name: "Permohonan Informasi Publik",
+      status: "valid",
+      frontmatterName: "permohonan-informasi-publik",
+    },
+    {
+      name: "Pelacakan Status Permohonan",
+      status: "valid",
+      frontmatterName: "pelacakan-status-permohonan",
+    },
     { name: "Pengajuan Keberatan", status: "valid", frontmatterName: "pengajuan-keberatan" },
   ]);
   for (const { dataReference } of packageValidation) {
@@ -132,8 +174,10 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
 
   for (const pkg of result.packages) {
     const skillMarkdown = pkg.files.find((file) => file.path === "SKILL.md")?.text ?? "";
-    const flowReference = pkg.files.find((file) => file.path === "references/alur-layanan.md")?.text ?? "";
-    const dataReference = pkg.files.find((file) => file.path === "references/data-dan-tool.md")?.text ?? "";
+    const flowReference =
+      pkg.files.find((file) => file.path === "references/alur-layanan.md")?.text ?? "";
+    const dataReference =
+      pkg.files.find((file) => file.path === "references/data-dan-tool.md")?.text ?? "";
     expect(skillMarkdown).toContain("references/alur-layanan.md");
     expect(skillMarkdown).toContain("references/data-dan-tool.md");
     expect(skillMarkdown).toContain("ppid.search_public_information");
@@ -182,8 +226,12 @@ it("requires the bootstrap bearer token and defaults to the Compose PPID endpoin
 });
 
 it("accepts only the canonical PPID institution slug", () => {
-  expect(() => assertPpidInstitutionSlug("ppid")).not.toThrow();
-  expect(() => assertPpidInstitutionSlug("pemkab-bojonegoro")).toThrow("PPID_MCP_OWNER_INVALID");
+  expect(() => {
+    assertPpidInstitutionSlug("ppid");
+  }).not.toThrow();
+  expect(() => {
+    assertPpidInstitutionSlug("pemkab-bojonegoro");
+  }).toThrow("PPID_MCP_OWNER_INVALID");
 });
 
 it("keeps active PPID bootstrap configuration owned by the PPID institution", () => {
@@ -191,7 +239,10 @@ it("keeps active PPID bootstrap configuration owned by the PPID institution", ()
   const rootEnv = readFileSync(path.resolve("../../../.env.example"), "utf8");
   const platformEnv = readFileSync(path.resolve("../../../systems/platform/.env.example"), "utf8");
   const compose = readFileSync(path.resolve("../../../systems/platform/compose.yml"), "utf8");
-  const composeDev = readFileSync(path.resolve("../../../systems/platform/compose.dev.yml"), "utf8");
+  const composeDev = readFileSync(
+    path.resolve("../../../systems/platform/compose.dev.yml"),
+    "utf8",
+  );
 
   expect(compose).toContain("GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}");
   expect(composeDev).toContain("GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}");
@@ -206,14 +257,18 @@ it("keeps active PPID bootstrap configuration owned by the PPID institution", ()
 it("fails closed on a knowledge-source lookup error without exposing provider details", () => {
   const providerError = "permission denied: secret database detail";
 
-  expect(() => resolveKnowledgeSourceLookup({
-    data: null,
-    error: { message: providerError },
-  })).toThrow("PPID knowledge source lookup failed.");
-  expect(() => resolveKnowledgeSourceLookup({
-    data: null,
-    error: { message: providerError },
-  })).not.toThrow(providerError);
+  expect(() =>
+    resolveKnowledgeSourceLookup({
+      data: null,
+      error: { message: providerError },
+    }),
+  ).toThrow("PPID knowledge source lookup failed.");
+  expect(() =>
+    resolveKnowledgeSourceLookup({
+      data: null,
+      error: { message: providerError },
+    }),
+  ).not.toThrow(providerError);
 });
 
 it("only treats a successful empty knowledge-source lookup as absent", () => {
@@ -222,49 +277,59 @@ it("only treats a successful empty knowledge-source lookup as absent", () => {
 });
 
 it("does not reuse an inactive PPID knowledge source", () => {
-  expect(resolveActiveKnowledgeSourceLookup({
-    data: {
-      id: "source-inactive",
-      is_active: false,
-      indexed_revision_id: null,
-      active_revision_id: null,
-      serving_state: "not_serving",
-    },
-    error: null,
-  })).toBeNull();
-  expect(resolveActiveKnowledgeSourceLookup({
-    data: {
-      id: "source-not-serving",
-      is_active: true,
-      indexed_revision_id: "revision-1",
-      active_revision_id: null,
-      serving_state: "not_serving",
-    },
-    error: null,
-  })).toBeNull();
-  expect(resolveActiveKnowledgeSourceLookup({
-    data: {
-      id: "source-active",
-      is_active: true,
-      indexed_revision_id: "revision-1",
-      active_revision_id: "revision-1",
-      serving_state: "serving",
-    },
-    error: null,
-  })).toBe("source-active");
+  expect(
+    resolveActiveKnowledgeSourceLookup({
+      data: {
+        id: "source-inactive",
+        is_active: false,
+        indexed_revision_id: null,
+        active_revision_id: null,
+        serving_state: "not_serving",
+      },
+      error: null,
+    }),
+  ).toBeNull();
+  expect(
+    resolveActiveKnowledgeSourceLookup({
+      data: {
+        id: "source-not-serving",
+        is_active: true,
+        indexed_revision_id: "revision-1",
+        active_revision_id: null,
+        serving_state: "not_serving",
+      },
+      error: null,
+    }),
+  ).toBeNull();
+  expect(
+    resolveActiveKnowledgeSourceLookup({
+      data: {
+        id: "source-active",
+        is_active: true,
+        indexed_revision_id: "revision-1",
+        active_revision_id: "revision-1",
+        serving_state: "serving",
+      },
+      error: null,
+    }),
+  ).toBe("source-active");
 });
 
 it("fails closed when resolving the institution-owned PPID knowledge space", () => {
-  expect(() => resolvePpidKnowledgeSpaceLookup({
-    data: { id: "space-1" },
-    error: null,
-  })).not.toThrow();
+  expect(() =>
+    resolvePpidKnowledgeSpaceLookup({
+      data: { id: "space-1" },
+      error: null,
+    }),
+  ).not.toThrow();
   expect(resolvePpidKnowledgeSpaceLookup({ data: { id: "space-1" }, error: null })).toBe("space-1");
   expect(resolvePpidKnowledgeSpaceLookup({ data: null, error: null })).toBeNull();
-  expect(() => resolvePpidKnowledgeSpaceLookup({
-    data: null,
-    error: { message: "permission denied: secret database detail" },
-  })).toThrow("PPID knowledge space lookup failed.");
+  expect(() =>
+    resolvePpidKnowledgeSpaceLookup({
+      data: null,
+      error: { message: "permission denied: secret database detail" },
+    }),
+  ).toThrow("PPID knowledge space lookup failed.");
 });
 
 it("reports only safe bootstrap postcondition fields", () => {
@@ -272,11 +337,7 @@ it("reports only safe bootstrap postcondition fields", () => {
   const report = formatPpidBootstrapReport({
     connectionId: "00000000-0000-4000-8000-000000000701",
     discoveryRevision: 12,
-    skills: [
-      "Permohonan Informasi Publik",
-      "Pelacakan Status Permohonan",
-      "Pengajuan Keberatan",
-    ],
+    skills: ["Permohonan Informasi Publik", "Pelacakan Status Permohonan", "Pengajuan Keberatan"],
     verification: "passed",
   });
   expect(report).toContain("discoveryRevision");
@@ -318,67 +379,79 @@ function makeLivePpidResult(): Pick<LiveGovAgent, "skills" | "tools"> {
 }
 
 function makeLivePpidToolsByName(live: Pick<LiveGovAgent, "skills" | "tools">) {
-  return Object.fromEntries(live.tools.map((tool) => [tool.name, tool.id])) as PpidAdapterToolCatalog;
+  return Object.fromEntries(
+    live.tools.map((tool) => [tool.name, tool.id]),
+  ) as PpidAdapterToolCatalog;
 }
 
 it("rejects a live result missing a canonical PPID Skill", () => {
   const live = makeLivePpidResult();
   live.skills = live.skills.filter((skill) => skill.name !== "Pengajuan Keberatan");
 
-  expect(() => assertPpidLivePostcondition({
-    live,
-    connectionId: liveConnectionId,
-    toolsByName: makeLivePpidToolsByName(live),
-  })).toThrow("PPID live Skill postcondition failed.");
+  expect(() => {
+    assertPpidLivePostcondition({
+      live,
+      connectionId: liveConnectionId,
+      toolsByName: makeLivePpidToolsByName(live),
+    });
+  }).toThrow("PPID live Skill postcondition failed.");
 });
 
 it("rejects an extra published active Skill at the live-agent boundary", () => {
   const live = makeLivePpidResult();
   live.skills.push({
-    ...live.skills[0]!,
+    ...live.skills[0],
     name: "Legacy PPID Workflow",
     packageRevisionId: crypto.randomUUID(),
   });
 
-  expect(() => assertPpidLivePostcondition({
-    live,
-    connectionId: liveConnectionId,
-    toolsByName: makeLivePpidToolsByName(live),
-  })).toThrow("PPID live Skill postcondition failed.");
+  expect(() => {
+    assertPpidLivePostcondition({
+      live,
+      connectionId: liveConnectionId,
+      toolsByName: makeLivePpidToolsByName(live),
+    });
+  }).toThrow("PPID live Skill postcondition failed.");
 });
 
 it("rejects an unavailable PPID tool in the live result", () => {
   const live = makeLivePpidResult();
-  live.tools[0]!.available = false;
+  live.tools[0].available = false;
 
-  expect(() => assertPpidLivePostcondition({
-    live,
-    connectionId: liveConnectionId,
-    toolsByName: makeLivePpidToolsByName(live),
-  })).toThrow("PPID live MCP tool postcondition failed.");
+  expect(() => {
+    assertPpidLivePostcondition({
+      live,
+      connectionId: liveConnectionId,
+      toolsByName: makeLivePpidToolsByName(live),
+    });
+  }).toThrow("PPID live MCP tool postcondition failed.");
 });
 
 it("rejects an extra active tool on the PPID adapter connection", () => {
   const live = makeLivePpidResult();
-  live.tools.push({ ...live.tools[0]!, id: crypto.randomUUID(), name: "ppid.extra_tool" });
+  live.tools.push({ ...live.tools[0], id: crypto.randomUUID(), name: "ppid.extra_tool" });
 
-  expect(() => assertPpidLivePostcondition({
-    live,
-    connectionId: liveConnectionId,
-    toolsByName: makeLivePpidToolsByName(live),
-  })).toThrow("PPID live MCP tool postcondition failed.");
+  expect(() => {
+    assertPpidLivePostcondition({
+      live,
+      connectionId: liveConnectionId,
+      toolsByName: makeLivePpidToolsByName(live),
+    });
+  }).toThrow("PPID live MCP tool postcondition failed.");
 });
 
 it("rejects a live PPID tool whose ID differs from discovery", () => {
   const live = makeLivePpidResult();
   const toolsByName = makeLivePpidToolsByName(live);
-  live.tools[0]!.id = crypto.randomUUID();
+  live.tools[0].id = crypto.randomUUID();
 
-  expect(() => assertPpidLivePostcondition({
-    live,
-    connectionId: liveConnectionId,
-    toolsByName,
-  })).toThrow("PPID live MCP tool postcondition failed.");
+  expect(() => {
+    assertPpidLivePostcondition({
+      live,
+      connectionId: liveConnectionId,
+      toolsByName,
+    });
+  }).toThrow("PPID live MCP tool postcondition failed.");
 });
 
 describe("syncPpidAdapterConnection", () => {
@@ -412,10 +485,13 @@ describe("syncPpidAdapterConnection", () => {
     institutionSlug: "pemkab-bojonegoro",
     institutionName: "Pemkab Bojonegoro",
   };
-  const pemkabManagement = createInstitutionManagementContext({
-    actor: { ...actor, memberships: [pemkabMembership] },
-    membership: pemkabMembership,
-  }, "pemkab-bojonegoro");
+  const pemkabManagement = createInstitutionManagementContext(
+    {
+      actor: { ...actor, memberships: [pemkabMembership] },
+      membership: pemkabMembership,
+    },
+    "pemkab-bojonegoro",
+  );
 
   const syncInput = (token = bearerToken) => ({
     management,
@@ -424,10 +500,12 @@ describe("syncPpidAdapterConnection", () => {
     bearerToken: token,
   });
 
-  const makePorts = (options: {
-    toolCount?: number;
-    activeTools?: Array<{ id: string; name: string }>;
-  } = {}): PpidAdapterSyncPorts => ({
+  const makePorts = (
+    options: {
+      toolCount?: number;
+      activeTools?: Array<{ id: string; name: string }>;
+    } = {},
+  ): PpidAdapterSyncPorts => ({
     findExisting: vi.fn().mockResolvedValue({ id: existingConnectionId }),
     saveConnection: vi.fn().mockResolvedValue({ id: existingConnectionId }),
     checkConnection: vi.fn().mockResolvedValue({
@@ -439,9 +517,12 @@ describe("syncPpidAdapterConnection", () => {
       revision: 4,
       toolCount: options.toolCount ?? 8,
     }),
-    loadActiveTools: vi.fn().mockResolvedValue(
-      options.activeTools ?? PPID_ADAPTER_TOOL_NAMES.map((name) => ({ id: crypto.randomUUID(), name })),
-    ),
+    loadActiveTools: vi
+      .fn()
+      .mockResolvedValue(
+        options.activeTools ??
+          PPID_ADAPTER_TOOL_NAMES.map((name) => ({ id: crypto.randomUUID(), name })),
+      ),
   });
 
   const expectRedactedStageError = async (ports: PpidAdapterSyncPorts, expectedMessage: string) => {
@@ -460,10 +541,15 @@ describe("syncPpidAdapterConnection", () => {
   it("rejects a Pemkab management context before finding or saving the connection", async () => {
     const ports = makePorts();
 
-    await expect(syncPpidAdapterConnection({
-      ...syncInput(),
-      management: pemkabManagement,
-    }, ports)).rejects.toThrow("PPID_MCP_OWNER_INVALID");
+    await expect(
+      syncPpidAdapterConnection(
+        {
+          ...syncInput(),
+          management: pemkabManagement,
+        },
+        ports,
+      ),
+    ).rejects.toThrow("PPID_MCP_OWNER_INVALID");
     expect(ports.findExisting).not.toHaveBeenCalled();
     expect(ports.saveConnection).not.toHaveBeenCalled();
   });
@@ -481,25 +567,35 @@ describe("syncPpidAdapterConnection", () => {
         metadata: {},
       }),
       discoverConnectionTools: vi.fn().mockResolvedValue({ revision: 4, toolCount: 8 }),
-      loadActiveTools: vi.fn().mockResolvedValue([
-        ...PPID_ADAPTER_TOOL_NAMES.map((name) => ({ id: discoveredIds[name], name })),
-      ]),
+      loadActiveTools: vi
+        .fn()
+        .mockResolvedValue([
+          ...PPID_ADAPTER_TOOL_NAMES.map((name) => ({ id: discoveredIds[name], name })),
+        ]),
     };
 
     const result = await syncPpidAdapterConnection(syncInput(), ports);
 
-    expect(ports.saveConnection).toHaveBeenCalledWith(expect.objectContaining({
-      id: existingConnectionId,
-      management,
-      name: "PPID Adapter",
-      endpoint,
-      authType: "bearer_token",
-      bearerToken,
-      referenceAdapter: false,
-    }));
-    expect(ports.findExisting).toHaveBeenCalledBefore(ports.saveConnection as ReturnType<typeof vi.fn>);
-    expect(ports.saveConnection).toHaveBeenCalledBefore(ports.checkConnection as ReturnType<typeof vi.fn>);
-    expect(ports.checkConnection).toHaveBeenCalledBefore(ports.discoverConnectionTools as ReturnType<typeof vi.fn>);
+    expect(ports.saveConnection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: existingConnectionId,
+        management,
+        name: "PPID Adapter",
+        endpoint,
+        authType: "bearer_token",
+        bearerToken,
+        referenceAdapter: false,
+      }),
+    );
+    expect(ports.findExisting).toHaveBeenCalledBefore(
+      ports.saveConnection as ReturnType<typeof vi.fn>,
+    );
+    expect(ports.saveConnection).toHaveBeenCalledBefore(
+      ports.checkConnection as ReturnType<typeof vi.fn>,
+    );
+    expect(ports.checkConnection).toHaveBeenCalledBefore(
+      ports.discoverConnectionTools as ReturnType<typeof vi.fn>,
+    );
     expect(result).toEqual({
       connectionId: existingConnectionId,
       revision: 4,
@@ -517,9 +613,9 @@ describe("syncPpidAdapterConnection", () => {
   });
 
   it("rejects an active catalog missing ppid.search_public_information", async () => {
-    const activeTools = PPID_ADAPTER_TOOL_NAMES
-      .filter((name) => name !== "ppid.search_public_information")
-      .map((name) => ({ id: crypto.randomUUID(), name }));
+    const activeTools = PPID_ADAPTER_TOOL_NAMES.filter(
+      (name) => name !== "ppid.search_public_information",
+    ).map((name) => ({ id: crypto.randomUUID(), name }));
     const ports = makePorts({ activeTools });
 
     await expect(syncPpidAdapterConnection(syncInput(), ports)).rejects.toThrow(
@@ -576,7 +672,9 @@ describe("syncPpidAdapterConnection", () => {
   it("redacts provider details from discovery errors", async () => {
     const ports = makePorts();
     const providerError = `endpoint=${endpoint} bearer=${bearerToken} raw-request=secret`;
-    (ports.discoverConnectionTools as ReturnType<typeof vi.fn>).mockRejectedValue(new Error(providerError));
+    (ports.discoverConnectionTools as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error(providerError),
+    );
 
     await expectRedactedStageError(ports, "PPID Adapter discovery failed.");
   });
@@ -596,8 +694,9 @@ describe("syncPpidAdapterConnection", () => {
     const ports: PpidAdapterSyncPorts = {
       ...makePorts(),
       discoverConnectionTools: vi.fn().mockImplementation((_input, options: unknown) => {
-        const validator = (options as { validateTools?: (tools: typeof invalidDiscoveredTools) => void } | undefined)
-          ?.validateTools;
+        const validator = (
+          options as { validateTools?: (tools: typeof invalidDiscoveredTools) => void } | undefined
+        )?.validateTools;
         validator?.(invalidDiscoveredTools);
         return Promise.resolve({ revision: 4, toolCount: 8 });
       }),

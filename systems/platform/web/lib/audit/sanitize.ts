@@ -1,5 +1,7 @@
-const forbiddenKey = /nik|authorization|cookie|password|token|secret|credential|api[_-]?key|private[_-]?key|document|file|binary|base64|raw|payload|content|prompt|transcript|evaluation|signed[_-]?url|external[_-]?error/i;
-const forbiddenValue = /(^|\D)\d{16}(\D|$)|\bbearer\s+|\beyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\b|\b(?:sk|ghp|glpat)-[a-z0-9_-]{16,}\b|%PDF-|SYSTEM-PROMPT-|TRANSCRIPT-/i;
+const forbiddenKey =
+  /nik|authorization|cookie|password|token|secret|credential|api[_-]?key|private[_-]?key|document|file|binary|base64|raw|payload|content|prompt|transcript|evaluation|signed[_-]?url|external[_-]?error/i;
+const forbiddenValue =
+  /(^|\D)\d{16}(\D|$)|\bbearer\s+|\beyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\b|\b(?:sk|ghp|glpat)-[a-z0-9_-]{16,}\b|%PDF-|SYSTEM-PROMPT-|TRANSCRIPT-/i;
 
 function sanitizeValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sanitizeValue);
@@ -23,7 +25,10 @@ export function sanitizeAuditMetadata(input: Record<string, unknown>) {
 
 export function assertNoSensitiveValue(value: unknown): void {
   if (typeof value === "string" && forbiddenValue.test(value)) throw new Error("SENSITIVE_VALUE");
-  if (Array.isArray(value)) return value.forEach(assertNoSensitiveValue);
+  if (Array.isArray(value)) {
+    value.forEach(assertNoSensitiveValue);
+    return;
+  }
   if (value && typeof value === "object") {
     for (const [key, nested] of Object.entries(value)) {
       if (forbiddenKey.test(key)) throw new Error("SENSITIVE_VALUE");

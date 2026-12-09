@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
-import type { SkillStudioState, SkillFileOrigin } from "@/lib/skills/types";
+import type { SkillStudioState } from "@/lib/skills/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -19,17 +19,19 @@ function createStudioFixture(): SkillStudioState {
     lockVersion: 1,
     publicationStatus: "unpublished",
     archivedAt: null,
-    files: [{
-      id: "f1",
-      path: "SKILL.md",
-      mimeType: "text/markdown",
-      byteSize: Buffer.byteLength(skillText),
-      checksum: "a".repeat(64),
-      isText: true,
-      text: skillText,
-      stagedFileToken: null,
-      origin: { kind: "inline" } as SkillFileOrigin,
-    }],
+    files: [
+      {
+        id: "f1",
+        path: "SKILL.md",
+        mimeType: "text/markdown",
+        byteSize: Buffer.byteLength(skillText),
+        checksum: "a".repeat(64),
+        isText: true,
+        text: skillText,
+        stagedFileToken: null,
+        origin: { kind: "inline" },
+      },
+    ],
     selectedPath: "SKILL.md",
     validation: null,
     dirty: false,
@@ -112,7 +114,11 @@ describe("SkillStudio unified editor", () => {
       <SkillStudio
         initialState={{
           ...createStudioFixture(),
-          validation: { status: "invalid", errors: [{ code: "E", message: "Error lama", path: "SKILL.md" }], warnings: [] },
+          validation: {
+            status: "invalid",
+            errors: [{ code: "E", message: "Error lama", path: "SKILL.md" }],
+            warnings: [],
+          },
         }}
         onSave={vi.fn()}
         onReload={vi.fn()}
@@ -134,7 +140,9 @@ describe("SkillStudio unified editor", () => {
     const user = userEvent.setup();
 
     const onSave = vi.fn().mockResolvedValue({ status: "conflict", message: "Konflik." });
-    const onValidate = vi.fn().mockResolvedValue({ status: "conflict", message: "Validasi gagal." });
+    const onValidate = vi
+      .fn()
+      .mockResolvedValue({ status: "conflict", message: "Validasi gagal." });
 
     render(
       <SkillStudio
@@ -170,7 +178,9 @@ describe("SkillStudio unified editor", () => {
 
   it("conflict shows Reload Server Version and Reapply Local Changes", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn().mockResolvedValue({ status: "conflict", message: "Skill telah diubah." });
+    const onSave = vi
+      .fn()
+      .mockResolvedValue({ status: "conflict", message: "Skill telah diubah." });
     const onReload = vi.fn().mockResolvedValue(createStudioFixture());
 
     render(
@@ -191,7 +201,9 @@ describe("SkillStudio unified editor", () => {
     await user.click(screen.getByRole("button", { name: "Muat versi terbaru" }));
 
     expect(screen.getByRole("button", { name: "Gunakan versi server" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Terapkan ulang perubahan lokal" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Terapkan ulang perubahan lokal" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps SKILL.md undeletable in file tree", () => {
@@ -257,13 +269,10 @@ describe("SkillStudio unified editor", () => {
 
     const editor = screen.getByLabelText("Edit SKILL.md");
     const editorColumn = editor.parentElement?.parentElement;
-    const desktopMcpPanel = screen
-      .getAllByText("Referensi MCP")[0]
-      .closest("div.hidden");
+    const desktopMcpPanel = screen.getAllByText("Referensi MCP")[0].closest("div.hidden");
 
     expect(editorColumn).toHaveClass("min-w-0");
     expect(desktopMcpPanel?.parentElement).toBe(editorColumn);
-    expect(editor.compareDocumentPosition(desktopMcpPanel!))
-      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(editor.compareDocumentPosition(desktopMcpPanel!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

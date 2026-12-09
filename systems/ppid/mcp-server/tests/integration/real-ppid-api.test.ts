@@ -9,6 +9,7 @@ import { startRealPpidApi, type RealPpidApi } from "../helpers/real-ppid-api.js"
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
+import type { AddressInfo } from "node:net";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -16,7 +17,13 @@ const root = resolve(__dirname, "..", "..", "..", "..", "..");
 
 const contracts = createContractValidators({
   mcpContractPath: resolve(root, "contracts", "ppid-mcp-v2.json"),
-  integrationContractPath: resolve(root, "systems", "ppid", "contracts", "ppid-integration-v1.json"),
+  integrationContractPath: resolve(
+    root,
+    "systems",
+    "ppid",
+    "contracts",
+    "ppid-integration-v1.json",
+  ),
 });
 
 const mcpToken = "a".repeat(32);
@@ -41,16 +48,19 @@ const objectionDraft = {
   alamat: "Jl. Merdeka No. 123 Jakarta Pusat",
   no_telpon: "081234567890",
   jenis_keberatan: "Tidak ditanggapinya permintaan informasi" as const,
-  alasan_keberatan: "Permohonan informasi tidak ditanggapi dalam batas waktu yang ditentukan oleh peraturan.",
-  kasus_posisi: "Saya mengajukan permohonan informasi pada bulan Januari 2025 dan belum mendapat tanggapan hingga saat pengujian ini dilakukan.",
+  alasan_keberatan:
+    "Permohonan informasi tidak ditanggapi dalam batas waktu yang ditentukan oleh peraturan.",
+  kasus_posisi:
+    "Saya mengajukan permohonan informasi pada bulan Januari 2025 dan belum mendapat tanggapan hingga saat pengujian ini dilakukan.",
 };
 
 let realApi: RealPpidApi;
 
 async function callTool(client: Client, name: string, args: Record<string, unknown>) {
   const response = await client.callTool({ name, arguments: args });
-  const text = (response.content as Array<{ type: string; text?: string }>)
-    .find((item) => item.type === "text")?.text;
+  const text = (response.content as Array<{ type: string; text?: string }>).find(
+    (item) => item.type === "text",
+  )?.text;
   if (!text) throw new Error(`Tool ${name} returned no text envelope`);
   return JSON.parse(text) as {
     success: boolean;
@@ -87,11 +97,10 @@ describe("real PPID API integration", () => {
       logger: () => undefined,
     });
     const httpServer = await runtime.listen(0);
-    const port = (httpServer.address() as import("node:net").AddressInfo).port;
-    const transport = new StreamableHTTPClientTransport(
-      new URL(`http://127.0.0.1:${port}/mcp`),
-      { requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } } },
-    );
+    const port = (httpServer.address() as AddressInfo).port;
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } },
+    });
     const client = new Client({ name: "real-ppid-test", version: "1.0.0" });
     try {
       await client.connect(transport);
@@ -119,11 +128,10 @@ describe("real PPID API integration", () => {
       logger: () => undefined,
     });
     const httpServer = await runtime.listen(0);
-    const port = (httpServer.address() as import("node:net").AddressInfo).port;
-    const transport = new StreamableHTTPClientTransport(
-      new URL(`http://127.0.0.1:${port}/mcp`),
-      { requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } } },
-    );
+    const port = (httpServer.address() as AddressInfo).port;
+    const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } },
+    });
     const client = new Client({ name: "real-ppid-test", version: "1.0.0" });
     try {
       await client.connect(transport);
@@ -155,7 +163,9 @@ describe("real PPID API integration", () => {
       allTexts.push(createdText);
       expect(created.success).toBe(true);
 
-      const ticketNumber = String((created.data as Record<string, unknown> | undefined)?.ticket_number ?? "");
+      const ticketNumber = String(
+        (created.data as Record<string, unknown> | undefined)?.ticket_number ?? "",
+      );
       expect(ticketNumber).toMatch(/\S/);
 
       await wait(100);
@@ -178,10 +188,7 @@ describe("real PPID API integration", () => {
       });
       const lookedUpText = JSON.stringify(lookedUp);
       allTexts.push(lookedUpText);
-      expect(
-        lookedUp.success,
-        JSON.stringify({ lookedUp, rawLookup }),
-      ).toBe(true);
+      expect(lookedUp.success, JSON.stringify({ lookedUp, rawLookup })).toBe(true);
 
       await wait(100);
 

@@ -75,15 +75,17 @@ function failedJob(): ScrapeJobDetailView {
     allowedActions: ["retry", "delete"],
     failure: { code: "WEB_SCRAPE_FETCH_FAILED", summary: "Upstream fetch failed." },
     counts: { ...ZERO_COUNTS, failed: 1 },
-    attempts: [{
-      id: "attempt-1",
-      attempt: 1,
-      state: "failed",
-      counts: { ...ZERO_COUNTS, failed: 1 },
-      failure: { code: "WEB_SCRAPE_FETCH_FAILED", summary: "Upstream fetch failed." },
-      startedAt: "2026-08-01T00:00:00Z",
-      completedAt: "2026-08-01T00:01:00Z",
-    }],
+    attempts: [
+      {
+        id: "attempt-1",
+        attempt: 1,
+        state: "failed",
+        counts: { ...ZERO_COUNTS, failed: 1 },
+        failure: { code: "WEB_SCRAPE_FETCH_FAILED", summary: "Upstream fetch failed." },
+        startedAt: "2026-08-01T00:00:00Z",
+        completedAt: "2026-08-01T00:01:00Z",
+      },
+    ],
     results: { items: [], nextCursor: null },
     knowledgeLinks: [],
   });
@@ -102,7 +104,12 @@ function reviewJob(): ScrapeJobDetailView {
 }
 
 function link(sourceId: string, title: string): KnowledgeItemLink {
-  return { sourceId, title, href: `/workspace/acme/knowledge/${sourceId}`, publicationState: "published" };
+  return {
+    sourceId,
+    title,
+    href: `/workspace/acme/knowledge/${sourceId}`,
+    publicationState: "published",
+  };
 }
 
 function completedJob(links: KnowledgeItemLink[]): ScrapeJobDetailView {
@@ -112,7 +119,14 @@ function completedJob(links: KnowledgeItemLink[]): ScrapeJobDetailView {
     optionsPurgedAt: "2026-08-01T00:05:00Z",
     counts: { ...ZERO_COUNTS, indexed: 1 },
     results: {
-      items: [makeResult({ id: "result-1", state: "indexed", title: "Halaman terindeks", knowledgeItem: links[0] ?? null })],
+      items: [
+        makeResult({
+          id: "result-1",
+          state: "indexed",
+          title: "Halaman terindeks",
+          knowledgeItem: links[0] ?? null,
+        }),
+      ],
       nextCursor: null,
     },
     knowledgeLinks: links,
@@ -152,7 +166,10 @@ describe("ScrapeJobDetail", () => {
     expect(screen.getByText("Created")).toBeInTheDocument();
     expect(screen.getByText("Updated")).toBeInTheDocument();
 
-    expect(screen.getAllByRole("link", { name: "Panduan layanan" })[0]).toHaveAttribute("href", "/workspace/acme/knowledge/source-1");
+    expect(screen.getAllByRole("link", { name: "Panduan layanan" })[0]).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/source-1",
+    );
   });
 
   it("renders a safe failure alert with code and summary for failed jobs", () => {
@@ -169,7 +186,12 @@ describe("ScrapeJobDetail", () => {
   });
 
   it("renders exactly the allowed action set supplied by the server", () => {
-    const { unmount } = render(<ScrapeJobDetail institutionSlug="acme" job={makeJob({ state: "scraping", allowedActions: ["cancel"] })} />);
+    const { unmount } = render(
+      <ScrapeJobDetail
+        institutionSlug="acme"
+        job={makeJob({ state: "scraping", allowedActions: ["cancel"] })}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Fail" })).not.toBeInTheDocument();
@@ -187,14 +209,18 @@ describe("ScrapeJobDetail", () => {
 
   it("retries directly without any option controls", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubFetch(() => Promise.resolve(okResponse(makeJob({ state: "retrying", allowedActions: ["cancel"] }))));
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(okResponse(makeJob({ state: "retrying", allowedActions: ["cancel"] }))),
+    );
     render(<ScrapeJobDetail institutionSlug="acme" job={failedJob()} />);
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/retry");
     expect(init.method).toBe("POST");
@@ -213,7 +239,9 @@ describe("ScrapeJobDetail", () => {
     expect(dialog).toHaveTextContent(/delete/i);
 
     await user.click(screen.getByRole("button", { name: "Delete job" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1");
     expect(init.method).toBe("DELETE");
@@ -227,7 +255,11 @@ describe("ScrapeJobDetail", () => {
 
   it("explains that unreviewed results remain retryable when failing a job", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubFetch(() => Promise.resolve(okResponse(makeJob({ state: "failed", allowedActions: ["retry", "delete"] }))));
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(
+        okResponse(makeJob({ state: "failed", allowedActions: ["retry", "delete"] })),
+      ),
+    );
     render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);
 
     await user.click(screen.getByRole("button", { name: "Fail" }));
@@ -236,7 +268,9 @@ describe("ScrapeJobDetail", () => {
     expect(dialog).toHaveTextContent(/retryable/i);
 
     await user.click(screen.getByRole("button", { name: "Fail job" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [url] = fetchMock.mock.calls[0] as unknown as [string];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/fail");
   });
@@ -250,17 +284,33 @@ describe("ScrapeJobDetail", () => {
 
   it("navigates directly to the single Knowledge Item when there is one link", async () => {
     const user = userEvent.setup();
-    render(<ScrapeJobDetail institutionSlug="acme" job={completedJob([link("source-1", "Panduan layanan")])} />);
+    render(
+      <ScrapeJobDetail
+        institutionSlug="acme"
+        job={completedJob([link("source-1", "Panduan layanan")])}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: "Open knowledge items" }));
     expect(push).toHaveBeenCalledWith("/workspace/acme/knowledge/source-1");
   });
 
   it("opens an accessible dialog of item links when a completed job has several", async () => {
     const user = userEvent.setup();
-    render(<ScrapeJobDetail institutionSlug="acme" job={completedJob([link("source-1", "Panduan layanan"), link("source-2", "Dokumen PPID")])} />);
+    render(
+      <ScrapeJobDetail
+        institutionSlug="acme"
+        job={completedJob([link("source-1", "Panduan layanan"), link("source-2", "Dokumen PPID")])}
+      />,
+    );
     await user.click(screen.getByRole("button", { name: "Open knowledge items" }));
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByRole("link", { name: "Panduan layanan" })).toHaveAttribute("href", "/workspace/acme/knowledge/source-1");
-    expect(dialog.getByRole("link", { name: "Dokumen PPID" })).toHaveAttribute("href", "/workspace/acme/knowledge/source-2");
+    expect(dialog.getByRole("link", { name: "Panduan layanan" })).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/source-1",
+    );
+    expect(dialog.getByRole("link", { name: "Dokumen PPID" })).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/source-2",
+    );
   });
 });

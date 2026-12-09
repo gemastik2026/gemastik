@@ -36,7 +36,7 @@ export async function exportSkillPackage(
   const output = new PassThrough();
   const chunks: Buffer[] = [];
   archive.outputStream.pipe(output);
-  output.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+  output.on("data", (chunk: Buffer) => chunks.push(chunk));
   await new Promise<void>((resolve, reject) => {
     output.on("end", resolve);
     output.on("error", reject);

@@ -21,15 +21,17 @@ const institutionActor: VerifiedActor = {
   displayName: "Workspace Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: HOME_INSTITUTION_ID,
-    institutionSlug: "home",
-    institutionName: "Home Institution",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  }],
+  memberships: [
+    {
+      institutionId: HOME_INSTITUTION_ID,
+      institutionSlug: "home",
+      institutionName: "Home Institution",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
+  ],
 };
 
 const platformActor: VerifiedActor = {
@@ -56,10 +58,13 @@ const foreignOwner: ResourceOwnerSummary = {
 
 describe("owner-scoped management security", () => {
   it("does not leak whether a foreign owner ID exists", () => {
-    const context = createInstitutionManagementContext({
-      actor: institutionActor,
-      membership: authorizeInstitutionAdmin(institutionActor, "home"),
-    }, "home");
+    const context = createInstitutionManagementContext(
+      {
+        actor: institutionActor,
+        membership: authorizeInstitutionAdmin(institutionActor, "home"),
+      },
+      "home",
+    );
 
     expect(resolveTargetOwner(context, foreignOwner)).toBeNull();
     expect(canManageOwner(context, foreignOwner)).toBe(false);
@@ -82,10 +87,13 @@ describe("owner-scoped management security", () => {
 
   it("ignores owner, role, and institution claims in request data", () => {
     const platformContext = createPlatformManagementContext(platformActor);
-    const institutionContext = createInstitutionManagementContext({
-      actor: institutionActor,
-      membership: authorizeInstitutionAdmin(institutionActor, "home"),
-    }, "home");
+    const institutionContext = createInstitutionManagementContext(
+      {
+        actor: institutionActor,
+        membership: authorizeInstitutionAdmin(institutionActor, "home"),
+      },
+      "home",
+    );
     const requestData = {
       ownerScope: "institution",
       role: "institution_admin",
@@ -112,7 +120,16 @@ describe("owner-scoped management security", () => {
   });
 
   it("degrades malformed or fabricated owner filter values to All", () => {
-    for (const value of ["", "owned-by-attacker", "not-a-uuid", "global", "platform_admin", "1", "null", "undefined"]) {
+    for (const value of [
+      "",
+      "owned-by-attacker",
+      "not-a-uuid",
+      "global",
+      "platform_admin",
+      "1",
+      "null",
+      "undefined",
+    ]) {
       expect(parseResourceOwnerFilter(value)).toEqual({ kind: "all" });
     }
   });

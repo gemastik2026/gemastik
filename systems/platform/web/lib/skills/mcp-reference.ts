@@ -33,16 +33,12 @@ export type McpReferenceQueryPort = {
   listTools(connectionIds: string[]): Promise<McpReferenceToolRecord[]>;
 };
 
-function ownerMatches(
-  owner: ResourceOwnerSummary,
-  ownerFilter: ResourceOwnerFilter,
-): boolean {
+function ownerMatches(owner: ResourceOwnerSummary, ownerFilter: ResourceOwnerFilter): boolean {
   if (ownerFilter.kind === "all") return true;
   if (ownerFilter.kind === "platform") {
     return owner.ownerScope === "platform" && owner.institutionId === null;
   }
-  return owner.ownerScope === "institution"
-    && owner.institutionId === ownerFilter.institutionId;
+  return owner.ownerScope === "institution" && owner.institutionId === ownerFilter.institutionId;
 }
 
 function createApiMcpReferenceQueryPort(): McpReferenceQueryPort {
@@ -64,11 +60,11 @@ function createApiMcpReferenceQueryPort(): McpReferenceQueryPort {
     },
     async listTools(connectionIds) {
       const ids = new Set(connectionIds);
-      return (await load()).flatMap((connection) => (
+      return (await load()).flatMap((connection) =>
         connection.tools
           .filter(() => ids.has(connection.id))
-          .map((tool) => ({ ...tool, connectionId: connection.id }))
-      ));
+          .map((tool) => ({ ...tool, connectionId: connection.id })),
+      );
     },
   };
 }
@@ -82,8 +78,9 @@ export async function queryMcpReference(
   }
   const ownerFilter = resolveResourceOwnerFilter(management);
   const queryPort = port ?? createApiMcpReferenceQueryPort();
-  const connections = (await queryPort.listConnections(ownerFilter))
-    .filter((connection) => ownerMatches(connection.owner, ownerFilter));
+  const connections = (await queryPort.listConnections(ownerFilter)).filter((connection) =>
+    ownerMatches(connection.owner, ownerFilter),
+  );
   const connectionIds = connections.map((connection) => connection.id);
   const tools = await queryPort.listTools(connectionIds);
   const allowedConnectionIds = new Set(connectionIds);

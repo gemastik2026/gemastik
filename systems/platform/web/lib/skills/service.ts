@@ -2,13 +2,27 @@ import { randomUUID } from "node:crypto";
 import { sha256 } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { createManualOpenAiYaml, createSkillMarkdownFromProjection, normalizeSkillName, projectCompatibleSkillMarkdown } from "./skill-md";
+import {
+  createManualOpenAiYaml,
+  createSkillMarkdownFromProjection,
+  normalizeSkillName,
+  projectCompatibleSkillMarkdown,
+} from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
-import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
+import {
+  skillStorageKey,
+  type ResourceScope,
+  type SkillMutationContext,
+} from "@/lib/resources/scope";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { SkillRepository } from "./repository";
-import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus } from "./types";
+import type {
+  SkillCommitResult,
+  SkillEditorState,
+  SkillPackageSource,
+  SkillPublicationStatus,
+} from "./types";
 import type { SkillValidationResult } from "./types";
 import { SkillPackageError } from "./errors";
 import { validatePackageFilesWithBytes } from "./validator";
@@ -27,10 +41,12 @@ type CommitInput = {
 };
 
 function isConflict(error: unknown) {
-  return Boolean(error && typeof error === "object" && (
-    (error as { code?: string }).code === "40001"
-    || (error as { message?: string }).message === "EDIT_CONFLICT"
-  ));
+  return Boolean(
+    error &&
+    typeof error === "object" &&
+    ((error as { code?: string }).code === "40001" ||
+      (error as { message?: string }).message === "EDIT_CONFLICT"),
+  );
 }
 
 function sanitizeErrorCode(error: unknown): string {
@@ -59,11 +75,12 @@ function packageValidationFailure(error: unknown): SkillCommitResult {
 export function createSkillRevisionService(repository: SkillRepository) {
   const service = {
     async commit(input: CommitInput): Promise<SkillCommitResult> {
-      const scope = input.skillId === null
-        ? (input.management.kind === "platform_admin"
+      const scope =
+        input.skillId === null
+          ? input.management.kind === "platform_admin"
             ? input.targetScope
-            : input.management.scope)
-        : input.targetScope;
+            : input.management.scope
+          : input.targetScope;
       const agentId = input.agentId;
 
       if (agentId !== GLOBAL_AGENT_ID) {
@@ -81,12 +98,15 @@ export function createSkillRevisionService(repository: SkillRepository) {
         return packageValidationFailure(error);
       }
 
-      const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
+      const skillFile = validated.package.files.find((f) => f.path === "SKILL.md");
       let projection: ReturnType<typeof projectSkillMarkdown>;
       try {
-        projection = input.source === "import" || input.source === "migration"
-          ? projectCompatibleSkillMarkdown(skillFile.text!)
-          : projectSkillMarkdown(skillFile.text!);
+        const skillMd = skillFile?.text;
+        if (!skillMd) throw new Error("SKILL.md tidak ditemukan.");
+        projection =
+          input.source === "import" || input.source === "migration"
+            ? projectCompatibleSkillMarkdown(skillMd)
+            : projectSkillMarkdown(skillMd);
       } catch (error) {
         return packageValidationFailure(error);
       }
@@ -113,8 +133,13 @@ export function createSkillRevisionService(repository: SkillRepository) {
         }
 
         const fileEntries: Array<{
-          id: string; path: string; storageKey: string; mimeType: string;
-          byteSize: number; checksum: string; isText: boolean;
+          id: string;
+          path: string;
+          storageKey: string;
+          mimeType: string;
+          byteSize: number;
+          checksum: string;
+          isText: boolean;
         }> = [];
 
         for (const file of validated.package.files) {
@@ -125,8 +150,13 @@ export function createSkillRevisionService(repository: SkillRepository) {
           if (existingKey) {
             storageKey = existingKey;
           } else {
-            storageKey = skillStorageKey(scope, { skillId, revisionId, fileChecksum: file.checksum });
-            const bytes = validated.bytesByPath.get(file.path)!;
+            storageKey = skillStorageKey(scope, {
+              skillId,
+              revisionId,
+              fileChecksum: file.checksum,
+            });
+            const bytes = validated.bytesByPath.get(file.path);
+            if (!bytes) throw new Error("Isi file revisi tidak tersedia.");
             await repository.uploadObject({
               key: storageKey,
               bytes,
@@ -183,7 +213,9 @@ export function createSkillRevisionService(repository: SkillRepository) {
           if (uploadedKeys.length > 0) {
             await repository.removeObjects(uploadedKeys);
           }
-        } catch { /* cleanup failures are non-fatal */ }
+        } catch {
+          /* cleanup failures are non-fatal */
+        }
 
         await repository.appendFailureAudit({
           scope,
@@ -203,7 +235,12 @@ export function createSkillRevisionService(repository: SkillRepository) {
       }
     },
 
-    async readFile(input: { scope: ResourceScope; agentId: string; skillId: string; fileId: string }) {
+    async readFile(input: {
+      scope: ResourceScope;
+      agentId: string;
+      skillId: string;
+      fileId: string;
+    }) {
       const file = await repository.loadStoredFile(input);
       if (!file) throw new Error("File Skill tidak ditemukan.");
       const bytes = await repository.downloadObject(file.storageKey);
@@ -211,10 +248,12 @@ export function createSkillRevisionService(repository: SkillRepository) {
       return bytes;
     },
 
-    async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<SkillEditorState & {
-      publicationStatus: SkillPublicationStatus;
-      archivedAt: string | null;
-    }> {
+    async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<
+      SkillEditorState & {
+        publicationStatus: SkillPublicationStatus;
+        archivedAt: string | null;
+      }
+    > {
       const studio = await repository.loadStudio(input);
       if (!studio) throw new Error("Skill tidak ditemukan.");
 
@@ -263,20 +302,26 @@ export function createSkillRevisionService(repository: SkillRepository) {
           const { parseSkillMarkdown } = await import("./skill-md");
           const doc = parseSkillMarkdown(skillFile.text);
           safeName = normalizeSkillName(doc.frontmatter.name);
-        } catch { /* fallback to default */ }
+        } catch {
+          /* fallback to default */
+        }
       }
 
       const bytesByPath = new Map<string, Uint8Array>();
       for (const file of studio.files) {
-        const bytes = await repository.downloadObject(file.storageKey!);
-        if (sha256(bytes) !== file.checksum) throw new Error("Checksum file tersimpan tidak cocok.");
+        if (file.storageKey === null) throw new Error("File tersimpan belum memiliki storage key.");
+        const bytes = await repository.downloadObject(file.storageKey);
+        if (sha256(bytes) !== file.checksum)
+          throw new Error("Checksum file tersimpan tidak cocok.");
         bytesByPath.set(file.path, bytes);
       }
 
-      const result = await exportSkillPackage(safeName, studio.files, async (f) => bytesByPath.get(f.path)!);
+      const result = await exportSkillPackage(safeName, studio.files, (f) => {
+        const bytes = bytesByPath.get(f.path);
+        return bytes ? Promise.resolve(bytes) : Promise.reject(new Error("File tidak ditemukan."));
+      });
       return { bytes: result.bytes, safeName };
     },
-
   };
 
   return service;
@@ -318,9 +363,8 @@ export function createSkillLifecycleService(repository: SkillRepository) {
   function creationContext(ctx: SkillMutationContext): SkillMutationContext {
     return {
       management: ctx.management,
-      targetScope: ctx.management.kind === "platform_admin"
-        ? ctx.targetScope
-        : ctx.management.scope,
+      targetScope:
+        ctx.management.kind === "platform_admin" ? ctx.targetScope : ctx.management.scope,
       agentId: GLOBAL_AGENT_ID,
     };
   }
@@ -360,8 +404,13 @@ export function createSkillLifecycleService(repository: SkillRepository) {
       });
 
       const fileEntries: Array<{
-        id: string; path: string; storageKey: string; mimeType: string;
-        byteSize: number; checksum: string; isText: boolean;
+        id: string;
+        path: string;
+        storageKey: string;
+        mimeType: string;
+        byteSize: number;
+        checksum: string;
+        isText: boolean;
       }> = [];
 
       for (const file of validated.package.files) {
@@ -372,8 +421,13 @@ export function createSkillLifecycleService(repository: SkillRepository) {
         if (existingKey) {
           storageKey = existingKey;
         } else {
-          storageKey = skillStorageKey(ctx.targetScope, { skillId: params.skillId, revisionId, fileChecksum: file.checksum });
-          const bytes = validated.bytesByPath.get(file.path)!;
+          storageKey = skillStorageKey(ctx.targetScope, {
+            skillId: params.skillId,
+            revisionId,
+            fileChecksum: file.checksum,
+          });
+          const bytes = validated.bytesByPath.get(file.path);
+          if (!bytes) throw new Error("Isi file revisi tidak tersedia.");
           await repository.uploadObject({ key: storageKey, bytes, contentType: file.mimeType });
           uploadedKeys.push(storageKey);
           checksumToKey.set(file.checksum, storageKey);
@@ -420,7 +474,9 @@ export function createSkillLifecycleService(repository: SkillRepository) {
         if (uploadedKeys.length > 0) {
           await repository.removeObjects(uploadedKeys);
         }
-      } catch { /* non-fatal */ }
+      } catch {
+        /* non-fatal */
+      }
 
       await repository.appendFailureAudit({
         scope: ctx.targetScope,
@@ -438,15 +494,9 @@ export function createSkillLifecycleService(repository: SkillRepository) {
   }
 
   const service = {
-    async create(
-      ctx: SkillMutationContext,
-      params: CreateSkillParams,
-    ): Promise<LifecycleResult> {
+    async create(ctx: SkillMutationContext, params: CreateSkillParams): Promise<LifecycleResult> {
       const skillId = randomUUID();
-      return commitWithUpload(
-        creationContext(ctx),
-        { ...params, skillId, expectedLockVersion: 0 },
-      );
+      return commitWithUpload(creationContext(ctx), { ...params, skillId, expectedLockVersion: 0 });
     },
 
     async save(
@@ -454,10 +504,11 @@ export function createSkillLifecycleService(repository: SkillRepository) {
       skillId: string,
       params: SaveSkillParams,
     ): Promise<LifecycleResult> {
-      return commitWithUpload(
-        ctx,
-        { ...params, skillId, expectedLockVersion: params.expectedLockVersion },
-      );
+      return commitWithUpload(ctx, {
+        ...params,
+        skillId,
+        expectedLockVersion: params.expectedLockVersion,
+      });
     },
 
     async duplicate(
@@ -500,9 +551,10 @@ export function createSkillLifecycleService(repository: SkillRepository) {
       // the new copy is a Platform-owned resource even when the source was
       // an institution resource. The source is still loaded from its actual
       // resolved owner above.
-      const duplicateContext = ctx.management.kind === "platform_admin"
-        ? { ...ctx, targetScope: ctx.management.createScope }
-        : ctx;
+      const duplicateContext =
+        ctx.management.kind === "platform_admin"
+          ? { ...ctx, targetScope: ctx.management.createScope }
+          : ctx;
       return service.create(creationContext(duplicateContext), {
         agentId: ctx.agentId,
         name: params.name,

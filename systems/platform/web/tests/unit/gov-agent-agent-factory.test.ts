@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { run } from "@openai/agents";
-import {
-  buildGovConversationAgent,
-  type RunControl,
-} from "@/lib/gov-agent/agent-factory";
+import { buildGovConversationAgent, type RunControl } from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { StreamEvent } from "@/lib/gov-agent/contracts";
@@ -14,53 +11,85 @@ import { sha256 } from "@/lib/skills/checksum";
 
 function live(): LiveGovAgent {
   return {
-    institutionId: "inst-1", agentId: "a1", agentLockVersion: 1,
-    name: "Agen PPID", description: "", instructions: "", fallbackMessage: "fallback",
-    accessPolicies: [], documentPolicies: [],
-    skills: [{
-      id: "skill-1",
-      name: "Permohonan",
-      description: "Ajukan permohonan",
-      instructions: "",
-      fields: [{
-        id: "field-1",
-        fieldKey: "request",
-        label: "Permintaan",
-        fieldType: "text",
-        required: true,
-        sortOrder: 1,
-        validation: {},
-      }],
-      runtimeMetadata: {
-        serviceCode: "request",
-        requirementsTool: "ppid.get_requirements",
-        validationTool: "ppid.validate_request",
-        submissionTool: "ppid.submit_request",
-        statusTool: "ppid.lookup_status",
+    institutionId: "inst-1",
+    agentId: "a1",
+    agentLockVersion: 1,
+    name: "Agen PPID",
+    description: "",
+    instructions: "",
+    fallbackMessage: "fallback",
+    accessPolicies: [],
+    documentPolicies: [],
+    skills: [
+      {
+        id: "skill-1",
+        name: "Permohonan",
+        description: "Ajukan permohonan",
+        instructions: "",
+        fields: [
+          {
+            id: "field-1",
+            fieldKey: "request",
+            label: "Permintaan",
+            fieldType: "text",
+            required: true,
+            sortOrder: 1,
+            validation: {},
+          },
+        ],
+        runtimeMetadata: {
+          serviceCode: "request",
+          requirementsTool: "ppid.get_requirements",
+          validationTool: "ppid.validate_request",
+          submissionTool: "ppid.submit_request",
+          statusTool: "ppid.lookup_status",
+        },
+        packageRevisionId: "revision-1",
       },
-      packageRevisionId: "revision-1",
-    }],
+    ],
     knowledge: [],
     tools: [
       {
-        id: "t1", ownerScope: "institution", connectionId: "conn-1",
-        name: "ppid.lookup_status", runtimeName: "ppid/ppid.lookup_status", description: "",
-        inputSchema: {}, mutation: false, requiresConfirmation: false,
-        accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
+        id: "t1",
+        ownerScope: "institution",
+        connectionId: "conn-1",
+        name: "ppid.lookup_status",
+        runtimeName: "ppid/ppid.lookup_status",
+        description: "",
+        inputSchema: {},
+        mutation: false,
+        requiresConfirmation: false,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
       {
-        id: "t2", ownerScope: "institution", connectionId: "conn-1",
-        name: "ppid.submit_request", runtimeName: "ppid.submit_request", description: "",
+        id: "t2",
+        ownerScope: "institution",
+        connectionId: "conn-1",
+        name: "ppid.submit_request",
+        runtimeName: "ppid.submit_request",
+        description: "",
         inputSchema: {
           type: "object",
           properties: { request: { type: "string" } },
           required: ["request"],
-        }, mutation: true, requiresConfirmation: true,
-        accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
+        },
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
     ],
     mcpEndpoints: [
-      { connectionId: "conn-1", url: "http://ppid-mcp:3001/mcp", headers: { authorization: "Bearer x" } },
+      {
+        connectionId: "conn-1",
+        url: "http://ppid-mcp:3001/mcp",
+        headers: { authorization: "Bearer x" },
+      },
     ],
   };
 }
@@ -90,13 +119,14 @@ function harness() {
         return { text: "Jawaban resmi.", citations: [] };
       },
       dispatch: async () => ({ outcome: "submitted", message: "ok" }),
-      mcpServerFactory: (endpoint, allowedTools) => ({
-        kind: "fake-mcp",
-        endpoint,
-        allowedTools,
-        connect: async () => {},
-        close: async () => {},
-      }) as never,
+      mcpServerFactory: (endpoint, allowedTools) =>
+        ({
+          kind: "fake-mcp",
+          endpoint,
+          allowedTools,
+          connect: async () => {},
+          close: async () => {},
+        }) as never,
     },
   });
   return { events, control, built };
@@ -110,36 +140,110 @@ describe("buildGovConversationAgent", () => {
     const revisionId = "00000000-0000-4000-8000-000000000098";
     const runtime = createGovSkillRegistry({
       ...base,
-      skills: [{
-        ...base.skills[0]!, id: skillId, name: "pdf-processing", description: "Baca PDF",
-        instructions: "Ikuti referensi.", packageRevisionId: revisionId,
-        resources: [{ path: "references/alur.md", mimeType: "text/markdown", byteSize: body.byteLength, checksum: sha256(body), isText: true }],
-      }],
+      skills: [
+        {
+          ...base.skills[0],
+          id: skillId,
+          name: "pdf-processing",
+          description: "Baca PDF",
+          instructions: "Ikuti referensi.",
+          packageRevisionId: revisionId,
+          resources: [
+            {
+              path: "references/alur.md",
+              mimeType: "text/markdown",
+              byteSize: body.byteLength,
+              checksum: sha256(body),
+              isText: true,
+            },
+          ],
+        },
+      ],
     });
     const reader = createSkillResourceReader({
-      locations: [{ skillId, revisionId, path: "references/alur.md", mimeType: "text/markdown", byteSize: body.byteLength, checksum: sha256(body), isText: true, storageKey: "resource" }],
+      locations: [
+        {
+          skillId,
+          revisionId,
+          path: "references/alur.md",
+          mimeType: "text/markdown",
+          byteSize: body.byteLength,
+          checksum: sha256(body),
+          isText: true,
+          storageKey: "resource",
+        },
+      ],
       isActive: (id, revision) => runtime.isActive(id, revision),
       downloadObject: async () => body,
     });
     const events: StreamEvent[] = [];
     const built = buildGovConversationAgent({
-      live: { ...base, skills: [{ ...base.skills[0]!, id: skillId, name: "pdf-processing", description: "Baca PDF", instructions: "Ikuti referensi.", packageRevisionId: revisionId }] },
+      live: {
+        ...base,
+        skills: [
+          {
+            ...base.skills[0],
+            id: skillId,
+            name: "pdf-processing",
+            description: "Baca PDF",
+            instructions: "Ikuti referensi.",
+            packageRevisionId: revisionId,
+          },
+        ],
+      },
       conversationId: "conv-skill",
-      gate: { current: initialGateState() }, attachments: [], signal: new AbortController().signal,
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
       sink: { emit: (event) => events.push(event) },
-      control: { handoffRequested: null, knowledgeAnswer: null, attachmentAnswer: null, mutationOutcome: null, mutationResult: null },
-      deps: { dispatch: async () => ({ outcome: "submitted", message: "ok" }), skillRuntime: runtime, skillResourceReader: reader },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+        mutationResult: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        skillRuntime: runtime,
+        skillResourceReader: reader,
+      },
     });
     const names = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
     expect(names).toContain("activate_skill");
     expect(names).toContain("read_skill_resource");
-    const activation = (built.agent.tools as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>).find((tool) => tool.name === "activate_skill")!;
-    await expect(activation.execute({ name: "pdf-processing" })).resolves.toContain("Ikuti referensi.");
-    const resource = (built.agent.tools as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>).find((tool) => tool.name === "read_skill_resource")!;
-    await expect(resource.execute({ skill: "pdf-processing", path: "references/alur.md", offset: 0, limit: 100 })).resolves.toContain("referensi layanan");
-    expect(events).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: "tool_status", tool: "activate_skill", status: "succeeded" }),
-    ]));
+    const activation = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>
+    ).find((tool) => tool.name === "activate_skill")!;
+    await expect(activation.execute({ name: "pdf-processing" })).resolves.toContain(
+      "Ikuti referensi.",
+    );
+    const resource = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>
+    ).find((tool) => tool.name === "read_skill_resource")!;
+    await expect(
+      resource.execute({
+        skill: "pdf-processing",
+        path: "references/alur.md",
+        offset: 0,
+        limit: 100,
+      }),
+    ).resolves.toContain("referensi layanan");
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "tool_status",
+          tool: "activate_skill",
+          status: "succeeded",
+        }),
+      ]),
+    );
   });
 
   it("resolves a resource from the canonical Skill name after activation", async () => {
@@ -149,36 +253,44 @@ describe("buildGovConversationAgent", () => {
     const revisionId = "00000000-0000-4000-8000-000000000098";
     const runtime = createGovSkillRegistry({
       ...base,
-      skills: [{
-        ...base.skills[0]!,
-        id: skillId,
-        name: "pdf-processing",
-        description: "Baca PDF",
-        instructions: "Ikuti referensi.",
-        packageRevisionId: revisionId,
-        resources: [{
-          path: "references/alur.md",
-          mimeType: "text/markdown",
-          byteSize: body.byteLength,
-          checksum: sha256(body),
-          isText: true,
-        }],
-      }],
+      skills: [
+        {
+          ...base.skills[0],
+          id: skillId,
+          name: "pdf-processing",
+          description: "Baca PDF",
+          instructions: "Ikuti referensi.",
+          packageRevisionId: revisionId,
+          resources: [
+            {
+              path: "references/alur.md",
+              mimeType: "text/markdown",
+              byteSize: body.byteLength,
+              checksum: sha256(body),
+              isText: true,
+            },
+          ],
+        },
+      ],
     });
-    const resourceReader = vi.fn(createSkillResourceReader({
-      locations: [{
-        skillId,
-        revisionId,
-        path: "references/alur.md",
-        mimeType: "text/markdown",
-        byteSize: body.byteLength,
-        checksum: sha256(body),
-        isText: true,
-        storageKey: "resource",
-      }],
-      isActive: (id, revision) => runtime.isActive(id, revision),
-      downloadObject: async () => body,
-    }));
+    const resourceReader = vi.fn(
+      createSkillResourceReader({
+        locations: [
+          {
+            skillId,
+            revisionId,
+            path: "references/alur.md",
+            mimeType: "text/markdown",
+            byteSize: body.byteLength,
+            checksum: sha256(body),
+            isText: true,
+            storageKey: "resource",
+          },
+        ],
+        isActive: (id, revision) => runtime.isActive(id, revision),
+        downloadObject: async () => body,
+      }),
+    );
     const model = new ScriptedModel([
       { kind: "tool_call", tool: "activate_skill", arguments: { name: "pdf-processing" } },
       {
@@ -192,14 +304,16 @@ describe("buildGovConversationAgent", () => {
       live: {
         ...base,
         mcpEndpoints: [],
-        skills: [{
-          ...base.skills[0]!,
-          id: skillId,
-          name: "pdf-processing",
-          description: "Baca PDF",
-          instructions: "Ikuti referensi.",
-          packageRevisionId: revisionId,
-        }],
+        skills: [
+          {
+            ...base.skills[0],
+            id: skillId,
+            name: "pdf-processing",
+            description: "Baca PDF",
+            instructions: "Ikuti referensi.",
+            packageRevisionId: revisionId,
+          },
+        ],
       },
       conversationId: "conv-skill-resource-contract",
       gate: { current: initialGateState() },
@@ -224,12 +338,14 @@ describe("buildGovConversationAgent", () => {
     const result = await run(built.agent, "Jelaskan referensi layanan.");
 
     expect(result.finalOutput).toBe("Referensi berhasil dibaca.");
-    expect(resourceReader).toHaveBeenCalledWith(expect.objectContaining({
-      skillId,
-      revisionId,
-      path: "references/alur.md",
-      offset: 0,
-    }));
+    expect(resourceReader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skillId,
+        revisionId,
+        path: "references/alur.md",
+        offset: 0,
+      }),
+    );
   });
 
   it("accepts the model's annotated resource tool alias", async () => {
@@ -239,48 +355,58 @@ describe("buildGovConversationAgent", () => {
     const revisionId = "00000000-0000-4000-8000-000000000098";
     const runtime = createGovSkillRegistry({
       ...base,
-      skills: [{
-        ...base.skills[0]!,
-        id: skillId,
-        name: "pdf-processing",
-        description: "Baca PDF",
-        instructions: "Ikuti referensi.",
-        packageRevisionId: revisionId,
-        resources: [{
-          path: "references/alur.md",
-          mimeType: "text/markdown",
-          byteSize: body.byteLength,
-          checksum: sha256(body),
-          isText: true,
-        }],
-      }],
-    });
-    const resourceReader = vi.fn(createSkillResourceReader({
-      locations: [{
-        skillId,
-        revisionId,
-        path: "references/alur.md",
-        mimeType: "text/markdown",
-        byteSize: body.byteLength,
-        checksum: sha256(body),
-        isText: true,
-        storageKey: "resource",
-      }],
-      isActive: (id, revision) => runtime.isActive(id, revision),
-      downloadObject: async () => body,
-    }));
-    const built = buildGovConversationAgent({
-      live: {
-        ...base,
-        mcpEndpoints: [],
-        skills: [{
-          ...base.skills[0]!,
+      skills: [
+        {
+          ...base.skills[0],
           id: skillId,
           name: "pdf-processing",
           description: "Baca PDF",
           instructions: "Ikuti referensi.",
           packageRevisionId: revisionId,
-        }],
+          resources: [
+            {
+              path: "references/alur.md",
+              mimeType: "text/markdown",
+              byteSize: body.byteLength,
+              checksum: sha256(body),
+              isText: true,
+            },
+          ],
+        },
+      ],
+    });
+    const resourceReader = vi.fn(
+      createSkillResourceReader({
+        locations: [
+          {
+            skillId,
+            revisionId,
+            path: "references/alur.md",
+            mimeType: "text/markdown",
+            byteSize: body.byteLength,
+            checksum: sha256(body),
+            isText: true,
+            storageKey: "resource",
+          },
+        ],
+        isActive: (id, revision) => runtime.isActive(id, revision),
+        downloadObject: async () => body,
+      }),
+    );
+    const built = buildGovConversationAgent({
+      live: {
+        ...base,
+        mcpEndpoints: [],
+        skills: [
+          {
+            ...base.skills[0],
+            id: skillId,
+            name: "pdf-processing",
+            description: "Baca PDF",
+            instructions: "Ikuti referensi.",
+            packageRevisionId: revisionId,
+          },
+        ],
       },
       conversationId: "conv-skill-resource-alias",
       gate: { current: initialGateState() },
@@ -313,12 +439,14 @@ describe("buildGovConversationAgent", () => {
     const result = await run(built.agent, "Jelaskan referensi layanan.");
 
     expect(result.finalOutput).toBe("Referensi berhasil dibaca.");
-    expect(resourceReader).toHaveBeenCalledWith(expect.objectContaining({
-      skillId,
-      revisionId,
-      path: "references/alur.md",
-      offset: 0,
-    }));
+    expect(resourceReader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skillId,
+        revisionId,
+        path: "references/alur.md",
+        offset: 0,
+      }),
+    );
   });
 
   it("serializes side-effectful tool calls instead of allowing parallel mutations", () => {
@@ -381,7 +509,10 @@ describe("buildGovConversationAgent", () => {
     expect(toolNames).toContain("request_handoff");
     expect(toolNames).toContain("ppid_submit_request");
     expect(built.mcpServers).toHaveLength(1);
-    const fake = built.mcpServers[0] as unknown as { endpoint: { url: string }; allowedTools: string[] };
+    const fake = built.mcpServers[0] as unknown as {
+      endpoint: { url: string };
+      allowedTools: string[];
+    };
     expect(fake.endpoint.url).toBe("http://ppid-mcp:3001/mcp");
     expect(fake.allowedTools).toEqual(["ppid.lookup_status"]);
   });
@@ -404,7 +535,9 @@ describe("buildGovConversationAgent", () => {
       deps: { dispatch: async () => ({ outcome: "submitted", message: "ok" }) },
     });
 
-    expect((built.mcpServers[0] as unknown as { cacheToolsList: boolean }).cacheToolsList).toBe(false);
+    expect((built.mcpServers[0] as unknown as { cacheToolsList: boolean }).cacheToolsList).toBe(
+      false,
+    );
   });
 
   it("classifies MCP startup failures as a retryable dependency error", async () => {
@@ -424,12 +557,13 @@ describe("buildGovConversationAgent", () => {
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
-        mcpServerFactory: () => ({
-          connect: async () => {
-            throw new Error("MCP endpoint DNS lookup failed");
-          },
-          close: async () => {},
-        }) as never,
+        mcpServerFactory: () =>
+          ({
+            connect: async () => {
+              throw new Error("MCP endpoint DNS lookup failed");
+            },
+            close: async () => {},
+          }) as never,
       },
     });
 
@@ -440,8 +574,12 @@ describe("buildGovConversationAgent", () => {
 
   it("injects knowledge_search result into run control", async () => {
     const { built, control } = harness();
-    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
-      .find((t) => t.name === "knowledge_search")!;
+    const tool = (
+      built.agent.tools as unknown as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<string>;
+      }>
+    ).find((t) => t.name === "knowledge_search")!;
     const result = await tool.execute({ query: "apa itu PPID?" });
     expect(result).toContain("Jawaban resmi.");
     expect(control.knowledgeAnswer).not.toBeNull();
@@ -470,10 +608,12 @@ describe("buildGovConversationAgent", () => {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
       },
     });
-    const tool = (built.agent.tools as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<string>;
-    }>).find((candidate) => candidate.name === "knowledge_search")!;
+    const tool = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<string>;
+      }>
+    ).find((candidate) => candidate.name === "knowledge_search")!;
 
     const result = await tool.execute({ query: "Siapa bupati Bojonegoro saat ini?" });
 
@@ -512,10 +652,12 @@ describe("buildGovConversationAgent", () => {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
       },
     });
-    const tool = (built.agent.tools as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<string>;
-    }>).find((candidate) => candidate.name === "knowledge_search")!;
+    const tool = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<string>;
+      }>
+    ).find((candidate) => candidate.name === "knowledge_search")!;
 
     const result = await tool.execute({ query: "berikan analisis anggaran terbaru" });
 
@@ -541,7 +683,9 @@ describe("buildGovConversationAgent", () => {
   });
 
   it("does not call the attachment reader when the turn has no attachment catalog", async () => {
-    const readAttachments = vi.fn().mockResolvedValue({ text: "tidak boleh dipakai", citations: [] });
+    const readAttachments = vi
+      .fn()
+      .mockResolvedValue({ text: "tidak boleh dipakai", citations: [] });
     const built = buildGovConversationAgent({
       live: live(),
       conversationId: "conv-no-attachments-read",
@@ -562,15 +706,19 @@ describe("buildGovConversationAgent", () => {
       },
     });
 
-    const tool = (built.agent.tools as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<unknown>;
-    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+    const tool = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>
+    ).find((candidate) => candidate.name === "read_turn_attachments")!;
 
-    await expect(tool.execute({
-      query: "Baca dokumen",
-      attachmentIds: ["00000000-0000-4000-8000-000000000099"],
-    })).resolves.toMatch(/lampiran.*tersedia|unggah.*lampiran/i);
+    await expect(
+      tool.execute({
+        query: "Baca dokumen",
+        attachmentIds: ["00000000-0000-4000-8000-000000000099"],
+      }),
+    ).resolves.toMatch(/lampiran.*tersedia|unggah.*lampiran/i);
     expect(readAttachments).not.toHaveBeenCalled();
   });
 
@@ -596,18 +744,24 @@ describe("buildGovConversationAgent", () => {
       },
     });
 
-    const tool = (built.agent.tools as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<unknown>;
-    }>).find((candidate) => candidate.name === "prepare_mcp_attachments")!;
+    const tool = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>
+    ).find((candidate) => candidate.name === "prepare_mcp_attachments")!;
 
-    await expect(tool.execute({
-      operation: "ppid.create_information_request",
-      assignments: [{
-        attachmentId: "00000000-0000-4000-8000-000000000099",
-        fieldKey: "ktp",
-      }],
-    })).resolves.toMatch(/lampiran.*tersedia|unggah.*lampiran/i);
+    await expect(
+      tool.execute({
+        operation: "ppid.create_information_request",
+        assignments: [
+          {
+            attachmentId: "00000000-0000-4000-8000-000000000099",
+            fieldKey: "ktp",
+          },
+        ],
+      }),
+    ).resolves.toMatch(/lampiran.*tersedia|unggah.*lampiran/i);
     expect(prepareAttachments).not.toHaveBeenCalled();
   });
 
@@ -615,7 +769,9 @@ describe("buildGovConversationAgent", () => {
     const { built } = harness();
     const instructions = String(built.agent.instructions);
 
-    expect(instructions).toMatch(/turn ini.*tidak memiliki.*lampiran|tidak ada.*lampiran.*turn ini/is);
+    expect(instructions).toMatch(
+      /turn ini.*tidak memiliki.*lampiran|tidak ada.*lampiran.*turn ini/is,
+    );
     expect(instructions).toMatch(/jangan.*memanggil.*prepare_mcp_attachments/is);
     expect(instructions).toMatch(/jangan.*mengarang.*(?:id|lampiran)/is);
   });
@@ -659,8 +815,9 @@ describe("buildGovConversationAgent with attachments", () => {
     const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
     expect(toolNames).toContain("read_turn_attachments");
     expect(toolNames).toContain("prepare_mcp_attachments");
-    const prepareTool = (built.agent.tools as Array<{ name: string; description?: string }>)
-      .find((tool) => tool.name === "prepare_mcp_attachments");
+    const prepareTool = (built.agent.tools as Array<{ name: string; description?: string }>).find(
+      (tool) => tool.name === "prepare_mcp_attachments",
+    );
     expect(prepareTool?.description).toMatch(/validator MCP.*sebelum|sebelum.*validator MCP/is);
   });
 
@@ -670,17 +827,19 @@ describe("buildGovConversationAgent with attachments", () => {
       conversationId: "conv-1",
       gate: { current: initialGateState() },
       attachments: [],
-      availableAttachments: [{
-        id: "00000000-0000-4000-8000-000000000010",
-        displayName: "proposal-lama.pdf",
-        detectedMime: "application/pdf",
-        byteSize: 1000,
-        checksum: "a".repeat(64),
-        transportReady: true,
-        contextKind: "document",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      availableAttachments: [
+        {
+          id: "00000000-0000-4000-8000-000000000010",
+          displayName: "proposal-lama.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
       signal: new AbortController().signal,
       sink: { emit: () => {} },
       control: {
@@ -702,7 +861,9 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(built.agent.modelSettings.toolChoice).not.toBe("read_turn_attachments");
     expect(String(built.agent.instructions)).toContain("lampiran pada turn saat ini");
     expect(String(built.agent.instructions)).toContain("lampiran siap-baca terbaru");
-    expect(String(built.agent.instructions)).toMatch(/manifest lampiran.*tersedia|katalog lampiran.*tersedia/is);
+    expect(String(built.agent.instructions)).toMatch(
+      /manifest lampiran.*tersedia|katalog lampiran.*tersedia/is,
+    );
     expect(String(built.agent.instructions)).toContain("JANGAN memanggil knowledge_search");
     expect(String(built.agent.instructions)).toContain("siapa penanggung jawab mata kuliah");
   });
@@ -713,17 +874,19 @@ describe("buildGovConversationAgent with attachments", () => {
       conversationId: "conv-1",
       gate: { current: initialGateState() },
       attachments: [],
-      availableAttachments: [{
-        id: "00000000-0000-4000-8000-000000000014",
-        displayName: "proposal-baru.pdf",
-        detectedMime: "application/pdf",
-        byteSize: 1000,
-        checksum: "a".repeat(64),
-        transportReady: true,
-        contextKind: "document",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      availableAttachments: [
+        {
+          id: "00000000-0000-4000-8000-000000000014",
+          displayName: "proposal-baru.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
       signal: new AbortController().signal,
       sink: { emit: () => {} },
       control: {
@@ -751,28 +914,32 @@ describe("buildGovConversationAgent with attachments", () => {
     const readAttachments = vi.fn().mockResolvedValue({
       text: "Gambar berisi identitas.",
       citations: [],
-      images: [{
-        attachmentId: "att-image",
-        dataUrl: "data:image/png;base64,AAAA",
-        mimeType: "image/png",
-      }],
+      images: [
+        {
+          attachmentId: "att-image",
+          dataUrl: "data:image/png;base64,AAAA",
+          mimeType: "image/png",
+        },
+      ],
     });
     const built = buildGovConversationAgent({
       live: live(),
       conversationId: "conv-1",
       gate: { current: initialGateState() },
       attachments: [],
-      availableAttachments: [{
-        id: "att-image",
-        displayName: "foto-lama.png",
-        detectedMime: "image/png",
-        byteSize: 1000,
-        checksum: "a".repeat(64),
-        transportReady: true,
-        contextKind: "native_image",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      availableAttachments: [
+        {
+          id: "att-image",
+          displayName: "foto-lama.png",
+          detectedMime: "image/png",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
       signal: new AbortController().signal,
       sink: { emit: () => {} },
       control: {
@@ -788,18 +955,25 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const tool = ((built.agent.tools as unknown) as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<unknown>;
-    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
-    const result = await tool.execute({ query: "Apa yang terlihat?", attachmentIds: ["att-image"] });
+    const tool = (
+      built.agent.tools as unknown as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>
+    ).find((candidate) => candidate.name === "read_turn_attachments")!;
+    const result = await tool.execute({
+      query: "Apa yang terlihat?",
+      attachmentIds: ["att-image"],
+    });
     expect(readAttachments).toHaveBeenCalledWith({
       query: "Apa yang terlihat?",
       attachmentIds: ["att-image"],
     });
-    expect(result).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: "image", image: "data:image/png;base64,AAAA" }),
-    ]));
+    expect(result).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "image", image: "data:image/png;base64,AAAA" }),
+      ]),
+    );
   });
 
   it("exposes read_turn_attachments and prepare_mcp_attachments with attachments present", () => {
@@ -847,9 +1021,10 @@ describe("buildGovConversationAgent with attachments", () => {
   it.each(["failed", "unavailable"] as const)(
     "returns the fixed refusal and does not read a %s attachment",
     async (contextState) => {
-      const attachmentId = contextState === "failed"
-        ? "00000000-0000-4000-8000-000000000030"
-        : "00000000-0000-4000-8000-000000000031";
+      const attachmentId =
+        contextState === "failed"
+          ? "00000000-0000-4000-8000-000000000030"
+          : "00000000-0000-4000-8000-000000000031";
       const readAttachments = vi.fn().mockResolvedValue({
         text: "jangan dipakai",
         citations: [],
@@ -859,17 +1034,19 @@ describe("buildGovConversationAgent with attachments", () => {
         conversationId: "conv-1",
         gate: { current: initialGateState() },
         attachments: [],
-        availableAttachments: [{
-          id: attachmentId,
-          displayName: "arsip.zip",
-          detectedMime: "application/zip",
-          byteSize: 100,
-          checksum: "a".repeat(64),
-          transportReady: true,
-          contextKind: contextState === "failed" ? "document" : "unavailable",
-          contextState,
-          contextFailureCode: "INTERNAL_FAILURE_CODE",
-        }],
+        availableAttachments: [
+          {
+            id: attachmentId,
+            displayName: "arsip.zip",
+            detectedMime: "application/zip",
+            byteSize: 100,
+            checksum: "a".repeat(64),
+            transportReady: true,
+            contextKind: contextState === "failed" ? "document" : "unavailable",
+            contextState,
+            contextFailureCode: "INTERNAL_FAILURE_CODE",
+          },
+        ],
         signal: new AbortController().signal,
         sink: { emit: () => {} },
         control: {
@@ -885,15 +1062,19 @@ describe("buildGovConversationAgent with attachments", () => {
         },
       });
 
-      const tool = (built.agent.tools as Array<{
-        name: string;
-        execute: (args: Record<string, unknown>) => Promise<unknown>;
-      }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+      const tool = (
+        built.agent.tools as Array<{
+          name: string;
+          execute: (args: Record<string, unknown>) => Promise<unknown>;
+        }>
+      ).find((candidate) => candidate.name === "read_turn_attachments")!;
 
-      await expect(tool.execute({
-        query: "Apa isi file ini?",
-        attachmentIds: [attachmentId],
-      })).resolves.toBe("Maaf, saya tidak bisa membaca file format tersebut.");
+      await expect(
+        tool.execute({
+          query: "Apa isi file ini?",
+          attachmentIds: [attachmentId],
+        }),
+      ).resolves.toBe("Maaf, saya tidak bisa membaca file format tersebut.");
       expect(readAttachments).not.toHaveBeenCalled();
     },
   );
@@ -949,10 +1130,12 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const tool = (built.agent.tools as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<unknown>;
-    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+    const tool = (
+      built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>
+    ).find((candidate) => candidate.name === "read_turn_attachments")!;
     const result = await tool.execute({
       query: "Baca semua file",
       attachmentIds: [readyId, failedId],
@@ -1006,8 +1189,12 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
-      .find((t) => t.name === "prepare_mcp_attachments")!;
+    const tool = (
+      built.agent.tools as unknown as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<string>;
+      }>
+    ).find((t) => t.name === "prepare_mcp_attachments")!;
     expect(tool).toBeDefined();
     const result = await tool.execute({
       operation: "ppid.create_information_request",
@@ -1022,17 +1209,19 @@ describe("buildGovConversationAgent with attachments", () => {
       live: live(),
       conversationId: "conv-1",
       gate,
-      attachments: [{
-        id: "att-1",
-        displayName: "foto.png",
-        detectedMime: "image/png",
-        byteSize: 1000,
-        checksum: "a".repeat(64),
-        transportReady: true,
-        contextKind: "native_image",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "foto.png",
+          detectedMime: "image/png",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
       signal: new AbortController().signal,
       sink: { emit: () => {} },
       control: {
@@ -1048,10 +1237,12 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const tool = (built.agent.tools as unknown as Array<{
-      name: string;
-      execute: (args: Record<string, unknown>) => Promise<string>;
-    }>).find((candidate) => candidate.name === "prepare_mcp_attachments")!;
+    const tool = (
+      built.agent.tools as unknown as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<string>;
+      }>
+    ).find((candidate) => candidate.name === "prepare_mcp_attachments")!;
     await tool.execute({
       operation: "ppid.create_information_request",
       assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
@@ -1098,8 +1289,12 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
-      .find((t) => t.name === "read_turn_attachments")!;
+    const tool = (
+      built.agent.tools as unknown as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<string>;
+      }>
+    ).find((t) => t.name === "read_turn_attachments")!;
     expect(tool).toBeDefined();
     const result = await tool.execute({ query: "Apa isinya?", attachmentIds: ["att-1"] });
     expect(result).toBe("Isi dokumen warga.");
@@ -1114,17 +1309,19 @@ describe("buildGovConversationAgent with attachments", () => {
       conversationId: "conv-1",
       gate: { current: initialGateState() },
       attachments: [],
-      availableAttachments: [{
-        id: attachmentId,
-        displayName: "dokumen.pdf",
-        detectedMime: "application/pdf",
-        byteSize: 5000,
-        checksum: "b".repeat(64),
-        transportReady: true,
-        contextKind: "document",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      availableAttachments: [
+        {
+          id: attachmentId,
+          displayName: "dokumen.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 5000,
+          checksum: "b".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
       signal: new AbortController().signal,
       sink: { emit: () => {} },
       control: {
@@ -1148,10 +1345,7 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const result = await run(
-      built.agent,
-      "Baca dokumen.",
-    );
+    const result = await run(built.agent, "Baca dokumen.");
 
     expect(result.interruptions).toHaveLength(0);
     expect(result.finalOutput).toBe("Batas layanan adalah 30 hari.");
@@ -1164,17 +1358,19 @@ describe("buildGovConversationAgent with attachments", () => {
       conversationId: "conv-1",
       gate: { current: initialGateState() },
       attachments: [],
-      availableAttachments: [{
-        id: attachmentId,
-        displayName: "dokumen.pdf",
-        detectedMime: "application/pdf",
-        byteSize: 5000,
-        checksum: "b".repeat(64),
-        transportReady: true,
-        contextKind: "document",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      availableAttachments: [
+        {
+          id: attachmentId,
+          displayName: "dokumen.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 5000,
+          checksum: "b".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
       signal: new AbortController().signal,
       sink: { emit: () => {} },
       control: {
@@ -1194,10 +1390,12 @@ describe("buildGovConversationAgent with attachments", () => {
       },
     });
 
-    const readTool = (built.agent.tools as Array<{
-      name: string;
-      invoke: (runContext: never, input: string) => Promise<unknown>;
-    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+    const readTool = (
+      built.agent.tools as Array<{
+        name: string;
+        invoke: (runContext: never, input: string) => Promise<unknown>;
+      }>
+    ).find((candidate) => candidate.name === "read_turn_attachments")!;
 
     await expect(
       readTool.invoke(

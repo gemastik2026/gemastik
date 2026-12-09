@@ -27,12 +27,10 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   await app.listen(config.API_PORT);
-  process.stdout.write(
-    `GovAgent platform API listening on port ${config.API_PORT}\n`,
-  );
+  process.stdout.write(`GovAgent platform API listening on port ${String(config.API_PORT)}\n`);
 }
 
-void bootstrap().catch((error) => {
+void bootstrap().catch((error: unknown) => {
   process.stderr.write(
     `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
   );

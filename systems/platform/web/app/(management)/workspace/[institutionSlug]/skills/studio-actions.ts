@@ -7,8 +7,17 @@ import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
-import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
-import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
+import type {
+  SkillEditorState,
+  SkillStudioState,
+  SkillValidationResult,
+  SkillWorkingFile,
+} from "@/lib/skills/types";
+import {
+  managementFailure,
+  managementSuccess,
+  type ManagementActionResult,
+} from "@/lib/management/action-result";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
@@ -26,7 +35,9 @@ function revalidateWorkspace(institutionSlug: string) {
   revalidatePath(`/workspace/${institutionSlug}/skills`);
 }
 
-function editorFromDetail(detail: Awaited<ReturnType<typeof getSkillTargetFromApi>>): SkillEditorState {
+function editorFromDetail(
+  detail: Awaited<ReturnType<typeof getSkillTargetFromApi>>,
+): SkillEditorState {
   const editor = detail.detail.editor;
   return {
     mode: editor.skillId ? "edit" : "create",
@@ -47,27 +58,41 @@ function editorFromDetail(detail: Awaited<ReturnType<typeof getSkillTargetFromAp
 export async function saveSkillAction(
   institutionSlug: string,
   state: SkillEditorState,
-): Promise<ManagementActionResult<{ skillId: string; packageId: string; revisionId: string; lockVersion: number; rootChecksum: string }>> {
+): Promise<
+  ManagementActionResult<{
+    skillId: string;
+    packageId: string;
+    revisionId: string;
+    lockVersion: number;
+    rootChecksum: string;
+  }>
+> {
   const management = await requireInstitutionManagementContext(institutionSlug);
 
-  const parsed = z.object({
-    skillId: z.uuid().nullable(),
-    expectedLockVersion: z.number().int().nonnegative(),
-    source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
-    files: z.array(z.object({
-      id: z.uuid(),
-      path: z.string(),
-      mimeType: z.string(),
-      byteSize: z.number(),
-      checksum: z.string(),
-      isText: z.boolean(),
-      text: z.string().nullable(),
-      stagedFileToken: z.uuid().nullable(),
-    })).min(1),
-  }).safeParse(state);
+  const parsed = z
+    .object({
+      skillId: z.uuid().nullable(),
+      expectedLockVersion: z.number().int().nonnegative(),
+      source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
+      files: z
+        .array(
+          z.object({
+            id: z.uuid(),
+            path: z.string(),
+            mimeType: z.string(),
+            byteSize: z.number(),
+            checksum: z.string(),
+            isText: z.boolean(),
+            text: z.string().nullable(),
+            stagedFileToken: z.uuid().nullable(),
+          }),
+        )
+        .min(1),
+    })
+    .safeParse(state);
   if (!parsed.success) {
     return managementFailure("validation", "Periksa input skill sebelum menyimpan.", {
-      fieldErrors: parsed.error.flatten().fieldErrors,
+      fieldErrors: z.flattenError(parsed.error).fieldErrors,
     });
   }
 
@@ -96,13 +121,23 @@ export async function saveSkillAction(
   if (result.status === "validation") {
     return managementFailure("validation", result.message);
   }
-  return managementFailure("unavailable", "Skill tidak dapat disimpan. Input lokal tetap tersedia.");
+  return managementFailure(
+    "unavailable",
+    "Skill tidak dapat disimpan. Input lokal tetap tersedia.",
+  );
 }
 
 export async function saveSkillStudioAction(
   institutionSlug: string,
   state: SkillStudioState,
-): Promise<ManagementActionResult<{ lockVersion: number; skillId?: string; packageId?: string; revisionId?: string }>> {
+): Promise<
+  ManagementActionResult<{
+    lockVersion: number;
+    skillId?: string;
+    packageId?: string;
+    revisionId?: string;
+  }>
+> {
   const { files, skillId, lockVersion } = state;
   const editorState: SkillEditorState = {
     mode: skillId ? "edit" : "create",
@@ -133,14 +168,21 @@ export async function saveSkillStudioAction(
 export async function inspectSkillUploadAction(
   institutionSlug: string,
   formData: FormData,
-): Promise<ManagementActionResult<{
-  files: Array<{
-    id: string; path: string; mimeType: string; byteSize: number;
-    checksum: string; isText: boolean; text: string | null;
-  }>;
-  rootChecksum: string;
-  validation: SkillValidationResult;
-}>> {
+): Promise<
+  ManagementActionResult<{
+    files: Array<{
+      id: string;
+      path: string;
+      mimeType: string;
+      byteSize: number;
+      checksum: string;
+      isText: boolean;
+      text: string | null;
+    }>;
+    rootChecksum: string;
+    validation: SkillValidationResult;
+  }>
+> {
   await requireInstitutionAdmin(institutionSlug);
 
   const packageEntry = formData.get("package");
@@ -208,9 +250,7 @@ export async function duplicateSkillAction(
   });
 }
 
-export async function loadNewSkillAction(
-  institutionSlug: string,
-): Promise<SkillEditorState> {
+export async function loadNewSkillAction(institutionSlug: string): Promise<SkillEditorState> {
   await requireInstitutionManagementContext(institutionSlug);
   const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: 0 });
   return {
@@ -229,9 +269,7 @@ export async function loadNewSkillAction(
   };
 }
 
-export async function loadNewSkillStudioAction(
-  institutionSlug: string,
-): Promise<SkillStudioState> {
+export async function loadNewSkillStudioAction(institutionSlug: string): Promise<SkillStudioState> {
   await requireInstitutionManagementContext(institutionSlug);
   const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: 0 });
   return {
@@ -258,12 +296,15 @@ async function changePublication(
     { method: "POST", body: { expectedLockVersion: lockVersion, status } },
   );
   if (!result.ok) {
-    if (result.status === 409) return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+    if (result.status === 409)
+      return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
     return managementFailure("unavailable", "Skill tidak dapat dipublikasikan.");
   }
   revalidateWorkspace(institutionSlug);
   return managementSuccess(
-    status === "published" ? "Skill berhasil dipublikasikan." : "Publikasi skill berhasil diturunkan.",
+    status === "published"
+      ? "Skill berhasil dipublikasikan."
+      : "Publikasi skill berhasil diturunkan.",
     { skillId, lockVersion: result.data?.lock_version ?? lockVersion },
   );
 }
@@ -296,8 +337,12 @@ async function changeLifecycle(
     { method: "POST", body: { expectedLockVersion: lockVersion } },
   );
   if (!result.ok) {
-    if (result.status === 409) return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-    return managementFailure("unavailable", action === "archive" ? "Skill tidak dapat diarsipkan." : "Skill tidak dapat dipulihkan.");
+    if (result.status === 409)
+      return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+    return managementFailure(
+      "unavailable",
+      action === "archive" ? "Skill tidak dapat diarsipkan." : "Skill tidak dapat dipulihkan.",
+    );
   }
   revalidateWorkspace(institutionSlug);
   return managementSuccess(
@@ -326,7 +371,7 @@ export async function hardDeleteSkillAction(
   institutionSlug: string,
   skillId: string,
   lockVersion: number,
-): Promise<ManagementActionResult<undefined>> {
+): Promise<ManagementActionResult> {
   const management = await requireInstitutionManagementContext(institutionSlug);
   const result = await hardDeleteSkillInApi(management, skillId, lockVersion);
   if (result.status === "conflict") {
@@ -342,19 +387,26 @@ export async function hardDeleteSkillAction(
 export async function inspectSkillUploadStudioAction(
   institutionSlug: string,
   formData: FormData,
-): Promise<ManagementActionResult<{
-  importId: string;
-  kind: "entrypoint" | "package";
-  files: SkillWorkingFile[];
-  rootChecksum: string;
-  validation: SkillValidationResult;
-}>> {
+): Promise<
+  ManagementActionResult<{
+    importId: string;
+    kind: "entrypoint" | "package";
+    files: SkillWorkingFile[];
+    rootChecksum: string;
+    validation: SkillValidationResult;
+  }>
+> {
   const result = await inspectSkillUploadAction(institutionSlug, formData);
   if (result.status === "success") {
     const files: SkillWorkingFile[] = result.data.files.map((f) => ({
       ...f,
       stagedFileToken: null,
-      origin: { kind: "import" as const, importId: crypto.randomUUID(), sourcePath: "upload", checksum: f.checksum },
+      origin: {
+        kind: "import" as const,
+        importId: crypto.randomUUID(),
+        sourcePath: "upload",
+        checksum: f.checksum,
+      },
     }));
     return managementSuccess(result.message, {
       importId: crypto.randomUUID(),
@@ -399,6 +451,7 @@ export async function loadLatestSkillStudioAction(
 export async function loadMcpReferenceAction(
   institutionSlug: string,
 ): Promise<McpReferenceConnection[]> {
-  const management: ManagementActorContext = await requireInstitutionManagementContext(institutionSlug);
+  const management: ManagementActorContext =
+    await requireInstitutionManagementContext(institutionSlug);
   return queryMcpReference(management);
 }

@@ -32,18 +32,14 @@ export default function lightragQueryLoad() {
     message: "Apa batas layanan contoh?",
   });
 
-  const infoResponse = http.post(
-    `${baseUrl}/api/gov-agent/message`,
-    infoPayload,
-    {
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      timeout: "21s",
-      tags: { type: "info_query" },
+  const infoResponse = http.post(`${baseUrl}/api/gov-agent/message`, infoPayload, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-  );
+    timeout: "21s",
+    tags: { type: "info_query" },
+  });
 
   check(infoResponse, {
     "status 200": (r) => r.status === 200,

@@ -3,7 +3,6 @@ import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { decryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
 import { encryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
 import type { AttachmentAad } from "@/lib/gov-agent/attachments/crypto";
-import type { AttachmentState } from "@/lib/gov-agent/attachments/contracts";
 import { parseAttachment, type ParsedAttachment } from "@/lib/gov-agent/attachments/ai-plane";
 import { serverEnv } from "@/lib/env";
 import { LightRagClient } from "@/lib/lightrag/client";
@@ -59,8 +58,7 @@ function safeMessage(error: unknown): string {
   return message.replace(/[\r\n]+/g, " ").slice(0, 500);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RpcResult = { data: any; error: any };
+type RpcResult = { data: unknown; error: unknown };
 
 export class AttachmentWorker {
   private stopping = false;
@@ -80,31 +78,39 @@ export class AttachmentWorker {
     private completeArtifact?: CompleteArtifactFn,
     private failArtifact?: FailArtifactFn,
   ) {
-    this.workerId = workerId ?? `attachment-${process.pid}-${crypto.randomUUID()}`;
+    this.workerId = workerId ?? `attachment-${String(process.pid)}-${crypto.randomUUID()}`;
   }
 
-  stop() { this.stopping = true; }
+  stop() {
+    this.stopping = true;
+  }
 
-  async drain() { if (this.active) await this.active; }
+  async drain() {
+    if (this.active) await this.active;
+  }
 
   async run() {
     while (!this.stopping) {
       const supabase = this.adminDb();
-      const { data, error } = await (supabase.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(
-        "claim_attachment_job",
-        { worker_id: this.workerId, lease_seconds: LEASE_SECONDS },
-      );
+      const { data, error } = await (
+        supabase.rpc as unknown as (
+          name: string,
+          args: Record<string, unknown>,
+        ) => Promise<RpcResult>
+      )("claim_attachment_job", { worker_id: this.workerId, lease_seconds: LEASE_SECONDS });
       if (error) {
         console.error("attachment-worker claim failed", safeMessage(error));
         await this.wait(POLL_MS);
         continue;
       }
-      const job = (data?.[0] ?? null) as ClaimedJob | null;
+      const job = (data as ClaimedJob[] | null | undefined)?.[0] ?? null;
       if (!job) {
         await this.wait(POLL_MS);
         continue;
       }
-      this.active = this.process(job).finally(() => { this.active = undefined; });
+      this.active = this.process(job).finally(() => {
+        this.active = undefined;
+      });
       await this.active;
     }
   }
@@ -116,24 +122,30 @@ export class AttachmentWorker {
   private async process(job: ClaimedJob) {
     const supabase = this.adminDb();
     const controller = new AbortController();
-    let leaseLost = false;
     let plaintext: Uint8Array | null = null;
     let parsedMarkdown: Uint8Array | null = null;
     let renewal: ReturnType<typeof setInterval> | undefined;
 
     const renew = async () => {
-      const { data, error } = await (supabase.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(
-        "renew_attachment_job_lease",
-        { job_id: job.id, worker_id: this.workerId, lease_seconds: LEASE_SECONDS },
-      );
+      const { data, error } = await (
+        supabase.rpc as unknown as (
+          name: string,
+          args: Record<string, unknown>,
+        ) => Promise<RpcResult>
+      )("renew_attachment_job_lease", {
+        job_id: job.id,
+        worker_id: this.workerId,
+        lease_seconds: LEASE_SECONDS,
+      });
       if (error || data !== true) {
-        leaseLost = true;
         controller.abort(new Error("Attachment job lease lost"));
       }
     };
 
     try {
-      renewal = setInterval(() => { void renew(); }, RENEW_INTERVAL_MS);
+      renewal = setInterval(() => {
+        void renew();
+      }, RENEW_INTERVAL_MS);
 
       const attachment = await this.loadAttachment(job.attachment_id);
       if (!attachment) {
@@ -158,7 +170,7 @@ export class AttachmentWorker {
         aad,
       );
 
-      if (controller.signal.aborted || leaseLost) {
+      if (controller.signal.aborted) {
         throw Object.assign(new Error("LEASE_LOST"), { code: "LEASE_LOST" });
       }
 
@@ -179,7 +191,7 @@ export class AttachmentWorker {
             const { error } = await supabase
               .from("agent_attachments")
               .update({
-                state: "ready" as unknown as AttachmentState,
+                state: "ready",
                 safe_failure_code: null,
               })
               .eq("id", attachment.id);
@@ -198,48 +210,60 @@ export class AttachmentWorker {
         return;
       }
       parsedMarkdown = parsed.markdown;
-      const encryptedArtifact = encryptAttachmentObject(
-        parsedMarkdown,
-        this.encryptKey,
-        {
-          conversationId: attachment.conversation_id,
-          attachmentId: attachment.id,
-          purpose: "artifact",
-        },
-      );
+      const encryptedArtifact = encryptAttachmentObject(parsedMarkdown, this.encryptKey, {
+        conversationId: attachment.conversation_id,
+        attachmentId: attachment.id,
+        purpose: "artifact",
+      });
       const artifactPath = `artifacts/${attachment.conversation_id}/${attachment.id}/markdown`;
-      const uploadBytes = this.uploadBytes ?? (async (path: string, bytes: Uint8Array) => {
-        const storage = (supabase as unknown as {
-          storage?: { from: (bucket: string) => { upload: (path: string, bytes: Uint8Array, options: Record<string, unknown>) => Promise<{ error: Error | null }> } };
-        }).storage;
-        if (!storage) throw Object.assign(new Error("Artifact storage is not configured"), {
-          code: "STORAGE_UPLOAD_FAILED",
+      const uploadBytes =
+        this.uploadBytes ??
+        (async (path: string, bytes: Uint8Array) => {
+          const storage = (
+            supabase as unknown as {
+              storage?: {
+                from: (bucket: string) => {
+                  upload: (
+                    path: string,
+                    bytes: Uint8Array,
+                    options: Record<string, unknown>,
+                  ) => Promise<{ error: Error | null }>;
+                };
+              };
+            }
+          ).storage;
+          if (!storage)
+            throw Object.assign(new Error("Artifact storage is not configured"), {
+              code: "STORAGE_UPLOAD_FAILED",
+            });
+          const { error } = await storage.from("attachments").upload(path, bytes, {
+            contentType: "application/octet-stream",
+            upsert: true,
+          });
+          if (error)
+            throw Object.assign(new Error("Artifact storage upload failed"), {
+              code: "STORAGE_UPLOAD_FAILED",
+              cause: error,
+            });
         });
-        const { error } = await storage.from("attachments").upload(path, bytes, {
-          contentType: "application/octet-stream",
-          upsert: true,
+      const completeArtifact =
+        this.completeArtifact ??
+        (async (artifact: Parameters<CompleteArtifactFn>[0]) => {
+          const { error } = await supabase
+            .from("agent_attachment_artifacts")
+            .update({
+              processing_state: "ready",
+              parse_job_key: artifact.parseJobKey,
+              parser_version: artifact.parserVersion,
+              encrypted_artifact_ref: artifact.encryptedArtifactRef,
+              artifact_iv: artifact.artifactIv,
+              artifact_authentication_tag: artifact.artifactAuthenticationTag,
+              location_summary: artifact.locationSummary,
+              safe_failure_code: null,
+            })
+            .eq("attachment_id", artifact.attachmentId);
+          if (error) throw error;
         });
-        if (error) throw Object.assign(new Error("Artifact storage upload failed"), {
-          code: "STORAGE_UPLOAD_FAILED",
-          cause: error,
-        });
-      });
-      const completeArtifact = this.completeArtifact ?? (async (artifact: Parameters<CompleteArtifactFn>[0]) => {
-        const { error } = await supabase
-          .from("agent_attachment_artifacts")
-          .update({
-            processing_state: "ready",
-            parse_job_key: artifact.parseJobKey,
-            parser_version: artifact.parserVersion,
-            encrypted_artifact_ref: artifact.encryptedArtifactRef,
-            artifact_iv: artifact.artifactIv,
-            artifact_authentication_tag: artifact.artifactAuthenticationTag,
-            location_summary: artifact.locationSummary,
-            safe_failure_code: null,
-          })
-          .eq("attachment_id", artifact.attachmentId);
-        if (error) throw error;
-      });
       await uploadBytes(artifactPath, encryptedArtifact.ciphertext);
       await completeArtifact({
         attachmentId: attachment.id,
@@ -247,21 +271,22 @@ export class AttachmentWorker {
         parserVersion: parsed.parserVersion,
         encryptedArtifactRef: artifactPath,
         artifactIv: Buffer.from(encryptedArtifact.iv).toString("hex"),
-        artifactAuthenticationTag: Buffer.from(
-          encryptedArtifact.authenticationTag,
-        ).toString("hex"),
+        artifactAuthenticationTag: Buffer.from(encryptedArtifact.authenticationTag).toString("hex"),
         locationSummary: parsed.locationSummary,
       });
       if (this.markComplete) await this.markComplete(job.id);
       else await this.completeJob(supabase, job.id);
     } catch (error) {
-      if (leaseLost) return;
+      if (controller.signal.aborted) return;
       const code = (error as { code?: string }).code ?? "PROCESSING_FAILED";
-      console.error("attachment-worker processing failed", JSON.stringify({
-        jobId: job.id,
-        code,
-        message: safeMessage(error),
-      }));
+      console.error(
+        "attachment-worker processing failed",
+        JSON.stringify({
+          jobId: job.id,
+          code,
+          message: safeMessage(error),
+        }),
+      );
       try {
         if (this.failArtifact) await this.failArtifact(job.attachment_id, code);
         await this.failJob(supabase, job.id, job.attachment_id, code);
@@ -285,10 +310,9 @@ export class AttachmentWorker {
     supabase: ReturnType<typeof createAdminSupabase>,
     jobId: string,
   ): Promise<void> {
-    const { data, error } = await (supabase.rpc as unknown as (
-      name: string,
-      args: Record<string, unknown>,
-    ) => Promise<RpcResult>)("complete_attachment_job", {
+    const { data, error } = await (
+      supabase.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+    )("complete_attachment_job", {
       job_id: jobId,
       worker_id: this.workerId,
     });
@@ -310,10 +334,9 @@ export class AttachmentWorker {
       return;
     }
 
-    const { data, error } = await (supabase.rpc as unknown as (
-      name: string,
-      args: Record<string, unknown>,
-    ) => Promise<RpcResult>)("fail_attachment_job", {
+    const { data, error } = await (
+      supabase.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>
+    )("fail_attachment_job", {
       job_id: jobId,
       worker_id: this.workerId,
       failure_code: code,
@@ -334,9 +357,7 @@ function hexToBytes(hex: string): Uint8Array {
 
 function productionWorker(): AttachmentWorker {
   const env = serverEnv();
-  const attachmentKey = new Uint8Array(
-    Buffer.from(env.GOV_AGENT_ATTACHMENT_KEY, "base64"),
-  );
+  const attachmentKey = new Uint8Array(Buffer.from(env.GOV_AGENT_ATTACHMENT_KEY, "base64"));
   const lightRagClient = new LightRagClient({
     baseUrl: env.LIGHTRAG_ADAPTER_URL,
     token: env.LIGHTRAG_SERVICE_TOKEN,
@@ -357,23 +378,24 @@ function productionWorker(): AttachmentWorker {
         .eq("id", attachmentId)
         .maybeSingle();
       if (error) throw error;
-      return data as AttachmentRow | null;
+      return data;
     },
     async (path) => {
       const db = createAdminSupabase();
       const { data, error } = await db.storage.from("attachments").download(path);
-      if (error || !data) {
+      if (error) {
         throw Object.assign(new Error("Encrypted attachment is unavailable"), {
           code: "STORAGE_DOWNLOAD_FAILED",
         });
       }
       return new Uint8Array(await data.arrayBuffer());
     },
-    (input) => parseAttachment({
-      ...input,
-      secret: env.LIGHTRAG_WORKSPACE_SECRET,
-      client: lightRagClient,
-    }),
+    (input) =>
+      parseAttachment({
+        ...input,
+        secret: env.LIGHTRAG_WORKSPACE_SECRET,
+        client: lightRagClient,
+      }),
     undefined,
     undefined,
     "production-attachment-worker",
@@ -383,10 +405,11 @@ function productionWorker(): AttachmentWorker {
         contentType: "application/octet-stream",
         upsert: true,
       });
-      if (error) throw Object.assign(new Error("Artifact storage upload failed"), {
-        code: "STORAGE_UPLOAD_FAILED",
-        cause: error,
-      });
+      if (error)
+        throw Object.assign(new Error("Artifact storage upload failed"), {
+          code: "STORAGE_UPLOAD_FAILED",
+          cause: error,
+        });
     },
     async (artifact) => {
       const db = createAdminSupabase();
@@ -424,7 +447,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
-  void worker.run().catch((error) => {
+  void worker.run().catch((error: unknown) => {
     console.error("attachment-worker terminated", safeMessage(error));
     process.exitCode = 1;
   });

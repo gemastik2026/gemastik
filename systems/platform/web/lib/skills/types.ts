@@ -15,7 +15,8 @@ export type {
   SkillMutationContext,
 } from "@/lib/resources/scope";
 
-export type SkillPackageSource = "manual" | "ai" | "import" | "duplicate" | "evaluation" | "migration";
+export type SkillPackageSource =
+  "manual" | "ai" | "import" | "duplicate" | "evaluation" | "migration";
 export type SkillValidationStatus = "valid" | "warning" | "invalid";
 
 export type SkillPackageFile = {
@@ -120,10 +121,7 @@ export type SkillCommitFailure = {
   validation?: SkillValidationResult;
 };
 
-export type SkillCommitResult =
-  | SkillCommitSuccess
-  | SkillCommitConflict
-  | SkillCommitFailure;
+export type SkillCommitResult = SkillCommitSuccess | SkillCommitConflict | SkillCommitFailure;
 
 export type SkillPublicationStatus = "published" | "unpublished";
 export type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";

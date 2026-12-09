@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
-import { claimKnowledgeJob, KnowledgeWorker } from "@/worker/knowledge-worker";
+import { type claimKnowledgeJob, KnowledgeWorker } from "@/worker/knowledge-worker";
 
 type ParseJob = NonNullable<Awaited<ReturnType<typeof claimKnowledgeJob>>>;
 
@@ -27,7 +27,7 @@ const sourceBytes = new TextEncoder().encode("# Konten sumber\n");
 const sourceChecksum = createHash("sha256").update(sourceBytes).digest("hex");
 const markdownBytes = new TextEncoder().encode("# Hasil parsing\n");
 const markdownChecksum = createHash("sha256").update(markdownBytes).digest("hex");
-const derivativeBytes = new TextEncoder().encode("{\"pages\":1}");
+const derivativeBytes = new TextEncoder().encode('{"pages":1}');
 
 function parseJob(overrides: Partial<ParseJob> = {}): ParseJob {
   return {
@@ -57,7 +57,8 @@ function parseClientStub(options: { deleteError?: boolean } = {}) {
       artifacts: { derivative: true },
     })),
     downloadParseArtifact: vi.fn(async (_ws: string, _key: string, kind: string) =>
-      kind === "markdown" ? markdownBytes : derivativeBytes),
+      kind === "markdown" ? markdownBytes : derivativeBytes,
+    ),
     deleteParseJob: vi.fn(async () => {
       if (options.deleteError) throw new Error("IDEMPOTENCY_CONFLICT");
       return { ok: true };
@@ -102,7 +103,10 @@ function fakeSupabase(opts: {
     },
     storage: {
       from: () => ({
-        download: async () => ({ data: new Blob([opts.fileBytes as unknown as BlobPart]), error: null }),
+        download: async () => ({
+          data: new Blob([opts.fileBytes as unknown as BlobPart]),
+          error: null,
+        }),
         upload: async (path: string, _bytes: unknown, rest: { contentType: string }) => {
           uploads.push({ path, contentType: rest.contentType });
           return { error: null };
@@ -117,11 +121,14 @@ function fakeSupabase(opts: {
   return { db: db as unknown as SupabaseClient<Database>, uploads, rpcCalls };
 }
 
-function fixture(spaceMissing = false, revision: Record<string, unknown> | null = {
-  id: IDS.revision,
-  knowledge_space_id: IDS.space,
-  source_id: IDS.source,
-}) {
+function fixture(
+  spaceMissing = false,
+  revision: Record<string, unknown> | null = {
+    id: IDS.revision,
+    knowledge_space_id: IDS.space,
+    source_id: IDS.source,
+  },
+) {
   const source = {
     id: IDS.source,
     knowledge_space_id: IDS.space,
@@ -137,7 +144,15 @@ function fixture(spaceMissing = false, revision: Record<string, unknown> | null 
   const draft = { id: IDS.draft, knowledge_space_id: IDS.space, original_checksum: sourceChecksum };
   const space = { id: IDS.space, owner_scope: "institution", institution_id: IDS.institution };
   const institution = { id: IDS.institution, slug: "tenant-a", name: "Tenant A", status: "active" };
-  return fakeSupabase({ source, revision, draft, space, institution, fileBytes: sourceBytes, spaceMissing });
+  return fakeSupabase({
+    source,
+    revision,
+    draft,
+    space,
+    institution,
+    fileBytes: sourceBytes,
+    spaceMissing,
+  });
 }
 
 describe("KnowledgeWorker parse upload path", () => {
@@ -156,7 +171,9 @@ describe("KnowledgeWorker parse upload path", () => {
   it("uploads parser and derivative artifacts under the Space owner prefix and completes the parse in that Space", async () => {
     const { db, uploads, rpcCalls } = fixture();
     const parseClient = parseClientStub();
-    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    ParseClientClassMock.mockImplementation(function () {
+      return parseClient;
+    });
     createAdminSupabaseMock.mockReturnValue(db);
 
     const worker = new KnowledgeWorker("worker-1", {
@@ -166,11 +183,13 @@ describe("KnowledgeWorker parse upload path", () => {
 
     const complete = rpcCalls.find((call) => call.name === "complete_knowledge_parse");
     expect(complete).toBeDefined();
-    const completeArgs = complete!.args as Record<string, unknown>;
-    expect(completeArgs.p_parser_markdown_path)
-      .toBe(`${IDS.institution}/${IDS.source}/${IDS.revision}/parser-markdown.md`);
-    expect(completeArgs.p_derivative_path)
-      .toBe(`${IDS.institution}/${IDS.source}/${IDS.revision}/derivative`);
+    const completeArgs = complete!.args;
+    expect(completeArgs.p_parser_markdown_path).toBe(
+      `${IDS.institution}/${IDS.source}/${IDS.revision}/parser-markdown.md`,
+    );
+    expect(completeArgs.p_derivative_path).toBe(
+      `${IDS.institution}/${IDS.source}/${IDS.revision}/derivative`,
+    );
     expect(String(completeArgs.p_parser_markdown_path)).not.toContain("global/");
     expect(uploads.map((entry) => entry.path)).toEqual([
       `${IDS.institution}/${IDS.source}/${IDS.revision}/parser-markdown.md`,
@@ -181,7 +200,9 @@ describe("KnowledgeWorker parse upload path", () => {
   it("uses the draft identity when a parse job has no revision yet", async () => {
     const { db, uploads, rpcCalls } = fixture(false, null);
     const parseClient = parseClientStub();
-    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    ParseClientClassMock.mockImplementation(function () {
+      return parseClient;
+    });
     createAdminSupabaseMock.mockReturnValue(db);
 
     const worker = new KnowledgeWorker("worker-1", {
@@ -199,7 +220,9 @@ describe("KnowledgeWorker parse upload path", () => {
   it("keeps a completed parse ready when parse-artifact cleanup fails", async () => {
     const { db, rpcCalls } = fixture();
     const parseClient = parseClientStub({ deleteError: true });
-    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    ParseClientClassMock.mockImplementation(function () {
+      return parseClient;
+    });
     createAdminSupabaseMock.mockReturnValue(db);
 
     const worker = new KnowledgeWorker("worker-1", {
@@ -214,7 +237,9 @@ describe("KnowledgeWorker parse upload path", () => {
   it("rejects a parse job whose Space cannot be resolved", async () => {
     const { db, rpcCalls } = fixture(true);
     const parseClient = parseClientStub();
-    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    ParseClientClassMock.mockImplementation(function () {
+      return parseClient;
+    });
     createAdminSupabaseMock.mockReturnValue(db);
 
     const worker = new KnowledgeWorker("worker-1", {

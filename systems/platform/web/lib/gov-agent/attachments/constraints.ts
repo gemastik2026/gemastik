@@ -39,9 +39,7 @@ const ADAPTER_MEDIA_TYPES = new Set<string>([
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ]);
 
-export function buildEffectiveConstraint(
-  req: DocumentRequirement,
-): EffectiveDocumentConstraint {
+export function buildEffectiveConstraint(req: DocumentRequirement): EffectiveDocumentConstraint {
   const allowedMimeTypes = req.allowedMimeTypes.filter((m): m is AdapterMediaType =>
     ADAPTER_MEDIA_TYPES.has(m),
   );
@@ -66,27 +64,33 @@ export function evaluateAttachmentEligibility(
   const reasons: string[] = [];
 
   if (files.length < constraint.minFiles) {
-    reasons.push(`Minimum ${constraint.minFiles} file(s) required, got ${files.length}`);
+    reasons.push(
+      `Minimum ${String(constraint.minFiles)} file(s) required, got ${String(files.length)}`,
+    );
   }
   if (files.length > constraint.maxFiles) {
-    reasons.push(`Maximum ${constraint.maxFiles} file(s) allowed, got ${files.length}`);
+    reasons.push(
+      `Maximum ${String(constraint.maxFiles)} file(s) allowed, got ${String(files.length)}`,
+    );
   }
 
   let totalBytes = 0;
   for (const file of files) {
-    if (
-      !constraint.allowedMimeTypes.includes(file.mime as AdapterMediaType)
-    ) {
+    if (!constraint.allowedMimeTypes.includes(file.mime as AdapterMediaType)) {
       reasons.push(`MIME type ${file.mime} is not allowed`);
     }
     if (file.byteSize > constraint.maxBytesPerFile) {
-      reasons.push(`File size ${file.byteSize} exceeds maximum ${constraint.maxBytesPerFile}`);
+      reasons.push(
+        `File size ${String(file.byteSize)} exceeds maximum ${String(constraint.maxBytesPerFile)}`,
+      );
     }
     totalBytes += file.byteSize;
   }
 
   if (totalBytes > constraint.maxTotalBytes) {
-    reasons.push(`Total size ${totalBytes} exceeds maximum ${constraint.maxTotalBytes}`);
+    reasons.push(
+      `Total size ${String(totalBytes)} exceeds maximum ${String(constraint.maxTotalBytes)}`,
+    );
   }
 
   return {

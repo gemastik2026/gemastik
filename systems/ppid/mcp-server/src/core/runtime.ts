@@ -24,7 +24,9 @@ export function createPpidMcpRuntime(options: PpidMcpRuntimeOptions) {
 
   app.get("/readyz", async (_req, res) => {
     const ac = new AbortController();
-    const timeout = setTimeout(() => ac.abort(), 5000);
+    const timeout = setTimeout(() => {
+      ac.abort();
+    }, 5000);
     try {
       const ready = await options.readiness(ac.signal);
       if (!ready) {
@@ -38,7 +40,7 @@ export function createPpidMcpRuntime(options: PpidMcpRuntimeOptions) {
   });
 
   const mcp = createMcpHttpHandler({
-    createServer: options.createServer,
+    createServer: () => options.createServer(),
     logger: options.logger,
   });
 
@@ -56,18 +58,24 @@ export function createPpidMcpRuntime(options: PpidMcpRuntimeOptions) {
     app,
     listen(port: number): Promise<Server> {
       return new Promise((resolve) => {
-        httpServer = app.listen(port, "0.0.0.0", () => resolve(httpServer!));
+        const server = app.listen(port, "0.0.0.0", () => {
+          resolve(server);
+        });
+        httpServer = server;
       });
     },
     async close(graceMs = 10000): Promise<void> {
-      if (!httpServer) return;
+      const server = httpServer;
+      if (!server) return;
 
       const drainPromise = mcp.drain(graceMs);
 
       await new Promise<void>((resolve) => {
-        httpServer!.close(() => resolve());
+        server.close(() => {
+          resolve();
+        });
         setTimeout(() => {
-          httpServer!.closeAllConnections?.();
+          server.closeAllConnections();
           resolve();
         }, graceMs);
       });

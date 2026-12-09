@@ -63,15 +63,37 @@ export type ClaimedPublicationJob = {
 
 export type KnowledgeWorkerDependencies = {
   createDb?(): SupabaseClient<Database>;
-  claimPublicationJob?(db: SupabaseClient<Database>, workerId: string): Promise<ClaimedPublicationJob | null>;
+  claimPublicationJob?(
+    db: SupabaseClient<Database>,
+    workerId: string,
+  ): Promise<ClaimedPublicationJob | null>;
   claimKnowledgeJob?(db: SupabaseClient<Database>, workerId: string): Promise<ClaimedJob | null>;
-  processPublication?(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void>;
-  processIngestion?(job: ClaimedJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void>;
+  processPublication?: (
+    publication: ClaimedPublicationJob,
+    db: SupabaseClient<Database>,
+    signal: AbortSignal,
+  ) => Promise<void>;
+  processIngestion?: (
+    job: ClaimedJob,
+    db: SupabaseClient<Database>,
+    signal: AbortSignal,
+  ) => Promise<void>;
   workspaceSecret?: string;
   clientFor?(): LightRagClient;
 };
 
-type Source = { id: string; knowledge_space_id: string; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
+type Source = {
+  id: string;
+  knowledge_space_id: string;
+  kind: "file" | "text" | "url";
+  title: string;
+  storage_path: string | null;
+  content_text: string | null;
+  source_url: string | null;
+  mime_type: string | null;
+  active_revision_id: string | null;
+  is_active: boolean;
+};
 
 function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
@@ -80,7 +102,14 @@ function safeMessage(error: unknown) {
 
 function safeErrorDetails(error: unknown) {
   if (!error || typeof error !== "object") return { value: String(error) };
-  const candidate = error as { name?: unknown; code?: unknown; message?: unknown; details?: unknown; hint?: unknown; status?: unknown };
+  const candidate = error as {
+    name?: unknown;
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+    hint?: unknown;
+    status?: unknown;
+  };
   return {
     name: typeof candidate.name === "string" ? candidate.name : undefined,
     code: typeof candidate.code === "string" ? candidate.code : undefined,
@@ -114,7 +143,8 @@ function logPublicationMetrics(
     });
     for (const line of scrapeMetricLines(action, event)) console.info(line);
   } catch (error) {
-    const code = stableFailureCode((error as { code?: string }).code) ?? "KNOWLEDGE_TELEMETRY_FAILED";
+    const code =
+      stableFailureCode((error as { code?: string }).code) ?? "KNOWLEDGE_TELEMETRY_FAILED";
     console.error(`knowledge-worker publication telemetry rejected ${code}`);
   }
 }
@@ -133,22 +163,24 @@ export async function claimPublicationJob(
     lease_seconds: leaseSeconds,
   });
   if (error) throw error;
-  const row = data?.[0] as unknown as {
-    id: string;
-    knowledge_space_id?: string;
-    source_id: string;
-    revision_id: string;
-    action: "publish" | "unpublish";
-    artifact_bucket: "knowledge-files" | "web-scrape-files";
-    artifact_storage_key: string;
-    artifact_media_type: AdapterMediaType;
-    artifact_checksum: string;
-    expected_mapping_ids: string[];
-    attempt: number;
-    max_attempts: number;
-    lease_owner: string;
-    remote_mutation_started_at: string | null;
-  } | undefined;
+  const row = data[0] as unknown as
+    | {
+        id: string;
+        knowledge_space_id?: string;
+        source_id: string;
+        revision_id: string;
+        action: "publish" | "unpublish";
+        artifact_bucket: "knowledge-files" | "web-scrape-files";
+        artifact_storage_key: string;
+        artifact_media_type: AdapterMediaType;
+        artifact_checksum: string;
+        expected_mapping_ids: string[];
+        attempt: number;
+        max_attempts: number;
+        lease_owner: string;
+        remote_mutation_started_at: string | null;
+      }
+    | undefined;
   if (!row) return null;
   let spaceId = row.knowledge_space_id;
   if (!spaceId) {
@@ -158,9 +190,8 @@ export async function claimPublicationJob(
       .eq("id", row.source_id)
       .maybeSingle();
     if (sourceError) throw sourceError;
-    spaceId = typeof source?.knowledge_space_id === "string"
-      ? source.knowledge_space_id
-      : undefined;
+    spaceId =
+      typeof source?.knowledge_space_id === "string" ? source.knowledge_space_id : undefined;
   }
   if (!spaceId) throw new Error("KNOWLEDGE_PUBLICATION_SPACE_MISSING");
   return {
@@ -173,7 +204,7 @@ export async function claimPublicationJob(
     artifactStorageKey: row.artifact_storage_key,
     artifactMediaType: row.artifact_media_type,
     artifactChecksum: row.artifact_checksum,
-    expectedMappingIds: row.expected_mapping_ids ?? [],
+    expectedMappingIds: row.expected_mapping_ids,
     attempt: row.attempt,
     maxAttempts: row.max_attempts,
     leaseOwner: row.lease_owner,
@@ -191,7 +222,7 @@ export async function claimKnowledgeJob(
     lease_seconds: leaseSeconds,
   });
   if (error) throw error;
-  const job = data?.[0] as ClaimedJob | undefined;
+  const job = data[0] as ClaimedJob | undefined;
   return job ?? null;
 }
 
@@ -265,9 +296,14 @@ export async function failKnowledgePublication(
   if (error) throw error;
 }
 
-async function downloadPublicationArtifact(db: SupabaseClient<Database>, publication: ClaimedPublicationJob): Promise<Uint8Array> {
-  const { data: blob, error } = await db.storage.from(publication.artifactBucket).download(publication.artifactStorageKey);
-  if (error || !blob) {
+async function downloadPublicationArtifact(
+  db: SupabaseClient<Database>,
+  publication: ClaimedPublicationJob,
+): Promise<Uint8Array> {
+  const { data: blob, error } = await db.storage
+    .from(publication.artifactBucket)
+    .download(publication.artifactStorageKey);
+  if (error) {
     throw Object.assign(new Error("STORAGE_DOWNLOAD"), { code: "STORAGE_DOWNLOAD" });
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -287,12 +323,13 @@ async function loadServingMappings(
   mappingIds: string[],
 ): Promise<ServingMapping[]> {
   if (mappingIds.length === 0) return [];
-  const { data, error } = await db.from("lightrag_document_mappings")
+  const { data, error } = await db
+    .from("lightrag_document_mappings")
     .select("id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
     .eq("knowledge_space_id", spaceId)
     .in("id", mappingIds);
   if (error) throw error;
-  return (data ?? []).map((row) => ({
+  return data.map((row) => ({
     id: row.id,
     agentId: row.agent_id,
     workspaceKey: row.workspace_key,
@@ -309,10 +346,14 @@ export class KnowledgeWorker {
   readonly workerId: string;
 
   constructor(
-    workerId = `knowledge-${process.pid}-${crypto.randomUUID()}`,
+    workerId = `knowledge-${String(process.pid)}-${crypto.randomUUID()}`,
     private readonly deps: KnowledgeWorkerDependencies = {},
-  ) { this.workerId = workerId; }
-  stop() { this.stopping = true; }
+  ) {
+    this.workerId = workerId;
+  }
+  stop() {
+    this.stopping = true;
+  }
 
   async run() {
     while (!this.stopping) {
@@ -334,10 +375,14 @@ export class KnowledgeWorker {
       return;
     }
     if (publication) {
-      const process = this.deps.processPublication
-        ?? ((p, database, signal) => this.processPublication(p, database, signal));
-      this.active = Promise.resolve(process(publication, db, new AbortController().signal))
-        .finally(() => { this.active = undefined; });
+      const process =
+        this.deps.processPublication ??
+        ((p, database, signal) => this.processPublication(p, database, signal));
+      this.active = Promise.resolve(process(publication, db, new AbortController().signal)).finally(
+        () => {
+          this.active = undefined;
+        },
+      );
       await this.active;
       return;
     }
@@ -351,56 +396,96 @@ export class KnowledgeWorker {
       return;
     }
     if (ingestion) {
-      const process = this.deps.processIngestion
-        ?? ((job) => this.process(job));
-      this.active = Promise.resolve(process(ingestion, db, new AbortController().signal))
-        .finally(() => { this.active = undefined; });
+      const process = this.deps.processIngestion ?? ((job) => this.process(job));
+      this.active = Promise.resolve(process(ingestion, db, new AbortController().signal)).finally(
+        () => {
+          this.active = undefined;
+        },
+      );
       await this.active;
       return;
     }
     await this.wait(POLL_MS);
   }
 
-  async drain() { if (this.active) await this.active; }
-  private wait(milliseconds: number) { return new Promise<void>((resolve) => setTimeout(resolve, milliseconds)); }
+  async drain() {
+    if (this.active) await this.active;
+  }
+  private wait(milliseconds: number) {
+    return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+  }
 
   private async process(job: ClaimedJob) {
     const supabase = createAdminSupabase();
     const controller = new AbortController();
     const renew = async () => {
-      const { data, error } = await supabase.rpc("renew_knowledge_job_lease", { job_id: job.id, worker_id: this.workerId, lease_seconds: LEASE_SECONDS });
-      if (error || data !== true) { controller.abort(new Error("Knowledge job lease lost")); }
+      const { data, error } = await supabase.rpc("renew_knowledge_job_lease", {
+        job_id: job.id,
+        worker_id: this.workerId,
+        lease_seconds: LEASE_SECONDS,
+      });
+      if (error || !data) {
+        controller.abort(new Error("Knowledge job lease lost"));
+      }
     };
     let renewal: ReturnType<typeof setInterval> | undefined;
     try {
-      const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
-        .select("id,knowledge_space_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
-        .eq("id", job.source_id).eq("knowledge_space_id", job.knowledge_space_id).maybeSingle();
+      const { data: source, error: sourceError } = await supabase
+        .from("knowledge_sources")
+        .select(
+          "id,knowledge_space_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active",
+        )
+        .eq("id", job.source_id)
+        .eq("knowledge_space_id", job.knowledge_space_id)
+        .maybeSingle();
       const revisionResult = job.revision_id
-        ? await supabase.from("knowledge_source_revisions")
-          .select("id,knowledge_space_id,source_id")
-          .eq("id", job.revision_id)
-          .eq("knowledge_space_id", job.knowledge_space_id)
-          .eq("source_id", job.source_id)
-          .maybeSingle()
+        ? await supabase
+            .from("knowledge_source_revisions")
+            .select("id,knowledge_space_id,source_id")
+            .eq("id", job.revision_id)
+            .eq("knowledge_space_id", job.knowledge_space_id)
+            .eq("source_id", job.source_id)
+            .maybeSingle()
         : { data: null, error: null };
       const revision = revisionResult.data;
       const revisionError = revisionResult.error;
       const revisionRequired = job.operation !== "parse_document" || job.revision_id !== null;
-      const revisionMatches = !revisionRequired || Boolean(
-        revision
-        && revision.knowledge_space_id === job.knowledge_space_id
-        && revision.source_id === job.source_id,
-      );
-      if (sourceError || revisionError || !source || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || !revisionMatches) {
-        throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada Space yang sama.");
+      const revisionMatches =
+        !revisionRequired ||
+        Boolean(
+          revision &&
+          revision.knowledge_space_id === job.knowledge_space_id &&
+          revision.source_id === job.source_id,
+        );
+      if (
+        sourceError ||
+        revisionError ||
+        !source ||
+        !source.is_active ||
+        source.knowledge_space_id !== job.knowledge_space_id ||
+        !revisionMatches
+      ) {
+        throw new InputFailure(
+          "JOB_SPACE_MISMATCH",
+          "Pekerjaan dan sumber pengetahuan tidak berada pada Space yang sama.",
+        );
       }
       if (job.draft_id) {
-        const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
-          .select("id,knowledge_space_id").eq("id", job.draft_id).eq("knowledge_space_id", job.knowledge_space_id).maybeSingle();
-        if (draftError || !draft) throw new InputFailure("JOB_SPACE_MISMATCH", "Draft tidak ditemukan atau tidak berada pada Space yang sama.");
+        const { data: draft, error: draftError } = await supabase
+          .from("knowledge_parse_drafts")
+          .select("id,knowledge_space_id")
+          .eq("id", job.draft_id)
+          .eq("knowledge_space_id", job.knowledge_space_id)
+          .maybeSingle();
+        if (draftError || !draft)
+          throw new InputFailure(
+            "JOB_SPACE_MISMATCH",
+            "Draft tidak ditemukan atau tidak berada pada Space yang sama.",
+          );
       }
-      renewal = setInterval(() => { void renew(); }, 30_000);
+      renewal = setInterval(() => {
+        void renew();
+      }, 30_000);
       const typedSource = source as Source;
 
       switch (job.operation) {
@@ -417,30 +502,51 @@ export class KnowledgeWorker {
     } catch (error) {
       const failure = classifyKnowledgeFailure(error);
       const { error: failError } = await supabase.rpc("fail_knowledge_job", {
-        job_id: job.id, worker_id: this.workerId, retryable: failure.retryable,
+        job_id: job.id,
+        worker_id: this.workerId,
+        retryable: failure.retryable,
         failure: { code: failure.code, message: safeMessage(error) },
       });
-      if (failError) console.error("knowledge-worker failure report failed", safeMessage(failError));
-    } finally { if (renewal) clearInterval(renewal); }
+      if (failError)
+        console.error("knowledge-worker failure report failed", safeMessage(failError));
+    } finally {
+      if (renewal) clearInterval(renewal);
+    }
   }
 
-  private async processParseJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
+  private async processParseJob(
+    job: ClaimedJob,
+    typedSource: Source,
+    supabase: ReturnType<typeof createAdminSupabase>,
+    signal: AbortSignal,
+  ) {
     if (typedSource.kind !== "file" || !typedSource.storage_path) {
       throw new InputFailure("INVALID_FILE_CONTENT", "Hanya sumber file yang dapat di-parse.");
     }
-    const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
+    if (!job.draft_id) {
+      throw new InputFailure("INVALID_FILE_CONTENT", "Pekerjaan parse tidak memiliki draft.");
+    }
+    const { data: draft, error: draftError } = await supabase
+      .from("knowledge_parse_drafts")
       .select("id,original_checksum")
-      .eq("id", job.draft_id!)
+      .eq("id", job.draft_id)
       .eq("knowledge_space_id", job.knowledge_space_id)
       .single();
-    if (draftError || !draft) throw new InputFailure("INVALID_FILE_CONTENT", "Draft tidak ditemukan.");
+    if (draftError) throw new InputFailure("INVALID_FILE_CONTENT", "Draft tidak ditemukan.");
 
     await supabase.rpc("update_knowledge_job_progress", {
-      p_job_id: job.id, p_worker_id: this.workerId, p_progress: 5,
+      p_job_id: job.id,
+      p_worker_id: this.workerId,
+      p_progress: 5,
     });
 
-    const { data: blob, error: storageError } = await supabase.storage.from(BUCKET).download(typedSource.storage_path);
-    if (storageError || !blob) throw Object.assign(new Error("File sumber tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
+    const { data: blob, error: storageError } = await supabase.storage
+      .from(BUCKET)
+      .download(typedSource.storage_path);
+    if (storageError)
+      throw Object.assign(new Error("File sumber tidak dapat diunduh."), {
+        code: "STORAGE_DOWNLOAD",
+      });
     const bytes = new Uint8Array(await blob.arrayBuffer());
 
     const checksum = createHash("sha256").update(bytes).digest("hex");
@@ -449,7 +555,9 @@ export class KnowledgeWorker {
     }
 
     await supabase.rpc("update_knowledge_job_progress", {
-      p_job_id: job.id, p_worker_id: this.workerId, p_progress: 15,
+      p_job_id: job.id,
+      p_worker_id: this.workerId,
+      p_progress: 15,
     });
 
     const parseClient = parseClientFor();
@@ -460,7 +568,7 @@ export class KnowledgeWorker {
     const parseJobKey = deriveKnowledgeParseJobKey({
       secret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
       spaceKey: job.knowledge_space_id,
-      draftId: job.draft_id!,
+      draftId: job.draft_id,
     });
     const idempotencyKey = job.id;
 
@@ -479,13 +587,16 @@ export class KnowledgeWorker {
 
     if (created.replayed) {
       await supabase.rpc("update_knowledge_job_progress", {
-        p_job_id: job.id, p_worker_id: this.workerId, p_progress: 50,
+        p_job_id: job.id,
+        p_worker_id: this.workerId,
+        p_progress: 50,
       });
     }
 
     let parseJob = created;
     while (parseJob.status === "queued" || parseJob.status === "parsing") {
-      if (signal.aborted) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
+      if (signal.aborted)
+        throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
       await this.wait(2_000);
       parseJob = await parseClient.getParseJob(workspaceKey, parseJobKey, signal);
     }
@@ -499,58 +610,88 @@ export class KnowledgeWorker {
     }
 
     await supabase.rpc("update_knowledge_job_progress", {
-      p_job_id: job.id, p_worker_id: this.workerId, p_progress: 60,
+      p_job_id: job.id,
+      p_worker_id: this.workerId,
+      p_progress: 60,
     });
 
     const manifest = await parseClient.getParseManifest(workspaceKey, parseJobKey, signal);
     if (manifest.inputChecksum !== checksum) {
-      throw new InputFailure("INPUT_CHECKSUM_MISMATCH", "Checksum input pada manifest tidak sesuai.");
+      throw new InputFailure(
+        "INPUT_CHECKSUM_MISMATCH",
+        "Checksum input pada manifest tidak sesuai.",
+      );
     }
 
-    const markdownBytes = await parseClient.downloadParseArtifact(workspaceKey, parseJobKey, "markdown", signal);
+    const markdownBytes = await parseClient.downloadParseArtifact(
+      workspaceKey,
+      parseJobKey,
+      "markdown",
+      signal,
+    );
     const markdownChecksum = createHash("sha256").update(markdownBytes).digest("hex");
     if (markdownChecksum !== manifest.markdownChecksum) {
-      throw new InputFailure("APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "Checksum markdown tidak sesuai.");
+      throw new InputFailure(
+        "APPROVED_MARKDOWN_CHECKSUM_MISMATCH",
+        "Checksum markdown tidak sesuai.",
+      );
     }
 
     await supabase.rpc("update_knowledge_job_progress", {
-      p_job_id: job.id, p_worker_id: this.workerId, p_progress: 75,
+      p_job_id: job.id,
+      p_worker_id: this.workerId,
+      p_progress: 75,
     });
 
     let derivativeBytes: Uint8Array | undefined;
     if (manifest.artifacts.derivative) {
-      derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, parseJobKey, "derivative", signal);
+      derivativeBytes = await parseClient.downloadParseArtifact(
+        workspaceKey,
+        parseJobKey,
+        "derivative",
+        signal,
+      );
     }
 
     const space = await loadKnowledgeSpaceById(supabase, job.knowledge_space_id);
     if (!space) throw new InputFailure("JOB_SPACE_MISMATCH", "Ruang pengetahuan tidak ditemukan.");
-    const artifactStem = job.revision_id ?? job.draft_id ?? job.id;
-    const parserMarkdownPath = knowledgeStoragePath(space, job.source_id, `${artifactStem}/parser-markdown.md`);
+    const artifactStem = job.revision_id ?? job.draft_id;
+    const parserMarkdownPath = knowledgeStoragePath(
+      space,
+      job.source_id,
+      `${artifactStem}/parser-markdown.md`,
+    );
     const derivativePath = derivativeBytes
       ? knowledgeStoragePath(space, job.source_id, `${artifactStem}/derivative`)
       : null;
 
-    const { error: mdUploadError } = await supabase.storage.from(BUCKET).upload(parserMarkdownPath, markdownBytes, {
-      contentType: "text/markdown",
-      upsert: true,
-    });
+    const { error: mdUploadError } = await supabase.storage
+      .from(BUCKET)
+      .upload(parserMarkdownPath, markdownBytes, {
+        contentType: "text/markdown",
+        upsert: true,
+      });
     if (mdUploadError) throw mdUploadError;
 
     if (derivativePath && derivativeBytes) {
-      const { error: derivUploadError } = await supabase.storage.from(BUCKET).upload(derivativePath, derivativeBytes, {
-        contentType: typedSource.mime_type ?? "application/octet-stream",
-        upsert: true,
-      });
+      const { error: derivUploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(derivativePath, derivativeBytes, {
+          contentType: typedSource.mime_type ?? "application/octet-stream",
+          upsert: true,
+        });
       if (derivUploadError) throw derivUploadError;
     }
 
     await supabase.rpc("update_knowledge_job_progress", {
-      p_job_id: job.id, p_worker_id: this.workerId, p_progress: 90,
+      p_job_id: job.id,
+      p_worker_id: this.workerId,
+      p_progress: 90,
     });
 
     const { error: completeError } = await supabase.rpc("complete_knowledge_parse", {
       p_job_id: job.id,
-      p_draft_id: job.draft_id!,
+      p_draft_id: job.draft_id,
       p_parser_version: manifest.parserVersion,
       p_pipeline_version: manifest.pipelineVersion,
       p_parser_markdown_path: parserMarkdownPath,
@@ -571,44 +712,71 @@ export class KnowledgeWorker {
     }
   }
 
-  private async processIndexJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
+  private async processIndexJob(
+    job: ClaimedJob,
+    typedSource: Source,
+    supabase: ReturnType<typeof createAdminSupabase>,
+    signal: AbortSignal,
+  ) {
     if (!job.revision_id) {
       throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan indeks tidak memiliki revision.");
     }
-    let bytes: Uint8Array; let mimeType: string;
+    let bytes: Uint8Array;
+    let mimeType: string;
 
     if (job.draft_id) {
-      const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
+      const { data: draft, error: draftError } = await supabase
+        .from("knowledge_parse_drafts")
         .select("final_markdown_path,final_markdown_checksum")
         .eq("id", job.draft_id)
         .eq("knowledge_space_id", job.knowledge_space_id)
         .single();
-      if (draftError || !draft || !draft.final_markdown_path || !draft.final_markdown_checksum) {
+      if (draftError || !draft.final_markdown_path || !draft.final_markdown_checksum) {
         throw new InputFailure("INVALID_FILE_CONTENT", "Draft belum memiliki markdown final.");
       }
-      const { data: blob, error: storageError } = await supabase.storage.from(BUCKET).download(draft.final_markdown_path);
-      if (storageError || !blob) throw Object.assign(new Error("Markdown final tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
+      const { data: blob, error: storageError } = await supabase.storage
+        .from(BUCKET)
+        .download(draft.final_markdown_path);
+      if (storageError)
+        throw Object.assign(new Error("Markdown final tidak dapat diunduh."), {
+          code: "STORAGE_DOWNLOAD",
+        });
       bytes = new Uint8Array(await blob.arrayBuffer());
 
       const checksum = createHash("sha256").update(bytes).digest("hex");
       if (checksum !== draft.final_markdown_checksum) {
-        throw new InputFailure("APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "Checksum markdown final tidak sesuai.");
+        throw new InputFailure(
+          "APPROVED_MARKDOWN_CHECKSUM_MISMATCH",
+          "Checksum markdown final tidak sesuai.",
+        );
       }
       mimeType = "text/markdown";
     } else if (typedSource.kind === "file") {
-      if (!typedSource.storage_path || !typedSource.mime_type) throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
-      const { data: blob, error } = await supabase.storage.from(BUCKET).download(typedSource.storage_path);
-      if (error || !blob) throw Object.assign(new Error("File sumber tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
-      bytes = new Uint8Array(await blob.arrayBuffer()); mimeType = typedSource.mime_type;
+      if (!typedSource.storage_path || !typedSource.mime_type)
+        throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
+      const { data: blob, error } = await supabase.storage
+        .from(BUCKET)
+        .download(typedSource.storage_path);
+      if (error)
+        throw Object.assign(new Error("File sumber tidak dapat diunduh."), {
+          code: "STORAGE_DOWNLOAD",
+        });
+      bytes = new Uint8Array(await blob.arrayBuffer());
+      mimeType = typedSource.mime_type;
     } else if (typedSource.kind === "text") {
-      if (!typedSource.content_text) throw new InputFailure("INVALID_FILE_CONTENT", "Teks sumber kosong.");
-      bytes = new TextEncoder().encode(typedSource.content_text); mimeType = "text/plain";
+      if (!typedSource.content_text)
+        throw new InputFailure("INVALID_FILE_CONTENT", "Teks sumber kosong.");
+      bytes = new TextEncoder().encode(typedSource.content_text);
+      mimeType = "text/plain";
     } else {
-      if (!typedSource.source_url) throw new InputFailure("URL_INVALID", "URL sumber tidak tersedia.");
+      if (!typedSource.source_url)
+        throw new InputFailure("URL_INVALID", "URL sumber tidak tersedia.");
       const remote = await fetchPublicDocument(typedSource.source_url);
-      bytes = remote.bytes; mimeType = remote.contentType;
+      bytes = remote.bytes;
+      mimeType = remote.contentType;
     }
-    if (signal.aborted) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
+    if (signal.aborted)
+      throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
 
     await indexRevisionWithoutServing({
       db: supabase,
@@ -631,23 +799,36 @@ export class KnowledgeWorker {
 
     if (typedSource.kind === "file") {
       try {
-        await cleanupSupersededSourceFiles({ sourceId: job.source_id, activatedRevisionId: job.revision_id });
+        await cleanupSupersededSourceFiles({
+          sourceId: job.source_id,
+          activatedRevisionId: job.revision_id,
+        });
       } catch (cleanupError) {
         const failure = classifyKnowledgeFailure(cleanupError);
-        console.error("knowledge-worker post-index cleanup failed", JSON.stringify({ jobId: job.id, ...failure, message: safeMessage(cleanupError) }));
+        console.error(
+          "knowledge-worker post-index cleanup failed",
+          JSON.stringify({ jobId: job.id, ...failure, message: safeMessage(cleanupError) }),
+        );
       }
     }
   }
 
-  private async processDeleteJob(job: ClaimedJob, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
-    if (!job.mapping_id) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
+  private async processDeleteJob(
+    job: ClaimedJob,
+    supabase: ReturnType<typeof createAdminSupabase>,
+    signal: AbortSignal,
+  ) {
+    if (!job.mapping_id)
+      throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
     const { data: mapping, error } = await supabase
       .from("lightrag_document_mappings")
-      .select("id,knowledge_space_id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
+      .select(
+        "id,knowledge_space_id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash",
+      )
       .eq("id", job.mapping_id)
       .eq("knowledge_space_id", job.knowledge_space_id)
       .single();
-    if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
+    if (error) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
     await deleteMappedDocument({
       db: supabase,
       client: this.clientForAgent(),
@@ -669,7 +850,11 @@ export class KnowledgeWorker {
   /** Processes a claimed publication job (publish or unpublish) under its own
    * lease. Terminal failures are routed to the reconciliation RPCs; this method
    * never throws. */
-  async processPublication(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, _signal: AbortSignal): Promise<void> {
+  async processPublication(
+    publication: ClaimedPublicationJob,
+    db: SupabaseClient<Database>,
+    _signal: AbortSignal,
+  ): Promise<void> {
     const controller = new AbortController();
     const renew = async () => {
       const { data, error } = await db.rpc("renew_knowledge_publication_lease", {
@@ -677,9 +862,11 @@ export class KnowledgeWorker {
         worker_id: this.workerId,
         lease_seconds: LEASE_SECONDS,
       });
-      if (error || data !== true) controller.abort(new Error("Knowledge publication lease lost"));
+      if (error || !data) controller.abort(new Error("Knowledge publication lease lost"));
     };
-    const renewal = setInterval(() => { void renew(); }, 30_000);
+    const renewal = setInterval(() => {
+      void renew();
+    }, 30_000);
     let stagedMappings: ServingMapping[] = [];
     let completionAttempted = false;
     try {
@@ -713,7 +900,11 @@ export class KnowledgeWorker {
         return;
       }
 
-      const mappings = await loadServingMappings(db, publication.spaceId, publication.expectedMappingIds);
+      const mappings = await loadServingMappings(
+        db,
+        publication.spaceId,
+        publication.expectedMappingIds,
+      );
       await markKnowledgePublicationRemoteStarted(db, publication.id, publication.leaseOwner);
       await deleteRevisionFromServingScopes({
         db,
@@ -723,7 +914,12 @@ export class KnowledgeWorker {
         publicationJobId: publication.id,
         signal: controller.signal,
       });
-      await completeKnowledgeUnpublish(db, publication.id, publication.leaseOwner, publication.expectedMappingIds);
+      await completeKnowledgeUnpublish(
+        db,
+        publication.id,
+        publication.leaseOwner,
+        publication.expectedMappingIds,
+      );
       logPublicationMetrics(publication, {
         action: "unpublish",
         toState: "unpublished",
@@ -733,13 +929,16 @@ export class KnowledgeWorker {
       const failure = classifyKnowledgeFailure(error);
       const failureJson = { code: failure.code, message: safeMessage(error) };
       const stableCode = stableFailureCode(failure.code) ?? "KNOWLEDGE_PUBLICATION_FAILED";
-      console.error("knowledge-worker publication failed", JSON.stringify({
-        jobId: publication.id,
-        action: publication.action,
-        code: stableCode,
-        message: safeMessage(error),
-        error: safeErrorDetails(error),
-      }));
+      console.error(
+        "knowledge-worker publication failed",
+        JSON.stringify({
+          jobId: publication.id,
+          action: publication.action,
+          code: stableCode,
+          message: safeMessage(error),
+          error: safeErrorDetails(error),
+        }),
+      );
       if (publication.action === "publish" && stagedMappings.length > 0 && !completionAttempted) {
         // Pre-completion failure: the completion RPC was never attempted, so
         // these staged mappings cannot be serving. Delete them and record the
@@ -822,7 +1021,14 @@ function adapterMediaType(value: string) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const worker = new KnowledgeWorker();
-  const shutdown = () => { worker.stop(); void worker.drain().finally(() => process.exit(0)); };
-  process.once("SIGINT", shutdown); process.once("SIGTERM", shutdown);
-  void worker.run().catch((error) => { console.error("knowledge-worker terminated", safeMessage(error)); process.exitCode = 1; });
+  const shutdown = () => {
+    worker.stop();
+    void worker.drain().finally(() => process.exit(0));
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+  void worker.run().catch((error: unknown) => {
+    console.error("knowledge-worker terminated", safeMessage(error));
+    process.exitCode = 1;
+  });
 }

@@ -18,10 +18,7 @@ export type EncryptedAttachmentObject = {
 };
 
 function buildAAD(input: AttachmentAad): Buffer {
-  return Buffer.from(
-    `${input.conversationId}\0${input.attachmentId}\0${input.purpose}`,
-    "utf8",
-  );
+  return Buffer.from(`${input.conversationId}\0${input.attachmentId}\0${input.purpose}`, "utf8");
 }
 
 export function encryptAttachmentObject(

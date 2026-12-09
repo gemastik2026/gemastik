@@ -1,15 +1,16 @@
 import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
 
 const EMAIL = "i9f18@slmail.me";
 const PASSWORD = "faishal123";
 const INSTITUTION_NAME = "PPID";
 const INSTITUTION_SLUG = "ppid";
 
-function createAdminClient() {
-  return createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
+function createAdminClient(url: string, secretKey: string) {
+  return createClient<Database>(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
@@ -20,7 +21,7 @@ async function main() {
     process.exit(1);
   }
 
-  const supabase = createAdminClient();
+  const supabase = createAdminClient(SUPABASE_URL, SUPABASE_SECRET_KEY);
 
   // 1. Create / find platform admin auth user
   console.log(`[1/3] Creating platform admin: ${EMAIL}`);
@@ -32,9 +33,7 @@ async function main() {
   });
   if (listError) throw new Error(`Failed to list users: ${listError.message}`);
 
-  const existing = existingUsers.users.find(
-    (u) => u.email?.toLowerCase() === EMAIL.toLowerCase(),
-  );
+  const existing = existingUsers.users.find((u) => u.email?.toLowerCase() === EMAIL.toLowerCase());
 
   if (existing) {
     userId = existing.id;
@@ -45,8 +44,8 @@ async function main() {
       password: PASSWORD,
       email_confirm: true,
     });
-    if (createError || !created.user) {
-      throw new Error(`Failed to create user: ${createError?.message}`);
+    if (createError) {
+      throw new Error(`Failed to create user: ${createError.message}`);
     }
     userId = created.user.id;
     console.log(`  Auth user created (id: ${userId})`);
@@ -78,8 +77,8 @@ async function main() {
       .insert({ name: INSTITUTION_NAME, slug: INSTITUTION_SLUG, created_by: userId })
       .select("id")
       .single();
-    if (instError || !institution) {
-      throw new Error(`Failed to create institution: ${instError?.message}`);
+    if (instError) {
+      throw new Error(`Failed to create institution: ${instError.message}`);
     }
     institutionId = institution.id;
     console.log(`  Institution created (id: ${institutionId})`);
@@ -90,8 +89,8 @@ async function main() {
     .select("id,name")
     .eq("institution_id", institutionId)
     .single();
-  if (agentError || !agent) {
-    throw new Error(`Default agent verification failed: ${agentError?.message}`);
+  if (agentError) {
+    throw new Error(`Default agent verification failed: ${agentError.message}`);
   }
   console.log(`  Default agent ready (id: ${agent.id}, name: ${agent.name})`);
 
@@ -101,7 +100,7 @@ async function main() {
   console.log(`Login URL:     http://localhost:3000/login`);
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error(`\nBootstrap failed: ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
 });

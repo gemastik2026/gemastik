@@ -19,31 +19,40 @@ function normalizeAttachmentRequirements(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
   }
-  const output: Record<string, {
-    required: boolean;
-    format: string[];
-    maxBytes: number;
-  }> = {};
+  const output: Record<
+    string,
+    {
+      required: boolean;
+      format: string[];
+      maxBytes: number;
+    }
+  > = {};
   for (const [fieldKey, raw] of Object.entries(value).slice(0, 10)) {
     if (
-      !/^[a-z][a-z0-9_]{0,63}$/.test(fieldKey)
-      || !raw
-      || typeof raw !== "object"
-      || Array.isArray(raw)
-    ) continue;
+      !/^[a-z][a-z0-9_]{0,63}$/.test(fieldKey) ||
+      !raw ||
+      typeof raw !== "object" ||
+      Array.isArray(raw)
+    )
+      continue;
     const item = raw as Record<string, unknown>;
     const format = Array.isArray(item.format)
-      ? [...new Set(item.format.filter(
-          (entry): entry is string =>
-            typeof entry === "string"
-            && DOCUMENT_FORMATS.has(entry.toLowerCase()),
-        ).map((entry) => entry.toLowerCase()))].slice(0, 8)
+      ? [
+          ...new Set(
+            item.format
+              .filter(
+                (entry): entry is string =>
+                  typeof entry === "string" && DOCUMENT_FORMATS.has(entry.toLowerCase()),
+              )
+              .map((entry) => entry.toLowerCase()),
+          ),
+        ].slice(0, 8)
       : [];
     const maxBytes =
-      typeof item.maxBytes === "number"
-      && Number.isInteger(item.maxBytes)
-      && item.maxBytes > 0
-      && item.maxBytes <= 20 * 1024 * 1024
+      typeof item.maxBytes === "number" &&
+      Number.isInteger(item.maxBytes) &&
+      item.maxBytes > 0 &&
+      item.maxBytes <= 20 * 1024 * 1024
         ? item.maxBytes
         : null;
     if (format.length === 0 || maxBytes === null) continue;
@@ -57,44 +66,48 @@ function normalizeAttachmentRequirements(value: unknown) {
 }
 
 function normalizeValidationTool(value: unknown): string | undefined {
-  return typeof value === "string"
-    && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value)
-    ? value
-    : undefined;
+  return typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value) ? value : undefined;
 }
 
 function normalizeServiceCode(value: unknown): string | undefined {
-  return typeof value === "string"
-    && /^[a-z][a-z0-9_:-]{0,79}$/.test(value)
+  return typeof value === "string" && /^[a-z][a-z0-9_:-]{0,79}$/.test(value) ? value : undefined;
+}
+
+function normalizeOperationRole(
+  value: unknown,
+): "requirements" | "validation" | "submission" | "status" | undefined {
+  return value === "requirements" ||
+    value === "validation" ||
+    value === "submission" ||
+    value === "status"
     ? value
     : undefined;
 }
 
-function normalizeOperationRole(value: unknown): "requirements" | "validation" | "submission" | "status" | undefined {
-  return value === "requirements"
-    || value === "validation"
-    || value === "submission"
-    || value === "status"
-    ? value
-    : undefined;
+function errorMessage(error: unknown) {
+  void error;
+  return "MCP request failed";
 }
-
-function errorMessage(error: unknown) { void error; return "MCP request failed"; }
 
 function looksLikeValidationFeedback(value: string): boolean {
-  return /validation|validasi|invalid|tidak valid|parameter|argument|argumen|required|wajib|schema|format|enum|field/i.test(value);
+  return /validation|validasi|invalid|tidak valid|parameter|argument|argumen|required|wajib|schema|format|enum|field/i.test(
+    value,
+  );
 }
 
 function boundedValidationFeedback(value: unknown): string | undefined {
   const sanitized = sanitizeTrace(value);
   if (typeof sanitized !== "string") return undefined;
-  const feedback = sanitized.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, VALIDATION_FEEDBACK_MAX);
+  const feedback = sanitized
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, VALIDATION_FEEDBACK_MAX);
   return feedback && looksLikeValidationFeedback(feedback) ? feedback : undefined;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : null;
 }
 
@@ -112,10 +125,9 @@ function validationFeedbackFromStructured(value: unknown): string | undefined {
   const details = asRecord(error?.details);
   const fields = stringList(data?.missing_fields ?? details?.fields);
   const issues = stringList(data?.issues ?? details?.issues);
-  const feedback = [
-    ...issues,
-    ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : []),
-  ].join("; ");
+  const feedback = [...issues, ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : [])].join(
+    "; ",
+  );
   if (feedback) return boundedValidationFeedback(`MCP validation: ${feedback}`);
   if (error) {
     const code = typeof error.code === "string" ? error.code : "";
@@ -126,16 +138,26 @@ function validationFeedbackFromStructured(value: unknown): string | undefined {
 }
 
 function validationFeedbackFromToolResult(result: unknown): string | undefined {
-  if (!result || typeof result !== "object" || !Array.isArray((result as { content?: unknown }).content)) {
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !Array.isArray((result as { content?: unknown }).content)
+  ) {
     return undefined;
   }
-  const structured = validationFeedbackFromStructured((result as { structuredContent?: unknown }).structuredContent);
+  const structured = validationFeedbackFromStructured(
+    (result as { structuredContent?: unknown }).structuredContent,
+  );
   if (structured) return structured;
   const text = (result as { content: unknown[] }).content
-    .map((item) => item && typeof item === "object" && (item as { type?: unknown }).type === "text"
-      && typeof (item as { text?: unknown }).text === "string"
-      ? (item as { text: string }).text
-      : null)
+    .map((item) =>
+      item &&
+      typeof item === "object" &&
+      (item as { type?: unknown }).type === "text" &&
+      typeof (item as { text?: unknown }).text === "string"
+        ? (item as { text: string }).text
+        : null,
+    )
     .filter((item): item is string => item !== null)
     .join(" ");
   try {
@@ -152,15 +174,43 @@ function validationFeedbackFromError(error: unknown): string | undefined {
   if (!(error instanceof McpError) || error.code !== MCP_INVALID_PARAMS) return undefined;
   return boundedValidationFeedback(error.message);
 }
-async function withClient<T>(connection: McpConnectionSecret, timeout: number, signal: AbortSignal | undefined, work: (client: Client) => Promise<T>): Promise<T> {
+async function withClient<T>(
+  connection: McpConnectionSecret,
+  timeout: number,
+  signal: AbortSignal | undefined,
+  work: (client: Client) => Promise<T>,
+): Promise<T> {
   signal?.throwIfAborted();
-  const prepared = await prepareMcpEndpoint(connection.endpoint, mcpEndpointOptions(connection.referenceAdapter, timeout));
+  const prepared = await prepareMcpEndpoint(
+    connection.endpoint,
+    mcpEndpointOptions(connection.referenceAdapter, timeout),
+  );
   signal?.throwIfAborted();
-  const bearer = connection.authType === "bearer_token" && connection.encryptedCredential && connection.credentialIv && connection.credentialTag
-    ? decryptCredential({ ciphertext: connection.encryptedCredential, iv: connection.credentialIv, tag: connection.credentialTag }, credentialKeyFromEnv())
-    : undefined;
+  const bearer =
+    connection.authType === "bearer_token" &&
+    connection.encryptedCredential &&
+    connection.credentialIv &&
+    connection.credentialTag
+      ? decryptCredential(
+          {
+            ciphertext: connection.encryptedCredential,
+            iv: connection.credentialIv,
+            tag: connection.credentialTag,
+          },
+          credentialKeyFromEnv(),
+        )
+      : undefined;
   const headers = bearer ? { Authorization: `Bearer ${bearer}` } : undefined;
-  const transport = new StreamableHTTPClientTransport(prepared.endpoint, { fetch: prepared.fetch, requestInit: headers ? { headers } : undefined, reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 } });
+  const transport = new StreamableHTTPClientTransport(prepared.endpoint, {
+    fetch: prepared.fetch,
+    requestInit: headers ? { headers } : undefined,
+    reconnectionOptions: {
+      maxRetries: 0,
+      initialReconnectionDelay: 1000,
+      maxReconnectionDelay: 1000,
+      reconnectionDelayGrowFactor: 1,
+    },
+  });
   const client = new Client({ name: "gov-agent-platform", version: "0.1.0" });
   const onAbort = () => {
     // Fire-and-forget close on abort; the finally block below closes again.
@@ -185,43 +235,56 @@ async function withClient<T>(connection: McpConnectionSecret, timeout: number, s
 export async function checkMcpConnection(connection: McpConnectionSecret): Promise<McpHealth> {
   const checkedAt = new Date().toISOString();
   try {
-    await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) => client.ping({ timeout: HEALTH_TIMEOUT_MS }));
+    await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) =>
+      client.ping({ timeout: HEALTH_TIMEOUT_MS }),
+    );
     return { status: "healthy", checkedAt, metadata: { transport: "streamable-http" } };
-  } catch (error) { return { status: "unhealthy", checkedAt, metadata: sanitizeTrace({ error: errorMessage(error) }) as Record<string, unknown> }; }
+  } catch (error) {
+    return {
+      status: "unhealthy",
+      checkedAt,
+      metadata: sanitizeTrace({ error: errorMessage(error) }) as Record<string, unknown>,
+    };
+  }
 }
 
 export async function discoverTools(connection: McpConnectionSecret): Promise<McpDiscoveredTool[]> {
   let response;
   try {
-    response = await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) => client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }));
-  } catch (error) { void error; throw new Error("MCP discovery failed"); }
+    response = await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) =>
+      client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }),
+    );
+  } catch (error) {
+    void error;
+    throw new Error("MCP discovery failed");
+  }
   if (response.tools.length > 100) throw new Error("MCP discovery returned too many tools");
   return response.tools.map((tool) => {
-    if (!/^[a-zA-Z0-9_.:-]{1,120}$/.test(tool.name) || !validateToolSchema(tool.inputSchema) || Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024) throw new Error("MCP discovery returned an invalid tool schema");
+    if (
+      !/^[a-zA-Z0-9_.:-]{1,120}$/.test(tool.name) ||
+      !validateToolSchema(tool.inputSchema) ||
+      Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024
+    )
+      throw new Error("MCP discovery returned an invalid tool schema");
     const meta = (tool as Record<string, unknown>)._meta as Record<string, unknown> | undefined;
-    const annotations = tool.annotations as Record<string, unknown> | undefined;
+    const annotations = (tool as { annotations?: Record<string, unknown> }).annotations;
     const documentPolicy =
-      meta?.["gov.gemastik/documentPolicy"]
-      ?? annotations?.["gov.gemastik/documentPolicy"];
+      meta?.["gov.gemastik/documentPolicy"] ?? annotations?.["gov.gemastik/documentPolicy"];
     const validationTool = normalizeValidationTool(
-      meta?.["gov.gemastik/validationTool"]
-      ?? annotations?.["gov.gemastik/validationTool"],
+      meta?.["gov.gemastik/validationTool"] ?? annotations?.["gov.gemastik/validationTool"],
     );
     const serviceCode = normalizeServiceCode(
-      meta?.["gov.gemastik/serviceCode"]
-      ?? annotations?.["gov.gemastik/serviceCode"],
+      meta?.["gov.gemastik/serviceCode"] ?? annotations?.["gov.gemastik/serviceCode"],
     );
     const operationRole = normalizeOperationRole(
-      meta?.["gov.gemastik/operationRole"]
-      ?? annotations?.["gov.gemastik/operationRole"],
+      meta?.["gov.gemastik/operationRole"] ?? annotations?.["gov.gemastik/operationRole"],
     );
     const safeMetadata = sanitizeTrace({
       annotations: tool.annotations,
       execution: tool.execution,
       title: tool.title,
     }) as Record<string, unknown>;
-    const attachmentRequirements =
-      normalizeAttachmentRequirements(documentPolicy);
+    const attachmentRequirements = normalizeAttachmentRequirements(documentPolicy);
     return {
       name: tool.name,
       description: (tool.description ?? "").slice(0, 2000),
@@ -237,13 +300,34 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
   });
 }
 
-async function invokeMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string, signal?: AbortSignal): Promise<McpCallResult> {
-  let dispatched = false;
+async function invokeMcpTool(
+  connection: McpConnectionSecret,
+  name: string,
+  input: unknown,
+  mutation: boolean,
+  idempotencyKey?: string,
+  signal?: AbortSignal,
+): Promise<McpCallResult> {
+  const dispatchState = { dispatched: false };
   try {
     const result = await withClient(connection, CALL_TIMEOUT_MS, signal, async (client) => {
       signal?.throwIfAborted();
-      dispatched = true;
-      return client.callTool({ name, arguments: (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>, _meta: idempotencyKey ? { idempotencyKey } : undefined }, undefined, { timeout: CALL_TIMEOUT_MS, maxTotalTimeout: CALL_TIMEOUT_MS, ...(signal ? { signal } : {}) });
+      dispatchState.dispatched = true;
+      return client.callTool(
+        {
+          name,
+          arguments: (input && typeof input === "object" && !Array.isArray(input)
+            ? input
+            : {}) as Record<string, unknown>,
+          _meta: idempotencyKey ? { idempotencyKey } : undefined,
+        },
+        undefined,
+        {
+          timeout: CALL_TIMEOUT_MS,
+          maxTotalTimeout: CALL_TIMEOUT_MS,
+          ...(signal ? { signal } : {}),
+        },
+      );
     });
     if (result.isError) {
       const validationFeedback = validationFeedbackFromToolResult(result);
@@ -253,18 +337,45 @@ async function invokeMcpTool(connection: McpConnectionSecret, name: string, inpu
     }
     return { status: "success", result, retryable: false };
   } catch (error) {
-    if (signal?.aborted) return { status: "error", error: "MCP request cancelled", retryable: !mutation && !dispatched };
+    if (signal?.aborted)
+      return {
+        status: "error",
+        error: "MCP request cancelled",
+        retryable: !mutation && !dispatchState.dispatched,
+      };
     const validationFeedback = validationFeedbackFromError(error);
     if (validationFeedback) {
-      return { status: "error", error: "MCP validation failed", validationFeedback, retryable: true };
+      return {
+        status: "error",
+        error: "MCP validation failed",
+        validationFeedback,
+        retryable: true,
+      };
     }
-    if (error instanceof McpError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
-    if (mutation && dispatched) return { status: "unknown", retryable: false, verificationHint: "Verify the external system before attempting another mutation." };
-    return { status: "error", error: errorMessage(error), retryable: !mutation && !dispatched };
+    if (error instanceof McpError)
+      return { status: "error", error: "MCP tool rejected the request", retryable: false };
+    if (mutation && dispatchState.dispatched)
+      return {
+        status: "unknown",
+        retryable: false,
+        verificationHint: "Verify the external system before attempting another mutation.",
+      };
+    return {
+      status: "error",
+      error: errorMessage(error),
+      retryable: !mutation && !dispatchState.dispatched,
+    };
   }
 }
 
-export async function callMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string, signal?: AbortSignal): Promise<McpCallResult> {
+export async function callMcpTool(
+  connection: McpConnectionSecret,
+  name: string,
+  input: unknown,
+  mutation: boolean,
+  idempotencyKey?: string,
+  signal?: AbortSignal,
+): Promise<McpCallResult> {
   const response = await invokeMcpTool(connection, name, input, mutation, idempotencyKey, signal);
   return response.status === "success"
     ? { ...response, result: sanitizeTrace(response.result) }

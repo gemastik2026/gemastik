@@ -8,7 +8,8 @@ const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
 suite("Gov-Agent conversation start", () => {
   it("creates an active conversation through the production RPC contract", async () => {
     const db = adminClient();
-    const binding = crypto.createHash("sha256")
+    const binding = crypto
+      .createHash("sha256")
       .update(`conversation-start-${crypto.randomUUID()}`)
       .digest("hex");
     let conversationId: string | undefined;

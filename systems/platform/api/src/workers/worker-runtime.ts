@@ -15,33 +15,27 @@ export async function runWorker(
   });
   const config = app.get(ConfigService).getOrThrow<AppConfig>("app");
   const tick = resolve(app);
-  let stopping = false;
+  const state = { stopping: false };
   const shutdown = () => {
-    stopping = true;
+    state.stopping = true;
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
-  process.stdout.write(
-    `${label} worker started (${config.WORKER_ID ?? "auto"})\n`,
-  );
+  process.stdout.write(`${label} worker started (${config.WORKER_ID ?? "auto"})\n`);
   try {
-    while (!stopping) {
+    while (!state.stopping) {
       let processed = false;
       try {
         processed = await tick();
       } catch (error) {
         process.stderr.write(
           `${label} worker tick failed: ${
-            error instanceof Error
-              ? (error.stack ?? error.message)
-              : String(error)
+            error instanceof Error ? (error.stack ?? error.message) : String(error)
           }\n`,
         );
       }
       if (!processed) {
-        await new Promise((resolveWait) =>
-          setTimeout(resolveWait, config.WORKER_POLL_INTERVAL_MS),
-        );
+        await new Promise((resolveWait) => setTimeout(resolveWait, config.WORKER_POLL_INTERVAL_MS));
       }
     }
   } finally {

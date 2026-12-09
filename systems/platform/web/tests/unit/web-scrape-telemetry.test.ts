@@ -7,24 +7,22 @@ import {
   scrapeMetricLines,
   scrapeResultMetricLine,
 } from "@/lib/web-scraping/telemetry";
-import {
-  sanitizeAuditMetadata,
-  stableFailureCode,
-  escapeCsvText,
-} from "@/lib/audit/sanitize";
+import { sanitizeAuditMetadata, stableFailureCode, escapeCsvText } from "@/lib/audit/sanitize";
 
 const institutionId = "00000000-0000-4000-8000-000000000010";
 const resourceId = "00000000-0000-4000-8000-000000000011";
 
 describe("web scraping telemetry allowlist", () => {
   it("builds a scrape job event from allowlisted fields only", () => {
-    expect(safeWebScrapeEvent({
-      institutionId,
-      resourceId,
-      operation: "scrape",
-      toState: "queued",
-      outcome: "success",
-    })).toEqual({
+    expect(
+      safeWebScrapeEvent({
+        institutionId,
+        resourceId,
+        operation: "scrape",
+        toState: "queued",
+        outcome: "success",
+      }),
+    ).toEqual({
       institutionId,
       resourceId,
       operation: "scrape",
@@ -49,14 +47,16 @@ describe("web scraping telemetry allowlist", () => {
       { rawHtml: "<script>alert(1)</script>" },
     ];
     for (const extra of forbidden) {
-      expect(() => safeWebScrapeEvent({
-        institutionId,
-        resourceId,
-        operation: "scrape",
-        toState: "queued",
-        outcome: "success",
-        ...extra,
-      })).toThrow("UNSAFE_TELEMETRY_FIELD");
+      expect(() =>
+        safeWebScrapeEvent({
+          institutionId,
+          resourceId,
+          operation: "scrape",
+          toState: "queued",
+          outcome: "success",
+          ...extra,
+        }),
+      ).toThrow("UNSAFE_TELEMETRY_FIELD");
     }
   });
 
@@ -71,38 +71,44 @@ describe("web scraping telemetry allowlist", () => {
       { outcome: "unknown" },
       { operation: "batch" },
     ]) {
-      expect(() => safeWebScrapeEvent({
-        institutionId,
-        resourceId,
-        operation: "map",
-        outcome: "success",
-        ...extra,
-      })).toThrow("UNSAFE_TELEMETRY_FIELD");
+      expect(() =>
+        safeWebScrapeEvent({
+          institutionId,
+          resourceId,
+          operation: "map",
+          outcome: "success",
+          ...extra,
+        }),
+      ).toThrow("UNSAFE_TELEMETRY_FIELD");
     }
   });
 
   it("builds a knowledge publication event from allowlisted fields", () => {
-    expect(safeKnowledgePublicationEvent({
-      institutionId,
-      resourceId,
-      action: "publish",
-      toState: "published",
-      outcome: "success",
-    })).toEqual({
+    expect(
+      safeKnowledgePublicationEvent({
+        institutionId,
+        resourceId,
+        action: "publish",
+        toState: "published",
+        outcome: "success",
+      }),
+    ).toEqual({
       institutionId,
       resourceId,
       action: "publish",
       toState: "published",
       outcome: "success",
     });
-    expect(() => safeKnowledgePublicationEvent({
-      institutionId,
-      resourceId,
-      action: "unpublish",
-      toState: "unpublished",
-      outcome: "success",
-      upstream: "response",
-    } as never)).toThrow("UNSAFE_TELEMETRY_FIELD");
+    expect(() =>
+      safeKnowledgePublicationEvent({
+        institutionId,
+        resourceId,
+        action: "unpublish",
+        toState: "unpublished",
+        outcome: "success",
+        upstream: "response",
+      }),
+    ).toThrow("UNSAFE_TELEMETRY_FIELD");
   });
 
   it("audit metadata drops identifiers and rejects unknown keys", () => {
@@ -120,13 +126,15 @@ describe("web scraping telemetry allowlist", () => {
       { selector: "#secret-selector-7241" },
       { storageKey: "inst/job/md" },
     ]) {
-      expect(() => scrapeAuditMetadata({
-        institutionId,
-        resourceId,
-        operation: "scrape",
-        outcome: "success",
-        ...leaked,
-      } as never)).toThrow("UNSAFE_TELEMETRY_FIELD");
+      expect(() =>
+        scrapeAuditMetadata({
+          institutionId,
+          resourceId,
+          operation: "scrape",
+          outcome: "success",
+          ...leaked,
+        } as never),
+      ).toThrow("UNSAFE_TELEMETRY_FIELD");
     }
   });
 
@@ -153,15 +161,18 @@ describe("web scraping telemetry allowlist", () => {
   });
 
   it("emits only the named metrics with enum labels", () => {
-    const lines = scrapeMetricLines("web_scrape.job_transitioned", safeWebScrapeEvent({
-      institutionId,
-      resourceId,
-      operation: "crawl",
-      fromState: "scraping",
-      toState: "needs_review",
-      outcome: "success",
-      durationMs: 1200,
-    }));
+    const lines = scrapeMetricLines(
+      "web_scrape.job_transitioned",
+      safeWebScrapeEvent({
+        institutionId,
+        resourceId,
+        operation: "crawl",
+        fromState: "scraping",
+        toState: "needs_review",
+        outcome: "success",
+        durationMs: 1200,
+      }),
+    );
     expect(lines).toEqual([
       'web_scrape_jobs_total{operation="crawl",state="needs_review"} 1',
       'web_scrape_attempt_duration_seconds{operation="crawl",outcome="success"} 1.200',
@@ -170,17 +181,21 @@ describe("web scraping telemetry allowlist", () => {
   });
 
   it("emits the publication and result metrics with the named labels", () => {
-    expect(scrapeMetricLines("knowledge.published", safeKnowledgePublicationEvent({
-      institutionId,
-      resourceId,
-      action: "publish",
-      toState: "published",
-      outcome: "success",
-    }))).toEqual([
-      'knowledge_publication_total{action="publish",outcome="success"} 1',
-    ]);
-    expect(scrapeResultMetricLine("crawl", "indexed"))
-      .toBe('web_scrape_results_total{operation="crawl",state="indexed"} 1');
+    expect(
+      scrapeMetricLines(
+        "knowledge.published",
+        safeKnowledgePublicationEvent({
+          institutionId,
+          resourceId,
+          action: "publish",
+          toState: "published",
+          outcome: "success",
+        }),
+      ),
+    ).toEqual(['knowledge_publication_total{action="publish",outcome="success"} 1']);
+    expect(scrapeResultMetricLine("crawl", "indexed")).toBe(
+      'web_scrape_results_total{operation="crawl",state="indexed"} 1',
+    );
   });
 
   it("never renders canaries in any sink", () => {
@@ -198,11 +213,13 @@ describe("web scraping telemetry allowlist", () => {
       toState: "queued",
       outcome: "success",
     });
-    const auditJson = JSON.stringify(scrapeAuditRecord({
-      action: "web_scrape.job_created",
-      objectType: "web_scrape_job",
-      event,
-    }));
+    const auditJson = JSON.stringify(
+      scrapeAuditRecord({
+        action: "web_scrape.job_created",
+        objectType: "web_scrape_job",
+        event,
+      }),
+    );
     const loggerJson = JSON.stringify(event);
     const metricText = scrapeMetricLines("web_scrape.job_created", event).join("\n");
     const sinks = [auditJson, loggerJson, metricText];
@@ -225,8 +242,8 @@ describe("audit sanitize helpers", () => {
     expect(escapeCsvText("+1-2")).toBe("'+1-2");
     expect(escapeCsvText("-1")).toBe("'-1");
     expect(escapeCsvText("@cmd")).toBe("'@cmd");
-    expect(escapeCsvText("plain, text")).toBe("\"plain, text\"");
-    expect(escapeCsvText("a\"b")).toBe("\"a\"\"b\"");
+    expect(escapeCsvText("plain, text")).toBe('"plain, text"');
+    expect(escapeCsvText('a"b')).toBe('"a""b"');
   });
 
   it("sanitizeAuditMetadata drops secret keys and bounded values", () => {

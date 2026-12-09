@@ -1,32 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import {
-  AiGatewayError,
-  createAiGateway,
-  normalizeOllamaBaseUrl,
-} from "@/lib/ai/gateway";
+import { type AiGatewayError, createAiGateway, normalizeOllamaBaseUrl } from "@/lib/ai/gateway";
 
 const toolTurnRequest = {
   messages: [{ role: "user" as const, content: "Periksa paket skill." }],
-  tools: [{
-    name: "exec_shell",
-    description: "Menjalankan command pada workspace sesi.",
-    inputSchema: { type: "object", properties: { command: { type: "string" } } },
-  }],
+  tools: [
+    {
+      name: "exec_shell",
+      description: "Menjalankan command pada workspace sesi.",
+      inputSchema: { type: "object", properties: { command: { type: "string" } } },
+    },
+  ],
   signal: undefined as AbortSignal | undefined,
 };
 
 function chatResponse(message: unknown, extra: Record<string, unknown> = {}) {
-  return new Response(JSON.stringify({
-    message,
-    total_duration: 1_000_000,
-    prompt_eval_count: 30,
-    eval_count: 12,
-    ...extra,
-  }), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+  return new Response(
+    JSON.stringify({
+      message,
+      total_duration: 1_000_000,
+      prompt_eval_count: 30,
+      eval_count: 12,
+      ...extra,
+    }),
+    {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    },
+  );
 }
 
 const toolTurnFixture = {
@@ -34,12 +35,14 @@ const toolTurnFixture = {
     role: "assistant",
     content: "Saya akan memeriksa paket.",
     thinking: "private reasoning",
-    tool_calls: [{
-      function: {
-        name: "exec_shell",
-        arguments: { command: "cat SKILL.md" },
+    tool_calls: [
+      {
+        function: {
+          name: "exec_shell",
+          arguments: { command: "cat SKILL.md" },
+        },
       },
-    }],
+    ],
   },
   total_duration: 1_000_000,
   prompt_eval_count: 30,
@@ -48,15 +51,20 @@ const toolTurnFixture = {
 
 describe("AI gateway locked generation model", () => {
   it("sends Gemma vision to Ollama /api/generate", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      response: "Jawaban resmi.",
-      total_duration: 1_000,
-      prompt_eval_count: 12,
-      eval_count: 4,
-    }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    }));
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          response: "Jawaban resmi.",
+          total_duration: 1_000,
+          prompt_eval_count: 12,
+          eval_count: 4,
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
     const gateway = createAiGateway({
       baseUrl: "http://127.0.0.1:21434",
       fetchImpl,
@@ -87,7 +95,7 @@ describe("AI gateway locked generation model", () => {
       "http://ollama.example.test:11434",
       "http://user:secret@ollama:11434",
     ]) {
-      expect(() => normalizeOllamaBaseUrl(baseUrl)).toThrowError(
+      expect(() => normalizeOllamaBaseUrl(baseUrl)).toThrow(
         expect.objectContaining<Partial<AiGatewayError>>({
           code: "INVALID_BASE_URL",
         }),
@@ -98,7 +106,9 @@ describe("AI gateway locked generation model", () => {
 
 describe("AI gateway tool turns", () => {
   it("posts to /api/chat, never /api/generate", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     await gateway.toolTurn(toolTurnRequest);
@@ -109,7 +119,9 @@ describe("AI gateway tool turns", () => {
   });
 
   it("sends the configured model, stream false, messages, and OpenAI-shaped function definitions", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     await gateway.toolTurn(toolTurnRequest);
@@ -122,14 +134,16 @@ describe("AI gateway tool turns", () => {
     expect(requestBody).toEqual({
       model: GENERATION_MODEL,
       messages: toolTurnRequest.messages,
-      tools: [{
-        type: "function",
-        function: {
-          name: "exec_shell",
-          description: "Menjalankan command pada workspace sesi.",
-          parameters: { type: "object", properties: { command: { type: "string" } } },
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "exec_shell",
+            description: "Menjalankan command pada workspace sesi.",
+            parameters: { type: "object", properties: { command: { type: "string" } } },
+          },
         },
-      }],
+      ],
       stream: false,
     });
   });
@@ -150,16 +164,20 @@ describe("AI gateway tool turns", () => {
   });
 
   it("accepts tool call arguments as a JSON string", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(chatResponse({
-      role: "assistant",
-      content: "Membaca.",
-      tool_calls: [{
-        function: {
-          name: "exec_shell",
-          arguments: JSON.stringify({ command: "cat SKILL.md" }),
-        },
-      }],
-    }));
+    const fetchImpl = vi.fn().mockResolvedValue(
+      chatResponse({
+        role: "assistant",
+        content: "Membaca.",
+        tool_calls: [
+          {
+            function: {
+              name: "exec_shell",
+              arguments: JSON.stringify({ command: "cat SKILL.md" }),
+            },
+          },
+        ],
+      }),
+    );
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
@@ -170,14 +188,16 @@ describe("AI gateway tool turns", () => {
   });
 
   it("preserves multiple tool calls for the orchestrator to reject", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(chatResponse({
-      role: "assistant",
-      content: "Dua panggilan.",
-      tool_calls: [
-        { function: { name: "exec_shell", arguments: { command: "cat SKILL.md" } } },
-        { function: { name: "search_knowledge", arguments: { query: "PPID" } } },
-      ],
-    }));
+    const fetchImpl = vi.fn().mockResolvedValue(
+      chatResponse({
+        role: "assistant",
+        content: "Dua panggilan.",
+        tool_calls: [
+          { function: { name: "exec_shell", arguments: { command: "cat SKILL.md" } } },
+          { function: { name: "search_knowledge", arguments: { query: "PPID" } } },
+        ],
+      }),
+    );
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
@@ -193,10 +213,18 @@ describe("AI gateway tool turns", () => {
       const signal = init?.signal as AbortSignal;
       return new Promise((_resolve, reject) => {
         if (signal.aborted) {
-          reject(signal.reason);
+          reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
           return;
         }
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        signal.addEventListener(
+          "abort",
+          () => {
+            reject(
+              signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)),
+            );
+          },
+          { once: true },
+        );
       });
     });
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
@@ -220,9 +248,21 @@ describe("AI gateway tool turns", () => {
 
   it("rejects malformed tool arguments with OLLAMA_RESPONSE", async () => {
     const malformedArguments = [
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell", arguments: ["not", "object"] } }] },
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell", arguments: "{not json" } }] },
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell", arguments: "" } }] },
+      {
+        role: "assistant",
+        content: "x",
+        tool_calls: [{ function: { name: "exec_shell", arguments: ["not", "object"] } }],
+      },
+      {
+        role: "assistant",
+        content: "x",
+        tool_calls: [{ function: { name: "exec_shell", arguments: "{not json" } }],
+      },
+      {
+        role: "assistant",
+        content: "x",
+        tool_calls: [{ function: { name: "exec_shell", arguments: "" } }],
+      },
       { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell" } }] },
       { role: "assistant", content: "x", tool_calls: [{ function: {} }] },
     ];
@@ -244,10 +284,12 @@ describe("AI gateway tool turns", () => {
       { message: null },
     ];
     for (const body of malformedEnvelopes) {
-      const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }));
+      const fetchImpl = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
       const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
       await expect(gateway.toolTurn(toolTurnRequest)).rejects.toMatchObject({
         code: "OLLAMA_RESPONSE",

@@ -1,10 +1,4 @@
-export type TopicId =
-  | "ktp"
-  | "usaha"
-  | "bansos"
-  | "kesehatan"
-  | "pajak"
-  | "pengaduan";
+export type TopicId = "ktp" | "usaha" | "bansos" | "kesehatan" | "pajak" | "pengaduan";
 
 export type MessageRole = "assistant" | "user";
 
@@ -101,7 +95,7 @@ let messageSequence = 0;
 
 function createMessage(role: MessageRole, text: string): ChatMessage {
   messageSequence += 1;
-  return { id: `${role}-${messageSequence}`, role, text: text.trim() };
+  return { id: `${role}-${String(messageSequence)}`, role, text: text.trim() };
 }
 
 export function createUserMessage(text: string): ChatMessage {
@@ -109,8 +103,7 @@ export function createUserMessage(text: string): ChatMessage {
 }
 
 export function getSimulatedReply(text: string, topicId?: TopicId): ChatMessage {
-  const inferredTopic =
-    topicId ?? TOPIC_KEYWORDS.find(([, pattern]) => pattern.test(text))?.[0];
+  const inferredTopic = topicId ?? TOPIC_KEYWORDS.find(([, pattern]) => pattern.test(text))?.[0];
 
   if (inferredTopic) {
     return createMessage("assistant", TOPIC_RESPONSES[inferredTopic]);

@@ -124,26 +124,33 @@ suite("Gov-Agent Agents SDK integration", () => {
   it("2. full submission journey through consent, review, confirmation", async () => {
     const conversation = await svc.newConversation(bindingHash);
     makeLive({
-      tools: [{
-        id: crypto.randomUUID(),
-        ownerScope: "institution",
-        institutionId,
-        connectionId: crypto.randomUUID(),
-        name: "ajukan",
-        runtimeName: "ajukan",
-        description: "Ajukan permohonan",
-        inputSchema: { type: "object", properties: {} },
-        mutation: true,
-        requiresConfirmation: true,
-        accessPolicy: null,
-        documentPolicies: [],
-        available: true,
-        unavailableReason: null,
-      }],
+      tools: [
+        {
+          id: crypto.randomUUID(),
+          ownerScope: "institution",
+          institutionId,
+          connectionId: crypto.randomUUID(),
+          name: "ajukan",
+          runtimeName: "ajukan",
+          description: "Ajukan permohonan",
+          inputSchema: { type: "object", properties: {} },
+          mutation: true,
+          requiresConfirmation: true,
+          accessPolicy: null,
+          documentPolicies: [],
+          available: true,
+          unavailableReason: null,
+        },
+      ],
     });
     const gateState: GateState = {
       schemaVersion: 1,
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: true,
+      },
       pendingPrompt: null,
       consentId: crypto.randomUUID(),
       confirmationId: crypto.randomUUID(),
@@ -159,8 +166,21 @@ suite("Gov-Agent Agents SDK integration", () => {
       state: "awaiting_confirmation",
       gateState,
       runState: null,
-      messages: [{ id: crypto.randomUUID(), role: "user", content: "yes", status: "committed", citations: [] }],
-      event: { action: "turn_terminal", state: "awaiting_confirmation", timestamp: new Date().toISOString(), correlationId: crypto.randomUUID() },
+      messages: [
+        {
+          id: crypto.randomUUID(),
+          role: "user",
+          content: "yes",
+          status: "committed",
+          citations: [],
+        },
+      ],
+      event: {
+        action: "turn_terminal",
+        state: "awaiting_confirmation",
+        timestamp: new Date().toISOString(),
+        correlationId: crypto.randomUUID(),
+      },
     });
 
     const chunks = await collectStream(svc, conversation.conversationId, bindingHash, {
@@ -176,7 +196,12 @@ suite("Gov-Agent Agents SDK integration", () => {
     const conversation = await svc.newConversation(bindingHash);
     const gateState: GateState = {
       schemaVersion: 1,
-      checklist: { fieldsComplete: true, consentRecorded: false, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: false,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       pendingPrompt: null,
       consentId: crypto.randomUUID(),
       confirmationId: null,
@@ -209,7 +234,12 @@ suite("Gov-Agent Agents SDK integration", () => {
     const conversation = await svc.newConversation(bindingHash);
     const gateState: GateState = {
       schemaVersion: 1,
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       pendingPrompt: null,
       consentId: crypto.randomUUID(),
       confirmationId: null,
@@ -241,7 +271,12 @@ suite("Gov-Agent Agents SDK integration", () => {
     const conversation = await svc.newConversation(bindingHash);
     const gateState: GateState = {
       schemaVersion: 1,
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: false,
+      },
       pendingPrompt: null,
       consentId: crypto.randomUUID(),
       confirmationId: crypto.randomUUID(),
@@ -322,23 +357,17 @@ suite("Gov-Agent Agents SDK integration", () => {
 
     await svc.deleteConversation(conversation.conversationId, bindingHash);
 
-    await expect(
-      svc.getConversation(conversation.conversationId, bindingHash),
-    ).rejects.toThrow("CONVERSATION_NOT_FOUND");
+    await expect(svc.getConversation(conversation.conversationId, bindingHash)).rejects.toThrow(
+      "CONVERSATION_NOT_FOUND",
+    );
   });
 
   it("8. non-service roles cannot read citizen data", async () => {
-    const { error: msgError } = await admin
-      .from("agent_messages")
-      .select("id")
-      .limit(1);
+    const { error: msgError } = await admin.from("agent_messages").select("id").limit(1);
     expect(msgError).toBeNull();
 
     const anonymousClient = adminClient();
-    const { error: anonError } = await anonymousClient
-      .from("agent_messages")
-      .select("id")
-      .limit(1);
+    const { error: anonError } = await anonymousClient.from("agent_messages").select("id").limit(1);
     expect(anonError?.code).toBe("42501");
   });
 

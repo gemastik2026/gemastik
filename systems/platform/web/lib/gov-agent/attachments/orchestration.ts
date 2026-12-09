@@ -4,7 +4,11 @@ import type { Citation } from "@/lib/gov-agent/contracts";
 import type { AttachmentRepository } from "./repository";
 import type { LiveGovAgent } from "../live-agent";
 import type { AttachmentImageResult, TurnAttachment } from "./runtime";
-import { validateAttachmentAssignments, type AttachmentAssignment, type ValidatedAttachmentAssignment } from "./policy";
+import {
+  validateAttachmentAssignments,
+  type AttachmentAssignment,
+  type ValidatedAttachmentAssignment,
+} from "./policy";
 import { readTurnAttachmentArtifacts } from "./runtime";
 
 export async function prepareMcpAttachments(input: {

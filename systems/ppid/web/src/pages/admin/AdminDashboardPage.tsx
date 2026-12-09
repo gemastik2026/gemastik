@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Area,
   AreaChart,
@@ -11,7 +11,7 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-} from "recharts"
+} from "recharts";
 import {
   AlertCircle,
   ArrowRight,
@@ -22,14 +22,14 @@ import {
   MessageSquareWarning,
   RefreshCcw,
   XCircle,
-} from "lucide-react"
-import { apiFetch, formatDate } from "@/lib/api"
-import type { ApplicationSummary, DashboardActivityPoint, DashboardStats } from "@/types/api"
-import { PageHeader } from "@/components/admin/page-header"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+} from "lucide-react";
+import { apiFetch, formatDate } from "@/lib/api";
+import type { ApplicationSummary, DashboardActivityPoint, DashboardStats } from "@/types/api";
+import { PageHeader } from "@/components/admin/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Empty,
   EmptyContent,
@@ -37,10 +37,17 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import StatusBadge from "@/components/StatusBadge"
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import StatusBadge from "@/components/StatusBadge";
 
 const emptyStats: DashboardStats = {
   total: 0,
@@ -50,7 +57,7 @@ const emptyStats: DashboardStats = {
   objections_total: 0,
   objections_pending: 0,
   objections_responded: 0,
-}
+};
 
 const metricCards = [
   {
@@ -103,12 +110,12 @@ const metricCards = [
     iconClassName: "bg-primary/10 text-primary",
   },
 ] as const satisfies Array<{
-  key: keyof DashboardStats
-  title: string
-  description: string
-  icon: React.ComponentType<React.ComponentProps<"svg">>
-  iconClassName: string
-}>
+  key: keyof DashboardStats;
+  title: string;
+  description: string;
+  icon: React.ComponentType<React.ComponentProps<"svg">>;
+  iconClassName: string;
+}>;
 
 const distributionMeta = [
   {
@@ -130,19 +137,13 @@ const distributionMeta = [
     badgeClassName: "bg-destructive/10 text-destructive",
   },
 ] as const satisfies Array<{
-  name: string
-  key: keyof Pick<DashboardStats, "pending" | "approved" | "rejected">
-  color: string
-  badgeClassName: string
-}>
+  name: string;
+  key: keyof Pick<DashboardStats, "pending" | "approved" | "rejected">;
+  color: string;
+  badgeClassName: string;
+}>;
 
-function DashboardMetricGrid({
-  loading,
-  stats,
-}: {
-  loading: boolean
-  stats: DashboardStats
-}) {
+function DashboardMetricGrid({ loading, stats }: { loading: boolean; stats: DashboardStats }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={loading}>
       {loading ? (
@@ -184,7 +185,7 @@ function DashboardMetricGrid({
         </Card>
       ))}
     </div>
-  )
+  );
 }
 
 function DashboardChartSkeleton() {
@@ -204,7 +205,7 @@ function DashboardChartSkeleton() {
         <Skeleton className="h-4 w-24" />
       </div>
     </div>
-  )
+  );
 }
 
 function ActivityAccessibleTable({ activity }: { activity: DashboardActivityPoint[] }) {
@@ -230,15 +231,15 @@ function ActivityAccessibleTable({ activity }: { activity: DashboardActivityPoin
         </tbody>
       </table>
     </div>
-  )
+  );
 }
 
 function DashboardRecentRequests({
   loading,
   recent,
 }: {
-  loading: boolean
-  recent: ApplicationSummary[]
+  loading: boolean;
+  recent: ApplicationSummary[];
 }) {
   if (loading) {
     return (
@@ -248,7 +249,7 @@ function DashboardRecentRequests({
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-12 w-full" />
       </div>
-    )
+    );
   }
 
   if (recent.length === 0) {
@@ -265,7 +266,7 @@ function DashboardRecentRequests({
         </EmptyHeader>
         <EmptyContent />
       </Empty>
-    )
+    );
   }
 
   return (
@@ -284,13 +285,14 @@ function DashboardRecentRequests({
           {recent.map((item) => (
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap">
-                <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
+                <Badge
+                  variant="outline"
+                  className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold"
+                >
                   {item.ticket_number}
                 </Badge>
               </TableCell>
-              <TableCell className="font-medium text-foreground">
-                {item.nama_lengkap}
-              </TableCell>
+              <TableCell className="font-medium text-foreground">{item.nama_lengkap}</TableCell>
               <TableCell>
                 <StatusBadge status={item.status} />
               </TableCell>
@@ -299,7 +301,7 @@ function DashboardRecentRequests({
               </TableCell>
               <TableCell className="text-right">
                 <Button asChild variant="ghost" size="sm">
-                  <Link to={`/admin/permohonan/${item.id}`}>
+                  <Link to={`/admin/permohonan/${String(item.id)}`}>
                     <Eye data-icon="inline-start" />
                     Detail
                   </Link>
@@ -310,49 +312,56 @@ function DashboardRecentRequests({
         </TableBody>
       </Table>
     </div>
-  )
+  );
 }
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState(emptyStats)
-  const [activity, setActivity] = useState<DashboardActivityPoint[]>([])
-  const [recent, setRecent] = useState<ApplicationSummary[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
+  const [stats, setStats] = useState(emptyStats);
+  const [activity, setActivity] = useState<DashboardActivityPoint[]>([]);
+  const [recent, setRecent] = useState<ApplicationSummary[]>([]);
+  const [loadedKey, setLoadedKey] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const loading = loadedKey !== refreshKey;
 
   useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
+    const controller = new AbortController();
+    const key = refreshKey;
 
     Promise.all([
       apiFetch<DashboardStats>("/api/admin/dashboard/summary", { signal: controller.signal }),
-      apiFetch<DashboardActivityPoint[]>("/api/admin/dashboard/activity?days=30", { signal: controller.signal }),
-      apiFetch<ApplicationSummary[]>("/api/admin/dashboard/recent?limit=5", { signal: controller.signal }),
+      apiFetch<DashboardActivityPoint[]>("/api/admin/dashboard/activity?days=30", {
+        signal: controller.signal,
+      }),
+      apiFetch<ApplicationSummary[]>("/api/admin/dashboard/recent?limit=5", {
+        signal: controller.signal,
+      }),
     ])
       .then(([summary, points, applications]) => {
-        setStats(summary)
-        setActivity(points)
-        setRecent(applications)
+        setStats(summary);
+        setActivity(points);
+        setRecent(applications);
+        setError(null);
       })
       .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return
-        setError(caught instanceof Error ? caught.message : "Dashboard gagal dimuat.")
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setError(caught instanceof Error ? caught.message : "Dashboard gagal dimuat.");
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
+        if (!controller.signal.aborted) setLoadedKey(key);
+      });
 
-    return () => controller.abort()
-  }, [refreshKey])
+    return () => {
+      controller.abort();
+    };
+  }, [refreshKey]);
 
   const distribution = distributionMeta.map((item) => ({
     name: item.name,
     value: stats[item.key],
     color: item.color,
     badgeClassName: item.badgeClassName,
-  }))
+  }));
 
   return (
     <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
@@ -369,7 +378,14 @@ export default function AdminDashboardPage() {
           <AlertDescription>
             <p>{error}</p>
             <div className="mt-3">
-              <Button type="button" variant="outline" onClick={() => setRefreshKey((value) => value + 1)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setError(null);
+                  setRefreshKey((value) => value + 1);
+                }}
+              >
                 <RefreshCcw data-icon="inline-start" />
                 Coba Lagi
               </Button>
@@ -398,7 +414,11 @@ export default function AdminDashboardPage() {
                     <div className="h-72 w-full pt-2" aria-hidden="true">
                       <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={activity}>
-                          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+                          <CartesianGrid
+                            vertical={false}
+                            stroke="var(--border)"
+                            strokeDasharray="3 3"
+                          />
                           <XAxis
                             dataKey="date"
                             tickFormatter={(value: string) =>
@@ -488,9 +508,7 @@ export default function AdminDashboardPage() {
                           <Badge variant="outline" className={item.badgeClassName}>
                             {item.name}
                           </Badge>
-                          <p className="mt-3 text-2xl font-semibold tracking-tight">
-                            {item.value}
-                          </p>
+                          <p className="mt-3 text-2xl font-semibold tracking-tight">{item.value}</p>
                         </div>
                       ))}
                     </div>
@@ -523,5 +541,5 @@ export default function AdminDashboardPage() {
         </>
       ) : null}
     </div>
-  )
+  );
 }

@@ -39,7 +39,7 @@ export async function bootstrapPlatformAdmin(
   if (!parsed.success) throw new Error("A valid email is required.");
 
   const runtime = dependencies ?? {
-    createAdminSupabase: () => createAdminSupabase() as BootstrapAdminClient,
+    createAdminSupabase: () => createAdminSupabase(),
   };
   const supabase = runtime.createAdminSupabase();
   let user: { id: string } | undefined;
@@ -57,10 +57,12 @@ export async function bootstrapPlatformAdmin(
 
   if (!user) throw new Error("Unable to find user.");
 
-  const { error } = await supabase.from("profiles").upsert(
-    { id: user.id, email: parsed.data, global_role: "platform_admin" },
-    { onConflict: "id" },
-  );
+  const { error } = await supabase
+    .from("profiles")
+    .upsert(
+      { id: user.id, email: parsed.data, global_role: "platform_admin" },
+      { onConflict: "id" },
+    );
   if (error) throw new Error("Unable to promote user.");
 
   return { email: parsed.data, invited: false };

@@ -72,12 +72,25 @@ type Builder = {
 
 function makeBuilder(): Builder {
   const builder = {} as Builder;
-  for (const name of ["select", "eq", "in", "is", "order", "limit", "insert", "upsert", "update", "delete"]) {
+  for (const name of [
+    "select",
+    "eq",
+    "in",
+    "is",
+    "order",
+    "limit",
+    "insert",
+    "upsert",
+    "update",
+    "delete",
+  ]) {
     builder[name as keyof Builder] = vi.fn((..._args: unknown[]) => builder) as Mock;
   }
   builder.single = vi.fn().mockResolvedValue({ data: null, error: null });
   builder.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-  builder.then = vi.fn((resolve: (value: unknown) => unknown) => resolve({ data: null, error: null })) as Mock;
+  builder.then = vi.fn((resolve: (value: unknown) => unknown) =>
+    resolve({ data: null, error: null }),
+  ) as Mock;
   return builder;
 }
 
@@ -120,7 +133,7 @@ function makeFakeDb(): FakeDb {
 }
 
 function dbLayer(fake: FakeDb) {
-  return createAttemptDatabase(fake.db as unknown as Parameters<typeof createAttemptDatabase>[0]);
+  return createAttemptDatabase(fake.db);
 }
 
 type Counts = Parameters<typeof deriveStateFromCounts>[1];
@@ -142,30 +155,36 @@ function counts(partial: Partial<Counts> = {}): Counts {
 
 describe("storageKeyForScrape (owner prefixes)", () => {
   it("prefixes an institution artifact with the institution id and the job", () => {
-    expect(storageKeyForScrape({
-      ownerScope: "institution",
-      institutionId: INSTITUTION,
-      jobId: "job-1",
-      artifactPath: "result.md",
-    })).toBe(`${INSTITUTION}/job-1/result.md`);
+    expect(
+      storageKeyForScrape({
+        ownerScope: "institution",
+        institutionId: INSTITUTION,
+        jobId: "job-1",
+        artifactPath: "result.md",
+      }),
+    ).toBe(`${INSTITUTION}/job-1/result.md`);
   });
 
   it("prefixes a Platform artifact with platform and the job", () => {
-    expect(storageKeyForScrape({
-      ownerScope: "platform",
-      institutionId: null,
-      jobId: "job-2",
-      artifactPath: "result.md",
-    })).toBe("platform/job-2/result.md");
+    expect(
+      storageKeyForScrape({
+        ownerScope: "platform",
+        institutionId: null,
+        jobId: "job-2",
+        artifactPath: "result.md",
+      }),
+    ).toBe("platform/job-2/result.md");
   });
 
   it("rejects an institution artifact without an institution id", () => {
-    expect(() => storageKeyForScrape({
-      ownerScope: "institution",
-      institutionId: null,
-      jobId: "job-3",
-      artifactPath: "result.md",
-    })).toThrow("WEB_SCRAPE_OWNER_PREFIX_MISSING");
+    expect(() =>
+      storageKeyForScrape({
+        ownerScope: "institution",
+        institutionId: null,
+        jobId: "job-3",
+        artifactPath: "result.md",
+      }),
+    ).toThrow("WEB_SCRAPE_OWNER_PREFIX_MISSING");
   });
 });
 
@@ -173,16 +192,18 @@ describe("claimNextAttempt (claimed owner prefix)", () => {
   it("derives ownerScope, institutionId and ownerPrefix from the claimed Space", async () => {
     const fake = makeFakeDb();
     fake.rpc.mockResolvedValue({
-      data: [{
-        id: "attempt-1",
-        job_id: "job-1",
-        knowledge_space_id: SPACE,
-        operation: "scrape",
-        attempt: 1,
-        max_automatic_retries: 2,
-        firecrawl_job_id: null,
-        lease_owner: "worker-1",
-      }],
+      data: [
+        {
+          id: "attempt-1",
+          job_id: "job-1",
+          knowledge_space_id: SPACE,
+          operation: "scrape",
+          attempt: 1,
+          max_automatic_retries: 2,
+          firecrawl_job_id: null,
+          lease_owner: "worker-1",
+        },
+      ],
       error: null,
     });
     const spaces = fake.tables.get("knowledge_spaces")!;
@@ -192,7 +213,11 @@ describe("claimNextAttempt (claimed owner prefix)", () => {
     });
     const jobs = fake.tables.get("web_scrape_jobs")!;
     jobs.single.mockResolvedValue({
-      data: { source_url: "https://example.go.id/beranda", request_options: scrapeOptions(), cancel_requested_at: null },
+      data: {
+        source_url: "https://example.go.id/beranda",
+        request_options: scrapeOptions(),
+        cancel_requested_at: null,
+      },
       error: null,
     });
     createAdminSupabaseMock.mockReturnValue(fake.db);
@@ -216,22 +241,30 @@ describe("claimNextAttempt (claimed owner prefix)", () => {
 
 describe("validateRetainedJobOptions", () => {
   it("unwraps a retained full scrape request payload", () => {
-    expect(validateRetainedJobOptions({
-      operation: "scrape",
-      options: {
+    expect(
+      validateRetainedJobOptions({
         operation: "scrape",
-        sourceUrl: "https://example.go.id/beranda",
-        options: scrapeOptions(),
-      },
-    })).toEqual(scrapeOptions());
+        options: {
+          operation: "scrape",
+          sourceUrl: "https://example.go.id/beranda",
+          options: scrapeOptions(),
+        },
+      }),
+    ).toEqual(scrapeOptions());
   });
 });
 
 describe("deriveStateFromCounts (migration recompute semantics)", () => {
   it("returns needs_review whenever any result is awaiting review", () => {
-    expect(deriveStateFromCounts("scrape", counts({ needsReview: 1, acquired: 1 }))).toBe("needs_review");
-    expect(deriveStateFromCounts("scrape", counts({ needsReview: 1, indexing: 1 }))).toBe("needs_review");
-    expect(deriveStateFromCounts("map", counts({ needsReview: 1, discovered: 2, nonDiscovery: 0 }))).toBe("needs_review");
+    expect(deriveStateFromCounts("scrape", counts({ needsReview: 1, acquired: 1 }))).toBe(
+      "needs_review",
+    );
+    expect(deriveStateFromCounts("scrape", counts({ needsReview: 1, indexing: 1 }))).toBe(
+      "needs_review",
+    );
+    expect(
+      deriveStateFromCounts("map", counts({ needsReview: 1, discovered: 2, nonDiscovery: 0 })),
+    ).toBe("needs_review");
   });
 
   it("returns indexing when indexing is in progress and nothing is awaiting review", () => {
@@ -239,15 +272,25 @@ describe("deriveStateFromCounts (migration recompute semantics)", () => {
   });
 
   it("keeps a map job queued until every result is a durable discovery, then purging", () => {
-    expect(deriveStateFromCounts("map", counts({ discovered: 3, nonDiscovery: 0 }))).toBe("purging");
+    expect(deriveStateFromCounts("map", counts({ discovered: 3, nonDiscovery: 0 }))).toBe(
+      "purging",
+    );
     expect(deriveStateFromCounts("map", counts({ discovered: 3, nonDiscovery: 1 }))).toBe("queued");
-    expect(deriveStateFromCounts("map", counts({ discovered: 0, nonDiscovery: 0 }))).toBe("purging");
-    expect(deriveStateFromCounts("map", counts({ discovered: 2, failed: 1, nonDiscovery: 1 }))).toBe("queued");
+    expect(deriveStateFromCounts("map", counts({ discovered: 0, nonDiscovery: 0 }))).toBe(
+      "purging",
+    );
+    expect(
+      deriveStateFromCounts("map", counts({ discovered: 2, failed: 1, nonDiscovery: 1 })),
+    ).toBe("queued");
   });
 
   it("reaches purging for a content job once every content result is terminal with at least one indexed", () => {
-    expect(deriveStateFromCounts("scrape", counts({ acquired: 3, indexed: 2, rejected: 1 }))).toBe("purging");
-    expect(deriveStateFromCounts("scrape", counts({ acquired: 3, indexed: 2, rejected: 1, failed: 1 }))).toBe("purging");
+    expect(deriveStateFromCounts("scrape", counts({ acquired: 3, indexed: 2, rejected: 1 }))).toBe(
+      "purging",
+    );
+    expect(
+      deriveStateFromCounts("scrape", counts({ acquired: 3, indexed: 2, rejected: 1, failed: 1 })),
+    ).toBe("purging");
   });
 
   it("does not purge while content is still unreviewed", () => {
@@ -311,9 +354,7 @@ describe("createAttemptDatabase.createContentResult", () => {
     expect(result).toEqual({ resultId: "existing-indexed", outcome: "deduplicated" });
     expect(revisions.insert).not.toHaveBeenCalled();
     expect(revisions.delete).not.toHaveBeenCalled();
-    expect(runs.update).toHaveBeenCalledWith(
-      expect.objectContaining({ counts: { unchanged: 1 } }),
-    );
+    expect(runs.update).toHaveBeenCalledWith(expect.objectContaining({ counts: { unchanged: 1 } }));
   });
 
   it("removes the unpromoted transient failure row and its artifacts when deduplicating", async () => {
@@ -349,9 +390,7 @@ describe("createAttemptDatabase.createContentResult", () => {
     expect(artifacts.delete).toHaveBeenCalled();
     expect(revisions.delete).toHaveBeenCalled();
     expect(revisions.eq).toHaveBeenCalledWith("id", "transient-1");
-    expect(runs.update).toHaveBeenCalledWith(
-      expect.objectContaining({ counts: { unchanged: 2 } }),
-    );
+    expect(runs.update).toHaveBeenCalledWith(expect.objectContaining({ counts: { unchanged: 2 } }));
   });
 
   it("updates a prior-attempt failed/retrying row in place instead of inserting a duplicate", async () => {
@@ -381,16 +420,18 @@ describe("createAttemptDatabase.createContentResult", () => {
     });
 
     expect(result).toEqual({ resultId: "reopened-1", outcome: "created" });
-    expect(revisions.update).toHaveBeenCalledWith(expect.objectContaining({
-      attempt_id: "attempt-1",
-      run_id: "attempt-1",
-      item_id: "item-1",
-      result_kind: "content",
-      state: "processing",
-      normalized_checksum: "b".repeat(64),
-      failure_code: null,
-      retryable: false,
-    }));
+    expect(revisions.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attempt_id: "attempt-1",
+        run_id: "attempt-1",
+        item_id: "item-1",
+        result_kind: "content",
+        state: "processing",
+        normalized_checksum: "b".repeat(64),
+        failure_code: null,
+        retryable: false,
+      }),
+    );
     expect(revisions.eq).toHaveBeenCalledWith("id", "reopened-1");
     expect(revisions.insert).not.toHaveBeenCalled();
   });
@@ -430,9 +471,7 @@ describe("createAttemptDatabase.createContentResult", () => {
     expect(revisions.eq).toHaveBeenCalledWith("id", "reopened-1");
     expect(revisions.eq).toHaveBeenCalledWith("job_id", "job-1");
     expect(revisions.in).toHaveBeenCalledWith("state", ["failed", "retrying"]);
-    expect(runs.update).toHaveBeenCalledWith(
-      expect.objectContaining({ counts: { unchanged: 2 } }),
-    );
+    expect(runs.update).toHaveBeenCalledWith(expect.objectContaining({ counts: { unchanged: 2 } }));
   });
 
   it("reopening an artifact-bearing failed/retrying row clears stale artifacts so fresh ones can be stored", async () => {
@@ -454,17 +493,21 @@ describe("createAttemptDatabase.createContentResult", () => {
       const formats = staleFormatsByResult.get(row.result_id) ?? [];
       if (formats.includes(row.format)) {
         return {
-          then: (resolve: (value: unknown) => unknown) => resolve({
-            data: null,
-            error: {
-              code: "23505",
-              message: 'duplicate key value violates unique constraint "web_scrape_result_artifacts_result_id_format_key"',
-            },
-          }),
+          then: (resolve: (value: unknown) => unknown) =>
+            resolve({
+              data: null,
+              error: {
+                code: "23505",
+                message:
+                  'duplicate key value violates unique constraint "web_scrape_result_artifacts_result_id_format_key"',
+              },
+            }),
         };
       }
       staleFormatsByResult.set(row.result_id, [...formats, row.format]);
-      return { then: (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null }) };
+      return {
+        then: (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null }),
+      };
     });
 
     revisions.maybeSingle
@@ -538,9 +581,7 @@ describe("createAttemptDatabase.createContentResult", () => {
     expect(revisions.delete).toHaveBeenCalled();
     expect(revisions.eq).toHaveBeenCalledWith("id", "checksum-transient");
     expect(revisions.is).not.toHaveBeenCalled();
-    expect(runs.update).toHaveBeenCalledWith(
-      expect.objectContaining({ counts: { unchanged: 2 } }),
-    );
+    expect(runs.update).toHaveBeenCalledWith(expect.objectContaining({ counts: { unchanged: 2 } }));
   });
 
   it("creates a processing content result when no terminal row matches", async () => {
@@ -569,19 +610,21 @@ describe("createAttemptDatabase.createContentResult", () => {
     });
 
     expect(result).toEqual({ resultId: "new-result", outcome: "created" });
-    expect(revisions.insert).toHaveBeenCalledWith(expect.objectContaining({
-      result_kind: "content",
-      state: "processing",
-      attempt_id: "attempt-1",
-      run_id: "attempt-1",
-      canonical_url: "https://example.go.id/beranda",
-      normalized_checksum: "b".repeat(64),
-      title: "Beranda",
-      links: ["https://example.go.id/link"],
-      attributes: [{ key: "lang", value: "id" }],
-      metadata: { title: "Beranda" },
-      available_artifacts: ["markdown"],
-    }));
+    expect(revisions.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result_kind: "content",
+        state: "processing",
+        attempt_id: "attempt-1",
+        run_id: "attempt-1",
+        canonical_url: "https://example.go.id/beranda",
+        normalized_checksum: "b".repeat(64),
+        title: "Beranda",
+        links: ["https://example.go.id/link"],
+        attributes: [{ key: "lang", value: "id" }],
+        metadata: { title: "Beranda" },
+        available_artifacts: ["markdown"],
+      }),
+    );
   });
 });
 
@@ -639,14 +682,16 @@ describe("createAttemptDatabase.persistDiscovery", () => {
       expect.objectContaining({ knowledge_space_id: SPACE, canonical_url: discovery.url }),
       { onConflict: "knowledge_space_id,canonical_url" },
     );
-    expect(revisions.insert).toHaveBeenCalledWith(expect.objectContaining({
-      result_kind: "discovery",
-      state: "discovered",
-      canonical_url: discovery.url,
-      title: "Kebijakan",
-      description: "Kebijakan privasi",
-      item_id: "item-1",
-    }));
+    expect(revisions.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result_kind: "discovery",
+        state: "discovered",
+        canonical_url: discovery.url,
+        title: "Kebijakan",
+        description: "Kebijakan privasi",
+        item_id: "item-1",
+      }),
+    );
   });
 
   it("does not duplicate an already-persisted discovery URL", async () => {
@@ -655,7 +700,10 @@ describe("createAttemptDatabase.persistDiscovery", () => {
     const items = fake.tables.get("web_scrape_items")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
     items.single.mockResolvedValueOnce({ data: { id: "item-1" }, error: null });
-    revisions.maybeSingle.mockResolvedValueOnce({ data: { id: "existing-discovery" }, error: null });
+    revisions.maybeSingle.mockResolvedValueOnce({
+      data: { id: "existing-discovery" },
+      error: null,
+    });
 
     await layer.persistDiscovery(attemptFixture("map"), {
       url: "https://example.go.id/kebijakan",
@@ -674,7 +722,10 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
     const runs = fake.tables.get("web_scrape_runs")!;
     const items = fake.tables.get("web_scrape_items")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
-    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", knowledge_space_id: SPACE }, error: null });
+    runs.single.mockResolvedValueOnce({
+      data: { job_id: "job-1", knowledge_space_id: SPACE },
+      error: null,
+    });
     revisions.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
     items.single.mockResolvedValueOnce({ data: { id: "item-1" }, error: null });
 
@@ -686,15 +737,17 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
       retryable: true,
     });
 
-    expect(revisions.insert).toHaveBeenCalledWith(expect.objectContaining({
-      result_kind: "content",
-      state: "failed",
-      attempt_id: "attempt-1",
-      run_id: "attempt-1",
-      canonical_url: "https://example.go.id/beranda",
-      failure_code: rawMessage.slice(0, 100),
-      retryable: true,
-    }));
+    expect(revisions.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result_kind: "content",
+        state: "failed",
+        attempt_id: "attempt-1",
+        run_id: "attempt-1",
+        canonical_url: "https://example.go.id/beranda",
+        failure_code: rawMessage.slice(0, 100),
+        retryable: true,
+      }),
+    );
   });
 
   it("updates the existing transient failure row in place instead of inserting a duplicate", async () => {
@@ -702,7 +755,10 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
     const layer = dbLayer(fake);
     const runs = fake.tables.get("web_scrape_runs")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
-    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", knowledge_space_id: SPACE }, error: null });
+    runs.single.mockResolvedValueOnce({
+      data: { job_id: "job-1", knowledge_space_id: SPACE },
+      error: null,
+    });
     revisions.maybeSingle.mockResolvedValueOnce({ data: { id: "transient-1" }, error: null });
 
     await layer.persistSafeFailure({
@@ -725,7 +781,10 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
     const layer = dbLayer(fake);
     const runs = fake.tables.get("web_scrape_runs")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
-    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", knowledge_space_id: SPACE }, error: null });
+    runs.single.mockResolvedValueOnce({
+      data: { job_id: "job-1", knowledge_space_id: SPACE },
+      error: null,
+    });
     revisions.maybeSingle.mockResolvedValueOnce({ data: { id: "reopened-1" }, error: null });
 
     await layer.persistSafeFailure({
@@ -761,7 +820,10 @@ describe("createAttemptDatabase.upsertJobPage", () => {
 
     expect(result).toEqual({ itemId: "item-1" });
     expect(items.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ knowledge_space_id: SPACE, canonical_url: "https://example.go.id/beranda" }),
+      expect.objectContaining({
+        knowledge_space_id: SPACE,
+        canonical_url: "https://example.go.id/beranda",
+      }),
       { onConflict: "knowledge_space_id,canonical_url" },
     );
     expect(fake.tables.get("web_scrape_configs")!.insert).not.toHaveBeenCalled();
@@ -778,28 +840,32 @@ describe("createAttemptDatabase.finishAcquisition", () => {
       data: { operation: "scrape", state: "scraping", cancel_requested_at: null, deleted_at: null },
       error: null,
     });
-    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) => resolve({
-      data: [{ result_kind: "content", state: "failed" }],
-      error: null,
-    }));
+    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) =>
+      resolve({
+        data: [{ result_kind: "content", state: "failed" }],
+        error: null,
+      }),
+    );
 
     await layer.finishAcquisition("job-1", { nextState: "failed" });
 
-    expect(jobs.update).toHaveBeenCalledWith(expect.objectContaining({
-      state: "failed",
-      counts: {
-        discovered: 0,
-        acquired: 1,
-        failed: 1,
-        needsReview: 0,
-        indexing: 0,
-        indexed: 0,
-        rejected: 0,
-      },
-      last_error_code: "ACQUISITION_FAILED",
-      last_error_summary: safeFailureSummary("ACQUISITION_FAILED"),
-      terminal_at: expect.any(String),
-    }));
+    expect(jobs.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: "failed",
+        counts: {
+          discovered: 0,
+          acquired: 1,
+          failed: 1,
+          needsReview: 0,
+          indexing: 0,
+          indexed: 0,
+          rejected: 0,
+        },
+        last_error_code: "ACQUISITION_FAILED",
+        last_error_summary: safeFailureSummary("ACQUISITION_FAILED"),
+        terminal_at: expect.any(String),
+      }),
+    );
   });
 
   it("derives purging for a map job whose complete discovery set is durable", async () => {
@@ -811,13 +877,15 @@ describe("createAttemptDatabase.finishAcquisition", () => {
       data: { operation: "map", state: "scraping", cancel_requested_at: null, deleted_at: null },
       error: null,
     });
-    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) => resolve({
-      data: [
-        { result_kind: "discovery", state: "discovered" },
-        { result_kind: "discovery", state: "discovered" },
-      ],
-      error: null,
-    }));
+    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) =>
+      resolve({
+        data: [
+          { result_kind: "discovery", state: "discovered" },
+          { result_kind: "discovery", state: "discovered" },
+        ],
+        error: null,
+      }),
+    );
 
     await layer.finishAcquisition("job-1", { nextState: "purging" });
 
@@ -829,7 +897,12 @@ describe("createAttemptDatabase.finishAcquisition", () => {
     const layer = dbLayer(fake);
     const jobs = fake.tables.get("web_scrape_jobs")!;
     jobs.single.mockResolvedValueOnce({
-      data: { operation: "scrape", state: "scraping", cancel_requested_at: "2026-07-25T12:00:00.000Z", deleted_at: null },
+      data: {
+        operation: "scrape",
+        state: "scraping",
+        cancel_requested_at: "2026-07-25T12:00:00.000Z",
+        deleted_at: null,
+      },
       error: null,
     });
 
@@ -847,13 +920,15 @@ describe("createAttemptDatabase.finishAcquisition", () => {
       data: { operation: "map", state: "scraping", cancel_requested_at: null, deleted_at: null },
       error: null,
     });
-    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) => resolve({
-      data: [
-        { result_kind: "discovery", state: "discovered" },
-        { result_kind: "content", state: "failed" },
-      ],
-      error: null,
-    }));
+    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) =>
+      resolve({
+        data: [
+          { result_kind: "discovery", state: "discovered" },
+          { result_kind: "content", state: "failed" },
+        ],
+        error: null,
+      }),
+    );
 
     await layer.finishAcquisition("job-1", { nextState: "purging" });
 
@@ -869,10 +944,12 @@ describe("createAttemptDatabase.finishAcquisition", () => {
       data: { operation: "scrape", state: "scraping", cancel_requested_at: null, deleted_at: null },
       error: null,
     });
-    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) => resolve({
-      data: [{ result_kind: "content", state: "processing" }],
-      error: null,
-    }));
+    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) =>
+      resolve({
+        data: [{ result_kind: "content", state: "processing" }],
+        error: null,
+      }),
+    );
 
     await layer.finishAcquisition("job-1", { nextState: "needs_review" });
 

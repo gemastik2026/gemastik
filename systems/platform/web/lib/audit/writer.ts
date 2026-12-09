@@ -38,9 +38,7 @@ type OwnerAuditEvent = {
 };
 
 export type AuditEventInput =
-  | TenantAuditEvent
-  | PlatformInstitutionCreationFailureAuditEvent
-  | OwnerAuditEvent;
+  TenantAuditEvent | PlatformInstitutionCreationFailureAuditEvent | OwnerAuditEvent;
 
 export type ResourceAuditOwner = {
   actorKind: "platform_admin" | "institution_admin";
@@ -102,14 +100,16 @@ export async function appendAuditEvent(eventInput: AuditEventInput) {
     object: event.objectType,
     lifecycle_result: event.result,
   };
-  const { error } = await createAdminSupabase().from("audit_events").insert({
-    institution_id: owner.institutionId,
-    actor_id: event.actorId,
-    action: event.action,
-    object_type: event.objectType,
-    object_id: event.objectId,
-    result: event.result,
-    metadata: sanitizeAuditMetadata(ownerMetadata) as Json,
-  });
+  const { error } = await createAdminSupabase()
+    .from("audit_events")
+    .insert({
+      institution_id: owner.institutionId,
+      actor_id: event.actorId,
+      action: event.action,
+      object_type: event.objectType,
+      object_id: event.objectId,
+      result: event.result,
+      metadata: sanitizeAuditMetadata(ownerMetadata) as Json,
+    });
   if (error) throw new Error("Unable to append audit event.");
 }

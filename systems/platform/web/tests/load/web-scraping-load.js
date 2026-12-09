@@ -79,15 +79,17 @@ function createScrapeJob(name) {
       attributes: [],
     },
   });
-  const createRes = http.post(
-    `${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs`,
-    payload,
-    { headers: { ...headers(), "Idempotency-Key": uuid() } },
-  );
+  const createRes = http.post(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs`, payload, {
+    headers: { ...headers(), "Idempotency-Key": uuid() },
+  });
   check(createRes, { "job created": (r) => r.status === 201 });
   let jobId = "";
   if (createRes.status === 201) {
-    try { jobId = JSON.parse(createRes.body).id; } catch { /* keep empty */ }
+    try {
+      jobId = JSON.parse(createRes.body).id;
+    } catch {
+      /* keep empty */
+    }
   }
   return jobId;
 }
@@ -95,10 +97,16 @@ function createScrapeJob(name) {
 function pollJobToTerminal(jobId, maxPolls) {
   // Bounded active-job polling through the same-origin detail endpoint.
   for (let poll = 0; poll < maxPolls; poll++) {
-    const res = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, { headers: headers() });
+    const res = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, {
+      headers: headers(),
+    });
     check(res, { "job detail read": (r) => r.status === 200 });
     let state = "";
-    try { state = JSON.parse(res.body).state; } catch { /* keep empty */ }
+    try {
+      state = JSON.parse(res.body).state;
+    } catch {
+      /* keep empty */
+    }
     if (["needs_review", "completed", "failed", "cancelled"].includes(state)) return state;
     sleep(1);
   }
@@ -110,7 +118,9 @@ export function scrapeScenario() {
   if (!jobId) return;
   // Review decisions require result IDs from the detail view; the journey is
   // exercised through the same-origin detail + review endpoints only.
-  const detail = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, { headers: headers() });
+  const detail = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, {
+    headers: headers(),
+  });
   check(detail, { "detail before review": (r) => r.status === 200 });
   let decisions = [];
   try {
@@ -119,7 +129,9 @@ export function scrapeScenario() {
       resultId: result.id,
       decision: "approve",
     }));
-  } catch { /* keep empty */ }
+  } catch {
+    /* keep empty */
+  }
   if (decisions.length > 0) {
     const review = http.post(
       `${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}/review`,
@@ -154,14 +166,20 @@ export function purgeObserveScenario() {
   const jobId = createScrapeJob(`purge-${__VU}-${__ITER}`);
   if (!jobId) return;
   for (let poll = 0; poll < 60; poll++) {
-    const res = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, { headers: headers() });
+    const res = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, {
+      headers: headers(),
+    });
     const body = res.body || "";
     if (body.includes("request_options") || body.includes("requestOptions")) {
       check(false, { "options never leak through the detail projection": true });
       return;
     }
     let state = "";
-    try { state = JSON.parse(body).state; } catch { /* keep empty */ }
+    try {
+      state = JSON.parse(body).state;
+    } catch {
+      /* keep empty */
+    }
     if (state === "completed") {
       check(true, { "job reached completed after options purge": true });
       return;

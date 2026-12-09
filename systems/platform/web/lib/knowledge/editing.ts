@@ -15,7 +15,10 @@ export type SaveKnowledgeSourceInput = {
 };
 
 export type KnowledgeEditingPorts = {
-  assertAccess(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<KnowledgeSpace>;
+  assertAccess(input: {
+    context: KnowledgeAuthorizationContext;
+    sourceId: string;
+  }): Promise<KnowledgeSpace>;
   upload(input: {
     bucket: string;
     path: string;
@@ -67,12 +70,14 @@ export async function uploadThenTransactKnowledgeSnapshot<T>(
         path: input.snapshot.path,
       });
     } catch {
-      await ports.logCleanupFailure({
-        code: "ORPHAN_SNAPSHOT_CLEANUP_FAILED",
-        context: input.context,
-        sourceId: input.sourceId,
-        revisionId: input.snapshot.revisionId,
-      }).catch(() => undefined);
+      await ports
+        .logCleanupFailure({
+          code: "ORPHAN_SNAPSHOT_CLEANUP_FAILED",
+          context: input.context,
+          sourceId: input.sourceId,
+          revisionId: input.snapshot.revisionId,
+        })
+        .catch(() => undefined);
     }
     throw error;
   }
@@ -94,12 +99,10 @@ function productionEditingPorts(): KnowledgeEditingPorts {
     },
     async upload(input) {
       const supabase = createAdminSupabase();
-      const { error } = await supabase.storage
-        .from(input.bucket)
-        .upload(input.path, input.bytes, {
-          contentType: input.contentType,
-          upsert: input.upsert,
-        });
+      const { error } = await supabase.storage.from(input.bucket).upload(input.path, input.bytes, {
+        contentType: input.contentType,
+        upsert: input.upsert,
+      });
       if (error) throw new Error("SNAPSHOT_UPLOAD_FAILED");
     },
     async save(input) {
@@ -111,12 +114,15 @@ function productionEditingPorts(): KnowledgeEditingPorts {
         .maybeSingle();
       if (sourceError || !sourceRow) throw new Error("SNAPSHOT_SOURCE_NOT_FOUND");
       if (sourceRow.edit_version !== input.expectedEditVersion) {
-        throw new Error(`VERSION_CONFLICT:${sourceRow.edit_version}`);
+        throw new Error(`VERSION_CONFLICT:${String(sourceRow.edit_version)}`);
       }
       const rpc = supabase.rpc.bind(supabase) as unknown as (
         name: string,
         args: KnowledgeRpcArgs,
-      ) => Promise<{ data: SaveRevisionRow[] | null; error: { code?: string; message: string } | null }>;
+      ) => Promise<{
+        data: SaveRevisionRow[] | null;
+        error: { code?: string; message: string } | null;
+      }>;
       const { data, error } = await rpc("save_knowledge_source_revision", {
         p_actor_id: input.context.actorId,
         p_portal: input.context.portal,
@@ -130,7 +136,8 @@ function productionEditingPorts(): KnowledgeEditingPorts {
         p_content_storage_path: input.path,
         p_content_checksum: input.checksum,
       });
-      if (error) throw Object.assign(new Error(error.message), { code: error.code ?? "RPC_FAILED" });
+      if (error)
+        throw Object.assign(new Error(error.message), { code: error.code ?? "RPC_FAILED" });
       const row = data?.[0];
       if (!row) throw new Error("SAVE_REVISION_NO_RESULT");
       return { revision_id: row.revision_id, edit_version: row.edit_version, job_id: row.job_id };
@@ -140,7 +147,7 @@ function productionEditingPorts(): KnowledgeEditingPorts {
       const { error } = await supabase.storage.from(input.bucket).remove([input.path]);
       if (error) throw new Error("SNAPSHOT_REMOVE_FAILED");
     },
-    async logCleanupFailure(input) {
+    logCleanupFailure(input) {
       console.error(
         "[knowledge-snapshot]",
         input.code,
@@ -148,6 +155,7 @@ function productionEditingPorts(): KnowledgeEditingPorts {
         input.sourceId,
         input.revisionId,
       );
+      return Promise.resolve();
     },
   };
 }
@@ -186,29 +194,32 @@ export async function saveKnowledgeSourceRevision(
   });
 
   try {
-    return await uploadThenTransactKnowledgeSnapshot({
-      context: input.context,
-      sourceId: input.sourceId,
-      snapshot,
-      async transact(current) {
-        const saved = await ports.save({
-          context: input.context,
-          sourceId: input.sourceId,
-          revisionId: current.revisionId,
-          expectedEditVersion: input.expectedEditVersion,
-          title: parsed.title,
-          bucket: current.bucket,
-          path: current.path,
-          checksum: current.checksum,
-        });
-        return {
-          revisionId: saved.revision_id,
-          editVersion: saved.edit_version,
-          jobId: saved.job_id,
-          status: "indexing" as const,
-        };
+    return await uploadThenTransactKnowledgeSnapshot(
+      {
+        context: input.context,
+        sourceId: input.sourceId,
+        snapshot,
+        async transact(current) {
+          const saved = await ports.save({
+            context: input.context,
+            sourceId: input.sourceId,
+            revisionId: current.revisionId,
+            expectedEditVersion: input.expectedEditVersion,
+            title: parsed.title,
+            bucket: current.bucket,
+            path: current.path,
+            checksum: current.checksum,
+          });
+          return {
+            revisionId: saved.revision_id,
+            editVersion: saved.edit_version,
+            jobId: saved.job_id,
+            status: "indexing" as const,
+          };
+        },
       },
-    }, ports);
+      ports,
+    );
   } catch (error) {
     return mapKnowledgeSaveError(error);
   }

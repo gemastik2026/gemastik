@@ -1,27 +1,17 @@
 import "server-only";
 
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import type { AttachmentService } from "@/lib/gov-agent/attachments/service";
-import {
-  getBindingCookie,
-  refreshBindingCookie,
-} from "@/lib/gov-agent/http";
+import { getBindingCookie, refreshBindingCookie } from "@/lib/gov-agent/http";
 import { AttachmentRepositoryImpl } from "@/lib/gov-agent/attachments/repository";
-import {
-  NATIVE_IMAGE_MIMES,
-  PARSEABLE_DOCUMENT_MIMES,
-} from "@/lib/gov-agent/attachments/service";
+import { NATIVE_IMAGE_MIMES, PARSEABLE_DOCUMENT_MIMES } from "@/lib/gov-agent/attachments/service";
 
 let service: AttachmentService | null = null;
 
 async function getService(): Promise<AttachmentService> {
   if (!service) {
-    const { AttachmentRepositoryImpl } = await import(
-      "@/lib/gov-agent/attachments/repository"
-    );
-    const { AttachmentServiceImpl } = await import(
-      "@/lib/gov-agent/attachments/service"
-    );
+    const { AttachmentRepositoryImpl } = await import("@/lib/gov-agent/attachments/repository");
+    const { AttachmentServiceImpl } = await import("@/lib/gov-agent/attachments/service");
     service = new AttachmentServiceImpl(new AttachmentRepositoryImpl());
   }
   return service;
@@ -47,23 +37,24 @@ export async function GET(
   }
 
   const mime = attachment.detectedMime ?? attachment.declaredMime;
-  const transportState = attachment.state === "ready" || attachment.state === "attached_to_form"
-    ? "ready"
-    : attachment.state;
+  const transportState =
+    attachment.state === "ready" || attachment.state === "attached_to_form"
+      ? "ready"
+      : attachment.state;
   let contextState: "pending" | "ready" | "failed" | "unavailable";
-  let failureCode: string | null = transportState === "ready"
-    ? null
-    : attachment.safeFailureCode ?? null;
+  let failureCode: string | null =
+    transportState === "ready" ? null : (attachment.safeFailureCode ?? null);
 
   if (NATIVE_IMAGE_MIMES.has(mime)) {
     contextState = "ready";
   } else if (PARSEABLE_DOCUMENT_MIMES.has(mime)) {
     const artifact = await repository.loadArtifact(attachmentId);
-    contextState = artifact?.processingState === "ready"
-      ? "ready"
-      : artifact?.processingState === "failed"
-        ? "failed"
-        : "pending";
+    contextState =
+      artifact?.processingState === "ready"
+        ? "ready"
+        : artifact?.processingState === "failed"
+          ? "failed"
+          : "pending";
     if (contextState === "failed") {
       failureCode = artifact?.safeFailureCode ?? null;
     }

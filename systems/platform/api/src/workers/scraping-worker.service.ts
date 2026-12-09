@@ -53,7 +53,7 @@ export class ScrapingWorkerService {
   ) {
     this.config = configService.getOrThrow<AppConfig>("app");
     this.workerId =
-      this.config.WORKER_ID ?? `scraping-${process.pid}-${Date.now()}`;
+      this.config.WORKER_ID ?? `scraping-${String(process.pid)}-${String(Date.now())}`;
   }
 
   async tick(): Promise<boolean> {
@@ -63,7 +63,7 @@ export class ScrapingWorkerService {
          from public.claim_web_scrape_attempt($1, $2)`,
       [this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
-    const run = runs[0];
+    const run = runs.at(0);
     if (!run) return false;
 
     try {
@@ -95,7 +95,7 @@ export class ScrapingWorkerService {
         where id = $1 and knowledge_space_id = $2`,
       [run.job_id, run.knowledge_space_id],
     );
-    const job = jobs[0];
+    const job = jobs.at(0);
     if (!job) throw new Error("WEB_SCRAPE_JOB_NOT_FOUND");
 
     const spaces = await this.dataSource.query<SpaceRow[]>(
@@ -103,21 +103,18 @@ export class ScrapingWorkerService {
          from public.knowledge_spaces where id = $1`,
       [run.knowledge_space_id],
     );
-    const space = spaces[0];
+    const space = spaces.at(0);
     if (!space) throw new Error("KNOWLEDGE_SPACE_NOT_FOUND");
     const ownerPrefix =
-      space.owner_scope === "platform"
-        ? "platform"
-        : (space.institution_id ?? "platform");
+      space.owner_scope === "platform" ? "platform" : (space.institution_id ?? "platform");
 
-    const response = await fetch(
-      `${this.config.FIRECRAWL_BASE_URL}/v2/scrape`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: job.source_url, formats: ["markdown"] }),
-      },
-    );
+    const baseUrl = this.config.FIRECRAWL_BASE_URL;
+    if (!baseUrl) throw new Error("FIRECRAWL_NOT_CONFIGURED");
+    const response = await fetch(`${baseUrl}/v2/scrape`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: job.source_url, formats: ["markdown"] }),
+    });
     if (!response.ok) {
       throw new Error(
         response.status === 429 || response.status >= 500
@@ -141,17 +138,11 @@ export class ScrapingWorkerService {
     });
 
     const canonicalUrl =
-      (typeof document.metadata?.url === "string" &&
-        document.metadata.url) ||
-      job.source_url;
+      (typeof document.metadata?.url === "string" && document.metadata.url) || job.source_url;
     const finalUrl =
-      (typeof document.metadata?.sourceURL === "string" &&
-        document.metadata.sourceURL) ||
+      (typeof document.metadata?.sourceURL === "string" && document.metadata.sourceURL) ||
       canonicalUrl;
-    const title =
-      typeof document.metadata?.title === "string"
-        ? document.metadata.title
-        : null;
+    const title = typeof document.metadata?.title === "string" ? document.metadata.title : null;
 
     await this.dataSource.transaction(async (manager) => {
       const existingItems = await manager.query<Array<{ id: string }>>(
@@ -237,11 +228,7 @@ export class ScrapingWorkerService {
     });
   }
 
-  private async failRun(
-    run: ClaimedRun,
-    code: string,
-    retryable: boolean,
-  ): Promise<void> {
+  private async failRun(run: ClaimedRun, code: string, retryable: boolean): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await manager.query(
         `update public.web_scrape_jobs
@@ -250,12 +237,7 @@ export class ScrapingWorkerService {
                 last_error_summary = $4,
                 state_changed_at = now(), terminal_at = now(), updated_at = now()
           where id = $1 and knowledge_space_id = $2`,
-        [
-          run.job_id,
-          run.knowledge_space_id,
-          code,
-          "Pemrosesan scraping tidak dapat diselesaikan.",
-        ],
+        [run.job_id, run.knowledge_space_id, code, "Pemrosesan scraping tidak dapat diselesaikan."],
       );
       await manager.query(
         `update public.web_scrape_runs
@@ -267,7 +249,7 @@ export class ScrapingWorkerService {
       );
     });
     this.logger.warn(
-      `Scrape run ${run.id} marked failed (${code}, retryable=${retryable})`,
+      `Scrape run ${run.id} marked failed (${code}, retryable=${String(retryable)})`,
     );
   }
 }

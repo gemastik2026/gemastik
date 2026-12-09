@@ -2,7 +2,12 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { normalizeApplicationDraft, normalizeInformationRequestDraft, PpidIdempotencyConflictError, type PpidRepository } from "./repository.js";
+import {
+  normalizeApplicationDraft,
+  normalizeInformationRequestDraft,
+  PpidIdempotencyConflictError,
+  type PpidRepository,
+} from "./repository.js";
 import type { ApplicationDraft, PermohonanInfo } from "./types.js";
 
 export type FaultConfig = {
@@ -65,9 +70,16 @@ const infoRequestSchema = {
 };
 
 function missingFieldsInfoRequest(draft: {
-  nama_lengkap: string; nik: string; alamat: string; pekerjaan: string;
-  no_telpon: string; email: string; rincian_informasi: string;
-  tujuan_penggunaan: string; cara_memperoleh: string; cara_mendapatkan_salinan: string;
+  nama_lengkap: string;
+  nik: string;
+  alamat: string;
+  pekerjaan: string;
+  no_telpon: string;
+  email: string;
+  rincian_informasi: string;
+  tujuan_penggunaan: string;
+  cara_memperoleh: string;
+  cara_mendapatkan_salinan: string;
 }) {
   return (Object.entries(draft) as Array<[string, string]>)
     .filter(([, value]) => value.length === 0)
@@ -92,168 +104,247 @@ const _checkFaults = (faults?: FaultConfig): ReturnType<typeof errorEnvelope> | 
   return null;
 };
 
-export function registerPpidTools(server: McpServer, repository: PpidRepository, faults?: FaultConfig) {
-  server.registerTool("validate_application_draft", {
-    description: "Validate and normalize a PPID test application draft without saving it.",
-    inputSchema: draftSchema,
-  }, (draft) => {
-    const normalizedDraft = normalizeApplicationDraft(draft);
-    const missing = missingFields(normalizedDraft);
-    return result({ valid: missing.length === 0, missingFields: missing, normalizedDraft });
-  });
+export function registerPpidTools(
+  server: McpServer,
+  repository: PpidRepository,
+  faults?: FaultConfig,
+) {
+  server.registerTool(
+    "validate_application_draft",
+    {
+      description: "Validate and normalize a PPID test application draft without saving it.",
+      inputSchema: draftSchema,
+    },
+    (draft) => {
+      const normalizedDraft = normalizeApplicationDraft(draft);
+      const missing = missingFields(normalizedDraft);
+      return result({ valid: missing.length === 0, missingFields: missing, normalizedDraft });
+    },
+  );
 
-  server.registerTool("create_test_application", {
-    description: "Create a local PPID test application using an idempotency key.",
-    inputSchema: { ...draftSchema, idempotencyKey: z.string().uuid() },
-  }, async ({ idempotencyKey, ...draft }) => {
-    const normalizedDraft = normalizeApplicationDraft(draft);
-    const missing = missingFields(normalizedDraft);
-    if (missing.length > 0) {
-      return result({ status: "rejected", missingFields: missing });
-    }
-
-    try {
-      const created = await repository.createWithResult(normalizedDraft, idempotencyKey);
-      return result({ status: "submitted", reference: created.application.reference, duplicate: created.duplicate });
-    } catch (error) {
-      if (error instanceof PpidIdempotencyConflictError) {
-        throw new McpError(ErrorCode.InvalidParams, "IDEMPOTENCY_CONFLICT");
+  server.registerTool(
+    "create_test_application",
+    {
+      description: "Create a local PPID test application using an idempotency key.",
+      inputSchema: { ...draftSchema, idempotencyKey: z.uuid() },
+    },
+    async ({ idempotencyKey, ...draft }) => {
+      const normalizedDraft = normalizeApplicationDraft(draft);
+      const missing = missingFields(normalizedDraft);
+      if (missing.length > 0) {
+        return result({ status: "rejected", missingFields: missing });
       }
-      throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
-    }
-  });
 
-  server.registerTool("get_test_application_status", {
-    description: "Retrieve the explicit status for a local PPID test application.",
-    inputSchema: { reference: z.string() },
-  }, async ({ reference }) => {
-    try {
-      const application = await repository.get(reference);
-      if ("status" in application && application.status === "not_found") {
-        return result({ status: "not_found" });
+      try {
+        const created = await repository.createWithResult(normalizedDraft, idempotencyKey);
+        return result({
+          status: "submitted",
+          reference: created.application.reference,
+          duplicate: created.duplicate,
+        });
+      } catch (error) {
+        if (error instanceof PpidIdempotencyConflictError) {
+          throw new McpError(ErrorCode.InvalidParams, "IDEMPOTENCY_CONFLICT");
+        }
+        throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
       }
-      return result({ status: "found", applicationStatus: application.status, updatedAt: application.updatedAt });
-    } catch {
-      throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
-    }
-  });
+    },
+  );
 
-  server.registerTool("ppid.validate_information_request", {
-    description: "Validate an information request draft without saving it. Returns list of missing or invalid fields.",
-    inputSchema: infoRequestSchema,
-  }, async (draft) => {
-    await _faultDelay(faults?.delayMs);
-    const faulted = _checkFaults(faults);
-    if (faulted) return faulted;
-    const normalizedDraft = normalizeInformationRequestDraft(draft);
-    const missing = missingFieldsInfoRequest(normalizedDraft);
-    const valid = missing.length === 0;
-    if (faults?.malformed) {
-      return okEnvelope({ valid, missing_fields: missing, nik: "1234567890123456" });
-    }
-    return okEnvelope({ valid, missing_fields: missing });
-  });
+  server.registerTool(
+    "get_test_application_status",
+    {
+      description: "Retrieve the explicit status for a local PPID test application.",
+      inputSchema: { reference: z.string() },
+    },
+    async ({ reference }) => {
+      try {
+        const application = await repository.get(reference);
+        if ("status" in application && application.status === "not_found") {
+          return result({ status: "not_found" });
+        }
+        return result({
+          status: "found",
+          applicationStatus: application.status,
+          updatedAt: application.updatedAt,
+        });
+      } catch {
+        throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
+      }
+    },
+  );
 
-  server.registerTool("ppid.create_information_request", {
-    description: "Create an information request with idempotency.",
-    inputSchema: { ...infoRequestSchema, idempotency_key: z.string().uuid() },
-  }, async ({ idempotency_key, ...draft }) => {
-    await _faultDelay(faults?.delayMs);
-    const faulted = _checkFaults(faults);
-    if (faulted) return faulted;
-    if (faults?.mutationTimeout) {
-      return errorEnvelope("MUTATION_RESULT_UNKNOWN", "Mutation result unknown after timeout", false);
-    }
-    const normalizedDraft = normalizeInformationRequestDraft(draft);
-    const missing = missingFieldsInfoRequest(normalizedDraft);
-    if (missing.length > 0) {
-      return okEnvelope({ status: "unknown", ticket_number: "" });
-    }
+  server.registerTool(
+    "ppid.validate_information_request",
+    {
+      description:
+        "Validate an information request draft without saving it. Returns list of missing or invalid fields.",
+      inputSchema: infoRequestSchema,
+    },
+    async (draft) => {
+      await _faultDelay(faults?.delayMs);
+      const faulted = _checkFaults(faults);
+      if (faulted) return faulted;
+      const normalizedDraft = normalizeInformationRequestDraft(draft);
+      const missing = missingFieldsInfoRequest(normalizedDraft);
+      const valid = missing.length === 0;
+      if (faults?.malformed) {
+        return okEnvelope({ valid, missing_fields: missing, nik: "1234567890123456" });
+      }
+      return okEnvelope({ valid, missing_fields: missing });
+    },
+  );
 
-    try {
-      const result = await repository.createPermohonan(normalizedDraft, idempotency_key);
-      if (faults?.inconsistentReconciliation) {
+  server.registerTool(
+    "ppid.create_information_request",
+    {
+      description: "Create an information request with idempotency.",
+      inputSchema: { ...infoRequestSchema, idempotency_key: z.uuid() },
+    },
+    async ({ idempotency_key, ...draft }) => {
+      await _faultDelay(faults?.delayMs);
+      const faulted = _checkFaults(faults);
+      if (faulted) return faulted;
+      if (faults?.mutationTimeout) {
+        return errorEnvelope(
+          "MUTATION_RESULT_UNKNOWN",
+          "Mutation result unknown after timeout",
+          false,
+        );
+      }
+      const normalizedDraft = normalizeInformationRequestDraft(draft);
+      const missing = missingFieldsInfoRequest(normalizedDraft);
+      if (missing.length > 0) {
+        return okEnvelope({ status: "unknown", ticket_number: "" });
+      }
+
+      try {
+        const result = await repository.createPermohonan(normalizedDraft, idempotency_key);
+        if (faults?.inconsistentReconciliation) {
+          return okEnvelope({
+            status: result.duplicate ? "duplicate" : "submitted",
+            ticket_number: "MISMATCH-" + result.permohonan.ticket_number,
+          });
+        }
         return okEnvelope({
           status: result.duplicate ? "duplicate" : "submitted",
-          ticket_number: "MISMATCH-" + result.permohonan.ticket_number,
+          ticket_number: result.permohonan.ticket_number,
         });
+      } catch (error) {
+        if (error instanceof PpidIdempotencyConflictError) {
+          return errorEnvelope(
+            "IDEMPOTENCY_CONFLICT",
+            "Idempotency key reused with different input",
+            false,
+          );
+        }
+        return errorEnvelope("TEMPORARY_FAILURE", "Create failed", true);
       }
-      return okEnvelope({
-        status: result.duplicate ? "duplicate" : "submitted",
-        ticket_number: result.permohonan.ticket_number,
-      });
-    } catch (error) {
-      if (error instanceof PpidIdempotencyConflictError) {
-        return errorEnvelope("IDEMPOTENCY_CONFLICT", "Idempotency key reused with different input", false);
-      }
-      return errorEnvelope("TEMPORARY_FAILURE", "Create failed", true);
-    }
-  });
+    },
+  );
 
-  server.registerTool("ppid.lookup_status", {
-    description: "Look up the status of an information request by ticket number or NIK with page-based history. Output never contains NIK.",
-    inputSchema: z.union([
-      z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
-      z.object({
-        nik: z.string().regex(/^\d{16}$/),
-        page: z.number().int().min(1).default(1),
-        page_size: z.number().int().min(1).max(10).default(5),
-      }).strict(),
-    ]),
-  }, async ({ ticket_number, nik, page = 1, page_size = 5 }) => {
-    await _faultDelay(faults?.delayMs);
-    const faulted = _checkFaults(faults);
-    if (faulted) return faulted;
-    if (!ticket_number && !nik) {
-      return errorEnvelope("INVALID_INPUT", "Either ticket_number or nik is required", false);
-    }
-    try {
-      const results = await repository.lookupStatus(ticket_number, nik);
-      const effectivePage = ticket_number ? 1 : page;
-      const effectivePageSize = ticket_number ? 1 : page_size;
-      const totalItems = results.length;
-      const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / effectivePageSize);
-      const items = results.slice((effectivePage - 1) * effectivePageSize, effectivePage * effectivePageSize);
-      if (faults?.malformed) {
-        const leaked = items.map((r: PermohonanInfo) => ({ ...r, nik: "1234567890123456" }));
-        return okEnvelope({ items: leaked, page: effectivePage, page_size: effectivePageSize, total_items: totalItems, total_pages: totalPages });
+  server.registerTool(
+    "ppid.lookup_status",
+    {
+      description:
+        "Look up the status of an information request by ticket number or NIK with page-based history. Output never contains NIK.",
+      inputSchema: z.union([
+        z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
+        z
+          .object({
+            nik: z.string().regex(/^\d{16}$/),
+            page: z.number().int().min(1).default(1),
+            page_size: z.number().int().min(1).max(10).default(5),
+          })
+          .strict(),
+      ]),
+    },
+    async ({ ticket_number, nik, page = 1, page_size = 5 }) => {
+      await _faultDelay(faults?.delayMs);
+      const faulted = _checkFaults(faults);
+      if (faulted) return faulted;
+      if (!ticket_number && !nik) {
+        return errorEnvelope("INVALID_INPUT", "Either ticket_number or nik is required", false);
       }
-      return okEnvelope({ items, page: effectivePage, page_size: effectivePageSize, total_items: totalItems, total_pages: totalPages });
-    } catch {
-      return errorEnvelope("TEMPORARY_FAILURE", "Lookup failed", true);
-    }
-  });
+      try {
+        const results = await repository.lookupStatus(ticket_number, nik);
+        const effectivePage = ticket_number ? 1 : page;
+        const effectivePageSize = ticket_number ? 1 : page_size;
+        const totalItems = results.length;
+        const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / effectivePageSize);
+        const items = results.slice(
+          (effectivePage - 1) * effectivePageSize,
+          effectivePage * effectivePageSize,
+        );
+        if (faults?.malformed) {
+          const leaked = items.map((r: PermohonanInfo) => ({ ...r, nik: "1234567890123456" }));
+          return okEnvelope({
+            items: leaked,
+            page: effectivePage,
+            page_size: effectivePageSize,
+            total_items: totalItems,
+            total_pages: totalPages,
+          });
+        }
+        return okEnvelope({
+          items,
+          page: effectivePage,
+          page_size: effectivePageSize,
+          total_items: totalItems,
+          total_pages: totalPages,
+        });
+      } catch {
+        return errorEnvelope("TEMPORARY_FAILURE", "Lookup failed", true);
+      }
+    },
+  );
 
-  server.registerTool("ppid.reconcile_information_request", {
-    description: "Reconciliation read after a mutation timeout to determine actual status.",
-    inputSchema: { ticket_number: z.string() },
-  }, async ({ ticket_number }) => {
-    await _faultDelay(faults?.delayMs);
-    const faulted = _checkFaults(faults);
-    if (faulted) return faulted;
-    if (faults?.mutationTimeout) {
-      return errorEnvelope("MUTATION_RESULT_UNKNOWN", "Reconciliation cannot determine final state", false);
-    }
-    if (faults?.inconsistentReconciliation) {
-      return errorEnvelope("MUTATION_RESULT_UNKNOWN", "Reconciliation returned contradictory data", false);
-    }
-    try {
-      const record = await repository.reconcile(ticket_number);
-      const data = record ? [{
-        ticket_number: record.ticket_number,
-        rincian_informasi: record.rincian_informasi,
-        status: record.status,
-        created_at: record.created_at,
-        processed_at: record.processed_at,
-        admin_response: record.admin_response,
-        rejection_reason: record.rejection_reason,
-      }] : [];
-      if (faults?.malformed) {
-        return okEnvelope(data.map((d) => ({ ...d, nik: "1234567890123456" })));
+  server.registerTool(
+    "ppid.reconcile_information_request",
+    {
+      description: "Reconciliation read after a mutation timeout to determine actual status.",
+      inputSchema: { ticket_number: z.string() },
+    },
+    async ({ ticket_number }) => {
+      await _faultDelay(faults?.delayMs);
+      const faulted = _checkFaults(faults);
+      if (faulted) return faulted;
+      if (faults?.mutationTimeout) {
+        return errorEnvelope(
+          "MUTATION_RESULT_UNKNOWN",
+          "Reconciliation cannot determine final state",
+          false,
+        );
       }
-      return okEnvelope(data);
-    } catch {
-      return errorEnvelope("TEMPORARY_FAILURE", "Reconciliation failed", true);
-    }
-  });
+      if (faults?.inconsistentReconciliation) {
+        return errorEnvelope(
+          "MUTATION_RESULT_UNKNOWN",
+          "Reconciliation returned contradictory data",
+          false,
+        );
+      }
+      try {
+        const record = await repository.reconcile(ticket_number);
+        const data = record
+          ? [
+              {
+                ticket_number: record.ticket_number,
+                rincian_informasi: record.rincian_informasi,
+                status: record.status,
+                created_at: record.created_at,
+                processed_at: record.processed_at,
+                admin_response: record.admin_response,
+                rejection_reason: record.rejection_reason,
+              },
+            ]
+          : [];
+        if (faults?.malformed) {
+          return okEnvelope(data.map((d) => ({ ...d, nik: "1234567890123456" })));
+        }
+        return okEnvelope(data);
+      } catch {
+        return errorEnvelope("TEMPORARY_FAILURE", "Reconciliation failed", true);
+      }
+    },
+  );
 }

@@ -11,7 +11,11 @@ function operationAliases(value: string): Set<string> {
   return aliases;
 }
 
-function bindingMatches(binding: string | undefined, operation: string, tool: LiveGovAgent["tools"][number]): boolean {
+function bindingMatches(
+  binding: string | undefined,
+  operation: string,
+  tool: LiveGovAgent["tools"][number],
+): boolean {
   if (!binding) return false;
   const operationNames = new Set([
     ...operationAliases(operation),
@@ -22,19 +26,18 @@ function bindingMatches(binding: string | undefined, operation: string, tool: Li
 }
 
 /** Resolves one available mutation operation only through explicit Skill metadata. */
-export function resolveSkillForOperation(
-  live: LiveGovAgent,
-  operation: string,
-): LiveSkill | null {
+export function resolveSkillForOperation(live: LiveGovAgent, operation: string): LiveSkill | null {
   const tool = live.tools.find(
     (candidate) =>
-      candidate.available
-      && candidate.mutation
-      && operationAliases(candidate.runtimeName).has(operation),
+      candidate.available &&
+      candidate.mutation &&
+      operationAliases(candidate.runtimeName).has(operation),
   );
   if (!tool) return null;
 
-  return live.skills.find((skill) =>
-    bindingMatches(skill.runtimeMetadata?.submissionTool, operation, tool),
-  ) ?? null;
+  return (
+    live.skills.find((skill) =>
+      bindingMatches(skill.runtimeMetadata?.submissionTool, operation, tool),
+    ) ?? null
+  );
 }

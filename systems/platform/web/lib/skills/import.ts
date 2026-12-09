@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { parseSkillUploadWithBytes } from "./archive";
 import { validatePackageFilesWithBytes, type RawSkillFile } from "./validator";
-import type { SkillFileOrigin, SkillImportPreview, SkillPackage, SkillPackageFile, SkillWorkingFile } from "./types";
+import type {
+  SkillFileOrigin,
+  SkillImportPreview,
+  SkillPackage,
+  SkillPackageFile,
+  SkillWorkingFile,
+} from "./types";
 
 export class UnsupportedFormatError extends Error {
   constructor(format: string) {

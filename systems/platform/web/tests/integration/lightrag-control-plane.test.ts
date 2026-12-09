@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  adminClient,
-  integrationEnabled,
-  seedKnowledgeFixture,
-} from "./helpers/supabase";
+import { adminClient, integrationEnabled, seedKnowledgeFixture } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -59,13 +55,19 @@ suite("LightRAG control-plane lifecycle", () => {
     });
     expect(error).toBeNull();
 
-    const { data: rows } = await db.from("lightrag_document_mappings")
-      .select("id,state").in("id", [oldMapping, newMapping]).order("id");
-    expect(rows).toEqual(expect.arrayContaining([
-      { id: oldMapping, state: "deleting" },
-      { id: newMapping, state: "serving" },
-    ]));
-    const { count } = await db.from("knowledge_jobs")
+    const { data: rows } = await db
+      .from("lightrag_document_mappings")
+      .select("id,state")
+      .in("id", [oldMapping, newMapping])
+      .order("id");
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: oldMapping, state: "deleting" },
+        { id: newMapping, state: "serving" },
+      ]),
+    );
+    const { count } = await db
+      .from("knowledge_jobs")
       .select("id", { count: "exact", head: true })
       .eq("mapping_id", oldMapping)
       .eq("operation", "delete_document");
@@ -90,14 +92,21 @@ suite("LightRAG control-plane lifecycle", () => {
       state: "serving",
     });
 
-    expect((await db.rpc("request_lightrag_source_deactivation", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      source_id: fixture.sourceId,
-    })).error).toBeNull();
+    expect(
+      (
+        await db.rpc("request_lightrag_source_deactivation", {
+          actor_id: fixture.adminId,
+          target_institution_id: fixture.institutionId,
+          source_id: fixture.sourceId,
+        })
+      ).error,
+    ).toBeNull();
 
-    const pending = await db.from("knowledge_sources")
-      .select("is_active,serving_state").eq("id", fixture.sourceId).single();
+    const pending = await db
+      .from("knowledge_sources")
+      .select("is_active,serving_state")
+      .eq("id", fixture.sourceId)
+      .single();
     expect(pending.data).toEqual({ is_active: true, serving_state: "pending_deactivation" });
 
     const { data: claimed } = await db.rpc("claim_knowledge_job", {
@@ -106,15 +115,21 @@ suite("LightRAG control-plane lifecycle", () => {
     });
     const job = claimed?.find((row) => row.mapping_id === mappingId);
     expect(job).toBeDefined();
-    expect((await db.rpc("complete_lightrag_document_delete", {
-      job_id: job!.id,
-      worker_id: "delete-worker",
-      mapping_id: mappingId,
-    })).error).toBeNull();
+    expect(
+      (
+        await db.rpc("complete_lightrag_document_delete", {
+          job_id: job!.id,
+          worker_id: "delete-worker",
+          mapping_id: mappingId,
+        })
+      ).error,
+    ).toBeNull();
 
-    const complete = await db.from("knowledge_sources")
+    const complete = await db
+      .from("knowledge_sources")
       .select("is_active,serving_state,active_revision_id")
-      .eq("id", fixture.sourceId).single();
+      .eq("id", fixture.sourceId)
+      .single();
     expect(complete.data).toEqual({
       is_active: false,
       serving_state: "deactivated",
@@ -137,7 +152,8 @@ suite("LightRAG control-plane lifecycle", () => {
       status: "ready",
       is_active: true,
     });
-    const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
+    const { data: revision, error: revisionError } = await db
+      .from("knowledge_source_revisions")
       .insert({
         institution_id: fixture.institutionId,
         source_id: sourceId,
@@ -148,7 +164,8 @@ suite("LightRAG control-plane lifecycle", () => {
       .select("id")
       .single();
     expect(revisionError).toBeNull();
-    await db.from("knowledge_sources")
+    await db
+      .from("knowledge_sources")
       .update({ indexed_revision_id: revision!.id })
       .eq("id", sourceId);
     await db.from("knowledge_indexed_documents").insert({
@@ -202,7 +219,8 @@ suite("LightRAG control-plane lifecycle", () => {
     });
     expect(gateError).not.toBeNull();
 
-    await db.from("lightrag_document_mappings")
+    await db
+      .from("lightrag_document_mappings")
       .update({ state: "processed", updated_at: new Date().toISOString() })
       .eq("id", pendingMappingId);
     const { error: completeError } = await db.rpc("complete_knowledge_publish", {
@@ -212,7 +230,8 @@ suite("LightRAG control-plane lifecycle", () => {
     });
     expect(completeError).toBeNull();
 
-    const published = await db.from("knowledge_sources")
+    const published = await db
+      .from("knowledge_sources")
       .select("active_revision_id,serving_state,publication_action")
       .eq("id", sourceId)
       .single();

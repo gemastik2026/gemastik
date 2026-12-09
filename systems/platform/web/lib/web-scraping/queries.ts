@@ -3,7 +3,12 @@ import "server-only";
 import { createHash } from "node:crypto";
 import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
-import { parseCursor, readSearchParam, type SearchParamValue, type StableCursor } from "@/lib/management/query";
+import {
+  parseCursor,
+  readSearchParam,
+  type SearchParamValue,
+  type StableCursor,
+} from "@/lib/management/query";
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 import type { ScrapeConfigState, CandidateState } from "./job-types";
 import type {
@@ -37,14 +42,40 @@ import {
   type ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
 
-const validCandidateStates = ["discovered", "fetching", "processing", "ready_for_review", "kept", "discarded", "failed", "retrying", "expired"] as const;
+const validCandidateStates = [
+  "discovered",
+  "fetching",
+  "processing",
+  "ready_for_review",
+  "kept",
+  "discarded",
+  "failed",
+  "retrying",
+  "expired",
+] as const;
 const validConfigStates = ["active", "paused", "disabled"] as const;
 const validChangeLabels = ["new", "changed", "unchanged"] as const;
-const validRunStates = ["queued", "claimed", "acquiring", "running", "completed", "completed_with_errors", "failed", "cancelled"] as const;
+const validRunStates = [
+  "queued",
+  "claimed",
+  "acquiring",
+  "running",
+  "completed",
+  "completed_with_errors",
+  "failed",
+  "cancelled",
+] as const;
 const validScrapeJobOperations = ["scrape", "crawl", "map"] as const;
 const validScrapeJobStates = [
-  "queued", "scraping", "needs_review", "failed", "cancelled",
-  "retrying", "indexing", "purging", "completed",
+  "queued",
+  "scraping",
+  "needs_review",
+  "failed",
+  "cancelled",
+  "retrying",
+  "indexing",
+  "purging",
+  "completed",
 ] as const;
 
 function assertTrustedContext(context: unknown): asserts context is KnowledgeAuthorizationContext {
@@ -65,17 +96,13 @@ async function resolveSpaceIds(
   const filter = effectiveScrapeOwnerFilter(context, ownerFilter);
   let request = supabase.from("knowledge_spaces").select("id");
   if (filter.kind === "institution") {
-    request = request
-      .eq("owner_scope", "institution")
-      .eq("institution_id", filter.institutionId);
+    request = request.eq("owner_scope", "institution").eq("institution_id", filter.institutionId);
   } else if (filter.kind === "platform") {
-    request = request
-      .eq("owner_scope", "platform")
-      .is("institution_id", null);
+    request = request.eq("owner_scope", "platform").is("institution_id", null);
   }
   const { data, error } = await request;
   if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
-  return ((data ?? []) as Array<{ id: string }>).map((row) => row.id);
+  return (data as Array<{ id: string }>).map((row) => row.id);
 }
 
 /** Platform admins may filter by any owner; an institution admin is always
@@ -115,9 +142,7 @@ function ownerFromSpace(
       institutionStatus: null,
     };
   }
-  const institution = space.institution_id
-    ? institutions.get(space.institution_id)
-    : undefined;
+  const institution = space.institution_id ? institutions.get(space.institution_id) : undefined;
   if (space.owner_scope !== "institution" || !space.institution_id || !institution) {
     throw new Error("RESOURCE_OWNER_INVALID");
   }
@@ -193,19 +218,23 @@ async function loadJobOwners(
 ): Promise<Map<string, ResourceOwnerSummary>> {
   const ids = [...new Set(spaceIds)];
   if (ids.length === 0) return new Map();
-  const { data, error } = await supabase.from("knowledge_spaces")
+  const { data, error } = await supabase
+    .from("knowledge_spaces")
     .select("id,owner_scope,institution_id")
     .in("id", ids);
   if (error) throw new Error("Label pemilik pekerjaan tidak dapat dimuat.");
-  const spaces = (data ?? []) as SpaceOwnerRow[];
-  const institutionIds = [...new Set(spaces.flatMap((space) => space.institution_id ? [space.institution_id] : []))];
+  const spaces = data as SpaceOwnerRow[];
+  const institutionIds = [
+    ...new Set(spaces.flatMap((space) => (space.institution_id ? [space.institution_id] : []))),
+  ];
   const institutions = new Map<string, InstitutionOwnerRow>();
   if (institutionIds.length > 0) {
-    const { data: institutionRows, error: institutionError } = await supabase.from("institutions")
+    const { data: institutionRows, error: institutionError } = await supabase
+      .from("institutions")
       .select("id,slug,name,status")
       .in("id", institutionIds);
     if (institutionError) throw new Error("Label pemilik pekerjaan tidak dapat dimuat.");
-    for (const row of (institutionRows ?? []) as InstitutionOwnerRow[]) {
+    for (const row of institutionRows as InstitutionOwnerRow[]) {
       institutions.set(row.id, row);
     }
   }
@@ -219,15 +248,26 @@ export type ConfigurationQuery = {
   limit: 25;
 };
 
-export function parseConfigurationQuery(input: Record<string, SearchParamValue>): ConfigurationQuery {
+export function parseConfigurationQuery(
+  input: Record<string, SearchParamValue>,
+): ConfigurationQuery {
   const stateValue = readSearchParam(input.state);
-  const state = validConfigStates.includes(stateValue as ScrapeConfigState) ? stateValue as ScrapeConfigState : undefined;
+  const state = validConfigStates.includes(stateValue as ScrapeConfigState)
+    ? (stateValue as ScrapeConfigState)
+    : undefined;
   const search = readSearchParam(input.search)?.slice(0, 120);
   let cursor: StableCursor | null = null;
   try {
     cursor = parseCursor(readSearchParam(input.cursor));
-    cursor = cursor ? (z.iso.datetime({ offset: true }).safeParse(cursor.value).success && z.uuid().safeParse(cursor.id).success ? cursor : null) : null;
-  } catch { cursor = null; }
+    cursor = cursor
+      ? z.iso.datetime({ offset: true }).safeParse(cursor.value).success &&
+        z.uuid().safeParse(cursor.id).success
+        ? cursor
+        : null
+      : null;
+  } catch {
+    cursor = null;
+  }
   return { state, search, cursor, limit: 25 };
 }
 
@@ -240,13 +280,23 @@ export type RunQuery = {
 
 export function parseRunQuery(input: Record<string, SearchParamValue>): RunQuery {
   const stateValue = readSearchParam(input.state);
-  const state = stateValue !== undefined && (validRunStates as readonly string[]).includes(stateValue) ? stateValue : undefined;
+  const state =
+    stateValue !== undefined && (validRunStates as readonly string[]).includes(stateValue)
+      ? stateValue
+      : undefined;
   const configId = readSearchParam(input.configId);
   let cursor: StableCursor | null = null;
   try {
     cursor = parseCursor(readSearchParam(input.cursor));
-    cursor = cursor ? (z.iso.datetime({ offset: true }).safeParse(cursor.value).success && z.uuid().safeParse(cursor.id).success ? cursor : null) : null;
-  } catch { cursor = null; }
+    cursor = cursor
+      ? z.iso.datetime({ offset: true }).safeParse(cursor.value).success &&
+        z.uuid().safeParse(cursor.id).success
+        ? cursor
+        : null
+      : null;
+  } catch {
+    cursor = null;
+  }
   return { state, configId, cursor, limit: 25 };
 }
 
@@ -263,9 +313,14 @@ export type ResultQuery = {
 
 export function parseResultQuery(input: Record<string, SearchParamValue>): ResultQuery {
   const stateValue = readSearchParam(input.state);
-  const state = validCandidateStates.includes(stateValue as CandidateState) ? stateValue as CandidateState : undefined;
+  const state = validCandidateStates.includes(stateValue as CandidateState)
+    ? (stateValue as CandidateState)
+    : undefined;
   const changeValue = readSearchParam(input.change);
-  const change = changeValue !== undefined && (validChangeLabels as readonly string[]).includes(changeValue) ? changeValue : undefined;
+  const change =
+    changeValue !== undefined && (validChangeLabels as readonly string[]).includes(changeValue)
+      ? changeValue
+      : undefined;
   const mediaValue = readSearchParam(input.media);
   const mediaType = mediaValue && /^[\w-]+\/[\w.+-]+$/.test(mediaValue) ? mediaValue : undefined;
   const configId = readSearchParam(input.configId);
@@ -274,25 +329,34 @@ export function parseResultQuery(input: Record<string, SearchParamValue>): Resul
   return { state, change, mediaType, configId, runId, domain, cursor: null, limit: 25 };
 }
 
-export function parseScrapeJobCollectionQuery(input: Record<string, SearchParamValue>): ScrapeJobListQuery {
+export function parseScrapeJobCollectionQuery(
+  input: Record<string, SearchParamValue>,
+): ScrapeJobListQuery {
   const operationValue = readSearchParam(input.operation);
-  const operation = operationValue !== undefined && (validScrapeJobOperations as readonly string[]).includes(operationValue)
-    ? operationValue as ScrapeJobOperation
-    : null;
+  const operation =
+    operationValue !== undefined &&
+    (validScrapeJobOperations as readonly string[]).includes(operationValue)
+      ? (operationValue as ScrapeJobOperation)
+      : null;
   const stateValue = readSearchParam(input.state);
-  const state = stateValue !== undefined && (validScrapeJobStates as readonly string[]).includes(stateValue)
-    ? stateValue as ScrapeJobState
-    : null;
+  const state =
+    stateValue !== undefined && (validScrapeJobStates as readonly string[]).includes(stateValue)
+      ? (stateValue as ScrapeJobState)
+      : null;
   const search = readSearchParam(input.search)?.slice(0, 200) ?? null;
   let cursor: string | null = null;
   const rawCursor = readSearchParam(input.cursor);
   if (rawCursor) {
     try {
       const [createdAt, id] = decodeCursor(rawCursor);
-      cursor = z.iso.datetime({ offset: true }).safeParse(createdAt).success && z.uuid().safeParse(id).success
-        ? rawCursor
-        : null;
-    } catch { cursor = null; }
+      cursor =
+        z.iso.datetime({ offset: true }).safeParse(createdAt).success &&
+        z.uuid().safeParse(id).success
+          ? rawCursor
+          : null;
+    } catch {
+      cursor = null;
+    }
   }
   return {
     operation,
@@ -306,26 +370,62 @@ export function parseScrapeJobCollectionQuery(input: Record<string, SearchParamV
 }
 
 const SAFE_JOB_COLUMNS = [
-  "id", "knowledge_space_id", "operation", "source_url", "state", "attempt_count",
-  "counts", "last_error_code", "last_error_summary", "options_purged_at",
-  "reviewed_at", "terminal_at", "created_at", "updated_at",
+  "id",
+  "knowledge_space_id",
+  "operation",
+  "source_url",
+  "state",
+  "attempt_count",
+  "counts",
+  "last_error_code",
+  "last_error_summary",
+  "options_purged_at",
+  "reviewed_at",
+  "terminal_at",
+  "created_at",
+  "updated_at",
 ].join(",");
 
 const SAFE_RUN_COLUMNS = [
-  "id", "attempt", "state", "counts", "failure_code", "failure_summary",
-  "started_at", "completed_at",
+  "id",
+  "attempt",
+  "state",
+  "counts",
+  "failure_code",
+  "failure_summary",
+  "started_at",
+  "completed_at",
 ].join(",");
 
 const SAFE_RESULT_COLUMNS = [
-  "id", "job_id", "result_kind", "state", "canonical_url", "final_url", "title",
-  "description", "media_type", "byte_size", "normalized_checksum",
-  "available_artifacts", "retryable", "failure_code", "failed_phase",
-  "knowledge_source_id", "created_at", "updated_at",
+  "id",
+  "job_id",
+  "result_kind",
+  "state",
+  "canonical_url",
+  "final_url",
+  "title",
+  "description",
+  "media_type",
+  "byte_size",
+  "normalized_checksum",
+  "available_artifacts",
+  "retryable",
+  "failure_code",
+  "failed_phase",
+  "knowledge_source_id",
+  "created_at",
+  "updated_at",
 ].join(",");
 
 const SAFE_RESULT_DETAIL_COLUMNS = [
   ...SAFE_RESULT_COLUMNS.split(","),
-  "knowledge_space_id", "markdown_excerpt", "links", "images", "attributes", "metadata",
+  "knowledge_space_id",
+  "markdown_excerpt",
+  "links",
+  "images",
+  "attributes",
+  "metadata",
 ].join(",");
 
 const SAFE_ARTIFACT_FORMATS: Record<ResultArtifactKind, readonly string[]> = {
@@ -338,7 +438,12 @@ const SAFE_ARTIFACT_FORMATS: Record<ResultArtifactKind, readonly string[]> = {
 };
 
 const KNOWN_ARTIFACT_KINDS = new Set<string>([
-  "preview", "markdown", "html", "raw_html", "screenshot", "json",
+  "preview",
+  "markdown",
+  "html",
+  "raw_html",
+  "screenshot",
+  "json",
 ]);
 
 function encodeCursor(createdAt: string, id: string): string {
@@ -352,8 +457,10 @@ function decodeCursor(cursor: string): [string, string] {
 }
 
 function parseCounts(value: unknown): ScrapeJobCounts {
-  const counts = (value && typeof value === "object" && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
-  const number = (key: string) => typeof counts[key] === "number" ? counts[key] as number : 0;
+  const counts = (
+    value && typeof value === "object" && !Array.isArray(value) ? value : {}
+  ) as Record<string, unknown>;
+  const number = (key: string) => (typeof counts[key] === "number" ? counts[key] : 0);
   return {
     discovered: number("discovered"),
     acquired: number("acquired"),
@@ -365,7 +472,10 @@ function parseCounts(value: unknown): ScrapeJobCounts {
   };
 }
 
-function mapJobSummary(row: Record<string, unknown>, owner: ResourceOwnerSummary): ScrapeJobSummary {
+function mapJobSummary(
+  row: Record<string, unknown>,
+  owner: ResourceOwnerSummary,
+): ScrapeJobSummary {
   return {
     id: row.id as string,
     operation: row.operation as ScrapeJobOperation,
@@ -375,7 +485,10 @@ function mapJobSummary(row: Record<string, unknown>, owner: ResourceOwnerSummary
     attemptCount: row.attempt_count as number,
     allowedActions: allowedActionsForJob(row.state as ScrapeJobState),
     failure: row.last_error_code
-      ? { code: row.last_error_code as string, summary: (row.last_error_summary as string | null) ?? "" }
+      ? {
+          code: row.last_error_code as string,
+          summary: (row.last_error_summary as string | null) ?? "",
+        }
       : null,
     optionsPurgedAt: (row.options_purged_at as string | null) ?? null,
     owner,
@@ -386,17 +499,24 @@ function mapJobSummary(row: Record<string, unknown>, owner: ResourceOwnerSummary
 
 function mapRunState(state: string): ScrapeAttemptState {
   switch (state) {
-    case "queued": return "queued";
+    case "queued":
+      return "queued";
     case "claiming":
     case "submitted":
     case "acquiring":
-    case "processing": return "scraping";
-    case "cancelling": return "cancelled";
+    case "processing":
+      return "scraping";
+    case "cancelling":
+      return "cancelled";
     case "completed":
-    case "completed_with_errors": return "completed";
-    case "failed": return "failed";
-    case "cancelled": return "cancelled";
-    default: return "queued";
+    case "completed_with_errors":
+      return "completed";
+    case "failed":
+      return "failed";
+    case "cancelled":
+      return "cancelled";
+    default:
+      return "queued";
   }
 }
 
@@ -405,12 +525,15 @@ function mapResultSummary(
   links: KnowledgeItemLink[],
 ): ScrapeResultSummary {
   const kind = row.result_kind as ScrapeResultKind;
-  const stored = Array.isArray(row.available_artifacts) ? row.available_artifacts as string[] : [];
-  const formats = stored.filter((format) => KNOWN_ARTIFACT_KINDS.has(format)) as ResultArtifactKind[];
+  const stored = Array.isArray(row.available_artifacts)
+    ? (row.available_artifacts as string[])
+    : [];
+  const formats = stored.filter((format) =>
+    KNOWN_ARTIFACT_KINDS.has(format),
+  ) as ResultArtifactKind[];
   const json: ResultArtifactKind = "json";
-  const availableArtifacts = kind === "content" && !formats.includes(json)
-    ? [...formats, json]
-    : formats;
+  const availableArtifacts =
+    kind === "content" && !formats.includes(json) ? [...formats, json] : formats;
   const sourceId = (row.knowledge_source_id as string | null) ?? null;
   return {
     id: row.id as string,
@@ -439,12 +562,15 @@ function mapResultDetail(row: Record<string, unknown>): ScrapeResultDetail {
   return {
     ...summary,
     markdownExcerpt: (row.markdown_excerpt as string | null) ?? null,
-    links: Array.isArray(row.links) ? row.links as string[] : [],
-    images: Array.isArray(row.images) ? row.images as string[] : [],
-    attributes: Array.isArray(row.attributes) ? row.attributes as Array<Record<string, string>> : [],
-    metadata: row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
-      ? row.metadata as Record<string, string | number | boolean | null>
-      : {},
+    links: Array.isArray(row.links) ? (row.links as string[]) : [],
+    images: Array.isArray(row.images) ? (row.images as string[]) : [],
+    attributes: Array.isArray(row.attributes)
+      ? (row.attributes as Array<Record<string, string>>)
+      : [],
+    metadata:
+      row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, string | number | boolean | null>)
+        : {},
   };
 }
 
@@ -455,17 +581,19 @@ async function loadKnowledgeLinksForIds(
   sourceIds: string[],
 ): Promise<KnowledgeItemLink[]> {
   if (sourceIds.length === 0) return [];
-  const { data: sources, error } = await supabase.from("knowledge_sources")
+  const { data: sources, error } = await supabase
+    .from("knowledge_sources")
     .select("id,title,serving_state")
     .in("knowledge_space_id", spaceIds)
     .in("id", sourceIds);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
-  const basePath = context.portal === "platform"
-    ? "/platform/knowledge"
-    : `/workspace/${context.contextInstitutionSlug}/knowledge`;
-  return (sources ?? []).map((source) => ({
-    sourceId: source.id as string,
-    title: source.title as string,
+  const basePath =
+    context.portal === "platform"
+      ? "/platform/knowledge"
+      : `/workspace/${String(context.contextInstitutionSlug)}/knowledge`;
+  return sources.map((source) => ({
+    sourceId: source.id,
+    title: source.title,
     href: `${basePath}/${source.id}`,
     publicationState: source.serving_state === "serving" ? "published" : "unpublished",
   }));
@@ -476,7 +604,8 @@ async function loadSafeJob(
   spaceIds: string[],
   jobId: string,
 ): Promise<Record<string, unknown> | null> {
-  const { data, error } = await supabase.from("web_scrape_jobs")
+  const { data, error } = await supabase
+    .from("web_scrape_jobs")
     .select(SAFE_JOB_COLUMNS)
     .eq("id", jobId)
     .in("knowledge_space_id", spaceIds)
@@ -491,9 +620,7 @@ function applyRange<T>(builder: T, from: number, to: number): T {
     range?: (from: number, to: number) => T;
     limit: (value: number) => T;
   };
-  return typeof ranged.range === "function"
-    ? ranged.range(from, to)
-    : ranged.limit(to - from + 1);
+  return typeof ranged.range === "function" ? ranged.range(from, to) : ranged.limit(to - from + 1);
 }
 
 async function loadSafeAttempts(
@@ -503,7 +630,8 @@ async function loadSafeAttempts(
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 ): Promise<CursorPage<ScrapeJobDetailView["attempts"][number]>> {
-  const { count, error: countError } = await supabase.from("web_scrape_runs")
+  const { count, error: countError } = await supabase
+    .from("web_scrape_runs")
     .select("id", { count: "exact", head: true })
     .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId);
@@ -511,11 +639,16 @@ async function loadSafeAttempts(
   const totalItems = count ?? 0;
   const effective = pageMeta(page, pageSize, totalItems).page;
   const from = (effective - 1) * pageSize;
-  const { data, error } = await applyRange(supabase.from("web_scrape_runs")
-    .select(SAFE_RUN_COLUMNS)
-    .in("knowledge_space_id", spaceIds)
-    .eq("job_id", jobId)
-    .order("attempt", { ascending: true }), from, from + pageSize - 1);
+  const { data, error } = await applyRange(
+    supabase
+      .from("web_scrape_runs")
+      .select(SAFE_RUN_COLUMNS)
+      .in("knowledge_space_id", spaceIds)
+      .eq("job_id", jobId)
+      .order("attempt", { ascending: true }),
+    from,
+    from + pageSize - 1,
+  );
   if (error) throw new Error("Percobaan tidak dapat dimuat.");
   const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
   const items = rows.map((row) => ({
@@ -545,7 +678,8 @@ async function loadSafeResultsPage(
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 ): Promise<CursorPage<ScrapeResultSummary>> {
-  const { count, error: countError } = await supabase.from("web_scrape_item_revisions")
+  const { count, error: countError } = await supabase
+    .from("web_scrape_item_revisions")
     .select("id", { count: "exact", head: true })
     .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId)
@@ -554,16 +688,23 @@ async function loadSafeResultsPage(
   const totalItems = count ?? 0;
   const effective = pageMeta(page, pageSize, totalItems).page;
   const from = (effective - 1) * pageSize;
-  const { data, error } = await applyRange(supabase.from("web_scrape_item_revisions")
-    .select(SAFE_RESULT_COLUMNS)
-    .in("knowledge_space_id", spaceIds)
-    .eq("job_id", jobId)
-    .eq("result_kind", kind)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false }), from, from + pageSize - 1);
+  const { data, error } = await applyRange(
+    supabase
+      .from("web_scrape_item_revisions")
+      .select(SAFE_RESULT_COLUMNS)
+      .in("knowledge_space_id", spaceIds)
+      .eq("job_id", jobId)
+      .eq("result_kind", kind)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false }),
+    from,
+    from + pageSize - 1,
+  );
   if (error) throw new Error("Hasil tidak dapat dimuat.");
   const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
-  const sourceIds = [...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
+  const sourceIds = [
+    ...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean)),
+  ] as string[];
   const links = await loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
   const items = rows.map((row) => mapResultSummary(row, links));
   return {
@@ -582,19 +723,26 @@ async function loadAllDiscoveryResults(
   const chunkSize = 1_000;
   const rows: Array<Record<string, unknown>> = [];
   for (let offset = 0; ; offset += chunkSize) {
-    const { data, error } = await applyRange(supabase.from("web_scrape_item_revisions")
-      .select(SAFE_RESULT_COLUMNS)
-      .in("knowledge_space_id", spaceIds)
-      .eq("job_id", jobId)
-      .eq("result_kind", "discovery")
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false }), offset, offset + chunkSize - 1);
+    const { data, error } = await applyRange(
+      supabase
+        .from("web_scrape_item_revisions")
+        .select(SAFE_RESULT_COLUMNS)
+        .in("knowledge_space_id", spaceIds)
+        .eq("job_id", jobId)
+        .eq("result_kind", "discovery")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false }),
+      offset,
+      offset + chunkSize - 1,
+    );
     if (error) throw new Error("Penemuan tidak dapat dimuat.");
     const chunk = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
     rows.push(...chunk);
     if (chunk.length < chunkSize) break;
   }
-  const sourceIds = [...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
+  const sourceIds = [
+    ...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean)),
+  ] as string[];
   const links = await loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
   return rows.map((row) => mapResultSummary(row, links));
 }
@@ -607,13 +755,16 @@ async function loadKnowledgeLinksPage(
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 ): Promise<CursorPage<KnowledgeItemLink>> {
-  const { data, error } = await supabase.from("web_scrape_item_revisions")
+  const { data, error } = await supabase
+    .from("web_scrape_item_revisions")
     .select("knowledge_source_id")
     .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId)
     .not("knowledge_source_id", "is", null);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
-  const sourceIds = [...new Set((data ?? []).map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
+  const sourceIds = [
+    ...new Set(data.map((row) => row.knowledge_source_id as string | null).filter(Boolean)),
+  ] as string[];
   sourceIds.sort();
   const totalItems = sourceIds.length;
   const effective = pageMeta(page, pageSize, totalItems).page;
@@ -652,9 +803,7 @@ export async function getScrapeJobCollection(input: {
       pageSize?: number;
       totalItems?: number;
       totalPages?: number;
-    }>(
-      `${scrapeApiBasePath(input.context)}/collection?${numberedParams.toString()}`,
-    );
+    }>(`${scrapeApiBasePath(input.context)}/collection?${numberedParams.toString()}`);
     if (!result.ok || !result.data) {
       throw new Error("Daftar pekerjaan tidak dapat dimuat.");
     }
@@ -684,9 +833,10 @@ export async function getScrapeJobCollection(input: {
   const items = rows.map((row) => mapJobSummary(row, ownerFromJobRow(row)));
   return {
     items,
-    nextCursor: hasMore && items.length > 0
-      ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
-      : null,
+    nextCursor:
+      hasMore && items.length > 0
+        ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
+        : null,
   };
 }
 
@@ -719,10 +869,30 @@ export async function getScrapeJobDetail(input: {
   const [job, attempts, results, discoveries, allDiscoveries, knowledgeLinks] = await Promise.all([
     loadSafeJob(supabase, spaceIds, jobId),
     loadSafeAttempts(supabase, spaceIds, jobId, input.query.attemptsPage ?? 1),
-    loadSafeResultsPage(supabase, input.context, spaceIds, jobId, "content", input.query.resultsPage ?? 1),
-    loadSafeResultsPage(supabase, input.context, spaceIds, jobId, "discovery", input.query.discoveriesPage ?? 1),
+    loadSafeResultsPage(
+      supabase,
+      input.context,
+      spaceIds,
+      jobId,
+      "content",
+      input.query.resultsPage ?? 1,
+    ),
+    loadSafeResultsPage(
+      supabase,
+      input.context,
+      spaceIds,
+      jobId,
+      "discovery",
+      input.query.discoveriesPage ?? 1,
+    ),
     loadAllDiscoveryResults(supabase, input.context, spaceIds, jobId),
-    loadKnowledgeLinksPage(supabase, input.context, spaceIds, jobId, input.query.knowledgeLinksPage ?? 1),
+    loadKnowledgeLinksPage(
+      supabase,
+      input.context,
+      spaceIds,
+      jobId,
+      input.query.knowledgeLinksPage ?? 1,
+    ),
   ]);
   if (!job) return null;
   const owners = await loadJobOwners(
@@ -756,14 +926,21 @@ export async function loadOwnedDiscoveries(
   const supabase = createAdminSupabase();
   const spaceIds = await resolveSpaceIds(supabase, _context);
   if (spaceIds.length === 0) return [];
-  const { data, error } = await supabase.from("web_scrape_item_revisions")
+  const { data, error } = await supabase
+    .from("web_scrape_item_revisions")
     .select("id, canonical_url")
     .in("knowledge_space_id", spaceIds)
     .eq("job_id", z.uuid().parse(jobId))
     .eq("result_kind", "discovery")
-    .in("id", resultIds.map((id) => z.uuid().parse(id)));
+    .in(
+      "id",
+      resultIds.map((id) => z.uuid().parse(id)),
+    );
   if (error) throw new Error("Penemuan tidak dapat dimuat.");
-  return ((data as unknown as Array<Record<string, unknown>> | null) ?? []).map((row) => ({ id: row.id as string, canonicalUrl: row.canonical_url as string }));
+  return ((data as unknown as Array<Record<string, unknown>> | null) ?? []).map((row) => ({
+    id: row.id as string,
+    canonicalUrl: row.canonical_url as string,
+  }));
 }
 
 function artifactError(status: number, code: string): Response {
@@ -776,9 +953,27 @@ function artifactError(status: number, code: string): Response {
 function sanitizePreview(content: string): string {
   return sanitizeHtml(content, {
     allowedTags: [
-      "p", "br", "strong", "em", "blockquote", "code", "pre",
-      "h1", "h2", "h3", "h4", "ul", "ol", "li", "table",
-      "thead", "tbody", "tr", "th", "td", "a",
+      "p",
+      "br",
+      "strong",
+      "em",
+      "blockquote",
+      "code",
+      "pre",
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "ul",
+      "ol",
+      "li",
+      "table",
+      "thead",
+      "tbody",
+      "tr",
+      "th",
+      "td",
+      "a",
     ],
     allowedAttributes: {},
     allowedSchemes: [],
@@ -798,7 +993,8 @@ export async function loadResultArtifact(input: {
   const spaceIds = await resolveSpaceIds(supabase, input.context);
   if (spaceIds.length === 0) return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
 
-  const { data: result, error: resultError } = await supabase.from("web_scrape_item_revisions")
+  const { data: result, error: resultError } = await supabase
+    .from("web_scrape_item_revisions")
     .select(SAFE_RESULT_DETAIL_COLUMNS)
     .eq("id", resultId)
     .in("knowledge_space_id", spaceIds)
@@ -829,7 +1025,8 @@ export async function loadResultArtifact(input: {
 
   let manifest: Record<string, unknown> | null = null;
   for (const format of SAFE_ARTIFACT_FORMATS[input.artifact]) {
-    const { data } = await supabase.from("web_scrape_result_artifacts")
+    const { data } = await supabase
+      .from("web_scrape_result_artifacts")
       .select("format, storage_key, media_type, checksum, byte_size")
       .eq("result_id", resultId)
       .eq("knowledge_space_id", resultSpaceId)
@@ -846,8 +1043,10 @@ export async function loadResultArtifact(input: {
   if (!storageKey.startsWith(`${ownerPrefix}/${jobId}/`)) {
     return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
   }
-  const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(storageKey);
-  if (storageError || !blob) return artifactError(502, "WEB_SCRAPE_ARTIFACT_UNAVAILABLE");
+  const { data: blob, error: storageError } = await supabase.storage
+    .from("web-scrape-files")
+    .download(storageKey);
+  if (storageError) return artifactError(502, "WEB_SCRAPE_ARTIFACT_UNAVAILABLE");
 
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const checksum = createHash("sha256").update(bytes).digest("hex");
@@ -855,7 +1054,8 @@ export async function loadResultArtifact(input: {
     return artifactError(500, "WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH");
   }
 
-  const inline = input.artifact === "preview" || input.artifact === "markdown" || input.artifact === "html";
+  const inline =
+    input.artifact === "preview" || input.artifact === "markdown" || input.artifact === "html";
   if (inline) {
     const mediaType = manifest.media_type as string;
     const sanitized = sanitizePreview(new TextDecoder().decode(bytes));
@@ -871,10 +1071,12 @@ export async function loadResultArtifact(input: {
   }
 
   const filename = (manifest.storage_key as string).split("/").pop() ?? "artifact";
+  const downloadMediaType =
+    typeof manifest.media_type === "string" ? manifest.media_type : "application/octet-stream";
   return new Response(bytes, {
     status: 200,
     headers: {
-      "Content-Type": (manifest.media_type as string) ?? "application/octet-stream",
+      "Content-Type": downloadMediaType,
       "Content-Disposition": `attachment; filename="${filename}"`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",

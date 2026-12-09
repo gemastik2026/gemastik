@@ -1,22 +1,38 @@
-import { Link, Outlet, useLocation } from "react-router-dom"
-import { AppSidebar } from "@/components/app-sidebar"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { AppSidebar } from "@/components/app-sidebar";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 
-function getBreadcrumb(pathname: string): { parent?: { label: string; to: string }; current: string } {
-  if (pathname === "/admin") return { current: "Beranda" }
-  if (pathname === "/admin/permohonan/antrian") return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Antrian" }
-  if (pathname === "/admin/permohonan/riwayat") return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Riwayat" }
-  if (/^\/admin\/permohonan\/\d+$/.test(pathname)) return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Detail" }
-  if (pathname === "/admin/keberatan/antrian") return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Antrian" }
-  if (pathname === "/admin/keberatan/riwayat") return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Riwayat" }
-  if (/^\/admin\/keberatan\/\d+$/.test(pathname)) return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Detail" }
-  return { current: "Admin PPID" }
+function getBreadcrumb(pathname: string): {
+  parent?: { label: string; to: string };
+  current: string;
+} {
+  if (pathname === "/admin") return { current: "Beranda" };
+  if (pathname === "/admin/permohonan/antrian")
+    return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Antrian" };
+  if (pathname === "/admin/permohonan/riwayat")
+    return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Riwayat" };
+  if (/^\/admin\/permohonan\/\d+$/.test(pathname))
+    return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Detail" };
+  if (pathname === "/admin/keberatan/antrian")
+    return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Antrian" };
+  if (pathname === "/admin/keberatan/riwayat")
+    return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Riwayat" };
+  if (/^\/admin\/keberatan\/\d+$/.test(pathname))
+    return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Detail" };
+  return { current: "Admin PPID" };
 }
 
 export default function LayoutSidebar() {
-  const { pathname } = useLocation()
-  const breadcrumb = getBreadcrumb(pathname)
+  const { pathname } = useLocation();
+  const breadcrumb = getBreadcrumb(pathname);
 
   return (
     <SidebarProvider>
@@ -27,8 +43,19 @@ export default function LayoutSidebar() {
             <SidebarTrigger className="-ml-1" />
             <Breadcrumb>
               <BreadcrumbList>
-                {breadcrumb.parent && <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink asChild><Link to={breadcrumb.parent.to}>{breadcrumb.parent.label}</Link></BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /></>}
-                <BreadcrumbItem><BreadcrumbPage>{breadcrumb.current}</BreadcrumbPage></BreadcrumbItem>
+                {breadcrumb.parent && (
+                  <>
+                    <BreadcrumbItem className="hidden sm:block">
+                      <BreadcrumbLink asChild>
+                        <Link to={breadcrumb.parent.to}>{breadcrumb.parent.label}</Link>
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator className="hidden sm:block" />
+                  </>
+                )}
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{breadcrumb.current}</BreadcrumbPage>
+                </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
           </div>
@@ -40,5 +67,5 @@ export default function LayoutSidebar() {
         </div>
       </SidebarInset>
     </SidebarProvider>
-  )
+  );
 }

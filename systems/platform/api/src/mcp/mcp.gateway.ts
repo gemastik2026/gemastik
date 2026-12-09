@@ -89,12 +89,9 @@ export async function discoverTools(
         tools.push({
           name: tool.name,
           description: tool.description ?? "",
-          inputSchema:
-            tool.inputSchema && typeof tool.inputSchema === "object"
-              ? (tool.inputSchema as Record<string, unknown>)
-              : {},
+          inputSchema: typeof tool.inputSchema === "object" ? tool.inputSchema : {},
           ...(tool._meta && typeof tool._meta === "object"
-            ? { capabilityMetadata: tool._meta as Record<string, unknown> }
+            ? { capabilityMetadata: tool._meta }
             : {}),
         });
         if (tools.length >= 100) break;

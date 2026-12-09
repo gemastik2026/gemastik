@@ -16,16 +16,29 @@ type PageProps = {
 
 export default async function ScrapeJobsPage({ params, searchParams }: PageProps) {
   const [{ institutionSlug }, rawQuery] = await Promise.all([params, searchParams]);
-  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
+  const context = createWorkspaceKnowledgeContext(
+    await requireInstitutionAdmin(institutionSlug),
+    institutionSlug,
+  );
   const query = parseScrapeJobCollectionQuery(rawQuery);
   const [page, counts] = await Promise.all([
     getScrapeJobCollection({ context, query }),
     getScrapeJobStateCounts(context),
   ]);
 
-  return <div className="flex flex-col gap-6">
-    <PageHeader title="Scrape Jobs" description="Acquire public web content, review it, and create indexed Knowledge Items." />
-    <FirecrawlPlayground institutionSlug={institutionSlug} />
-    <ScrapeJobCollection institutionSlug={institutionSlug} page={page} counts={counts} query={query} />
-  </div>;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Scrape Jobs"
+        description="Acquire public web content, review it, and create indexed Knowledge Items."
+      />
+      <FirecrawlPlayground institutionSlug={institutionSlug} />
+      <ScrapeJobCollection
+        institutionSlug={institutionSlug}
+        page={page}
+        counts={counts}
+        query={query}
+      />
+    </div>
+  );
 }

@@ -94,9 +94,7 @@ describe("http.ts helpers", () => {
       expect(cookie!.value).toBe("");
       expect(cookie!.expires).toBeDefined();
       const expires =
-        cookie!.expires instanceof Date
-          ? cookie!.expires
-          : new Date(cookie!.expires!);
+        cookie!.expires instanceof Date ? cookie!.expires : new Date(cookie!.expires!);
       expect(expires.getTime()).toBeLessThan(Date.now());
     });
   });
@@ -107,7 +105,9 @@ describe("http.ts helpers", () => {
       const req = new NextRequest("http://localhost", {
         headers: { origin: "http://localhost:3000" },
       });
-      expect(() => checkOrigin(req)).not.toThrow();
+      expect(() => {
+        checkOrigin(req);
+      }).not.toThrow();
     });
 
     it("throws when Origin does not match APP_URL origin", async () => {
@@ -115,13 +115,17 @@ describe("http.ts helpers", () => {
       const req = new NextRequest("http://localhost", {
         headers: { origin: "https://evil.com" },
       });
-      expect(() => checkOrigin(req)).toThrow("ORIGIN_REJECTED");
+      expect(() => {
+        checkOrigin(req);
+      }).toThrow("ORIGIN_REJECTED");
     });
 
     it("throws when Origin is missing in non-test", async () => {
       const { checkOrigin } = await import("@/lib/gov-agent/http");
       const req = new NextRequest("http://localhost");
-      expect(() => checkOrigin(req)).toThrow("ORIGIN_REJECTED");
+      expect(() => {
+        checkOrigin(req);
+      }).toThrow("ORIGIN_REJECTED");
     });
   });
 
@@ -184,4 +188,3 @@ describe("http.ts helpers", () => {
     });
   });
 });
-

@@ -12,11 +12,20 @@ import {
 describe("RuntimeCommand discriminants", () => {
   const VALID_COMMANDS: { label: string; command: RuntimeCommand }[] = [
     { label: "message.send", command: { type: "message.send" as const, text: "hello" } },
-    { label: "consent.decide", command: { type: "consent.decide" as const, consentId: "c1", accepted: true } },
-    { label: "field.submit", command: { type: "field.submit" as const, fieldKey: "name", value: "Alice" } },
+    {
+      label: "consent.decide",
+      command: { type: "consent.decide" as const, consentId: "c1", accepted: true },
+    },
+    {
+      label: "field.submit",
+      command: { type: "field.submit" as const, fieldKey: "name", value: "Alice" },
+    },
     { label: "review.edit", command: { type: "review.edit" as const, fieldKey: "name" } },
     { label: "review.accept", command: { type: "review.accept" as const } },
-    { label: "action.confirm", command: { type: "action.confirm" as const, confirmationId: "cf1" } },
+    {
+      label: "action.confirm",
+      command: { type: "action.confirm" as const, confirmationId: "cf1" },
+    },
     { label: "case.refresh", command: { type: "case.refresh" as const, caseReference: "abc" } },
     { label: "handoff.request", command: { type: "handoff.request" as const } },
     { label: "session.reset", command: { type: "session.reset" as const } },
@@ -38,17 +47,14 @@ describe("RuntimeCommand discriminants", () => {
     "publishId",
   ];
 
-  it.each(FORBIDDEN_DRAFT_LIKE)(
-    "rejects extra field %s on citizen command envelope",
-    (field) => {
-      const result = citizenCommandEnvelopeSchema.safeParse({
-        expectedRevision: 1,
-        command: { type: "message.send", text: "hello" },
-        [field]: "should-not-exist",
-      });
-      expect(result.success).toBe(false);
-    },
-  );
+  it.each(FORBIDDEN_DRAFT_LIKE)("rejects extra field %s on citizen command envelope", (field) => {
+    const result = citizenCommandEnvelopeSchema.safeParse({
+      expectedRevision: 1,
+      command: { type: "message.send", text: "hello" },
+      [field]: "should-not-exist",
+    });
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("CitizenCommandEnvelope max input", () => {
@@ -105,7 +111,9 @@ describe("Public-case allowlist", () => {
       sizeBytes: 1024,
       downloadHref: "/files/surat.pdf",
     };
-    expect(publicDocumentViewSchema.safeParse({ ...base, storagePath: "bucket/key" }).success).toBe(false);
+    expect(publicDocumentViewSchema.safeParse({ ...base, storagePath: "bucket/key" }).success).toBe(
+      false,
+    );
   });
 
   it("rejects uploadToken in PublicDocumentView", () => {
@@ -117,7 +125,9 @@ describe("Public-case allowlist", () => {
       sizeBytes: 1024,
       downloadHref: "/files/surat.pdf",
     };
-    expect(publicDocumentViewSchema.safeParse({ ...base, uploadToken: "tok_secret" }).success).toBe(false);
+    expect(publicDocumentViewSchema.safeParse({ ...base, uploadToken: "tok_secret" }).success).toBe(
+      false,
+    );
   });
 
   it("rejects institutionId in PublicCaseView fields or top-level", () => {
@@ -135,7 +145,9 @@ describe("Public-case allowlist", () => {
       receipt: null,
       refreshedAt: "2025-06-01T00:00:00Z",
     };
-    expect(publicCaseViewSchema.safeParse({ ...base, institutionId: "inst_1" }).success).toBe(false);
+    expect(publicCaseViewSchema.safeParse({ ...base, institutionId: "inst_1" }).success).toBe(
+      false,
+    );
   });
 
   it("rejects agentId in PublicCaseView", () => {
@@ -230,8 +242,12 @@ describe("PublicDocumentView download href only", () => {
       sizeBytes: 1024,
       downloadHref: "/files/surat.pdf",
     };
-    expect(publicDocumentViewSchema.safeParse({ ...base, content: "base64..." }).success).toBe(false);
-    expect(publicDocumentViewSchema.safeParse({ ...base, data: new Uint8Array() }).success).toBe(false);
+    expect(publicDocumentViewSchema.safeParse({ ...base, content: "base64..." }).success).toBe(
+      false,
+    );
+    expect(publicDocumentViewSchema.safeParse({ ...base, data: new Uint8Array() }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -259,5 +275,3 @@ describe("PublicUploadIntentView schema", () => {
     expect(result.success).toBe(false);
   });
 });
-
-

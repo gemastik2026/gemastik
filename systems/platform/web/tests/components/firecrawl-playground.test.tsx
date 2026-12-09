@@ -1,4 +1,12 @@
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FirecrawlPlayground } from "@/components/web-scraping/firecrawl-playground";
@@ -39,7 +47,7 @@ function makeJob(overrides: Partial<ScrapeJobDetailView> = {}): ScrapeJobDetailV
 }
 
 async function addValue(user: ReturnType<typeof userEvent.setup>, label: string, value: string) {
-  const input = screen.getByLabelText(label) as HTMLInputElement;
+  const input = screen.getByLabelText(label);
   await user.click(input);
   fireEvent.change(input, { target: { value } });
   const field = input.closest('[data-slot="field"]');
@@ -66,14 +74,18 @@ describe("FirecrawlPlayground forms and composition", () => {
     render(<FirecrawlPlayground institutionSlug="ppid" />);
     expect(screen.getByLabelText("Public URL")).toBeInTheDocument();
     for (const label of [
-      "HTML", "Raw HTML", "Links", "Images", "Screenshot",
-      "Full page screenshot", "Attributes", "Metadata",
+      "HTML",
+      "Raw HTML",
+      "Links",
+      "Images",
+      "Screenshot",
+      "Full page screenshot",
+      "Attributes",
+      "Metadata",
     ]) {
       expect(screen.getByRole("checkbox", { name: label })).toBeInTheDocument();
     }
-    for (const label of [
-      "Only main content", "Mobile emulation", "Block ads",
-    ]) {
+    for (const label of ["Only main content", "Mobile emulation", "Block ads"]) {
       expect(screen.getByRole("switch", { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole("switch", { name: "Parse PDF" })).not.toBeInTheDocument();
@@ -85,9 +97,19 @@ describe("FirecrawlPlayground forms and composition", () => {
     expect(screen.getByLabelText("Attribute name")).toBeInTheDocument();
 
     for (const label of [
-      "API key", "Authorization", "Headers", "Custom headers", "JavaScript",
-      "Scripts", "Allow external links", "External domains", "Extract",
-      "Search", "Schedule", "Retention", "Webhook",
+      "API key",
+      "Authorization",
+      "Headers",
+      "Custom headers",
+      "JavaScript",
+      "Scripts",
+      "Allow external links",
+      "External domains",
+      "Extract",
+      "Search",
+      "Schedule",
+      "Retention",
+      "Webhook",
     ]) {
       expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
       expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
@@ -97,7 +119,9 @@ describe("FirecrawlPlayground forms and composition", () => {
 
   it("explains Markdown is always included and cannot be disabled", () => {
     render(<FirecrawlPlayground institutionSlug="ppid" />);
-    expect(screen.getByText("Markdown is always included in the stored result.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Markdown is always included in the stored result."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /markdown/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: /markdown/i })).not.toBeInTheDocument();
   });
@@ -117,7 +141,13 @@ describe("FirecrawlPlayground forms and composition", () => {
     expect(screen.getByLabelText("Allowed subdomains")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Scrape options" })).toBeInTheDocument();
     for (const label of [
-      "API key", "Headers", "JavaScript", "Extract", "Search", "Schedule", "Retention",
+      "API key",
+      "Headers",
+      "JavaScript",
+      "Extract",
+      "Search",
+      "Schedule",
+      "Retention",
     ]) {
       expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
     }
@@ -125,14 +155,25 @@ describe("FirecrawlPlayground forms and composition", () => {
 
   it("shows automatic publication and submits it as the Crawl policy", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubFetch(() => Promise.resolve(okResponse(makeJob({ state: "queued", operation: "crawl" }))));
-    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(okResponse(makeJob({ state: "queued", operation: "crawl" }))),
+    );
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
+      "11111111-1111-4111-8111-111111111111",
+    );
     render(<FirecrawlPlayground institutionSlug="ppid" />);
     await user.click(screen.getByRole("tab", { name: "Crawl" }));
-    expect(screen.getByText("Successful Crawl documents are indexed and published automatically.")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Base URL"), "https://ppid.bojonegorokab.go.id/dokumen-publik");
+    expect(
+      screen.getByText("Successful Crawl documents are indexed and published automatically."),
+    ).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText("Base URL"),
+      "https://ppid.bojonegorokab.go.id/dokumen-publik",
+    );
     await user.click(screen.getByRole("button", { name: "Start job" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(init.body as string);
     expect(body.operation).toBe("crawl");
@@ -181,12 +222,16 @@ describe("FirecrawlPlayground forms and composition", () => {
   it("submits only the strict operation payload with a fresh UUID idempotency header", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch(() => Promise.resolve(okResponse(makeJob({ state: "queued" }))));
-    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
+      "11111111-1111-4111-8111-111111111111",
+    );
     const onJobCreated = vi.fn();
     render(<FirecrawlPlayground institutionSlug="ppid" onJobCreated={onJobCreated} />);
     await user.type(screen.getByLabelText("Public URL"), "https://example.go.id/informasi");
     await user.click(screen.getByRole("button", { name: "Start job" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/workspaces/ppid/scrape-jobs");
     expect(init.method).toBe("POST");
@@ -223,31 +268,38 @@ describe("FirecrawlPlayground forms and composition", () => {
     await user.type(screen.getByLabelText("Public URL"), "ftp://not-public.example");
     await user.click(screen.getByRole("button", { name: "Start job" }));
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Public URL").closest('[data-slot="field"]'))
-      .toHaveAttribute("data-invalid", "true");
+    expect(screen.getByLabelText("Public URL").closest('[data-slot="field"]')).toHaveAttribute(
+      "data-invalid",
+      "true",
+    );
     expect(screen.getByRole("alert")).toHaveTextContent(/only https?/i);
   });
 
   it("keeps server field errors visible and associated with their fields", async () => {
     const user = userEvent.setup();
-    stubFetch(() => Promise.resolve({
-      ok: false,
-      status: 400,
-      json: async () => ({
-        error: "WEB_SCRAPE_URL_POLICY",
-        errors: [{ field: "sourceUrl", message: "Only public HTTP(S) URLs are allowed." }],
+    stubFetch(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: "WEB_SCRAPE_URL_POLICY",
+          errors: [{ field: "sourceUrl", message: "Only public HTTP(S) URLs are allowed." }],
+        }),
       }),
-    }));
+    );
     render(<FirecrawlPlayground institutionSlug="ppid" />);
     await user.type(screen.getByLabelText("Public URL"), "https://example.go.id/informasi");
     await user.click(screen.getByRole("button", { name: "Start job" }));
-    await waitFor(() => expect(screen.getByRole("alert", { name: "Request error" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("alert", { name: "Request error" })).toBeInTheDocument(),
+    );
     expect(screen.getByText("WEB_SCRAPE_URL_POLICY")).toBeInTheDocument();
     expect(screen.getByText("Permintaan ditolak.")).toBeInTheDocument();
     const urlField = screen.getByLabelText("Public URL").closest('[data-slot="field"]');
     expect(urlField).toHaveAttribute("data-invalid", "true");
-    expect(within(urlField as HTMLElement).getByRole("alert"))
-      .toHaveTextContent("Only public HTTP(S) URLs are allowed.");
+    expect(within(urlField as HTMLElement).getByRole("alert")).toHaveTextContent(
+      "Only public HTTP(S) URLs are allowed.",
+    );
     expect(screen.getByLabelText("Public URL")).toHaveValue("https://example.go.id/informasi");
   });
 });
@@ -264,14 +316,18 @@ describe("useScrapeJobPolling", () => {
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
     stubFetch(async (url: string) => {
       expect(url).toBe("/api/workspaces/ppid/scrape-jobs/job-1");
-      return { ok: true, json: async () => fetchJob() } as unknown as Response;
+      return { ok: true, json: async () => fetchJob() };
     });
-    renderHook(() => useScrapeJobPolling({
-      institutionSlug: "ppid",
-      jobId: "job-1",
-      initial: makeJob({ state: "scraping", updatedAt: "t1" }),
-    }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    renderHook(() =>
+      useScrapeJobPolling({
+        institutionSlug: "ppid",
+        jobId: "job-1",
+        initial: makeJob({ state: "scraping", updatedAt: "t1" }),
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchJob).toHaveBeenCalled();
   });
 
@@ -284,22 +340,36 @@ describe("useScrapeJobPolling", () => {
       makeJob({ state: "scraping", updatedAt: "t1" }),
       makeJob({ state: "scraping", updatedAt: "t1" }),
     ];
-    const fetchJob = vi.fn(async () => jobs.shift() ?? makeJob({ state: "scraping", updatedAt: "t1" }));
-    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }) as unknown as Response);
-    renderHook(() => useScrapeJobPolling({
-      institutionSlug: "ppid",
-      jobId: "job-1",
-      initial: makeJob({ state: "queued", updatedAt: "t0" }),
-    }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const fetchJob = vi.fn(
+      async () => jobs.shift() ?? makeJob({ state: "scraping", updatedAt: "t1" }),
+    );
+    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }));
+    renderHook(() =>
+      useScrapeJobPolling({
+        institutionSlug: "ppid",
+        jobId: "job-1",
+        initial: makeJob({ state: "queued", updatedAt: "t0" }),
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(2);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(3);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(4);
-    await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16_000);
+    });
     expect(fetchJob.mock.calls.length).toBeLessThanOrEqual(8);
   });
 
@@ -310,15 +380,21 @@ describe("useScrapeJobPolling", () => {
       if (init?.signal) signals.push(init.signal);
       return new Promise<Response>(() => {});
     });
-    const { result } = renderHook(() => useScrapeJobPolling({
-      institutionSlug: "ppid",
-      jobId: "job-1",
-      initial: makeJob({ state: "queued", updatedAt: "t0" }),
-    }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const { result } = renderHook(() =>
+      useScrapeJobPolling({
+        institutionSlug: "ppid",
+        jobId: "job-1",
+        initial: makeJob({ state: "queued", updatedAt: "t0" }),
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(signals).toHaveLength(1);
     expect(signals[0].aborted).toBe(false);
-    act(() => result.current.refresh());
+    act(() => {
+      result.current.refresh();
+    });
     expect(signals[0].aborted).toBe(true);
   });
 
@@ -326,34 +402,44 @@ describe("useScrapeJobPolling", () => {
     vi.useFakeTimers();
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
-    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }) as unknown as Response);
-    renderHook(() => useScrapeJobPolling({
-      institutionSlug: "ppid",
-      jobId: "job-1",
-      initial: makeJob({ state: "scraping", updatedAt: "t1" }),
-    }));
+    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }));
+    renderHook(() =>
+      useScrapeJobPolling({
+        institutionSlug: "ppid",
+        jobId: "job-1",
+        initial: makeJob({ state: "scraping", updatedAt: "t1" }),
+      }),
+    );
     expect(POLL_DELAYS_MS).toEqual([1_000, 1_500, 2_500, 4_000, 8_000]);
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(8_000);
     expect(fetchJob).not.toHaveBeenCalled();
     Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
     document.dispatchEvent(new Event("visibilitychange"));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(1);
   });
 
   it("stops polling when the job reaches a terminal state", async () => {
     vi.useFakeTimers();
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "needs_review", updatedAt: "t2" }));
-    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }) as unknown as Response);
-    renderHook(() => useScrapeJobPolling({
-      institutionSlug: "ppid",
-      jobId: "job-1",
-      initial: makeJob({ state: "scraping", updatedAt: "t1" }),
-    }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }));
+    renderHook(() =>
+      useScrapeJobPolling({
+        institutionSlug: "ppid",
+        jobId: "job-1",
+        initial: makeJob({ state: "scraping", updatedAt: "t1" }),
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
     expect(fetchJob).toHaveBeenCalledTimes(1);
   });
 });

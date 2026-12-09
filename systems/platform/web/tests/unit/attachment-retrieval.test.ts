@@ -1,19 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 import { deriveSessionDocumentKey } from "@/lib/gov-agent/attachments/ai-plane";
-import { resolveAttachmentReference, answerFromAttachments } from "@/lib/gov-agent/attachments/retrieval";
+import {
+  resolveAttachmentReference,
+  answerFromAttachments,
+} from "@/lib/gov-agent/attachments/retrieval";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import type { LightRagClient } from "@/lib/lightrag/client";
 import type { AdapterStreamEvent } from "@/lib/lightrag/contracts";
 
 function uid(label: string): string {
-  const hex = Array.from(label).map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("").slice(0, 12).padEnd(12, "0");
+  const hex = Array.from(label)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 12)
+    .padEnd(12, "0");
   return `00000000-0000-4000-8000-${hex}`;
 }
 
 const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 
 const readyFile = (id: string, name: string) => ({
-  id, state: "ready" as const, displayName: name,
+  id,
+  state: "ready" as const,
+  displayName: name,
 });
 
 describe("resolveAttachmentReference", () => {
@@ -93,15 +102,17 @@ describe("answerFromAttachments", () => {
     const onToken = vi.fn();
     const onCitation = vi.fn();
 
-    await expect(answerFromAttachments({
-      query: "Ringkas dokumen",
-      allowedAttachments: [attachmentA],
-      secret,
-      conversationId,
-      client,
-      onToken,
-      onCitation,
-    })).rejects.toMatchObject({ code: "ATTACHMENT_SCOPE_VIOLATION" });
+    await expect(
+      answerFromAttachments({
+        query: "Ringkas dokumen",
+        allowedAttachments: [attachmentA],
+        secret,
+        conversationId,
+        client,
+        onToken,
+        onCitation,
+      }),
+    ).rejects.toMatchObject({ code: "ATTACHMENT_SCOPE_VIOLATION" });
     expect(onToken).not.toHaveBeenCalled();
     expect(onCitation).not.toHaveBeenCalled();
   });
@@ -123,9 +134,11 @@ describe("answerFromAttachments", () => {
 
     expect(result.text).toBe("Ini jawaban");
     expect(onCitation).toHaveBeenCalledTimes(1);
-    expect(onCitation).toHaveBeenCalledWith(expect.objectContaining({
-      sourceId: attachmentA.id,
-    }));
+    expect(onCitation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceId: attachmentA.id,
+      }),
+    );
     expect(onToken).toHaveBeenCalledWith("Ini jawaban");
   });
 
@@ -140,15 +153,17 @@ describe("answerFromAttachments", () => {
     const onToken = vi.fn();
     const onCitation = vi.fn();
 
-    await expect(answerFromAttachments({
-      query: "query",
-      allowedAttachments: [attachmentA],
-      secret,
-      conversationId,
-      client,
-      onToken,
-      onCitation,
-    })).rejects.toMatchObject({ code: "RETRIEVAL_EMPTY" });
+    await expect(
+      answerFromAttachments({
+        query: "query",
+        allowedAttachments: [attachmentA],
+        secret,
+        conversationId,
+        client,
+        onToken,
+        onCitation,
+      }),
+    ).rejects.toMatchObject({ code: "RETRIEVAL_EMPTY" });
   });
 });
 

@@ -29,14 +29,20 @@ describe("canonical knowledge editing", () => {
     const exactLimit = "a".repeat(20 * 1024 * 1024);
     expect(knowledgeEditSchema.safeParse({ title: "OK", markdown: exactLimit }).success).toBe(true);
     const oversized = "a".repeat(20 * 1024 * 1024 + 1);
-    expect(knowledgeEditSchema.safeParse({ title: "Valid", markdown: oversized }).success).toBe(false);
+    expect(knowledgeEditSchema.safeParse({ title: "Valid", markdown: oversized }).success).toBe(
+      false,
+    );
   });
 
   it("trims titles and enforces the 2–200 character boundary", () => {
     expect(knowledgeEditSchema.parse({ title: "  AB  ", markdown: "Isi" }).title).toBe("AB");
     expect(knowledgeEditSchema.safeParse({ title: "A", markdown: "Isi" }).success).toBe(false);
-    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(200), markdown: "Isi" }).success).toBe(true);
-    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(201), markdown: "Isi" }).success).toBe(false);
+    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(200), markdown: "Isi" }).success).toBe(
+      true,
+    );
+    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(201), markdown: "Isi" }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -54,7 +60,12 @@ describe("knowledge editor state", () => {
     state = knowledgeEditorReducer(state, {
       type: "saveSucceeded",
       sent,
-      result: { revisionId: crypto.randomUUID(), editVersion: 5, jobId: crypto.randomUUID(), status: "indexing" },
+      result: {
+        revisionId: crypto.randomUUID(),
+        editVersion: 5,
+        jobId: crypto.randomUUID(),
+        status: "indexing",
+      },
     });
 
     expect(state.serverMarkdown).toBe("Terkirim");
@@ -102,7 +113,9 @@ describe("validateKnowledgeFile", () => {
   }
 
   it("rejects .exe files", () => {
-    const result = validateKnowledgeFile(new File(["x"], "malware.exe", { type: "application/x-msdownload" }));
+    const result = validateKnowledgeFile(
+      new File(["x"], "malware.exe", { type: "application/x-msdownload" }),
+    );
     expect(result.ok).toBe(false);
   });
 
@@ -114,22 +127,39 @@ describe("validateKnowledgeFile", () => {
 
   it("accepts an original PDF up to the 100 MiB upload limit", () => {
     expect(MAX_KNOWLEDGE_FILE_BYTES).toBe(100 * 1024 * 1024);
-    const original = new File([new Uint8Array(84 * 1024 * 1024)], "original.pdf", { type: "application/pdf" });
+    const original = new File([new Uint8Array(84 * 1024 * 1024)], "original.pdf", {
+      type: "application/pdf",
+    });
     expect(validateKnowledgeFile(original).ok).toBe(true);
   });
 
   it("accepts text that will be sanitized before persistence", () => {
-    expect(textSourceSchema.safeParse({ title: "SOP", text: "<script>alert(1)</script>Prosedur" }).success).toBe(true);
+    expect(
+      textSourceSchema.safeParse({ title: "SOP", text: "<script>alert(1)</script>Prosedur" })
+        .success,
+    ).toBe(true);
   });
 
   it("rejects non-HTTP URLs", () => {
-    expect(urlSourceSchema.safeParse({ title: "SOP", url: "ftp://example.go.id/sop" }).success).toBe(false);
+    expect(
+      urlSourceSchema.safeParse({ title: "SOP", url: "ftp://example.go.id/sop" }).success,
+    ).toBe(false);
   });
 
   it("normalizes accepted generic MIME values to the validated extension type", () => {
-    expect(normalizeKnowledgeMimeType(new File(["%PDF-1.7"], "sop.pdf", { type: "application/octet-stream" }))).toBe("application/pdf");
-    expect(normalizeKnowledgeMimeType(new File(["text"], "sop.md", { type: "application/octet-stream" }))).toBe("text/markdown");
-    expect(normalizeKnowledgeMimeType(new File(["text"], "sop.txt", { type: "" }))).toBe("text/plain");
+    expect(
+      normalizeKnowledgeMimeType(
+        new File(["%PDF-1.7"], "sop.pdf", { type: "application/octet-stream" }),
+      ),
+    ).toBe("application/pdf");
+    expect(
+      normalizeKnowledgeMimeType(
+        new File(["text"], "sop.md", { type: "application/octet-stream" }),
+      ),
+    ).toBe("text/markdown");
+    expect(normalizeKnowledgeMimeType(new File(["text"], "sop.txt", { type: "" }))).toBe(
+      "text/plain",
+    );
   });
 });
 
@@ -140,8 +170,9 @@ describe("validateKnowledgeBatch", () => {
   });
 
   it("rejects more than 20 files", () => {
-    const files = Array.from({ length: 21 }, (_, i) =>
-      new File(["x"], `${i}.txt`, { type: "text/plain" })
+    const files = Array.from(
+      { length: 21 },
+      (_, i) => new File(["x"], `${i}.txt`, { type: "text/plain" }),
     );
     const result = validateKnowledgeBatch(files);
     expect(result.ok).toBe(false);
@@ -150,8 +181,9 @@ describe("validateKnowledgeBatch", () => {
 
   it("rejects files exceeding batch byte limit", () => {
     const big = new ArrayBuffer(MAX_KNOWLEDGE_FILE_BYTES);
-    const files = Array.from({ length: 6 }, () =>
-      new File([big], "big.pdf", { type: "application/pdf" })
+    const files = Array.from(
+      { length: 6 },
+      () => new File([big], "big.pdf", { type: "application/pdf" }),
     );
     const result = validateKnowledgeBatch(files);
     expect(result.ok).toBe(false);

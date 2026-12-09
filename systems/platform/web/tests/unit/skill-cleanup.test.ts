@@ -8,7 +8,8 @@ it("removes claimed keys idempotently and records failures for retry", async () 
       { id: "job-1", objectKeys: ["a", "b"] },
       { id: "job-2", objectKeys: ["c"] },
     ]),
-    removeObjects: vi.fn()
+    removeObjects: vi
+      .fn()
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error("storage unavailable")),
     completeCleanupJob: vi.fn().mockResolvedValue(undefined),

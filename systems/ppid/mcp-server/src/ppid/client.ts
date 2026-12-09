@@ -143,7 +143,11 @@ const OPERATIONS = {
   lookup: ["lookupInformationRequestStatus", "/integration/v1/information-requests/lookup", false],
   search: ["searchPublicInformation", "/integration/v1/public-information/search", false],
   statistics: ["getServiceStatistics", "/integration/v1/statistics", false],
-  reconcile: ["reconcileInformationRequest", "/integration/v1/information-requests/reconcile", false],
+  reconcile: [
+    "reconcileInformationRequest",
+    "/integration/v1/information-requests/reconcile",
+    false,
+  ],
 } as const;
 
 type OperationKey = keyof typeof OPERATIONS;
@@ -163,14 +167,8 @@ function getOperation(name: OperationKey): OperationConfig {
   return { operationId, path, isMutation };
 }
 
-function decodeDocumentAttachment(
-  attachment: DocumentAttachment,
-  maximum: number,
-): Uint8Array {
-  if (
-    !/^[A-Za-z0-9+/]*={0,2}$/.test(attachment.data)
-    || attachment.data.length % 4 !== 0
-  ) {
+function decodeDocumentAttachment(attachment: DocumentAttachment, maximum: number): Uint8Array {
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(attachment.data) || attachment.data.length % 4 !== 0) {
     throw new PpidError("INVALID_INPUT", "Invalid base64 document", false);
   }
   const bytes = new Uint8Array(Buffer.from(attachment.data, "base64"));
@@ -295,18 +293,10 @@ export class PpidClient {
             );
           }
           if (attemptNum < maxAttempts) continue;
-          throw new PpidError(
-            "TEMPORARY_FAILURE",
-            SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
-            true,
-          );
+          throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
         }
         if (!isMutation && attemptNum < maxAttempts) continue;
-        throw new PpidError(
-          "TEMPORARY_FAILURE",
-          SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
-          true,
-        );
+        throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
       }
 
       if (!isMutation && attemptNum < maxAttempts && lastResult.status >= 500) {
@@ -315,7 +305,11 @@ export class PpidClient {
       break;
     }
 
-    const { status, data } = lastResult!;
+    if (!lastResult) {
+      throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
+    }
+
+    const { status, data } = lastResult;
 
     if (operationId === "reconcileInformationRequest" && status === 404) {
       return [];
@@ -337,11 +331,7 @@ export class PpidClient {
       );
     }
     if (status === 409) {
-      throw new PpidError(
-        "IDEMPOTENCY_CONFLICT",
-        SAFE_ERROR_MESSAGES.IDEMPOTENCY_CONFLICT,
-        false,
-      );
+      throw new PpidError("IDEMPOTENCY_CONFLICT", SAFE_ERROR_MESSAGES.IDEMPOTENCY_CONFLICT, false);
     }
     if (status === 429) {
       throw new PpidError("RATE_LIMITED", SAFE_ERROR_MESSAGES.RATE_LIMITED, true);
@@ -350,11 +340,7 @@ export class PpidClient {
       throw new PpidError("NOT_FOUND", SAFE_ERROR_MESSAGES.NOT_FOUND, false);
     }
     if (status >= 500) {
-      throw new PpidError(
-        "TEMPORARY_FAILURE",
-        SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
-        true,
-      );
+      throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
     }
     if (![200, 201].includes(status)) {
       throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
@@ -387,11 +373,9 @@ export class PpidClient {
       const bytes = decodeDocumentAttachment(attachment, maximum);
       form.set(
         field,
-        new File(
-          [Uint8Array.from(bytes).buffer],
-          attachment.filename,
-          { type: attachment.mime_type },
-        ),
+        new File([Uint8Array.from(bytes).buffer], attachment.filename, {
+          type: attachment.mime_type,
+        }),
       );
     }
 
@@ -417,11 +401,7 @@ export class PpidClient {
           false,
         );
       }
-      throw new PpidError(
-        "TEMPORARY_FAILURE",
-        SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
-        true,
-      );
+      throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
     }
 
     const contentLength = Number(response.headers.get("content-length") ?? "0");
@@ -453,7 +433,11 @@ export class PpidClient {
     }
 
     if (response.status === 401) {
-      throw new PpidError("AUTHENTICATION_FAILED", SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED, false);
+      throw new PpidError(
+        "AUTHENTICATION_FAILED",
+        SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED,
+        false,
+      );
     }
     if (response.status === 404) {
       throw new PpidError("NOT_FOUND", SAFE_ERROR_MESSAGES.NOT_FOUND, false);
@@ -496,10 +480,7 @@ export class PpidClient {
     this.#contracts?.assertIntegrationRequest("createInformationRequest", draft);
 
     const decode = (attachment: DocumentAttachment, maximum: number): Uint8Array => {
-      if (
-        !/^[A-Za-z0-9+/]*={0,2}$/.test(attachment.data)
-        || attachment.data.length % 4 !== 0
-      ) {
+      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(attachment.data) || attachment.data.length % 4 !== 0) {
         throw new PpidError("INVALID_INPUT", "Invalid base64 document", false);
       }
       const bytes = new Uint8Array(Buffer.from(attachment.data, "base64"));
@@ -519,20 +500,12 @@ export class PpidClient {
     form.set("draft", JSON.stringify(draft));
     form.set(
       "ktp",
-      new File(
-        [Uint8Array.from(ktpBytes).buffer],
-        ktp.filename,
-        { type: ktp.mime_type },
-      ),
+      new File([Uint8Array.from(ktpBytes).buffer], ktp.filename, { type: ktp.mime_type }),
     );
     if (tor && torBytes) {
       form.set(
         "tor",
-        new File(
-          [Uint8Array.from(torBytes).buffer],
-          tor.filename,
-          { type: tor.mime_type },
-        ),
+        new File([Uint8Array.from(torBytes).buffer], tor.filename, { type: tor.mime_type }),
       );
     }
 
@@ -540,19 +513,16 @@ export class PpidClient {
     const combinedSignal = AbortSignal.any([signal, timeoutSignal]);
     let response: Response;
     try {
-      response = await fetch(
-        `${this.#baseUrl}${getOperation("create").path}`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${this.#token}`,
-            Accept: "application/json",
-            "Idempotency-Key": idempotency_key,
-          },
-          body: form,
-          signal: combinedSignal,
+      response = await fetch(`${this.#baseUrl}${getOperation("create").path}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.#token}`,
+          Accept: "application/json",
+          "Idempotency-Key": idempotency_key,
         },
-      );
+        body: form,
+        signal: combinedSignal,
+      });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         throw new PpidError(
@@ -561,11 +531,7 @@ export class PpidClient {
           false,
         );
       }
-      throw new PpidError(
-        "TEMPORARY_FAILURE",
-        SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
-        true,
-      );
+      throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
     }
 
     const contentLength = Number(response.headers.get("content-length") ?? "0");
@@ -596,7 +562,11 @@ export class PpidClient {
     }
 
     if (response.status === 401) {
-      throw new PpidError("AUTHENTICATION_FAILED", SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED, false);
+      throw new PpidError(
+        "AUTHENTICATION_FAILED",
+        SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED,
+        false,
+      );
     }
     if (response.status === 409) {
       throw new PpidError("IDEMPOTENCY_CONFLICT", SAFE_ERROR_MESSAGES.IDEMPOTENCY_CONFLICT, false);
@@ -617,7 +587,12 @@ export class PpidClient {
 
   async createObjection(input: CreateObjectionInput, signal: AbortSignal): Promise<CreateOutput> {
     const { idempotency_key, ...draft } = input;
-    return this.#request("createObjection", draft, signal, idempotency_key) as Promise<CreateOutput>;
+    return this.#request(
+      "createObjection",
+      draft,
+      signal,
+      idempotency_key,
+    ) as Promise<CreateOutput>;
   }
 
   async createObjectionWithDocuments(
@@ -634,13 +609,7 @@ export class PpidClient {
     if (attachments.length === 0) {
       throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
     }
-    return this.#requestMultipart(
-      "createObjection",
-      draft,
-      attachments,
-      signal,
-      idempotency_key,
-    );
+    return this.#requestMultipart("createObjection", draft, attachments, signal, idempotency_key);
   }
 
   async lookup(input: LookupInput, signal: AbortSignal): Promise<LookupOutput> {

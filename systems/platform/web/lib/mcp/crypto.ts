@@ -18,7 +18,11 @@ export function encryptCredential(plaintext: string, key: Buffer): EncryptedCred
   assertKey(key);
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  return { ciphertext: Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]), iv, tag: cipher.getAuthTag() };
+  return {
+    ciphertext: Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]),
+    iv,
+    tag: cipher.getAuthTag(),
+  };
 }
 
 export function decryptCredential(encrypted: EncryptedCredential, key: Buffer): string {
@@ -26,8 +30,12 @@ export function decryptCredential(encrypted: EncryptedCredential, key: Buffer): 
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, encrypted.iv);
     decipher.setAuthTag(encrypted.tag);
-    return Buffer.concat([decipher.update(encrypted.ciphertext), decipher.final()]).toString("utf8");
-  } catch { throw new Error("credential authentication failed"); }
+    return Buffer.concat([decipher.update(encrypted.ciphertext), decipher.final()]).toString(
+      "utf8",
+    );
+  } catch {
+    throw new Error("credential authentication failed");
+  }
 }
 
 export function toPostgresBytea(value: Buffer): string {
@@ -35,6 +43,7 @@ export function toPostgresBytea(value: Buffer): string {
 }
 
 export function fromPostgresBytea(value: string): Buffer {
-  if (!/^\\x(?:[0-9a-fA-F]{2})*$/.test(value)) throw new Error("MCP credential bytea value is invalid");
+  if (!/^\\x(?:[0-9a-fA-F]{2})*$/.test(value))
+    throw new Error("MCP credential bytea value is invalid");
   return Buffer.from(value.slice(2), "hex");
 }

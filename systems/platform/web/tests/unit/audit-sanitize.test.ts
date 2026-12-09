@@ -8,13 +8,26 @@ const tenantActor = {
   displayName: "Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{ institutionId: "guard-institution", institutionSlug: "ppid", institutionName: "PPID", institutionStatus: "active" as const, membershipStatus: "active" as const, role: "institution_admin" }],
+  memberships: [
+    {
+      institutionId: "guard-institution",
+      institutionSlug: "ppid",
+      institutionName: "PPID",
+      institutionStatus: "active" as const,
+      membershipStatus: "active" as const,
+      role: "institution_admin",
+    },
+  ],
 };
 
 describe("tenant audit reader", () => {
   it("removes forbidden metadata recursively", () => {
-    expect(sanitizeAuditMetadata({ safe: { token: "secret", state: "draft" }, list: [{ content: "private", count: 1 }] }))
-      .toEqual({ safe: { state: "draft" }, list: [{ count: 1 }] });
+    expect(
+      sanitizeAuditMetadata({
+        safe: { token: "secret", state: "draft" },
+        list: [{ content: "private", count: 1 }],
+      }),
+    ).toEqual({ safe: { state: "draft" }, list: [{ count: 1 }] });
   });
   it("always derives institution scope from the authorized membership", async () => {
     const query = vi.fn().mockResolvedValue({ items: [], nextCursor: null, previousCursor: null });
@@ -22,15 +35,18 @@ describe("tenant audit reader", () => {
 
     await reader(tenantActor, "ppid", { action: "agent.updated" });
 
-    expect(query).toHaveBeenCalledWith(expect.objectContaining({ institutionId: "guard-institution", action: "agent.updated" }));
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({ institutionId: "guard-institution", action: "agent.updated" }),
+    );
   });
 
   it("rejects a platform admin even when they hold an active tenant membership", async () => {
     const query = vi.fn().mockResolvedValue({ items: [], nextCursor: null, previousCursor: null });
     const reader = createTenantAuditReader({ query });
 
-    await expect(reader({ ...tenantActor, globalRole: "platform_admin" }, "ppid", {}))
-      .rejects.toThrow("institution_admin required");
+    await expect(
+      reader({ ...tenantActor, globalRole: "platform_admin" }, "ppid", {}),
+    ).rejects.toThrow("institution_admin required");
     expect(query).not.toHaveBeenCalled();
   });
 
@@ -38,8 +54,13 @@ describe("tenant audit reader", () => {
     const query = vi.fn().mockResolvedValue({ items: [], nextCursor: null, previousCursor: null });
     const reader = createTenantAuditReader({ query });
 
-    await expect(reader({ ...tenantActor, memberships: [{ ...tenantActor.memberships[0], role: "viewer" }] }, "ppid", {}))
-      .rejects.toThrow("institution_admin required");
+    await expect(
+      reader(
+        { ...tenantActor, memberships: [{ ...tenantActor.memberships[0], role: "viewer" }] },
+        "ppid",
+        {},
+      ),
+    ).rejects.toThrow("institution_admin required");
     expect(query).not.toHaveBeenCalled();
   });
 
@@ -53,7 +74,13 @@ describe("tenant audit reader", () => {
       end: "2026-07-19T00:00:00.000Z",
       limit: "500",
     });
-    expect(result).toMatchObject({ action: "agent.updated", object: "agent", result: "success", limit: 100, cursor: null });
+    expect(result).toMatchObject({
+      action: "agent.updated",
+      object: "agent",
+      result: "success",
+      limit: 100,
+      cursor: null,
+    });
   });
 
   it("treats malformed cursors as null", () => {
@@ -71,20 +98,31 @@ describe("tenant audit reader", () => {
   };
 
   it.each(Object.entries(markers))("redacts %s value at any depth", (_name, marker) => {
-    expect(JSON.stringify(sanitizeAuditMetadata({ metadata: { value: marker } }))).not.toContain(marker);
+    expect(JSON.stringify(sanitizeAuditMetadata({ metadata: { value: marker } }))).not.toContain(
+      marker,
+    );
   });
 
   it("assertNoSensitiveValue throws for sensitive values", () => {
-    expect(() => assertNoSensitiveValue({ safe: { nested: ["3173010101010001"] } })).toThrow("SENSITIVE_VALUE");
+    expect(() => {
+      assertNoSensitiveValue({ safe: { nested: ["3173010101010001"] } });
+    }).toThrow("SENSITIVE_VALUE");
   });
 
   it("assertNoSensitiveValue allows clean values", () => {
-    expect(() => assertNoSensitiveValue({ safe: { nested: ["clean data"] } })).not.toThrow();
+    expect(() => {
+      assertNoSensitiveValue({ safe: { nested: ["clean data"] } });
+    }).not.toThrow();
   });
 
-  it.each(Object.entries(markers))("assertNoSensitiveValue rejects %s at any depth", (_name, marker) => {
-    expect(() => assertNoSensitiveValue({ metadata: { value: marker } })).toThrow("SENSITIVE_VALUE");
-  });
+  it.each(Object.entries(markers))(
+    "assertNoSensitiveValue rejects %s at any depth",
+    (_name, marker) => {
+      expect(() => {
+        assertNoSensitiveValue({ metadata: { value: marker } });
+      }).toThrow("SENSITIVE_VALUE");
+    },
+  );
 
   it("retains events without an actor profile and falls back to actor ID", () => {
     const event = toAuditListItem({

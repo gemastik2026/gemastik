@@ -5,18 +5,16 @@ const bool = z
   .optional()
   .transform((value) => value === "true" || value === "1");
 
-const base64Key = z
-  .string()
-  .refine(
-    (value) => {
-      try {
-        return Buffer.from(value, "base64").byteLength === 32;
-      } catch {
-        return false;
-      }
-    },
-    { message: "must decode to 32 bytes" },
-  );
+const base64Key = z.string().refine(
+  (value) => {
+    try {
+      return Buffer.from(value, "base64").byteLength === 32;
+    } catch {
+      return false;
+    }
+  },
+  { message: "must decode to 32 bytes" },
+);
 
 const optionalUrl = z.preprocess(
   (value) => (value === "" || value === undefined ? undefined : value),
@@ -27,17 +25,22 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_PORT: z.coerce.number().int().positive().default(4000),
   APP_URL: z.url().default("http://localhost:3000"),
-  DATABASE_URL: z
-    .string()
-    .min(1)
-    .default("postgres://govagent:govagent@localhost:5432/govagent"),
+  DATABASE_URL: z.string().min(1).default("postgres://govagent:govagent@localhost:5432/govagent"),
   DATABASE_SSL: bool,
   DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
 
   SESSION_COOKIE_NAME: z.string().min(1).default("gov_agent_session"),
-  SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 7),
+  SESSION_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60 * 60 * 24 * 7),
   CITIZEN_COOKIE_NAME: z.string().min(1).default("__Host-gov-agent"),
-  CITIZEN_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
+  CITIZEN_SESSION_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60 * 60 * 24 * 30),
   TRUSTED_ORIGIN: z.string().optional(),
 
   STORAGE_ENDPOINT: z.url().default("http://localhost:8333"),
@@ -52,7 +55,11 @@ const schema = z.object({
   STORAGE_BUCKET_SKILLS: z.string().min(3).default("skill-packages"),
   STORAGE_BUCKET_LOGOS: z.string().min(3).default("institution-logos"),
   STORAGE_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
-  STORAGE_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
+  STORAGE_MAX_UPLOAD_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(50 * 1024 * 1024),
 
   GOV_AGENT_ATTACHMENT_KEY: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
   GOV_AGENT_COOKIE_HASH_KEY: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
@@ -83,9 +90,7 @@ const schema = z.object({
     ),
   BOOTSTRAP_AGENT_FALLBACK: z
     .string()
-    .default(
-      "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia.",
-    ),
+    .default("Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia."),
   BOOTSTRAP_MCP_ENDPOINT: z.string().optional(),
   BOOTSTRAP_MCP_BEARER_TOKEN: z.string().optional(),
 

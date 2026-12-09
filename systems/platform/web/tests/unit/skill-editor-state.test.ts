@@ -8,17 +8,19 @@ const BASE_STATE: SkillStudioState = {
   lockVersion: 1,
   publicationStatus: "unpublished",
   archivedAt: null,
-  files: [{
-    id: "f1",
-    path: "SKILL.md",
-    mimeType: "text/markdown",
-    byteSize: 10,
-    checksum: "a".repeat(64),
-    isText: true,
-    text: "---\nname: test\ndescription: Test\n---\nBody",
-    stagedFileToken: null,
-    origin: { kind: "inline" },
-  }],
+  files: [
+    {
+      id: "f1",
+      path: "SKILL.md",
+      mimeType: "text/markdown",
+      byteSize: 10,
+      checksum: "a".repeat(64),
+      isText: true,
+      text: "---\nname: test\ndescription: Test\n---\nBody",
+      stagedFileToken: null,
+      origin: { kind: "inline" },
+    },
+  ],
   selectedPath: "SKILL.md",
   validation: null,
   dirty: false,
@@ -43,7 +45,14 @@ describe("skillStudioReducer", () => {
   });
 
   it("UPDATE_FILE updates file text and clears stale validation", () => {
-    const state = { ...BASE_STATE, validation: { status: "invalid" as const, errors: [{ code: "E", message: "M", path: null }], warnings: [] } };
+    const state = {
+      ...BASE_STATE,
+      validation: {
+        status: "invalid" as const,
+        errors: [{ code: "E", message: "M", path: null }],
+        warnings: [],
+      },
+    };
     const next = skillStudioReducer(state, {
       type: "UPDATE_FILE",
       path: "SKILL.md",
@@ -55,7 +64,11 @@ describe("skillStudioReducer", () => {
   });
 
   it("SET_VALIDATION stores validation result", () => {
-    const validation = { status: "warning" as const, errors: [], warnings: [{ code: "W", message: "Warning", path: null }] };
+    const validation = {
+      status: "warning" as const,
+      errors: [],
+      warnings: [{ code: "W", message: "Warning", path: null }],
+    };
     const next = skillStudioReducer(BASE_STATE, { type: "SET_VALIDATION", validation });
     expect(next.validation).toEqual(validation);
   });

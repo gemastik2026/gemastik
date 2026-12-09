@@ -15,7 +15,9 @@ test.describe("management accessibility", () => {
       await page.goto(route);
       await page.waitForLoadState("networkidle");
       const scan = await new AxeBuilder({ page }).analyze();
-      expect(scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+      expect(
+        scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),
+      ).toEqual([]);
     });
   }
 

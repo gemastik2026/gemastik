@@ -32,14 +32,15 @@ import {
   type ScrapeTelemetryEvent,
 } from "@/lib/web-scraping/telemetry";
 import type { CrawlOptions } from "@/lib/web-scraping/job-schema";
+import type {
+  AssetDocumentDependencies,
+  acquireAssetDocument,
+} from "@/lib/web-scraping/asset-document";
 import { serverEnv } from "@/lib/env";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
-import {
-  deriveScrapeIndexDocumentKey,
-  deriveScrapeIndexWorkspaceKey,
-} from "@/lib/lightrag/keys";
+import { deriveScrapeIndexDocumentKey, deriveScrapeIndexWorkspaceKey } from "@/lib/lightrag/keys";
 
 const LEASE_SECONDS = 90;
 const POLL_MS = 1_000;
@@ -50,9 +51,12 @@ const INDEX_TRANSIENT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000]
 function indexFailureDetail(error: unknown): string {
   if (!error || typeof error !== "object") return "";
   const value = error as { detail?: unknown; message?: unknown };
-  const detail = typeof value.detail === "string" && value.detail.length > 0
-    ? value.detail
-    : typeof value.message === "string" ? value.message : "";
+  const detail =
+    typeof value.detail === "string" && value.detail.length > 0
+      ? value.detail
+      : typeof value.message === "string"
+        ? value.message
+        : "";
   return detail.replace(/[\r\n]+/g, " ").slice(0, 240);
 }
 
@@ -101,28 +105,30 @@ function policyHostsFor(attempt: ClaimedScrapeAttempt): string[] | null {
     const options = attempt.requestOptions as CrawlOptions;
     return allowedHostsForSource(sourceHostname, options.allowedSubdomains);
   }
-  if (attempt.operation === "map") {
-    return allowedHostsForSource(sourceHostname, []);
-  }
-  return null;
+  return allowedHostsForSource(sourceHostname, []);
 }
 
 export function createDirectDocumentAcquisitionPort(input: {
   attempt: ClaimedScrapeAttempt;
   workspaceKey: string;
-  parseClient: NonNullable<import("@/lib/web-scraping/asset-document").AssetDocumentDependencies["parseClient"]>;
-  parseAssetDocument?: typeof import("@/lib/web-scraping/asset-document").acquireAssetDocument;
+  parseClient: NonNullable<AssetDocumentDependencies["parseClient"]>;
+  parseAssetDocument?: typeof acquireAssetDocument;
 }): NonNullable<ScrapeAcquisitionPorts["acquireDocument"]> {
-  const parseAssetDocument = input.parseAssetDocument
-    ?? (async (...args: Parameters<typeof import("@/lib/web-scraping/asset-document").acquireAssetDocument>) =>
+  const parseAssetDocument =
+    input.parseAssetDocument ??
+    (async (...args: Parameters<typeof acquireAssetDocument>) =>
       (await import("@/lib/web-scraping/asset-document")).acquireAssetDocument(...args));
-  return ({ attempt, url, signal }) => parseAssetDocument({
-    url,
-    allowedHosts: policyHostsFor(input.attempt) ?? [],
-    workspaceKey: input.workspaceKey,
-    idempotencyScope: attempt.attemptId,
-    signal,
-  }, { parseClient: input.parseClient });
+  return ({ attempt, url, signal }) =>
+    parseAssetDocument(
+      {
+        url,
+        allowedHosts: policyHostsFor(input.attempt) ?? [],
+        workspaceKey: input.workspaceKey,
+        idempotencyScope: attempt.attemptId,
+        signal,
+      },
+      { parseClient: input.parseClient },
+    );
 }
 
 function attemptOperation(attempt: ClaimedScrapeAttempt): "scrape" | "crawl" | "map" {
@@ -130,12 +136,20 @@ function attemptOperation(attempt: ClaimedScrapeAttempt): "scrape" | "crawl" | "
   return attempt.operation;
 }
 
-function emitJobTransitionMetric(attempt: ClaimedScrapeAttempt, startedAt: number, nextState: string): void {
+function emitJobTransitionMetric(
+  attempt: ClaimedScrapeAttempt,
+  startedAt: number,
+  nextState: string,
+): void {
   const durationMs = Date.now() - startedAt;
-  const toState = nextState === "failed" ? "failed"
-    : nextState === "cancelled" ? "cancelled"
-      : nextState === "purging" ? "purging"
-        : "needs_review";
+  const toState =
+    nextState === "failed"
+      ? "failed"
+      : nextState === "cancelled"
+        ? "cancelled"
+        : nextState === "purging"
+          ? "purging"
+          : "needs_review";
   try {
     const event = safeWebScrapeEvent({
       portal: "platform",
@@ -164,13 +178,16 @@ export class ScrapingWorker {
     private repository: WebScrapeRepository,
     dependencies?: Partial<WorkerDependencies>,
   ) {
-    this.workerId = `scraping-${process.pid}-${crypto.randomUUID()}`;
+    this.workerId = `scraping-${String(process.pid)}-${crypto.randomUUID()}`;
     this.dependencies = {
-      checkFirecrawl: dependencies?.checkFirecrawl ?? (async () => {
-        const { checkFirecrawlHealth } = await import("@/lib/firecrawl/health");
-        return checkFirecrawlHealth();
-      }),
-      sleep: dependencies?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms))),
+      checkFirecrawl:
+        dependencies?.checkFirecrawl ??
+        (async () => {
+          const { checkFirecrawlHealth } = await import("@/lib/firecrawl/health");
+          return checkFirecrawlHealth();
+        }),
+      sleep:
+        dependencies?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms))),
       claimAttempt: dependencies?.claimAttempt,
       processAttempt: dependencies?.processAttempt,
       processRun: dependencies?.processRun,
@@ -182,8 +199,12 @@ export class ScrapingWorker {
     };
   }
 
-  stop() { this.stopping = true; }
-  async drain() { await this.active; }
+  stop() {
+    this.stopping = true;
+  }
+  async drain() {
+    await this.active;
+  }
 
   async run() {
     while (!this.stopping) {
@@ -228,7 +249,9 @@ export class ScrapingWorker {
         continue;
       }
       this.active = this.processWithLease(attempt);
-      await this.active.finally(() => { this.active = undefined; });
+      await this.active.finally(() => {
+        this.active = undefined;
+      });
     }
   }
 
@@ -250,24 +273,25 @@ export class ScrapingWorker {
     await purgeJobOptions(purge.jobId, purge.leaseOwner);
     try {
       const job = await createIndexWorkerRepository().getSafeJob(purge.jobId);
-      const operation = job?.operation === "crawl" || job?.operation === "map" ? job.operation : "scrape";
-      logMetricLines("web_scrape.options_purged", safeWebScrapeEvent({
-        portal: "platform",
-        contextInstitutionId: null,
-        resourceId: purge.jobId,
-        operation,
-        outcome: "success",
-        count: 1,
-      }));
+      const operation =
+        job?.operation === "crawl" || job?.operation === "map" ? job.operation : "scrape";
+      logMetricLines(
+        "web_scrape.options_purged",
+        safeWebScrapeEvent({
+          portal: "platform",
+          contextInstitutionId: null,
+          resourceId: purge.jobId,
+          operation,
+          outcome: "success",
+          count: 1,
+        }),
+      );
     } catch (error) {
       logStableFailure("purge", error);
     }
   }
 
-  async processIndexResult(
-    claimed: ClaimedIndexResult,
-    signal: AbortSignal,
-  ): Promise<void> {
+  async processIndexResult(claimed: ClaimedIndexResult, signal: AbortSignal): Promise<void> {
     if (this.dependencies.processIndexResult) {
       await this.dependencies.processIndexResult(claimed, signal);
       return;
@@ -279,17 +303,19 @@ export class ScrapingWorker {
           claimed,
           ports,
           signal,
-          `${claimed.leaseOwner}:${retry}`,
+          `${claimed.leaseOwner}:${String(retry)}`,
         );
         return;
       } catch (error) {
         const err = error as { code?: string; retryable?: boolean };
-        const transient = err.retryable === true && [
-          "OVERLOADED",
-          "DEPENDENCY_UNAVAILABLE",
-          "ADAPTER_REQUEST_FAILED",
-          "PROCESSING_TIMEOUT",
-        ].includes(err.code ?? "");
+        const transient =
+          err.retryable === true &&
+          [
+            "OVERLOADED",
+            "DEPENDENCY_UNAVAILABLE",
+            "ADAPTER_REQUEST_FAILED",
+            "PROCESSING_TIMEOUT",
+          ].includes(err.code ?? "");
         const delay = transient ? INDEX_TRANSIENT_RETRY_DELAYS_MS[retry] : undefined;
         if (delay !== undefined) {
           await this.dependencies.sleep(delay);
@@ -299,9 +325,10 @@ export class ScrapingWorker {
           resultId: claimed.resultId,
           workerId: claimed.leaseOwner,
           spaceId: claimed.spaceId,
-          code: typeof err.code === "string" && err.code.length > 0
-            ? err.code.slice(0, 100)
-            : "WEB_SCRAPE_INDEX_FAILED",
+          code:
+            typeof err.code === "string" && err.code.length > 0
+              ? err.code.slice(0, 100)
+              : "WEB_SCRAPE_INDEX_FAILED",
           retryable: err.retryable ?? true,
         });
         const failureCode = stableFailureCode(err.code) ?? "WEB_SCRAPE_INDEX_FAILED";
@@ -375,7 +402,9 @@ export class ScrapingWorker {
     }
   }
 
-  private async buildAcquisitionPorts(attempt: ClaimedScrapeAttempt): Promise<ScrapeAcquisitionPorts> {
+  private async buildAcquisitionPorts(
+    attempt: ClaimedScrapeAttempt,
+  ): Promise<ScrapeAcquisitionPorts> {
     const { FirecrawlClient } = await import("@/lib/firecrawl/client");
     const firecrawlClient = new FirecrawlClient({
       baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://127.0.0.1:13002",
@@ -409,7 +438,10 @@ export class ScrapingWorker {
     const firecrawl = {
       scrape: (input: Parameters<typeof firecrawlClient.scrape>[0], signal: AbortSignal) =>
         firecrawlClient.scrape(input, signal),
-      startCrawl: async (input: Parameters<typeof firecrawlClient.startCrawl>[0], signal: AbortSignal) => {
+      startCrawl: async (
+        input: Parameters<typeof firecrawlClient.startCrawl>[0],
+        signal: AbortSignal,
+      ) => {
         const result = await firecrawlClient.startCrawl(input, signal);
         await db.setAttemptFirecrawlJobId(attempt.attemptId, result.jobId);
         return result;
@@ -427,11 +459,8 @@ export class ScrapingWorker {
       ) => firecrawlClient.getJobPage(operation, jobId, cursor, signal),
       map: (input: Parameters<typeof firecrawlClient.map>[0], signal: AbortSignal) =>
         firecrawlClient.map(input, signal),
-      cancel: (
-        operation: "crawl" | "legacy_batch",
-        jobId: string,
-        signal: AbortSignal,
-      ) => firecrawlClient.cancel(operation, jobId, signal),
+      cancel: (operation: "crawl" | "legacy_batch", jobId: string, signal: AbortSignal) =>
+        firecrawlClient.cancel(operation, jobId, signal),
     };
 
     return {
@@ -442,14 +471,15 @@ export class ScrapingWorker {
           normalize: (value) => normalizeAcquiredContent(value),
           downloadScreenshot: (url, _signal) =>
             fetchPublicDocumentBytes({ url }, {}).then((bytes) => bytes),
-          upsertPage: (page) => db.upsertJobPage({
-            ref: {
-              jobId: attempt.jobId,
-              spaceId: attempt.spaceId,
-              sourceUrl: attempt.sourceUrl,
-            },
-            canonicalUrl: page.canonicalUrl,
-          }),
+          upsertPage: (page) =>
+            db.upsertJobPage({
+              ref: {
+                jobId: attempt.jobId,
+                spaceId: attempt.spaceId,
+                sourceUrl: attempt.sourceUrl,
+              },
+              canonicalUrl: page.canonicalUrl,
+            }),
           createResult: (result) => db.createContentResult(result),
           storeArtifact: (artifact) => db.storeArtifact(artifact),
           transitionToNeedsReview: (resultId, leaseOwner) =>
@@ -483,7 +513,10 @@ export class ScrapingWorker {
 if (process.argv[1]?.includes("scraping-worker")) {
   const repo = createWebScrapeRepository();
   const worker = new ScrapingWorker(repo);
-  const shutdown = () => { worker.stop(); void worker.drain().finally(() => process.exit(0)); };
+  const shutdown = () => {
+    worker.stop();
+    void worker.drain().finally(() => process.exit(0));
+  };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   void worker.run().catch((error: unknown) => {

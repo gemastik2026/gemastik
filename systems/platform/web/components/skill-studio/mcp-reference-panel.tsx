@@ -1,7 +1,12 @@
 "use client";
 
 import { AlertCircleIcon, RefreshCcw, ServerIcon } from "lucide-react";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,27 +24,17 @@ function formatSchema(schema: Record<string, unknown>): string {
   try {
     return JSON.stringify(schema, null, 2);
   } catch {
-    return String(schema);
+    return Object.prototype.toString.call(schema);
   }
 }
 
-function ConnectionsList({
-  connections,
-}: {
-  connections: McpReferenceConnection[];
-}) {
+function ConnectionsList({ connections }: { connections: McpReferenceConnection[] }) {
   if (connections.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground py-2 text-center">
-        Tidak ada koneksi MCP.
-      </p>
-    );
+    return <p className="text-xs text-muted-foreground py-2 text-center">Tidak ada koneksi MCP.</p>;
   }
 
   return (
-    <Accordion
-      defaultValue={connections.map((c) => c.id)}
-    >
+    <Accordion defaultValue={connections.map((c) => c.id)}>
       {connections.map((conn) => (
         <AccordionItem key={conn.id} value={conn.id}>
           <AccordionTrigger className="text-xs">
@@ -62,9 +57,7 @@ function ConnectionsList({
                   <li key={tool.id} className="rounded border border-border p-2">
                     <p className="text-xs font-medium">{tool.name}</p>
                     {tool.description ? (
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {tool.description}
-                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{tool.description}</p>
                     ) : null}
                     <pre className="mt-1 rounded bg-muted p-1.5 text-[10px] leading-tight overflow-x-auto">
                       {formatSchema(tool.inputSchema)}
@@ -133,9 +126,7 @@ export function McpReferencePanel({
       <ServerIcon className="h-4 w-4" />
       <span className="text-sm font-medium">Referensi MCP</span>
       {initialConnections.length > 0 ? (
-        <span className="text-xs text-muted-foreground">
-          ({initialConnections.length})
-        </span>
+        <span className="text-xs text-muted-foreground">({initialConnections.length})</span>
       ) : null}
     </div>
   );

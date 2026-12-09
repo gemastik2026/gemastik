@@ -30,10 +30,12 @@ describe("knowledge source detail", () => {
     const supabase = { from: () => chain };
     assertKnowledgeAdminAccessMock.mockResolvedValue({ supabase });
 
-    await expect(getKnowledgeSourceDetail({
-      context: platformContext,
-      sourceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    })).rejects.toThrow("Sumber tidak ditemukan di instansi ini.");
+    await expect(
+      getKnowledgeSourceDetail({
+        context: platformContext,
+        sourceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      }),
+    ).rejects.toThrow("Sumber tidak ditemukan di instansi ini.");
 
     expect(assertKnowledgeAdminAccessMock).toHaveBeenCalledWith({
       context: platformContext,

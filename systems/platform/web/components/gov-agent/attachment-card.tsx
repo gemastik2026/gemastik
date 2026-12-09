@@ -20,7 +20,7 @@ type AttachmentCardProps = {
 };
 
 function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) return `${String(bytes)} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -29,7 +29,8 @@ function formatMime(mime: string): string {
   if (mime.startsWith("application/pdf")) return "PDF";
   if (mime.includes("word") || mime.includes("document")) return "DOC";
   if (mime.includes("spreadsheet") || mime.includes("excel") || mime.includes("xlsx")) return "XLS";
-  if (mime.includes("presentation") || mime.includes("powerpoint") || mime.includes("pptx")) return "PPT";
+  if (mime.includes("presentation") || mime.includes("powerpoint") || mime.includes("pptx"))
+    return "PPT";
   if (mime.startsWith("image/")) return "IMG";
   if (mime.startsWith("text/")) return "TXT";
   return "FILE";
@@ -53,20 +54,14 @@ function contextLabel(attachment: ClientAttachment): string {
   return "Siap dikirim";
 }
 
-export function AttachmentCard({
-  attachment,
-  onCancel,
-  onDelete,
-  onRetry,
-}: AttachmentCardProps) {
+export function AttachmentCard({ attachment, onCancel, onDelete, onRetry }: AttachmentCardProps) {
   const { file, uploadStatus, contextStatus, progress, error } = attachment;
   const fmt = formatMime(file.type);
   const isUploadProcessing = ["pending", "uploading", "finalizing"].includes(uploadStatus);
   const isContextProcessing = uploadStatus === "ready" && contextStatus === "pending";
   const isProcessing = isUploadProcessing || isContextProcessing;
   const isContextFailure = contextStatus === "failed";
-  const canRetry = uploadStatus === "failed"
-    || (uploadStatus === "ready" && isContextFailure);
+  const canRetry = uploadStatus === "failed" || (uploadStatus === "ready" && isContextFailure);
 
   return (
     <div
@@ -77,12 +72,15 @@ export function AttachmentCard({
         {mimeIcon(file.type)}
       </div>
       <div className="attachment-card__info">
-        <div className="attachment-card__name" title={file.name}>{file.name}</div>
+        <div className="attachment-card__name" title={file.name}>
+          {file.name}
+        </div>
         <div className="attachment-card__meta">
           {fmt} · {formatSize(file.size)}
           {uploadStatus === "ready" && (
             <span className="attachment-card__context-label">
-              {" · "}{contextLabel(attachment)}
+              {" · "}
+              {contextLabel(attachment)}
             </span>
           )}
         </div>
@@ -92,17 +90,13 @@ export function AttachmentCard({
           <div className="attachment-card__progress">
             <div
               className="attachment-card__progress-bar"
-              style={{ width: `${progress}%` }}
+              style={{ width: `${String(progress)}%` }}
             />
             <span className="attachment-card__progress-text">{progress}%</span>
           </div>
         )}
         {isProcessing && (
-          <span
-            className="attachment-card__spinner"
-            role="status"
-            aria-label="Memproses berkas"
-          >
+          <span className="attachment-card__spinner" role="status" aria-label="Memproses berkas">
             <LoaderCircle aria-hidden="true" size={16} />
           </span>
         )}
@@ -123,7 +117,9 @@ export function AttachmentCard({
             type="button"
             className="attachment-card__action"
             aria-label="Batalkan unggahan"
-            onClick={() => onCancel(attachment.clientId)}
+            onClick={() => {
+              onCancel(attachment.clientId);
+            }}
           >
             <Ban size={16} />
           </button>
@@ -133,7 +129,9 @@ export function AttachmentCard({
             type="button"
             className="attachment-card__action"
             aria-label="Hapus berkas"
-            onClick={() => onDelete(attachment.clientId)}
+            onClick={() => {
+              onDelete(attachment.clientId);
+            }}
           >
             <X size={16} />
           </button>
@@ -144,7 +142,9 @@ export function AttachmentCard({
               type="button"
               className="attachment-card__action"
               aria-label="Coba lagi"
-              onClick={() => onRetry(attachment.clientId)}
+              onClick={() => {
+                onRetry(attachment.clientId);
+              }}
             >
               <RefreshCw size={16} />
             </button>
@@ -152,13 +152,17 @@ export function AttachmentCard({
               type="button"
               className="attachment-card__action"
               aria-label="Hapus berkas"
-              onClick={() => onDelete(attachment.clientId)}
+              onClick={() => {
+                onDelete(attachment.clientId);
+              }}
             >
               <X size={16} />
             </button>
           </>
         )}
-        {uploadStatus === "deleting" && <span className="attachment-card__status-text">Menghapus…</span>}
+        {uploadStatus === "deleting" && (
+          <span className="attachment-card__status-text">Menghapus…</span>
+        )}
       </div>
     </div>
   );

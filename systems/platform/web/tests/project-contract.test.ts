@@ -4,17 +4,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 function readGlobalStyles() {
-  return fs.readFileSync(
-    path.join(process.cwd(), "app/globals.css"),
-    "utf8",
-  );
+  return fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
 }
 
 function getRuleDeclarations(stylesheet: string, selector: string) {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return stylesheet.match(
-    new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`),
-  )?.[1];
+  return stylesheet.match(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`))?.[1];
 }
 
 describe("Next.js project contract", () => {
@@ -63,46 +58,29 @@ describe("Next.js project contract", () => {
     expect(crypto.createHash("sha256").update(asset).digest("hex")).toBe(
       "eb36416f27a87a112642e301d5b5ad52c48ba33dbe62ab4f438a058a129b0f60",
     );
-    expect(stylesheet).toContain(
-      'background-image: url("/images/bg-header-original.png");',
-    );
+    expect(stylesheet).toContain('background-image: url("/images/bg-header-original.png");');
   });
 
   it("keeps the floating avatar independent from the full-body mascot", () => {
-    const stylesheet = fs.readFileSync(
-      path.join(process.cwd(), "app/globals.css"),
-      "utf8",
-    );
+    const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
 
-    expect(stylesheet).toContain(
-      ".floating-agent__button .floating-agent__mascot",
-    );
+    expect(stylesheet).toContain(".floating-agent__button .floating-agent__mascot");
     expect(stylesheet).not.toContain("floating-agent-mascot-float");
     expect(stylesheet).not.toContain("scale(1.6)");
   });
 
   it("keeps citizen styles while adding management tokens", () => {
-    const stylesheet = fs.readFileSync(
-      path.join(process.cwd(), "app/globals.css"),
-      "utf8",
-    );
+    const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
     expect(stylesheet).toContain(".official-hero");
     expect(stylesheet).toContain("--management-brand: #1868db;");
     expect(stylesheet).toContain("--management-card-radius: 20px;");
   });
 
   it("loads Tailwind utilities without leaking Preflight into citizen pages", () => {
-    const stylesheet = fs.readFileSync(
-      path.join(process.cwd(), "app/globals.css"),
-      "utf8",
-    );
+    const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
 
-    expect(stylesheet).toContain(
-      '@import "tailwindcss/theme.css" layer(theme);',
-    );
-    expect(stylesheet).toContain(
-      '@import "tailwindcss/utilities.css" layer(utilities);',
-    );
+    expect(stylesheet).toContain('@import "tailwindcss/theme.css" layer(theme);');
+    expect(stylesheet).toContain('@import "tailwindcss/utilities.css" layer(utilities);');
     expect(stylesheet).not.toContain('@import "tailwindcss";');
     expect(stylesheet).not.toContain("tailwindcss/preflight.css");
     expect(stylesheet).toContain(".official-hero");
@@ -113,10 +91,7 @@ describe("Next.js project contract", () => {
     const portalTokenScope = stylesheet.match(
       /\.management-theme,\s*body:has\(\.management-theme\)\s*\{([^}]*)\}/,
     )?.[1];
-    const conditionalBodyBase = getRuleDeclarations(
-      stylesheet,
-      "body:has(.management-theme)",
-    );
+    const conditionalBodyBase = getRuleDeclarations(stylesheet, "body:has(.management-theme)");
     const conditionalPortalBase = getRuleDeclarations(
       stylesheet,
       "body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster])",
@@ -133,14 +108,10 @@ describe("Next.js project contract", () => {
     expect(portalTokenScope).not.toContain("--management-canvas:");
     expect(portalTokenScope).not.toContain("min-height:");
     expect(conditionalBodyBase).toContain("color: var(--foreground);");
-    expect(conditionalBodyBase).toContain(
-      "font-family: var(--font-inter), Inter, sans-serif;",
-    );
+    expect(conditionalBodyBase).toContain("font-family: var(--font-inter), Inter, sans-serif;");
     expect(conditionalPortalBase).toContain("color: inherit;");
     expect(conditionalPortalBase).toContain("font-family: inherit;");
-    expect(conditionalDescendantBase).toContain(
-      "@apply border-border outline-ring/50;",
-    );
+    expect(conditionalDescendantBase).toContain("@apply border-border outline-ring/50;");
   });
 
   it("conditionally applies management typography to Base UI and Sonner portals", () => {
@@ -196,10 +167,7 @@ describe("Next.js project contract", () => {
       stylesheet,
       "body:has(.management-theme) :where(ol, ul, menu)",
     );
-    const tableReset = getRuleDeclarations(
-      stylesheet,
-      "body:has(.management-theme) :where(table)",
-    );
+    const tableReset = getRuleDeclarations(stylesheet, "body:has(.management-theme) :where(table)");
     const formReset = getRuleDeclarations(
       stylesheet,
       "body:has(.management-theme) :where(button, input, select, optgroup, textarea)",
@@ -295,7 +263,8 @@ it("locks the complete management semantic token and geometry contract", () => {
     "--management-section-rhythm: 64px;",
     "--management-card-gap: 24px;",
     "--management-content-padding: 32px;",
-  ]) expect(stylesheet).toContain(declaration);
+  ])
+    expect(stylesheet).toContain(declaration);
   expect(stylesheet).toContain("@media (max-width: 767px)");
   expect(stylesheet).toContain("min-height: 44px;");
   expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce)");
@@ -326,9 +295,7 @@ describe("supabase config", () => {
         }
         const pathsMatch = line.match(/sql_paths\s*=\s*\[(.*)\]/);
         if (pathsMatch) {
-          const parsed = pathsMatch[1].split(",").map((p) =>
-            p.trim().replace(/['"]/g, ""),
-          );
+          const parsed = pathsMatch[1].split(",").map((p) => p.trim().replace(/['"]/g, ""));
           sqlPaths.push(...parsed);
         }
       }
@@ -363,7 +330,9 @@ describe("Agent Skill Studio source contract", () => {
     ]) {
       expect(fs.existsSync(path.join(root, file)), file).toBe(true);
     }
-    expect(fs.existsSync(path.join(root, "app/(management)/workspace/[institutionSlug]/agent"))).toBe(false);
+    expect(
+      fs.existsSync(path.join(root, "app/(management)/workspace/[institutionSlug]/agent")),
+    ).toBe(false);
   });
 
   it("has a cleanup:skills npm script", () => {
@@ -419,9 +388,7 @@ function readAllOperationalDocs(): string {
     "docs/operations/monorepo-compose.md",
     "docs/quality/firecrawl-admin-scraping-acceptance.md",
   ];
-  return files
-    .map((f) => fs.readFileSync(path.join(root, f), "utf8"))
-    .join("\n");
+  return files.map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
 }
 
 describe("Firecrawl AI-server migration runbook", () => {
@@ -437,10 +404,7 @@ describe("Firecrawl AI-server migration runbook", () => {
   });
 
   it("documents the harness command and direct outbound mode", () => {
-    for (const token of [
-      "node dist/src/harness.js --start-docker",
-      "direct outbound",
-    ]) {
+    for (const token of ["node dist/src/harness.js --start-docker", "direct outbound"]) {
       expect(allOperationalDocs).toContain(token);
     }
   });

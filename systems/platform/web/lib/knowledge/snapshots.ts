@@ -35,7 +35,7 @@ function assertKnowledgeSnapshotPath(path: string): void {
     resource !== "revisions" ||
     !sourceIdSchema.safeParse(sourceId).success ||
     !sourceIdSchema.safeParse(revisionId).success ||
-    !/^[0-9a-f]{64}\.md$/.test(filename ?? "")
+    !/^[0-9a-f]{64}\.md$/.test(filename)
   ) {
     throw snapshotError("SNAPSHOT_PATH_INVALID");
   }
@@ -50,7 +50,13 @@ export function knowledgeRevisionSnapshotPath(input: {
   const sourceId = sourceIdSchema.parse(input.sourceId);
   const revisionId = sourceIdSchema.parse(input.revisionId);
   if (!/^[0-9a-f]{64}$/.test(input.checksum)) throw snapshotError("SNAPSHOT_CHECKSUM_INVALID");
-  return [knowledgeOwnerPrefix(input.space), sourceId, "revisions", revisionId, input.checksum + ".md"].join("/");
+  return [
+    knowledgeOwnerPrefix(input.space),
+    sourceId,
+    "revisions",
+    revisionId,
+    input.checksum + ".md",
+  ].join("/");
 }
 
 export function createKnowledgeSnapshot(input: {
@@ -104,7 +110,7 @@ export async function downloadVerifiedKnowledgeSnapshot(
 
   const supabase = createAdminSupabase();
   const { data, error } = await supabase.storage.from(input.bucket).download(input.path);
-  if (error || !data) throw snapshotError("SNAPSHOT_DOWNLOAD_FAILED");
+  if (error) throw snapshotError("SNAPSHOT_DOWNLOAD_FAILED");
 
   const bytes = new Uint8Array(await data.arrayBuffer());
   if (bytes.byteLength > MAX_KNOWLEDGE_MARKDOWN_BYTES) {

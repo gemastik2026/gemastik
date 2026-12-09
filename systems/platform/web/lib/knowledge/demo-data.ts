@@ -140,28 +140,162 @@ Sumber: [FAQ PPID Kabupaten Bojonegoro](https://ppid.bojonegorokab.go.id/faq-pub
 `;
 
 const seeds: DemoSourceSeed[] = [
-  { id: "ppid-informasi-berkala", title: "Daftar Informasi Publik Berkala", url: "https://ppid.bojonegorokab.go.id/dip/berkala", configName: "PPID Bojonegoro", byteSize: 4_812, markdown: periodicInformationMarkdown },
-  { id: "ppid-dokumen-publik", title: "Dokumen Publik PPID", url: "https://ppid.bojonegorokab.go.id/dokumen-publik", configName: "PPID Bojonegoro", byteSize: 8_246 },
-  { id: "ppid-berita", title: "Berita PPID Bojonegoro", url: "https://ppid.bojonegorokab.go.id/berita", configName: "PPID Bojonegoro", byteSize: 12_904 },
-  { id: "ppid-permohonan", title: "Layanan Permohonan Informasi", url: "https://ppid.bojonegorokab.go.id/permohonan", configName: "PPID Bojonegoro", byteSize: 5_318 },
-  { id: "ppid-keberatan", title: "Layanan Pengajuan Keberatan", url: "https://ppid.bojonegorokab.go.id/keberatan", configName: "PPID Bojonegoro", byteSize: 4_976 },
-  { id: "ppid-faq", title: "FAQ Informasi Publik", url: "https://ppid.bojonegorokab.go.id/faq-publik", configName: "PPID Bojonegoro", byteSize: 7_430, markdown: publicFaqMarkdown },
-  { id: "ppid-kontak", title: "Kontak PPID Bojonegoro", url: "https://ppid.bojonegorokab.go.id/kontak", configName: "PPID Bojonegoro", byteSize: 3_126 },
-  { id: "ppid-regulasi", title: "Regulasi Keterbukaan Informasi", url: "https://ppid.bojonegorokab.go.id/regulasi", configName: "PPID Bojonegoro", byteSize: 9_882 },
-  { id: "ppid-serta-merta", title: "Informasi Publik Serta Merta", url: "https://ppid.bojonegorokab.go.id/dip/serta-merta", configName: "PPID Bojonegoro", byteSize: 4_215 },
-  { id: "ppid-setiap-saat", title: "Informasi Publik Setiap Saat", url: "https://ppid.bojonegorokab.go.id/dip/setiap-saat", configName: "PPID Bojonegoro", byteSize: 5_764 },
-  { id: "portal-berita", title: "Berita Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/berita", configName: "Portal Kabupaten Bojonegoro", byteSize: 18_632 },
-  { id: "portal-sejarah", title: "Sejarah Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/profile/sejarah-1", configName: "Portal Kabupaten Bojonegoro", byteSize: 6_094 },
-  { id: "portal-geografi", title: "Geografi Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/profile/geografi-2", configName: "Portal Kabupaten Bojonegoro", byteSize: 5_874 },
-  { id: "portal-demografi", title: "Demografi Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/profile/demografi-3", configName: "Portal Kabupaten Bojonegoro", byteSize: 6_318 },
-  { id: "portal-sosial-ekonomi", title: "Sosial Ekonomi Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/profile/sosialekonomi-4", configName: "Portal Kabupaten Bojonegoro", byteSize: 7_502 },
-  { id: "portal-prestasi", title: "Prestasi dan Penghargaan", url: "https://bojonegorokab.go.id/profile/prestasipenghargaan-5", configName: "Portal Kabupaten Bojonegoro", byteSize: 8_148 },
-  { id: "portal-kinerja", title: "Kinerja Pemerintah Kabupaten", url: "https://bojonegorokab.go.id/kinerja", configName: "Portal Kabupaten Bojonegoro", byteSize: 10_822 },
-  { id: "portal-visi-misi", title: "Visi dan Misi Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/profile/visidanmisi-8", configName: "Portal Kabupaten Bojonegoro", byteSize: 4_660 },
-  { id: "portal-legislatif", title: "Legislatif Kabupaten Bojonegoro", url: "https://bojonegorokab.go.id/profile/legislatif-9", configName: "Portal Kabupaten Bojonegoro", byteSize: 5_214 },
-  { id: "portal-skpd", title: "Daftar Perangkat Daerah", url: "https://bojonegorokab.go.id/profile/daftar-skpd", configName: "Portal Kabupaten Bojonegoro", byteSize: 11_340 },
-  { id: "portal-agenda-kabupaten", title: "Agenda Kabupaten", url: "https://bojonegorokab.go.id/agenda-kabupaten", configName: "Portal Kabupaten Bojonegoro", byteSize: 6_786 },
-  { id: "portal-agenda-masyarakat", title: "Agenda Masyarakat", url: "https://bojonegorokab.go.id/agenda-masyarakat", configName: "Portal Kabupaten Bojonegoro", byteSize: 6_128 },
+  {
+    id: "ppid-informasi-berkala",
+    title: "Daftar Informasi Publik Berkala",
+    url: "https://ppid.bojonegorokab.go.id/dip/berkala",
+    configName: "PPID Bojonegoro",
+    byteSize: 4_812,
+    markdown: periodicInformationMarkdown,
+  },
+  {
+    id: "ppid-dokumen-publik",
+    title: "Dokumen Publik PPID",
+    url: "https://ppid.bojonegorokab.go.id/dokumen-publik",
+    configName: "PPID Bojonegoro",
+    byteSize: 8_246,
+  },
+  {
+    id: "ppid-berita",
+    title: "Berita PPID Bojonegoro",
+    url: "https://ppid.bojonegorokab.go.id/berita",
+    configName: "PPID Bojonegoro",
+    byteSize: 12_904,
+  },
+  {
+    id: "ppid-permohonan",
+    title: "Layanan Permohonan Informasi",
+    url: "https://ppid.bojonegorokab.go.id/permohonan",
+    configName: "PPID Bojonegoro",
+    byteSize: 5_318,
+  },
+  {
+    id: "ppid-keberatan",
+    title: "Layanan Pengajuan Keberatan",
+    url: "https://ppid.bojonegorokab.go.id/keberatan",
+    configName: "PPID Bojonegoro",
+    byteSize: 4_976,
+  },
+  {
+    id: "ppid-faq",
+    title: "FAQ Informasi Publik",
+    url: "https://ppid.bojonegorokab.go.id/faq-publik",
+    configName: "PPID Bojonegoro",
+    byteSize: 7_430,
+    markdown: publicFaqMarkdown,
+  },
+  {
+    id: "ppid-kontak",
+    title: "Kontak PPID Bojonegoro",
+    url: "https://ppid.bojonegorokab.go.id/kontak",
+    configName: "PPID Bojonegoro",
+    byteSize: 3_126,
+  },
+  {
+    id: "ppid-regulasi",
+    title: "Regulasi Keterbukaan Informasi",
+    url: "https://ppid.bojonegorokab.go.id/regulasi",
+    configName: "PPID Bojonegoro",
+    byteSize: 9_882,
+  },
+  {
+    id: "ppid-serta-merta",
+    title: "Informasi Publik Serta Merta",
+    url: "https://ppid.bojonegorokab.go.id/dip/serta-merta",
+    configName: "PPID Bojonegoro",
+    byteSize: 4_215,
+  },
+  {
+    id: "ppid-setiap-saat",
+    title: "Informasi Publik Setiap Saat",
+    url: "https://ppid.bojonegorokab.go.id/dip/setiap-saat",
+    configName: "PPID Bojonegoro",
+    byteSize: 5_764,
+  },
+  {
+    id: "portal-berita",
+    title: "Berita Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/berita",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 18_632,
+  },
+  {
+    id: "portal-sejarah",
+    title: "Sejarah Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/profile/sejarah-1",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 6_094,
+  },
+  {
+    id: "portal-geografi",
+    title: "Geografi Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/profile/geografi-2",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 5_874,
+  },
+  {
+    id: "portal-demografi",
+    title: "Demografi Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/profile/demografi-3",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 6_318,
+  },
+  {
+    id: "portal-sosial-ekonomi",
+    title: "Sosial Ekonomi Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/profile/sosialekonomi-4",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 7_502,
+  },
+  {
+    id: "portal-prestasi",
+    title: "Prestasi dan Penghargaan",
+    url: "https://bojonegorokab.go.id/profile/prestasipenghargaan-5",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 8_148,
+  },
+  {
+    id: "portal-kinerja",
+    title: "Kinerja Pemerintah Kabupaten",
+    url: "https://bojonegorokab.go.id/kinerja",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 10_822,
+  },
+  {
+    id: "portal-visi-misi",
+    title: "Visi dan Misi Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/profile/visidanmisi-8",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 4_660,
+  },
+  {
+    id: "portal-legislatif",
+    title: "Legislatif Kabupaten Bojonegoro",
+    url: "https://bojonegorokab.go.id/profile/legislatif-9",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 5_214,
+  },
+  {
+    id: "portal-skpd",
+    title: "Daftar Perangkat Daerah",
+    url: "https://bojonegorokab.go.id/profile/daftar-skpd",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 11_340,
+  },
+  {
+    id: "portal-agenda-kabupaten",
+    title: "Agenda Kabupaten",
+    url: "https://bojonegorokab.go.id/agenda-kabupaten",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 6_786,
+  },
+  {
+    id: "portal-agenda-masyarakat",
+    title: "Agenda Masyarakat",
+    url: "https://bojonegorokab.go.id/agenda-masyarakat",
+    configName: "Portal Kabupaten Bojonegoro",
+    byteSize: 6_128,
+  },
 ];
 
 export const demoKnowledgeSources: KnowledgeSourceDetail[] = seeds.map((seed, index) => {
@@ -232,23 +366,29 @@ const emptyStatusCounts: Record<KnowledgeProcessingStatus, number> = {
   superseded: 0,
 };
 
-export function getDemoKnowledgeCollection(query: KnowledgeCollectionQuery): KnowledgeCollectionPage {
+export function getDemoKnowledgeCollection(
+  query: KnowledgeCollectionQuery,
+): KnowledgeCollectionPage {
   const normalizedSearch = query.search?.trim().toLocaleLowerCase("id-ID");
-  const items = demoKnowledgeSources.filter((source) => {
-    if (query.type && source.kind !== query.type) return false;
-    if (query.status && source.status !== query.status) return false;
-    if (!normalizedSearch) return true;
-    return `${source.title} ${source.sourceUrl}`.toLocaleLowerCase("id-ID").includes(normalizedSearch);
-  }).map((source) => ({
-    ...source,
-    owner: {
-      ownerScope: "platform" as const,
-      institutionId: null,
-      institutionSlug: null,
-      institutionName: null,
-      institutionStatus: null,
-    },
-  }));
+  const items = demoKnowledgeSources
+    .filter((source) => {
+      if (query.type && source.kind !== query.type) return false;
+      if (query.status && source.status !== query.status) return false;
+      if (!normalizedSearch) return true;
+      return `${source.title} ${String(source.sourceUrl)}`
+        .toLocaleLowerCase("id-ID")
+        .includes(normalizedSearch);
+    })
+    .map((source) => ({
+      ...source,
+      owner: {
+        ownerScope: "platform" as const,
+        institutionId: null,
+        institutionSlug: null,
+        institutionName: null,
+        institutionStatus: null,
+      },
+    }));
 
   return {
     items,

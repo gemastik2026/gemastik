@@ -13,9 +13,7 @@ async function expectInitialOverlayFits(page: Page) {
   }
   await expect(page.locator(".gov-agent-composer")).toBeVisible();
   await expect(page.locator(".gov-agent-dialog__footer")).toHaveCount(0);
-  await expect(
-    page.getByText(/percakapan aman dan data anda dilindungi/i),
-  ).toHaveCount(0);
+  await expect(page.getByText(/percakapan aman dan data anda dilindungi/i)).toHaveCount(0);
 
   const centering = await body.evaluate((element) => {
     const welcome = element.querySelector<HTMLElement>(".gov-agent-welcome");
@@ -37,19 +35,17 @@ async function expectInitialOverlayFits(page: Page) {
   });
   expect(Math.abs(centering.above - centering.below)).toBeLessThanOrEqual(2);
 
-  const counter = await page.locator(".gov-agent-composer__count").evaluate(
-    (node) => {
-      const field = node.closest<HTMLElement>(".gov-agent-composer__field");
-      if (!field) throw new Error("Composer field missing");
+  const counter = await page.locator(".gov-agent-composer__count").evaluate((node) => {
+    const field = node.closest<HTMLElement>(".gov-agent-composer__field");
+    if (!field) throw new Error("Composer field missing");
 
-      const countBox = node.getBoundingClientRect();
-      const fieldBox = field.getBoundingClientRect();
-      return {
-        isBelow: countBox.top >= fieldBox.bottom,
-        rightDelta: Math.abs(countBox.right - fieldBox.right),
-      };
-    },
-  );
+    const countBox = node.getBoundingClientRect();
+    const fieldBox = field.getBoundingClientRect();
+    return {
+      isBelow: countBox.top >= fieldBox.bottom,
+      rightDelta: Math.abs(countBox.right - fieldBox.right),
+    };
+  });
   expect(counter.isBelow).toBe(true);
   expect(counter.rightDelta).toBeLessThanOrEqual(1);
 
@@ -57,9 +53,7 @@ async function expectInitialOverlayFits(page: Page) {
     clientHeight: element.clientHeight,
     scrollHeight: element.scrollHeight,
   }));
-  expect(bodyOverflow.scrollHeight).toBeLessThanOrEqual(
-    bodyOverflow.clientHeight + 1,
-  );
+  expect(bodyOverflow.scrollHeight).toBeLessThanOrEqual(bodyOverflow.clientHeight + 1);
 }
 
 test("desktop Gov-Agent journey and floating trigger", async ({ page }, testInfo) => {
@@ -89,14 +83,10 @@ test("desktop Gov-Agent journey and floating trigger", async ({ page }, testInfo
   await expect(page.locator("[data-nextjs-dialog-overlay]")).toHaveCount(0);
   await page.screenshot({ path: "/tmp/gemastik-gov-agent-desktop.png" });
 
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
-  const desktopMascotViewport = dialog.locator(
-    ".gov-agent-welcome__mascot-viewport",
-  );
+  const desktopMascotViewport = dialog.locator(".gov-agent-welcome__mascot-viewport");
   await expect(desktopMascotViewport).toBeVisible();
   await expect(desktopMascotViewport).toHaveCSS("overflow", "hidden");
   await expect(desktopMascotViewport).toHaveCSS("width", "208px");
@@ -129,12 +119,8 @@ test("desktop Gov-Agent journey and floating trigger", async ({ page }, testInfo
     scrollHeight: element.scrollHeight,
   }));
 
-  expect(bodyOverflow.scrollHeight).toBeLessThanOrEqual(
-    bodyOverflow.clientHeight + 1,
-  );
-  expect(messageOverflow.scrollHeight).toBeGreaterThan(
-    messageOverflow.clientHeight,
-  );
+  expect(bodyOverflow.scrollHeight).toBeLessThanOrEqual(bodyOverflow.clientHeight + 1);
+  expect(messageOverflow.scrollHeight).toBeGreaterThan(messageOverflow.clientHeight);
   await expect(page.locator(".gov-agent-composer")).toBeVisible();
   await expect(page.locator(".gov-agent-dialog__footer")).toHaveCount(0);
 
@@ -156,9 +142,7 @@ test("short laptop shows the complete initial overlay without scrolling", async 
   test.skip(testInfo.project.name !== "desktop-chromium");
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
 
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
@@ -182,15 +166,11 @@ test("mobile layout stays inside the viewport", async ({ page }, testInfo) => {
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "PEMKAB BOJONEGORO" })).toBeVisible();
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
 
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
-  const mobileMascotViewport = dialog.locator(
-    ".gov-agent-welcome__mascot-viewport",
-  );
+  const mobileMascotViewport = dialog.locator(".gov-agent-welcome__mascot-viewport");
   await expect(mobileMascotViewport).toBeHidden();
   await expect(mobileMascotViewport).toHaveCSS("overflow", "hidden");
   await expect(mobileMascotViewport).toHaveCSS("display", "none");
@@ -204,9 +184,9 @@ test("mobile layout stays inside the viewport", async ({ page }, testInfo) => {
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
   await expectInitialOverlayFits(page);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   await page.screenshot({ path: "/tmp/gemastik-gov-agent-mobile.png" });
   expect(consoleErrors).toEqual([]);
 });
@@ -243,7 +223,9 @@ test("desktop Gov-Agent conversation resume across page reload", async ({ page }
   await expect(floatingButton).toBeVisible();
   await floatingButton.click();
   await expect(dialog).toBeVisible();
-  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, { timeout: 15_000 });
+  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, {
+    timeout: 15_000,
+  });
 
   await composer.fill("Pertanyaan lanjutan");
   await composer.press("Enter");
@@ -252,28 +234,28 @@ test("desktop Gov-Agent conversation resume across page reload", async ({ page }
   expect(consoleErrors).toEqual([]);
 });
 
-test("desktop Gov-Agent dialog has no critical or serious axe violations", async ({ page }, testInfo) => {
+test("desktop Gov-Agent dialog has no critical or serious axe violations", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
 
   await page.goto("/");
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(500);
 
   const scan = await new AxeBuilder({ page }).analyze();
-  expect(scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+  expect(
+    scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical"),
+  ).toEqual([]);
 });
 
 test("desktop Gov-Agent new conversation clears messages", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
 
   await page.goto("/");
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
 
@@ -291,9 +273,9 @@ test("desktop Gov-Agent new conversation clears messages", async ({ page }, test
 
   expect(newConversationBox).not.toBeNull();
   expect(closeBox).not.toBeNull();
-  expect(
-    (newConversationBox?.x ?? 0) + (newConversationBox?.width ?? 0),
-  ).toBeLessThanOrEqual(closeBox?.x ?? 0);
+  expect((newConversationBox?.x ?? 0) + (newConversationBox?.width ?? 0)).toBeLessThanOrEqual(
+    closeBox?.x ?? 0,
+  );
 
   await newConversationButton.click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
@@ -327,7 +309,9 @@ test("desktop Gov-Agent keyboard navigation", async ({ page }, testInfo) => {
   await expect(dialog).toBeHidden();
 });
 
-test("desktop Gov-Agent Pajak Daerah quick topic completes once without a generic error", async ({ page }, testInfo) => {
+test("desktop Gov-Agent Pajak Daerah quick topic completes once without a generic error", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
 
   const consoleErrors: string[] = [];
@@ -339,29 +323,34 @@ test("desktop Gov-Agent Pajak Daerah quick topic completes once without a generi
   });
   page.on("request", (request) => {
     if (
-      request.method() === "POST"
-      && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(request.url()).pathname)
+      request.method() === "POST" &&
+      /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(request.url()).pathname)
     ) {
       turnRequests.push(request.postDataJSON() as Record<string, unknown>);
     }
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: /lampirkan berkas/i }).first().click();
+  await page
+    .getByRole("button", { name: /lampirkan berkas/i })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("conversation-id")).toHaveCount(1, { timeout: 15_000 });
 
-  const turnResponsePromise = page.waitForResponse((response) =>
-    response.request().method() === "POST"
-    && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname),
+  const turnResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname),
   );
   await dialog.getByRole("button", { name: /pajak daerah/i }).click();
   const turnResponse = await turnResponsePromise;
   expect(turnResponse.status()).toBe(200);
   await turnResponse.finished();
-  await expect(dialog.getByText("Bagaimana cara mengecek atau membayar pajak daerah?"))
-    .toBeVisible();
+  await expect(
+    dialog.getByText("Bagaimana cara mengecek atau membayar pajak daerah?"),
+  ).toBeVisible();
   await expect(dialog.getByTestId("message-text")).toHaveCount(1, { timeout: 30_000 });
   await expect(dialog.getByTestId("message-error")).toHaveCount(0);
 
@@ -377,7 +366,9 @@ test("desktop Gov-Agent Pajak Daerah quick topic completes once without a generi
   await page.screenshot({ path: "/tmp/gemastik-gov-agent-pajak-daerah.png" });
 });
 
-test("desktop Gov-Agent Cek Bansos quick topic completes once without a generic error", async ({ page }, testInfo) => {
+test("desktop Gov-Agent Cek Bansos quick topic completes once without a generic error", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
 
   const consoleErrors: string[] = [];
@@ -389,29 +380,32 @@ test("desktop Gov-Agent Cek Bansos quick topic completes once without a generic 
   });
   page.on("request", (request) => {
     if (
-      request.method() === "POST"
-      && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(request.url()).pathname)
+      request.method() === "POST" &&
+      /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(request.url()).pathname)
     ) {
       turnRequests.push(request.postDataJSON() as Record<string, unknown>);
     }
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: /lampirkan berkas/i }).first().click();
+  await page
+    .getByRole("button", { name: /lampirkan berkas/i })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
 
   await expect(dialog.getByTestId("conversation-id")).toHaveCount(1, { timeout: 15_000 });
-  const turnResponsePromise = page.waitForResponse((response) =>
-    response.request().method() === "POST"
-    && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname),
+  const turnResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname),
   );
   await dialog.getByRole("button", { name: /cek bansos/i }).click();
   const turnResponse = await turnResponsePromise;
   expect(turnResponse.status()).toBe(200);
   await turnResponse.finished();
-  await expect(dialog.getByText("Bagaimana cara memeriksa status bantuan sosial?"))
-    .toBeVisible();
+  await expect(dialog.getByText("Bagaimana cara memeriksa status bantuan sosial?")).toBeVisible();
   await expect(dialog.getByTestId("message-text")).toHaveCount(1, { timeout: 30_000 });
   await expect(dialog.getByTestId("message-error")).toHaveCount(0);
 
@@ -427,7 +421,9 @@ test("desktop Gov-Agent Cek Bansos quick topic completes once without a generic 
   await page.screenshot({ path: "/tmp/gemastik-gov-agent-cek-bansos.png" });
 });
 
-test("desktop Gov-Agent live runtime loads workspace snapshot per turn", async ({ page }, testInfo) => {
+test("desktop Gov-Agent live runtime loads workspace snapshot per turn", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
   await page.goto("/");
   await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
@@ -527,7 +523,9 @@ test("short laptop conversation resume", async ({ page }, testInfo) => {
 
   await page.getByRole("button", { name: /buka bantuan gov-agent/i }).click();
   await expect(dialog).toBeVisible();
-  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, { timeout: 15_000 });
+  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, {
+    timeout: 15_000,
+  });
 
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
@@ -561,7 +559,9 @@ test("mobile conversation resume", async ({ page }, testInfo) => {
 
   await page.getByRole("button", { name: /buka bantuan gov-agent/i }).click();
   await expect(dialog).toBeVisible();
-  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, { timeout: 15_000 });
+  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, {
+    timeout: 15_000,
+  });
 
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();

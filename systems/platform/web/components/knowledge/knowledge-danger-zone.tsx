@@ -2,16 +2,20 @@
 
 import { useState } from "react";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export function KnowledgeDangerZone({ onDelete }: {
-  onDelete: () => Promise<void>;
-}) {
+export function KnowledgeDangerZone({ onDelete }: { onDelete: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +41,9 @@ export function KnowledgeDangerZone({ onDelete }: {
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
         {error && (
-          <p role="alert" className="text-sm text-destructive">{error}</p>
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
         )}
         <AlertDialog open={open} onOpenChange={setOpen}>
           <AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>
@@ -47,13 +53,19 @@ export function KnowledgeDangerZone({ onDelete }: {
             <AlertDialogHeader>
               <AlertDialogTitle>Hapus item?</AlertDialogTitle>
               <AlertDialogDescription>
-                Item akan berhenti dipakai untuk pencarian dan pekerjaan yang belum selesai
-                akan dihentikan. Tindakan ini tidak menghapus catatan audit.
+                Item akan berhenti dipakai untuk pencarian dan pekerjaan yang belum selesai akan
+                dihentikan. Tindakan ini tidak menghapus catatan audit.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" disabled={pending} onClick={runDelete}>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={pending}
+                onClick={() => {
+                  void runDelete();
+                }}
+              >
                 Hapus item
               </AlertDialogAction>
             </AlertDialogFooter>

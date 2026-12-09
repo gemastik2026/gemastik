@@ -8,13 +8,10 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import {
-  Injectable,
-  Logger,
-  OnModuleInit,
-} from "@nestjs/common";
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Readable } from "node:stream";
+import { buffer as consumeBuffer } from "node:stream/consumers";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
 
@@ -50,8 +47,7 @@ export class StorageService implements OnModuleInit {
     });
     this.publicClient = new S3Client({
       ...base,
-      endpoint:
-        this.config.STORAGE_PUBLIC_ENDPOINT ?? this.config.STORAGE_ENDPOINT,
+      endpoint: this.config.STORAGE_PUBLIC_ENDPOINT ?? this.config.STORAGE_ENDPOINT,
     });
   }
 
@@ -67,9 +63,7 @@ export class StorageService implements OnModuleInit {
 
   async ready(): Promise<boolean> {
     try {
-      await this.internal.send(
-        new HeadBucketCommand({ Bucket: this.buckets.attachments }),
-      );
+      await this.internal.send(new HeadBucketCommand({ Bucket: this.buckets.attachments }));
       return true;
     } catch {
       return false;
@@ -83,12 +77,12 @@ export class StorageService implements OnModuleInit {
         for (const bucket of buckets) {
           await this.ensureBucket(bucket);
         }
-        this.logger.log(`Object storage ready (${buckets.size} private buckets)`);
+        this.logger.log(`Object storage ready (${String(buckets.size)} private buckets)`);
         return;
       } catch (error) {
         if (attempt === 15) {
           this.logger.error(
-            `Object storage unavailable after ${attempt} attempts: ${
+            `Object storage unavailable after ${String(attempt)} attempts: ${
               error instanceof Error ? error.message : String(error)
             }`,
           );
@@ -138,9 +132,7 @@ export class StorageService implements OnModuleInit {
 
   async getObject(bucket: string, key: string): Promise<StoredObject> {
     try {
-      const result = await this.internal.send(
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
-      );
+      const result = await this.internal.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
       if (!result.Body) throw new AppError(404, "OBJECT_NOT_FOUND");
       return {
         body: result.Body as Readable,
@@ -160,11 +152,7 @@ export class StorageService implements OnModuleInit {
 
   async getObjectBytes(bucket: string, key: string): Promise<Buffer> {
     const object = await this.getObject(bucket, key);
-    const chunks: Buffer[] = [];
-    for await (const chunk of object.body) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-    return Buffer.concat(chunks);
+    return consumeBuffer(object.body);
   }
 
   async headObject(
@@ -172,9 +160,7 @@ export class StorageService implements OnModuleInit {
     key: string,
   ): Promise<{ contentLength: number; contentType?: string } | null> {
     try {
-      const result = await this.internal.send(
-        new HeadObjectCommand({ Bucket: bucket, Key: key }),
-      );
+      const result = await this.internal.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
       return {
         contentLength: result.ContentLength ?? 0,
         contentType: result.ContentType,
@@ -185,9 +171,7 @@ export class StorageService implements OnModuleInit {
   }
 
   async deleteObject(bucket: string, key: string): Promise<void> {
-    await this.internal.send(
-      new DeleteObjectCommand({ Bucket: bucket, Key: key }),
-    );
+    await this.internal.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 
   async presignUpload(input: {

@@ -35,8 +35,15 @@ export type ScrapeCollectionQuery = {
 };
 
 const SCRAPE_JOB_STATES = [
-  "queued", "scraping", "needs_review", "failed", "cancelled", "retrying",
-  "indexing", "purging", "completed",
+  "queued",
+  "scraping",
+  "needs_review",
+  "failed",
+  "cancelled",
+  "retrying",
+  "indexing",
+  "purging",
+  "completed",
 ] as const;
 
 const SCRAPE_JOB_OPERATIONS = ["scrape", "crawl", "map"] as const;
@@ -44,11 +51,69 @@ const SCRAPE_JOB_OPERATIONS = ["scrape", "crawl", "map"] as const;
 const ownerParameter = z.union([z.literal("all"), z.literal("platform"), z.uuid()]);
 
 type OwnerFilter =
-  | { kind: "all" }
-  | { kind: "platform" }
-  | { kind: "institution"; institutionId: string };
+  { kind: "all" } | { kind: "platform" } | { kind: "institution"; institutionId: string };
 
 type SqlFilter = { sql: string; params: unknown[] };
+
+type ScrapeJobRow = {
+  id: string;
+  knowledge_space_id: string;
+  operation: string;
+  source_url: string;
+  state: string;
+  attempt_count: number;
+  counts: unknown;
+  last_error_code: string | null;
+  last_error_summary: string | null;
+  options_purged_at?: Date | null;
+  reviewed_at?: Date | null;
+  terminal_at?: Date | null;
+  state_changed_at?: Date;
+  created_at: Date;
+  updated_at: Date;
+  owner_scope?: string;
+  institution_id?: string | null;
+  institution_slug?: string | null;
+  institution_name?: string | null;
+  institution_status?: string | null;
+};
+
+type ScrapeJobSummaryRow = Pick<
+  ScrapeJobRow,
+  | "id"
+  | "operation"
+  | "source_url"
+  | "state"
+  | "counts"
+  | "attempt_count"
+  | "last_error_code"
+  | "last_error_summary"
+  | "created_at"
+  | "updated_at"
+> & { state_changed_at: Date };
+
+type ScrapeResultRow = {
+  id: string;
+  canonical_url: string;
+  final_url: string | null;
+  media_type: string | null;
+  title: string | null;
+  state: string;
+  result_kind: string;
+  failure_code: string | null;
+  created_at: Date;
+};
+
+type ScrapeAttemptRow = {
+  id: string;
+  attempt: number;
+  state: string;
+  counts: unknown;
+  failure_code: string | null;
+  failure_summary: string | null;
+  started_at: Date;
+  completed_at: Date | null;
+};
 
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
@@ -122,8 +187,9 @@ export class ScrapingService {
     },
   ) {
     const spaceId = await this.spaceId(scope);
-    const limit = Math.min(Math.max(Number(query.limit ?? 25) || 25, 1), 100);
-    return this.dataSource.query(
+    const requestedLimit = query.limit ?? 25;
+    const limit = Math.min(Math.max(Number.isFinite(requestedLimit) ? requestedLimit : 25, 1), 100);
+    return this.dataSource.query<ScrapeJobRow[]>(
       `select id, operation::text as operation, source_url, state::text as state,
               counts, attempt_count, last_error_code, last_error_summary,
               state_changed_at, created_at, updated_at
@@ -135,13 +201,7 @@ export class ScrapingService {
           and ($4::text is null or source_url ilike '%' || $4 || '%')
         order by created_at desc
         limit $5`,
-      [
-        spaceId,
-        query.operation ?? null,
-        query.state ?? null,
-        query.search ?? null,
-        limit,
-      ],
+      [spaceId, query.operation ?? null, query.state ?? null, query.search ?? null, limit],
     );
   }
 
@@ -166,7 +226,7 @@ export class ScrapingService {
     const params: unknown[] = [];
     const push = (value: unknown) => {
       params.push(value);
-      return `$${params.length}`;
+      return `$${String(params.length)}`;
     };
 
     if (owner.kind === "platform") {
@@ -202,16 +262,17 @@ export class ScrapingService {
 
     if (isNumberedPageQuery(query)) {
       const window = parsePageWindow(query);
-      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      const totalRows = await this.dataSource.query<Array<{ count: string }>>(
         `select count(*)::text as count
            from public.web_scrape_jobs j
            join public.knowledge_spaces ks on ks.id = j.knowledge_space_id
           where ${filter.sql}`,
         filter.params,
       );
+      const totalRow = totalRows.at(0);
       const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
       const page = effectivePage(window.page, totalItems, window.pageSize);
-      const items = await this.dataSource.query(
+      const items = await this.dataSource.query<ScrapeJobRow[]>(
         `select j.id, j.knowledge_space_id, j.operation::text as operation,
                 j.source_url, j.state::text as state, j.attempt_count, j.counts,
                 j.last_error_code, j.last_error_summary, j.options_purged_at,
@@ -224,7 +285,7 @@ export class ScrapingService {
            left join public.institutions inst on inst.id = ks.institution_id
           where ${filter.sql}
           order by j.created_at desc, j.id desc
-          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+          limit $${String(filter.params.length + 1)} offset $${String(filter.params.length + 2)}`,
         [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
       );
       return numberedPage({
@@ -237,17 +298,15 @@ export class ScrapingService {
 
     const cursor = decodeJobCursor(stringParameter(query.cursor));
     const requestedLimit = Number.parseInt(stringParameter(query.limit) ?? "", 10);
-    const limit = Number.isFinite(requestedLimit)
-      ? Math.min(Math.max(requestedLimit, 1), 100)
-      : 25;
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 25;
 
     const cursorSql = cursor
-      ? ` and (j.created_at, j.id) < ($${filter.params.length + 1}::timestamptz, $${filter.params.length + 2}::uuid)`
+      ? ` and (j.created_at, j.id) < ($${String(filter.params.length + 1)}::timestamptz, $${String(filter.params.length + 2)}::uuid)`
       : "";
     const cursorParams = cursor ? [cursor.createdAt, cursor.id] : [];
-    const limitParameter = `$${filter.params.length + cursorParams.length + 1}`;
+    const limitParameter = `$${String(filter.params.length + cursorParams.length + 1)}`;
 
-    const items = await this.dataSource.query(
+    const items = await this.dataSource.query<ScrapeJobRow[]>(
       `select j.id, j.knowledge_space_id, j.operation::text as operation,
               j.source_url, j.state::text as state, j.attempt_count, j.counts,
               j.last_error_code, j.last_error_summary, j.options_purged_at,
@@ -264,14 +323,11 @@ export class ScrapingService {
       [...filter.params, ...cursorParams, limit],
     );
 
-    return { items: items as Array<Record<string, unknown>> };
+    return { items };
   }
 
   async stateCounts(scope: ScrapeScope, query: ScrapeCollectionQuery) {
-    const filter = this.collectionFilter(
-      this.ownerFilter(scope, stringParameter(query.owner)),
-      {},
-    );
+    const filter = this.collectionFilter(this.ownerFilter(scope, stringParameter(query.owner)), {});
     const rows = await this.dataSource.query<Array<{ state: string; count: string }>>(
       `select j.state::text as state, count(*)::text as count
          from public.web_scrape_jobs j
@@ -280,13 +336,13 @@ export class ScrapingService {
         group by j.state`,
       filter.params,
     );
-    const counts = Object.fromEntries(
-      SCRAPE_JOB_STATES.map((state) => [state, 0]),
-    ) as Record<(typeof SCRAPE_JOB_STATES)[number], number>;
+    const counts = Object.fromEntries(SCRAPE_JOB_STATES.map((state) => [state, 0])) as Record<
+      (typeof SCRAPE_JOB_STATES)[number],
+      number
+    >;
     for (const row of rows) {
       if ((SCRAPE_JOB_STATES as readonly string[]).includes(row.state)) {
-        counts[row.state as (typeof SCRAPE_JOB_STATES)[number]] =
-          Number.parseInt(row.count, 10);
+        counts[row.state as (typeof SCRAPE_JOB_STATES)[number]] = Number.parseInt(row.count, 10);
       }
     }
     return counts;
@@ -294,7 +350,7 @@ export class ScrapingService {
 
   async get(scope: ScrapeScope, jobId: string, pages?: ScrapeDetailPages) {
     const spaceId = await this.spaceId(scope);
-    const [job] = await this.dataSource.query(
+    const jobs = await this.dataSource.query<ScrapeJobSummaryRow[]>(
       `select id, operation::text as operation, source_url, state::text as state,
               counts, attempt_count, last_error_code, last_error_summary,
               state_changed_at, created_at, updated_at
@@ -302,9 +358,10 @@ export class ScrapingService {
         where id = $1 and knowledge_space_id = $2 and deleted_at is null`,
       [jobId, spaceId],
     );
+    const job = jobs.at(0);
     if (!job) throw new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
     if (!pages) {
-      const results = await this.dataSource.query(
+      const results = await this.dataSource.query<ScrapeResultRow[]>(
         `select id, canonical_url, final_url, media_type, title, state::text as state,
                 result_kind::text as result_kind, failure_code, created_at
            from public.web_scrape_item_revisions
@@ -318,15 +375,16 @@ export class ScrapingService {
     const pageSize = Math.min(Math.max(pages.pageSize ?? 25, 1), 100);
 
     const loadPage = async (kind: "content" | "discovery", requestedPage: number) => {
-      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      const totalRows = await this.dataSource.query<Array<{ count: string }>>(
         `select count(*)::text as count
            from public.web_scrape_item_revisions
           where job_id = $1 and knowledge_space_id = $2 and result_kind::text = $3`,
         [jobId, spaceId, kind],
       );
+      const totalRow = totalRows.at(0);
       const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
       const page = effectivePage(requestedPage, totalItems, pageSize);
-      const items = await this.dataSource.query(
+      const items = await this.dataSource.query<ScrapeResultRow[]>(
         `select id, canonical_url, final_url, media_type, title, state::text as state,
                 result_kind::text as result_kind, failure_code, created_at
            from public.web_scrape_item_revisions
@@ -343,15 +401,16 @@ export class ScrapingService {
       loadPage("discovery", pages.discoveriesPage ?? 1),
     ]);
 
-    const [attemptTotalRow] = await this.dataSource.query<Array<{ count: string }>>(
+    const attemptTotalRows = await this.dataSource.query<Array<{ count: string }>>(
       `select count(*)::text as count
          from public.web_scrape_runs
         where job_id = $1 and knowledge_space_id = $2`,
       [jobId, spaceId],
     );
+    const attemptTotalRow = attemptTotalRows.at(0);
     const attemptTotal = Number.parseInt(attemptTotalRow?.count ?? "0", 10);
     const attemptsPageNumber = effectivePage(pages.attemptsPage ?? 1, attemptTotal, pageSize);
-    const attempts = await this.dataSource.query(
+    const attempts = await this.dataSource.query<ScrapeAttemptRow[]>(
       `select id, attempt, state::text as state, counts, failure_code,
               failure_summary, started_at, completed_at
          from public.web_scrape_runs
@@ -404,54 +463,29 @@ export class ScrapingService {
           checksum(payload),
         ],
       );
-      return this.get(scope, rows[0].create_web_scrape_job);
+      return await this.get(scope, rows[0].create_web_scrape_job);
     } catch (error) {
       throw this.mapError(error);
     }
   }
 
   async cancel(scope: ScrapeScope, jobId: string, key: string) {
-    return this.simpleMutation(
-      "public.request_web_scrape_cancel",
-      scope,
-      jobId,
-      key,
-    );
+    return this.simpleMutation("public.request_web_scrape_cancel", scope, jobId, key);
   }
 
   async retry(scope: ScrapeScope, jobId: string, key: string) {
-    return this.simpleMutation(
-      "public.request_web_scrape_retry",
-      scope,
-      jobId,
-      key,
-    );
+    return this.simpleMutation("public.request_web_scrape_retry", scope, jobId, key);
   }
 
   async fail(scope: ScrapeScope, jobId: string, key: string) {
-    return this.simpleMutation(
-      "public.fail_web_scrape_job",
-      scope,
-      jobId,
-      key,
-    );
+    return this.simpleMutation("public.fail_web_scrape_job", scope, jobId, key);
   }
 
   async remove(scope: ScrapeScope, jobId: string, key: string) {
-    return this.simpleMutation(
-      "public.delete_web_scrape_job",
-      scope,
-      jobId,
-      key,
-    );
+    return this.simpleMutation("public.delete_web_scrape_job", scope, jobId, key);
   }
 
-  private async simpleMutation(
-    fn: string,
-    scope: ScrapeScope,
-    jobId: string,
-    key: string,
-  ) {
+  private async simpleMutation(fn: string, scope: ScrapeScope, jobId: string, key: string) {
     try {
       await this.dataSource.query(
         `select ${fn}($1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid, $7::text)`,
@@ -472,8 +506,9 @@ export class ScrapingService {
   }
 
   async review(scope: ScrapeScope, jobId: string, body: unknown, key: string) {
-    const decisions = (body as { decisions?: Array<{ resultId: string; decision: string }> })
-      ?.decisions;
+    const payload = typeof body === "object" && body !== null ? body : {};
+    const decisions = (payload as { decisions?: Array<{ resultId: string; decision: string }> })
+      .decisions;
     if (!Array.isArray(decisions) || decisions.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_REVIEW_BATCH_INVALID");
     }
@@ -504,7 +539,8 @@ export class ScrapingService {
   }
 
   async selections(scope: ScrapeScope, jobId: string, body: unknown, key: string) {
-    const resultIds = (body as { resultIds?: string[] })?.resultIds;
+    const payload = typeof body === "object" && body !== null ? body : {};
+    const resultIds = (payload as { resultIds?: string[] }).resultIds;
     if (!Array.isArray(resultIds) || resultIds.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_MAP_SELECTION_INVALID");
     }
@@ -519,7 +555,7 @@ export class ScrapingService {
       throw new AppError(400, "WEB_SCRAPE_MAP_SELECTION_INVALID");
     }
     try {
-      const created = await this.dataSource.query(
+      const created = await this.dataSource.query<Array<Record<string, unknown>>>(
         `select * from public.create_web_scrape_jobs_from_map_selections(
            $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::text[], $7::uuid, $8::text
          )`,

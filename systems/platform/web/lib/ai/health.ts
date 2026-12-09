@@ -24,29 +24,49 @@ type CreateAiHealthCheckerOptions = {
 type TagsResponse = { models: Array<{ name: string }> };
 
 function isTagsResponse(value: unknown): value is TagsResponse {
-  return typeof value === "object" && value !== null && "models" in value
-    && Array.isArray(value.models)
-    && value.models.every(
-      (model) => typeof model === "object" && model !== null && typeof model.name === "string",
-    );
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "models" in value &&
+    Array.isArray(value.models) &&
+    (value.models as unknown[]).every(
+      (model) =>
+        typeof model === "object" &&
+        model !== null &&
+        "name" in model &&
+        typeof model.name === "string",
+    )
+  );
 }
 
 function withTimeout(timeoutMs: number) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new Error("Ollama health timeout")), timeoutMs);
-  return { signal: controller.signal, cleanup: () => clearTimeout(timeout) };
+  const timeout = setTimeout(() => {
+    controller.abort(new Error("Ollama health timeout"));
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timeout);
+    },
+  };
 }
 
 function untilAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason ?? new Error("Ollama health timeout"));
+    const abort = () => {
+      const reason: unknown = signal.reason;
+      reject(reason instanceof Error ? reason : new Error("Ollama health timeout"));
+    };
     if (signal.aborted) {
       abort();
       return;
     }
 
     signal.addEventListener("abort", abort, { once: true });
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    promise.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", abort);
+    });
   });
 }
 
@@ -63,14 +83,23 @@ export function probeLoopbackPort(host: string, port: number): Promise<boolean> 
       resolve(open);
     };
 
-    socket.once("connect", () => finish(true));
-    socket.once("error", () => finish(false));
-    socket.once("close", () => finish(false));
+    socket.once("connect", () => {
+      finish(true);
+    });
+    socket.once("error", () => {
+      finish(false);
+    });
+    socket.once("close", () => {
+      finish(false);
+    });
   });
 }
 
 function normalizeModelName(model: string) {
-  return model.trim().replace(/@sha256:[a-f0-9]+$/i, "").replace(/:latest$/, "");
+  return model
+    .trim()
+    .replace(/@sha256:[a-f0-9]+$/i, "")
+    .replace(/:latest$/, "");
 }
 
 function hasLockedModel(models: string[], required: string) {
@@ -96,7 +125,7 @@ function createOllamaHealthChecker(
     if (!portOpen) {
       return {
         status: "tunnel_unavailable",
-        message: `Tunnel SSH AI-plane Ollama tidak tersedia di ${url.hostname}:${port}`,
+        message: `Tunnel SSH AI-plane Ollama tidak tersedia di ${url.hostname}:${String(port)}`,
       };
     }
 
@@ -110,7 +139,10 @@ function createOllamaHealthChecker(
       }
 
       if (!response.ok) {
-        return { status: "ollama_unavailable", message: `Ollama merespons HTTP ${response.status}` };
+        return {
+          status: "ollama_unavailable",
+          message: `Ollama merespons HTTP ${String(response.status)}`,
+        };
       }
 
       let body: unknown;

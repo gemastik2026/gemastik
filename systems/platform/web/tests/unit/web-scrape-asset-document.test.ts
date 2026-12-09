@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { AcquiredAsset } from "@/lib/web-scraping/assets";
 import { acquireAssetDocument } from "@/lib/web-scraping/asset-document";
 
-const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" as const;
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document" as const;
 
 function checksum(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -71,26 +72,31 @@ describe("PPID asset document parser", () => {
       }),
     };
 
-    const document = await acquireAssetDocument({
-      url: asset.sourceUrl,
-      allowedHosts: ["ppid.example"],
-      workspaceKey: "c".repeat(64),
-      idempotencyScope: "attempt-1",
-      signal: new AbortController().signal,
-    }, {
-      fetchAsset: vi.fn().mockResolvedValue(asset),
-      parseClient,
-      wait: vi.fn().mockResolvedValue(undefined),
-    });
+    const document = await acquireAssetDocument(
+      {
+        url: asset.sourceUrl,
+        allowedHosts: ["ppid.example"],
+        workspaceKey: "c".repeat(64),
+        idempotencyScope: "attempt-1",
+        signal: new AbortController().signal,
+      },
+      {
+        fetchAsset: vi.fn().mockResolvedValue(asset),
+        parseClient,
+        wait: vi.fn().mockResolvedValue(undefined),
+      },
+    );
 
     expect(document.markdown).toBe("# Hasil DOCX");
     expect(document.html).toBeNull();
     expect(document.finalUrl).toBe(asset.finalUrl);
     expect(document.metadata.contentType).toBe(DOCX_MIME);
     const adapterIdempotencyKey = parseClient.createParseJob.mock.calls[0]?.[3];
-    expect(adapterIdempotencyKey).toEqual(expect.stringMatching(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    ));
+    expect(adapterIdempotencyKey).toEqual(
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+    );
     expect(parseClient.createParseJob).toHaveBeenCalledWith(
       "c".repeat(64),
       expect.objectContaining({
@@ -102,29 +108,36 @@ describe("PPID asset document parser", () => {
       adapterIdempotencyKey,
       expect.any(AbortSignal),
     );
-    await acquireAssetDocument({
-      url: asset.sourceUrl,
-      allowedHosts: ["ppid.example"],
-      workspaceKey: "c".repeat(64),
-      idempotencyScope: "attempt-2",
-      signal: new AbortController().signal,
-    }, {
-      fetchAsset: vi.fn().mockResolvedValue(asset),
-      parseClient,
-      wait: vi.fn().mockResolvedValue(undefined),
-    });
+    await acquireAssetDocument(
+      {
+        url: asset.sourceUrl,
+        allowedHosts: ["ppid.example"],
+        workspaceKey: "c".repeat(64),
+        idempotencyScope: "attempt-2",
+        signal: new AbortController().signal,
+      },
+      {
+        fetchAsset: vi.fn().mockResolvedValue(asset),
+        parseClient,
+        wait: vi.fn().mockResolvedValue(undefined),
+      },
+    );
 
     expect(parseClient.createParseJob).toHaveBeenCalledTimes(2);
     const retryIdempotencyKey = parseClient.createParseJob.mock.calls[1]?.[3];
-    expect(retryIdempotencyKey).toEqual(expect.stringMatching(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    ));
+    expect(retryIdempotencyKey).toEqual(
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+    );
     expect(retryIdempotencyKey).not.toBe(adapterIdempotencyKey);
     expect(parseClient.deleteParseJob).toHaveBeenCalledTimes(2);
     const deleteIdempotencyKey = parseClient.deleteParseJob.mock.calls[0]?.[2];
-    expect(deleteIdempotencyKey).toEqual(expect.stringMatching(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    ));
+    expect(deleteIdempotencyKey).toEqual(
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+    );
     expect(deleteIdempotencyKey).not.toBe(adapterIdempotencyKey);
   });
 
@@ -140,15 +153,18 @@ describe("PPID asset document parser", () => {
       bytes,
       rawChecksum: checksum(bytes),
     };
-    const document = await acquireAssetDocument({
-      url: asset.sourceUrl,
-      allowedHosts: ["ppid.example"],
-      workspaceKey: "d".repeat(64),
-      signal: new AbortController().signal,
-    }, {
-      fetchAsset: vi.fn().mockResolvedValue(asset),
-      parseClient: {} as never,
-    });
+    const document = await acquireAssetDocument(
+      {
+        url: asset.sourceUrl,
+        allowedHosts: ["ppid.example"],
+        workspaceKey: "d".repeat(64),
+        signal: new AbortController().signal,
+      },
+      {
+        fetchAsset: vi.fn().mockResolvedValue(asset),
+        parseClient: {} as never,
+      },
+    );
     expect(document.html).toBe(html);
     expect(document.markdown).toBe("");
     expect(document.publicationDate).toBe(asset.publicationDate);
@@ -158,25 +174,47 @@ describe("PPID asset document parser", () => {
     const asset = docxAsset();
     const parseClient = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), status: "completed", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        status: "completed",
+        replayed: false,
+        failure: null,
       }),
       getParseManifest: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), parserVersion: "test", pipelineVersion: "b".repeat(64),
-        inputChecksum: "e".repeat(64), markdownChecksum: "f".repeat(64), canonicalMediaType: "text/markdown",
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        parserVersion: "test",
+        pipelineVersion: "b".repeat(64),
+        inputChecksum: "e".repeat(64),
+        markdownChecksum: "f".repeat(64),
+        canonicalMediaType: "text/markdown",
         sectionCount: 0,
-        statistics: { textLength: 0, headingCount: 0, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
-        artifacts: { markdown: "markdown", derivative: null }, warnings: [], expiresAt: "2026-08-08T00:00:00+00:00",
+        statistics: {
+          textLength: 0,
+          headingCount: 0,
+          tableCount: 0,
+          formulaCount: 0,
+          visualDescriptionCount: 0,
+        },
+        artifacts: { markdown: "markdown", derivative: null },
+        warnings: [],
+        expiresAt: "2026-08-08T00:00:00+00:00",
       }),
       deleteParseJob: vi.fn().mockResolvedValue({}),
     };
-    await expect(acquireAssetDocument({
-      url: asset.sourceUrl,
-      allowedHosts: ["ppid.example"],
-      workspaceKey: "e".repeat(64),
-      signal: new AbortController().signal,
-    }, {
-      fetchAsset: vi.fn().mockResolvedValue(asset),
-      parseClient,
-    })).rejects.toMatchObject({ code: "INPUT_CHECKSUM_MISMATCH" });
+    await expect(
+      acquireAssetDocument(
+        {
+          url: asset.sourceUrl,
+          allowedHosts: ["ppid.example"],
+          workspaceKey: "e".repeat(64),
+          signal: new AbortController().signal,
+        },
+        {
+          fetchAsset: vi.fn().mockResolvedValue(asset),
+          parseClient,
+        },
+      ),
+    ).rejects.toMatchObject({ code: "INPUT_CHECKSUM_MISMATCH" });
   });
 });

@@ -29,11 +29,11 @@ function multipart(metadata: DocumentMetadata, file: Uint8Array) {
   const boundary = `gemastik-${metadata.documentKey}`;
   const head = encoder.encode(
     `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
-    `${JSON.stringify(metadata)}\r\n` +
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="${metadata.documentKey}"\r\n` +
-    `Content-Type: ${metadata.mediaType}\r\n\r\n`,
+      `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="${metadata.documentKey}"\r\n` +
+      `Content-Type: ${metadata.mediaType}\r\n\r\n`,
   );
   const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
   const body = new Uint8Array(head.length + file.length + tail.length);
@@ -47,11 +47,11 @@ function parseMultipart(metadata: ParseJobMetadata, file: Uint8Array) {
   const boundary = `gemastik-parse-${randomUUID()}`;
   const head = encoder.encode(
     `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
-    `${JSON.stringify(metadata)}\r\n` +
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="${metadata.filename}"\r\n` +
-    `Content-Type: ${metadata.mediaType}\r\n\r\n`,
+      `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="${metadata.filename}"\r\n` +
+      `Content-Type: ${metadata.mediaType}\r\n\r\n`,
   );
   const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
   const body = new Uint8Array(head.length + file.length + tail.length);
@@ -80,8 +80,13 @@ export class LightRagClient {
   ) {
     const correlationId = randomUUID();
     const headers = signAdapterRequest({
-      method, path, workspaceKey, body, correlationId,
-      nonce: randomUUID(), timestamp: Math.floor(Date.now() / 1000).toString(),
+      method,
+      path,
+      workspaceKey,
+      body,
+      correlationId,
+      nonce: randomUUID(),
+      timestamp: Math.floor(Date.now() / 1000).toString(),
       idempotencyKey: idempotencyKey ?? "",
       serviceToken: this.config.token,
       signingSecret: this.config.signingSecret,
@@ -111,7 +116,13 @@ export class LightRagClient {
     const path = `/v1/workspaces/${workspaceKey}/documents`;
     const encoded = multipart(metadata, file);
     const response = await this.request(
-      "POST", path, workspaceKey, encoded.body, encoded.contentType, idempotencyKey, signal,
+      "POST",
+      path,
+      workspaceKey,
+      encoded.body,
+      encoded.contentType,
+      idempotencyKey,
+      signal,
     );
     return documentMutationResponseSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536)),
@@ -129,7 +140,13 @@ export class LightRagClient {
     const parsedMetadata = parseJobMetadataSchema.parse(metadata);
     const encoded = parseMultipart(parsedMetadata, file);
     const response = await this.request(
-      "POST", path, workspaceKey, encoded.body, encoded.contentType, idempotencyKey, signal,
+      "POST",
+      path,
+      workspaceKey,
+      encoded.body,
+      encoded.contentType,
+      idempotencyKey,
+      signal,
     );
     return parseJobResponseSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536, signal)),
@@ -139,7 +156,13 @@ export class LightRagClient {
   async getParseJob(workspaceKey: string, parseJobKey: string, signal?: AbortSignal) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}`;
     const response = await this.request(
-      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
     );
     return parseJobResponseSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536, signal)),
@@ -149,11 +172,15 @@ export class LightRagClient {
   async getParseManifest(workspaceKey: string, parseJobKey: string, signal?: AbortSignal) {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}/manifest`;
     const response = await this.request(
-      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
     );
-    return parseManifestSchema.parse(
-      JSON.parse(await readBoundedText(response, 65_536, signal)),
-    );
+    return parseManifestSchema.parse(JSON.parse(await readBoundedText(response, 65_536, signal)));
   }
 
   async downloadParseMarkdown(
@@ -163,7 +190,13 @@ export class LightRagClient {
   ): Promise<Uint8Array> {
     const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}/artifacts/markdown`;
     const response = await this.request(
-      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
     );
     return readBoundedBytes(response, 2 * 1024 * 1024, signal);
   }
@@ -171,7 +204,13 @@ export class LightRagClient {
   async getDocument(workspaceKey: string, documentKey: string, signal?: AbortSignal) {
     const path = `/v1/workspaces/${workspaceKey}/documents/${documentKey}`;
     const response = await this.request(
-      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+      "GET",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
     );
     return documentStatusResponseSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536, signal)),
@@ -186,7 +225,13 @@ export class LightRagClient {
   ) {
     const path = `/v1/workspaces/${workspaceKey}/documents/${documentKey}`;
     const response = await this.request(
-      "DELETE", path, workspaceKey, new Uint8Array(), undefined, idempotencyKey, signal,
+      "DELETE",
+      path,
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      idempotencyKey,
+      signal,
     );
     return documentMutationResponseSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536, signal)),
@@ -195,11 +240,15 @@ export class LightRagClient {
 
   async getReadiness(workspaceKey: string, signal?: AbortSignal) {
     const response = await this.request(
-      "GET", "/ready", workspaceKey, new Uint8Array(), undefined, undefined, signal,
+      "GET",
+      "/ready",
+      workspaceKey,
+      new Uint8Array(),
+      undefined,
+      undefined,
+      signal,
     );
-    return readinessSchema.parse(
-      JSON.parse(await readBoundedText(response, 65_536, signal)),
-    );
+    return readinessSchema.parse(JSON.parse(await readBoundedText(response, 65_536, signal)));
   }
 
   async downloadDerivative(
@@ -208,9 +257,7 @@ export class LightRagClient {
     signal?: AbortSignal,
   ): Promise<Response> {
     const path = `/v1/workspaces/${workspaceKey}/documents/${documentKey}/derivative`;
-    return this.request(
-      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
-    );
+    return this.request("GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal);
   }
 
   async *queryStream(
@@ -220,12 +267,22 @@ export class LightRagClient {
     responseInstructions?: string,
   ): AsyncGenerator<AdapterStreamEvent> {
     const path = `/v1/workspaces/${workspaceKey}/query/stream`;
-    const body = encoder.encode(JSON.stringify(queryRequestSchema.parse({
-      query,
-      ...(responseInstructions ? { responseInstructions } : {}),
-    })));
+    const body = encoder.encode(
+      JSON.stringify(
+        queryRequestSchema.parse({
+          query,
+          ...(responseInstructions ? { responseInstructions } : {}),
+        }),
+      ),
+    );
     const response = await this.request(
-      "POST", path, workspaceKey, body, "application/json", undefined, signal,
+      "POST",
+      path,
+      workspaceKey,
+      body,
+      "application/json",
+      undefined,
+      signal,
     );
     if (!response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
       throw Object.assign(new Error("INVALID_CONTENT_TYPE"), { code: "INVALID_CONTENT_TYPE" });

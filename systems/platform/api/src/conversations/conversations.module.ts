@@ -10,4 +10,5 @@ import { OllamaService } from "./ollama.service";
   providers: [ConversationsService, OllamaService],
   exports: [ConversationsService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class ConversationsModule {}

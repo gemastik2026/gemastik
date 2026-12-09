@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createInstitutionService, createProductionInstitutionAdminPort, type InstitutionAdminPort } from "@/lib/institutions/service";
+import {
+  createInstitutionService,
+  createProductionInstitutionAdminPort,
+  type InstitutionAdminPort,
+} from "@/lib/institutions/service";
 
 const { createAdminSupabaseMock } = vi.hoisted(() => {
   return {
@@ -21,14 +25,17 @@ const platformActor = {
 };
 
 class InMemoryInstitutionAdminPort implements InstitutionAdminPort {
-  institutions = new Map<string, {
-    id: string;
-    name: string;
-    slug: string;
-    status: "active" | "inactive";
-    deactivatedAt: string | null;
-    createdBy: string;
-  }>();
+  institutions = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      slug: string;
+      status: "active" | "inactive";
+      deactivatedAt: string | null;
+      createdBy: string;
+    }
+  >();
   members = new Map<string, "active" | "inactive">();
   memberUpdates: Array<{ id: string; status: "active" | "inactive"; institutionId: string }> = [];
   audit: Array<Record<string, unknown>> = [];
@@ -37,11 +44,7 @@ class InMemoryInstitutionAdminPort implements InstitutionAdminPort {
   auditError: Error | null = null;
   private sequence = 0;
 
-  async insertInstitution(input: {
-    name: string;
-    slug: string;
-    createdBy: string;
-  }) {
+  async insertInstitution(input: { name: string; slug: string; createdBy: string }) {
     if (this.institutionInsertError) throw this.institutionInsertError;
     const id = `institution-${++this.sequence}`;
     const institution = {
@@ -66,11 +69,7 @@ class InMemoryInstitutionAdminPort implements InstitutionAdminPort {
     return updated;
   }
 
-  async updateMemberStatus(
-    id: string,
-    status: "active" | "inactive",
-    institutionId: string,
-  ) {
+  async updateMemberStatus(id: string, status: "active" | "inactive", institutionId: string) {
     this.members.set(id, status);
     this.memberUpdates.push({ id, status, institutionId });
   }
@@ -86,9 +85,16 @@ describe("institution service", () => {
     const port = new InMemoryInstitutionAdminPort();
     const service = createInstitutionService(port);
 
-    const result = await service.create({ name: "Dinas Kominfo", slug: "DINAS-KOMINFO" }, platformActor);
+    const result = await service.create(
+      { name: "Dinas Kominfo", slug: "DINAS-KOMINFO" },
+      platformActor,
+    );
 
-    expect(result).toMatchObject({ name: "Dinas Kominfo", slug: "dinas-kominfo", status: "active" });
+    expect(result).toMatchObject({
+      name: "Dinas Kominfo",
+      slug: "dinas-kominfo",
+      status: "active",
+    });
     expect(port.audit.at(-1)).toMatchObject({ action: "institution.created", result: "success" });
   });
 
@@ -97,8 +103,9 @@ describe("institution service", () => {
     port.institutionInsertError = new Error("slug is already in use");
     const service = createInstitutionService(port);
 
-    await expect(service.create({ name: "Dinas Kominfo", slug: "dinas-kominfo" }, platformActor))
-      .rejects.toThrow("slug is already in use");
+    await expect(
+      service.create({ name: "Dinas Kominfo", slug: "dinas-kominfo" }, platformActor),
+    ).rejects.toThrow("slug is already in use");
 
     expect(port.audit.at(-1)).toMatchObject({
       institutionId: null,
@@ -129,11 +136,13 @@ describe("institution service", () => {
     const institution = await service.create({ name: "PPID", slug: "ppid" }, platformActor);
 
     expect(port.institutions.get(institution.id)).toBeDefined();
-    expect(reportAuditFailure).toHaveBeenCalledWith(expect.objectContaining({
-      action: "institution.created",
-      objectId: institution.id,
-      result: "success",
-    }));
+    expect(reportAuditFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "institution.created",
+        objectId: institution.id,
+        result: "success",
+      }),
+    );
   });
 
   it("scopes member changes to the institution recorded in the audit event", async () => {
@@ -160,7 +169,7 @@ describe("production institution port", () => {
     eq.mockReturnValue({ eq, select: () => ({ maybeSingle }) });
     createAdminSupabaseMock.mockReturnValue({
       from: () => ({ update }),
-    } as never);
+    });
 
     const port = createProductionInstitutionAdminPort();
     await port.updateMemberStatus("member-1", "inactive", "institution-1");

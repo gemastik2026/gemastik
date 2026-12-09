@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ManagementActorContext, ResourceOwnerFilter } from "@/lib/resources/management-context";
-import { createInstitutionManagementContext, createPlatformManagementContext } from "@/lib/resources/management-context";
+import type {
+  ManagementActorContext,
+  ResourceOwnerFilter,
+} from "@/lib/resources/management-context";
+import {
+  createInstitutionManagementContext,
+  createPlatformManagementContext,
+} from "@/lib/resources/management-context";
 import type { VerifiedActor } from "@/lib/auth/types";
 import {
   getKnowledgeItemCounts,
@@ -37,8 +43,9 @@ expect.extend({
   },
   toHaveFilter(received: unknown, col: string, op: string, value: unknown) {
     const query = received as QueryWithMeta;
-    const pass = Array.isArray(query?.__filters)
-      && query.__filters.some((f) => f.col === col && f.op === op && f.value === value);
+    const pass =
+      Array.isArray(query?.__filters) &&
+      query.__filters.some((f) => f.col === col && f.op === op && f.value === value);
     return { pass, message: () => `expected query to filter "${col}" ${op}` };
   },
 });
@@ -51,14 +58,32 @@ function makeChain(rows: Row[] = [], count: number | null = null) {
   const chain: Record<string, unknown> = {
     __selected,
     __filters,
-    select: (columns: string) => { __selected.push(columns); return chain; },
-    eq: (col: string, value: unknown) => { __filters.push({ col, op: "eq", value }); return chain; },
-    not: (col: string, op: string, value: unknown) => { __filters.push({ col, op: `not.${op}`, value }); return chain; },
-    is: (col: string, value: null) => { __filters.push({ col, op: "is", value }); return chain; },
-    in: (col: string, value: unknown) => { __filters.push({ col, op: "in", value }); return chain; },
+    select: (columns: string) => {
+      __selected.push(columns);
+      return chain;
+    },
+    eq: (col: string, value: unknown) => {
+      __filters.push({ col, op: "eq", value });
+      return chain;
+    },
+    not: (col: string, op: string, value: unknown) => {
+      __filters.push({ col, op: `not.${op}`, value });
+      return chain;
+    },
+    is: (col: string, value: null) => {
+      __filters.push({ col, op: "is", value });
+      return chain;
+    },
+    in: (col: string, value: unknown) => {
+      __filters.push({ col, op: "in", value });
+      return chain;
+    },
     order: () => chain,
     limit: () => chain,
-    or: (expression: string) => { __filters.push({ col: "or", op: expression, value: undefined }); return chain; },
+    or: (expression: string) => {
+      __filters.push({ col: "or", op: expression, value: undefined });
+      return chain;
+    },
     then: (onfulfilled: (value: { data: Row[]; count: number | null; error: null }) => unknown) =>
       Promise.resolve({ data: rows, count, error: null }).then(onfulfilled),
   };
@@ -77,11 +102,24 @@ const platformActor: VerifiedActor = {
   memberships: [],
 };
 const platformManagement = createPlatformManagementContext(platformActor);
-const institutionManagement = createInstitutionManagementContext({
-  actor: {
-    ...platformActor,
-    globalRole: null,
-    memberships: [{
+const institutionManagement = createInstitutionManagementContext(
+  {
+    actor: {
+      ...platformActor,
+      globalRole: null,
+      memberships: [
+        {
+          institutionId,
+          institutionSlug: "dinas-alpha",
+          institutionName: "Dinas Alpha",
+          institutionLogoUrl: "",
+          institutionStatus: "active",
+          membershipStatus: "active",
+          role: "institution_admin",
+        },
+      ],
+    },
+    membership: {
       institutionId,
       institutionSlug: "dinas-alpha",
       institutionName: "Dinas Alpha",
@@ -89,18 +127,10 @@ const institutionManagement = createInstitutionManagementContext({
       institutionStatus: "active",
       membershipStatus: "active",
       role: "institution_admin",
-    }],
+    },
   },
-  membership: {
-    institutionId,
-    institutionSlug: "dinas-alpha",
-    institutionName: "Dinas Alpha",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  },
-}, "dinas-alpha");
+  "dinas-alpha",
+);
 
 function collectionItem(overrides: Partial<KnowledgeCollectionItem> = {}): KnowledgeCollectionItem {
   return {
@@ -138,19 +168,31 @@ function zeroStatusCounts(ready = 0): Record<string, number> {
   };
 }
 
-function fakePort(items: KnowledgeCollectionItem[] = [], statusCounts: Record<string, number> = {}): KnowledgeCollectionPort {
+function fakePort(
+  items: KnowledgeCollectionItem[] = [],
+  statusCounts: Record<string, number> = {},
+): KnowledgeCollectionPort {
   return {
     list: async () => ({ items, totalCount: items.length }),
-    statusCounts: async () => statusCounts as never,
+    statusCounts: async () => statusCounts,
   };
 }
 
 describe("parseKnowledgeItemsQuery", () => {
   it("accepts only Published and Unpublished status filters", () => {
-    expect(parseKnowledgeItemsQuery({ status: "published", cursor: "abc" })).toEqual({ status: "published", cursor: "abc" });
-    expect(parseKnowledgeItemsQuery({ status: "unpublished" })).toEqual({ status: "unpublished", cursor: null });
+    expect(parseKnowledgeItemsQuery({ status: "published", cursor: "abc" })).toEqual({
+      status: "published",
+      cursor: "abc",
+    });
+    expect(parseKnowledgeItemsQuery({ status: "unpublished" })).toEqual({
+      status: "unpublished",
+      cursor: null,
+    });
     expect(parseKnowledgeItemsQuery({ status: "ready" })).toEqual({ status: null, cursor: null });
-    expect(parseKnowledgeItemsQuery({ status: ["processing", "failed"] })).toEqual({ status: null, cursor: null });
+    expect(parseKnowledgeItemsQuery({ status: ["processing", "failed"] })).toEqual({
+      status: null,
+      cursor: null,
+    });
     expect(parseKnowledgeItemsQuery({ status: "" })).toEqual({ status: null, cursor: null });
   });
 });
@@ -158,11 +200,14 @@ describe("parseKnowledgeItemsQuery", () => {
 describe("getKnowledgeItemsQuery", () => {
   it("selects exactly the safe item columns for the given Space and excludes unindexed rows", () => {
     const { chain, __selected, __filters } = makeChain();
-    const query = getKnowledgeItemsQuery({ from: () => chain } as never, {
-      spaceId: platformSpaceId,
-      status: null,
-      cursor: null,
-    });
+    const query = getKnowledgeItemsQuery(
+      { from: () => chain },
+      {
+        spaceId: platformSpaceId,
+        status: null,
+        cursor: null,
+      },
+    );
     (query as unknown as QueryWithMeta).__selected = __selected;
     (query as unknown as QueryWithMeta).__filters = __filters;
     expect(query).toHaveSelectedColumns(SAFE_KNOWLEDGE_ITEM_COLUMNS);
@@ -172,21 +217,27 @@ describe("getKnowledgeItemsQuery", () => {
 
   it("filters Published by a serving active revision and Unpublished by its absence", () => {
     const published = makeChain();
-    const publishedQuery = getKnowledgeItemsQuery({ from: () => published.chain } as never, {
-      spaceId: platformSpaceId,
-      status: "published",
-      cursor: null,
-    });
+    const publishedQuery = getKnowledgeItemsQuery(
+      { from: () => published.chain },
+      {
+        spaceId: platformSpaceId,
+        status: "published",
+        cursor: null,
+      },
+    );
     (publishedQuery as unknown as QueryWithMeta).__selected = published.__selected;
     (publishedQuery as unknown as QueryWithMeta).__filters = published.__filters;
     expect(publishedQuery).toHaveFilter("active_revision_id", "not.is", null);
 
     const unpublished = makeChain();
-    const unpublishedQuery = getKnowledgeItemsQuery({ from: () => unpublished.chain } as never, {
-      spaceId: platformSpaceId,
-      status: "unpublished",
-      cursor: null,
-    });
+    const unpublishedQuery = getKnowledgeItemsQuery(
+      { from: () => unpublished.chain },
+      {
+        spaceId: platformSpaceId,
+        status: "unpublished",
+        cursor: null,
+      },
+    );
     (unpublishedQuery as unknown as QueryWithMeta).__selected = unpublished.__selected;
     (unpublishedQuery as unknown as QueryWithMeta).__filters = unpublished.__filters;
     expect(unpublishedQuery).toHaveFilter("active_revision_id", "is", null);
@@ -196,16 +247,46 @@ describe("getKnowledgeItemsQuery", () => {
 describe("getKnowledgeItems", () => {
   it("maps rows to stable publication state and pending actions", async () => {
     const rows = [
-      { id: "s1", title: "A", kind: "web", indexed_revision_id: "r1", active_revision_id: "r1", publication_action: null, publication_failure_code: null, updated_at: "2026-08-02T00:00:00Z" },
-      { id: "s2", title: "B", kind: "text", indexed_revision_id: "r2", active_revision_id: null, publication_action: "publish", publication_failure_code: null, updated_at: "2026-08-02T00:01:00Z" },
+      {
+        id: "s1",
+        title: "A",
+        kind: "web",
+        indexed_revision_id: "r1",
+        active_revision_id: "r1",
+        publication_action: null,
+        publication_failure_code: null,
+        updated_at: "2026-08-02T00:00:00Z",
+      },
+      {
+        id: "s2",
+        title: "B",
+        kind: "text",
+        indexed_revision_id: "r2",
+        active_revision_id: null,
+        publication_action: "publish",
+        publication_failure_code: null,
+        updated_at: "2026-08-02T00:01:00Z",
+      },
     ];
     const { chain } = makeChain(rows);
     createAdminSupabaseMock.mockReturnValue({ from: () => chain });
 
     const page = await getKnowledgeItems({ spaceId: platformSpaceId, status: null, cursor: null });
     expect(page.items).toHaveLength(2);
-    expect(page.items[0]).toMatchObject({ id: "s1", publicationState: "published", pendingAction: null, indexedRevisionId: "r1", activeRevisionId: "r1" });
-    expect(page.items[1]).toMatchObject({ id: "s2", publicationState: "unpublished", pendingAction: "publish", indexedRevisionId: "r2", activeRevisionId: null });
+    expect(page.items[0]).toMatchObject({
+      id: "s1",
+      publicationState: "published",
+      pendingAction: null,
+      indexedRevisionId: "r1",
+      activeRevisionId: "r1",
+    });
+    expect(page.items[1]).toMatchObject({
+      id: "s2",
+      publicationState: "unpublished",
+      pendingAction: "publish",
+      indexedRevisionId: "r2",
+      activeRevisionId: null,
+    });
   });
 
   it("limits a page to 25 and exposes a next cursor when more rows exist", async () => {
@@ -234,13 +315,27 @@ describe("getKnowledgeItemCounts", () => {
     const published = makeChain([], 4);
     const unpublished = makeChain([], 2);
     let call = 0;
-    createAdminSupabaseMock.mockReturnValue({ from: () => (call++ === 0 ? published.chain : unpublished.chain) });
+    createAdminSupabaseMock.mockReturnValue({
+      from: () => (call++ === 0 ? published.chain : unpublished.chain),
+    });
 
     const counts = await getKnowledgeItemCounts(platformSpaceId);
     expect(counts).toEqual({ published: 4, unpublished: 2 });
-    expect(published.__filters).toContainEqual({ col: "knowledge_space_id", op: "eq", value: platformSpaceId });
-    expect(published.__filters).toContainEqual({ col: "indexed_revision_id", op: "not.is", value: null });
-    expect(unpublished.__filters).toContainEqual({ col: "indexed_revision_id", op: "not.is", value: null });
+    expect(published.__filters).toContainEqual({
+      col: "knowledge_space_id",
+      op: "eq",
+      value: platformSpaceId,
+    });
+    expect(published.__filters).toContainEqual({
+      col: "indexed_revision_id",
+      op: "not.is",
+      value: null,
+    });
+    expect(unpublished.__filters).toContainEqual({
+      col: "indexed_revision_id",
+      op: "not.is",
+      value: null,
+    });
   });
 });
 
@@ -256,7 +351,12 @@ describe("parseKnowledgeCollectionQuery", () => {
   });
 
   it("discards invalid type and status values", () => {
-    const parsed = parseKnowledgeCollectionQuery({ search: "", type: "hack", status: "bogus", cursor: "oops" });
+    const parsed = parseKnowledgeCollectionQuery({
+      search: "",
+      type: "hack",
+      status: "bogus",
+      cursor: "oops",
+    });
     expect(parsed.type).toBeUndefined();
     expect(parsed.status).toBeUndefined();
     expect(parsed.cursor).toBeNull();
@@ -267,7 +367,10 @@ describe("parseKnowledgeOwnerFilter", () => {
   it("parses all, platform, and institution filters from a query value", () => {
     expect(parseKnowledgeOwnerFilter("all")).toEqual({ kind: "all" });
     expect(parseKnowledgeOwnerFilter("platform")).toEqual({ kind: "platform" });
-    expect(parseKnowledgeOwnerFilter(institutionId)).toEqual({ kind: "institution", institutionId });
+    expect(parseKnowledgeOwnerFilter(institutionId)).toEqual({
+      kind: "institution",
+      institutionId,
+    });
     expect(parseKnowledgeOwnerFilter("not-a-uuid")).toEqual({ kind: "all" });
     expect(parseKnowledgeOwnerFilter(undefined)).toEqual({ kind: "all" });
   });
@@ -303,7 +406,7 @@ describe("queryKnowledgeCollection", () => {
         receivedFilter = input.ownerFilter;
         return port.list(input);
       },
-      statusCounts: async () => zeroStatusCounts(2) as never,
+      statusCounts: async () => zeroStatusCounts(2),
     };
     const page = await queryKnowledgeCollection({
       management: platformManagement,
@@ -326,7 +429,7 @@ describe("queryKnowledgeCollection", () => {
         receivedFilter = input.ownerFilter;
         return { items: [], totalCount: 0 };
       },
-      statusCounts: async () => zeroStatusCounts() as never,
+      statusCounts: async () => zeroStatusCounts(),
     };
     await queryKnowledgeCollection({
       management: institutionManagement,
@@ -372,7 +475,8 @@ describe("queryKnowledgeCollection", () => {
 
   it("paginates to the limit and exposes a next cursor when more rows exist", async () => {
     const items = Array.from({ length: 26 }, (_, i) =>
-      collectionItem({ id: `s${i}`, updatedAt: `2026-08-02T00:${String(i).padStart(2, "0")}:00Z` }));
+      collectionItem({ id: `s${i}`, updatedAt: `2026-08-02T00:${String(i).padStart(2, "0")}:00Z` }),
+    );
     const port = fakePort(items, { ready: 26 });
     const page = await queryKnowledgeCollection({
       management: platformManagement,
@@ -386,11 +490,13 @@ describe("queryKnowledgeCollection", () => {
   });
 
   it("rejects a forged management context", async () => {
-    await expect(queryKnowledgeCollection({
-      management: { kind: "platform_admin", actorId: "x" } as unknown as ManagementActorContext,
-      ownerFilter: { kind: "all" },
-      query: { search: undefined, type: undefined, status: undefined, cursor: null, limit: 25 },
-      port: fakePort(),
-    })).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
+    await expect(
+      queryKnowledgeCollection({
+        management: { kind: "platform_admin", actorId: "x" } as unknown as ManagementActorContext,
+        ownerFilter: { kind: "all" },
+        query: { search: undefined, type: undefined, status: undefined, cursor: null, limit: 25 },
+        port: fakePort(),
+      }),
+    ).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
   });
 });

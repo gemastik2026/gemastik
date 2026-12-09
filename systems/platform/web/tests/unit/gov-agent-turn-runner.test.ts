@@ -21,16 +21,30 @@ import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 function live(): LiveGovAgent {
   return {
-    institutionId: "inst-1", agentId: "a1", agentLockVersion: 1,
-    name: "Agen PPID", description: "", instructions: "", fallbackMessage: "Maaf, tidak paham.",
-    accessPolicies: [], documentPolicies: [],
+    institutionId: "inst-1",
+    agentId: "a1",
+    agentLockVersion: 1,
+    name: "Agen PPID",
+    description: "",
+    instructions: "",
+    fallbackMessage: "Maaf, tidak paham.",
+    accessPolicies: [],
+    documentPolicies: [],
     skills: [
       {
-        id: "s1", name: "Permohonan", description: "Ajukan", instructions: "",
+        id: "s1",
+        name: "Permohonan",
+        description: "Ajukan",
+        instructions: "",
         fields: [
           {
-            id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text",
-            required: true, sortOrder: 1, validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
+            id: "f1",
+            fieldKey: "nik",
+            label: "NIK",
+            fieldType: "text",
+            required: true,
+            sortOrder: 1,
+            validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
         ],
         runtimeMetadata: { submissionTool: "ppid_submit_request" },
@@ -40,11 +54,19 @@ function live(): LiveGovAgent {
     knowledge: [],
     tools: [
       {
-        id: "t1", ownerScope: "institution", connectionId: "c1",
-        name: "Submit", runtimeName: "ppid_submit_request", description: "",
+        id: "t1",
+        ownerScope: "institution",
+        connectionId: "c1",
+        name: "Submit",
+        runtimeName: "ppid_submit_request",
+        description: "",
         inputSchema: { type: "object", properties: { nik: { type: "string" } }, required: ["nik"] },
-        mutation: true, requiresConfirmation: true, accessPolicy: null,
-        documentPolicies: [], available: true, unavailableReason: null,
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
     ],
     mcpEndpoints: [],
@@ -78,11 +100,13 @@ function liveWithStatusTool(): LiveGovAgent {
         unavailableReason: null,
       },
     ],
-    mcpEndpoints: [{
-      connectionId: "status-connection",
-      url: "http://ppid-mcp:3001/mcp",
-      headers: {},
-    }],
+    mcpEndpoints: [
+      {
+        connectionId: "status-connection",
+        url: "http://ppid-mcp:3001/mcp",
+        headers: {},
+      },
+    ],
   };
 }
 
@@ -101,7 +125,8 @@ function deps(script: ConstructorParameters<typeof ScriptedModel>[0]) {
     invalidateAttachmentReview: async () => {},
     readAttachments: async () => ({ text: "", citations: [] }),
     prepareAttachments: async () => "OK",
-    loadHistory: async () => [] as Array<{ id: string; role: "user" | "assistant"; content: string }>,
+    loadHistory: async () =>
+      [] as Array<{ id: string; role: "user" | "assistant"; content: string }>,
   };
 }
 
@@ -140,37 +165,40 @@ describe("runGovAgentTurn — information flow", () => {
       cacheToolsList: false,
       connect: async () => {},
       close: async () => {},
-      listTools: async () => [{
-        name: "ppid.lookup_status",
-        description: "Cek status permohonan berdasarkan nomor tiket.",
-        inputSchema: {
-          type: "object" as const,
-          properties: {
-            ticket_number: { type: "string" },
-            nik: { type: "string", pattern: "^[0-9]{16}$" },
-            page: { type: "integer", minimum: 1 },
-            page_size: { type: "integer", minimum: 1, maximum: 10 },
+      listTools: async () => [
+        {
+          name: "ppid.lookup_status",
+          description: "Cek status permohonan berdasarkan nomor tiket.",
+          inputSchema: {
+            type: "object" as const,
+            properties: {
+              ticket_number: { type: "string" },
+              nik: { type: "string", pattern: "^[0-9]{16}$" },
+              page: { type: "integer", minimum: 1 },
+              page_size: { type: "integer", minimum: 1, maximum: 10 },
+            },
+            oneOf: [{ required: ["ticket_number"] }, { required: ["nik"] }],
+            additionalProperties: false,
           },
-          oneOf: [
-            { required: ["ticket_number"] },
-            { required: ["nik"] },
-          ],
-          additionalProperties: false,
         },
-      }],
-      callTool: async () => [{
-        type: "text",
-        text: JSON.stringify({
-          success: true,
-          data: {
-            items: [{ ticket_number: "T-1", service_code: "information_request", status: "pending" }],
-            page: 1,
-            page_size: 1,
-            total_items: 1,
-            total_pages: 1,
-          },
-        }),
-      }],
+      ],
+      callTool: async () => [
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: {
+              items: [
+                { ticket_number: "T-1", service_code: "information_request", status: "pending" },
+              ],
+              page: 1,
+              page_size: 1,
+              total_items: 1,
+              total_pages: 1,
+            },
+          }),
+        },
+      ],
       invalidateToolsCache: async () => {},
     };
     const boundary = await runGovAgentTurn({
@@ -203,24 +231,35 @@ describe("runGovAgentTurn — information flow", () => {
       cacheToolsList: false,
       connect: async () => {},
       close: async () => {},
-      listTools: async () => [{
-        name: "ppid.lookup_status",
-        description: "Cek status permohonan.",
-        inputSchema: { type: "object" as const },
-      }],
-      callTool: async () => [{
-        type: "text",
-        text: JSON.stringify({
-          success: true,
-          data: {
-            items: [{ ticket_number: "T-REAL", service_code: "information_request", status: "pending", created_at: "2026-08-15T00:00:00Z" }],
-            page: 2,
-            page_size: 5,
-            total_items: 6,
-            total_pages: 2,
-          },
-        }),
-      }],
+      listTools: async () => [
+        {
+          name: "ppid.lookup_status",
+          description: "Cek status permohonan.",
+          inputSchema: { type: "object" as const },
+        },
+      ],
+      callTool: async () => [
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: {
+              items: [
+                {
+                  ticket_number: "T-REAL",
+                  service_code: "information_request",
+                  status: "pending",
+                  created_at: "2026-08-15T00:00:00Z",
+                },
+              ],
+              page: 2,
+              page_size: 5,
+              total_items: 6,
+              total_pages: 2,
+            },
+          }),
+        },
+      ],
       invalidateToolsCache: async () => {},
     };
     const boundary = await runGovAgentTurn({
@@ -234,7 +273,11 @@ describe("runGovAgentTurn — information flow", () => {
       attachments: [],
       deps: {
         ...deps([
-          { kind: "tool_call", tool: "ppid_lookup_status", arguments: { nik: "1234567890123456", page: 2, page_size: 5 } },
+          {
+            kind: "tool_call",
+            tool: "ppid_lookup_status",
+            arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
+          },
           { kind: "text", text: "Nomor Tiket: T-MODEL-HALLUCINATED" },
         ]),
         mcpServerFactory: () => server as never,
@@ -251,33 +294,40 @@ describe("runGovAgentTurn — information flow", () => {
       cacheToolsList: false,
       connect: async () => {},
       close: async () => {},
-      listTools: async () => [{
-        name: "ppid.lookup_status",
-        description: "Cek status permohonan.",
-        inputSchema: { type: "object" as const },
-      }],
+      listTools: async () => [
+        {
+          name: "ppid.lookup_status",
+          description: "Cek status permohonan.",
+          inputSchema: { type: "object" as const },
+        },
+      ],
       callTool: async () => ({
-        content: [{
-          type: "text",
-          text: JSON.stringify({
-            success: true,
-            data: {
-              items: [{
-                record_type: "information_request",
-                ticket_number: "050/PPID/VIII/2026",
-                rincian_informasi: "Rekapitulasi layanan informasi publik semester pertama 2026",
-                status: "approved",
-                created_at: "2026-08-17T06:27:40.118777Z",
-                processed_at: "2026-08-17T06:28:19.171435Z",
-                admin_response: "Permohonan disetujui.",
-              }],
-              page: 1,
-              page_size: 10,
-              total_items: 1,
-              total_pages: 1,
-            },
-          }),
-        }],
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              success: true,
+              data: {
+                items: [
+                  {
+                    record_type: "information_request",
+                    ticket_number: "050/PPID/VIII/2026",
+                    rincian_informasi:
+                      "Rekapitulasi layanan informasi publik semester pertama 2026",
+                    status: "approved",
+                    created_at: "2026-08-17T06:27:40.118777Z",
+                    processed_at: "2026-08-17T06:28:19.171435Z",
+                    admin_response: "Permohonan disetujui.",
+                  },
+                ],
+                page: 1,
+                page_size: 10,
+                total_items: 1,
+                total_pages: 1,
+              },
+            }),
+          },
+        ],
         isError: false,
       }),
       invalidateToolsCache: async () => {},
@@ -297,7 +347,11 @@ describe("runGovAgentTurn — information flow", () => {
       attachments: [],
       deps: {
         ...deps([
-          { kind: "tool_call", tool: "ppid_lookup_status", arguments: { ticket_number: "050/PPID/VIII/2026" } },
+          {
+            kind: "tool_call",
+            tool: "ppid_lookup_status",
+            arguments: { ticket_number: "050/PPID/VIII/2026" },
+          },
           { kind: "text", text: "Permohonan Anda sudah disetujui." },
         ]),
         mcpServerFactory: () => server as never,
@@ -316,30 +370,38 @@ describe("runGovAgentTurn — information flow", () => {
       cacheToolsList: false,
       connect: async () => {},
       close: async () => {},
-      listTools: async () => [{
-        name: "ppid.lookup_status",
-        description: "Cek status permohonan.",
-        inputSchema: { type: "object" as const },
-      }],
-      callTool: async () => [{
-        type: "text",
-        text: JSON.stringify({
-          success: true,
-          data: {
-            items: [{ ticket_number: "T-REAL" }],
-            page: 2,
-            page_size: 5,
-            total_items: 1,
-            total_pages: 1,
-          },
-        }),
-      }],
+      listTools: async () => [
+        {
+          name: "ppid.lookup_status",
+          description: "Cek status permohonan.",
+          inputSchema: { type: "object" as const },
+        },
+      ],
+      callTool: async () => [
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: {
+              items: [{ ticket_number: "T-REAL" }],
+              page: 2,
+              page_size: 5,
+              total_items: 1,
+              total_pages: 1,
+            },
+          }),
+        },
+      ],
       invalidateToolsCache: async () => {},
     };
     const boundary = await runGovAgentTurn({
       gateState: null,
       runState: null,
-      turn: { type: "message", text: "Cek status saya dengan NIK 1234567890123456", attachmentIds: [] },
+      turn: {
+        type: "message",
+        text: "Cek status saya dengan NIK 1234567890123456",
+        attachmentIds: [],
+      },
       live: liveWithStatusTool(),
       conversationId: "conv-status-malformed",
       correlationId: "corr-status-malformed",
@@ -354,7 +416,9 @@ describe("runGovAgentTurn — information flow", () => {
       },
     });
 
-    expect(boundary.messages.at(-1)?.content).toBe("Status belum dapat diverifikasi dari layanan instansi. Silakan coba lagi.");
+    expect(boundary.messages.at(-1)?.content).toBe(
+      "Status belum dapat diverifikasi dari layanan instansi. Silakan coba lagi.",
+    );
     expect(boundary.messages.at(-1)?.content).not.toContain("T-MODEL-HALLUCINATED");
     expect(boundary.messages.at(-1)?.content).not.toContain("T-REAL");
   });
@@ -366,19 +430,23 @@ describe("runGovAgentTurn — information flow", () => {
       connect: async () => {},
       close: async () => {},
       listTools: async () => [],
-      callTool: async () => [{
-        type: "text",
-        text: JSON.stringify({
-          success: true,
-          data: {
-            items: [{ ticket_number: "T-NEXT", service_code: "information_request", status: "pending" }],
-            page: 2,
-            page_size: 5,
-            total_items: 6,
-            total_pages: 2,
-          },
-        }),
-      }],
+      callTool: async () => [
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: {
+              items: [
+                { ticket_number: "T-NEXT", service_code: "information_request", status: "pending" },
+              ],
+              page: 2,
+              page_size: 5,
+              total_items: 6,
+              total_pages: 2,
+            },
+          }),
+        },
+      ],
       invalidateToolsCache: async () => {},
     };
     const boundary = await runGovAgentTurn({
@@ -392,10 +460,18 @@ describe("runGovAgentTurn — information flow", () => {
       attachments: [],
       deps: {
         ...deps([{ kind: "text", text: "Nomor Tiket: T-MODEL-HALLUCINATED" }]),
-        mcpServerFactory: () => server as never,
+        mcpServerFactory: () => server,
         loadHistory: async () => [
-          { id: "previous-user", role: "user" as const, content: "Cek dengan NIK 1234567890123456" },
-          { id: "previous-assistant", role: "assistant" as const, content: "Berikut riwayat status yang ditemukan (halaman 1 dari 2):" },
+          {
+            id: "previous-user",
+            role: "user" as const,
+            content: "Cek dengan NIK 1234567890123456",
+          },
+          {
+            id: "previous-assistant",
+            role: "assistant" as const,
+            content: "Berikut riwayat status yang ditemukan (halaman 1 dari 2):",
+          },
         ],
       },
     });
@@ -412,13 +488,15 @@ describe("runGovAgentTurn — information flow", () => {
       connect: async () => {},
       close: async () => {},
       listTools: async () => [],
-      callTool: vi.fn().mockResolvedValue([{
-        type: "text",
-        text: JSON.stringify({
-          success: true,
-          data: { items: [], page: 2, page_size: 5, total_items: 0, total_pages: 0 },
-        }),
-      }]),
+      callTool: vi.fn().mockResolvedValue([
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: { items: [], page: 2, page_size: 5, total_items: 0, total_pages: 0 },
+          }),
+        },
+      ]),
       invalidateToolsCache: async () => {},
     };
     const dpmServer = {
@@ -427,19 +505,27 @@ describe("runGovAgentTurn — information flow", () => {
       connect: async () => {},
       close: async () => {},
       listTools: async () => [],
-      callTool: vi.fn().mockResolvedValue([{
-        type: "text",
-        text: JSON.stringify({
-          success: true,
-          data: {
-            items: [{ ticket_number: "DPM-NEXT", service_code: "health_worker_permit", status: "submitted" }],
-            page: 2,
-            page_size: 5,
-            total_items: 6,
-            total_pages: 2,
-          },
-        }),
-      }]),
+      callTool: vi.fn().mockResolvedValue([
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: {
+              items: [
+                {
+                  ticket_number: "DPM-NEXT",
+                  service_code: "health_worker_permit",
+                  status: "submitted",
+                },
+              ],
+              page: 2,
+              page_size: 5,
+              total_items: 6,
+              total_pages: 2,
+            },
+          }),
+        },
+      ]),
       invalidateToolsCache: async () => {},
     };
     const live: LiveGovAgent = {
@@ -478,12 +564,20 @@ describe("runGovAgentTurn — information flow", () => {
       attachments: [],
       deps: {
         ...deps([{ kind: "text", text: "Nomor Tiket: DPM-MODEL-HALLUCINATED" }]),
-        mcpServerFactory: (endpoint) => endpoint.connectionId === "dpm-status-connection"
-          ? dpmServer as never
-          : ppidServer as never,
+        mcpServerFactory: (endpoint) =>
+          endpoint.connectionId === "dpm-status-connection" ? dpmServer : ppidServer,
         loadHistory: async () => [
-          { id: "previous-user", role: "user" as const, content: "Cek riwayat DPMPTSP dengan NIK 1234567890123456" },
-          { id: "previous-assistant", role: "assistant" as const, content: "Nomor Tiket: DPM-2026-001\nBerikut riwayat status yang ditemukan (halaman 1 dari 2):" },
+          {
+            id: "previous-user",
+            role: "user" as const,
+            content: "Cek riwayat DPMPTSP dengan NIK 1234567890123456",
+          },
+          {
+            id: "previous-assistant",
+            role: "assistant" as const,
+            content:
+              "Nomor Tiket: DPM-2026-001\nBerikut riwayat status yang ditemukan (halaman 1 dari 2):",
+          },
         ],
       },
     });
@@ -540,14 +634,19 @@ describe("runGovAgentTurn — information flow", () => {
       location: { type: "url", url: "https://ppid.example/permohonan" },
       images: ["https://ppid.example/images/alur.png"],
     };
-    const answerInformation = vi.fn(async ({ onToken, onCitation }: {
-      onToken: (delta: string) => void;
-      onCitation: (value: typeof citation) => void;
-    }) => {
-      onCitation(citation);
-      onToken("Jawaban resmi.");
-      return { text: "Jawaban resmi.", citations: [citation] };
-    });
+    const answerInformation = vi.fn(
+      async ({
+        onToken,
+        onCitation,
+      }: {
+        onToken: (delta: string) => void;
+        onCitation: (value: typeof citation) => void;
+      }) => {
+        onCitation(citation);
+        onToken("Jawaban resmi.");
+        return { text: "Jawaban resmi.", citations: [citation] };
+      },
+    );
 
     const boundary = await runGovAgentTurn({
       gateState: null,
@@ -586,14 +685,19 @@ describe("runGovAgentTurn — information flow", () => {
       location: { type: "url", url: "https://ppid.example/permohonan" },
     };
     const streamedAnswer = "Pengajuan keberatan dapat dilakukan dalam 30 hari kerja [1].";
-    const answerInformation = vi.fn(async ({ onToken, onCitation }: {
-      onToken: (delta: string) => void;
-      onCitation: (value: typeof citation) => void;
-    }) => {
-      onCitation(citation);
-      onToken(streamedAnswer);
-      return { text: streamedAnswer, citations: [citation] };
-    });
+    const answerInformation = vi.fn(
+      async ({
+        onToken,
+        onCitation,
+      }: {
+        onToken: (delta: string) => void;
+        onCitation: (value: typeof citation) => void;
+      }) => {
+        onCitation(citation);
+        onToken(streamedAnswer);
+        return { text: streamedAnswer, citations: [citation] };
+      },
+    );
 
     const boundary = await runGovAgentTurn({
       gateState: null,
@@ -624,7 +728,9 @@ describe("runGovAgentTurn — information flow", () => {
     expect(boundary.runState).toBeNull();
     const assistant = boundary.messages.find((message) => message.role === "assistant");
     expect(assistant?.content).toContain("Halo!");
-    expect(boundary.messages.some((message) => message.role === "user" && message.content === "halo")).toBe(true);
+    expect(
+      boundary.messages.some((message) => message.role === "user" && message.content === "halo"),
+    ).toBe(true);
   });
 
   it("keeps attachment IDs as separate safe metadata on user messages", async () => {
@@ -657,7 +763,10 @@ describe("runGovAgentTurn — information flow", () => {
           attachmentIds: [attachmentId],
         },
       },
-      { kind: "text", text: "Berdasarkan dokumen, penanggung jawabnya Dr. Indra Kharisma Raharjana, S.Kom., M.T." },
+      {
+        kind: "text",
+        text: "Berdasarkan dokumen, penanggung jawabnya Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
+      },
     ]);
     const readAttachments = vi.fn().mockResolvedValue({
       text: "Penanggung jawab: Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
@@ -702,16 +811,15 @@ describe("runGovAgentTurn — information flow", () => {
       "Penanggung jawab: Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
     );
     expect(boundary.messages.at(-1)).toMatchObject({
-      content: "Berdasarkan dokumen, penanggung jawabnya Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
+      content:
+        "Berdasarkan dokumen, penanggung jawabnya Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
       citations: [citation],
     });
   });
 
   it("answers unreadable selected files without invoking the model", async () => {
     const attachmentId = "00000000-0000-4000-8000-000000000011";
-    const model = new ScriptedModel([
-      { kind: "text", text: "MODEL SHOULD NOT BE CALLED" },
-    ]);
+    const model = new ScriptedModel([{ kind: "text", text: "MODEL SHOULD NOT BE CALLED" }]);
     const unreadable: TurnAttachment = {
       id: attachmentId,
       displayName: "Laporkan_Magang_Agile_Testing.md",
@@ -795,15 +903,17 @@ describe("runGovAgentTurn — information flow", () => {
       operation: "ppid_submit_request",
       assignments: [{ attachmentId, fieldKey: "ktp" }],
     });
-    expect(boundary.messages.at(-1)?.content).toBe(
-      "File siap digunakan untuk pengajuan.",
-    );
+    expect(boundary.messages.at(-1)?.content).toBe("File siap digunakan untuk pengajuan.");
     expect(model.requests.length).toBeGreaterThan(0);
   });
 });
 
 describe("runGovAgentTurn — submission journey", () => {
-  const submitCall = { kind: "tool_call", tool: "ppid_submit_request", arguments: { nik: "3201234567890001" } } as const;
+  const submitCall = {
+    kind: "tool_call",
+    tool: "ppid_submit_request",
+    arguments: { nik: "3201234567890001" },
+  } as const;
 
   it("keeps defensive attachment preparation available before approval without calling it", async () => {
     const attachmentId = crypto.randomUUID();
@@ -813,7 +923,11 @@ describe("runGovAgentTurn — submission journey", () => {
       message: "Terkirim. Nomor: T-1",
     }));
     const first = await runTurn({
-      turn: { type: "message", text: "Data permohonan saya lengkap, silakan ajukan", attachmentIds: [] },
+      turn: {
+        type: "message",
+        text: "Data permohonan saya lengkap, silakan ajukan",
+        attachmentIds: [],
+      },
       script: [
         {
           kind: "tool_call",
@@ -851,7 +965,11 @@ describe("runGovAgentTurn — submission journey", () => {
 
   it("interrupts on the submit tool and ends the turn with a consent prompt", async () => {
     const boundary = await runTurn({
-      turn: { type: "message", text: "nik saya 3201234567890001, tolong ajukan", attachmentIds: [] },
+      turn: {
+        type: "message",
+        text: "nik saya 3201234567890001, tolong ajukan",
+        attachmentIds: [],
+      },
       script: [submitCall],
     });
     expect(boundary.publicState).toBe("awaiting_consent");
@@ -859,7 +977,11 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(boundary.runState).not.toBeNull();
     expect(boundary.gateState.pendingPrompt?.kind).toBe("review_consent");
     expect(boundary.gateState.operation).toBe("ppid_submit_request");
-    expect(boundary.events.some((event) => event.type === "prompt" && event.prompt.kind === "review_consent")).toBe(true);
+    expect(
+      boundary.events.some(
+        (event) => event.type === "prompt" && event.prompt.kind === "review_consent",
+      ),
+    ).toBe(true);
   });
 
   it("rejects an MCP-invalid submission before showing consent or dispatching", async () => {
@@ -877,10 +999,12 @@ describe("runGovAgentTurn — submission journey", () => {
       depsOverrides: { validateSubmission, dispatch },
     });
 
-    expect(validateSubmission).toHaveBeenCalledWith(expect.objectContaining({
-      operation: "ppid_submit_request",
-      arguments: { nik: "3201234567890001" },
-    }));
+    expect(validateSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: "ppid_submit_request",
+        arguments: { nik: "3201234567890001" },
+      }),
+    );
     expect(dispatch).not.toHaveBeenCalled();
     expect(boundary.events.some((event) => event.type === "prompt")).toBe(false);
     expect(boundary.publicState).toBe("active");
@@ -963,7 +1087,8 @@ describe("runGovAgentTurn — submission journey", () => {
       script: [submitCall],
       depsOverrides: { model },
     });
-    const dispatch = vi.fn()
+    const dispatch = vi
+      .fn()
       .mockResolvedValueOnce({
         outcome: "validation_failed" as const,
         message: "MCP_VALIDATION_ERROR: NIK harus berisi 16 digit.",
@@ -987,7 +1112,10 @@ describe("runGovAgentTurn — submission journey", () => {
 
   it("rejects a legacy deterministic gate without a model run state", async () => {
     const confirmationId = crypto.randomUUID();
-    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
+    const dispatch = vi.fn(async () => ({
+      outcome: "submitted" as const,
+      message: "Terkirim. Nomor: T-1",
+    }));
     const boundary = await runTurn({
       turn: { type: "confirmation", confirmationId, accepted: true },
       gateState: {
@@ -1015,9 +1143,13 @@ describe("runGovAgentTurn — submission journey", () => {
 
     expect(boundary.publicState).toBe("failed");
     expect(boundary.terminal).toBe(true);
-    expect(boundary.events).toContainEqual(expect.objectContaining({
-      type: "error", code: "SNAPSHOT_INVALID", retryable: false,
-    }));
+    expect(boundary.events).toContainEqual(
+      expect.objectContaining({
+        type: "error",
+        code: "SNAPSHOT_INVALID",
+        retryable: false,
+      }),
+    );
     expect(dispatch).not.toHaveBeenCalled();
   });
 
@@ -1036,7 +1168,10 @@ describe("runGovAgentTurn — submission journey", () => {
       invalidatedAt: null,
     };
     const lockAttachmentReview = vi.fn(async () => {});
-    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
+    const dispatch = vi.fn(async () => ({
+      outcome: "submitted" as const,
+      message: "Terkirim. Nomor: T-1",
+    }));
 
     const first = await runTurn({
       turn: { type: "message", text: "ajukan", attachmentIds: [] },
@@ -1082,7 +1217,10 @@ describe("runGovAgentTurn — submission journey", () => {
       invalidatedAt: null,
     };
     const lockAttachmentReview = vi.fn(async () => {});
-    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
+    const dispatch = vi.fn(async () => ({
+      outcome: "submitted" as const,
+      message: "Terkirim. Nomor: T-1",
+    }));
     const initiallyPending = await runTurn({
       turn: { type: "message", text: "ajukan", attachmentIds: [] },
       script: [submitCall],
@@ -1126,7 +1264,8 @@ describe("runGovAgentTurn — submission journey", () => {
     });
     const second = await runTurn({
       turn: { type: "consent", consentId: first.gateState.consentId!, accepted: false },
-      gateState: first.gateState, runState: first.runState,
+      gateState: first.gateState,
+      runState: first.runState,
       script: [{ kind: "text", text: "Baik, pengajuan dibatalkan." }],
     });
     expect(second.publicState).toBe("completed");
@@ -1141,7 +1280,8 @@ describe("runGovAgentTurn — submission journey", () => {
     });
     const rejected = await runTurn({
       turn: { type: "consent", consentId: first.gateState.consentId!, accepted: false },
-      gateState: first.gateState, runState: first.runState,
+      gateState: first.gateState,
+      runState: first.runState,
       script: [{ kind: "text", text: "Baik, pengajuan dibatalkan." }],
     });
     expect(rejected.publicState).toBe("completed");
@@ -1151,9 +1291,7 @@ describe("runGovAgentTurn — submission journey", () => {
   it("keeps business-invalid values for MCP validation instead of rejecting in the gate", async () => {
     const boundary = await runTurn({
       turn: { type: "message", text: "ajukan dong", attachmentIds: [] },
-      script: [
-        { kind: "tool_call", tool: "ppid_submit_request", arguments: { nik: "123" } },
-      ],
+      script: [{ kind: "tool_call", tool: "ppid_submit_request", arguments: { nik: "123" } }],
     });
     expect(boundary.publicState).toBe("awaiting_consent");
     expect(boundary.terminal).toBe(false);
@@ -1217,8 +1355,12 @@ describe("runGovAgentTurn — failure handling", () => {
       content: "APBD 2026 tercantum dalam sumber resmi.",
       citations: [{ sourceId: "source-2", title: "APBD 2026", location: {} }],
     });
-    expect(boundary.events.some((event) => event.type === "error" && event.code === "RETRIEVAL_EMPTY")).toBe(false);
-    expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(false);
+    expect(
+      boundary.events.some((event) => event.type === "error" && event.code === "RETRIEVAL_EMPTY"),
+    ).toBe(false);
+    expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(
+      false,
+    );
     expect(queries).toEqual(["anggaran terbaru", "anggaran APBD 2026 resmi"]);
     expect(model.requests).toHaveLength(3);
     expect(boundary.runState).toBeNull();
@@ -1261,9 +1403,13 @@ describe("runGovAgentTurn — failure handling", () => {
     });
 
     expect(boundary.publicState).toBe("active");
-    expect(boundary.events.some((event) => event.type === "error" && event.code === "INTERNAL_ERROR")).toBe(false);
+    expect(
+      boundary.events.some((event) => event.type === "error" && event.code === "INTERNAL_ERROR"),
+    ).toBe(false);
     expect(model.requests).toHaveLength(12);
-    expect(boundary.messages.at(-1)?.content).toBe("Bukti resmi ditemukan pada pencarian terakhir.");
+    expect(boundary.messages.at(-1)?.content).toBe(
+      "Bukti resmi ditemukan pada pencarian terakhir.",
+    );
   });
 
   it("maps a corrupt run state to SNAPSHOT_INVALID and fails the conversation", async () => {
@@ -1272,7 +1418,13 @@ describe("runGovAgentTurn — failure handling", () => {
       turn: { type: "confirmation", confirmationId: promptConfirmationId, accepted: true },
       gateState: {
         ...initialGateState(),
-        pendingPrompt: { kind: "confirmation", confirmationId: promptConfirmationId, operation: "x", reviewVersion: 0, summary: "s" },
+        pendingPrompt: {
+          kind: "confirmation",
+          confirmationId: promptConfirmationId,
+          operation: "x",
+          reviewVersion: 0,
+          summary: "s",
+        },
         operation: "ppid_submit_request",
       },
       runState: "{not-json",
@@ -1280,7 +1432,9 @@ describe("runGovAgentTurn — failure handling", () => {
     });
     expect(boundary.publicState).toBe("failed");
     expect(boundary.terminal).toBe(true);
-    expect(boundary.events.some((event) => event.type === "error" && event.code === "SNAPSHOT_INVALID")).toBe(true);
+    expect(
+      boundary.events.some((event) => event.type === "error" && event.code === "SNAPSHOT_INVALID"),
+    ).toBe(true);
   });
 
   it("maps model connection failures to OLLAMA_UNAVAILABLE without touching run state", async () => {
@@ -1300,7 +1454,11 @@ describe("runGovAgentTurn — failure handling", () => {
       attachments: [],
       deps: { ...deps([]), model: new DownModel([]) },
     });
-    expect(boundary.events.some((event) => event.type === "error" && event.code === "OLLAMA_UNAVAILABLE" && event.retryable)).toBe(true);
+    expect(
+      boundary.events.some(
+        (event) => event.type === "error" && event.code === "OLLAMA_UNAVAILABLE" && event.retryable,
+      ),
+    ).toBe(true);
     expect(boundary.runState).toBeNull();
     expect(boundary.publicState).toBe("active");
   });

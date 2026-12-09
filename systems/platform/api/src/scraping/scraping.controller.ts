@@ -1,27 +1,10 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Query,
-  Req,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
-import {
-  requireInstitutionAdmin,
-  requirePlatformAdmin,
-} from "../common/access";
+import { requireInstitutionAdmin, requirePlatformAdmin } from "../common/access";
 import { idempotencyKey } from "../common/idempotency";
-import {
-  ScrapingService,
-  type ScrapeCollectionQuery,
-  type ScrapeScope,
-} from "./scraping.service";
+import { ScrapingService, type ScrapeCollectionQuery, type ScrapeScope } from "./scraping.service";
 import { isNumberedPageQuery, parsePageParam, parsePageWindow } from "../common/pagination";
 
 @Controller("workspaces/:slug/scrape-jobs")
@@ -63,11 +46,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.create(
-      this.scope(actor, slug),
-      body,
-      idempotencyKey(request),
-    );
+    return this.scraping.create(this.scope(actor, slug), body, idempotencyKey(request));
   }
 
   @Get("collection")
@@ -97,17 +76,24 @@ export class WorkspaceScrapingController {
     @Query() query: ScrapeCollectionQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    const numbered = isNumberedPageQuery(query)
-      || query.resultsPage !== undefined
-      || query.discoveriesPage !== undefined
-      || query.attemptsPage !== undefined;
+    const numbered =
+      isNumberedPageQuery(query) ||
+      query.resultsPage !== undefined ||
+      query.discoveriesPage !== undefined ||
+      query.attemptsPage !== undefined;
     const window = parsePageWindow(query);
-    return this.scraping.get(this.scope(actor, slug), jobId, numbered ? {
-      resultsPage: window.page,
-      discoveriesPage: parsePageParam(query.discoveriesPage),
-      attemptsPage: parsePageParam(query.attemptsPage),
-      pageSize: window.pageSize,
-    } : undefined);
+    return this.scraping.get(
+      this.scope(actor, slug),
+      jobId,
+      numbered
+        ? {
+            resultsPage: window.page,
+            discoveriesPage: parsePageParam(query.discoveriesPage),
+            attemptsPage: parsePageParam(query.attemptsPage),
+            pageSize: window.pageSize,
+          }
+        : undefined,
+    );
   }
 
   @Delete(":jobId")
@@ -117,11 +103,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.remove(
-      this.scope(actor, slug),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.remove(this.scope(actor, slug), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/cancel")
@@ -132,11 +114,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.cancel(
-      this.scope(actor, slug),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.cancel(this.scope(actor, slug), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/retry")
@@ -147,11 +125,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.retry(
-      this.scope(actor, slug),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.retry(this.scope(actor, slug), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/fail")
@@ -162,11 +136,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.fail(
-      this.scope(actor, slug),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.fail(this.scope(actor, slug), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/review")
@@ -178,12 +148,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.review(
-      this.scope(actor, slug),
-      jobId,
-      body,
-      idempotencyKey(request),
-    );
+    return this.scraping.review(this.scope(actor, slug), jobId, body, idempotencyKey(request));
   }
 
   @Post(":jobId/selections")
@@ -195,12 +160,7 @@ export class WorkspaceScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.selections(
-      this.scope(actor, slug),
-      jobId,
-      body,
-      idempotencyKey(request),
-    );
+    return this.scraping.selections(this.scope(actor, slug), jobId, body, idempotencyKey(request));
   }
 }
 
@@ -268,17 +228,24 @@ export class PlatformScrapingController {
     @Query() query: ScrapeCollectionQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    const numbered = isNumberedPageQuery(query)
-      || query.resultsPage !== undefined
-      || query.discoveriesPage !== undefined
-      || query.attemptsPage !== undefined;
+    const numbered =
+      isNumberedPageQuery(query) ||
+      query.resultsPage !== undefined ||
+      query.discoveriesPage !== undefined ||
+      query.attemptsPage !== undefined;
     const window = parsePageWindow(query);
-    return this.scraping.get(this.scope(actor), jobId, numbered ? {
-      resultsPage: window.page,
-      discoveriesPage: parsePageParam(query.discoveriesPage),
-      attemptsPage: parsePageParam(query.attemptsPage),
-      pageSize: window.pageSize,
-    } : undefined);
+    return this.scraping.get(
+      this.scope(actor),
+      jobId,
+      numbered
+        ? {
+            resultsPage: window.page,
+            discoveriesPage: parsePageParam(query.discoveriesPage),
+            attemptsPage: parsePageParam(query.attemptsPage),
+            pageSize: window.pageSize,
+          }
+        : undefined,
+    );
   }
 
   @Delete(":jobId")
@@ -287,11 +254,7 @@ export class PlatformScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.remove(
-      this.scope(actor),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.remove(this.scope(actor), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/cancel")
@@ -301,11 +264,7 @@ export class PlatformScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.cancel(
-      this.scope(actor),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.cancel(this.scope(actor), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/retry")
@@ -315,11 +274,7 @@ export class PlatformScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.retry(
-      this.scope(actor),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.retry(this.scope(actor), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/fail")
@@ -329,11 +284,7 @@ export class PlatformScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.fail(
-      this.scope(actor),
-      jobId,
-      idempotencyKey(request),
-    );
+    return this.scraping.fail(this.scope(actor), jobId, idempotencyKey(request));
   }
 
   @Post(":jobId/review")
@@ -344,12 +295,7 @@ export class PlatformScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.review(
-      this.scope(actor),
-      jobId,
-      body,
-      idempotencyKey(request),
-    );
+    return this.scraping.review(this.scope(actor), jobId, body, idempotencyKey(request));
   }
 
   @Post(":jobId/selections")
@@ -360,11 +306,6 @@ export class PlatformScrapingController {
     @CurrentActor() actor: RequestActor | undefined,
     @Req() request: Request,
   ) {
-    return this.scraping.selections(
-      this.scope(actor),
-      jobId,
-      body,
-      idempotencyKey(request),
-    );
+    return this.scraping.selections(this.scope(actor), jobId, body, idempotencyKey(request));
   }
 }

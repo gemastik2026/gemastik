@@ -15,7 +15,9 @@ test.describe("knowledge upload and review", () => {
     "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true",
   );
 
-  test("workspace knowledge portals expose no owner filter or selector", async ({ page }, testInfo) => {
+  test("workspace knowledge portals expose no owner filter or selector", async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const { base } = await createInstitutionAndMembership(page, fixture);
@@ -53,17 +55,24 @@ test.describe("knowledge upload and review", () => {
       await expect(page.getByRole("dialog", { name: "Tambahkan sumber" })).toHaveCount(0);
 
       // The real parse worker must transition the batch to awaiting_review.
-      await expect.poll(async () => {
-        const source = await fixture.admin.from("knowledge_sources")
-          .select("id,status")
-          .eq("institution_id", institutionId)
-          .eq("title", title)
-          .maybeSingle();
-        if (source.error || !source.data) return "missing";
-        return source.data.status;
-      }, { timeout: 120_000, intervals: [2_000, 5_000] }).toBe("awaiting_review");
+      await expect
+        .poll(
+          async () => {
+            const source = await fixture.admin
+              .from("knowledge_sources")
+              .select("id,status")
+              .eq("institution_id", institutionId)
+              .eq("title", title)
+              .maybeSingle();
+            if (source.error || !source.data) return "missing";
+            return source.data.status;
+          },
+          { timeout: 120_000, intervals: [2_000, 5_000] },
+        )
+        .toBe("awaiting_review");
 
-      const source = await fixture.admin.from("knowledge_sources")
+      const source = await fixture.admin
+        .from("knowledge_sources")
         .select("id")
         .eq("institution_id", institutionId)
         .eq("title", title)
@@ -110,7 +119,8 @@ async function createInstitutionAndMembership(
   await page.getByRole("button", { name: "Buat instansi", exact: true }).last().click();
   await expect(page.getByText("Instansi berhasil dibuat.")).toBeVisible();
   await page.keyboard.press("Escape");
-  const institution = await fixture.admin.from("institutions")
+  const institution = await fixture.admin
+    .from("institutions")
     .select("id")
     .eq("slug", slug)
     .single();

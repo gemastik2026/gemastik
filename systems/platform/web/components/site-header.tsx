@@ -50,7 +50,9 @@ export function SiteHeader() {
               className={`site-nav__link${item.active ? " site-nav__link--active" : ""}`}
               href={item.href}
               aria-current={item.active ? "page" : undefined}
-              onClick={() => setIsMenuOpen(false)}
+              onClick={() => {
+                setIsMenuOpen(false);
+              }}
             >
               <span>{item.label}</span>
               {item.dropdown ? (
@@ -68,7 +70,9 @@ export function SiteHeader() {
           type="button"
           aria-label={isMenuOpen ? "Tutup menu" : "Buka menu"}
           aria-expanded={isMenuOpen}
-          onClick={() => setIsMenuOpen((current) => !current)}
+          onClick={() => {
+            setIsMenuOpen((current) => !current);
+          }}
         >
           {isMenuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>

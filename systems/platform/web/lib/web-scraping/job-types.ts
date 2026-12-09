@@ -2,15 +2,27 @@ import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 
 export type ScrapeJobOperation = "scrape" | "crawl" | "map";
 export type ScrapeJobState =
-  | "queued" | "scraping" | "needs_review" | "failed" | "cancelled"
-  | "retrying" | "indexing" | "purging" | "completed";
+  | "queued"
+  | "scraping"
+  | "needs_review"
+  | "failed"
+  | "cancelled"
+  | "retrying"
+  | "indexing"
+  | "purging"
+  | "completed";
 export type ScrapeResultKind = "content" | "discovery";
 export type ScrapeResultState =
-  | "discovered" | "processing" | "needs_review" | "failed"
-  | "retrying" | "indexing" | "indexed" | "rejected";
+  | "discovered"
+  | "processing"
+  | "needs_review"
+  | "failed"
+  | "retrying"
+  | "indexing"
+  | "indexed"
+  | "rejected";
 export type ScrapeJobAction =
-  | "cancel" | "review" | "fail" | "retry" | "delete"
-  | "open_knowledge_items";
+  "cancel" | "review" | "fail" | "retry" | "delete" | "open_knowledge_items";
 export type ScrapeJobCounts = {
   discovered: number;
   acquired: number;
@@ -22,9 +34,9 @@ export type ScrapeJobCounts = {
 };
 
 export type ScrapeAttemptState =
-  | "queued" | "scraping" | "retrying" | "failed" | "cancelled" | "completed";
+  "queued" | "scraping" | "retrying" | "failed" | "cancelled" | "completed";
 export type ResultArtifactKind =
-  | "preview" | "markdown" | "html" | "raw_html" | "screenshot" | "json";
+  "preview" | "markdown" | "html" | "raw_html" | "screenshot" | "json";
 export type SafeFailure = { code: string; summary: string };
 export type CursorPage<T> = {
   items: T[];
@@ -107,8 +119,15 @@ export type ScrapeConfigState = "active" | "paused" | "disabled";
 export type ScrapeRunTrigger = "manual" | "schedule" | "map_selection" | "rescrape";
 export type BulkAction = "keep" | "discard" | "reprocess" | "retry";
 export type CandidateState =
-  | "discovered" | "fetching" | "processing" | "ready_for_review"
-  | "kept" | "discarded" | "failed" | "retrying" | "expired";
+  | "discovered"
+  | "fetching"
+  | "processing"
+  | "ready_for_review"
+  | "kept"
+  | "discarded"
+  | "failed"
+  | "retrying"
+  | "expired";
 
 export type CandidateArtifact = {
   originalStorageKey: string;

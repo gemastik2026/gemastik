@@ -3,7 +3,12 @@ import { createHash } from "node:crypto";
 import { apiServerRequest } from "@/lib/api/server-request";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { assertKnowledgeAdminAccess } from "./access";
-import { knowledgeStoragePath, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "./context";
+import {
+  knowledgeStoragePath,
+  loadKnowledgeSpaceForResource,
+  type KnowledgeAuthorizationContext,
+  type KnowledgeSpace,
+} from "./context";
 import { knowledgeEditSchema, sourceIdSchema } from "./schema";
 import { createKnowledgeSnapshot } from "./snapshots";
 import { uploadThenTransactKnowledgeSnapshot } from "./editing";
@@ -26,7 +31,11 @@ async function assertReviewAccess(
   sourceId: string,
   requireActiveSource = false,
 ): Promise<{ supabase: ReturnType<typeof createAdminSupabase>; space: KnowledgeSpace }> {
-  const { supabase, space } = await assertKnowledgeAdminAccess({ context, sourceId, requireActiveSource });
+  const { supabase, space } = await assertKnowledgeAdminAccess({
+    context,
+    sourceId,
+    requireActiveSource,
+  });
   if (!space) throw new Error("Sumber tidak ditemukan.");
   return { supabase, space };
 }
@@ -36,9 +45,10 @@ function sha256(bytes: Uint8Array): string {
 }
 
 function reviewOriginalPath(context: KnowledgeAuthorizationContext, sourceId: string): string {
-  const basePath = context.portal === "platform"
-    ? "/platform/knowledge"
-    : `/workspace/${context.contextInstitutionSlug}/knowledge`;
+  const basePath =
+    context.portal === "platform"
+      ? "/platform/knowledge"
+      : `/workspace/${String(context.contextInstitutionSlug)}/knowledge`;
   return `${basePath}/${sourceId}/original`;
 }
 
@@ -100,7 +110,11 @@ export async function saveKnowledgeDraft(input: {
 
   const checksum = sha256(bytes);
   const nextVersion = input.expectedVersion + 1;
-  const storagePath = knowledgeStoragePath(space, input.sourceId, `edited-v${nextVersion}-${checksum}.md`);
+  const storagePath = knowledgeStoragePath(
+    space,
+    input.sourceId,
+    `edited-v${String(nextVersion)}-${checksum}.md`,
+  );
 
   const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, {
     contentType: "text/markdown",
@@ -109,8 +123,10 @@ export async function saveKnowledgeDraft(input: {
   if (uploadError) throw new Error("DRAFT_STORAGE_UPLOAD_FAILED");
 
   try {
-    const rpc = supabase.rpc.bind(supabase) as unknown as
-      (name: string, args: KnowledgeRpcArgs) => Promise<{ data: unknown; error: { message: string } | null }>;
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      name: string,
+      args: KnowledgeRpcArgs,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>;
 
     const { data, error } = await rpc("save_knowledge_draft", {
       ...contextRpcArgs(input.context),
@@ -122,7 +138,10 @@ export async function saveKnowledgeDraft(input: {
     if (error) throw sanitizedReviewError(error, "DRAFT_SAVE_FAILED");
     return { newVersion: data as number };
   } catch (error) {
-    await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => undefined);
+    await supabase.storage
+      .from(BUCKET)
+      .remove([storagePath])
+      .catch(() => undefined);
     throw sanitizedReviewError(error, "DRAFT_SAVE_FAILED");
   }
 }
@@ -136,8 +155,10 @@ export async function resetKnowledgeDraft(input: {
   sourceIdSchema.parse(input.draftId);
   const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
 
-  const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: KnowledgeRpcArgs) => Promise<{ error: { message: string } | null }>;
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: KnowledgeRpcArgs,
+  ) => Promise<{ error: { message: string } | null }>;
 
   const { error } = await rpc("reset_knowledge_draft", {
     ...contextRpcArgs(input.context),
@@ -157,8 +178,10 @@ export async function rejectKnowledgeDraft(input: {
   sourceIdSchema.parse(input.draftId);
   const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
 
-  const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: KnowledgeRpcArgs) => Promise<{ error: { message: string } | null }>;
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: KnowledgeRpcArgs,
+  ) => Promise<{ error: { message: string } | null }>;
 
   const { error } = await rpc("reject_knowledge_draft", {
     ...contextRpcArgs(input.context),
@@ -186,8 +209,16 @@ export type ApproveKnowledgeDraftResult = {
 };
 
 export type ApproveKnowledgeDraftPorts = {
-  assertAccess(input: { context: KnowledgeAuthorizationContext; sourceId: string; draftId: string }): Promise<KnowledgeSpace>;
-  readLinkage(input: { context: KnowledgeAuthorizationContext; sourceId: string; draftId: string }): Promise<{
+  assertAccess(input: {
+    context: KnowledgeAuthorizationContext;
+    sourceId: string;
+    draftId: string;
+  }): Promise<KnowledgeSpace>;
+  readLinkage(input: {
+    context: KnowledgeAuthorizationContext;
+    sourceId: string;
+    draftId: string;
+  }): Promise<{
     revisionId: string | null;
     version: number;
     title: string;
@@ -224,13 +255,20 @@ type ApprovalRow = { revision_id: string; edit_version: number; job_id: string }
 export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
   return {
     async assertAccess(input) {
-      const { space } = await assertKnowledgeAdminAccess({ context: input.context, sourceId: input.sourceId, requireActiveSource: true });
+      const { space } = await assertKnowledgeAdminAccess({
+        context: input.context,
+        sourceId: input.sourceId,
+        requireActiveSource: true,
+      });
       if (!space) throw new Error("Sumber tidak ditemukan.");
       return space;
     },
     async readLinkage(input) {
       const supabase = createAdminSupabase();
-      const space = await loadKnowledgeSpaceForResource({ context: input.context, sourceId: input.sourceId }, supabase);
+      const space = await loadKnowledgeSpaceForResource(
+        { context: input.context, sourceId: input.sourceId },
+        supabase,
+      );
       const { data, error } = await supabase
         .from("knowledge_parse_drafts")
         .select("revision_id, version, knowledge_sources(title)")
@@ -248,12 +286,10 @@ export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
     },
     async upload(input) {
       const supabase = createAdminSupabase();
-      const { error } = await supabase.storage
-        .from(input.bucket)
-        .upload(input.path, input.bytes, {
-          contentType: input.contentType,
-          upsert: input.upsert,
-        });
+      const { error } = await supabase.storage.from(input.bucket).upload(input.path, input.bytes, {
+        contentType: input.contentType,
+        upsert: input.upsert,
+      });
       if (error) throw new Error("SNAPSHOT_UPLOAD_FAILED");
     },
     async approve(input) {
@@ -261,7 +297,10 @@ export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
       const rpc = supabase.rpc.bind(supabase) as unknown as (
         name: string,
         args: KnowledgeRpcArgs,
-      ) => Promise<{ data: ApprovalRow[] | null; error: { code?: string; message: string } | null }>;
+      ) => Promise<{
+        data: ApprovalRow[] | null;
+        error: { code?: string; message: string } | null;
+      }>;
       const { data, error } = await rpc("approve_knowledge_parse_draft", {
         ...contextRpcArgs(input.context),
         p_source_id: input.sourceId,
@@ -283,7 +322,7 @@ export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
       const { error } = await supabase.storage.from(input.bucket).remove([input.path]);
       if (error) throw new Error("SNAPSHOT_REMOVE_FAILED");
     },
-    async logCleanupFailure(input) {
+    logCleanupFailure(input) {
       console.error(
         "[knowledge-snapshot]",
         input.code,
@@ -291,6 +330,7 @@ export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
         input.sourceId,
         input.revisionId,
       );
+      return Promise.resolve();
     },
   };
 }
@@ -321,7 +361,10 @@ export async function approveKnowledgeDraft(
     draftId: input.draftId,
   });
 
-  const parsed = knowledgeEditSchema.parse({ title: linkage.title || "Draft", markdown: input.markdown });
+  const parsed = knowledgeEditSchema.parse({
+    title: linkage.title || "Draft",
+    markdown: input.markdown,
+  });
   const revisionId = linkage.revisionId ?? crypto.randomUUID();
   const snapshot = createKnowledgeSnapshot({
     space,
@@ -330,31 +373,34 @@ export async function approveKnowledgeDraft(
     markdown: parsed.markdown,
   });
 
-  return uploadThenTransactKnowledgeSnapshot({
-    context: input.context,
-    sourceId: input.sourceId,
-    snapshot,
-    async transact(current) {
-      const saved = await ports.approve({
-        context: input.context,
-        sourceId: input.sourceId,
-        draftId: input.draftId,
-        expectedVersion: input.expectedVersion,
-        revisionId: current.revisionId,
-        title: linkage.title,
-        bucket: current.bucket,
-        path: current.path,
-        checksum: current.checksum,
-      });
-      return {
-        revisionId: saved.revision_id,
-        editVersion: saved.edit_version,
-        jobId: saved.job_id,
-        status: "indexing" as const,
-        checksum: current.checksum,
-      };
+  return uploadThenTransactKnowledgeSnapshot(
+    {
+      context: input.context,
+      sourceId: input.sourceId,
+      snapshot,
+      async transact(current) {
+        const saved = await ports.approve({
+          context: input.context,
+          sourceId: input.sourceId,
+          draftId: input.draftId,
+          expectedVersion: input.expectedVersion,
+          revisionId: current.revisionId,
+          title: linkage.title,
+          bucket: current.bucket,
+          path: current.path,
+          checksum: current.checksum,
+        });
+        return {
+          revisionId: saved.revision_id,
+          editVersion: saved.edit_version,
+          jobId: saved.job_id,
+          status: "indexing" as const,
+          checksum: current.checksum,
+        };
+      },
     },
-  }, ports);
+    ports,
+  );
 }
 
 export async function reparseKnowledgeSource(input: {
@@ -365,8 +411,10 @@ export async function reparseKnowledgeSource(input: {
   sourceIdSchema.parse(input.sourceId);
   const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
 
-  const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: KnowledgeRpcArgs) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: KnowledgeRpcArgs,
+  ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
 
   const { data, error } = await rpc("reparse_knowledge_source", {
     ...contextRpcArgs(input.context),
@@ -386,8 +434,10 @@ export async function retryKnowledgeParse(input: {
   sourceIdSchema.parse(input.sourceId);
   const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
 
-  const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: KnowledgeRpcArgs) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: KnowledgeRpcArgs,
+  ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
 
   const { data, error } = await rpc("retry_knowledge_parse", {
     ...contextRpcArgs(input.context),

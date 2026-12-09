@@ -110,10 +110,7 @@ export function govAgentReducer(
         ...state,
         draftAssistant: {
           content: state.draftAssistant?.content ?? "",
-          citations: [
-            ...(state.draftAssistant?.citations ?? []),
-            citation,
-          ],
+          citations: [...(state.draftAssistant?.citations ?? []), citation],
         },
       };
 
@@ -158,8 +155,7 @@ export function govAgentReducer(
                     role: "assistant" as const,
                     content: state.draftAssistant.content,
                     status: "committed" as const,
-                    citations: state.draftAssistant
-                      .citations as ConversationView["messages"][number]["citations"],
+                    citations: state.draftAssistant.citations,
                     attachments: [],
                   },
                 ],
@@ -230,9 +226,7 @@ export function govAgentReducer(
       return {
         ...state,
         attachments: state.attachments.map((a) =>
-          a.clientId === action.clientId
-            ? { ...a, progress: action.progress }
-            : a,
+          a.clientId === action.clientId ? { ...a, progress: action.progress } : a,
         ),
       };
 
@@ -241,7 +235,12 @@ export function govAgentReducer(
         ...state,
         attachments: state.attachments.map((a) =>
           a.clientId === action.clientId
-            ? { ...a, attachmentId: action.attachmentId, uploadUrl: action.uploadUrl, uploadStatus: "finalizing" }
+            ? {
+                ...a,
+                attachmentId: action.attachmentId,
+                uploadUrl: action.uploadUrl,
+                uploadStatus: "finalizing",
+              }
             : a,
         ),
       };
@@ -250,9 +249,7 @@ export function govAgentReducer(
       return {
         ...state,
         attachments: state.attachments.map((a) =>
-          a.clientId === action.clientId
-            ? { ...a, uploadStatus: "ready" }
-            : a,
+          a.clientId === action.clientId ? { ...a, uploadStatus: "ready" } : a,
         ),
       };
 
@@ -269,18 +266,14 @@ export function govAgentReducer(
     case "attachment_removed":
       return {
         ...state,
-        attachments: state.attachments.filter(
-          (a) => a.clientId !== action.clientId,
-        ),
+        attachments: state.attachments.filter((a) => a.clientId !== action.clientId),
       };
 
     case "attachment_retrying":
       return {
         ...state,
         attachments: state.attachments.map((a) =>
-          a.clientId === action.clientId
-            ? { ...a, uploadStatus: "finalizing", error: null }
-            : a,
+          a.clientId === action.clientId ? { ...a, uploadStatus: "finalizing", error: null } : a,
         ),
       };
 

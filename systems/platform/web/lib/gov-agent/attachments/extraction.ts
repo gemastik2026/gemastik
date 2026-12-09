@@ -33,10 +33,7 @@ function maskFieldValue(fieldKey: string, value: string): string {
     const domainParts = domain.split(".");
     const tld = domainParts.pop() ?? "";
     const rest = domainParts.join(".");
-    const domainMasked =
-      rest.length > 3
-        ? "***" + rest.slice(3)
-        : "***" + rest.slice(rest.length);
+    const domainMasked = rest.length > 3 ? "***" + rest.slice(3) : "***" + rest.slice(rest.length);
     return local[0] + "***@" + domainMasked + "." + tld;
   }
   if (fieldKey === "phone") {
@@ -68,7 +65,7 @@ export async function suggestFieldsFromAttachments(
   const results: SuggestedField[] = [];
 
   try {
-    const parsed = JSON.parse(jsonMatch[0]);
+    const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
     for (const [key, value] of Object.entries(parsed)) {
       if (!allowedKeys.has(key)) continue;
       if (typeof value !== "string" || value.length === 0) continue;

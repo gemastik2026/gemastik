@@ -23,4 +23,5 @@ import type { AppConfig } from "../config/configuration";
     }),
   ],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class DatabaseModule {}

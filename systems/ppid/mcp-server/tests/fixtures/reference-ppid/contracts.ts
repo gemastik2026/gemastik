@@ -5,15 +5,21 @@ export type PpidToolEnvelope<T> =
   | { ok: false; error: { code: PpidErrorCode; message: string; retryable: boolean } };
 
 export const ppidErrorCodeSchema = z.enum([
-  "INVALID_INPUT", "RATE_LIMITED", "POLICY_DENIED", "IDEMPOTENCY_CONFLICT", "TEMPORARY_FAILURE"
+  "INVALID_INPUT",
+  "RATE_LIMITED",
+  "POLICY_DENIED",
+  "IDEMPOTENCY_CONFLICT",
+  "TEMPORARY_FAILURE",
 ]);
 export type PpidErrorCode = z.infer<typeof ppidErrorCodeSchema>;
 
-export const ppidErrorSchema = z.object({
-  code: ppidErrorCodeSchema,
-  message: z.string(),
-  retryable: z.boolean(),
-}).strict();
+export const ppidErrorSchema = z
+  .object({
+    code: ppidErrorCodeSchema,
+    message: z.string(),
+    retryable: z.boolean(),
+  })
+  .strict();
 
 export function ppidToolEnvelope<T>(dataSchema: z.ZodType<T>) {
   return z.discriminatedUnion("ok", [
@@ -25,69 +31,83 @@ export function ppidToolEnvelope<T>(dataSchema: z.ZodType<T>) {
 // Lookup Status
 export const lookupStatusInputSchema = z.union([
   z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
-  z.object({
-    nik: z.string().regex(/^\d{16}$/),
-    page: z.number().int().min(1).default(1),
-    page_size: z.number().int().min(1).max(10).default(5),
-  }).strict(),
+  z
+    .object({
+      nik: z.string().regex(/^\d{16}$/),
+      page: z.number().int().min(1).default(1),
+      page_size: z.number().int().min(1).max(10).default(5),
+    })
+    .strict(),
 ]);
 
-export const permohonanInfoSchema = z.object({
-  ticket_number: z.string(),
-  rincian_informasi: z.string(),
-  status: z.string(),
-  created_at: z.string(),
-  processed_at: z.string().nullable(),
-  admin_response: z.string().nullable(),
-  rejection_reason: z.string().nullable(),
-}).strict();
+export const permohonanInfoSchema = z
+  .object({
+    ticket_number: z.string(),
+    rincian_informasi: z.string(),
+    status: z.string(),
+    created_at: z.string(),
+    processed_at: z.string().nullable(),
+    admin_response: z.string().nullable(),
+    rejection_reason: z.string().nullable(),
+  })
+  .strict();
 
-export const lookupStatusResultSchema = z.object({
-  items: z.array(permohonanInfoSchema).max(10),
-  page: z.number().int().positive(),
-  page_size: z.number().int().positive().max(10),
-  total_items: z.number().int().nonnegative(),
-  total_pages: z.number().int().nonnegative(),
-}).strict();
+export const lookupStatusResultSchema = z
+  .object({
+    items: z.array(permohonanInfoSchema).max(10),
+    page: z.number().int().positive(),
+    page_size: z.number().int().positive().max(10),
+    total_items: z.number().int().nonnegative(),
+    total_pages: z.number().int().nonnegative(),
+  })
+  .strict();
 export const lookupStatusEnvelopeSchema = ppidToolEnvelope(lookupStatusResultSchema);
 
 // Validate Information Request
-export const validateInformationRequestInputSchema = z.object({
-  nama_lengkap: z.string(),
-  nik: z.string(),
-  alamat: z.string(),
-  pekerjaan: z.string(),
-  no_telpon: z.string(),
-  email: z.string(),
-  rincian_informasi: z.string(),
-  tujuan_penggunaan: z.string(),
-  cara_memperoleh: z.enum(["melihat_membaca", "mendengarkan", "salinan"]),
-  cara_mendapatkan_salinan: z.enum(["ambil_langsung", "email", "pos", "kurir"]),
-}).strict();
+export const validateInformationRequestInputSchema = z
+  .object({
+    nama_lengkap: z.string(),
+    nik: z.string(),
+    alamat: z.string(),
+    pekerjaan: z.string(),
+    no_telpon: z.string(),
+    email: z.string(),
+    rincian_informasi: z.string(),
+    tujuan_penggunaan: z.string(),
+    cara_memperoleh: z.enum(["melihat_membaca", "mendengarkan", "salinan"]),
+    cara_mendapatkan_salinan: z.enum(["ambil_langsung", "email", "pos", "kurir"]),
+  })
+  .strict();
 
-export const validateResultSchema = z.object({
-  valid: z.boolean(),
-  missing_fields: z.array(z.string()),
-}).strict();
+export const validateResultSchema = z
+  .object({
+    valid: z.boolean(),
+    missing_fields: z.array(z.string()),
+  })
+  .strict();
 
 export const validateEnvelopeSchema = ppidToolEnvelope(validateResultSchema);
 
 // Create Information Request
 export const createInformationRequestInputSchema = validateInformationRequestInputSchema.extend({
-  idempotency_key: z.string().uuid(),
+  idempotency_key: z.uuid(),
 });
 
-export const createResultSchema = z.object({
-  status: z.enum(["submitted", "duplicate", "unknown"]),
-  ticket_number: z.string(),
-}).strict();
+export const createResultSchema = z
+  .object({
+    status: z.enum(["submitted", "duplicate", "unknown"]),
+    ticket_number: z.string(),
+  })
+  .strict();
 
 export const createEnvelopeSchema = ppidToolEnvelope(createResultSchema);
 
 // Reconcile
-export const reconcileInputSchema = z.object({
-  ticket_number: z.string(),
-}).strict();
+export const reconcileInputSchema = z
+  .object({
+    ticket_number: z.string(),
+  })
+  .strict();
 
 export const reconcileEnvelopeSchema = ppidToolEnvelope(z.array(permohonanInfoSchema));
 

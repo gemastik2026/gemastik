@@ -16,24 +16,34 @@ import {
   duplicateSkillCollectionAction,
 } from "./actions";
 
-const skillStatuses = new Set<SkillCollectionFilter>(["all", "published", "unpublished", "archived"]);
+const skillStatuses = new Set<SkillCollectionFilter>([
+  "all",
+  "published",
+  "unpublished",
+  "archived",
+]);
 
 function parseSkillStatus(value: string | string[] | undefined): SkillCollectionFilter {
   const normalized = Array.isArray(value) ? value[0] : value;
   return normalized && skillStatuses.has(normalized as SkillCollectionFilter)
-    ? normalized as SkillCollectionFilter
+    ? (normalized as SkillCollectionFilter)
     : "all";
 }
 
-export default async function PlatformSkillsPage({ searchParams }: {
+export default async function PlatformSkillsPage({
+  searchParams,
+}: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const management = await requirePlatformManagementContext();
   const raw = await searchParams;
   const ownerFilter = parseResourceOwnerFilter(raw.owner);
-  const ownerFilterValue = ownerFilter.kind === "all"
-    ? undefined
-    : ownerFilter.kind === "platform" ? "platform" : ownerFilter.institutionId;
+  const ownerFilterValue =
+    ownerFilter.kind === "all"
+      ? undefined
+      : ownerFilter.kind === "platform"
+        ? "platform"
+        : ownerFilter.institutionId;
   const search = readSearchParam(raw.search)?.slice(0, 120);
   const status = parseSkillStatus(raw.status);
   const page = parsePageParam(raw.page);
@@ -62,7 +72,16 @@ export default async function PlatformSkillsPage({ searchParams }: {
         skillsBasePath="/platform/skills"
         pathname="/platform/skills"
         ownerFilter={ownerFilterValue}
-        ownerOptions={ownerOptions.map((option) => ({ value: option.institutionId!, label: `${option.institutionName ?? option.institutionSlug} · ${option.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}` }))}
+        ownerOptions={ownerOptions.flatMap((option) =>
+          option.institutionId === null
+            ? []
+            : [
+                {
+                  value: option.institutionId,
+                  label: `${String(option.institutionName ?? option.institutionSlug)} · ${option.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}`,
+                },
+              ],
+        )}
         searchValue={search}
         statusValue={status}
         pagination={collection}

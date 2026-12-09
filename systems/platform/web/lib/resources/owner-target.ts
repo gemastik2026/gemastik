@@ -7,8 +7,7 @@ import { apiServerRequest } from "@/lib/api/server-request";
 import { institutionScope, platformScope, type ResourceScope } from "./scope";
 
 export type PlatformOwnerRequest =
-  | { kind: "platform" }
-  | { kind: "institution"; institutionId: string };
+  { kind: "platform" } | { kind: "institution"; institutionId: string };
 
 type LoadedInstitution = {
   id: string;
@@ -23,10 +22,7 @@ export type PlatformOwnerTargetDependencies = {
 export class PlatformOwnerTargetError extends Error {
   readonly code: "PLATFORM_OWNER_INVALID" | "PLATFORM_OWNER_INACTIVE";
 
-  constructor(
-    code: "PLATFORM_OWNER_INVALID" | "PLATFORM_OWNER_INACTIVE",
-    message: string,
-  ) {
+  constructor(code: "PLATFORM_OWNER_INVALID" | "PLATFORM_OWNER_INACTIVE", message: string) {
     super(message);
     this.name = "PlatformOwnerTargetError";
     this.code = code;
@@ -43,7 +39,7 @@ const defaultDependencies: PlatformOwnerTargetDependencies = {
     const response = await apiServerRequest<{ institution: LoadedInstitution }>(
       `/api/platform/institutions/${institutionId}`,
     );
-    return response.ok ? response.data?.institution ?? null : null;
+    return response.ok ? (response.data?.institution ?? null) : null;
   },
 };
 
@@ -56,10 +52,7 @@ export async function resolvePlatformOwnerTarget(
 
   const parsed = ownerRequestSchema.safeParse(request);
   if (!parsed.success) {
-    throw new PlatformOwnerTargetError(
-      "PLATFORM_OWNER_INVALID",
-      "Pemilik resource tidak valid.",
-    );
+    throw new PlatformOwnerTargetError("PLATFORM_OWNER_INVALID", "Pemilik resource tidak valid.");
   }
 
   if (parsed.data.kind === "platform") return platformScope();

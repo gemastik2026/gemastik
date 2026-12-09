@@ -32,7 +32,12 @@ type CitationMapping = {
     storage_path: string | null;
     serving_state: string;
   };
-  revision: { id: string; knowledge_space_id: string; serving_state: string; title_snapshot: string | null };
+  revision: {
+    id: string;
+    knowledge_space_id: string;
+    serving_state: string;
+    title_snapshot: string | null;
+  };
 };
 
 type ScrapeCitationMetadata = {
@@ -46,7 +51,9 @@ type ScrapeCitationMetadata = {
 
 const spaceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function replicaIdentity(row: Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">) {
+function replicaIdentity(
+  row: Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">,
+) {
   return `${row.source_id}:${row.revision_id}:${row.content_checksum}`;
 }
 
@@ -54,28 +61,32 @@ function replicaIdentity(row: Pick<CitationMapping, "source_id" | "revision_id" 
  * id (UUID) and the singleton global Agent. The legacy text "global" singleton
  * is never citable. */
 function sameSpaceIdentity(row: CitationMapping) {
-  return row.agent_id === GLOBAL_AGENT_ID
-    && spaceIdPattern.test(row.knowledge_space_id)
-    && row.source.knowledge_space_id === row.knowledge_space_id
-    && row.revision.knowledge_space_id === row.knowledge_space_id;
+  return (
+    row.agent_id === GLOBAL_AGENT_ID &&
+    spaceIdPattern.test(row.knowledge_space_id) &&
+    row.source.knowledge_space_id === row.knowledge_space_id &&
+    row.revision.knowledge_space_id === row.knowledge_space_id
+  );
 }
 
 function isDirectlyCitable(row: CitationMapping) {
   if (
     !sameSpaceIdentity(row) ||
     !["serving", "pending_deactivation"].includes(row.source.serving_state)
-  ) return false;
+  )
+    return false;
   if (row.state === "serving") return row.revision.serving_state === "serving";
-  return row.state === "deleting" && ["serving", "not_serving", "deactivated"].includes(row.revision.serving_state);
+  return (
+    row.state === "deleting" &&
+    ["serving", "not_serving", "deactivated"].includes(row.revision.serving_state)
+  );
 }
 
 /** Eligibility is Platform owner or institution owner with institutions.status=active. */
 function isEligibleOwner(row: CitationMapping) {
   const space = row.knowledge_space;
-  if (!space) return false;
   if (space.owner_scope === "platform") return space.institution_id === null;
-  return space.institution_id !== null
-    && space.institutions?.status === "active";
+  return space.institution_id !== null && space.institutions?.status === "active";
 }
 
 const MAX_RELATED_CITATION_URLS = 50;
@@ -108,9 +119,7 @@ function verifiedImageUrl(value: unknown): string | null {
   const url = verifiedHttpUrl(value);
   if (!url) return null;
   try {
-    return IMAGE_HOSTS_TO_EXCLUDE.has(new URL(url).hostname.toLowerCase())
-      ? null
-      : url;
+    return IMAGE_HOSTS_TO_EXCLUDE.has(new URL(url).hostname.toLowerCase()) ? null : url;
   } catch {
     return null;
   }
@@ -132,23 +141,22 @@ function citationMappingKey(sourceId: string, revisionId: string) {
   return `${sourceId}:${revisionId}`;
 }
 
-export async function projectCitations(
-  supabase: SupabaseClient<Database>,
-  input: CitationInput,
-) {
+export async function projectCitations(supabase: SupabaseClient<Database>, input: CitationInput) {
   const keys = [...new Set(input.references.map((reference) => reference.documentKey))];
   const { data, error } = await supabase
     .from("lightrag_document_mappings")
-    .select(`
+    .select(
+      `
       document_key,knowledge_space_id,agent_id,state,source_id,revision_id,content_checksum,
       knowledge_space:knowledge_spaces!inner(owner_scope,institution_id,institutions(status)),
       source:knowledge_sources!inner(id,knowledge_space_id,title,kind,source_url,storage_path,serving_state),
       revision:knowledge_source_revisions!inner(id,knowledge_space_id,serving_state,title_snapshot)
-    `)
+    `,
+    )
     .eq("agent_id", GLOBAL_AGENT_ID)
     .in("document_key", keys);
   if (error) throw error;
-  const byKey = new Map((data ?? []).map((row) => [row.document_key, row as CitationMapping]));
+  const byKey = new Map(data.map((row) => [row.document_key, row as CitationMapping]));
   if (byKey.size !== keys.length) {
     throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
       code: "REFERENCE_SCOPE_MISMATCH",
@@ -181,7 +189,11 @@ export async function projectCitations(
       .eq("state", "serving");
     if (replicaError) throw replicaError;
     const servingIdentities = new Set(
-      (servingReplicas ?? []).map((row) => replicaIdentity(row as Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">)),
+      servingReplicas.map((row) =>
+        replicaIdentity(
+          row as Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">,
+        ),
+      ),
     );
     if (unresolved.some((row) => !servingIdentities.has(replicaIdentity(row)))) {
       throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
@@ -200,13 +212,13 @@ export async function projectCitations(
     const { data: scrapeRows, error: scrapeError } = await supabase
       .from("web_scrape_item_revisions")
       .select("knowledge_space_id,knowledge_source_id,promoted_revision_id,state,links,images")
-      .eq("knowledge_space_id", webRows[0]!.knowledge_space_id)
+      .eq("knowledge_space_id", webRows[0].knowledge_space_id)
       .in("knowledge_source_id", sourceIds)
       .in("promoted_revision_id", revisionIds);
     if (!scrapeError) {
-      for (const row of (scrapeRows ?? []) as unknown as ScrapeCitationMetadata[]) {
+      for (const row of scrapeRows as unknown as ScrapeCitationMetadata[]) {
         if (row.state !== "indexed" || !row.promoted_revision_id) continue;
-        if (row.knowledge_space_id !== webRows[0]!.knowledge_space_id) continue;
+        if (row.knowledge_space_id !== webRows[0].knowledge_space_id) continue;
         scrapeByMapping.set(
           citationMappingKey(row.knowledge_source_id, row.promoted_revision_id),
           row,
@@ -216,22 +228,24 @@ export async function projectCitations(
   }
 
   const projected = input.references.map((reference) => {
-    const row = byKey.get(reference.documentKey)!;
-    const pageUrl = (row.source.kind === "url" || row.source.kind === "web")
-      ? verifiedHttpUrl(row.source.source_url)
-      : null;
-    const scrapeMetadata = scrapeByMapping.get(
-      citationMappingKey(row.source.id, row.revision.id),
-    );
+    const row = byKey.get(reference.documentKey);
+    if (!row) {
+      throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
+        code: "REFERENCE_SCOPE_MISMATCH",
+      });
+    }
+    const pageUrl =
+      row.source.kind === "url" || row.source.kind === "web"
+        ? verifiedHttpUrl(row.source.source_url)
+        : null;
+    const scrapeMetadata = scrapeByMapping.get(citationMappingKey(row.source.id, row.revision.id));
     const links = verifiedUrlList(scrapeMetadata?.links);
     const images = verifiedImageList(scrapeMetadata?.images);
     const citation: Citation = {
       sourceId: row.source.id,
       referenceId: reference.referenceId,
       title: row.revision.title_snapshot ?? row.source.title,
-      location: pageUrl
-        ? { type: "url", url: pageUrl }
-        : { type: "file" },
+      location: pageUrl ? { type: "url", url: pageUrl } : { type: "file" },
       ...(links.length > 0 ? { links } : {}),
       ...(images.length > 0 ? { images } : {}),
     };

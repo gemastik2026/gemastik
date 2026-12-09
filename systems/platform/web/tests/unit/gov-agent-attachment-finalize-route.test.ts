@@ -31,7 +31,7 @@ vi.mock("@/lib/gov-agent/http", () => ({
 }));
 
 vi.mock("@/lib/gov-agent/attachments/repository", () => ({
-  AttachmentRepositoryImpl: class {},
+  AttachmentRepositoryImpl: vi.fn(),
 }));
 
 vi.mock("@/lib/gov-agent/attachments/inspection", () => ({
@@ -60,18 +60,14 @@ describe("POST /api/gov-agent/conversations/:id/attachments/:attachmentId/finali
       ),
     );
 
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/finalize/route"
-    );
-    const response = await POST(
-      new NextRequest("http://localhost", { method: "POST" }),
-      {
-        params: Promise.resolve({
-          conversationId: "conv-1",
-          attachmentId: "att-1",
-        }),
-      },
-    );
+    const { POST } =
+      await import("@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/finalize/route");
+    const response = await POST(new NextRequest("http://localhost", { method: "POST" }), {
+      params: Promise.resolve({
+        conversationId: "conv-1",
+        attachmentId: "att-1",
+      }),
+    });
 
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: "MIME_MISMATCH" });

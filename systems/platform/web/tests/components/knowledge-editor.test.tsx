@@ -2,7 +2,10 @@ import { useReducer, useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { KnowledgeEditor, type KnowledgeEditorProps } from "@/components/knowledge/knowledge-editor";
+import {
+  KnowledgeEditor,
+  type KnowledgeEditorProps,
+} from "@/components/knowledge/knowledge-editor";
 import {
   captureKnowledgeSave,
   knowledgeEditorReducer,
@@ -72,7 +75,9 @@ type RenderEditorOptions = {
 
 function renderEditor(options: RenderEditorOptions = {}) {
   const {
-    onSave = vi.fn().mockResolvedValue({ revisionId, editVersion, jobId, status: "indexing" as const }),
+    onSave = vi
+      .fn()
+      .mockResolvedValue({ revisionId, editVersion, jobId, status: "indexing" as const }),
     latestJob = null,
     latestRevision = null,
     initial = {},
@@ -93,7 +98,8 @@ function renderEditor(options: RenderEditorOptions = {}) {
           if (result.error.code === "VERSION_CONFLICT") {
             dispatch({
               type: "saveConflicted",
-              currentEditVersion: result.error.currentEditVersion ?? stateRef.current.serverEditVersion,
+              currentEditVersion:
+                result.error.currentEditVersion ?? stateRef.current.serverEditVersion,
               message: "Konten berubah di sesi lain",
             });
           } else {
@@ -114,12 +120,24 @@ function renderEditor(options: RenderEditorOptions = {}) {
       state,
       latestJob,
       latestRevision,
-      onTitleChange: (value) => dispatch({ type: "draftTitleChanged", value }),
-      onMarkdownChange: (value) => dispatch({ type: "draftMarkdownChanged", value }),
-      onReset: () => dispatch({ type: "reset" }),
-      onSave: () => { runSave(); },
-      onLoadLatest: () => dispatch({ type: "loadLatest", ...latestSnapshot }),
-      onOverwrite: () => { runSave(); },
+      onTitleChange: (value) => {
+        dispatch({ type: "draftTitleChanged", value });
+      },
+      onMarkdownChange: (value) => {
+        dispatch({ type: "draftMarkdownChanged", value });
+      },
+      onReset: () => {
+        dispatch({ type: "reset" });
+      },
+      onSave: () => {
+        void runSave();
+      },
+      onLoadLatest: () => {
+        dispatch({ type: "loadLatest", ...latestSnapshot });
+      },
+      onOverwrite: () => {
+        void runSave();
+      },
     };
 
     return <KnowledgeEditor {...editorProps} />;
@@ -249,7 +267,9 @@ describe("KnowledgeEditor", () => {
   it("announces the indexing progress with the revision number through role=status", async () => {
     renderEditor({ latestRevision: indexingRevision });
     expect(screen.getByRole("status")).toHaveTextContent("Mengindeks versi 3");
-    expect(screen.getByRole("status")).not.toHaveTextContent("5f8f0e1e-8f0a-4a9c-9a5e-1234567890ab");
+    expect(screen.getByRole("status")).not.toHaveTextContent(
+      "5f8f0e1e-8f0a-4a9c-9a5e-1234567890ab",
+    );
   });
 
   it("shows Siap when the latest revision is ready", () => {
@@ -288,7 +308,9 @@ describe("KnowledgeEditor", () => {
   it("enables an unchanged save when the latest index job failed", () => {
     renderEditor({ latestJob: failedJob });
     expect(screen.getByRole("button", { name: "Simpan & indeks ulang" })).toBeEnabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Gagal indeks — simpan lagi untuk mencoba kembali");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Gagal indeks — simpan lagi untuk mencoba kembali",
+    );
   });
 
   it("keeps fields enabled while an index job is running", () => {
@@ -305,7 +327,11 @@ describe("KnowledgeEditor", () => {
     await userEvent.type(markdown, "Draft lokal saya");
     await userEvent.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     deferred.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 2 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 2,
+      },
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Konten berubah di sesi lain");
@@ -326,7 +352,11 @@ describe("KnowledgeEditor", () => {
     await user.type(markdown, "Draft lokal");
     await user.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     deferred.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 3 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 3,
+      },
     });
     await user.click(await screen.findByRole("button", { name: "Muat versi terbaru" }));
 
@@ -347,7 +377,11 @@ describe("KnowledgeEditor", () => {
     await user.type(markdown, "Versi saya");
     await user.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     first.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 2 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 2,
+      },
     });
     await user.click(await screen.findByRole("button", { name: "Timpa dengan perubahan saya" }));
     expect(screen.getByRole("button", { name: "Menyimpan..." })).toBeDisabled();
@@ -355,6 +389,8 @@ describe("KnowledgeEditor", () => {
     second.resolve({ revisionId: "rev-3", editVersion: 3, jobId: "job-3", status: "indexing" });
     expect(await screen.findByDisplayValue("Versi saya")).toBeVisible();
     expect(screen.queryByText("Belum disimpan")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Timpa dengan perubahan saya" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Timpa dengan perubahan saya" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -30,7 +30,7 @@ COPY systems/dpmptsp/web systems/dpmptsp/web
 RUN npm run build --workspace @gemastik/dpmptsp-web
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
-USER nginx
+USER 101
 COPY --from=builder /app/systems/dpmptsp/web/dist /usr/share/nginx/html
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

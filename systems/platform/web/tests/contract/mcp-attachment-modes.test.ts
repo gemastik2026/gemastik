@@ -15,14 +15,16 @@ describe("MCP attachment transfer mode contract", () => {
   });
 
   it("document envelope shape matches contract", () => {
-    const envelopeSchema = z.object({
-      fieldKey: z.string(),
-      filename: z.string(),
-      mimeType: z.string(),
-      byteSize: z.number().int().nonnegative(),
-      checksum: z.string().length(64),
-      contentBase64: z.string(),
-    }).strict();
+    const envelopeSchema = z
+      .object({
+        fieldKey: z.string(),
+        filename: z.string(),
+        mimeType: z.string(),
+        byteSize: z.number().int().nonnegative(),
+        checksum: z.string().length(64),
+        contentBase64: z.string(),
+      })
+      .strict();
 
     const envelope = {
       fieldKey: "ktp_scan",
@@ -37,16 +39,18 @@ describe("MCP attachment transfer mode contract", () => {
   });
 
   it("delivery record shape matches contract", () => {
-    const deliveryRecordSchema = z.object({
-      id: z.string(),
-      attachmentId: z.string(),
-      operation: z.string(),
-      publishedVersionId: z.string(),
-      idempotencyKey: z.string(),
-      mode: transferModeSchema,
-      outcome: z.enum(["success", "failed", "unknown"]),
-      createdAt: z.string().datetime(),
-    }).strict();
+    const deliveryRecordSchema = z
+      .object({
+        id: z.string(),
+        attachmentId: z.string(),
+        operation: z.string(),
+        publishedVersionId: z.string(),
+        idempotencyKey: z.string(),
+        mode: transferModeSchema,
+        outcome: z.enum(["success", "failed", "unknown"]),
+        createdAt: z.iso.datetime(),
+      })
+      .strict();
 
     const record = {
       id: "del-1",
@@ -64,21 +68,27 @@ describe("MCP attachment transfer mode contract", () => {
 
   it("dispatch result shape matches contract", () => {
     const dispatchResultSchema = z.discriminatedUnion("status", [
-      z.object({
-        status: z.literal("success"),
-        mode: transferModeSchema,
-        deliveryId: z.string().optional(),
-        toolResult: z.any().optional(),
-      }).strict(),
-      z.object({
-        status: z.literal("failed"),
-        code: z.string(),
-        message: z.string().optional(),
-      }).strict(),
-      z.object({
-        status: z.literal("unknown"),
-        verificationHint: z.string().optional(),
-      }).strict(),
+      z
+        .object({
+          status: z.literal("success"),
+          mode: transferModeSchema,
+          deliveryId: z.string().optional(),
+          toolResult: z.any().optional(),
+        })
+        .strict(),
+      z
+        .object({
+          status: z.literal("failed"),
+          code: z.string(),
+          message: z.string().optional(),
+        })
+        .strict(),
+      z
+        .object({
+          status: z.literal("unknown"),
+          verificationHint: z.string().optional(),
+        })
+        .strict(),
     ]);
 
     const success = { status: "success" as const, mode: "direct" as const };

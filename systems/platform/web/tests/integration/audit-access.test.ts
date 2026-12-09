@@ -21,7 +21,8 @@ suite("tenant audit database access", () => {
     }
 
     for (const [index, userId] of userIds.entries()) {
-      const institution = await admin!.from("institutions")
+      const institution = await admin!
+        .from("institutions")
         .insert({
           name: `Audit tenant ${index} ${suffix}`,
           slug: `audit-tenant-${index}-${suffix}`,
@@ -43,8 +44,12 @@ suite("tenant audit database access", () => {
   });
 
   afterAll(async () => {
-    await admin?.from("audit_events").delete().in("object_id", [auditObjectId, `${auditObjectId}-other`]);
-    for (const institutionId of institutionIds) await admin?.from("institutions").delete().eq("id", institutionId);
+    await admin
+      ?.from("audit_events")
+      .delete()
+      .in("object_id", [auditObjectId, `${auditObjectId}-other`]);
+    for (const institutionId of institutionIds)
+      await admin?.from("institutions").delete().eq("id", institutionId);
     for (const userId of userIds) await admin?.auth.admin.deleteUser(userId);
   });
 

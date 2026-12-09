@@ -4,9 +4,8 @@ import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import { handleMutationInterruption, initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { integrationEnabled, stubServerEnv } from "./helpers/supabase";
 
-const suite = integrationEnabled && process.env.PPID_FORWARD_TEST === "true"
-  ? describe
-  : describe.skip;
+const suite =
+  integrationEnabled && process.env.PPID_FORWARD_TEST === "true" ? describe : describe.skip;
 
 suite("PPID discovered read-only forward flows", () => {
   let live: Awaited<ReturnType<typeof loadLiveGovAgent>>;
@@ -55,8 +54,14 @@ suite("PPID discovered read-only forward flows", () => {
     const skill = live.skills.find((candidate) => candidate.name === "Pengajuan Keberatan");
     expect(skill).toBeDefined();
     expect(skill!.fields.filter((field) => field.required).map((field) => field.fieldKey)).toEqual([
-      "nomor_permohonan", "nama_lengkap", "email", "alamat", "no_telpon",
-      "jenis_keberatan", "alasan_keberatan", "kasus_posisi",
+      "nomor_permohonan",
+      "nama_lengkap",
+      "email",
+      "alamat",
+      "no_telpon",
+      "jenis_keberatan",
+      "alasan_keberatan",
+      "kasus_posisi",
     ]);
 
     const mutation = discoveredTool("ppid.create_objection");
@@ -71,7 +76,8 @@ suite("PPID discovered read-only forward flows", () => {
         email: "warga-forward@example.invalid",
         alamat: "Jalan Uji Nomor 1",
         no_telpon: "0812345678",
-        jenis_keberatan: skill!.fields.find((field) => field.fieldKey === "jenis_keberatan")!.validation.options![0],
+        jenis_keberatan: skill!.fields.find((field) => field.fieldKey === "jenis_keberatan")!
+          .validation.options![0],
         alasan_keberatan: "Alasan keberatan untuk pengujian gerbang tanpa pengiriman.",
         kasus_posisi: "Kasus posisi untuk pengujian gerbang tanpa pengiriman.",
       },

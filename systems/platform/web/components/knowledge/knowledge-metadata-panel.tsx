@@ -29,18 +29,13 @@ export function KnowledgeMetadataPanel({
           <dd>{detail.mimeType ?? "—"}</dd>
           <dt className="text-muted-foreground">Ukuran</dt>
           <dd>
-            {detail.byteSize === null
-              ? "—"
-              : `${detail.byteSize.toLocaleString("id-ID")} byte`}
+            {detail.byteSize === null ? "—" : `${detail.byteSize.toLocaleString("id-ID")} byte`}
           </dd>
           {originalHref ? (
             <>
               <dt className="text-muted-foreground">File asli</dt>
               <dd>
-                <a
-                  className="text-primary underline underline-offset-4"
-                  href={originalHref}
-                >
+                <a className="text-primary underline underline-offset-4" href={originalHref}>
                   Lihat file asli
                 </a>
               </dd>

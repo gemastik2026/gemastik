@@ -87,13 +87,17 @@ suite("Gov-Agent HTTP integration", () => {
     });
 
     if (process.env.APP_URL?.startsWith("http://localhost:3000")) {
-      expect(() => checkOrigin(matchReq)).not.toThrow();
+      expect(() => {
+        checkOrigin(matchReq);
+      }).not.toThrow();
     }
 
     const badReq = new NextRequest("http://localhost", {
       headers: { origin: "https://evil.com" },
     });
-    expect(() => checkOrigin(badReq)).toThrow("ORIGIN_REJECTED");
+    expect(() => {
+      checkOrigin(badReq);
+    }).toThrow("ORIGIN_REJECTED");
   });
 
   it("getClientIp reads from trusted header", () => {
@@ -133,10 +137,7 @@ suite("Gov-Agent HTTP integration", () => {
     expect(created.version).toBe(0);
     expect(created.state).toBe("routing");
 
-    const loaded = await svc.getConversation(
-      created.conversationId,
-      bindingHash,
-    );
+    const loaded = await svc.getConversation(created.conversationId, bindingHash);
     expect(loaded.conversationId).toBe(created.conversationId);
     expect(loaded.version).toBe(0);
 

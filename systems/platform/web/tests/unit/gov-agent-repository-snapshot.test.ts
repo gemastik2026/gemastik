@@ -11,15 +11,42 @@ function supabaseStub(overrides: {
   const tableCalls: Array<{ table: string; method: string; args: unknown[] }> = [];
   const query = () => {
     const chain: Record<string, unknown> = {
-      select: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "select", args }); return chain; },
-      update: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "update", args }); return chain; },
-      insert: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "insert", args }); return chain; },
-      upsert: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "upsert", args }); return chain; },
-      eq: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "eq", args }); return chain; },
-      is: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "is", args }); return chain; },
-      not: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "not", args }); return chain; },
-      order: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "order", args }); return chain; },
-      limit: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "limit", args }); return chain; },
+      select: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "select", args });
+        return chain;
+      },
+      update: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "update", args });
+        return chain;
+      },
+      insert: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "insert", args });
+        return chain;
+      },
+      upsert: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "upsert", args });
+        return chain;
+      },
+      eq: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "eq", args });
+        return chain;
+      },
+      is: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "is", args });
+        return chain;
+      },
+      not: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "not", args });
+        return chain;
+      },
+      order: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "order", args });
+        return chain;
+      },
+      limit: (...args: unknown[]) => {
+        tableCalls.push({ table: "unknown", method: "limit", args });
+        return chain;
+      },
       maybeSingle: async () => ({ data: overrides.snapshotRow ?? null, error: null }),
       single: async () => ({ data: { id: "turn-1", version: 2 }, error: null }),
     };
@@ -45,18 +72,20 @@ function loadViewClientStub() {
     expires_at: "2026-09-01T00:00:00.000Z",
     session_status: "active",
   };
-  const messages = [{
-    id: "00000000-0000-4000-8000-000000000002",
-    role: "user",
-    content: "Baca dokumen dan gambar ini",
-    status: "committed",
-    citations: [],
-    attachment_ids: [
-      "00000000-0000-4000-8000-000000000010",
-      "00000000-0000-4000-8000-000000000011",
-      "00000000-0000-4000-8000-000000000012",
-    ],
-  }];
+  const messages = [
+    {
+      id: "00000000-0000-4000-8000-000000000002",
+      role: "user",
+      content: "Baca dokumen dan gambar ini",
+      status: "committed",
+      citations: [],
+      attachment_ids: [
+        "00000000-0000-4000-8000-000000000010",
+        "00000000-0000-4000-8000-000000000011",
+        "00000000-0000-4000-8000-000000000012",
+      ],
+    },
+  ];
   const attachments = [
     {
       id: "00000000-0000-4000-8000-000000000010",
@@ -81,14 +110,16 @@ function loadViewClientStub() {
       expires_at: "2026-09-01T00:00:00.000Z",
     },
   ];
-  const artifacts = [{
-    attachment_id: attachments[0].id,
-    processing_state: "ready",
-    safe_failure_code: null,
-    encrypted_artifact_ref: "artifacts/conv/attachment/document.md",
-    artifact_iv: "a".repeat(24),
-    artifact_authentication_tag: "b".repeat(32),
-  }];
+  const artifacts = [
+    {
+      attachment_id: attachments[0].id,
+      processing_state: "ready",
+      safe_failure_code: null,
+      encrypted_artifact_ref: "artifacts/conv/attachment/document.md",
+      artifact_iv: "a".repeat(24),
+      artifact_authentication_tag: "b".repeat(32),
+    },
+  ];
   const rows: Record<string, unknown[]> = {
     agent_conversations: [conversation],
     agent_messages: messages,
@@ -202,14 +233,16 @@ describe("message attachment ID persistence", () => {
       state: "active",
       gateState: gate,
       runState: null,
-      messages: [{
-        id: "00000000-0000-4000-8000-000000000020",
-        role: "user",
-        content: "Baca file ini",
-        status: "committed",
-        attachmentIds: [attachmentId],
-        citations: [],
-      }],
+      messages: [
+        {
+          id: "00000000-0000-4000-8000-000000000020",
+          role: "user",
+          content: "Baca file ini",
+          status: "committed",
+          attachmentIds: [attachmentId],
+          citations: [],
+        },
+      ],
       event: { action: "turn_pending", state: "active", timestamp: new Date().toISOString() },
     });
 
@@ -247,11 +280,13 @@ describe("snapshot persistence (gate_state + run_state)", () => {
   it("loads and validates durable Skill activation state", async () => {
     const skillState = {
       schemaVersion: 1,
-      activations: [{
-        skillId: "00000000-0000-4000-8000-000000000010",
-        revisionId: "00000000-0000-4000-8000-000000000011",
-        activatedAtVersion: 2,
-      }],
+      activations: [
+        {
+          skillId: "00000000-0000-4000-8000-000000000010",
+          revisionId: "00000000-0000-4000-8000-000000000011",
+          activatedAtVersion: 2,
+        },
+      ],
     };
     const { client } = supabaseStub({
       snapshotRow: {
@@ -277,7 +312,11 @@ describe("snapshot persistence (gate_state + run_state)", () => {
       gateState: gate,
       runState: '{"$schemaVersion":"1.14"}',
       messages: [],
-      event: { action: "turn_pending", state: "awaiting_consent", timestamp: new Date().toISOString() },
+      event: {
+        action: "turn_pending",
+        state: "awaiting_consent",
+        timestamp: new Date().toISOString(),
+      },
     });
     const snapshot = tableCalls.find((call) => call.method === "upsert");
     expect(snapshot).toBeDefined();
@@ -291,16 +330,24 @@ describe("snapshot persistence (gate_state + run_state)", () => {
     const { client, calls } = supabaseStub({});
     const skillState = {
       schemaVersion: 1 as const,
-      activations: [{
-        skillId: "00000000-0000-4000-8000-000000000010",
-        revisionId: "00000000-0000-4000-8000-000000000011",
-        activatedAtVersion: 3,
-      }],
+      activations: [
+        {
+          skillId: "00000000-0000-4000-8000-000000000010",
+          revisionId: "00000000-0000-4000-8000-000000000011",
+          activatedAtVersion: 3,
+        },
+      ],
     };
     await new GovAgentRepositoryImpl(client).commitBoundary({
-      conversationId: "conv-1", turnId: "turn-1", expectedVersion: 1,
-      state: "active", gateState: initialGateState(), runState: null, skillState,
-      messages: [], event: { action: "turn_pending", state: "active", timestamp: new Date().toISOString() },
+      conversationId: "conv-1",
+      turnId: "turn-1",
+      expectedVersion: 1,
+      state: "active",
+      gateState: initialGateState(),
+      runState: null,
+      skillState,
+      messages: [],
+      event: { action: "turn_pending", state: "active", timestamp: new Date().toISOString() },
     });
     const boundary = calls.find((call) => call.fn === "commit_agent_workflow_boundary");
     expect(boundary?.args).toMatchObject({ p_skill_state: skillState, p_messages: [] });
@@ -429,7 +476,10 @@ describe("attachment repository capability and review reads", () => {
         },
       });
       const repo = new AttachmentRepositoryImpl(client);
-      await expect(repo.loadArtifact("att-1")).resolves.toMatchObject({ attachmentId: "att-1", processingState });
+      await expect(repo.loadArtifact("att-1")).resolves.toMatchObject({
+        attachmentId: "att-1",
+        processingState,
+      });
     }
   });
 
@@ -437,27 +487,32 @@ describe("attachment repository capability and review reads", () => {
     const { client, calls } = attachmentClientStub({});
     (client as unknown as { from: unknown }).from = () => {
       const chain: Record<string, unknown> = {};
-      for (const method of ["select", "eq", "order", "limit"]) chain[method] = (..._args: unknown[]) => chain;
+      for (const method of ["select", "eq", "order", "limit"])
+        chain[method] = (..._args: unknown[]) => chain;
       chain.maybeSingle = async () => ({ data: { review_version: 7 }, error: null });
       return chain;
     };
     const repo = new AttachmentRepositoryImpl(client);
-    await expect(repo.getCurrentReviewVersion({ conversationId: "conv-1", operation: "register" })).resolves.toBe(7);
+    await expect(
+      repo.getCurrentReviewVersion({ conversationId: "conv-1", operation: "register" }),
+    ).resolves.toBe(7);
     void calls;
   });
 
   it("sends the complete assignment set to the replace RPC atomically", async () => {
     const { client, rpcCalls } = attachmentClientStub({ rpcResult: 8 });
     const repo = new AttachmentRepositoryImpl(client);
-    await expect(repo.replaceReview({
-      conversationId: "conv-1",
-      operation: "register",
-      expectedReviewVersion: 7,
-      assignments: [
-        { attachmentId: "att-1", fieldKey: "front" },
-        { attachmentId: "att-2", fieldKey: "back" },
-      ],
-    })).resolves.toBe(8);
+    await expect(
+      repo.replaceReview({
+        conversationId: "conv-1",
+        operation: "register",
+        expectedReviewVersion: 7,
+        assignments: [
+          { attachmentId: "att-1", fieldKey: "front" },
+          { attachmentId: "att-2", fieldKey: "back" },
+        ],
+      }),
+    ).resolves.toBe(8);
     expect(rpcCalls[0]).toEqual({
       fn: "replace_attachment_review",
       args: {

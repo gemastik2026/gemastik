@@ -10,7 +10,8 @@ export async function insertInstitutionWithDefaultAgent(
     agentName?: string;
   },
 ) {
-  const institution = await db.from("institutions")
+  const institution = await db
+    .from("institutions")
     .insert({
       name: input.name,
       slug: input.slug,
@@ -20,7 +21,8 @@ export async function insertInstitutionWithDefaultAgent(
     .single();
   if (institution.error) throw institution.error;
 
-  const initialAgent = await db.from("agents")
+  const initialAgent = await db
+    .from("agents")
     .select("id,name,created_by,updated_by")
     .eq("institution_id", institution.data.id)
     .single();
@@ -31,7 +33,8 @@ export async function insertInstitutionWithDefaultAgent(
 
   let agent = initialAgent.data;
   if (input.agentName && input.agentName !== input.name) {
-    const renamed = await db.from("agents")
+    const renamed = await db
+      .from("agents")
       .update({ name: input.agentName, updated_by: input.createdBy })
       .eq("id", initialAgent.data.id)
       .eq("institution_id", institution.data.id)

@@ -10,9 +10,18 @@ function createSuccessResult(kind: "entrypoint" | "package"): ManagementActionRe
   kind: "entrypoint" | "package";
   files: SkillWorkingFile[];
   rootChecksum: string;
-  validation: { status: "valid" | "warning" | "invalid"; errors: Array<{ code: string; message: string; path: string | null }>; warnings: Array<{ code: string; message: string; path: string | null }> };
+  validation: {
+    status: "valid" | "warning" | "invalid";
+    errors: Array<{ code: string; message: string; path: string | null }>;
+    warnings: Array<{ code: string; message: string; path: string | null }>;
+  };
 }> {
-  const origin: SkillFileOrigin = { kind: "import", importId: "import-1", sourcePath: "test.skill", checksum: "a".repeat(64) };
+  const origin: SkillFileOrigin = {
+    kind: "import",
+    importId: "import-1",
+    sourcePath: "test.skill",
+    checksum: "a".repeat(64),
+  };
   return {
     status: "success",
     message: "Siap diimpor.",
@@ -83,17 +92,21 @@ describe("UploadSurface - import behavior", () => {
     await user.click(applyButton);
 
     expect(onApply).toHaveBeenCalledTimes(1);
-    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({
-      importId: "import-1",
-      kind: "package",
-    }));
+    expect(onApply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        importId: "import-1",
+        kind: "package",
+      }),
+    );
   });
 
   it("shows validation errors during import preview", async () => {
     const user = userEvent.setup();
     const validation = {
       status: "invalid" as const,
-      errors: [{ code: "SKILL_MD_COUNT", message: "Tidak ada SKILL.md.", path: null as string | null }],
+      errors: [
+        { code: "SKILL_MD_COUNT", message: "Tidak ada SKILL.md.", path: null as string | null },
+      ],
       warnings: [],
     };
     const onInspect = vi.fn().mockResolvedValue({

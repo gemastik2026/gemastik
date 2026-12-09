@@ -17,7 +17,9 @@ describe("platform health service", () => {
       authorize,
       now: () => new Date("2026-07-19T10:10:00.000Z"),
       checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 12, endpoint: "secret" }),
-      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: ["gemma4:26b"], prompt: "private" }),
+      checkAi: vi
+        .fn()
+        .mockResolvedValue({ status: "healthy", models: ["gemma4:26b"], prompt: "private" }),
       checkKnowledge: vi.fn().mockResolvedValue({
         lastJobAt: "2026-07-19T10:00:00.000Z",
         counts: { pending: 2, failed: 1 },
@@ -44,14 +46,18 @@ describe("platform health service", () => {
       knowledgeWorker: { status: "stale", counts: { pending: 2, failed: 1 } },
       mcp: { status: "degraded", counts: { healthy: 3, unhealthy: 1, unknown: 0 } },
     });
-    expect(JSON.stringify(health)).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
+    expect(JSON.stringify(health)).not.toMatch(
+      /endpoint|credential|token|content|prompt|input|response/i,
+    );
   });
 
   it("isolates failed checks and exposes only a safe error code", async () => {
     const service = createPlatformHealthService({
       authorize: vi.fn(),
       now: () => new Date("2026-07-19T10:10:00.000Z"),
-      checkSupabase: vi.fn().mockRejectedValue(Object.assign(new Error("token private"), { code: "DB_DOWN" })),
+      checkSupabase: vi
+        .fn()
+        .mockRejectedValue(Object.assign(new Error("token private"), { code: "DB_DOWN" })),
       checkAi: vi.fn().mockRejectedValue(new Error("prompt private")),
       checkKnowledge: vi.fn().mockRejectedValue(new Error("content private")),
       checkMcp: vi.fn().mockRejectedValue(new Error("endpoint private")),
@@ -59,10 +65,16 @@ describe("platform health service", () => {
     });
 
     const health = await service(actor);
-    expect(health.supabase).toEqual({ status: "unavailable", latencyMs: expect.any(Number), code: "DB_DOWN" });
+    expect(health.supabase).toEqual({
+      status: "unavailable",
+      latencyMs: expect.any(Number),
+      code: "DB_DOWN",
+    });
     expect(health.knowledgeWorker).toEqual({ status: "failing", lastJobAt: null, counts: {} });
     expect(health.mcp).toEqual({ status: "unknown", counts: {} });
-    expect(JSON.stringify(health)).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
+    expect(JSON.stringify(health)).not.toMatch(
+      /endpoint|credential|token|content|prompt|input|response/i,
+    );
   });
 
   it("projects unavailable SSH tunnel AI health without private metadata", async () => {
@@ -70,7 +82,10 @@ describe("platform health service", () => {
       authorize: vi.fn(),
       now: () => new Date("2026-07-19T10:10:00.000Z"),
       checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
-      checkAi: vi.fn().mockResolvedValue({ status: "tunnel_unavailable", message: "endpoint credential token private" }),
+      checkAi: vi.fn().mockResolvedValue({
+        status: "tunnel_unavailable",
+        message: "endpoint credential token private",
+      }),
       checkKnowledge: vi.fn().mockResolvedValue({ lastJobAt: null, counts: {} }),
       checkMcp: vi.fn().mockResolvedValue({ counts: {} }),
       checkScraping: vi.fn().mockResolvedValue({

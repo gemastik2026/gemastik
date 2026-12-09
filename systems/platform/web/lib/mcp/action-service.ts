@@ -47,8 +47,13 @@ type ApiHealth = {
 /** Revalidates the Platform MCP collection/detail and, for an institution-owned
  * connection, the actual owner's workspace after a mutation. Falls back to
  * Platform-only paths when the owner cannot be resolved (e.g. just deleted). */
-async function revalidateMcpConnection(ctx: McpAdminContext, connectionId: string, ownerScopeHint?: McpConnectionDetail["connection"]["owner"]) {
-  const owner = ownerScopeHint ?? (await getDetail(ctx.management, connectionId))?.connection.owner ?? null;
+async function revalidateMcpConnection(
+  ctx: McpAdminContext,
+  connectionId: string,
+  ownerScopeHint?: McpConnectionDetail["connection"]["owner"],
+) {
+  const owner =
+    ownerScopeHint ?? (await getDetail(ctx.management, connectionId))?.connection.owner ?? null;
   const scope = owner ? resourceScopeFromOwner(owner) : null;
   for (const path of resourceRevalidationPaths({
     domain: "mcp",
@@ -77,7 +82,9 @@ export async function getDetail(
     page: String(parsePageParam(options.page ?? 1)),
     pageSize: String(options.pageSize ?? DEFAULT_PAGE_SIZE),
   });
-  const response = await apiServerRequest<McpConnectionDetail>(`${connectionPath({ management }, connectionId)}?${params.toString()}`);
+  const response = await apiServerRequest<McpConnectionDetail>(
+    `${connectionPath({ management }, connectionId)}?${params.toString()}`,
+  );
   if (response.status === 404) return null;
   if (!response.ok || !response.data) throw new Error("Detail koneksi MCP tidak dapat dimuat.");
   return response.data;
@@ -112,9 +119,13 @@ export async function saveConnection(
   return { id: result.id };
 }
 
-export async function checkConnection(ctx: McpAdminContext, connectionId: string): Promise<McpHealth> {
+export async function checkConnection(
+  ctx: McpAdminContext,
+  connectionId: string,
+): Promise<McpHealth> {
   const { status, checkedAt, ...metadata } = await request<ApiHealth>(
-    `${connectionPath(ctx, connectionId)}/test`, { method: "POST" },
+    `${connectionPath(ctx, connectionId)}/test`,
+    { method: "POST" },
   );
   await revalidateMcpConnection(ctx, connectionId);
   return { status, checkedAt, metadata };
@@ -125,7 +136,8 @@ export async function discoverConnectionTools(
   connectionId: string,
 ): Promise<{ revision: number; toolCount: number }> {
   const result = await request<{ revision: number; tools: unknown[] }>(
-    `${connectionPath(ctx, connectionId)}/discover`, { method: "POST" },
+    `${connectionPath(ctx, connectionId)}/discover`,
+    { method: "POST" },
   );
   await revalidateMcpConnection(ctx, connectionId);
   return { revision: result.revision, toolCount: result.tools.length };

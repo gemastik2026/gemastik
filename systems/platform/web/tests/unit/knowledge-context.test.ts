@@ -35,15 +35,17 @@ const workspaceAdmin: AuthorizedInstitutionAdmin = {
   actor: {
     ...platformAdmin,
     globalRole: null,
-    memberships: [{
-      institutionId: INSTITUTION_ID,
-      institutionSlug: "dinas-kominfo",
-      institutionName: "Dinas Kominfo",
-      institutionLogoUrl: "",
-      institutionStatus: "active",
-      membershipStatus: "active",
-      role: "institution_admin",
-    }],
+    memberships: [
+      {
+        institutionId: INSTITUTION_ID,
+        institutionSlug: "dinas-kominfo",
+        institutionName: "Dinas Kominfo",
+        institutionLogoUrl: "",
+        institutionStatus: "active",
+        membershipStatus: "active",
+        role: "institution_admin",
+      },
+    ],
   },
   membership: {
     institutionId: INSTITUTION_ID,
@@ -72,7 +74,10 @@ type InstitutionRow = {
 function fakeSupabase(opts: {
   spaces: SpaceRow[];
   institutions?: InstitutionRow[];
-  insert?: (row: SpaceRow) => { data: SpaceRow | null; error: { code?: string; message: string } | null };
+  insert?: (row: SpaceRow) => {
+    data: SpaceRow | null;
+    error: { code?: string; message: string } | null;
+  };
   sources?: Array<{ id: string; knowledge_space_id: string }>;
 }) {
   const institutions = opts.institutions ?? [];
@@ -95,7 +100,9 @@ function fakeSupabase(opts: {
               return { select: () => ({ single: async () => result }) };
             }
             opts.spaces.unshift(row);
-            return { select: () => ({ single: async () => ({ data: opts.spaces[0], error: null }) }) };
+            return {
+              select: () => ({ single: async () => ({ data: opts.spaces[0], error: null }) }),
+            };
           },
         };
         return chain;
@@ -208,8 +215,9 @@ describe("owner-scoped Knowledge authorization contexts", () => {
   });
 
   it("rejects a browser route slug that differs from the verified membership", () => {
-    expect(() => createWorkspaceKnowledgeContext(workspaceAdmin, "attacker-space"))
-      .toThrow("institution slug does not match verified membership");
+    expect(() => createWorkspaceKnowledgeContext(workspaceAdmin, "attacker-space")).toThrow(
+      "institution slug does not match verified membership",
+    );
   });
 });
 
@@ -220,15 +228,18 @@ describe("knowledgeOwnerPrefix and knowledgeStoragePath", () => {
   });
 
   it("rejects an institution Space without an institution id", () => {
-    expect(() => knowledgeOwnerPrefix({ ...institutionSpace, institutionId: null }))
-      .toThrow("KNOWLEDGE_SPACE_OWNER_MISSING");
+    expect(() => knowledgeOwnerPrefix({ ...institutionSpace, institutionId: null })).toThrow(
+      "KNOWLEDGE_SPACE_OWNER_MISSING",
+    );
   });
 
   it("builds owner-derived storage paths below the source", () => {
-    expect(knowledgeStoragePath(platformSpace, "src-1", "original/a.pdf"))
-      .toBe("platform/src-1/original/a.pdf");
-    expect(knowledgeStoragePath(institutionSpace, "src-2", "revisions/r/abc.md"))
-      .toBe(`${INSTITUTION_ID}/src-2/revisions/r/abc.md`);
+    expect(knowledgeStoragePath(platformSpace, "src-1", "original/a.pdf")).toBe(
+      "platform/src-1/original/a.pdf",
+    );
+    expect(knowledgeStoragePath(institutionSpace, "src-2", "revisions/r/abc.md")).toBe(
+      `${INSTITUTION_ID}/src-2/revisions/r/abc.md`,
+    );
   });
 });
 
@@ -259,23 +270,33 @@ describe("canManageKnowledgeSpace", () => {
 describe("findKnowledgeSpaceForScope", () => {
   it("loads the seeded Platform Space for a platform context", async () => {
     const context = createPlatformKnowledgeContext(platformAdmin);
-    const space = await findKnowledgeSpaceForScope(context, fakeSupabase({
-      spaces: [{ id: PLATFORM_SPACE_ID, owner_scope: "platform", institution_id: null }],
-    }));
+    const space = await findKnowledgeSpaceForScope(
+      context,
+      fakeSupabase({
+        spaces: [{ id: PLATFORM_SPACE_ID, owner_scope: "platform", institution_id: null }],
+      }),
+    );
     expect(space).toEqual(platformSpace);
   });
 
   it("loads the exact institution Space for a workspace context", async () => {
     const context = createWorkspaceKnowledgeContext(workspaceAdmin, "dinas-kominfo");
-    const space = await findKnowledgeSpaceForScope(context, fakeSupabase({
-      spaces: [{ id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID }],
-      institutions: [{
-        id: INSTITUTION_ID,
-        slug: "dinas-kominfo",
-        name: "Dinas Kominfo",
-        status: "active",
-      }],
-    }));
+    const space = await findKnowledgeSpaceForScope(
+      context,
+      fakeSupabase({
+        spaces: [
+          { id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID },
+        ],
+        institutions: [
+          {
+            id: INSTITUTION_ID,
+            slug: "dinas-kominfo",
+            name: "Dinas Kominfo",
+            status: "active",
+          },
+        ],
+      }),
+    );
     expect(space).toEqual(institutionSpace);
   });
 
@@ -289,9 +310,12 @@ describe("findKnowledgeSpaceForScope", () => {
 describe("ensureKnowledgeSpaceForCreate", () => {
   it("returns the Platform Space for a platform create", async () => {
     const context = createPlatformKnowledgeContext(platformAdmin);
-    const space = await ensureKnowledgeSpaceForCreate(context, fakeSupabase({
-      spaces: [{ id: PLATFORM_SPACE_ID, owner_scope: "platform", institution_id: null }],
-    }));
+    const space = await ensureKnowledgeSpaceForCreate(
+      context,
+      fakeSupabase({
+        spaces: [{ id: PLATFORM_SPACE_ID, owner_scope: "platform", institution_id: null }],
+      }),
+    );
     expect(space.ownerScope).toBe("platform");
     expect(space.id).toBe(PLATFORM_SPACE_ID);
   });
@@ -308,15 +332,22 @@ describe("ensureKnowledgeSpaceForCreate", () => {
       contextInstitutionId: INSTITUTION_ID,
       contextInstitutionSlug: "dinas-kominfo",
     });
-    const space = await ensureKnowledgeSpaceForCreate(context, fakeSupabase({
-      spaces: [{ id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID }],
-      institutions: [{
-        id: INSTITUTION_ID,
-        slug: "dinas-kominfo",
-        name: "Dinas Kominfo",
-        status: "active",
-      }],
-    }));
+    const space = await ensureKnowledgeSpaceForCreate(
+      context,
+      fakeSupabase({
+        spaces: [
+          { id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID },
+        ],
+        institutions: [
+          {
+            id: INSTITUTION_ID,
+            slug: "dinas-kominfo",
+            name: "Dinas Kominfo",
+            status: "active",
+          },
+        ],
+      }),
+    );
     expect(space).toEqual(institutionSpace);
   });
 
@@ -324,12 +355,14 @@ describe("ensureKnowledgeSpaceForCreate", () => {
     const context = createWorkspaceKnowledgeContext(workspaceAdmin, "dinas-kominfo");
     const db = fakeSupabase({
       spaces: [],
-      institutions: [{
-        id: INSTITUTION_ID,
-        slug: "dinas-kominfo",
-        name: "Dinas Kominfo",
-        status: "active",
-      }],
+      institutions: [
+        {
+          id: INSTITUTION_ID,
+          slug: "dinas-kominfo",
+          name: "Dinas Kominfo",
+          status: "active",
+        },
+      ],
     });
     const first = await ensureKnowledgeSpaceForCreate(context, db);
     const second = await ensureKnowledgeSpaceForCreate(context, db);
@@ -340,16 +373,22 @@ describe("ensureKnowledgeSpaceForCreate", () => {
 
   it("handles the one-institution unique conflict by loading the existing Space", async () => {
     const context = createWorkspaceKnowledgeContext(workspaceAdmin, "dinas-kominfo");
-    const winner: SpaceRow = { id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID };
+    const winner: SpaceRow = {
+      id: INSTITUTION_SPACE_ID,
+      owner_scope: "institution",
+      institution_id: INSTITUTION_ID,
+    };
     const spaces: SpaceRow[] = [];
     const db = fakeSupabase({
       spaces,
-      institutions: [{
-        id: INSTITUTION_ID,
-        slug: "dinas-kominfo",
-        name: "Dinas Kominfo",
-        status: "active",
-      }],
+      institutions: [
+        {
+          id: INSTITUTION_ID,
+          slug: "dinas-kominfo",
+          name: "Dinas Kominfo",
+          status: "active",
+        },
+      ],
       insert: (_row: SpaceRow) => {
         spaces.unshift(winner);
         return { data: null, error: { code: "23505", message: "duplicate key" } };
@@ -364,38 +403,59 @@ describe("ensureKnowledgeSpaceForCreate", () => {
 describe("loadKnowledgeSpaceForResource", () => {
   it("loads and authorizes the source's Space for a workspace admin", async () => {
     const context = createWorkspaceKnowledgeContext(workspaceAdmin, "dinas-kominfo");
-    const space = await loadKnowledgeSpaceForResource({
-      context,
-      sourceId: "30000000-0000-4000-8000-000000000001",
-    }, fakeSupabase({
-      spaces: [{ id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID }],
-      institutions: [{
-        id: INSTITUTION_ID,
-        slug: "dinas-kominfo",
-        name: "Dinas Kominfo",
-        status: "active",
-      }],
-      sources: [{ id: "30000000-0000-4000-8000-000000000001", knowledge_space_id: INSTITUTION_SPACE_ID }],
-    }));
+    const space = await loadKnowledgeSpaceForResource(
+      {
+        context,
+        sourceId: "30000000-0000-4000-8000-000000000001",
+      },
+      fakeSupabase({
+        spaces: [
+          { id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID },
+        ],
+        institutions: [
+          {
+            id: INSTITUTION_ID,
+            slug: "dinas-kominfo",
+            name: "Dinas Kominfo",
+            status: "active",
+          },
+        ],
+        sources: [
+          { id: "30000000-0000-4000-8000-000000000001", knowledge_space_id: INSTITUTION_SPACE_ID },
+        ],
+      }),
+    );
     expect(space).toEqual(institutionSpace);
   });
 
   it("returns not-found for a missing source", async () => {
     const context = createWorkspaceKnowledgeContext(workspaceAdmin, "dinas-kominfo");
-    await expect(loadKnowledgeSpaceForResource({
-      context,
-      sourceId: "30000000-0000-4000-8000-000000000001",
-    }, fakeSupabase({ spaces: [], sources: [] }))).rejects.toThrow("Sumber tidak ditemukan.");
+    await expect(
+      loadKnowledgeSpaceForResource(
+        {
+          context,
+          sourceId: "30000000-0000-4000-8000-000000000001",
+        },
+        fakeSupabase({ spaces: [], sources: [] }),
+      ),
+    ).rejects.toThrow("Sumber tidak ditemukan.");
   });
 
   it("returns not-found for a source in a foreign Space", async () => {
     const context = createWorkspaceKnowledgeContext(workspaceAdmin, "dinas-kominfo");
-    await expect(loadKnowledgeSpaceForResource({
-      context,
-      sourceId: "30000000-0000-4000-8000-000000000001",
-    }, fakeSupabase({
-      spaces: [{ id: PLATFORM_SPACE_ID, owner_scope: "platform", institution_id: null }],
-      sources: [{ id: "30000000-0000-4000-8000-000000000001", knowledge_space_id: PLATFORM_SPACE_ID }],
-    }))).rejects.toThrow("Sumber tidak ditemukan.");
+    await expect(
+      loadKnowledgeSpaceForResource(
+        {
+          context,
+          sourceId: "30000000-0000-4000-8000-000000000001",
+        },
+        fakeSupabase({
+          spaces: [{ id: PLATFORM_SPACE_ID, owner_scope: "platform", institution_id: null }],
+          sources: [
+            { id: "30000000-0000-4000-8000-000000000001", knowledge_space_id: PLATFORM_SPACE_ID },
+          ],
+        }),
+      ),
+    ).rejects.toThrow("Sumber tidak ditemukan.");
   });
 });

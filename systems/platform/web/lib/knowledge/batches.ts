@@ -118,10 +118,13 @@ async function inspectKnowledgeFile(file: File): Promise<{
       const header = new TextDecoder().decode(bytes.subarray(0, 8));
       if (!header.startsWith("\x89PNG")) throw new Error("File PNG tidak valid.");
     }
-    if ((ext === "jpg" || ext === "jpeg") && bytes[0] !== 0xFF) throw new Error("File JPEG tidak valid.");
+    if ((ext === "jpg" || ext === "jpeg") && bytes[0] !== 0xff)
+      throw new Error("File JPEG tidak valid.");
   }
   if (["txt", "md", "markdown", "html", "htm"].includes(ext)) {
-    try { new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch {
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
       throw new Error("File teks harus UTF-8.");
     }
   }
@@ -132,15 +135,27 @@ async function inspectKnowledgeFile(file: File): Promise<{
 
   const checksum = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
   const extToMime: Record<string, string> = {
-    pdf: "application/pdf", txt: "text/plain", md: "text/markdown",
-    markdown: "text/markdown", html: "text/html", htm: "text/html",
-    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
+    pdf: "application/pdf",
+    txt: "text/plain",
+    md: "text/markdown",
+    markdown: "text/markdown",
+    html: "text/html",
+    htm: "text/html",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   };
 
-  return { bytes, safeName, canonicalMediaType: extToMime[ext] ?? "application/octet-stream", checksum };
+  return {
+    bytes,
+    safeName,
+    canonicalMediaType: extToMime[ext] ?? "application/octet-stream",
+    checksum,
+  };
 }
 
 export async function createFileBatch(input: {
@@ -164,7 +179,10 @@ export async function createFileBatch(input: {
       const result = await inspectKnowledgeFile(file);
       validFiles.push({ file, result });
     } catch (e) {
-      fileResults.push({ name: file.name, error: e instanceof Error ? e.message : "File tidak dapat dibaca." });
+      fileResults.push({
+        name: file.name,
+        error: e instanceof Error ? e.message : "File tidak dapat dibaca.",
+      });
     }
   }
 
@@ -174,8 +192,10 @@ export async function createFileBatch(input: {
 
   const totalBytes = validFiles.reduce((s, { file }) => s + file.size, 0);
 
-  const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: Record<string, string | number | null>) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: Record<string, string | number | null>,
+  ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
 
   const { data: batchData, error: batchError } = await rpc("create_knowledge_upload_batch", {
     p_actor_id: input.context.actorId,
@@ -186,13 +206,18 @@ export async function createFileBatch(input: {
     p_total_bytes: totalBytes,
   });
 
-  if (batchError || !batchData?.[0]) throw new Error(batchError?.message ?? "Batch tidak dapat dibuat.");
+  if (batchError || !batchData?.[0])
+    throw new Error(batchError?.message ?? "Batch tidak dapat dibuat.");
   const batchId = batchData[0] as unknown as string;
   const space = await ensureKnowledgeSpaceForCreate(input.context);
 
   for (const { file, result } of validFiles) {
     const sourceId = crypto.randomUUID();
-    const storagePath = knowledgeStoragePath(space, sourceId, `original/${crypto.randomUUID()}-${result.safeName}`);
+    const storagePath = knowledgeStoragePath(
+      space,
+      sourceId,
+      `original/${crypto.randomUUID()}-${result.safeName}`,
+    );
 
     const { error: uploadError } = await supabase.storage
       .from("knowledge-files")
@@ -204,20 +229,33 @@ export async function createFileBatch(input: {
     }
 
     try {
-      const draft = await createFileDraft({
-        context: input.context,
-        batchId,
-        title: file.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ").trim() || file.name,
-        mimeType: result.canonicalMediaType,
-        byteSize: file.size,
-        contentChecksum: result.checksum,
-        storagePath,
-      }, productionFileDraftPorts());
+      const draft = await createFileDraft(
+        {
+          context: input.context,
+          batchId,
+          title:
+            file.name
+              .replace(/\.[^.]+$/, "")
+              .replace(/[_-]/g, " ")
+              .trim() || file.name,
+          mimeType: result.canonicalMediaType,
+          byteSize: file.size,
+          contentChecksum: result.checksum,
+          storagePath,
+        },
+        productionFileDraftPorts(),
+      );
 
       fileResults.push({ name: file.name, sourceId: draft.sourceId });
     } catch (e) {
-      await supabase.storage.from("knowledge-files").remove([storagePath]).catch(() => undefined);
-      fileResults.push({ name: file.name, error: e instanceof Error ? e.message : "Gagal memproses file." });
+      await supabase.storage
+        .from("knowledge-files")
+        .remove([storagePath])
+        .catch(() => undefined);
+      fileResults.push({
+        name: file.name,
+        error: e instanceof Error ? e.message : "Gagal memproses file.",
+      });
     }
   }
 

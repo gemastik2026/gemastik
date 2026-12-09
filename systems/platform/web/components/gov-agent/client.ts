@@ -1,9 +1,13 @@
-import {
-  streamEventSchema,
-  type ConversationView,
-} from "@/lib/gov-agent/contracts";
+import { streamEventSchema, type ConversationView } from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAction } from "./reducer";
+
+function readErrorCode(body: unknown): string | undefined {
+  if (body !== null && typeof body === "object" && "error" in body) {
+    return typeof body.error === "string" ? body.error : undefined;
+  }
+  return undefined;
+}
 
 export function buildRetryPendingTurn(
   pending: PendingTurn,
@@ -19,9 +23,7 @@ export function buildRetryPendingTurn(
   };
 }
 
-export async function createConversation(
-  dispatch: (action: ClientAction) => void,
-): Promise<void> {
+export async function createConversation(dispatch: (action: ClientAction) => void): Promise<void> {
   try {
     const res = await fetch("/api/gov-agent/conversations/current", {
       method: "POST",
@@ -31,7 +33,7 @@ export async function createConversation(
       dispatch({ type: "error", code: "CREATE_FAILED", retryable: true });
       return;
     }
-    const conversation: ConversationView = await res.json();
+    const conversation = (await res.json()) as ConversationView;
     dispatch({ type: "connected", conversation });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
@@ -50,7 +52,7 @@ export async function startNewConversation(
       dispatch({ type: "error", code: "CREATE_FAILED", retryable: true });
       return;
     }
-    const conversation: ConversationView = await res.json();
+    const conversation = (await res.json()) as ConversationView;
     dispatch({ type: "connected", conversation });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
@@ -62,15 +64,15 @@ export async function reloadConversation(
   dispatch: (action: ClientAction) => void,
 ): Promise<void> {
   try {
-    const res = await fetch(
-      `/api/gov-agent/conversations/${conversationId}`,
-      { method: "GET", credentials: "same-origin" },
-    );
+    const res = await fetch(`/api/gov-agent/conversations/${conversationId}`, {
+      method: "GET",
+      credentials: "same-origin",
+    });
     if (!res.ok) {
       dispatch({ type: "error", code: "LOAD_FAILED", retryable: true });
       return;
     }
-    const conversation: ConversationView = await res.json();
+    const conversation = (await res.json()) as ConversationView;
     dispatch({ type: "conversation_loaded", conversation });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
@@ -91,16 +93,13 @@ export async function sendTurn(
 
   let res: Response;
   try {
-    res = await fetch(
-      `/api/gov-agent/conversations/${conversationId}/turns`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        credentials: "same-origin",
-        signal,
-      },
-    );
+    res = await fetch(`/api/gov-agent/conversations/${conversationId}/turns`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+      signal,
+    });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
     return "failed";
@@ -116,10 +115,10 @@ export async function sendTurn(
   }
 
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
+    const body = (await res.json().catch(() => null)) as unknown;
     dispatch({
       type: "error",
-      code: body?.error ?? "UNKNOWN",
+      code: readErrorCode(body) ?? "UNKNOWN",
       retryable: res.status === 409,
     });
     return "failed";
@@ -136,7 +135,7 @@ export async function sendTurn(
   let receivedError = false;
 
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
 
@@ -148,7 +147,7 @@ export async function sendTurn(
         const trimmed = line.trim();
         if (!trimmed) continue;
         try {
-          const parsed = JSON.parse(trimmed);
+          const parsed = JSON.parse(trimmed) as unknown;
           const event = streamEventSchema.parse(parsed);
           switch (event.type) {
             case "session":

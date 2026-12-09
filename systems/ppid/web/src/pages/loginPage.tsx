@@ -1,67 +1,67 @@
-import { useState } from "react"
-import { Navigate, useLocation, useNavigate } from "react-router-dom"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
-import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck } from "lucide-react"
-import { z } from "zod"
-import logoPPID from "@/assets/logo-PPID-bojonegoro.png"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
-import { RouteLoadingState } from "@/components/ProtectedRoute"
-import { useAuth } from "@/contexts/AuthContext"
+import { useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck } from "lucide-react";
+import { z } from "zod";
+import logoPPID from "@/assets/logo-PPID-bojonegoro.png";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { RouteLoadingState } from "@/components/ProtectedRoute";
+import { useAuth } from "@/contexts/AuthContext";
 
 const schema = z.object({
   username: z.string().trim().min(1, "Username wajib diisi"),
   password: z.string().min(1, "Password wajib diisi"),
-})
+});
 
-type LoginValues = z.infer<typeof schema>
+type LoginValues = z.infer<typeof schema>;
 
 export default function LoginPage() {
-  const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { isAuthenticated, isLoading, login } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const destination = (location.state as {
-    from?: { pathname?: string; search?: string; hash?: string }
-  } | null)?.from
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { isAuthenticated, isLoading, login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const destination = (
+    location.state as {
+      from?: { pathname?: string; search?: string; hash?: string };
+    } | null
+  )?.from;
   const destinationUrl = destination?.pathname?.startsWith("/admin")
     ? `${destination.pathname}${destination.search ?? ""}${destination.hash ?? ""}`
-    : "/admin"
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({
+    : "/admin";
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>({
     resolver: zodResolver(schema),
     defaultValues: { username: "", password: "" },
-  })
-  const isBusy = isSubmitting
+  });
+  const isBusy = isSubmitting;
 
   if (isLoading) {
-    return <RouteLoadingState label="Memeriksa sesi..." />
+    return <RouteLoadingState label="Memeriksa sesi..." />;
   }
 
   if (isAuthenticated) {
-    return <Navigate to={destinationUrl} replace />
+    return <Navigate to={destinationUrl} replace />;
   }
 
   const onSubmit = async (values: LoginValues) => {
-    setError(null)
+    setError(null);
     try {
-      await login(values.username, values.password)
-      navigate(destinationUrl, { replace: true })
+      await login(values.username, values.password);
+      void navigate(destinationUrl, { replace: true });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Login gagal. Silakan coba lagi.")
+      setError(caught instanceof Error ? caught.message : "Login gagal. Silakan coba lagi.");
     }
-  }
+  };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 md:px-6">
@@ -90,7 +90,12 @@ export default function LoginPage() {
         </CardHeader>
 
         <CardContent className="pt-6">
-          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+          <form
+            onSubmit={(event) => {
+              void handleSubmit(onSubmit)(event);
+            }}
+            noValidate
+          >
             <FieldGroup>
               {error ? (
                 <Alert variant="destructive">
@@ -131,7 +136,9 @@ export default function LoginPage() {
                   <button
                     type="button"
                     className="text-muted-foreground hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 absolute top-1/2 right-1 -translate-y-1/2 rounded-md p-2 outline-none focus-visible:ring-[3px]"
-                    onClick={() => setShowPassword((value) => !value)}
+                    onClick={() => {
+                      setShowPassword((value) => !value);
+                    }}
                     aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
                     disabled={isBusy}
                   >
@@ -162,5 +169,5 @@ export default function LoginPage() {
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

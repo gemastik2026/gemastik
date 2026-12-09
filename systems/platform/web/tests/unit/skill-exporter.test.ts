@@ -11,7 +11,8 @@ description: Menjawab layanan warga.
 Jawab ringkas.
 `;
     const parsed = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(skillText) });
-    const loadBytes = async (file: (typeof parsed.files)[number]) => Buffer.from(file.text!, "utf8");
+    const loadBytes = async (file: (typeof parsed.files)[number]) =>
+      Buffer.from(file.text!, "utf8");
     const first = await exportSkillPackage("layanan", parsed.files, loadBytes);
     const second = await exportSkillPackage("layanan", parsed.files, loadBytes);
     expect(first.bytes).toEqual(second.bytes);
@@ -29,7 +30,8 @@ description: A test skill.
 Body.
 `;
     const parsed = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(skillText) });
-    const loadBytes = async (file: (typeof parsed.files)[number]) => Buffer.from(file.text!, "utf8");
+    const loadBytes = async (file: (typeof parsed.files)[number]) =>
+      Buffer.from(file.text!, "utf8");
     const result = await exportSkillPackage("test-skill", parsed.files, loadBytes, "skill");
 
     expect(result.filename).toBe("test-skill.skill");
@@ -45,7 +47,8 @@ description: Multi-file test.
 Body.
 `;
     const parsed = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(skillText) });
-    const loadBytes = async (file: (typeof parsed.files)[number]) => Buffer.from(file.text!, "utf8");
+    const loadBytes = async (file: (typeof parsed.files)[number]) =>
+      Buffer.from(file.text!, "utf8");
     const result = await exportSkillPackage("multi-file", parsed.files, loadBytes, "zip");
 
     expect(result.filename).toBe("multi-file.zip");

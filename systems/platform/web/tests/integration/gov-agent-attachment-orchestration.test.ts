@@ -19,19 +19,29 @@ import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repositor
 
 function makeLive(): LiveGovAgent {
   return {
-    institutionId: "inst-1", agentId: "agent-1", agentLockVersion: 1,
-    name: "Test Agent", description: "", instructions: "", fallbackMessage: "Maaf",
+    institutionId: "inst-1",
+    agentId: "agent-1",
+    agentLockVersion: 1,
+    name: "Test Agent",
+    description: "",
+    instructions: "",
+    fallbackMessage: "Maaf",
     accessPolicies: [],
     documentPolicies: [
       {
         operation: "ppid.create_information_request",
         documentFields: [
           {
-            fieldKey: "ktp", label: "KTP", required: true,
-            minFiles: 1, maxFiles: 1,
+            fieldKey: "ktp",
+            label: "KTP",
+            required: true,
+            minFiles: 1,
+            maxFiles: 1,
             allowedMimeTypes: ["image/png", "image/jpeg", "application/pdf"],
-            maxBytesPerFile: 10 * 1024 * 1024, maxTotalBytes: 10 * 1024 * 1024,
-            uploadMode: "direct", adapterPolicyRef: null,
+            maxBytesPerFile: 10 * 1024 * 1024,
+            maxTotalBytes: 10 * 1024 * 1024,
+            uploadMode: "direct",
+            adapterPolicyRef: null,
           },
         ],
       },
@@ -40,11 +50,24 @@ function makeLive(): LiveGovAgent {
     knowledge: [],
     tools: [
       {
-        id: "t1", ownerScope: "institution", connectionId: "c1",
-        name: "Create PPID", runtimeName: "ppid.create_information_request", description: "",
-        inputSchema: { type: "object", properties: { ktp: { type: "object", properties: { data: {}, sha256: {}, mime_type: {} } } } },
-        mutation: true, requiresConfirmation: true, accessPolicy: null,
-        documentPolicies: [], available: true, unavailableReason: null,
+        id: "t1",
+        ownerScope: "institution",
+        connectionId: "c1",
+        name: "Create PPID",
+        runtimeName: "ppid.create_information_request",
+        description: "",
+        inputSchema: {
+          type: "object",
+          properties: {
+            ktp: { type: "object", properties: { data: {}, sha256: {}, mime_type: {} } },
+          },
+        },
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
     ],
     mcpEndpoints: [],
@@ -54,9 +77,15 @@ function makeLive(): LiveGovAgent {
 
 function makeImage(id: string): TurnAttachment {
   return {
-    id, displayName: `foto-${id}.png`, detectedMime: "image/png",
-    byteSize: 1000, checksum: "a".repeat(64),
-    transportReady: true, contextKind: "native_image", contextState: "ready", contextFailureCode: null,
+    id,
+    displayName: `foto-${id}.png`,
+    detectedMime: "image/png",
+    byteSize: 1000,
+    checksum: "a".repeat(64),
+    transportReady: true,
+    contextKind: "native_image",
+    contextState: "ready",
+    contextFailureCode: null,
   };
 }
 
@@ -84,7 +113,7 @@ function repoWithReplace(): AttachmentRepository {
     loadDelivery: vi.fn(),
     saveDelivery: vi.fn(),
     listLinkedFormAttachments: vi.fn(),
-  } as unknown as AttachmentRepository;
+  };
 }
 
 describe("gov-agent-attachment-orchestration", () => {
@@ -153,14 +182,28 @@ describe("gov-agent-attachment-orchestration", () => {
             operation: "ppid.create_information_request",
             documentFields: [
               {
-                fieldKey: "identity_front", label: "KTP Depan", required: true,
-                minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/png"], maxBytesPerFile: 10 * 1024 * 1024,
-                maxTotalBytes: 10 * 1024 * 1024, uploadMode: "direct" as const, adapterPolicyRef: null,
+                fieldKey: "identity_front",
+                label: "KTP Depan",
+                required: true,
+                minFiles: 1,
+                maxFiles: 1,
+                allowedMimeTypes: ["image/png"],
+                maxBytesPerFile: 10 * 1024 * 1024,
+                maxTotalBytes: 10 * 1024 * 1024,
+                uploadMode: "direct" as const,
+                adapterPolicyRef: null,
               },
               {
-                fieldKey: "identity_back", label: "KTP Belakang", required: true,
-                minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/png"], maxBytesPerFile: 10 * 1024 * 1024,
-                maxTotalBytes: 10 * 1024 * 1024, uploadMode: "direct" as const, adapterPolicyRef: null,
+                fieldKey: "identity_back",
+                label: "KTP Belakang",
+                required: true,
+                minFiles: 1,
+                maxFiles: 1,
+                allowedMimeTypes: ["image/png"],
+                maxBytesPerFile: 10 * 1024 * 1024,
+                maxTotalBytes: 10 * 1024 * 1024,
+                uploadMode: "direct" as const,
+                adapterPolicyRef: null,
               },
             ],
           },

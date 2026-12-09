@@ -10,7 +10,7 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
 }));
 
 vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
-  StreamableHTTPClientTransport: class {},
+  StreamableHTTPClientTransport: vi.fn(),
 }));
 
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
@@ -28,9 +28,14 @@ describe("MCP gateway resilience", () => {
   it("reports unhealthy from a remote MCP failure without breaking /api/health", async () => {
     const { checkMcpConnection } = await import("@/lib/mcp/gateway");
     const health = await checkMcpConnection({
-      id: "test", institutionId: "test", endpoint: "https://mcp.example.test/mcp",
-      referenceAdapter: false, authType: "none", encryptedCredential: null,
-      credentialIv: null, credentialTag: null,
+      id: "test",
+      institutionId: "test",
+      endpoint: "https://mcp.example.test/mcp",
+      referenceAdapter: false,
+      authType: "none",
+      encryptedCredential: null,
+      credentialIv: null,
+      credentialTag: null,
     });
     expect(health.status).toBe("unhealthy");
     expect(health.checkedAt).toBeDefined();
@@ -39,13 +44,26 @@ describe("MCP gateway resilience", () => {
   it("returns mutation after dispatch as unknown and non-retryable", async () => {
     const callTool = vi.fn().mockRejectedValue(new Error("timeout"));
     vi.mocked(connect).mockResolvedValue(undefined);
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = callTool;
 
-    const result = await callMcpTool({
-      id: "test", institutionId: "test", endpoint: "https://mcp.example.test/mcp",
-      referenceAdapter: false, authType: "none", encryptedCredential: null,
-      credentialIv: null, credentialTag: null,
-    }, "create", {}, true, "test-idem-key");
+    const result = await callMcpTool(
+      {
+        id: "test",
+        institutionId: "test",
+        endpoint: "https://mcp.example.test/mcp",
+        referenceAdapter: false,
+        authType: "none",
+        encryptedCredential: null,
+        credentialIv: null,
+        credentialTag: null,
+      },
+      "create",
+      {},
+      true,
+      "test-idem-key",
+    );
 
     expect(result).toMatchObject({
       status: "unknown",

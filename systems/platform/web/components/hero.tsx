@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { ArrowRight, MessageSquareText, Paperclip } from "lucide-react";
-import { type FormEvent, type RefObject, useCallback, useState } from "react";
+import { type RefObject, useCallback, useState } from "react";
 import { SiteHeader } from "./site-header";
 
 type HeroProps = {
@@ -11,11 +11,7 @@ type HeroProps = {
   heroEntryRef: RefObject<HTMLFormElement | null>;
 };
 
-export function Hero({
-  submitHeroMessage,
-  openHeroAttachmentPicker,
-  heroEntryRef,
-}: HeroProps) {
+export function Hero({ submitHeroMessage, openHeroAttachmentPicker, heroEntryRef }: HeroProps) {
   const [draft, setDraft] = useState("");
 
   const submit = useCallback(() => {
@@ -29,17 +25,18 @@ export function Hero({
     <section id="beranda" className="official-hero" data-testid="official-hero">
       <SiteHeader />
       <div className="official-hero__identity">
-        <Image
-          src="/images/pemkab-logo.png"
-          alt=""
-          width={403}
-          height={599}
-          priority
-        />
+        <Image src="/images/pemkab-logo.png" alt="" width={403} height={599} priority />
         <p>SELAMAT DATANG DI SITUS RESMI</p>
         <h1>PEMKAB BOJONEGORO</h1>
         <div className="agent-entry" aria-label="Mulai percakapan Gov-Agent">
-          <form ref={heroEntryRef} className="agent-entry__form" onSubmit={(event: FormEvent) => { event.preventDefault(); submit(); }}>
+          <form
+            ref={heroEntryRef}
+            className="agent-entry__form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
             <span className="agent-entry__leading">
               <MessageSquareText aria-hidden="true" size={20} />
             </span>
@@ -49,7 +46,9 @@ export function Hero({
               rows={1}
               maxLength={500}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
@@ -61,7 +60,9 @@ export function Hero({
               className="agent-entry__attachment agent-entry__attachment--outlined"
               type="button"
               aria-label="Lampirkan berkas"
-              onClick={() => openHeroAttachmentPicker(heroEntryRef.current)}
+              onClick={() => {
+                openHeroAttachmentPicker(heroEntryRef.current);
+              }}
             >
               <Paperclip aria-hidden="true" size={20} />
             </button>

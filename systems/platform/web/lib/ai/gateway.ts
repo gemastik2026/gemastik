@@ -54,10 +54,10 @@ export function normalizeOllamaBaseUrl(baseUrl: string) {
   }
 
   if (
-    url.protocol !== "http:"
-    || !TRUSTED_OLLAMA_HOSTS.has(url.hostname)
-    || url.username
-    || url.password
+    url.protocol !== "http:" ||
+    !TRUSTED_OLLAMA_HOSTS.has(url.hostname) ||
+    url.username ||
+    url.password
   ) {
     throw new AiGatewayError("OLLAMA_BASE_URL tidak diizinkan", "INVALID_BASE_URL");
   }
@@ -67,6 +67,10 @@ export function normalizeOllamaBaseUrl(baseUrl: string) {
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
 }
 
 function numberField(value: JsonRecord, field: string) {
@@ -82,8 +86,12 @@ function numberField(value: JsonRecord, field: string) {
 
 function timeoutSignal(signal: AbortSignal | undefined, timeoutMs: number) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new Error("Ollama request timeout")), timeoutMs);
-  const forwardAbort = () => controller.abort(signal?.reason);
+  const timeout = setTimeout(() => {
+    controller.abort(new Error("Ollama request timeout"));
+  }, timeoutMs);
+  const forwardAbort = () => {
+    controller.abort(signal?.reason);
+  };
 
   if (signal?.aborted) {
     forwardAbort();
@@ -109,14 +117,13 @@ async function parseJson(response: Response): Promise<unknown> {
 }
 
 function responseError(response: Response, body: unknown): AiGatewayError {
-  const message = isRecord(body) && typeof body.error === "string"
-    ? body.error
-    : `Ollama merespons HTTP ${response.status}`;
-  return new AiGatewayError(
-    message,
-    response.status === 404 ? "MODEL_NOT_FOUND" : "OLLAMA_HTTP",
-    { status: response.status },
-  );
+  const message =
+    isRecord(body) && typeof body.error === "string"
+      ? body.error
+      : `Ollama merespons HTTP ${String(response.status)}`;
+  return new AiGatewayError(message, response.status === 404 ? "MODEL_NOT_FOUND" : "OLLAMA_HTTP", {
+    status: response.status,
+  });
 }
 
 function parseToolCall(entry: unknown): AiToolCall {
@@ -151,10 +158,7 @@ function configuredBaseUrl() {
   return process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:21434";
 }
 
-export function createAiGateway({
-  baseUrl,
-  fetchImpl = fetch,
-}: CreateAiGatewayOptions): AiGateway {
+export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayOptions): AiGateway {
   const normalizedBaseUrl = normalizeOllamaBaseUrl(baseUrl);
 
   async function post(path: string, body: object, signal?: AbortSignal) {
@@ -207,7 +211,7 @@ export function createAiGateway({
         signal,
       );
 
-      if (!isRecord(response) || !Array.isArray(response.embeddings)) {
+      if (!isRecord(response) || !isUnknownArray(response.embeddings)) {
         throw new AiGatewayError("Respons embed Ollama tidak valid", "EMBEDDING_RESPONSE");
       }
       if (response.embeddings.length !== inputs.length) {
@@ -217,8 +221,8 @@ export function createAiGateway({
         });
       }
 
-      return response.embeddings.map((embedding, index) => {
-        if (!Array.isArray(embedding)) {
+      return response.embeddings.map((embedding, index): number[] => {
+        if (!isUnknownArray(embedding)) {
           throw new AiGatewayError("Embedding Ollama tidak valid", "EMBEDDING_RESPONSE", {
             index,
           });
@@ -235,7 +239,7 @@ export function createAiGateway({
             index,
           });
         }
-        return embedding;
+        return embedding.map((value) => Number(value));
       });
     },
 

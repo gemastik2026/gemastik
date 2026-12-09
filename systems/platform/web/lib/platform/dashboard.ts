@@ -37,7 +37,9 @@ export type PlatformDashboardData = {
     healthy: DashboardMetric;
     attention: DashboardMetric;
   };
-  activity: SummaryActivityState & { status: "loaded"; items: PlatformActivityItem[] } | { status: "unavailable" };
+  activity:
+    | (SummaryActivityState & { status: "loaded"; items: PlatformActivityItem[] })
+    | { status: "unavailable" };
   activityPage?: PageMeta;
   generatedAt: string;
 };
@@ -53,7 +55,10 @@ type ActivityLoad = {
 type DashboardDependencies = {
   authorize: (actor: VerifiedActor) => unknown;
   count: (table: string, filters?: Record<string, unknown>) => Promise<number | null>;
-  loadActivity?: (input?: { page?: number; pageSize?: number }) => Promise<PlatformActivityItem[] | ActivityLoad | null>;
+  loadActivity?: (input?: {
+    page?: number;
+    pageSize?: number;
+  }) => Promise<PlatformActivityItem[] | ActivityLoad | null>;
   now: () => Date;
 };
 
@@ -80,9 +85,12 @@ async function defaultCount(
     const result = await apiServerRequest<PlatformDashboardApi>("/api/platform/dashboard");
     if (!result.ok || !result.data) return null;
     const data = result.data;
-    if (table === "institutions") return filters.status === "active" ? data.institutions.active : data.institutions.total;
-    if (table === "skills") return filters.publication_status === "published" ? data.skills.published : data.skills.total;
-    if (table === "knowledge_sources") return filters.serving_state === "serving" ? data.knowledge.serving : data.knowledge.total;
+    if (table === "institutions")
+      return filters.status === "active" ? data.institutions.active : data.institutions.total;
+    if (table === "skills")
+      return filters.publication_status === "published" ? data.skills.published : data.skills.total;
+    if (table === "knowledge_sources")
+      return filters.serving_state === "serving" ? data.knowledge.serving : data.knowledge.total;
     if (table === "mcp_connections") {
       if (filters.status === "healthy") return data.mcp.healthy;
       if (filters.status === "unknown") return data.mcp.unknown;
@@ -94,7 +102,9 @@ async function defaultCount(
   }
 }
 
-async function defaultLoadActivity(input: { page?: number; pageSize?: number } = {}): Promise<ActivityLoad | null> {
+async function defaultLoadActivity(
+  input: { page?: number; pageSize?: number } = {},
+): Promise<ActivityLoad | null> {
   try {
     const params = new URLSearchParams();
     if (input.page && input.page > 1) params.set("page", String(input.page));
@@ -132,7 +142,18 @@ export function createPlatformDashboardService(
     dependencies.authorize(actor);
     const loadActivity = dependencies.loadActivity ?? defaultLoadActivity;
     const pageSize = options.pageSize ?? ACTIVITY_PAGE_SIZE;
-    const [institutionsTotal, institutionsActive, skillsTotal, skillsPublished, knowledgeTotal, knowledgeServing, mcpTotal, mcpHealthy, mcpUnknown, activityResult] = await Promise.all([
+    const [
+      institutionsTotal,
+      institutionsActive,
+      skillsTotal,
+      skillsPublished,
+      knowledgeTotal,
+      knowledgeServing,
+      mcpTotal,
+      mcpHealthy,
+      mcpUnknown,
+      activityResult,
+    ] = await Promise.all([
       dependencies.count("institutions"),
       dependencies.count("institutions", { status: "active" }),
       dependencies.count("skills", { archived_at: null }),
@@ -147,30 +168,39 @@ export function createPlatformDashboardService(
 
     const legacyArray = Array.isArray(activityResult);
     const activity = Array.isArray(activityResult)
-      ? { items: activityResult, page: options.page ?? 1, pageSize, totalItems: activityResult.length, totalPages: activityResult.length > 0 ? 1 : 0 }
+      ? {
+          items: activityResult,
+          page: options.page ?? 1,
+          pageSize,
+          totalItems: activityResult.length,
+          totalPages: activityResult.length > 0 ? 1 : 0,
+        }
       : activityResult;
 
     return {
       institutions: {
         total: institutionsTotal,
         active: institutionsActive,
-        inactive: institutionsTotal === null || institutionsActive === null
-          ? null
-          : Math.max(institutionsTotal - institutionsActive, 0),
+        inactive:
+          institutionsTotal === null || institutionsActive === null
+            ? null
+            : Math.max(institutionsTotal - institutionsActive, 0),
       },
       skills: { total: skillsTotal, published: skillsPublished },
       knowledge: { total: knowledgeTotal, serving: knowledgeServing },
       mcp: {
         total: mcpTotal,
         healthy: mcpHealthy,
-        attention: mcpTotal === null || mcpHealthy === null || mcpUnknown === null
-          ? null
-          : Math.max(mcpTotal - mcpHealthy, 0),
+        attention:
+          mcpTotal === null || mcpHealthy === null || mcpUnknown === null
+            ? null
+            : Math.max(mcpTotal - mcpHealthy, 0),
       },
-      activity: activity === null
-        ? { status: "unavailable" }
-        : { status: "loaded", items: activity.items },
-      ...(activity === null || legacyArray ? {} : { activityPage: pageMeta(activity.page, activity.pageSize, activity.totalItems) }),
+      activity:
+        activity === null ? { status: "unavailable" } : { status: "loaded", items: activity.items },
+      ...(activity === null || legacyArray
+        ? {}
+        : { activityPage: pageMeta(activity.page, activity.pageSize, activity.totalItems) }),
       generatedAt: dependencies.now().toISOString(),
     };
   };

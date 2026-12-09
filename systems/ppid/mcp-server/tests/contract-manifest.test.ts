@@ -9,10 +9,11 @@ import type { PpidContractValidators } from "../src/ppid/contracts.js";
 import { createRequire } from "node:module";
 import { vi } from "vitest";
 import { createHash } from "node:crypto";
+import type { Ajv as AjvInstance } from "ajv";
 
 const require = createRequire(import.meta.url);
-const { Ajv } = require("ajv") as typeof import("ajv");
-const addFormats: (ajv: import("ajv").Ajv) => import("ajv").Ajv = require("ajv-formats");
+const { Ajv } = require("ajv") as { Ajv: typeof AjvInstance };
+const addFormats = require("ajv-formats") as (ajv: AjvInstance) => AjvInstance;
 
 function loadContract(): Record<string, unknown> {
   const path = resolve(__dirname, "../../../../contracts/ppid-mcp-v2.json");
@@ -27,7 +28,7 @@ function* walkObjects(
   root: Record<string, unknown>,
   path: string = "$",
 ): Generator<{ path: string; obj: Record<string, unknown> }> {
-  if (root.type === "object" || ("oneOf" in root)) {
+  if (root.type === "object" || "oneOf" in root) {
     yield { path, obj: root };
   }
   for (const [key, value] of Object.entries(root)) {
@@ -134,7 +135,9 @@ describe("ppid-mcp-v2 contract manifest", () => {
   it("createResult has submitted|duplicate|unknown status enum", () => {
     const defs = contract.$defs as Record<string, unknown>;
     const createResult = defs.createResult as Record<string, unknown>;
-    const statusProp = (createResult.properties as Record<string, unknown>).status as { enum: string[] };
+    const statusProp = (createResult.properties as Record<string, unknown>).status as {
+      enum: string[];
+    };
     expect(statusProp.enum).toEqual(expect.arrayContaining(["submitted", "duplicate", "unknown"]));
   });
 
@@ -168,11 +171,21 @@ describe("server-to-manifest metadata alignment", () => {
     filename: "ktp.pdf",
     mime_type: "application/pdf",
   };
-  const manifestTools = (contract.tools as Array<{
-    name: string;
-    annotations: Record<string, boolean>;
-    inputSchema: Record<string, unknown>;
-  }>).reduce((acc, t) => { acc[t.name] = t; return acc; }, {} as Record<string, { name: string; annotations: Record<string, boolean>; inputSchema: Record<string, unknown> }>);
+  const manifestTools = (
+    contract.tools as Array<{
+      name: string;
+      annotations: Record<string, boolean>;
+      inputSchema: Record<string, unknown>;
+    }>
+  ).reduce<
+    Record<
+      string,
+      { name: string; annotations: Record<string, boolean>; inputSchema: Record<string, unknown> }
+    >
+  >((acc, t) => {
+    acc[t.name] = t;
+    return acc;
+  }, {});
 
   const validInputs: Record<string, Record<string, unknown>> = {
     "ppid.validate_information_request": {
@@ -209,7 +222,8 @@ describe("server-to-manifest metadata alignment", () => {
       no_telpon: "081234567890",
       jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
       alasan_keberatan: "Permohonan informasi tidak ditanggapi dalam 10 hari kerja",
-      kasus_posisi: "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
+      kasus_posisi:
+        "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
       idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
     },
     "ppid.validate_objection": {
@@ -220,12 +234,15 @@ describe("server-to-manifest metadata alignment", () => {
       no_telpon: "081234567890",
       jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
       alasan_keberatan: "Permohonan informasi tidak ditanggapi dalam 10 hari kerja",
-      kasus_posisi: "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
+      kasus_posisi:
+        "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
     },
     "ppid.lookup_status": { ticket_number: "PPID-001", nik: "1234567890123456" },
     "ppid.search_public_information": { search: "anggaran", page: 1, page_size: 10 },
     "ppid.get_service_statistics": {},
-    "ppid.reconcile_information_request": { idempotency_key: "550e8400-e29b-41d4-a716-446655440000" },
+    "ppid.reconcile_information_request": {
+      idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
+    },
   };
 
   const invalidInputs: Record<string, Record<string, unknown>> = {
@@ -239,21 +256,24 @@ describe("server-to-manifest metadata alignment", () => {
     "ppid.reconcile_information_request": { idempotency_key: "not-a-uuid" },
   };
 
-  function createAjv(): import("ajv").Ajv {
+  function createAjv(): AjvInstance {
     const ajv = new Ajv({ strict: true, allErrors: true });
     addFormats(ajv);
     ajv.addKeyword({ keyword: "transient", schemaType: "boolean" });
     return ajv;
   }
 
-  function registerDefs(ajv: import("ajv").Ajv, defs: Record<string, unknown> | undefined): void {
+  function registerDefs(ajv: AjvInstance, defs: Record<string, unknown> | undefined): void {
     if (!defs) return;
     for (const [key, schema] of Object.entries(defs)) {
       ajv.addSchema(schema as object, `#/$defs/${key}`);
     }
   }
 
-  let discoveredMap: Record<string, { name: string; description?: string; inputSchema: Record<string, unknown> }> | null = null;
+  let discoveredMap: Record<
+    string,
+    { name: string; description?: string; inputSchema: Record<string, unknown> }
+  > | null = null;
 
   it("discovers tools and compares metadata with manifest", async () => {
     const client = mockClient();
@@ -268,7 +288,7 @@ describe("server-to-manifest metadata alignment", () => {
       const listed = await mcpClient.listTools();
       discoveredMap = {};
       for (const tool of listed.tools) {
-        discoveredMap![tool.name] = tool;
+        discoveredMap[tool.name] = tool;
       }
 
       for (const tool of listed.tools) {
@@ -293,21 +313,32 @@ describe("server-to-manifest metadata alignment", () => {
       expect(validSample, `No valid sample for ${name}`).toBeDefined();
       expect(invalidSample, `No invalid sample for ${name}`).toBeDefined();
 
-      const discSchema = discovered.inputSchema as Record<string, unknown>;
+      const discSchema = discovered.inputSchema;
 
       const manAjv = createAjv();
       registerDefs(manAjv, defs);
       const manSchema = manifestTool.inputSchema as object;
       const manValidate = manAjv.compile(manSchema);
 
-      expect(manValidate(validSample), `${name}: manifest schema should accept valid input`).toBe(true);
-      expect(manValidate(invalidSample), `${name}: manifest schema should reject invalid input`).toBe(false);
+      expect(manValidate(validSample), `${name}: manifest schema should accept valid input`).toBe(
+        true,
+      );
+      expect(
+        manValidate(invalidSample),
+        `${name}: manifest schema should reject invalid input`,
+      ).toBe(false);
 
       if (discSchema.type === "object" && (discSchema.required as string[] | undefined)?.length) {
         const discAjv = createAjv();
         const discValidate = discAjv.compile(discSchema as object);
-        expect(discValidate(validSample), `${name}: discovered schema should accept valid input`).toBe(true);
-        expect(discValidate(invalidSample), `${name}: discovered schema should reject invalid input`).toBe(false);
+        expect(
+          discValidate(validSample),
+          `${name}: discovered schema should accept valid input`,
+        ).toBe(true);
+        expect(
+          discValidate(invalidSample),
+          `${name}: discovered schema should reject invalid input`,
+        ).toBe(false);
       }
     }
   });

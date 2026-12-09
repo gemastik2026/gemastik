@@ -13,8 +13,10 @@ export function InstitutionForm() {
 
   function submit(form: HTMLFormElement) {
     const formData = new FormData(form);
-    const name = String(formData.get("name") ?? "").trim();
-    const slug = String(formData.get("slug") ?? "").trim().toLowerCase();
+    const nameEntry = formData.get("name");
+    const slugEntry = formData.get("slug");
+    const name = typeof nameEntry === "string" ? nameEntry.trim() : "";
+    const slug = typeof slugEntry === "string" ? slugEntry.trim().toLowerCase() : "";
     if (!name) {
       setError("Nama instansi wajib diisi");
       return;
@@ -67,7 +69,9 @@ export function InstitutionForm() {
           />
         </Field>
         {error ? <FieldError>{error}</FieldError> : null}
-        <Button disabled={isPending} type="submit">Buat instansi</Button>
+        <Button disabled={isPending} type="submit">
+          Buat instansi
+        </Button>
       </FieldGroup>
     </form>
   );

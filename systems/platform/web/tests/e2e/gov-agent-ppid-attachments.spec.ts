@@ -3,9 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function openGovAgent(page: Page) {
   await page.goto("/");
   await expect(page).toHaveTitle(/Pemkab Bojonegoro/);
-  await page
-    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
-    .click();
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
   const dialog = page.getByRole("dialog", { name: /gov-agent/i });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -30,7 +28,9 @@ test.describe("Gov-Agent PPID Attachments", () => {
     await expect(version).toBeVisible({ timeout: 10_000 });
   });
 
-  test("shows confirmation prompt with operation and version metadata", async ({ page }, testInfo) => {
+  test("shows confirmation prompt with operation and version metadata", async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
 
     const dialog = await openGovAgent(page);
@@ -82,9 +82,7 @@ test.describe("Gov-Agent PPID Attachments", () => {
     expect(box).not.toBeNull();
     if (box) {
       expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height).toBeLessThanOrEqual(
-        await page.evaluate(() => window.innerHeight),
-      );
+      expect(box.y + box.height).toBeLessThanOrEqual(await page.evaluate(() => window.innerHeight));
     }
   });
 

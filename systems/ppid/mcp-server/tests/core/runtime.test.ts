@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddressInfo } from "node:net";
+import { type AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
@@ -8,13 +8,11 @@ describe("createPpidMcpRuntime", () => {
   const logger = createLogger("error");
   const token = "x".repeat(32);
 
-  function createRuntime(
-    overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {},
-  ) {
+  function createRuntime(overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {}) {
     return createPpidMcpRuntime({
       createServer: async () => {
         const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
-        server.tool("greet", "A greeting tool", () => ({
+        server.registerTool("greet", { description: "A greeting tool" }, () => ({
           content: [{ type: "text" as const, text: "hello" }],
         }));
         return server;
@@ -79,12 +77,12 @@ describe("createPpidMcpRuntime", () => {
     const port = (server.address() as AddressInfo).port;
 
     try {
-      await expect(
-        fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.status),
-      ).resolves.toBe(200);
-      await expect(
-        fetch(`http://127.0.0.1:${port}/readyz`).then((r) => r.status),
-      ).resolves.toBe(503);
+      await expect(fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.status)).resolves.toBe(
+        200,
+      );
+      await expect(fetch(`http://127.0.0.1:${port}/readyz`).then((r) => r.status)).resolves.toBe(
+        503,
+      );
     } finally {
       await runtime.close();
     }

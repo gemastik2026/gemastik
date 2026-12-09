@@ -22,4 +22,5 @@ import { WorkspacesService } from "./workspaces.service";
   providers: [WorkspacesService],
   exports: [WorkspacesService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class WorkspacesModule {}

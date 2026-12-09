@@ -47,16 +47,18 @@ vi.mock("@/lib/supabase/admin", () => ({
             eq: () => ({
               eq: () => ({
                 order: async () => ({
-                  data: [{
-                    id: skillId,
-                    name: "Informasi publik",
-                    description: "Menjawab pertanyaan informasi publik.",
-                    publication_status: "published",
-                    archived_at: null,
-                    package_revision_id: "00000000-0000-4000-8000-000000000004",
-                    lock_version: 1,
-                    updated_at: "2026-07-29T00:00:00.000Z",
-                  }],
+                  data: [
+                    {
+                      id: skillId,
+                      name: "Informasi publik",
+                      description: "Menjawab pertanyaan informasi publik.",
+                      publication_status: "published",
+                      archived_at: null,
+                      package_revision_id: "00000000-0000-4000-8000-000000000004",
+                      lock_version: 1,
+                      updated_at: "2026-07-29T00:00:00.000Z",
+                    },
+                  ],
                   error: null,
                 }),
               }),
@@ -89,22 +91,23 @@ describe("getAgentSkillCollection", () => {
     };
     const management = createInstitutionManagementContext({ actor, membership }, "ppid");
     mocks.getSkillCollection.mockResolvedValue({
-      skills: [{
-        id: skillId,
-        name: "Informasi publik",
-        description: "Menjawab pertanyaan informasi publik.",
-        publicationStatus: "published",
-        archivedAt: null,
-        activePackageRevisionId: "00000000-0000-4000-8000-000000000004",
-        lockVersion: 1,
-        updatedAt: "2026-07-29T00:00:00.000Z",
-      }],
+      skills: [
+        {
+          id: skillId,
+          name: "Informasi publik",
+          description: "Menjawab pertanyaan informasi publik.",
+          publicationStatus: "published",
+          archivedAt: null,
+          activePackageRevisionId: "00000000-0000-4000-8000-000000000004",
+          lockVersion: 1,
+          updatedAt: "2026-07-29T00:00:00.000Z",
+        },
+      ],
     });
 
-    await expect(getAgentSkillCollection(management, GLOBAL_AGENT_ID))
-      .resolves.toMatchObject({
-        skills: [{ id: skillId }],
-      });
+    await expect(getAgentSkillCollection(management, GLOBAL_AGENT_ID)).resolves.toMatchObject({
+      skills: [{ id: skillId }],
+    });
     expect(mocks.getSkillCollection).toHaveBeenCalledWith({
       management,
       ownerFilter: { kind: "institution", institutionId },

@@ -32,7 +32,9 @@ function policyPrivilegeFixSql() {
 function invitationReliabilitySql() {
   const directory = path.join(process.cwd(), "supabase/migrations");
   const filename = fs.existsSync(directory)
-    ? fs.readdirSync(directory).find((name) => name.endsWith("_invitation_delivery_reliability.sql"))
+    ? fs
+        .readdirSync(directory)
+        .find((name) => name.endsWith("_invitation_delivery_reliability.sql"))
     : undefined;
   expect(filename).toBeDefined();
   return fs.readFileSync(path.join(directory, filename!), "utf8");
@@ -41,7 +43,9 @@ function invitationReliabilitySql() {
 function mcpIdempotencyIndexSql() {
   const directory = path.join(process.cwd(), "supabase/migrations");
   const filename = fs.existsSync(directory)
-    ? fs.readdirSync(directory).find((name) => name.endsWith("_index_mcp_mutation_idempotency_foreign_key.sql"))
+    ? fs
+        .readdirSync(directory)
+        .find((name) => name.endsWith("_index_mcp_mutation_idempotency_foreign_key.sql"))
     : undefined;
   expect(filename).toBeDefined();
   return fs.readFileSync(path.join(directory, filename!), "utf8");
@@ -59,7 +63,9 @@ function removeManagementSandboxSql() {
 function singleActiveInstitutionMembershipSql() {
   const directory = path.join(process.cwd(), "supabase/migrations");
   const filename = fs.existsSync(directory)
-    ? fs.readdirSync(directory).find((name) => name.endsWith("_single_active_institution_membership.sql"))
+    ? fs
+        .readdirSync(directory)
+        .find((name) => name.endsWith("_single_active_institution_membership.sql"))
     : undefined;
   expect(filename).toBeDefined();
   return fs.readFileSync(path.join(directory, filename!), "utf8");
@@ -78,11 +84,22 @@ describe("platform schema", () => {
   it("defines every required domain table with tenant columns", () => {
     const sql = foundationSql();
     const tenantTables = [
-      "institution_members", "invitations", "agents", "skills", "skill_fields",
-      "agent_knowledge_scopes", "agent_test_scenarios",
-      "agent_versions", "knowledge_sources", "knowledge_source_revisions",
-      "knowledge_chunks", "knowledge_jobs", "mcp_connections", "mcp_tools",
-      "sandbox_runs", "audit_events",
+      "institution_members",
+      "invitations",
+      "agents",
+      "skills",
+      "skill_fields",
+      "agent_knowledge_scopes",
+      "agent_test_scenarios",
+      "agent_versions",
+      "knowledge_sources",
+      "knowledge_source_revisions",
+      "knowledge_chunks",
+      "knowledge_jobs",
+      "mcp_connections",
+      "mcp_tools",
+      "sandbox_runs",
+      "audit_events",
     ];
     for (const table of tenantTables) {
       expect(sql).toContain(`create table public.${table}`);
@@ -93,7 +110,9 @@ describe("platform schema", () => {
 
   it("clean-cuts the management Sandbox schema and scenario RPC arguments", () => {
     const sql = removeManagementSandboxSql();
-    expect(sql).toMatch(/alter table public\.agent_test_scenarios\s+drop constraint if exists agent_test_scenarios_last_run_fk/);
+    expect(sql).toMatch(
+      /alter table public\.agent_test_scenarios\s+drop constraint if exists agent_test_scenarios_last_run_fk/,
+    );
     expect(sql).toContain("drop table if exists public.sandbox_runs");
     expect(sql).toContain("drop table if exists public.agent_test_scenarios");
     expect(sql).toContain("drop type if exists public.run_status");
@@ -157,8 +176,12 @@ describe("platform schema", () => {
   it("permits authenticated RLS helpers without exposing other private routines", () => {
     const sql = policyPrivilegeFixSql();
     expect(sql).toContain("grant usage on schema private to authenticated;");
-    expect(sql).toContain("grant execute on function private.is_platform_admin() to authenticated;");
-    expect(sql).toContain("grant execute on function private.is_active_institution_member(uuid) to authenticated;");
+    expect(sql).toContain(
+      "grant execute on function private.is_platform_admin() to authenticated;",
+    );
+    expect(sql).toContain(
+      "grant execute on function private.is_active_institution_member(uuid) to authenticated;",
+    );
   });
 
   it("rejects expired leases when a worker reports a failed knowledge job", () => {
@@ -177,7 +200,9 @@ describe("platform schema", () => {
 
   it("enforces one active institution membership per account", () => {
     const sql = singleActiveInstitutionMembershipSql();
-    expect(sql).toContain("create unique index if not exists institution_members_one_active_user_idx");
+    expect(sql).toContain(
+      "create unique index if not exists institution_members_one_active_user_idx",
+    );
     expect(sql).toContain("row_number() over");
     expect(sql).toContain("create or replace function public.accept_invitation");
     expect(sql).toContain("account already assigned to an active institution");
@@ -194,7 +219,9 @@ describe("invitation retirement migration", () => {
     expect(sql).toContain("drop function if exists public.revoke_undelivered_invitation");
     expect(sql).toContain("drop function if exists public.accept_invitation");
     expect(sql).toContain("drop policy if exists invitations_select_platform");
-    expect(sql).toContain("revoke all on table public.invitations from public, anon, authenticated");
+    expect(sql).toContain(
+      "revoke all on table public.invitations from public, anon, authenticated",
+    );
   });
 });
 
@@ -209,7 +236,9 @@ function unifiedSkillLifecycleSql() {
 
 describe("unified skill lifecycle migration", () => {
   it("defines the publication_status enum", () => {
-    expect(unifiedSkillLifecycleSql()).toContain("create type public.skill_publication_status as enum");
+    expect(unifiedSkillLifecycleSql()).toContain(
+      "create type public.skill_publication_status as enum",
+    );
   });
 
   it("adds lifecycle columns to skills", () => {
@@ -248,7 +277,9 @@ describe("unified skill lifecycle migration", () => {
 
   it("grants execute to service_role only", () => {
     const sql = unifiedSkillLifecycleSql();
-    expect(sql).toContain("revoke execute on function public.commit_skill_revision from public, anon, authenticated");
+    expect(sql).toContain(
+      "revoke execute on function public.commit_skill_revision from public, anon, authenticated",
+    );
     expect(sql).toContain("grant execute on function public.commit_skill_revision to service_role");
   });
 });
@@ -256,7 +287,9 @@ describe("unified skill lifecycle migration", () => {
 function centralScopeSql() {
   const directory = path.join(process.cwd(), "supabase/migrations");
   const filename = fs.existsSync(directory)
-    ? fs.readdirSync(directory).find((name) => name.endsWith("_platform_central_skills_mcp_scope.sql"))
+    ? fs
+        .readdirSync(directory)
+        .find((name) => name.endsWith("_platform_central_skills_mcp_scope.sql"))
     : undefined;
   expect(filename).toBeDefined();
   return fs.readFileSync(path.join(directory, filename!), "utf8");
@@ -264,7 +297,9 @@ function centralScopeSql() {
 
 describe("platform central skills and MCP scope migration", () => {
   it("adds owner_scope to mcp_connections", () => {
-    expect(centralScopeSql()).toContain("add column if not exists owner_scope public.skill_owner_scope");
+    expect(centralScopeSql()).toContain(
+      "add column if not exists owner_scope public.skill_owner_scope",
+    );
   });
 
   it("makes mcp_connections.institution_id nullable", () => {
@@ -280,7 +315,9 @@ describe("platform central skills and MCP scope migration", () => {
   it("creates ownership shape check constraint", () => {
     expect(centralScopeSql()).toContain("mcp_connections_owner_shape_check");
     expect(centralScopeSql()).toContain("owner_scope = 'platform' and institution_id is null");
-    expect(centralScopeSql()).toContain("owner_scope = 'institution' and institution_id is not null");
+    expect(centralScopeSql()).toContain(
+      "owner_scope = 'institution' and institution_id is not null",
+    );
   });
 
   it("creates unique partial indexes for qualified names and connection names", () => {

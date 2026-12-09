@@ -8,7 +8,7 @@ export const PPID_SKILL_PREVIEW_KEYS = [
 
 export type PpidSkillPreviewKey = (typeof PPID_SKILL_PREVIEW_KEYS)[number];
 
-const PPID_SKILL_PREVIEW_NAMES: Record<string, PpidSkillPreviewKey> = {
+const PPID_SKILL_PREVIEW_NAMES: Record<string, PpidSkillPreviewKey | undefined> = {
   "permohonan-informasi-publik": "Permohonan Informasi Publik",
   "pelacakan-status-permohonan": "Pelacakan Status Permohonan",
   "pengajuan-keberatan": "Pengajuan Keberatan",
@@ -34,8 +34,7 @@ const PREVIEWS: Record<PpidSkillPreviewKey, PreviewTranscript> = {
   },
   "Pelacakan Status Permohonan": {
     userMessage: "Cek status permohonan PPID-2026-00128.",
-    assistantMessage:
-      "Saya akan memeriksa status berdasarkan nomor registrasi yang Anda berikan.",
+    assistantMessage: "Saya akan memeriksa status berdasarkan nomor registrasi yang Anda berikan.",
     tool: "ppid.lookup_status",
     toolDetail: "Contoh pengambilan status berdasarkan nomor registrasi",
     result:
@@ -53,9 +52,11 @@ const PREVIEWS: Record<PpidSkillPreviewKey, PreviewTranscript> = {
 };
 
 export function getPpidSkillPreviewKey(skillName: string): PpidSkillPreviewKey | null {
-  return PPID_SKILL_PREVIEW_KEYS.find((key) => key === skillName)
-    ?? PPID_SKILL_PREVIEW_NAMES[skillName]
-    ?? null;
+  return (
+    PPID_SKILL_PREVIEW_KEYS.find((key) => key === skillName) ??
+    PPID_SKILL_PREVIEW_NAMES[skillName] ??
+    null
+  );
 }
 
 function ToolReceipt({ tool, detail }: { tool: string; detail: string }) {
@@ -76,15 +77,14 @@ function ToolReceipt({ tool, detail }: { tool: string; detail: string }) {
   );
 }
 
-export function PpidSkillConversationPreview({
-  skillName,
-}: {
-  skillName: PpidSkillPreviewKey;
-}) {
+export function PpidSkillConversationPreview({ skillName }: { skillName: PpidSkillPreviewKey }) {
   const preview = PREVIEWS[skillName];
 
   return (
-    <section aria-labelledby="ppid-preview-heading" className="mx-auto flex max-w-3xl flex-col gap-4">
+    <section
+      aria-labelledby="ppid-preview-heading"
+      className="mx-auto flex max-w-3xl flex-col gap-4"
+    >
       <div>
         <p className="text-sm font-medium text-primary">Demo percakapan</p>
         <h2 id="ppid-preview-heading" className="mt-1 text-xl font-semibold tracking-tight">
@@ -92,12 +92,19 @@ export function PpidSkillConversationPreview({
         </h2>
       </div>
 
-      <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-foreground" role="note">
-        <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+      <div
+        className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-foreground"
+        role="note"
+      >
+        <ShieldCheck
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+        />
         <div>
           <p className="font-medium">Pratinjau alur—tidak mengirim data</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Pesan, hasil, dan tanda terima di bawah adalah contoh statis. Pratinjau ini tidak terhubung ke layanan PPID.
+            Pesan, hasil, dan tanda terima di bawah adalah contoh statis. Pratinjau ini tidak
+            terhubung ke layanan PPID.
           </p>
         </div>
       </div>

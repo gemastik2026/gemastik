@@ -18,13 +18,18 @@ export default async function NewPlatformSkillPage() {
   const management = await requirePlatformManagementContext();
 
   const [initialState, mcpConnections, mcpError, ownerOptions] = await Promise.all([
-    Promise.resolve(createInitialSkillStudioState({
-      agentId: GLOBAL_AGENT_ID,
-      lockVersion: 1,
-    })),
+    Promise.resolve(
+      createInitialSkillStudioState({
+        agentId: GLOBAL_AGENT_ID,
+        lockVersion: 1,
+      }),
+    ),
     queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
-      (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
+      (e: unknown): [McpReferenceConnection[], string] => [
+        [],
+        e instanceof Error ? e.message : "Gagal memuat referensi MCP.",
+      ],
     ),
     typeof skillQueries.getSkillOwnerFilterOptions === "function"
       ? skillQueries.getSkillOwnerFilterOptions(management)
@@ -32,9 +37,16 @@ export default async function NewPlatformSkillPage() {
   ]).then(([state, [connections, error], owners]) => [state, connections, error, owners] as const);
   const platformOwnerOptions: PlatformOwnerOption[] = [
     { value: "platform", label: "Platform" },
-    ...ownerOptions
-      .filter((owner) => owner.institutionStatus === "active")
-      .map((owner) => ({ value: owner.institutionId!, label: `${owner.institutionName ?? owner.institutionSlug} · Aktif` })),
+    ...ownerOptions.flatMap((owner) =>
+      owner.institutionStatus === "active" && owner.institutionId !== null
+        ? [
+            {
+              value: owner.institutionId,
+              label: `${String(owner.institutionName ?? owner.institutionSlug)} · Aktif`,
+            },
+          ]
+        : [],
+    ),
   ];
 
   return (
@@ -46,7 +58,7 @@ export default async function NewPlatformSkillPage() {
       onValidate={validateSkillStudioAction}
       basePath="/platform/skills"
       initialMcpConnections={mcpConnections}
-      onRefreshMcpReference={loadMcpReferenceAction}
+      onRefreshMcpReference={() => void loadMcpReferenceAction()}
       mcpReferenceError={mcpError}
       ownerOptions={platformOwnerOptions}
     />

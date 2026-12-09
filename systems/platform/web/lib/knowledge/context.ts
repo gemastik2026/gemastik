@@ -37,13 +37,6 @@ type SpaceRow = {
   institution_id: string | null;
 };
 
-type InstitutionRow = {
-  id: string;
-  slug: string;
-  name: string;
-  status: "active" | "inactive";
-};
-
 const trustedKnowledgeContexts = new WeakSet<object>();
 
 function trustedKnowledgeContext(
@@ -57,9 +50,7 @@ function trustedKnowledgeContext(
 export function isTrustedKnowledgeAuthorizationContext(
   context: unknown,
 ): context is KnowledgeAuthorizationContext {
-  return typeof context === "object"
-    && context !== null
-    && trustedKnowledgeContexts.has(context as KnowledgeAuthorizationContext);
+  return typeof context === "object" && context !== null && trustedKnowledgeContexts.has(context);
 }
 
 function assertTrustedKnowledgeContext(
@@ -119,14 +110,27 @@ export function createSystemKnowledgeContext(input: {
 }): KnowledgeAuthorizationContext {
   const actorId = sourceIdSchema.parse(input.actorId);
   const institutionId = sourceIdSchema.parse(input.institutionId);
-  const management = createInstitutionManagementContext({
-    actor: {
-      id: actorId,
-      email: "",
-      displayName: null,
-      globalRole: null,
-      disabled: false,
-      memberships: [{
+  const management = createInstitutionManagementContext(
+    {
+      actor: {
+        id: actorId,
+        email: "",
+        displayName: null,
+        globalRole: null,
+        disabled: false,
+        memberships: [
+          {
+            institutionId,
+            institutionSlug: input.institutionSlug,
+            institutionName: "",
+            institutionLogoUrl: "",
+            institutionStatus: "active",
+            membershipStatus: "active",
+            role: "institution_admin",
+          },
+        ],
+      },
+      membership: {
         institutionId,
         institutionSlug: input.institutionSlug,
         institutionName: "",
@@ -134,18 +138,10 @@ export function createSystemKnowledgeContext(input: {
         institutionStatus: "active",
         membershipStatus: "active",
         role: "institution_admin",
-      }],
+      },
     },
-    membership: {
-      institutionId,
-      institutionSlug: input.institutionSlug,
-      institutionName: "",
-      institutionLogoUrl: "",
-      institutionStatus: "active",
-      membershipStatus: "active",
-      role: "institution_admin",
-    },
-  }, input.institutionSlug);
+    input.institutionSlug,
+  );
   return trustedKnowledgeContext({
     actorId: management.actorId,
     portal: "workspace",
@@ -190,11 +186,11 @@ export function canManageKnowledgeSpace(
   space: KnowledgeSpace,
 ): boolean {
   if (!isTrustedKnowledgeAuthorizationContext(context)) return false;
-  return context.management.kind === "platform_admin"
-    || (
-      space.ownerScope === "institution"
-      && space.institutionId === context.management.scope.institutionId
-    );
+  return (
+    context.management.kind === "platform_admin" ||
+    (space.ownerScope === "institution" &&
+      space.institutionId === context.management.scope.institutionId)
+  );
 }
 
 /** Storage owner prefix for a Space. There is no global prefix or fallback. */
@@ -228,14 +224,15 @@ async function mapSpaceRow(
   }
   const institutionId = row.institution_id;
   if (!institutionId) throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
-  const { data, error } = await supabase.from("institutions")
+  const { data, error } = await supabase
+    .from("institutions")
     .select("id,slug,name,status")
     .eq("id", institutionId)
     .maybeSingle();
   if (error || !data) {
     throw new Error("Ruang pengetahuan tidak dapat dimuat.");
   }
-  const institution = data as InstitutionRow;
+  const institution = data;
   return {
     id: row.id,
     ownerScope: "institution",
@@ -257,7 +254,7 @@ async function loadSpaceById(
     .maybeSingle();
   if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
   if (!data) return null;
-  return mapSpaceRow(supabase, data as SpaceRow);
+  return mapSpaceRow(supabase, data);
 }
 
 /** Loads the Space for the context's scope. Reads may be empty before the
@@ -268,20 +265,14 @@ export async function findKnowledgeSpaceForScope(
 ): Promise<KnowledgeSpace | null> {
   assertTrustedKnowledgeContext(context);
   if (context.management.kind === "platform_admin") {
-    const query = supabase
-      .from("knowledge_spaces")
-      .select("id,owner_scope,institution_id");
+    const query = supabase.from("knowledge_spaces").select("id,owner_scope,institution_id");
     const scopedQuery = context.contextInstitutionId
-      ? query
-        .eq("owner_scope", "institution")
-        .eq("institution_id", context.contextInstitutionId)
-      : query
-        .eq("owner_scope", "platform")
-        .is("institution_id", null);
+      ? query.eq("owner_scope", "institution").eq("institution_id", context.contextInstitutionId)
+      : query.eq("owner_scope", "platform").is("institution_id", null);
     const { data, error } = await scopedQuery.maybeSingle();
     if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
     if (!data) return null;
-    return mapSpaceRow(supabase, data as SpaceRow);
+    return mapSpaceRow(supabase, data);
   }
   const institutionId = context.management.scope.institutionId;
   const { data, error } = await supabase
@@ -292,7 +283,7 @@ export async function findKnowledgeSpaceForScope(
     .maybeSingle();
   if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
   if (!data) return null;
-  return mapSpaceRow(supabase, data as SpaceRow);
+  return mapSpaceRow(supabase, data);
 }
 
 /** Resolves the target Space for a create. Institution creates insert a Space
@@ -316,14 +307,14 @@ export async function ensureKnowledgeSpaceForCreate(
       .insert({ owner_scope: "institution", institution_id: context.contextInstitutionId })
       .select("id,owner_scope,institution_id")
       .single();
-    if (error || !created) {
-      if (error?.code === "23505") {
+    if (error) {
+      if (error.code === "23505") {
         const loaded = await findKnowledgeSpaceForScope(context, supabase);
         if (loaded) return loaded;
       }
       throw new Error("Ruang pengetahuan tidak dapat dibuat.");
     }
-    return mapSpaceRow(supabase, created as SpaceRow);
+    return mapSpaceRow(supabase, created);
   }
 
   const existing = await findKnowledgeSpaceForScope(context, supabase);
@@ -335,14 +326,14 @@ export async function ensureKnowledgeSpaceForCreate(
     .insert({ owner_scope: "institution", institution_id: institutionId })
     .select("id,owner_scope,institution_id")
     .single();
-  if (error || !created) {
-    if (error?.code === "23505") {
+  if (error) {
+    if (error.code === "23505") {
       const loaded = await findKnowledgeSpaceForScope(context, supabase);
       if (loaded) return loaded;
     }
     throw new Error("Ruang pengetahuan tidak dapat dibuat.");
   }
-  return mapSpaceRow(supabase, created as SpaceRow);
+  return mapSpaceRow(supabase, created);
 }
 
 /** Loads a Space by its id without authorization. Returns null when missing. */

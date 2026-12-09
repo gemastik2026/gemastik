@@ -15,9 +15,8 @@ export async function validatePublicJobUrl(
   // public-URL/SSRF policy (protocol, credentials, port, DNS, private
   // addresses) but allow any public host. Passing the URL's own hostname
   // makes the domain check pass for every host without weakening the rest.
-  const allowedDomains = policy.allowedHosts.length > 0
-    ? [...policy.allowedHosts]
-    : [ownHostname(url)];
+  const allowedDomains =
+    policy.allowedHosts.length > 0 ? [...policy.allowedHosts] : [ownHostname(url)];
   const validated = await assertUrlAllowed(url, {
     allowedDomains,
     includePaths: [],
@@ -52,7 +51,11 @@ function clampScrapeOptions(options: ScrapeOptions): ScrapeOptions {
     includeSelectors: clampSelectors(options.includeSelectors),
     excludeSelectors: clampSelectors(options.excludeSelectors),
     waitMs: clampInt(options.waitMs, SCRAPE_JOB_POLICY.waitMs.min, SCRAPE_JOB_POLICY.waitMs.max),
-    timeoutMs: clampInt(options.timeoutMs, SCRAPE_JOB_POLICY.timeoutMs.min, SCRAPE_JOB_POLICY.timeoutMs.max),
+    timeoutMs: clampInt(
+      options.timeoutMs,
+      SCRAPE_JOB_POLICY.timeoutMs.min,
+      SCRAPE_JOB_POLICY.timeoutMs.max,
+    ),
     mobile: options.mobile,
     blockAds: options.blockAds,
     // Legacy compatibility field. PDF parsing is server-owned and is handled
@@ -67,12 +70,27 @@ function clampCrawlOptions(options: CrawlOptions): CrawlOptions {
     ...options,
     includePaths: options.includePaths.slice(0, SCRAPE_JOB_POLICY.paths.maxItems),
     excludePaths: options.excludePaths.slice(0, SCRAPE_JOB_POLICY.paths.maxItems),
-    maxPathDepth: clampInt(options.maxPathDepth, SCRAPE_JOB_POLICY.depth.min, SCRAPE_JOB_POLICY.depth.max),
-    maxDiscoveryDepth: clampInt(options.maxDiscoveryDepth, SCRAPE_JOB_POLICY.depth.min, SCRAPE_JOB_POLICY.depth.max),
-    limit: clampInt(options.limit, SCRAPE_JOB_POLICY.crawlLimit.min, SCRAPE_JOB_POLICY.crawlLimit.max),
+    maxPathDepth: clampInt(
+      options.maxPathDepth,
+      SCRAPE_JOB_POLICY.depth.min,
+      SCRAPE_JOB_POLICY.depth.max,
+    ),
+    maxDiscoveryDepth: clampInt(
+      options.maxDiscoveryDepth,
+      SCRAPE_JOB_POLICY.depth.min,
+      SCRAPE_JOB_POLICY.depth.max,
+    ),
+    limit: clampInt(
+      options.limit,
+      SCRAPE_JOB_POLICY.crawlLimit.min,
+      SCRAPE_JOB_POLICY.crawlLimit.max,
+    ),
     sitemap: options.sitemap,
     ignoreQueryParameters: options.ignoreQueryParameters,
-    allowedSubdomains: options.allowedSubdomains.slice(0, SCRAPE_JOB_POLICY.allowedSubdomains.maxItems),
+    allowedSubdomains: options.allowedSubdomains.slice(
+      0,
+      SCRAPE_JOB_POLICY.allowedSubdomains.maxItems,
+    ),
     autoPublish: options.autoPublish,
     scrape: clampScrapeOptions(options.scrape),
   };
@@ -85,15 +103,20 @@ function clampMapOptions(options: MapOptions): MapOptions {
     sitemap: options.sitemap,
     includeSubdomains: options.includeSubdomains,
     limit: clampInt(options.limit, SCRAPE_JOB_POLICY.mapLimit.min, SCRAPE_JOB_POLICY.mapLimit.max),
-    timeoutMs: clampInt(options.timeoutMs, SCRAPE_JOB_POLICY.timeoutMs.min, SCRAPE_JOB_POLICY.timeoutMs.max),
+    timeoutMs: clampInt(
+      options.timeoutMs,
+      SCRAPE_JOB_POLICY.timeoutMs.min,
+      SCRAPE_JOB_POLICY.timeoutMs.max,
+    ),
   };
 }
 
 export function clampOptionsForExecution<T extends ScrapeJobRequestOptions>(options: T): T {
-  const clamped: ScrapeJobRequestOptions = "additionalFormats" in options
-    ? clampScrapeOptions(options as ScrapeOptions)
-    : "includePaths" in options
-      ? clampCrawlOptions(options as CrawlOptions)
-      : clampMapOptions(options as MapOptions);
+  const clamped: ScrapeJobRequestOptions =
+    "additionalFormats" in options
+      ? clampScrapeOptions(options)
+      : "includePaths" in options
+        ? clampCrawlOptions(options)
+        : clampMapOptions(options);
   return clamped as T;
 }

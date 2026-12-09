@@ -22,11 +22,15 @@ async function createFixture() {
   if (userError) throw userError;
   const adminId = created.user.id;
   await db.from("profiles").upsert({ id: adminId, email });
-  const { data: institution, error: institutionError } = await db.from("institutions").insert({
-    name: `Parse Review ${suffix}`,
-    slug: `parse-review-${suffix}`,
-    created_by: adminId,
-  }).select("id").single();
+  const { data: institution, error: institutionError } = await db
+    .from("institutions")
+    .insert({
+      name: `Parse Review ${suffix}`,
+      slug: `parse-review-${suffix}`,
+      created_by: adminId,
+    })
+    .select("id")
+    .single();
   if (institutionError) throw institutionError;
   const institutionId = institution.id;
   const institutionSlug = `parse-review-${suffix}`;
@@ -36,10 +40,14 @@ async function createFixture() {
     role: "institution_admin",
     status: "active",
   });
-  const { data: space, error: spaceError } = await db.from("knowledge_spaces").insert({
-    owner_scope: "institution",
-    institution_id: institutionId,
-  }).select("id").single();
+  const { data: space, error: spaceError } = await db
+    .from("knowledge_spaces")
+    .insert({
+      owner_scope: "institution",
+      institution_id: institutionId,
+    })
+    .select("id")
+    .single();
   if (spaceError) throw spaceError;
   return {
     db,
@@ -55,7 +63,12 @@ async function createFixture() {
   };
 }
 
-function fileDraftArgs(fixture: Awaited<ReturnType<typeof createFixture>>, title: string, checksum: string, path: string) {
+function fileDraftArgs(
+  fixture: Awaited<ReturnType<typeof createFixture>>,
+  title: string,
+  checksum: string,
+  path: string,
+) {
   return {
     p_actor_id: fixture.adminId,
     p_portal: "workspace",
@@ -82,18 +95,24 @@ suite("Knowledge snapshot-complete ingestion", () => {
     const { db, institutionId, spaceId } = fixture;
 
     const originalPath = `${institutionId}/fixture/original.md`;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      originalPath,
-      new Blob(["# Konten asli\n"], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(originalPath, new Blob(["# Konten asli\n"], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
 
     const { data: draftData, error: draftError } = await db.rpc(
       "create_knowledge_file_draft",
       fileDraftArgs(fixture, "Draft file", sha256("# Konten asli\n"), originalPath),
     );
     expect(draftError).toBeNull();
-    const draft = draftData?.[0] as { source_id: string; revision_id: string | null; draft_id: string; job_id: string };
+    const draft = draftData?.[0] as {
+      source_id: string;
+      revision_id: string | null;
+      draft_id: string;
+      job_id: string;
+    };
     expect(draft).toBeDefined();
     expect(draft.revision_id).toBeNull();
 
@@ -122,25 +141,30 @@ suite("Knowledge snapshot-complete ingestion", () => {
     const { db, institutionId, spaceId } = fixture;
 
     const originalPath = `${institutionId}/fixture/reparse.md`;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      originalPath,
-      new Blob(["# Konten reparse\n"], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(originalPath, new Blob(["# Konten reparse\n"], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
     const { data: draftData } = await db.rpc(
       "create_knowledge_file_draft",
       fileDraftArgs(fixture, "Draft reparse", sha256("# Konten reparse\n"), originalPath),
     );
     const draft = draftData?.[0] as { source_id: string };
 
-    const { data: reparseData, error: reparseError } = await rpcCall(db, "reparse_knowledge_source", {
-      p_actor_id: fixture.adminId,
-      p_portal: "workspace",
-      p_context_institution_id: fixture.institutionId,
-      p_context_institution_slug: fixture.institutionSlug,
-      p_source_id: draft.source_id,
-      p_checksum: sha256("# Konten reparse\n"),
-    } as never);
+    const { data: reparseData, error: reparseError } = await rpcCall(
+      db,
+      "reparse_knowledge_source",
+      {
+        p_actor_id: fixture.adminId,
+        p_portal: "workspace",
+        p_context_institution_id: fixture.institutionId,
+        p_context_institution_slug: fixture.institutionSlug,
+        p_source_id: draft.source_id,
+        p_checksum: sha256("# Konten reparse\n"),
+      },
+    );
     expect(reparseError).toBeNull();
     expect((reparseData as Array<Record<string, unknown>> | null)?.[0]).toBeDefined();
 
@@ -158,11 +182,12 @@ suite("Knowledge snapshot-complete ingestion", () => {
     const { db, institutionId, institutionSlug } = fixture;
 
     const originalPath = `${institutionId}/fixture/approve.md`;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      originalPath,
-      new Blob(["# Konten asli\n"], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(originalPath, new Blob(["# Konten asli\n"], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
     const { data: draftData } = await db.rpc(
       "create_knowledge_file_draft",
       fileDraftArgs(fixture, "Draft approval", sha256("# Konten asli\n"), originalPath),
@@ -185,11 +210,12 @@ suite("Knowledge snapshot-complete ingestion", () => {
     const checksum = sha256(approvedMarkdown);
     const revisionId = crypto.randomUUID();
     const revisionPath = `${institutionId}/${draft.source_id}/revisions/${revisionId}/${checksum}.md`;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      revisionPath,
-      new Blob([approvedMarkdown], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(revisionPath, new Blob([approvedMarkdown], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
 
     const approveArgs = {
       p_actor_id: fixture.adminId,
@@ -205,7 +231,11 @@ suite("Knowledge snapshot-complete ingestion", () => {
       p_path: revisionPath,
       p_checksum: checksum,
     };
-    const { data: approved, error: approveError } = await rpcCall(db, "approve_knowledge_parse_draft", approveArgs);
+    const { data: approved, error: approveError } = await rpcCall(
+      db,
+      "approve_knowledge_parse_draft",
+      approveArgs,
+    );
     expect(approveError).toBeNull();
     const approval = (approved as Array<Record<string, unknown>> | null)?.[0] as unknown as {
       revision_id: string;
@@ -213,11 +243,17 @@ suite("Knowledge snapshot-complete ingestion", () => {
       job_id: string;
       status: string;
     };
-    expect(approval).toMatchObject({ revision_id: revisionId, edit_version: 1, status: "indexing" });
+    expect(approval).toMatchObject({
+      revision_id: revisionId,
+      edit_version: 1,
+      status: "indexing",
+    });
 
     const { data: revision, error: revisionError } = await db
       .from("knowledge_source_revisions")
-      .select("id,title_snapshot,content_storage_bucket,content_storage_path,content_checksum,revision_number")
+      .select(
+        "id,title_snapshot,content_storage_bucket,content_storage_path,content_checksum,revision_number",
+      )
       .eq("id", revisionId)
       .eq("knowledge_space_id", fixture.spaceId)
       .single();
@@ -243,7 +279,11 @@ suite("Knowledge snapshot-complete ingestion", () => {
       status: "indexing",
     });
 
-    const { data: replay, error: replayError } = await rpcCall(db, "approve_knowledge_parse_draft", approveArgs);
+    const { data: replay, error: replayError } = await rpcCall(
+      db,
+      "approve_knowledge_parse_draft",
+      approveArgs,
+    );
     expect(replayError).toBeNull();
     expect((replay as Array<Record<string, unknown>> | null)?.[0]).toMatchObject({
       revision_id: revisionId,
@@ -261,11 +301,12 @@ suite("Knowledge snapshot-complete ingestion", () => {
     const text = "Konten teks\n";
     const checksum = sha256(text);
     const path = `${institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      path,
-      new Blob([text], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(path, new Blob([text], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
 
     const { data, error } = await db.rpc("create_knowledge_text_source_with_snapshot", {
       p_actor_id: fixture.adminId,
@@ -320,11 +361,12 @@ suite("Knowledge snapshot-complete ingestion", () => {
     const markdown = "# Berita\n\nIsi berita utama.\n";
     const checksum = sha256(markdown);
     const path = `${institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
-    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      path,
-      new Blob([markdown], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
+    await db.storage
+      .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+      .upload(path, new Blob([markdown], { type: "text/markdown" }), {
+        contentType: "text/markdown",
+        upsert: false,
+      });
 
     const { data, error } = await db.rpc("create_knowledge_url_source_with_snapshot", {
       p_actor_id: fixture.adminId,

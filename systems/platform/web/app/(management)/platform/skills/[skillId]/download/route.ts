@@ -1,9 +1,6 @@
 import { apiServerFetch } from "@/lib/api/server-request";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ skillId: string }> },
-) {
+export async function GET(_request: Request, { params }: { params: Promise<{ skillId: string }> }) {
   const { skillId } = await params;
   const response = await apiServerFetch(`/api/platform/skills/${skillId}/download`);
   if (!response.ok) return new Response("Skill tidak ditemukan.", { status: response.status });

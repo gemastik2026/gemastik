@@ -15,7 +15,9 @@ suite("attachment purge", () => {
     const email = `purge-${suffix}@example.invalid`;
     const password = "Only-for-confirmed-development-42!";
     const { data: user, error: userError } = await admin!.auth.admin.createUser({
-      email, password, email_confirm: true,
+      email,
+      password,
+      email_confirm: true,
     });
     if (userError) throw userError;
     users.push(user.user.id);
@@ -31,9 +33,11 @@ suite("attachment purge", () => {
     institutionId = institution.id;
 
     await admin!.from("institution_members").insert({
-      institution_id: institutionId, user_id: user.user.id, role: "institution_admin", status: "active",
+      institution_id: institutionId,
+      user_id: user.user.id,
+      role: "institution_admin",
+      status: "active",
     });
-
   });
 
   afterAll(async () => {
@@ -45,13 +49,15 @@ suite("attachment purge", () => {
     const now = new Date();
     const expiredAt = new Date(now.getTime() - 86_400_000);
 
-    const { data: binding } = await admin!.rpc("resume_or_create_agent_conversation", {
-      binding_hash: `purge-test-${suffix}`,
-      institution_id: institutionId,
-      agent_id: "00000000-0000-0000-0000-000000000000",
-      agent_version_id: "00000000-0000-0000-0000-000000000000",
-      expires_at: expiredAt.toISOString(),
-    }).single();
+    const { data: binding } = await admin!
+      .rpc("resume_or_create_agent_conversation", {
+        binding_hash: `purge-test-${suffix}`,
+        institution_id: institutionId,
+        agent_id: "00000000-0000-0000-0000-000000000000",
+        agent_version_id: "00000000-0000-0000-0000-000000000000",
+        expires_at: expiredAt.toISOString(),
+      })
+      .single();
     expect(binding).toBeTruthy();
     const conversationId = (binding as { id: string }).id;
 
@@ -91,16 +97,16 @@ suite("attachment purge", () => {
       location_summary: "sections=1",
       expires_at: expiredAt.toISOString(),
     });
-    await admin!.storage.from("attachments").upload(
-      `purge-test/${attachmentId}`,
-      new Uint8Array([1, 2, 3, 4, 5]),
-      { contentType: "application/octet-stream" },
-    );
-    await admin!.storage.from("attachments").upload(
-      `artifacts/${conversationId}/${attachmentId}/markdown`,
-      new Uint8Array([6, 7, 8]),
-      { contentType: "application/octet-stream" },
-    );
+    await admin!.storage
+      .from("attachments")
+      .upload(`purge-test/${attachmentId}`, new Uint8Array([1, 2, 3, 4, 5]), {
+        contentType: "application/octet-stream",
+      });
+    await admin!.storage
+      .from("attachments")
+      .upload(`artifacts/${conversationId}/${attachmentId}/markdown`, new Uint8Array([6, 7, 8]), {
+        contentType: "application/octet-stream",
+      });
 
     const report = await purgeExpiredSessionAttachments({
       db: admin!,
@@ -188,8 +194,9 @@ describe("attachment purge safety", () => {
       },
     } as unknown as ReturnType<typeof adminClient>;
 
-    await expect(purgeExpiredSessionAttachments({ db, now: new Date() }))
-      .rejects.toThrow("storage unavailable");
+    await expect(purgeExpiredSessionAttachments({ db, now: new Date() })).rejects.toThrow(
+      "storage unavailable",
+    );
     expect(conversationDeleted).toBe(false);
   });
 });

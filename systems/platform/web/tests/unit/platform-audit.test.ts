@@ -27,14 +27,16 @@ const tenantActor: VerifiedActor = {
   displayName: "Tenant Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: "guard-institution",
-    institutionSlug: "ppid",
-    institutionName: "PPID",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  }],
+  memberships: [
+    {
+      institutionId: "guard-institution",
+      institutionSlug: "ppid",
+      institutionName: "PPID",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
+  ],
 };
 
 const emptyPage = { items: [], previousCursor: null, nextCursor: null };
@@ -43,7 +45,9 @@ afterEach(() => apiServerRequest.mockReset());
 
 describe("platform audit reader", () => {
   it("authorizes Platform before loading owners or querying events", async () => {
-    const authorize = vi.fn(() => { throw new Error("forbidden"); });
+    const authorize = vi.fn(() => {
+      throw new Error("forbidden");
+    });
     const loadOwnerOptions = vi.fn(async () => []);
     const query = vi.fn(async () => emptyPage);
     const reader = createPlatformAuditReader({ authorize, loadOwnerOptions, query });
@@ -58,7 +62,8 @@ describe("platform audit reader", () => {
     const query = vi.fn(async () => emptyPage);
     const reader = createPlatformAuditReader({
       authorize: (actor) => {
-        if (actor.globalRole !== "platform_admin" || actor.disabled) throw new Error("platform_admin required");
+        if (actor.globalRole !== "platform_admin" || actor.disabled)
+          throw new Error("platform_admin required");
       },
       loadOwnerOptions,
       query,
@@ -103,10 +108,12 @@ describe("platform audit reader", () => {
   });
 
   it("normalizes an institution filter not present in owner options", () => {
-    expect(normalizePlatformAuditOwnerFilter(
-      { kind: "institution", institutionId: "00000000-0000-4000-8000-000000000099" },
-      [{ value: institutionId, label: "PPID A" }],
-    )).toEqual({ kind: "all" });
+    expect(
+      normalizePlatformAuditOwnerFilter(
+        { kind: "institution", institutionId: "00000000-0000-4000-8000-000000000099" },
+        [{ value: institutionId, label: "PPID A" }],
+      ),
+    ).toEqual({ kind: "all" });
   });
 
   it("adds safe owner labels without exposing an unresolved institution ID", () => {
@@ -122,9 +129,16 @@ describe("platform audit reader", () => {
       profiles: { display_name: "Platform Admin", email: platformActor.email },
     };
 
-    expect(toAuditListItem({ ...base, institution_id: null }, "Platform")).toMatchObject({ ownerLabel: "Platform" });
-    expect(toAuditListItem({ ...base, institution_id: institutionId }, "PPID A")).toMatchObject({ ownerLabel: "PPID A" });
-    const unresolved = toAuditListItem({ ...base, institution_id: institutionId }, "Instansi tidak tersedia");
+    expect(toAuditListItem({ ...base, institution_id: null }, "Platform")).toMatchObject({
+      ownerLabel: "Platform",
+    });
+    expect(toAuditListItem({ ...base, institution_id: institutionId }, "PPID A")).toMatchObject({
+      ownerLabel: "PPID A",
+    });
+    const unresolved = toAuditListItem(
+      { ...base, institution_id: institutionId },
+      "Instansi tidak tersedia",
+    );
     expect(unresolved.ownerLabel).toBe("Instansi tidak tersedia");
     expect(JSON.stringify(unresolved)).not.toContain(institutionId);
     expect(JSON.stringify(unresolved)).not.toContain("secret");
@@ -134,8 +148,12 @@ describe("platform audit reader", () => {
     const query = vi.fn(async () => emptyPage);
     await createTenantAuditReader({ query })(tenantActor, "ppid", { owner: "platform" });
 
-    expect(query).toHaveBeenCalledWith(expect.not.objectContaining({ owner: expect.anything(), ownerFilter: expect.anything() }));
-    expect(query).toHaveBeenCalledWith(expect.objectContaining({ institutionId: "guard-institution" }));
+    expect(query).toHaveBeenCalledWith(
+      expect.not.objectContaining({ owner: expect.anything(), ownerFilter: expect.anything() }),
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({ institutionId: "guard-institution" }),
+    );
   });
 
   it("loads sorted institution owner options from the API", async () => {
@@ -230,7 +248,10 @@ describe("platform audit reader", () => {
       },
     });
 
-    const page = await queryPlatformAudit({ ...parseAuditFilters({}), ownerFilter: { kind: "platform" } });
+    const page = await queryPlatformAudit({
+      ...parseAuditFilters({}),
+      ownerFilter: { kind: "platform" },
+    });
     expect(page.items.map((item) => item.ownerLabel)).toEqual(["Platform"]);
     expect(apiServerRequest).toHaveBeenCalledWith("/api/platform/audit?limit=200");
   });

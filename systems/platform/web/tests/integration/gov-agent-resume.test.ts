@@ -17,7 +17,8 @@ suite("Gov-Agent resume idempotency", () => {
     const agentVersionId = "00000000-0000-0000-0000-000000000001";
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
     const { data: createData, error: createErr } = await db.rpc(
-      "resume_or_create_agent_conversation", {
+      "resume_or_create_agent_conversation",
+      {
         binding_hash: binding,
         institution_id: institutionId,
         agent_id: agentId,
@@ -33,27 +34,23 @@ suite("Gov-Agent resume idempotency", () => {
 
     const key = hash("dup-key-" + crypto.randomUUID());
     const reqHash = hash('{"msg":"hello"}');
-    const { data: firstData, error: firstErr } = await db.rpc(
-      "begin_agent_turn", {
-        conversation_id: conversationId,
-        expected_version: 0,
-        idempotency_key: key,
-        request_hash: reqHash,
-      },
-    );
+    const { data: firstData, error: firstErr } = await db.rpc("begin_agent_turn", {
+      conversation_id: conversationId,
+      expected_version: 0,
+      idempotency_key: key,
+      request_hash: reqHash,
+    });
     expect(firstErr).toBeNull();
     expect(firstData).not.toBeNull();
     const first = firstData![0];
     expect(first.kind).toBe("started");
 
-    const { data: secondData, error: secondErr } = await db.rpc(
-      "begin_agent_turn", {
-        conversation_id: conversationId,
-        expected_version: 0,
-        idempotency_key: key,
-        request_hash: reqHash,
-      },
-    );
+    const { data: secondData, error: secondErr } = await db.rpc("begin_agent_turn", {
+      conversation_id: conversationId,
+      expected_version: 0,
+      idempotency_key: key,
+      request_hash: reqHash,
+    });
     expect(secondErr).toBeNull();
     expect(secondData).not.toBeNull();
     const second = secondData![0];
@@ -111,15 +108,13 @@ suite("Gov-Agent resume idempotency", () => {
     const institutionId = "00000000-0000-0000-0000-000000000001";
     const agentVersionId = "00000000-0000-0000-0000-000000000001";
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
-    const { data: resumeData } = await db.rpc(
-      "resume_or_create_agent_conversation", {
-        binding_hash: binding,
-        institution_id: institutionId,
-        agent_id: agentId,
-        agent_version_id: agentVersionId,
-        expires_at: expiresAt,
-      },
-    );
+    const { data: resumeData } = await db.rpc("resume_or_create_agent_conversation", {
+      binding_hash: binding,
+      institution_id: institutionId,
+      agent_id: agentId,
+      agent_version_id: agentVersionId,
+      expires_at: expiresAt,
+    });
     const conv = resumeData![0];
     const key = hash("concurrent-key-" + crypto.randomUUID());
     const reqHash = hash('{"msg":"concurrent"}');
@@ -144,9 +139,9 @@ suite("Gov-Agent resume idempotency", () => {
       return (r.data as Array<{ kind: string }>)[0].kind;
     });
     expect(kinds.sort()).toEqual(["existing", "started"]);
-    const ids = results.map((r) =>
-      (r.data as Array<{ turn_id: string | null }>)[0].turn_id
-    ).filter(Boolean);
+    const ids = results
+      .map((r) => (r.data as Array<{ turn_id: string | null }>)[0].turn_id)
+      .filter(Boolean);
     expect(new Set(ids).size).toBe(1);
   });
 
@@ -157,15 +152,13 @@ suite("Gov-Agent resume idempotency", () => {
     const institutionId = "00000000-0000-0000-0000-000000000001";
     const agentVersionId = "00000000-0000-0000-0000-000000000001";
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
-    const { data: resumeData } = await db.rpc(
-      "resume_or_create_agent_conversation", {
-        binding_hash: binding,
-        institution_id: institutionId,
-        agent_id: agentId,
-        agent_version_id: agentVersionId,
-        expires_at: expiresAt,
-      },
-    );
+    const { data: resumeData } = await db.rpc("resume_or_create_agent_conversation", {
+      binding_hash: binding,
+      institution_id: institutionId,
+      agent_id: agentId,
+      agent_version_id: agentVersionId,
+      expires_at: expiresAt,
+    });
     const conv = resumeData![0];
 
     const key = hash("conflict-key-" + crypto.randomUUID());
@@ -197,15 +190,13 @@ suite("Gov-Agent resume idempotency", () => {
     const institutionId = "00000000-0000-0000-0000-000000000001";
     const agentVersionId = "00000000-0000-0000-0000-000000000001";
     const shortExpiry = new Date(Date.now() + 60_000).toISOString();
-    const { data: resumeData } = await db.rpc(
-      "resume_or_create_agent_conversation", {
-        binding_hash: binding,
-        institution_id: institutionId,
-        agent_id: agentId,
-        agent_version_id: agentVersionId,
-        expires_at: shortExpiry,
-      },
-    );
+    const { data: resumeData } = await db.rpc("resume_or_create_agent_conversation", {
+      binding_hash: binding,
+      institution_id: institutionId,
+      agent_id: agentId,
+      agent_version_id: agentVersionId,
+      expires_at: shortExpiry,
+    });
     expect(resumeData).not.toBeNull();
     const conv = resumeData![0];
     expect(conv).toBeDefined();
@@ -264,7 +255,8 @@ suite("Gov-Agent resume idempotency", () => {
     // Now resume with a fresh expiry — should mark existing as cleanup_pending
     const freshExpiry = new Date(Date.now() + 86_400_000).toISOString();
     const { data: resumeData, error: resumeErr } = await db.rpc(
-      "resume_or_create_agent_conversation", {
+      "resume_or_create_agent_conversation",
+      {
         binding_hash: binding,
         institution_id: institutionId,
         agent_id: agentId,
@@ -276,7 +268,7 @@ suite("Gov-Agent resume idempotency", () => {
     expect(resumeData).not.toBeNull();
     const resumed = resumeData![0];
     expect(resumed).toBeDefined();
-    expect(resumed!.id).not.toBe(inserted!.id);
+    expect(resumed.id).not.toBe(inserted!.id);
 
     // Check old conversation is now cleanup_pending
     const { data: oldConv } = await db

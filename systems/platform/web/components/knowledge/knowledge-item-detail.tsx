@@ -9,13 +9,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
-import { readSafeApiError, type SafeApiError } from "@/components/web-scraping/playground-response";
+import {
+  throwSafeApiError,
+  type SafeApiError,
+} from "@/components/web-scraping/playground-response";
 import type { KnowledgeItemDetailView, KnowledgePublicationAction } from "@/lib/knowledge/types";
-import { createWorkspaceKnowledgeRouteContext, type KnowledgeRouteContext } from "./knowledge-route-context";
+import {
+  createWorkspaceKnowledgeRouteContext,
+  type KnowledgeRouteContext,
+} from "./knowledge-route-context";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
 
-const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Jakarta",
+});
 const PUBLICATION_REFRESH_INTERVAL_MS = 2_000;
 
 function toSafeError(caught: unknown): SafeApiError {
@@ -30,7 +40,11 @@ function toSafeError(caught: unknown): SafeApiError {
   };
 }
 
-export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
+export function KnowledgeItemDetail({
+  institutionSlug,
+  routeContext,
+  item,
+}: {
   institutionSlug?: string;
   routeContext?: KnowledgeRouteContext;
   item: KnowledgeItemDetailView;
@@ -40,12 +54,17 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
   const [error, setError] = useState<string | null>(null);
   const action = item.publicationState === "published" ? "unpublish" : "publish";
 
-  const resolvedContext = routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
+  const resolvedContext =
+    routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
 
   useEffect(() => {
     if (item.pendingAction === null) return undefined;
-    const refreshInterval = window.setInterval(() => router.refresh(), PUBLICATION_REFRESH_INTERVAL_MS);
-    return () => window.clearInterval(refreshInterval);
+    const refreshInterval = window.setInterval(() => {
+      router.refresh();
+    }, PUBLICATION_REFRESH_INTERVAL_MS);
+    return () => {
+      window.clearInterval(refreshInterval);
+    };
   }, [item.pendingAction, router]);
 
   async function requestPublication(requested: KnowledgePublicationAction) {
@@ -62,7 +81,7 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
           body: JSON.stringify({}),
         },
       );
-      if (!response.ok) throw await readSafeApiError(response);
+      if (!response.ok) await throwSafeApiError(response);
       setError(null);
       router.refresh();
     } catch (caught) {
@@ -70,30 +89,68 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
     }
   }
 
-  const needsRepublish = item.publicationState === "published" && item.indexedRevisionId !== item.activeRevisionId;
+  const needsRepublish =
+    item.publicationState === "published" && item.indexedRevisionId !== item.activeRevisionId;
 
   return (
     <div className="flex flex-col gap-5">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
-        <dt className="text-muted-foreground">Tipe</dt><dd>{kindLabels[item.kind]}</dd>
+        <dt className="text-muted-foreground">Tipe</dt>
+        <dd>{kindLabels[item.kind]}</dd>
         <dt className="text-muted-foreground">Publikasi</dt>
-        <dd><Badge variant={item.publicationState === "published" ? "default" : "outline"}>{item.publicationState === "published" ? "Published" : "Unpublished"}</Badge></dd>
-        <dt className="text-muted-foreground">Revisi terindeks</dt><dd className="break-all">{item.indexedRevisionId}</dd>
-        <dt className="text-muted-foreground">Revisi aktif</dt><dd className="break-all">{item.activeRevisionId ?? "—"}</dd>
-        <dt className="text-muted-foreground">Checksum</dt><dd className="break-all">{item.checksum}</dd>
-        <dt className="text-muted-foreground">Diindeks</dt><dd>{dateTimeFormatter.format(new Date(item.indexedAt))}</dd>
-        <dt className="text-muted-foreground">Diperbarui</dt><dd>{dateTimeFormatter.format(new Date(item.updatedAt))}</dd>
-        {item.canonicalUrl ? <><dt className="text-muted-foreground">URL kanonikal</dt><dd className="break-all">{item.canonicalUrl}</dd></> : null}
-        {item.finalUrl ? <><dt className="text-muted-foreground">URL final</dt><dd className="break-all">{item.finalUrl}</dd></> : null}
-        {item.sourceJob ? <><dt className="text-muted-foreground">Pekerjaan Scrape</dt><dd><Link className="text-primary underline underline-offset-4" href={item.sourceJob.href}>{item.sourceJob.id}</Link></dd></> : null}
-        {item.sourceResultId ? <><dt className="text-muted-foreground">ID hasil</dt><dd className="break-all">{item.sourceResultId}</dd></> : null}
+        <dd>
+          <Badge variant={item.publicationState === "published" ? "default" : "outline"}>
+            {item.publicationState === "published" ? "Published" : "Unpublished"}
+          </Badge>
+        </dd>
+        <dt className="text-muted-foreground">Revisi terindeks</dt>
+        <dd className="break-all">{item.indexedRevisionId}</dd>
+        <dt className="text-muted-foreground">Revisi aktif</dt>
+        <dd className="break-all">{item.activeRevisionId ?? "—"}</dd>
+        <dt className="text-muted-foreground">Checksum</dt>
+        <dd className="break-all">{item.checksum}</dd>
+        <dt className="text-muted-foreground">Diindeks</dt>
+        <dd>{dateTimeFormatter.format(new Date(item.indexedAt))}</dd>
+        <dt className="text-muted-foreground">Diperbarui</dt>
+        <dd>{dateTimeFormatter.format(new Date(item.updatedAt))}</dd>
+        {item.canonicalUrl ? (
+          <>
+            <dt className="text-muted-foreground">URL kanonikal</dt>
+            <dd className="break-all">{item.canonicalUrl}</dd>
+          </>
+        ) : null}
+        {item.finalUrl ? (
+          <>
+            <dt className="text-muted-foreground">URL final</dt>
+            <dd className="break-all">{item.finalUrl}</dd>
+          </>
+        ) : null}
+        {item.sourceJob ? (
+          <>
+            <dt className="text-muted-foreground">Pekerjaan Scrape</dt>
+            <dd>
+              <Link
+                className="text-primary underline underline-offset-4"
+                href={item.sourceJob.href}
+              >
+                {item.sourceJob.id}
+              </Link>
+            </dd>
+          </>
+        ) : null}
+        {item.sourceResultId ? (
+          <>
+            <dt className="text-muted-foreground">ID hasil</dt>
+            <dd className="break-all">{item.sourceResultId}</dd>
+          </>
+        ) : null}
       </dl>
 
       {item.kind === "file" ? (
         <p className="text-sm">
           <Link
             className="text-primary underline underline-offset-4"
-            href={`/workspace/${institutionSlug}/knowledge/${item.id}/original`}
+            href={`/workspace/${String(institutionSlug)}/knowledge/${item.id}/original`}
           >
             Lihat file asli
           </Link>
@@ -102,18 +159,24 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
 
       {item.preview.text ? (
         <Card>
-          <CardHeader><CardTitle>Hasil parser &amp; deskripsi visual</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>Hasil parser &amp; deskripsi visual</CardTitle>
+          </CardHeader>
           <CardContent className="space-y-4">
             <MarkdownPreview markdown={item.preview.text} />
             <details className="rounded-lg border border-border bg-muted/40 p-3">
               <summary className="cursor-pointer text-sm font-medium">Markdown mentah</summary>
-              <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap text-xs">{item.preview.text}</pre>
+              <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap text-xs">
+                {item.preview.text}
+              </pre>
             </details>
           </CardContent>
         </Card>
       ) : item.kind === "file" ? (
         <Card>
-          <CardHeader><CardTitle>Hasil parser &amp; deskripsi visual</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>Hasil parser &amp; deskripsi visual</CardTitle>
+          </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             Hasil parser belum tersedia untuk item ini.
           </CardContent>
@@ -121,26 +184,43 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
       ) : null}
 
       {needsRepublish ? (
-        <p className="text-sm text-muted-foreground">Revisi terindeks lebih baru daripada revisi yang dilayani. Unpublish lalu Publish akan melayani revisi terindeks terbaru.</p>
+        <p className="text-sm text-muted-foreground">
+          Revisi terindeks lebih baru daripada revisi yang dilayani. Unpublish lalu Publish akan
+          melayani revisi terindeks terbaru.
+        </p>
       ) : null}
 
       {item.publicationFailure ? (
         <Alert role="alert" variant="destructive">
           <AlertTitle>{item.publicationFailure.code}</AlertTitle>
           <AlertDescription>
-            {item.publicationFailure.summary || "Permintaan publikasi tidak selesai."}{" "}
-            Tekan tombol {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba ulang.
+            {item.publicationFailure.summary || "Permintaan publikasi tidak selesai."} Tekan tombol{" "}
+            {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba ulang.
           </AlertDescription>
         </Alert>
       ) : null}
 
-      {error ? <p role="alert" className="text-sm text-destructive">{error} Tekan tombol {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba ulang.</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error} Tekan tombol {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba
+          ulang.
+        </p>
+      ) : null}
 
       {item.pendingAction !== null ? (
         <div className="flex flex-col gap-2">
-          <Progress aria-label={item.pendingAction === "publish" ? "Publikasi sedang diproses" : "Penarikan publikasi sedang diproses"} value={null} />
+          <Progress
+            aria-label={
+              item.pendingAction === "publish"
+                ? "Publikasi sedang diproses"
+                : "Penarikan publikasi sedang diproses"
+            }
+            value={null}
+          />
           <span className="text-sm text-muted-foreground">
-            {item.pendingAction === "publish" ? "Publikasi sedang diproses…" : "Penarikan publikasi sedang diproses…"}
+            {item.pendingAction === "publish"
+              ? "Publikasi sedang diproses…"
+              : "Penarikan publikasi sedang diproses…"}
           </span>
         </div>
       ) : null}
@@ -149,11 +229,17 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
         <Button
           type="button"
           disabled={item.pendingAction !== null || isPending}
-          onClick={() => startTransition(() => requestPublication(action))}
+          onClick={() => {
+            startTransition(() => requestPublication(action));
+          }}
         >
           {action === "publish" ? "Publish" : "Unpublish"}
         </Button>
-        {item.pendingAction !== null ? <span className="text-sm text-muted-foreground">Tombol dinonaktifkan sampai pekerjaan selesai.</span> : null}
+        {item.pendingAction !== null ? (
+          <span className="text-sm text-muted-foreground">
+            Tombol dinonaktifkan sampai pekerjaan selesai.
+          </span>
+        ) : null}
       </div>
     </div>
   );

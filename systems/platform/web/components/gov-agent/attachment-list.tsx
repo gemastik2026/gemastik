@@ -10,12 +10,7 @@ type AttachmentListProps = {
   onRetry: (clientId: string) => void;
 };
 
-export function AttachmentList({
-  attachments,
-  onCancel,
-  onDelete,
-  onRetry,
-}: AttachmentListProps) {
+export function AttachmentList({ attachments, onCancel, onDelete, onRetry }: AttachmentListProps) {
   if (attachments.length === 0) return null;
 
   return (

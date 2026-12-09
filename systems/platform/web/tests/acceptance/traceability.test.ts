@@ -13,8 +13,14 @@ function resolveRepositoryPath(value: string): string {
 }
 
 const KNOWN_GATES = new Set([
-  "gov_local", "hosted", "adapter", "e2e", "worker",
-  "ppid_local", "ollama", "advisors",
+  "gov_local",
+  "hosted",
+  "adapter",
+  "e2e",
+  "worker",
+  "ppid_local",
+  "ollama",
+  "advisors",
   "purge",
 ]);
 
@@ -46,14 +52,23 @@ function parseMatrix(): AcceptanceRow[] {
     }
     if (line.startsWith("| ---")) continue;
     if (line.startsWith("|") && inTable) {
-      const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+      const cells = line
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim());
       if (cells.length >= 6 && cells[0].startsWith("AC-")) {
         rows.push({
           id: cells[0],
           criterion: cells[1],
           owner: cells[2],
-          testIds: cells[3].split(",").map((t) => t.trim().replace(/`/g, "")).filter(Boolean),
-          requiredGates: cells[4].split(",").map((g) => g.trim().replace(/`/g, "")).filter(Boolean),
+          testIds: cells[3]
+            .split(",")
+            .map((t) => t.trim().replace(/`/g, ""))
+            .filter(Boolean),
+          requiredGates: cells[4]
+            .split(",")
+            .map((g) => g.trim().replace(/`/g, ""))
+            .filter(Boolean),
           status: cells[5],
         });
       }
@@ -71,9 +86,7 @@ describe("MVP acceptance traceability matrix", () => {
   });
 
   it("has sequential AC-01 through AC-26 IDs", () => {
-    const expected = Array.from({ length: 26 }, (_, i) =>
-      `AC-${String(i + 1).padStart(2, "0")}`,
-    );
+    const expected = Array.from({ length: 26 }, (_, i) => `AC-${String(i + 1).padStart(2, "0")}`);
     expect(rows.map((r) => r.id)).toEqual(expected);
   });
 
@@ -115,7 +128,10 @@ describe("MVP acceptance traceability matrix", () => {
       if (row.status === "passed") {
         expect(row.owner, `${row.id} is passed but has empty owner`).not.toBe("");
         expect(row.testIds.length, `${row.id} is passed but has no test IDs`).toBeGreaterThan(0);
-        expect(row.requiredGates.length, `${row.id} is passed but has no required gates`).toBeGreaterThan(0);
+        expect(
+          row.requiredGates.length,
+          `${row.id} is passed but has no required gates`,
+        ).toBeGreaterThan(0);
       }
     }
   });
@@ -127,15 +143,7 @@ describe("owner-scoped agent resource acceptance traceability", () => {
     "utf8",
   );
 
-  const SCENARIOS = [
-    "SC-1",
-    "SC-2",
-    "SC-3",
-    "SC-4",
-    "SC-5",
-    "SC-6",
-    "SC-7",
-  ];
+  const SCENARIOS = ["SC-1", "SC-2", "SC-3", "SC-4", "SC-5", "SC-6", "SC-7"];
 
   const REQUIRED_COMMANDS = [
     "npx supabase db reset --local",

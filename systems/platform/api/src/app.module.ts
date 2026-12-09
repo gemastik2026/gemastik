@@ -35,4 +35,5 @@ import { HealthController } from "./health/health.controller";
   ],
   controllers: [HealthController],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class AppModule {}

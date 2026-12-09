@@ -8,7 +8,7 @@ import {
   useVisibilityPolling,
   type VisibilityPollingResult,
 } from "@/hooks/use-visibility-polling";
-import { readSafeApiError } from "./playground-response";
+import { throwSafeApiError } from "./playground-response";
 
 function fingerprint(value: ScrapeJobDetailView): string {
   return JSON.stringify({
@@ -25,7 +25,8 @@ export function useScrapeJobPolling(input: {
   apiBasePath?: string;
 }): VisibilityPollingResult<ScrapeJobDetailView> {
   const { institutionSlug, jobId, initial, apiBasePath } = input;
-  const basePath = apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;
+  const basePath =
+    apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;
   const jobIdRef = useRef(jobId);
   useEffect(() => {
     jobIdRef.current = jobId;
@@ -46,16 +47,19 @@ export function useScrapeJobPolling(input: {
 
   const polling = useVisibilityPolling<ScrapeJobDetailView>({
     enabled,
-    fetcher: useCallback(async (signal) => {
-      const currentJobId = jobIdRef.current;
-      if (currentJobId === null) throw new Error("No job to poll.");
-      const response = await fetch(
-        `${basePath}/${encodeURIComponent(currentJobId)}`,
-        { signal, cache: "no-store" },
-      );
-      if (!response.ok) throw await readSafeApiError(response);
-      return await response.json() as ScrapeJobDetailView;
-    }, [basePath]),
+    fetcher: useCallback(
+      async (signal) => {
+        const currentJobId = jobIdRef.current;
+        if (currentJobId === null) throw new Error("No job to poll.");
+        const response = await fetch(`${basePath}/${encodeURIComponent(currentJobId)}`, {
+          signal,
+          cache: "no-store",
+        });
+        if (!response.ok) await throwSafeApiError(response);
+        return (await response.json()) as ScrapeJobDetailView;
+      },
+      [basePath],
+    ),
     fingerprint: useCallback((value) => fingerprint(value), []),
     delaysMs: POLL_DELAYS_MS,
   });

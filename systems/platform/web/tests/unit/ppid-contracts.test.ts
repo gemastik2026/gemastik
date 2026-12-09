@@ -30,7 +30,10 @@ const validDraft = {
 describe("ppidToolEnvelope", () => {
   it("parses ok envelope", () => {
     const schema = ppidToolEnvelope(createResultSchema);
-    const result = schema.parse({ ok: true, data: { status: "submitted", ticket_number: "001/PPID/VII/2026" } });
+    const result = schema.parse({
+      ok: true,
+      data: { status: "submitted", ticket_number: "001/PPID/VII/2026" },
+    });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.status).toBe("submitted");
@@ -52,21 +55,31 @@ describe("ppidToolEnvelope", () => {
 
   it("rejects envelope with extra keys", () => {
     const schema = ppidToolEnvelope(createResultSchema);
-    expect(() => schema.parse({ ok: true, data: { status: "submitted", ticket_number: "001/PPID/VII/2026" }, extra: true })).toThrow();
+    expect(() =>
+      schema.parse({
+        ok: true,
+        data: { status: "submitted", ticket_number: "001/PPID/VII/2026" },
+        extra: true,
+      }),
+    ).toThrow();
   });
 
   it("rejects envelope with unknown error code", () => {
     const schema = ppidToolEnvelope(createResultSchema);
-    expect(() => schema.parse({
-      ok: false,
-      error: { code: "UNKNOWN_CODE", message: "test", retryable: false },
-    })).toThrow();
+    expect(() =>
+      schema.parse({
+        ok: false,
+        error: { code: "UNKNOWN_CODE", message: "test", retryable: false },
+      }),
+    ).toThrow();
   });
 });
 
 describe("lookupStatusInputSchema", () => {
   it("parses by ticket_number", () => {
-    expect(() => lookupStatusInputSchema.parse({ ticket_number: "001/PPID/VII/2026" })).not.toThrow();
+    expect(() =>
+      lookupStatusInputSchema.parse({ ticket_number: "001/PPID/VII/2026" }),
+    ).not.toThrow();
   });
 
   it("parses by nik", () => {
@@ -74,11 +87,13 @@ describe("lookupStatusInputSchema", () => {
   });
 
   it("parses a paginated NIK lookup", () => {
-    expect(() => lookupStatusInputSchema.parse({
-      nik: "3520011234567890",
-      page: 2,
-      page_size: 10,
-    })).not.toThrow();
+    expect(() =>
+      lookupStatusInputSchema.parse({
+        nik: "3520011234567890",
+        page: 2,
+        page_size: 10,
+      }),
+    ).not.toThrow();
   });
 
   it("rejects empty input", () => {
@@ -86,29 +101,37 @@ describe("lookupStatusInputSchema", () => {
   });
 
   it("rejects extra keys", () => {
-    expect(() => lookupStatusInputSchema.parse({ ticket_number: "001/PPID/VII/2026", extra: true })).toThrow();
+    expect(() =>
+      lookupStatusInputSchema.parse({ ticket_number: "001/PPID/VII/2026", extra: true }),
+    ).toThrow();
   });
 
   it("rejects both identifiers", () => {
-    expect(() => lookupStatusInputSchema.parse({
-      ticket_number: "001/PPID/VII/2026",
-      nik: "3520011234567890",
-    })).toThrow();
+    expect(() =>
+      lookupStatusInputSchema.parse({
+        ticket_number: "001/PPID/VII/2026",
+        nik: "3520011234567890",
+      }),
+    ).toThrow();
   });
 
   it("rejects pagination on a ticket lookup", () => {
-    expect(() => lookupStatusInputSchema.parse({
-      ticket_number: "001/PPID/VII/2026",
-      page: 2,
-    })).toThrow();
+    expect(() =>
+      lookupStatusInputSchema.parse({
+        ticket_number: "001/PPID/VII/2026",
+        page: 2,
+      }),
+    ).toThrow();
   });
 
   it("rejects an invalid NIK and oversized page", () => {
     expect(() => lookupStatusInputSchema.parse({ nik: "123" })).toThrow();
-    expect(() => lookupStatusInputSchema.parse({
-      nik: "3520011234567890",
-      page_size: 11,
-    })).toThrow();
+    expect(() =>
+      lookupStatusInputSchema.parse({
+        nik: "3520011234567890",
+        page_size: 11,
+      }),
+    ).toThrow();
   });
 });
 
@@ -140,31 +163,35 @@ describe("permohonanInfoSchema", () => {
   });
 
   it("rejects info with extra keys", () => {
-    expect(() => permohonanInfoSchema.parse({
-      ticket_number: "001/PPID/VII/2026",
-      rincian_informasi: "Data",
-      status: "Diproses",
-      created_at: "2026-07-22T07:00:00Z",
-      processed_at: null,
-      admin_response: null,
-      rejection_reason: null,
-      nik: "3520011234567890",
-    })).toThrow();
+    expect(() =>
+      permohonanInfoSchema.parse({
+        ticket_number: "001/PPID/VII/2026",
+        rincian_informasi: "Data",
+        status: "Diproses",
+        created_at: "2026-07-22T07:00:00Z",
+        processed_at: null,
+        admin_response: null,
+        rejection_reason: null,
+        nik: "3520011234567890",
+      }),
+    ).toThrow();
   });
 });
 
 describe("lookupStatusResultSchema", () => {
   it("parses a paginated result", () => {
     const result = {
-      items: [{
-      ticket_number: "001/PPID/VII/2026",
-      rincian_informasi: "Data",
-      status: "Diproses",
-      created_at: "2026-07-22T07:00:00Z",
-      processed_at: null,
-      admin_response: null,
-      rejection_reason: null,
-      }],
+      items: [
+        {
+          ticket_number: "001/PPID/VII/2026",
+          rincian_informasi: "Data",
+          status: "Diproses",
+          created_at: "2026-07-22T07:00:00Z",
+          processed_at: null,
+          admin_response: null,
+          rejection_reason: null,
+        },
+      ],
       page: 1,
       page_size: 5,
       total_items: 1,
@@ -174,32 +201,38 @@ describe("lookupStatusResultSchema", () => {
   });
 
   it("parses an empty page", () => {
-    expect(() => lookupStatusResultSchema.parse({
-      items: [],
-      page: 1,
-      page_size: 5,
-      total_items: 0,
-      total_pages: 0,
-    })).not.toThrow();
+    expect(() =>
+      lookupStatusResultSchema.parse({
+        items: [],
+        page: 1,
+        page_size: 5,
+        total_items: 0,
+        total_pages: 0,
+      }),
+    ).not.toThrow();
   });
 
   it("rejects NIK in a result item", () => {
-    expect(() => lookupStatusResultSchema.parse({
-      items: [{
-        ticket_number: "001/PPID/VII/2026",
-        rincian_informasi: "Data",
-        status: "Diproses",
-        created_at: "2026-07-22T07:00:00Z",
-        processed_at: null,
-        admin_response: null,
-        rejection_reason: null,
-        nik: "3520011234567890",
-      }],
-      page: 1,
-      page_size: 5,
-      total_items: 1,
-      total_pages: 1,
-    })).toThrow();
+    expect(() =>
+      lookupStatusResultSchema.parse({
+        items: [
+          {
+            ticket_number: "001/PPID/VII/2026",
+            rincian_informasi: "Data",
+            status: "Diproses",
+            created_at: "2026-07-22T07:00:00Z",
+            processed_at: null,
+            admin_response: null,
+            rejection_reason: null,
+            nik: "3520011234567890",
+          },
+        ],
+        page: 1,
+        page_size: 5,
+        total_items: 1,
+        total_pages: 1,
+      }),
+    ).toThrow();
   });
 });
 
@@ -237,11 +270,18 @@ describe("validateInformationRequestInputSchema", () => {
   });
 
   it("rejects invalid cara_memperoleh enum", () => {
-    expect(() => validateInformationRequestInputSchema.parse({ ...validDraft, cara_memperoleh: "invalid" })).toThrow();
+    expect(() =>
+      validateInformationRequestInputSchema.parse({ ...validDraft, cara_memperoleh: "invalid" }),
+    ).toThrow();
   });
 
   it("rejects invalid cara_mendapatkan_salinan enum", () => {
-    expect(() => validateInformationRequestInputSchema.parse({ ...validDraft, cara_mendapatkan_salinan: "invalid" })).toThrow();
+    expect(() =>
+      validateInformationRequestInputSchema.parse({
+        ...validDraft,
+        cara_mendapatkan_salinan: "invalid",
+      }),
+    ).toThrow();
   });
 });
 
@@ -251,17 +291,23 @@ describe("validateResultSchema", () => {
   });
 
   it("parses invalid result with missing fields", () => {
-    expect(() => validateResultSchema.parse({ valid: false, missing_fields: ["nik", "email"] })).not.toThrow();
+    expect(() =>
+      validateResultSchema.parse({ valid: false, missing_fields: ["nik", "email"] }),
+    ).not.toThrow();
   });
 
   it("rejects result with extra keys", () => {
-    expect(() => validateResultSchema.parse({ valid: true, missing_fields: [], extra: true })).toThrow();
+    expect(() =>
+      validateResultSchema.parse({ valid: true, missing_fields: [], extra: true }),
+    ).toThrow();
   });
 });
 
 describe("validateEnvelopeSchema", () => {
   it("parses ok envelope with validate result", () => {
-    expect(() => validateEnvelopeSchema.parse({ ok: true, data: { valid: false, missing_fields: ["nik"] } })).not.toThrow();
+    expect(() =>
+      validateEnvelopeSchema.parse({ ok: true, data: { valid: false, missing_fields: ["nik"] } }),
+    ).not.toThrow();
   });
 });
 
@@ -276,17 +322,23 @@ describe("createInformationRequestInputSchema", () => {
   });
 
   it("rejects invalid UUID", () => {
-    expect(() => createInformationRequestInputSchema.parse({ ...validDraft, idempotency_key: "not-a-uuid" })).toThrow();
+    expect(() =>
+      createInformationRequestInputSchema.parse({ ...validDraft, idempotency_key: "not-a-uuid" }),
+    ).toThrow();
   });
 });
 
 describe("createResultSchema", () => {
   it("parses submitted status", () => {
-    expect(() => createResultSchema.parse({ status: "submitted", ticket_number: "001/PPID/VII/2026" })).not.toThrow();
+    expect(() =>
+      createResultSchema.parse({ status: "submitted", ticket_number: "001/PPID/VII/2026" }),
+    ).not.toThrow();
   });
 
   it("parses duplicate status", () => {
-    expect(() => createResultSchema.parse({ status: "duplicate", ticket_number: "001/PPID/VII/2026" })).not.toThrow();
+    expect(() =>
+      createResultSchema.parse({ status: "duplicate", ticket_number: "001/PPID/VII/2026" }),
+    ).not.toThrow();
   });
 
   it("parses unknown status", () => {
@@ -294,7 +346,9 @@ describe("createResultSchema", () => {
   });
 
   it("rejects invalid status", () => {
-    expect(() => createResultSchema.parse({ status: "invalid", ticket_number: "001/PPID/VII/2026" })).toThrow();
+    expect(() =>
+      createResultSchema.parse({ status: "invalid", ticket_number: "001/PPID/VII/2026" }),
+    ).toThrow();
   });
 });
 
@@ -310,17 +364,21 @@ describe("reconcileInputSchema", () => {
 
 describe("reconcileEnvelopeSchema", () => {
   it("parses ok with array of permohonan info", () => {
-    expect(() => reconcileEnvelopeSchema.parse({
-      ok: true,
-      data: [{
-        ticket_number: "001/PPID/VII/2026",
-        rincian_informasi: "Data",
-        status: "Selesai",
-        created_at: "2026-07-22T07:00:00Z",
-        processed_at: "2026-07-25T10:00:00Z",
-        admin_response: "Dokumen terlampir",
-        rejection_reason: null,
-      }],
-    })).not.toThrow();
+    expect(() =>
+      reconcileEnvelopeSchema.parse({
+        ok: true,
+        data: [
+          {
+            ticket_number: "001/PPID/VII/2026",
+            rincian_informasi: "Data",
+            status: "Selesai",
+            created_at: "2026-07-22T07:00:00Z",
+            processed_at: "2026-07-25T10:00:00Z",
+            admin_response: "Dokumen terlampir",
+            rejection_reason: null,
+          },
+        ],
+      }),
+    ).not.toThrow();
   });
 });

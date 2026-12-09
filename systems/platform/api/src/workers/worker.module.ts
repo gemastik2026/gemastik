@@ -17,10 +17,7 @@ import { ScrapingWorkerService } from "./scraping-worker.service";
     DatabaseModule,
     StorageModule,
   ],
-  providers: [
-    AttachmentWorkerService,
-    KnowledgeWorkerService,
-    ScrapingWorkerService,
-  ],
+  providers: [AttachmentWorkerService, KnowledgeWorkerService, ScrapingWorkerService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class WorkerModule {}

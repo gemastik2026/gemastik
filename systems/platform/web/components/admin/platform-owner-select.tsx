@@ -3,7 +3,7 @@
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type PlatformOwnerOption = {
-  value: "platform" | string;
+  value: string;
   label: string;
   disabled?: boolean;
 };
@@ -35,7 +35,11 @@ export function PlatformOwnerSelect({
         value={valueForRequest(value)}
         onChange={(event) => {
           const next = event.currentTarget.value;
-          onChange(next === "platform" ? { kind: "platform" } : { kind: "institution", institutionId: next });
+          onChange(
+            next === "platform"
+              ? { kind: "platform" }
+              : { kind: "institution", institutionId: next },
+          );
         }}
         disabled={disabled}
         className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors"

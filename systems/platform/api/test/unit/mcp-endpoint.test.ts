@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  McpEndpointError,
-  prepareMcpEndpoint,
-} from "../../src/mcp/mcp.endpoint";
+import { McpEndpointError, prepareMcpEndpoint } from "../../src/mcp/mcp.endpoint";
 
 const noDns = async () => [];
 

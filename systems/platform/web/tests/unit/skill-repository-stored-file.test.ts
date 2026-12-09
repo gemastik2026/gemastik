@@ -88,7 +88,9 @@ describe("SkillRepository.loadStoredFile", () => {
     });
 
     expect(mocks.from).toHaveBeenCalledWith("skill_package_files");
-    expect(files.select).toHaveBeenCalledWith("revision_id, storage_key, checksum, path, mime_type, byte_size");
+    expect(files.select).toHaveBeenCalledWith(
+      "revision_id, storage_key, checksum, path, mime_type, byte_size",
+    );
     expect(files.eq).toHaveBeenCalledWith("id", FILE_ID);
     expect(files.eq).toHaveBeenCalledWith("institution_id", INSTITUTION_ID);
     expect(result).toEqual({

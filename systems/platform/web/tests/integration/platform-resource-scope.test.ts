@@ -1,22 +1,45 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { adminClient, authenticatedClient, integrationEnabled, queryTable, rpcCall } from "./helpers/supabase";
+import {
+  adminClient,
+  authenticatedClient,
+  integrationEnabled,
+  queryTable,
+  rpcCall,
+} from "./helpers/supabase";
 import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const dbUrl = process.env.SUPABASE_DB_URL;
 function hasPsql() {
-  try { execFileSync("psql", ["--version"], { stdio: "ignore" }); return true; } catch { return false; }
+  try {
+    execFileSync("psql", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 const psqlAvailable = Boolean(dbUrl) && hasPsql();
 
 function platformScopeSchemaCheck(): boolean {
   if (!psqlAvailable) return false;
   try {
-    const result = execFileSync("psql", [dbUrl!, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-c",
-      `select count(*) from information_schema.columns where table_schema='public' and table_name='mcp_connections' and column_name='owner_scope'`,
-    ], { encoding: "utf8", env: { ...process.env, PGPASSWORD: undefined } }).trim();
+    const result = execFileSync(
+      "psql",
+      [
+        dbUrl!,
+        "-X",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-At",
+        "-c",
+        `select count(*) from information_schema.columns where table_schema='public' and table_name='mcp_connections' and column_name='owner_scope'`,
+      ],
+      { encoding: "utf8", env: { ...process.env, PGPASSWORD: undefined } },
+    ).trim();
     return result === "1";
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 const scopeSchemaPresent = integrationEnabled && platformScopeSchemaCheck();
@@ -24,10 +47,7 @@ const suite = scopeSchemaPresent ? describe : describe.skip;
 
 const tag = crypto.randomUUID();
 const password = "Task16-development-only-42!";
-const emails = [
-  `scope-platform-${tag}@example.invalid`,
-  `scope-tenant-${tag}@example.invalid`,
-];
+const emails = [`scope-platform-${tag}@example.invalid`, `scope-tenant-${tag}@example.invalid`];
 
 suite("platform resource scope boundaries", () => {
   const admin = scopeSchemaPresent ? adminClient() : null;
@@ -48,75 +68,155 @@ suite("platform resource scope boundaries", () => {
     }
     const platformId = userIds[0];
     const tenantId = userIds[1];
-    const profile = await admin!.from("profiles").update({ global_role: "platform_admin" }).eq("id", platformId);
+    const profile = await admin!
+      .from("profiles")
+      .update({ global_role: "platform_admin" })
+      .eq("id", platformId);
     if (profile.error) throw profile.error;
-    const platformAgent = await admin!.from("agents").insert({
-      name: "Platform Scope Agent", description: "", instructions: "", fallback_message: "",
-    }).select("id").single();
+    const platformAgent = await admin!
+      .from("agents")
+      .insert({
+        name: "Platform Scope Agent",
+        description: "",
+        instructions: "",
+        fallback_message: "",
+      })
+      .select("id")
+      .single();
     if (platformAgent.error) throw platformAgent.error;
     platformAgentId = platformAgent.data.id;
     const tenant = await insertInstitutionWithDefaultAgent(admin!, {
-      name: `Scope A ${tag}`, slug: `scope-a-${tag}`, createdBy: platformId, agentName: "Scope Agent A",
+      name: `Scope A ${tag}`,
+      slug: `scope-a-${tag}`,
+      createdBy: platformId,
+      agentName: "Scope Agent A",
     });
     institutionIds.push(tenant.institutionId);
     const member = await admin!.from("institution_members").insert({
-      institution_id: tenant.institutionId, user_id: tenantId,
+      institution_id: tenant.institutionId,
+      user_id: tenantId,
     });
     if (member.error) throw member.error;
     const platformSkillResult = await rpcCall(admin!, "commit_skill_revision", {
-      p_actor_id: platformId, p_owner_scope: "platform", p_institution_id: null,
-      p_agent_id: platformAgentId, p_skill_id: crypto.randomUUID(), p_expected_lock_version: 0,
-      p_name: `platform-skill-${tag}`, p_description: "Platform scope test",
-      p_source: "manual", p_root_checksum: "0".repeat(64),
-      p_file_manifest: [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "0".repeat(64), is_text: true, storage_key: `platform/${platformAgentId}/test.md` }],
+      p_actor_id: platformId,
+      p_owner_scope: "platform",
+      p_institution_id: null,
+      p_agent_id: platformAgentId,
+      p_skill_id: crypto.randomUUID(),
+      p_expected_lock_version: 0,
+      p_name: `platform-skill-${tag}`,
+      p_description: "Platform scope test",
+      p_source: "manual",
+      p_root_checksum: "0".repeat(64),
+      p_file_manifest: [
+        {
+          path: "SKILL.md",
+          mime_type: "text/markdown",
+          byte_size: 10,
+          checksum: "0".repeat(64),
+          is_text: true,
+          storage_key: `platform/${platformAgentId}/test.md`,
+        },
+      ],
     }).retry(false);
     if (platformSkillResult.error) throw platformSkillResult.error;
     platformSkillId = platformSkillResult.data.skill_id;
     const tenantSkillResult = await rpcCall(admin!, "commit_skill_revision", {
-      p_actor_id: platformId, p_owner_scope: "institution", p_institution_id: tenant.institutionId,
-      p_agent_id: tenant.agentId, p_skill_id: crypto.randomUUID(), p_expected_lock_version: 0,
-      p_name: `tenant-skill-${tag}`, p_description: "Tenant scope test",
-      p_source: "manual", p_root_checksum: "0".repeat(64),
-      p_file_manifest: [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "0".repeat(64), is_text: true, storage_key: `${tenant.institutionId}/${tenant.agentId}/test.md` }],
+      p_actor_id: platformId,
+      p_owner_scope: "institution",
+      p_institution_id: tenant.institutionId,
+      p_agent_id: tenant.agentId,
+      p_skill_id: crypto.randomUUID(),
+      p_expected_lock_version: 0,
+      p_name: `tenant-skill-${tag}`,
+      p_description: "Tenant scope test",
+      p_source: "manual",
+      p_root_checksum: "0".repeat(64),
+      p_file_manifest: [
+        {
+          path: "SKILL.md",
+          mime_type: "text/markdown",
+          byte_size: 10,
+          checksum: "0".repeat(64),
+          is_text: true,
+          storage_key: `${tenant.institutionId}/${tenant.agentId}/test.md`,
+        },
+      ],
     }).retry(false);
     if (tenantSkillResult.error) throw tenantSkillResult.error;
     tenantSkillId = tenantSkillResult.data.skill_id;
     const mcpPlatform = await rpcCall(admin!, "create_mcp_connection", {
-      p_actor_id: platformId, p_owner_scope: "platform", p_institution_id: null,
-      p_name: `Platform MCP ${tag}`, p_endpoint: "http://127.0.0.1:3100/mcp",
-      p_reference_adapter: true, p_auth_type: "none",
-      p_encrypted_credential: null, p_credential_iv: null, p_credential_tag: null,
+      p_actor_id: platformId,
+      p_owner_scope: "platform",
+      p_institution_id: null,
+      p_name: `Platform MCP ${tag}`,
+      p_endpoint: "http://127.0.0.1:3100/mcp",
+      p_reference_adapter: true,
+      p_auth_type: "none",
+      p_encrypted_credential: null,
+      p_credential_iv: null,
+      p_credential_tag: null,
     }).retry(false);
     if (mcpPlatform.error) throw mcpPlatform.error;
     platformConnectionId = mcpPlatform.data as string;
     await rpcCall(admin!, "replace_mcp_discovery", {
-      p_actor_id: platformId, p_owner_scope: "platform", p_institution_id: null,
+      p_actor_id: platformId,
+      p_owner_scope: "platform",
+      p_institution_id: null,
       p_connection_id: platformConnectionId,
-      p_tools: [{ name: "platform_tool", description: "Platform tool", input_schema: { type: "object", properties: {} }, is_active: true }],
+      p_tools: [
+        {
+          name: "platform_tool",
+          description: "Platform tool",
+          input_schema: { type: "object", properties: {} },
+          is_active: true,
+        },
+      ],
       p_health: { status: "healthy", checked_at: new Date().toISOString() },
     }).retry(false);
     await rpcCall(admin!, "record_mcp_health", {
-      p_actor_id: platformId, p_owner_scope: "platform", p_institution_id: null,
-      p_connection_id: platformConnectionId, p_status: "healthy",
+      p_actor_id: platformId,
+      p_owner_scope: "platform",
+      p_institution_id: null,
+      p_connection_id: platformConnectionId,
+      p_status: "healthy",
       p_health_metadata: { status: "healthy", checked_at: new Date().toISOString() },
     }).retry(false);
     const mcpTenant = await rpcCall(admin!, "create_mcp_connection", {
-      p_actor_id: platformId, p_owner_scope: "institution", p_institution_id: tenant.institutionId,
-      p_name: `Tenant MCP ${tag}`, p_endpoint: "http://127.0.0.1:3100/mcp",
-      p_reference_adapter: true, p_auth_type: "none",
-      p_encrypted_credential: null, p_credential_iv: null, p_credential_tag: null,
+      p_actor_id: platformId,
+      p_owner_scope: "institution",
+      p_institution_id: tenant.institutionId,
+      p_name: `Tenant MCP ${tag}`,
+      p_endpoint: "http://127.0.0.1:3100/mcp",
+      p_reference_adapter: true,
+      p_auth_type: "none",
+      p_encrypted_credential: null,
+      p_credential_iv: null,
+      p_credential_tag: null,
     }).retry(false);
     if (mcpTenant.error) throw mcpTenant.error;
     tenantConnectionId = mcpTenant.data as string;
     await rpcCall(admin!, "replace_mcp_discovery", {
-      p_actor_id: platformId, p_owner_scope: "institution", p_institution_id: tenant.institutionId,
+      p_actor_id: platformId,
+      p_owner_scope: "institution",
+      p_institution_id: tenant.institutionId,
       p_connection_id: tenantConnectionId,
-      p_tools: [{ name: "tenant_tool", description: "Tenant tool", input_schema: { type: "object", properties: {} }, is_active: true }],
+      p_tools: [
+        {
+          name: "tenant_tool",
+          description: "Tenant tool",
+          input_schema: { type: "object", properties: {} },
+          is_active: true,
+        },
+      ],
       p_health: { status: "healthy", checked_at: new Date().toISOString() },
     }).retry(false);
     await rpcCall(admin!, "record_mcp_health", {
-      p_actor_id: platformId, p_owner_scope: "institution", p_institution_id: tenant.institutionId,
-      p_connection_id: tenantConnectionId, p_status: "healthy",
+      p_actor_id: platformId,
+      p_owner_scope: "institution",
+      p_institution_id: tenant.institutionId,
+      p_connection_id: tenantConnectionId,
+      p_status: "healthy",
       p_health_metadata: { status: "healthy", checked_at: new Date().toISOString() },
     }).retry(false);
   });
@@ -128,29 +228,45 @@ suite("platform resource scope boundaries", () => {
         await admin.from("mcp_tools").delete().in("connection_id", mcpConnectionIds);
         await admin.from("mcp_connections").delete().in("id", mcpConnectionIds);
       }
-    } catch { /* best-effort */ }
+    } catch {
+      /* best-effort */
+    }
     for (const id of institutionIds) await admin.from("institutions").delete().eq("id", id);
     await admin.from("agents").delete().eq("id", platformAgentId);
     for (const id of userIds) await admin.auth.admin.deleteUser(id);
   });
 
   it("ownership shapes: platform rows have owner_scope='platform' and null institution_id", async () => {
-    const { data: skill, error: skillError } = await admin!.from("skills").select("owner_scope,institution_id").eq("id", platformSkillId).single();
+    const { data: skill, error: skillError } = await admin!
+      .from("skills")
+      .select("owner_scope,institution_id")
+      .eq("id", platformSkillId)
+      .single();
     expect(skillError).toBeNull();
     expect((skill as Record<string, unknown>).owner_scope).toBe("platform");
     expect((skill as Record<string, unknown>).institution_id).toBeNull();
-    const connResp = await queryTable(admin!, "mcp_connections").select("owner_scope,institution_id").eq("id", platformConnectionId).single();
+    const connResp = await queryTable(admin!, "mcp_connections")
+      .select("owner_scope,institution_id")
+      .eq("id", platformConnectionId)
+      .single();
     expect(connResp.error).toBeNull();
     expect(connResp.data.owner_scope).toBe("platform");
     expect(connResp.data.institution_id).toBeNull();
   });
 
   it("ownership shapes: institution rows have owner_scope='institution' and non-null institution_id", async () => {
-    const { data: skill, error: skillError } = await admin!.from("skills").select("owner_scope,institution_id").eq("id", tenantSkillId).single();
+    const { data: skill, error: skillError } = await admin!
+      .from("skills")
+      .select("owner_scope,institution_id")
+      .eq("id", tenantSkillId)
+      .single();
     expect(skillError).toBeNull();
     expect((skill as Record<string, unknown>).owner_scope).toBe("institution");
     expect((skill as Record<string, unknown>).institution_id).toBe(institutionIds[0]);
-    const connResp = await queryTable(admin!, "mcp_connections").select("owner_scope,institution_id").eq("id", tenantConnectionId).single();
+    const connResp = await queryTable(admin!, "mcp_connections")
+      .select("owner_scope,institution_id")
+      .eq("id", tenantConnectionId)
+      .single();
     expect(connResp.error).toBeNull();
     expect(connResp.data.owner_scope).toBe("institution");
     expect(connResp.data.institution_id).toBe(institutionIds[0]);
@@ -158,34 +274,60 @@ suite("platform resource scope boundaries", () => {
 
   it("platform lifecycle: archive and hard delete platform skill", async () => {
     const archiveResult = await rpcCall(admin!, "archive_skill", {
-      p_actor_id: userIds[0], p_owner_scope: "platform", p_institution_id: null,
-      p_skill_id: platformSkillId, p_expected_lock_version: 0,
+      p_actor_id: userIds[0],
+      p_owner_scope: "platform",
+      p_institution_id: null,
+      p_skill_id: platformSkillId,
+      p_expected_lock_version: 0,
     }).retry(false);
     expect(archiveResult.error).toBeNull();
-    const { data: archived } = await admin!.from("skills").select("archived_at").eq("id", platformSkillId).single();
+    const { data: archived } = await admin!
+      .from("skills")
+      .select("archived_at")
+      .eq("id", platformSkillId)
+      .single();
     expect(archived?.archived_at).not.toBeNull();
     const restoreResult = await rpcCall(admin!, "restore_skill", {
-      p_actor_id: userIds[0], p_owner_scope: "platform", p_institution_id: null,
-      p_skill_id: platformSkillId, p_expected_lock_version: 1,
+      p_actor_id: userIds[0],
+      p_owner_scope: "platform",
+      p_institution_id: null,
+      p_skill_id: platformSkillId,
+      p_expected_lock_version: 1,
     }).retry(false);
     expect(restoreResult.error).toBeNull();
-    const { data: restored } = await admin!.from("skills").select("archived_at").eq("id", platformSkillId).single();
+    const { data: restored } = await admin!
+      .from("skills")
+      .select("archived_at")
+      .eq("id", platformSkillId)
+      .single();
     expect(restored?.archived_at).toBeNull();
   });
 
   it("MCP lifecycle: delete platform connection", async () => {
     const delResult = await rpcCall(admin!, "delete_mcp_connection", {
-      p_actor_id: userIds[0], p_owner_scope: "platform", p_institution_id: null,
+      p_actor_id: userIds[0],
+      p_owner_scope: "platform",
+      p_institution_id: null,
       p_connection_id: platformConnectionId,
     }).retry(false);
     expect(delResult.error).toBeNull();
-    const { data: deleted } = await admin!.from("mcp_connections").select("id").eq("id", platformConnectionId).maybeSingle();
+    const { data: deleted } = await admin!
+      .from("mcp_connections")
+      .select("id")
+      .eq("id", platformConnectionId)
+      .maybeSingle();
     expect(deleted).toBeNull();
     const newConn = await rpcCall(admin!, "create_mcp_connection", {
-      p_actor_id: userIds[0], p_owner_scope: "platform", p_institution_id: null,
-      p_name: `Platform MCP ${tag} recreated`, p_endpoint: "http://127.0.0.1:3100/mcp",
-      p_reference_adapter: true, p_auth_type: "none",
-      p_encrypted_credential: null, p_credential_iv: null, p_credential_tag: null,
+      p_actor_id: userIds[0],
+      p_owner_scope: "platform",
+      p_institution_id: null,
+      p_name: `Platform MCP ${tag} recreated`,
+      p_endpoint: "http://127.0.0.1:3100/mcp",
+      p_reference_adapter: true,
+      p_auth_type: "none",
+      p_encrypted_credential: null,
+      p_credential_iv: null,
+      p_credential_tag: null,
     }).retry(false);
     if (newConn.error) throw newConn.error;
     mcpConnectionIds.push(newConn.data as string);
@@ -200,7 +342,10 @@ suite("platform resource scope boundaries", () => {
 
   it("cross-scope ID denial: tenant cannot read platform MCP connection", async () => {
     const tenant = await authenticatedClient(emails[1], password);
-    const { data } = await tenant.from("mcp_connections").select("id").eq("id", platformConnectionId);
+    const { data } = await tenant
+      .from("mcp_connections")
+      .select("id")
+      .eq("id", platformConnectionId);
     expect(data).toEqual([]);
   });
 
@@ -217,21 +362,28 @@ suite("platform resource scope boundaries", () => {
 
   it("credential denial: encrypted columns hidden from publishable client", async () => {
     const tenant = await authenticatedClient(emails[1], password);
-    const { data, error } = await tenant.from("mcp_connections")
-      .select("encrypted_credential,credential_iv,credential_tag").eq("id", tenantConnectionId);
+    const { data, error } = await tenant
+      .from("mcp_connections")
+      .select("encrypted_credential,credential_iv,credential_tag")
+      .eq("id", tenantConnectionId);
     expect(error?.message).toMatch(/permission|column/i);
     expect(data).toBeNull();
   });
 
   it("platform audit: platform operations emit audit events with scope metadata", async () => {
-    const { data: events } = await admin!.from("audit_events")
-      .select("action,metadata").eq("object_id", platformSkillId).order("created_at", { ascending: false }).limit(1);
+    const { data: events } = await admin!
+      .from("audit_events")
+      .select("action,metadata")
+      .eq("object_id", platformSkillId)
+      .order("created_at", { ascending: false })
+      .limit(1);
     expect(events?.length).toBeGreaterThan(0);
   });
 
   it("mcp_tools have qualified_name column", async () => {
     const toolsResp = await queryTable(admin!, "mcp_tools")
-      .select("id,qualified_name,name").eq("connection_id", platformConnectionId);
+      .select("id,qualified_name,name")
+      .eq("connection_id", platformConnectionId);
     expect(toolsResp.error).toBeNull();
     if (toolsResp.data && toolsResp.data.length > 0) {
       expect(toolsResp.data[0]).toHaveProperty("qualified_name");

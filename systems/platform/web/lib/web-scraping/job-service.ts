@@ -5,20 +5,17 @@ import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { appendAuditEvent } from "@/lib/audit/service";
 import { stableFailureCode } from "@/lib/audit/sanitize";
 import { resourceCacheTags } from "@/lib/resources/cache";
+import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 import type { Json } from "@/lib/supabase/database.types";
-import { createWorkspaceKnowledgeContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 import {
-  mapSelectionSchema,
-  parseScrapeJobRequest,
-  reviewScrapeResultsSchema,
-} from "./job-schema";
+  createWorkspaceKnowledgeContext,
+  type KnowledgeAuthorizationContext,
+} from "@/lib/knowledge/context";
+import { mapSelectionSchema, parseScrapeJobRequest, reviewScrapeResultsSchema } from "./job-schema";
 import { validatePublicJobUrl } from "./job-policy";
 import type { ScrapeJobDetailView } from "./job-types";
 import { createScrapeJobRepository } from "./job-repository";
-import {
-  getScrapeJobDetail,
-  loadOwnedDiscoveries,
-} from "./queries";
+import { getScrapeJobDetail, loadOwnedDiscoveries } from "./queries";
 import {
   safeWebScrapeEvent,
   scrapeAuditRecord,
@@ -29,21 +26,32 @@ import {
 
 const uuid = z.uuid();
 
-const EMPTY_DETAIL_QUERY = { cursor: null, resultId: null, artifact: null, download: false } as const;
+const EMPTY_DETAIL_QUERY = {
+  cursor: null,
+  resultId: null,
+  artifact: null,
+  download: false,
+} as const;
 
 function requestChecksum(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function resolveAdminContext(input: { slug?: string; actorId: string; context?: KnowledgeAuthorizationContext }) {
+function resolveAdminContext(input: {
+  slug?: string;
+  actorId: string;
+  context?: KnowledgeAuthorizationContext;
+}) {
   if (input.context) {
-    if (input.context.actorId !== input.actorId) return Promise.reject(new Error("institution admin required"));
+    if (input.context.actorId !== input.actorId)
+      return Promise.reject(new Error("institution admin required"));
     return Promise.resolve(input.context);
   }
-  if (!input.slug) return Promise.reject(new Error("institution admin required"));
-  return requireInstitutionAdmin(input.slug).then(({ actor, membership }) => {
+  const slug = input.slug;
+  if (!slug) return Promise.reject(new Error("institution admin required"));
+  return requireInstitutionAdmin(slug).then(({ actor, membership }) => {
     if (actor.id !== input.actorId) throw new Error("institution admin required");
-    return createWorkspaceKnowledgeContext({ actor, membership }, input.slug!);
+    return createWorkspaceKnowledgeContext({ actor, membership }, slug);
   });
 }
 
@@ -63,13 +71,14 @@ async function emitScrapeAudit(input: {
   objectType: "web_scrape_job";
   action: ScrapeAuditActionName;
   event: unknown;
-  owner?: import("@/lib/resources/management-context").ResourceOwnerSummary | null;
+  owner?: ResourceOwnerSummary | null;
 }): Promise<void> {
   let event: ScrapeTelemetryEvent;
   try {
     event = safeWebScrapeEvent(input.event);
   } catch (error) {
-    const code = stableFailureCode((error as { code?: string }).code) ?? "WEB_SCRAPE_TELEMETRY_FAILED";
+    const code =
+      stableFailureCode((error as { code?: string }).code) ?? "WEB_SCRAPE_TELEMETRY_FAILED";
     console.error(`web-scrape telemetry rejected ${code}`);
     return;
   }
@@ -81,10 +90,16 @@ async function emitScrapeAudit(input: {
   const isPlatformActor = input.context.management.kind === "platform_admin";
   const ownerScope: "platform" | "institution" = input.owner
     ? input.owner.ownerScope
-    : (isPlatformActor ? "platform" : "institution");
+    : isPlatformActor
+      ? "platform"
+      : "institution";
   const institutionId = input.owner
-    ? (input.owner.ownerScope === "institution" ? input.owner.institutionId : null)
-    : (isPlatformActor ? null : input.context.contextInstitutionId);
+    ? input.owner.ownerScope === "institution"
+      ? input.owner.institutionId
+      : null
+    : isPlatformActor
+      ? null
+      : input.context.contextInstitutionId;
   try {
     await appendAuditEvent({
       actorId: input.context.actorId,
@@ -204,13 +219,14 @@ export async function mutateScrapeJob(input: {
     fail: "web_scrape.job_failed",
     delete: "web_scrape.job_deleted",
   };
-  const targetState = input.action === "retry"
-    ? "retrying"
-    : input.action === "cancel"
-      ? "cancelled"
-      : input.action === "fail"
-        ? "failed"
-        : undefined;
+  const targetState =
+    input.action === "retry"
+      ? "retrying"
+      : input.action === "cancel"
+        ? "cancelled"
+        : input.action === "fail"
+          ? "failed"
+          : undefined;
   if (before?.operation) {
     await emitScrapeAudit({
       context,
@@ -223,7 +239,7 @@ export async function mutateScrapeJob(input: {
         contextInstitutionId: context.contextInstitutionId,
         contextInstitutionSlug: context.contextInstitutionSlug,
         operation: before.operation,
-        ...(targetState ? { toState: targetState as "retrying" | "cancelled" | "failed" } : {}),
+        ...(targetState ? { toState: targetState } : {}),
         outcome: "success",
       },
     });
@@ -257,22 +273,23 @@ export async function reviewScrapeJob(input: {
   if (!detail) throw new Error("WEB_SCRAPE_JOB_NOT_FOUND");
   const approveCount = parsed.decisions.filter(({ decision }) => decision === "approve").length;
   const rejectCount = parsed.decisions.filter(({ decision }) => decision === "reject").length;
-  const emitReview = (toState: "indexed" | "rejected", count: number) => emitScrapeAudit({
-    context,
-    objectType: "web_scrape_job",
-    action: "web_scrape.result_reviewed",
-    owner: detail.owner,
-    event: {
-      resourceId: jobId,
-      portal: context.portal,
-      contextInstitutionId: context.contextInstitutionId,
-      contextInstitutionSlug: context.contextInstitutionSlug,
-      operation: detail.operation,
-      toState,
-      outcome: "success",
-      count,
-    },
-  });
+  const emitReview = (toState: "indexed" | "rejected", count: number) =>
+    emitScrapeAudit({
+      context,
+      objectType: "web_scrape_job",
+      action: "web_scrape.result_reviewed",
+      owner: detail.owner,
+      event: {
+        resourceId: jobId,
+        portal: context.portal,
+        contextInstitutionId: context.contextInstitutionId,
+        contextInstitutionSlug: context.contextInstitutionSlug,
+        operation: detail.operation,
+        toState,
+        outcome: "success",
+        count,
+      },
+    });
   if (approveCount > 0) await emitReview("indexed", approveCount);
   if (rejectCount > 0) await emitReview("rejected", rejectCount);
   return detail;
@@ -289,14 +306,12 @@ export async function createScrapeJobsFromMapSelections(input: {
   const parsed = mapSelectionSchema.parse(input.body);
   const context = await resolveAdminContext(input);
   const repository = createScrapeJobRepository();
-  const discoveries = await loadOwnedDiscoveries(
-    context,
-    input.jobId,
-    parsed.resultIds,
+  const discoveries = await loadOwnedDiscoveries(context, input.jobId, parsed.resultIds);
+  const targets = await Promise.all(
+    discoveries.map(async ({ canonicalUrl }) =>
+      (await validatePublicJobUrl(canonicalUrl, { allowedHosts: [] })).toString(),
+    ),
   );
-  const targets = await Promise.all(discoveries.map(async ({ canonicalUrl }) =>
-    (await validatePublicJobUrl(canonicalUrl, { allowedHosts: [] })).toString(),
-  ));
   const result = await repository.createJobsFromMapSelections({
     context,
     parentJobId: input.jobId,
@@ -309,11 +324,14 @@ export async function createScrapeJobsFromMapSelections(input: {
   // The child jobs are created in the parent job's Space, so their owner is the
   // parent's owner. A Platform admin selecting from an institution-owned Map
   // records the actual target owner (crossOwner true), never the context.
-  const parentDetail = result.jobs.length > 0 ? await getScrapeJobDetail({
-    context,
-    jobId: uuid.parse(input.jobId),
-    query: { ...EMPTY_DETAIL_QUERY },
-  }) : null;
+  const parentDetail =
+    result.jobs.length > 0
+      ? await getScrapeJobDetail({
+          context,
+          jobId: uuid.parse(input.jobId),
+          query: { ...EMPTY_DETAIL_QUERY },
+        })
+      : null;
   const parentOwner = parentDetail?.owner ?? null;
   for (const job of result.jobs) {
     await emitScrapeAudit({

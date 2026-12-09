@@ -52,7 +52,9 @@ describe("Bojonegoro knowledge demo data", () => {
     const source = demoKnowledgeSources.find((item) => item.id === "ppid-faq");
     expect(source?.markdown).toContain("# FAQ - Frequently Asked Questions");
     expect(source?.markdown).toContain("## Apa itu PPID dan apa fungsinya?");
-    expect(source?.markdown).toContain("## Dokumen apa saja yang perlu disiapkan untuk permohonan?");
+    expect(source?.markdown).toContain(
+      "## Dokumen apa saja yang perlu disiapkan untuk permohonan?",
+    );
     expect(source?.markdown).toContain("https://ppid.bojonegorokab.go.id/faq-publik");
   });
 

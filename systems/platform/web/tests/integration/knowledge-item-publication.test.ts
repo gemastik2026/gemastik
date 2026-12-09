@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  adminClient,
-  integrationEnabled,
-  seedKnowledgeFixture,
-} from "./helpers/supabase";
+import { adminClient, integrationEnabled, seedKnowledgeFixture } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
@@ -11,7 +7,10 @@ suite("Knowledge Item publication lifecycle", () => {
   let cleanup: (() => Promise<void>) | undefined;
   afterEach(async () => cleanup?.());
 
-  async function seedUnpublishedItem(db: ReturnType<typeof adminClient>, fixture: Awaited<ReturnType<typeof seedKnowledgeFixture>>) {
+  async function seedUnpublishedItem(
+    db: ReturnType<typeof adminClient>,
+    fixture: Awaited<ReturnType<typeof seedKnowledgeFixture>>,
+  ) {
     const sourceId = crypto.randomUUID();
     await db.from("knowledge_sources").insert({
       id: sourceId,
@@ -24,7 +23,8 @@ suite("Knowledge Item publication lifecycle", () => {
       is_active: true,
       edit_version: 1,
     });
-    const { data: revision } = await db.from("knowledge_source_revisions")
+    const { data: revision } = await db
+      .from("knowledge_source_revisions")
       .insert({
         knowledge_space_id: fixture.spaceId,
         source_id: sourceId,
@@ -34,7 +34,8 @@ suite("Knowledge Item publication lifecycle", () => {
       })
       .select("id")
       .single();
-    await db.from("knowledge_sources")
+    await db
+      .from("knowledge_sources")
       .update({ indexed_revision_id: revision!.id })
       .eq("id", sourceId);
     await db.from("knowledge_indexed_documents").insert({
@@ -53,7 +54,10 @@ suite("Knowledge Item publication lifecycle", () => {
     return { sourceId, revisionId: revision!.id };
   }
 
-  function publicationArgs(fixture: Awaited<ReturnType<typeof seedKnowledgeFixture>>, sourceId: string) {
+  function publicationArgs(
+    fixture: Awaited<ReturnType<typeof seedKnowledgeFixture>>,
+    sourceId: string,
+  ) {
     return {
       p_actor_id: fixture.adminId,
       p_portal: "workspace",
@@ -91,15 +95,21 @@ suite("Knowledge Item publication lifecycle", () => {
       pipeline_hash: "6".repeat(64),
       state: "processed",
     });
-    expect((await db.rpc("complete_knowledge_publish", {
-      job_id: publishJob!.id,
-      worker_id: "pub-worker",
-      expected_mapping_ids: [mappingId],
-    })).error).toBeNull();
+    expect(
+      (
+        await db.rpc("complete_knowledge_publish", {
+          job_id: publishJob!.id,
+          worker_id: "pub-worker",
+          expected_mapping_ids: [mappingId],
+        })
+      ).error,
+    ).toBeNull();
 
-    const published = await db.from("knowledge_sources")
+    const published = await db
+      .from("knowledge_sources")
       .select("active_revision_id,indexed_revision_id,serving_state")
-      .eq("id", sourceId).single();
+      .eq("id", sourceId)
+      .single();
     expect(published.data).toEqual({
       active_revision_id: revisionId,
       indexed_revision_id: revisionId,
@@ -117,25 +127,37 @@ suite("Knowledge Item publication lifecycle", () => {
       job_id: unpubJob!.id,
       worker_id: "unpub-worker",
     });
-    await db.from("lightrag_document_mappings")
-      .update({ state: "deleted", deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    await db
+      .from("lightrag_document_mappings")
+      .update({
+        state: "deleted",
+        deleted_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", mappingId);
-    expect((await db.rpc("complete_knowledge_unpublish", {
-      job_id: unpubJob!.id,
-      worker_id: "unpub-worker",
-      expected_mapping_ids: [mappingId],
-    })).error).toBeNull();
+    expect(
+      (
+        await db.rpc("complete_knowledge_unpublish", {
+          job_id: unpubJob!.id,
+          worker_id: "unpub-worker",
+          expected_mapping_ids: [mappingId],
+        })
+      ).error,
+    ).toBeNull();
 
-    const unpublished = await db.from("knowledge_sources")
+    const unpublished = await db
+      .from("knowledge_sources")
       .select("active_revision_id,indexed_revision_id,serving_state,publication_action")
-      .eq("id", sourceId).single();
+      .eq("id", sourceId)
+      .single();
     expect(unpublished.data).toEqual({
       active_revision_id: null,
       indexed_revision_id: revisionId,
       serving_state: "not_serving",
       publication_action: null,
     });
-    const { count } = await db.from("knowledge_indexed_documents")
+    const { count } = await db
+      .from("knowledge_indexed_documents")
       .select("id", { count: "exact", head: true })
       .eq("source_id", sourceId);
     expect(count).toBe(1);
@@ -147,17 +169,24 @@ suite("Knowledge Item publication lifecycle", () => {
       lease_seconds: 90,
     });
     const repubJob = claimedRepub?.find((row) => row.source_id === sourceId);
-    await db.from("lightrag_document_mappings")
+    await db
+      .from("lightrag_document_mappings")
       .update({ state: "processed", deleted_at: null, updated_at: new Date().toISOString() })
       .eq("id", mappingId);
-    expect((await db.rpc("complete_knowledge_publish", {
-      job_id: repubJob!.id,
-      worker_id: "pub-worker",
-      expected_mapping_ids: [mappingId],
-    })).error).toBeNull();
-    const republished = await db.from("knowledge_sources")
+    expect(
+      (
+        await db.rpc("complete_knowledge_publish", {
+          job_id: repubJob!.id,
+          worker_id: "pub-worker",
+          expected_mapping_ids: [mappingId],
+        })
+      ).error,
+    ).toBeNull();
+    const republished = await db
+      .from("knowledge_sources")
       .select("active_revision_id")
-      .eq("id", sourceId).single();
+      .eq("id", sourceId)
+      .single();
     expect(republished.data?.active_revision_id).toBe(revisionId);
   });
 });

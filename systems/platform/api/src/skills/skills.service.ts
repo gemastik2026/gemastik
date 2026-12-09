@@ -4,11 +4,7 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { z } from "zod";
 import { AppError } from "../common/errors";
-import {
-  effectivePage,
-  numberedPage,
-  numberedPageOffset,
-} from "../common/pagination";
+import { effectivePage, numberedPage, numberedPageOffset } from "../common/pagination";
 import { StorageService } from "../storage/storage.service";
 import { exportSkillPackage } from "./exporter";
 import { rootChecksum, sha256 } from "./checksum";
@@ -85,7 +81,10 @@ const skillFileSchema = z.object({
   path: z.string().min(1).max(1024),
   mimeType: z.string().min(1).max(255).optional(),
   byteSize: z.number().int().min(0).optional(),
-  checksum: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  checksum: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   isText: z.boolean(),
   text: z.string().nullable().optional(),
   contentBase64: z.string().optional(),
@@ -109,7 +108,11 @@ type SaveSkillInput = z.infer<typeof saveSkillSchema>;
 function parseValidationStatus(
   status: RevisionRow["validation_status"],
 ): SkillValidationResult["status"] {
-  return status === "valid" || status === "invalid" ? status : status === "warning" ? "warning" : "valid";
+  return status === "valid" || status === "invalid"
+    ? status
+    : status === "warning"
+      ? "warning"
+      : "valid";
 }
 
 @Injectable()
@@ -126,10 +129,7 @@ export class SkillsService {
       }
       return;
     }
-    if (
-      row.owner_scope !== "institution" ||
-      row.institution_id !== scope.institutionId
-    ) {
+    if (row.owner_scope !== "institution" || row.institution_id !== scope.institutionId) {
       throw new AppError(404, "SKILL_NOT_FOUND");
     }
   }
@@ -150,51 +150,68 @@ export class SkillsService {
         limit 1`,
       [skillId, GLOBAL_AGENT_ID],
     );
-    const row = rows[0];
+    const row = rows.at(0);
     if (!row) throw new AppError(404, "SKILL_NOT_FOUND");
     this.assertScopeAccess(row, scope);
     return row;
   }
 
-  private async loadRows(scope: SkillScope, filters: {
-    search?: string;
-    status?: string;
-    ownerInstitutionId?: string | null;
-  }): Promise<SkillRow[]>;
-  private async loadRows(scope: SkillScope, filters: {
-    search?: string;
-    status?: string;
-    ownerInstitutionId?: string | null;
-  }, pagination: { page: number; pageSize: number }): Promise<{
+  private async loadRows(
+    scope: SkillScope,
+    filters: {
+      search?: string;
+      status?: string;
+      ownerInstitutionId?: string | null;
+    },
+  ): Promise<SkillRow[]>;
+  private async loadRows(
+    scope: SkillScope,
+    filters: {
+      search?: string;
+      status?: string;
+      ownerInstitutionId?: string | null;
+    },
+    pagination: { page: number; pageSize: number },
+  ): Promise<{
     rows: SkillRow[];
     page: number;
     pageSize: number;
     totalItems: number;
     totalPages: number;
   }>;
-  private async loadRows(scope: SkillScope, filters: {
-    search?: string;
-    status?: string;
-    ownerInstitutionId?: string | null;
-  }, pagination?: { page: number; pageSize: number }) {
+  private async loadRows(
+    scope: SkillScope,
+    filters: {
+      search?: string;
+      status?: string;
+      ownerInstitutionId?: string | null;
+    },
+    pagination?: { page: number; pageSize: number },
+  ) {
     const params: unknown[] = [GLOBAL_AGENT_ID];
     const conditions = ["s.agent_id = $1"];
     if (scope.portal === "workspace") {
       params.push(scope.institutionId);
-      conditions.push(`s.owner_scope = 'institution' and s.institution_id = $${params.length}`);
+      conditions.push(
+        `s.owner_scope = 'institution' and s.institution_id = $${String(params.length)}`,
+      );
     } else if (filters.ownerInstitutionId) {
       params.push(filters.ownerInstitutionId);
-      conditions.push(`s.owner_scope = 'institution' and s.institution_id = $${params.length}`);
+      conditions.push(
+        `s.owner_scope = 'institution' and s.institution_id = $${String(params.length)}`,
+      );
     } else if (filters.ownerInstitutionId === null) {
       conditions.push(`s.owner_scope = 'platform'`);
     }
     if (filters.search) {
       params.push(`%${filters.search.slice(0, 120).replace(/[\\%_]/g, "\\$&")}%`);
-      conditions.push(`(s.name ilike $${params.length} or s.description ilike $${params.length})`);
+      conditions.push(
+        `(s.name ilike $${String(params.length)} or s.description ilike $${String(params.length)})`,
+      );
     }
     if (filters.status === "published" || filters.status === "unpublished") {
       params.push(filters.status);
-      conditions.push(`s.publication_status = $${params.length} and s.archived_at is null`);
+      conditions.push(`s.publication_status = $${String(params.length)} and s.archived_at is null`);
     } else if (filters.status === "archived") {
       conditions.push(`s.archived_at is not null`);
     }
@@ -216,12 +233,13 @@ export class SkillsService {
         params,
       );
     }
-    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+    const totalRows = await this.dataSource.query<Array<{ count: string }>>(
       `select count(*)::text as count
          from public.skills s
         where ${where}`,
       params,
     );
+    const totalRow = totalRows.at(0);
     const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
     const page = effectivePage(pagination.page, totalItems, pagination.pageSize);
     const rows = await this.dataSource.query<SkillRow[]>(
@@ -236,7 +254,7 @@ export class SkillsService {
          left join public.institutions i on i.id = s.institution_id
         where ${where}
         order by s.archived_at nulls first, s.name, s.id
-        limit $${params.length + 1} offset $${params.length + 2}`,
+        limit $${String(params.length + 1)} offset $${String(params.length + 2)}`,
       [...params, pagination.pageSize, numberedPageOffset(page, pagination.pageSize)],
     );
     return {
@@ -318,7 +336,7 @@ export class SkillsService {
           where id = $1 and package_id = $2`,
         [row.package_revision_id, row.package_id],
       );
-      const revision = revisions[0];
+      const revision = revisions.at(0);
       if (revision) {
         source = revision.source;
         validation = {
@@ -394,7 +412,11 @@ export class SkillsService {
   private async resolveTargetScope(
     scope: SkillScope,
     ownerInstitutionId?: string | null,
-  ): Promise<{ ownerScope: "platform" | "institution"; institutionId: string | null; institutionSlug: string | null }> {
+  ): Promise<{
+    ownerScope: "platform" | "institution";
+    institutionId: string | null;
+    institutionSlug: string | null;
+  }> {
     if (scope.portal === "workspace") {
       return {
         ownerScope: "institution",
@@ -412,7 +434,7 @@ export class SkillsService {
          from public.institutions where id = $1 limit 1`,
       [ownerInstitutionId],
     );
-    const institution = rows[0];
+    const institution = rows.at(0);
     if (!institution) throw new AppError(400, "PLATFORM_OWNER_INVALID");
     if (institution.status !== "active") throw new AppError(409, "PLATFORM_OWNER_INACTIVE");
     return {
@@ -422,7 +444,9 @@ export class SkillsService {
     };
   }
 
-  private decodeFiles(input: SaveSkillInput): Array<{ id: string; path: string; bytes: Uint8Array }> {
+  private decodeFiles(
+    input: SaveSkillInput,
+  ): Array<{ id: string; path: string; bytes: Uint8Array }> {
     return input.files.map((file) => {
       let bytes: Uint8Array;
       if (file.contentBase64 !== undefined) {
@@ -437,7 +461,8 @@ export class SkillsService {
   }
 
   validateFiles(body: unknown): SkillValidationResult {
-    const input = saveSkillSchema.partial({ expectedLockVersion: true, source: true })
+    const input = saveSkillSchema
+      .partial({ expectedLockVersion: true, source: true })
       .safeParse(body);
     if (!input.success) {
       return {
@@ -451,20 +476,24 @@ export class SkillsService {
       };
     }
     try {
-      const validated = validatePackageFilesWithBytes(this.decodeFiles({
-        ...input.data,
-        expectedLockVersion: input.data.expectedLockVersion ?? 0,
-        source: input.data.source ?? "manual",
-      } as SaveSkillInput));
+      const validated = validatePackageFilesWithBytes(
+        this.decodeFiles({
+          ...input.data,
+          expectedLockVersion: input.data.expectedLockVersion ?? 0,
+          source: input.data.source ?? "manual",
+        }),
+      );
       return validated.package.validation;
     } catch (error) {
       return {
         status: "invalid",
-        errors: [{
-          code: error instanceof SkillPackageError ? error.code : "SKILL_PACKAGE_INVALID",
-          message: error instanceof Error ? error.message : "Paket skill tidak valid.",
-          path: error instanceof SkillPackageError ? error.path : null,
-        }],
+        errors: [
+          {
+            code: error instanceof SkillPackageError ? error.code : "SKILL_PACKAGE_INVALID",
+            message: error instanceof Error ? error.message : "Paket skill tidak valid.",
+            path: error instanceof SkillPackageError ? error.path : null,
+          },
+        ],
         warnings: [],
       };
     }
@@ -511,9 +540,10 @@ export class SkillsService {
     }
     let projection;
     try {
-      projection = input.source === "import" || input.source === "migration"
-        ? projectCompatibleSkillMarkdown(skillFile.text ?? "")
-        : projectSkillMarkdown(skillFile.text ?? "");
+      projection =
+        input.source === "import" || input.source === "migration"
+          ? projectCompatibleSkillMarkdown(skillFile.text ?? "")
+          : projectSkillMarkdown(skillFile.text ?? "");
     } catch (error) {
       return {
         status: "validation",
@@ -539,11 +569,14 @@ export class SkillsService {
         let storageKey = checksumToKey.get(file.checksum);
         if (!storageKey) {
           const prefix = target.ownerScope === "platform" ? "platform" : target.institutionId;
+          if (!prefix) throw new Error("SKILL_STORAGE_PREFIX_MISSING");
+          const fileBytes = validated.bytesByPath.get(file.path);
+          if (!fileBytes) throw new Error("SKILL_FILE_BYTES_MISSING");
           storageKey = `${prefix}/${skillId}/${revisionId}/${file.checksum}`;
           await this.storage.putObject({
             bucket: this.storage.buckets.skills,
             key: storageKey,
-            body: Buffer.from(validated.bytesByPath.get(file.path)!),
+            body: Buffer.from(fileBytes),
             contentType: file.mimeType,
           });
           uploadedKeys.push(storageKey);
@@ -585,7 +618,7 @@ export class SkillsService {
           null,
         ],
       );
-      const receipt = rows[0]?.result;
+      const receipt = rows.at(0)?.result;
       if (!receipt) throw new Error("SKILL_REVISION_RECEIPT_MISSING");
       return {
         status: "success",
@@ -630,9 +663,17 @@ export class SkillsService {
       if (file.path === "SKILL.md" && file.text !== null) {
         const doc = parseSkillMarkdown(file.text);
         const rewritten = `---\nname: ${normalizeSkillName(name)}\ndescription: ${source.description}\n---\n${doc.body}`;
-        files.push({ id: randomUUID(), path: file.path, bytes: new TextEncoder().encode(rewritten) });
+        files.push({
+          id: randomUUID(),
+          path: file.path,
+          bytes: new TextEncoder().encode(rewritten),
+        });
       } else if (file.isText && file.text !== null) {
-        files.push({ id: randomUUID(), path: file.path, bytes: new TextEncoder().encode(file.text) });
+        files.push({
+          id: randomUUID(),
+          path: file.path,
+          bytes: new TextEncoder().encode(file.text),
+        });
       } else {
         const fileRow = await this.dataSource.query<FileRow[]>(
           `select id, path, storage_key, mime_type, byte_size, checksum, is_text
@@ -667,18 +708,14 @@ export class SkillsService {
     });
   }
 
-  async hardDelete(
-    scope: SkillScope,
-    skillId: string,
-    expectedLockVersion: number,
-  ) {
+  async hardDelete(scope: SkillScope, skillId: string, expectedLockVersion: number) {
     const row = await this.loadSkill(skillId, scope);
     try {
       const rows = await this.dataSource.query<Array<{ result: Record<string, unknown> }>>(
         `select public.hard_delete_skill($1::uuid, $2::uuid, $3::integer) as result`,
         [scope.actorId, skillId, expectedLockVersion],
       );
-      const receipt = rows[0]?.result;
+      const receipt = rows.at(0)?.result;
       if (!receipt) throw new AppError(500, "SKILL_DELETE_FAILED");
       const objectKeys = Array.isArray(receipt.object_keys)
         ? (receipt.object_keys as unknown[]).filter((key): key is string => typeof key === "string")
@@ -723,19 +760,16 @@ export class SkillsService {
         if (!fileRows[0]) throw new AppError(404, "SKILL_FILE_NOT_FOUND");
         bytesByPath.set(
           file.path,
-          await this.storage.getObjectBytes(
-            this.storage.buckets.skills,
-            fileRows[0].storage_key,
-          ),
+          await this.storage.getObjectBytes(this.storage.buckets.skills, fileRows[0].storage_key),
         );
       }
     }
     const safeName = normalizeSkillName(row.name);
-    const result = await exportSkillPackage(
-      safeName,
-      editor.files,
-      async (file) => bytesByPath.get(file.path)!,
-    );
+    const result = await exportSkillPackage(safeName, editor.files, (file) => {
+      const bytes = bytesByPath.get(file.path);
+      if (!bytes) throw new AppError(404, "SKILL_FILE_NOT_FOUND");
+      return Promise.resolve(bytes);
+    });
     return { bytes: result.bytes, filename: result.filename, contentType: result.contentType };
   }
 
@@ -749,12 +783,9 @@ export class SkillsService {
         limit 1`,
       [fileId, row.package_id],
     );
-    const file = fileRows[0];
+    const file = fileRows.at(0);
     if (!file) throw new AppError(404, "SKILL_FILE_NOT_FOUND");
-    const bytes = await this.storage.getObjectBytes(
-      this.storage.buckets.skills,
-      file.storage_key,
-    );
+    const bytes = await this.storage.getObjectBytes(this.storage.buckets.skills, file.storage_key);
     if (bytes.byteLength !== Number(file.byte_size) || sha256(bytes) !== file.checksum) {
       throw new AppError(500, "SKILL_FILE_CHECKSUM_MISMATCH");
     }
@@ -777,11 +808,11 @@ export class SkillsService {
   ) {
     await this.loadSkill(skillId, scope);
     try {
-      const rows = await this.dataSource.query(
+      const rows = await this.dataSource.query<Array<{ result: Record<string, unknown> | null }>>(
         `select public.set_skill_publication($1::uuid, $2::uuid, $3, $4::public.skill_publication_status) as result`,
         [scope.actorId, skillId, expectedLockVersion, status],
       );
-      return rows[0]?.result ?? { ok: true };
+      return rows.at(0)?.result ?? { ok: true };
     } catch (error) {
       throw this.mapError(error);
     }
@@ -795,11 +826,11 @@ export class SkillsService {
   ) {
     await this.loadSkill(skillId, scope);
     try {
-      const rows = await this.dataSource.query(
+      const rows = await this.dataSource.query<Array<{ result: Record<string, unknown> | null }>>(
         `select ${fn}($1::uuid, $2::uuid, $3) as result`,
         [scope.actorId, skillId, expectedLockVersion],
       );
-      return rows[0]?.result ?? { ok: true };
+      return rows.at(0)?.result ?? { ok: true };
     } catch (error) {
       throw this.mapError(error);
     }

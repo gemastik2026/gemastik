@@ -156,17 +156,19 @@ async function loadStatus(input: {
   }
 
   const failure =
-    sourceRow.last_error && typeof sourceRow.last_error === "object" && !Array.isArray(sourceRow.last_error)
+    sourceRow.last_error &&
+    typeof sourceRow.last_error === "object" &&
+    !Array.isArray(sourceRow.last_error)
       ? (sourceRow.last_error as { code?: unknown; message?: unknown })
       : {};
 
   return {
-    latestRevisionRow: (latestResult.data as RevisionRow | null) ?? null,
+    latestRevisionRow: latestResult.data ?? null,
     loaded: {
       id: sourceRow.id,
       title: sourceRow.title,
-      kind: sourceRow.kind as KnowledgeSourceDetail["kind"],
-      status: sourceRow.status as KnowledgeProcessingStatus,
+      kind: sourceRow.kind,
+      status: sourceRow.status,
       updatedAt: sourceRow.updated_at,
       mimeType: sourceRow.mime_type,
       byteSize: sourceRow.byte_size,

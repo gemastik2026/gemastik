@@ -11,14 +11,16 @@ export function PageHeader({
   action?: ReactNode;
   status?: ReactNode;
 }) {
-  return <header className="management-page-header">
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl leading-tight">{title}</h1>
-        {status}
+  return (
+    <header className="management-page-header">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl leading-tight">{title}</h1>
+          {status}
+        </div>
+        <p>{description}</p>
       </div>
-      <p>{description}</p>
-    </div>
-    {action ? <div className="shrink-0">{action}</div> : null}
-  </header>;
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </header>
+  );
 }

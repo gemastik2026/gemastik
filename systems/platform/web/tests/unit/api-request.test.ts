@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import {
-  ApiRequestError,
-  assertSameOriginMutation,
-  readBoundedJson,
-} from "@/lib/api/request";
+import { ApiRequestError, assertSameOriginMutation, readBoundedJson } from "@/lib/api/request";
 
 const APP_URL = "https://app.example";
 
@@ -22,16 +18,18 @@ describe("assertSameOriginMutation", () => {
       method: "POST",
       headers: { origin: APP_URL },
     });
-    expect(() => assertSameOriginMutation(request)).not.toThrow();
+    expect(() => {
+      assertSameOriginMutation(request);
+    }).not.toThrow();
   });
 
   it("rejects a missing Origin with a stable 400", () => {
     const request = new NextRequest(`${APP_URL}/api/workspaces/acme/scrape-jobs`, {
       method: "POST",
     });
-    expect(() => assertSameOriginMutation(request)).toThrowError(
-      expect.objectContaining({ status: 400, code: "ORIGIN_MISSING" }),
-    );
+    expect(() => {
+      assertSameOriginMutation(request);
+    }).toThrow(expect.objectContaining({ status: 400, code: "ORIGIN_MISSING" }));
   });
 
   it("rejects a cross-site Origin with a stable 400", () => {
@@ -39,9 +37,9 @@ describe("assertSameOriginMutation", () => {
       method: "POST",
       headers: { origin: "https://evil.example" },
     });
-    expect(() => assertSameOriginMutation(request)).toThrowError(
-      expect.objectContaining({ status: 400, code: "ORIGIN_MISMATCH" }),
-    );
+    expect(() => {
+      assertSameOriginMutation(request);
+    }).toThrow(expect.objectContaining({ status: 400, code: "ORIGIN_MISMATCH" }));
   });
 
   it("rejects a malformed Origin with a stable 400", () => {
@@ -49,9 +47,9 @@ describe("assertSameOriginMutation", () => {
       method: "POST",
       headers: { origin: "not a url" },
     });
-    expect(() => assertSameOriginMutation(request)).toThrowError(
-      expect.objectContaining({ status: 400, code: "ORIGIN_MISMATCH" }),
-    );
+    expect(() => {
+      assertSameOriginMutation(request);
+    }).toThrow(expect.objectContaining({ status: 400, code: "ORIGIN_MISMATCH" }));
   });
 
   it("is an ApiRequestError", () => {
@@ -82,7 +80,7 @@ describe("readBoundedJson", () => {
       headers: { "content-type": "text/plain" },
       body: JSON.stringify({}),
     });
-    await expect(readBoundedJson(request, 1024)).rejects.toThrowError(
+    await expect(readBoundedJson(request, 1024)).rejects.toThrow(
       expect.objectContaining({ status: 400, code: "CONTENT_TYPE_UNSUPPORTED" }),
     );
   });
@@ -92,7 +90,7 @@ describe("readBoundedJson", () => {
       method: "POST",
       body: JSON.stringify({}),
     });
-    await expect(readBoundedJson(request, 1024)).rejects.toThrowError(
+    await expect(readBoundedJson(request, 1024)).rejects.toThrow(
       expect.objectContaining({ status: 400, code: "CONTENT_TYPE_UNSUPPORTED" }),
     );
   });
@@ -103,7 +101,7 @@ describe("readBoundedJson", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ blob: "x".repeat(2048) }),
     });
-    await expect(readBoundedJson(request, 1024)).rejects.toThrowError(
+    await expect(readBoundedJson(request, 1024)).rejects.toThrow(
       expect.objectContaining({ status: 400, code: "REQUEST_BODY_TOO_LARGE" }),
     );
   });
@@ -125,7 +123,7 @@ describe("readBoundedJson", () => {
       headers: { "content-type": "application/json" },
       body: "{not-json",
     });
-    await expect(readBoundedJson(request, 1024)).rejects.toThrowError(
+    await expect(readBoundedJson(request, 1024)).rejects.toThrow(
       expect.objectContaining({ status: 400, code: "INVALID_JSON" }),
     );
   });

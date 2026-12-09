@@ -8,8 +8,14 @@ function request(credentialId: string) {
     locals,
     statusCode: 200,
     payload: undefined as unknown,
-    status(code: number) { this.statusCode = code; return this; },
-    json(payload: unknown) { this.payload = payload; return this; },
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: unknown) {
+      this.payload = payload;
+      return this;
+    },
   };
   const next = vi.fn();
   return {

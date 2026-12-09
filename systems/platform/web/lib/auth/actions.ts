@@ -46,9 +46,7 @@ export async function login(formData: FormData) {
   if (user.globalRole === "platform_admin") redirect("/platform");
 
   const membership = user.memberships.find(
-    (item) =>
-      item.membershipStatus === "active" &&
-      item.institutionStatus === "active",
+    (item) => item.membershipStatus === "active" && item.institutionStatus === "active",
   );
   if (membership) redirect(`/workspace/${membership.institutionSlug}`);
   return { error: "Workspace belum aktif." };

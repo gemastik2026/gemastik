@@ -84,23 +84,42 @@ describe("OpenAI Skill package contract", () => {
       { path: "SKILL.md", body: SKILL_MD },
       { path: "agents/openai.yaml", body: OPENAI_YAML },
     ]);
-    await expect(parseSkillUpload({ fileName: "duplicate.zip", bytes: duplicate }))
-      .rejects.toMatchObject({ code: "DUPLICATE_PATH" });
+    await expect(
+      parseSkillUpload({ fileName: "duplicate.zip", bytes: duplicate }),
+    ).rejects.toMatchObject({ code: "DUPLICATE_PATH" });
 
-    expect(() => validatePackageFilesWithBytes([
-      raw("SKILL.md", Buffer.from(SKILL_MD)),
-    ])).not.toThrow();
+    expect(() =>
+      validatePackageFilesWithBytes([raw("SKILL.md", Buffer.from(SKILL_MD))]),
+    ).not.toThrow();
 
-    expectCode(() => validatePackageFilesWithBytes([
-      raw("SKILL.md", Buffer.from(SKILL_MD)),
-      raw("agents/openai.yaml", Buffer.from("interface:\n  display_name: Broken\n  short_description: Broken metadata\n  default_prompt: Use $other-skill.\n")),
-    ]), "OPENAI_YAML_INVALID");
+    expectCode(
+      () =>
+        validatePackageFilesWithBytes([
+          raw("SKILL.md", Buffer.from(SKILL_MD)),
+          raw(
+            "agents/openai.yaml",
+            Buffer.from(
+              "interface:\n  display_name: Broken\n  short_description: Broken metadata\n  default_prompt: Use $other-skill.\n",
+            ),
+          ),
+        ]),
+      "OPENAI_YAML_INVALID",
+    );
   });
 
   it("rejects an individual file above 25 MiB and more than 500 files", () => {
-    expectCode(() => validatePackageFilesWithBytes(validRaw([
-      { path: "assets/huge.bin", bytes: new Uint8Array(SKILL_PACKAGE_LIMITS.maxFileBytes + 1) },
-    ])), "FILE_SIZE");
+    expectCode(
+      () =>
+        validatePackageFilesWithBytes(
+          validRaw([
+            {
+              path: "assets/huge.bin",
+              bytes: new Uint8Array(SKILL_PACKAGE_LIMITS.maxFileBytes + 1),
+            },
+          ]),
+        ),
+      "FILE_SIZE",
+    );
 
     const many = validRaw();
     for (let index = 0; index < 499; index += 1) {
@@ -118,9 +137,6 @@ describe("OpenAI Skill package contract", () => {
     expect(first.contentType).toBe("application/zip");
     expect(first.bytes).toEqual(second.bytes);
     const roundTrip = await parseSkillUpload({ fileName: first.filename, bytes: first.bytes });
-    expect(roundTrip.files.map((file) => file.path)).toEqual([
-      "SKILL.md",
-      "agents/openai.yaml",
-    ]);
+    expect(roundTrip.files.map((file) => file.path)).toEqual(["SKILL.md", "agents/openai.yaml"]);
   });
 });

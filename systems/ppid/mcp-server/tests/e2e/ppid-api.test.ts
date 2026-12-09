@@ -60,9 +60,9 @@ describe("PpidClient e2e vs mock PPID API", () => {
 
     it("rejects incomplete draft with contract validation error", async () => {
       const incomplete = { ...validDraft, nama_lengkap: "", nik: "" };
-      await expect(
-        client.validate(incomplete, new AbortController().signal),
-      ).rejects.toMatchObject({ code: "UPSTREAM_CONTRACT_INVALID", retryable: false });
+      await expect(client.validate(incomplete, new AbortController().signal)).rejects.toMatchObject(
+        { code: "UPSTREAM_CONTRACT_INVALID", retryable: false },
+      );
     });
 
     it("maps non-ok validate response to INVALID_INPUT", async () => {
@@ -132,10 +132,7 @@ describe("PpidClient e2e vs mock PPID API", () => {
     });
 
     it("lookup by NIK returns a paginated status page", async () => {
-      const result = await client.lookup(
-        { nik: "1234567890123456" },
-        new AbortController().signal,
-      );
+      const result = await client.lookup({ nik: "1234567890123456" }, new AbortController().signal);
       expect(result.items).toHaveLength(1);
       expect(result.page).toBe(1);
       expect(result.page_size).toBe(5);
@@ -185,9 +182,7 @@ describe("PpidClient e2e vs mock PPID API", () => {
     });
 
     it("returns aggregate PPID service statistics", async () => {
-      const result = await client.getServiceStatistics(
-        new AbortController().signal,
-      );
+      const result = await client.getServiceStatistics(new AbortController().signal);
       expect(result.information_requests.total).toBe(4);
       expect(result.objections.total).toBe(2);
     });
@@ -240,25 +235,28 @@ describe("PpidClient e2e vs mock PPID API", () => {
       const pdfContent = Buffer.from("%PDF-1.4 test content for upload");
       const sha256 = crypto.createHash("sha256").update(pdfContent).digest("hex");
 
-      const result = await client.createWithDocuments({
-        nama_lengkap: "Budi Santoso",
-        nik: "1234567890123456",
-        alamat: "Jl. Merdeka No. 1",
-        pekerjaan: "Pegawai Swasta",
-        no_telpon: "081234567890",
-        email: "budi@example.com",
-        rincian_informasi: "Data anggaran tahun 2024",
-        tujuan_penggunaan: "Penelitian akademik",
-        cara_memperoleh: "salinan",
-        cara_mendapatkan_salinan: "email",
-        idempotency_key: crypto.randomUUID(),
-        ktp: {
-          data: pdfContent.toString("base64"),
-          sha256,
-          filename: "ktp.pdf",
-          mime_type: "application/pdf",
+      const result = await client.createWithDocuments(
+        {
+          nama_lengkap: "Budi Santoso",
+          nik: "1234567890123456",
+          alamat: "Jl. Merdeka No. 1",
+          pekerjaan: "Pegawai Swasta",
+          no_telpon: "081234567890",
+          email: "budi@example.com",
+          rincian_informasi: "Data anggaran tahun 2024",
+          tujuan_penggunaan: "Penelitian akademik",
+          cara_memperoleh: "salinan",
+          cara_mendapatkan_salinan: "email",
+          idempotency_key: crypto.randomUUID(),
+          ktp: {
+            data: pdfContent.toString("base64"),
+            sha256,
+            filename: "ktp.pdf",
+            mime_type: "application/pdf",
+          },
         },
-      }, new AbortController().signal);
+        new AbortController().signal,
+      );
 
       expect(result.status).toBe("submitted");
       expect(result.ticket_number).toMatch(/^PPID-/);
@@ -268,25 +266,30 @@ describe("PpidClient e2e vs mock PPID API", () => {
       const pdfContent = Buffer.from("%PDF-1.4 test content");
       const fakeSha = "0000000000000000000000000000000000000000000000000000000000000000";
 
-      await expect(client.createWithDocuments({
-        nama_lengkap: "Budi Santoso",
-        nik: "1234567890123456",
-        alamat: "Jl. Merdeka No. 1",
-        pekerjaan: "Pegawai Swasta",
-        no_telpon: "081234567890",
-        email: "budi@example.com",
-        rincian_informasi: "Data anggaran tahun 2024",
-        tujuan_penggunaan: "Penelitian akademik",
-        cara_memperoleh: "salinan",
-        cara_mendapatkan_salinan: "email",
-        idempotency_key: crypto.randomUUID(),
-        ktp: {
-          data: pdfContent.toString("base64"),
-          sha256: fakeSha,
-          filename: "ktp.pdf",
-          mime_type: "application/pdf",
-        },
-      }, new AbortController().signal)).rejects.toThrow("SHA-256 mismatch");
+      await expect(
+        client.createWithDocuments(
+          {
+            nama_lengkap: "Budi Santoso",
+            nik: "1234567890123456",
+            alamat: "Jl. Merdeka No. 1",
+            pekerjaan: "Pegawai Swasta",
+            no_telpon: "081234567890",
+            email: "budi@example.com",
+            rincian_informasi: "Data anggaran tahun 2024",
+            tujuan_penggunaan: "Penelitian akademik",
+            cara_memperoleh: "salinan",
+            cara_mendapatkan_salinan: "email",
+            idempotency_key: crypto.randomUUID(),
+            ktp: {
+              data: pdfContent.toString("base64"),
+              sha256: fakeSha,
+              filename: "ktp.pdf",
+              mime_type: "application/pdf",
+            },
+          },
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow("SHA-256 mismatch");
     });
   });
 
@@ -297,7 +300,9 @@ describe("PpidClient e2e vs mock PPID API", () => {
     });
 
     it("returns false when upstream is unhealthy", async () => {
-      const badFetch = async () => { throw new Error("connection refused"); };
+      const badFetch = async () => {
+        throw new Error("connection refused");
+      };
       vi.stubGlobal("fetch", badFetch);
       const brokenClient = new PpidClient({ baseUrl: BASE_URL, token: TOKEN });
       const ready = await brokenClient.ready(new AbortController().signal);

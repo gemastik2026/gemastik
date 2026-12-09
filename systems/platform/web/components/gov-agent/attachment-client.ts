@@ -1,27 +1,31 @@
+function readErrorCode(body: unknown): string | undefined {
+  if (body !== null && typeof body === "object" && "error" in body) {
+    return typeof body.error === "string" ? body.error : undefined;
+  }
+  return undefined;
+}
+
 export async function createUploadIntent(
   conversationId: string,
   file: File,
   idempotencyKey: string,
 ): Promise<{ attachmentId: string; uploadUrl: string }> {
-  const res = await fetch(
-    `/api/gov-agent/conversations/${conversationId}/attachments`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        displayName: file.name,
-        declaredMime: file.type || "application/octet-stream",
-        declaredBytes: file.size,
-        idempotencyKey,
-      }),
-      credentials: "same-origin",
-    },
-  );
+  const res = await fetch(`/api/gov-agent/conversations/${conversationId}/attachments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      displayName: file.name,
+      declaredMime: file.type || "application/octet-stream",
+      declaredBytes: file.size,
+      idempotencyKey,
+    }),
+    credentials: "same-origin",
+  });
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? "CREATE_UPLOAD_INTENT_FAILED");
+    const body = (await res.json().catch(() => null)) as unknown;
+    throw new Error(readErrorCode(body) ?? "CREATE_UPLOAD_INTENT_FAILED");
   }
-  return res.json();
+  return (await res.json()) as { attachmentId: string; uploadUrl: string };
 }
 
 export function uploadFile(
@@ -44,7 +48,7 @@ export function uploadFile(
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve();
       } else {
-        reject(new Error(`UPLOAD_FAILED: ${xhr.status}`));
+        reject(new Error(`UPLOAD_FAILED: ${String(xhr.status)}`));
       }
     });
 
@@ -57,7 +61,9 @@ export function uploadFile(
     });
 
     if (signal) {
-      signal.addEventListener("abort", () => xhr.abort());
+      signal.addEventListener("abort", () => {
+        xhr.abort();
+      });
     }
 
     xhr.send(file);
@@ -79,8 +85,8 @@ export async function finalizeUpload(
     },
   );
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? "FINALIZE_UPLOAD_FAILED");
+    const body = (await res.json().catch(() => null)) as unknown;
+    throw new Error(readErrorCode(body) ?? "FINALIZE_UPLOAD_FAILED");
   }
 
   return waitUntilTransportReady(conversationId, attachmentId);
@@ -101,7 +107,7 @@ export async function getAttachmentStatus(
     { credentials: "same-origin", cache: "no-store" },
   );
   if (!statusResponse.ok) throw new Error("ATTACHMENT_STATUS_FAILED");
-  return statusResponse.json();
+  return (await statusResponse.json()) as AttachmentStatusResponse;
 }
 
 async function waitUntilTransportReady(

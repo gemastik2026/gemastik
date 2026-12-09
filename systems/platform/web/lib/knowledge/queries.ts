@@ -27,17 +27,19 @@ import type {
   KnowledgeSourceKind,
   KnowledgeSourceListItem,
 } from "./types";
-import {
-  DEFAULT_PAGE_SIZE,
-  pageMeta,
-  parsePageParam,
-} from "@/lib/management/pagination";
+import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 
 export const KNOWLEDGE_ITEM_PAGE_SIZE = 25;
 
 export const SAFE_KNOWLEDGE_ITEM_COLUMNS = [
-  "id", "title", "kind", "indexed_revision_id", "active_revision_id",
-  "publication_action", "publication_failure_code", "updated_at",
+  "id",
+  "title",
+  "kind",
+  "indexed_revision_id",
+  "active_revision_id",
+  "publication_action",
+  "publication_failure_code",
+  "updated_at",
 ].join(",");
 
 const itemCursorSchema = {
@@ -92,7 +94,14 @@ export type KnowledgeCollectionPort = {
     page?: number;
     pageSize?: number;
     order: Array<{ column: string; ascending: boolean }>;
-  }): Promise<{ items: KnowledgeCollectionItem[]; totalCount: number; page?: number; pageSize?: number; totalItems?: number; totalPages?: number }>;
+  }): Promise<{
+    items: KnowledgeCollectionItem[];
+    totalCount: number;
+    page?: number;
+    pageSize?: number;
+    totalItems?: number;
+    totalPages?: number;
+  }>;
   statusCounts(input: {
     ownerFilter: ResourceOwnerFilter;
   }): Promise<Record<KnowledgeProcessingStatus, number>>;
@@ -107,7 +116,10 @@ export type KnowledgeItemQueryChain = {
   limit(count: number): KnowledgeItemQueryChain;
   or(expression: string): KnowledgeItemQueryChain;
   then<T>(
-    onfulfilled: (value: { data: Array<Record<string, unknown>> | null; error: { message: string } | null }) => T | PromiseLike<T>,
+    onfulfilled: (value: {
+      data: Array<Record<string, unknown>> | null;
+      error: { message: string } | null;
+    }) => T | PromiseLike<T>,
   ): Promise<T>;
 };
 
@@ -115,28 +127,40 @@ export type KnowledgeItemQueryDb = {
   from(table: string): KnowledgeItemQueryChain;
 };
 
-export function parseKnowledgeItemsQuery(input: Record<string, SearchParamValue>): KnowledgeItemsQuery {
+export function parseKnowledgeItemsQuery(
+  input: Record<string, SearchParamValue>,
+): KnowledgeItemsQuery {
   const statusValue = readSearchParam(input.status);
   const status = statusValue === "published" || statusValue === "unpublished" ? statusValue : null;
   return { status, cursor: readSearchParam(input.cursor) ?? null };
 }
 
-export function parseKnowledgeCollectionQuery(input: Record<string, SearchParamValue>): KnowledgeCollectionQuery {
+export function parseKnowledgeCollectionQuery(
+  input: Record<string, SearchParamValue>,
+): KnowledgeCollectionQuery {
   const search = readSearchParam(input.search)?.slice(0, 120);
   const typeValue = readSearchParam(input.type);
-  const type = typeValue === "file" || typeValue === "text" || typeValue === "url" || typeValue === "web"
-    ? typeValue
-    : undefined;
+  const type =
+    typeValue === "file" || typeValue === "text" || typeValue === "url" || typeValue === "web"
+      ? typeValue
+      : undefined;
   const statusValue = readSearchParam(input.status);
-  const status = statusValue === "uploaded" || statusValue === "parsing"
-    || statusValue === "awaiting_review" || statusValue === "rejected"
-    || statusValue === "approved" || statusValue === "indexing"
-    || statusValue === "ready" || statusValue === "parse_failed"
-    || statusValue === "index_failed" || statusValue === "pending"
-    || statusValue === "processing" || statusValue === "failed"
-    || statusValue === "superseded"
-    ? statusValue
-    : undefined;
+  const status =
+    statusValue === "uploaded" ||
+    statusValue === "parsing" ||
+    statusValue === "awaiting_review" ||
+    statusValue === "rejected" ||
+    statusValue === "approved" ||
+    statusValue === "indexing" ||
+    statusValue === "ready" ||
+    statusValue === "parse_failed" ||
+    statusValue === "index_failed" ||
+    statusValue === "pending" ||
+    statusValue === "processing" ||
+    statusValue === "failed" ||
+    statusValue === "superseded"
+      ? statusValue
+      : undefined;
   let cursor: StableCursor | null = null;
   try {
     cursor = validateCursor(parseCursor(readSearchParam(input.cursor)), {
@@ -176,7 +200,9 @@ export function getKnowledgeItemsQuery(
   if (input.cursor) {
     const operator = backwards ? "gt" : "lt";
     const value = quotePostgrestValue(input.cursor.value);
-    query = query.or(`updated_at.${operator}.${value},and(updated_at.eq.${value},id.${operator}.${input.cursor.id})`);
+    query = query.or(
+      `updated_at.${operator}.${value},and(updated_at.eq.${value},id.${operator}.${input.cursor.id})`,
+    );
   }
   return query;
 }
@@ -200,9 +226,16 @@ export async function getKnowledgeItems(input: {
   status: KnowledgePublicationState | null;
   cursor: string | null;
 }): Promise<CursorPage<KnowledgeItemListItem>> {
-  const parsed = parseKnowledgeItemsQuery({ status: input.status ?? undefined, cursor: input.cursor ?? undefined });
+  const parsed = parseKnowledgeItemsQuery({
+    status: input.status ?? undefined,
+    cursor: input.cursor ?? undefined,
+  });
   let stable: StableCursor | null = null;
-  try { stable = validateCursor(parseCursor(parsed.cursor ?? undefined), itemCursorSchema); } catch { stable = null; }
+  try {
+    stable = validateCursor(parseCursor(parsed.cursor ?? undefined), itemCursorSchema);
+  } catch {
+    stable = null;
+  }
   const supabase = createAdminSupabase();
   const query = getKnowledgeItemsQuery(supabase as unknown as KnowledgeItemQueryDb, {
     spaceId: input.spaceId,
@@ -211,7 +244,7 @@ export async function getKnowledgeItems(input: {
   });
   const { data, error } = await query;
   if (error) throw new Error("Item pengetahuan tidak dapat dimuat.");
-  const items = ((data ?? []) as Array<Record<string, unknown>>).map(mapKnowledgeItemRow);
+  const items = (data ?? []).map(mapKnowledgeItemRow);
   return cursorPage({
     rows: items,
     limit: KNOWLEDGE_ITEM_PAGE_SIZE,
@@ -222,13 +255,15 @@ export async function getKnowledgeItems(input: {
 
 export async function getKnowledgeItemCounts(spaceId: string): Promise<KnowledgeItemCounts> {
   const [{ count: published }, { count: unpublished }] = await Promise.all([
-    createAdminSupabase().from("knowledge_sources")
+    createAdminSupabase()
+      .from("knowledge_sources")
       .select("id", { head: true, count: "exact" })
       .eq("knowledge_space_id", spaceId)
       .eq("is_active", true)
       .not("indexed_revision_id", "is", null)
       .not("active_revision_id", "is", null),
-    createAdminSupabase().from("knowledge_sources")
+    createAdminSupabase()
+      .from("knowledge_sources")
       .select("id", { head: true, count: "exact" })
       .eq("knowledge_space_id", spaceId)
       .eq("is_active", true)
@@ -250,16 +285,12 @@ function effectiveOwnerFilter(
     : { kind: "institution", institutionId: management.scope.institutionId };
 }
 
-function ownerMatches(
-  owner: ResourceOwnerSummary,
-  filter: ResourceOwnerFilter,
-): boolean {
+function ownerMatches(owner: ResourceOwnerSummary, filter: ResourceOwnerFilter): boolean {
   if (filter.kind === "all") return true;
   if (filter.kind === "platform") {
     return owner.ownerScope === "platform" && owner.institutionId === null;
   }
-  return owner.ownerScope === "institution"
-    && owner.institutionId === filter.institutionId;
+  return owner.ownerScope === "institution" && owner.institutionId === filter.institutionId;
 }
 
 type KnowledgeCollectionApiRow = {
@@ -316,8 +347,14 @@ function ownerFromApiRow(row: KnowledgeCollectionApiRow): ResourceOwnerSummary {
 }
 
 function hasActiveJobs(statusCounts: Record<KnowledgeProcessingStatus, number>): boolean {
-  return statusCounts.uploaded + statusCounts.parsing + statusCounts.indexing
-    + statusCounts.pending + statusCounts.processing > 0;
+  return (
+    statusCounts.uploaded +
+      statusCounts.parsing +
+      statusCounts.indexing +
+      statusCounts.pending +
+      statusCounts.processing >
+    0
+  );
 }
 
 function createApiKnowledgeCollectionPort(
@@ -364,7 +401,7 @@ function createApiKnowledgeCollectionPort(
         updatedAt: row.updated_at,
         owner: ownerFromApiRow(row),
       })),
-      totalCount: result.data.totalCount ?? result.data.totalItems ?? 0,
+      totalCount: result.data.totalCount,
       page: result.data.page,
       pageSize: result.data.pageSize,
       totalItems: result.data.totalItems,
@@ -433,10 +470,10 @@ export async function queryKnowledgeCollection(input: {
       previousCursor: null,
       hasActiveJobs: hasActiveJobs(statusCounts),
       filtered: Boolean(
-        input.query.search
-        || input.query.type
-        || input.query.status
-        || (input.management.kind === "platform_admin" && input.ownerFilter.kind !== "all"),
+        input.query.search ||
+        input.query.type ||
+        input.query.status ||
+        (input.management.kind === "platform_admin" && input.ownerFilter.kind !== "all"),
       ),
       statusCounts,
       totalCount: meta.totalItems,
@@ -468,15 +505,13 @@ export async function queryKnowledgeCollection(input: {
     ...page,
     hasActiveJobs: hasActiveJobs(statusCounts),
     filtered: Boolean(
-      input.query.search
-      || input.query.type
-      || input.query.status
-      || (input.management.kind === "platform_admin" && input.ownerFilter.kind !== "all"),
+      input.query.search ||
+      input.query.type ||
+      input.query.status ||
+      (input.management.kind === "platform_admin" && input.ownerFilter.kind !== "all"),
     ),
     statusCounts,
-    totalCount: allowedRows.length === result.items.length
-      ? result.totalCount
-      : allowedRows.length,
+    totalCount: allowedRows.length === result.items.length ? result.totalCount : allowedRows.length,
   };
 }
 

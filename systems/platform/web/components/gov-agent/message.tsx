@@ -22,9 +22,7 @@ function isHttpUrl(value: unknown): value is string {
   }
 }
 
-function citationPageUrl(
-  citation: ConversationView["messages"][number]["citations"][number],
-) {
+function citationPageUrl(citation: ConversationView["messages"][number]["citations"][number]) {
   return citation.location.type === "url" && isHttpUrl(citation.location.url)
     ? citation.location.url
     : null;
@@ -47,9 +45,7 @@ function citationMarkerIds(value: string): string[] {
 
 function citedReferenceIds(content: string): Set<string> {
   return new Set(
-    [...content.matchAll(citationMarkerPattern)].flatMap((match) =>
-      citationMarkerIds(match[1]!),
-    ),
+    [...content.matchAll(citationMarkerPattern)].flatMap((match) => citationMarkerIds(match[1])),
   );
 }
 
@@ -58,9 +54,7 @@ function linkifyCitationMarkers(content: string, referenceIds: Set<string>): str
     citationMarkerIds(groupedIds)
       .map((referenceId) => {
         const marker = `[${referenceId}]`;
-        return referenceIds.has(referenceId)
-          ? `[${marker}](#citation-${referenceId})`
-          : marker;
+        return referenceIds.has(referenceId) ? `[${marker}](#citation-${referenceId})` : marker;
       })
       .join(", "),
   );
@@ -73,13 +67,7 @@ export function stripModelReferences(value: string): string {
   return match ? value.slice(0, match.index).trimEnd() : value;
 }
 
-function CitationLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: ReactNode;
-}) {
+function CitationLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noreferrer">
       {children}
@@ -96,9 +84,10 @@ export function Message({ message, error, onRetry }: MessageProps) {
   const citedCitations = message.citations
     .map((citation, index) => ({ citation, index }))
     .filter(({ citation, index }) => citedIds.has(citationReferenceId(citation, index)));
-  const markdownContent = linkifyCitationMarkers(displayedContent, new Set(
-    citedCitations.map(({ citation, index }) => citationReferenceId(citation, index)),
-  ));
+  const markdownContent = linkifyCitationMarkers(
+    displayedContent,
+    new Set(citedCitations.map(({ citation, index }) => citationReferenceId(citation, index))),
+  );
 
   return (
     <div className="message message--assistant" data-testid="gov-agent-message">
@@ -153,10 +142,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
                           <span className="message__citation-group-label">
                             Dokumen/tautan terkait:
                           </span>
-                          <div
-                            className="message__citation-url-list"
-                            data-testid="citation-links"
-                          >
+                          <div className="message__citation-url-list" data-testid="citation-links">
                             {links.map((href) => (
                               <CitationLink key={href} href={href}>
                                 {href}
@@ -167,13 +153,8 @@ export function Message({ message, error, onRetry }: MessageProps) {
                       )}
                       {images.length > 0 && (
                         <div className="message__citation-group">
-                          <span className="message__citation-group-label">
-                            Gambar:
-                          </span>
-                          <div
-                            className="message__citation-url-list"
-                            data-testid="citation-images"
-                          >
+                          <span className="message__citation-group-label">Gambar:</span>
+                          <div className="message__citation-url-list" data-testid="citation-images">
                             {images.map((href) => (
                               <CitationLink key={href} href={href}>
                                 {href}

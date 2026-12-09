@@ -12,13 +12,18 @@ describe("InstitutionLogoForm", () => {
   it("submits the selected logo for the intended institution", async () => {
     const user = userEvent.setup();
     updateInstitutionLogo.mockResolvedValueOnce({ ok: true });
-    render(<InstitutionLogoForm
-      institutionId="00000000-0000-4000-8000-000000000001"
-      institutionName="PPID"
-      logoUrl="https://cdn.example.go.id/ppid.png"
-    />);
+    render(
+      <InstitutionLogoForm
+        institutionId="00000000-0000-4000-8000-000000000001"
+        institutionName="PPID"
+        logoUrl="https://cdn.example.go.id/ppid.png"
+      />,
+    );
 
-    expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute("src", "https://cdn.example.go.id/ppid.png");
+    expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute(
+      "src",
+      "https://cdn.example.go.id/ppid.png",
+    );
     const input = screen.getByLabelText("Ganti logo");
     const file = new File(["logo"], "ppid.png", { type: "image/png" });
     await user.upload(input, file);

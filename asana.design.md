@@ -8,11 +8,11 @@ seo:
   title: "Asana Design System for React — Indigo #222875, Ghost + TWK Lausanne, 18 components"
   metaDescription: "Asana's marketing system as a DESIGN.md file. Indigo #222875, Ghost display, TWK Lausanne body, 22 colors, 18 components. For React, Next.js, and AI tools."
   highlights:
-    - "Deep indigo voltage — \"#222875\" reserved for the \"What sets Asana apart\" panel fill and the AI Teammate Gallery band, never as a CTA color"
+    - 'Deep indigo voltage — "#222875" reserved for the "What sets Asana apart" panel fill and the AI Teammate Gallery band, never as a CTA color'
     - "Two-typeface ramp — Ghost carries display at 60–72px weight 500, TWK Lausanne carries body at weight 300 with +0.4px letterspacing"
-    - "Pill CTA at 100px radius — primary fills near-black \"#0d0d0d\" with a 1px white inner stroke, secondary inverts to white with a hairline border"
-    - "Coral-tint mockup chrome — \"#e1bbc7\" and \"#ffeaec\" carry decorative dots, accent chips, and tag bubbles inside product mockups"
-    - "Off-white canvas with pale-sky callouts — body sits on \"#ffffff\" while \"What sets Asana apart\" opens a \"#cbefff\" pale-sky section before dropping into the indigo cards"
+    - 'Pill CTA at 100px radius — primary fills near-black "#0d0d0d" with a 1px white inner stroke, secondary inverts to white with a hairline border'
+    - 'Coral-tint mockup chrome — "#e1bbc7" and "#ffeaec" carry decorative dots, accent chips, and tag bubbles inside product mockups'
+    - 'Off-white canvas with pale-sky callouts — body sits on "#ffffff" while "What sets Asana apart" opens a "#cbefff" pale-sky section before dropping into the indigo cards'
   tags:
     - "Project Management"
     - "Productivity & SaaS"
@@ -39,22 +39,22 @@ seo:
   questions:
     - id: "primary-color"
       title: "What is Asana's primary brand color?"
-      answer: "Asana's brand voltage is the deep indigo at \"#222875\" — count 43, used 20 times as text, 19 as border, and 4 as background fill. It carries the \"What sets Asana apart\" panel cards and the AI Teammate Gallery hero band, never the CTA. The conventional primary CTA fills near-black \"#0d0d0d\" (count 936) at 100px pill radius. The system reserves indigo as a panel-fill brand signal, not an action color."
+      answer: 'Asana''s brand voltage is the deep indigo at "#222875" — count 43, used 20 times as text, 19 as border, and 4 as background fill. It carries the "What sets Asana apart" panel cards and the AI Teammate Gallery hero band, never the CTA. The conventional primary CTA fills near-black "#0d0d0d" (count 936) at 100px pill radius. The system reserves indigo as a panel-fill brand signal, not an action color.'
     - id: "typography"
       title: "What typography does Asana use, and what should I substitute?"
       answer: "Asana runs two typefaces. Ghost (custom display) carries h1 at 72px / 500 / 72px line-height / -0.5px letter-spacing and h2 at 60px / 500 / 60px / normal. TWK Lausanne carries every body, paragraph, button, link, and nav surface; paragraphs sit at 20px / 300 / 30px line-height / +0.4px letter-spacing. Open-source substitutes: Migra or Editorial New for Ghost-style display, and Inter or Geist Sans at weight 300 for TWK Lausanne body. Note the body weight is 300 — using 400 will read heavier than Asana intends."
     - id: "cta-geometry"
       title: "How does Asana shape its primary CTA?"
-      answer: "The primary \"Get started\" pill fills \"#0d0d0d\" with white text at 14px / 500 / 21px / +0.5px letter-spacing, 100px border-radius, 12px 19px padding, and 36px total height — a near-black pill, not the indigo brand color. A secondary \"View demo\" pill inverts the same shape: white background, hairline border, near-black text. The 100px radius appears 22 times across the page and is the dominant pill geometry; rectangular cards use 8px or 10px instead."
+      answer: 'The primary "Get started" pill fills "#0d0d0d" with white text at 14px / 500 / 21px / +0.5px letter-spacing, 100px border-radius, 12px 19px padding, and 36px total height — a near-black pill, not the indigo brand color. A secondary "View demo" pill inverts the same shape: white background, hairline border, near-black text. The 100px radius appears 22 times across the page and is the dominant pill geometry; rectangular cards use 8px or 10px instead.'
     - id: "indigo-usage"
-      title: "Why is \"#222875\" a panel fill rather than a CTA color?"
-      answer: "Where most project-management brands push the brand hue onto the primary button (Linear lavender, Notion purple, Monday yellow), Asana reserves \"#222875\" for two specific surfaces — the AI Teammate Gallery hero band and the two \"What sets Asana apart\" cards. The deep indigo carries enough chromatic weight that filling a small button would read as undersaturated; filling a full-width band lets the hue do atmospheric work. The CTA stays near-black so the indigo never competes with the action."
+      title: 'Why is "#222875" a panel fill rather than a CTA color?'
+      answer: 'Where most project-management brands push the brand hue onto the primary button (Linear lavender, Notion purple, Monday yellow), Asana reserves "#222875" for two specific surfaces — the AI Teammate Gallery hero band and the two "What sets Asana apart" cards. The deep indigo carries enough chromatic weight that filling a small button would read as undersaturated; filling a full-width band lets the hue do atmospheric work. The CTA stays near-black so the indigo never competes with the action.'
     - id: "coral-palette"
       title: "What is the coral palette for?"
-      answer: "Asana's secondary palette runs coral-rose tints — \"#e1bbc7\" (count 144, border-heavy at 72), \"#ffeaec\" (count 44, split across text/bg/border), and a deep coral-burgundy at \"#690031\" (count 7). These never carry primary CTAs; they live inside product mockups as decorative dots, tag chips, and rounded chip backgrounds — the visual texture of the workspace illustration. A single glow-coral \"#ff584a\" appears once as a saturated accent glow."
+      answer: 'Asana''s secondary palette runs coral-rose tints — "#e1bbc7" (count 144, border-heavy at 72), "#ffeaec" (count 44, split across text/bg/border), and a deep coral-burgundy at "#690031" (count 7). These never carry primary CTAs; they live inside product mockups as decorative dots, tag chips, and rounded chip backgrounds — the visual texture of the workspace illustration. A single glow-coral "#ff584a" appears once as a saturated accent glow.'
     - id: "known-gaps"
       title: "What's missing from this DESIGN.md spec?"
-      answer: "A handful of items, documented in the Known Gaps section. The dark-mode token layer is referenced by CSS variable names (--darkmode-bg, --darkmode-text-strong) but is not visible on the captured marketing surface — the page renders light-only. Form-field error and validation states are not visible above the fold. The richer in-product color-tag palette (red, orange, yellow, green, blue, purple at the \"-1000\" scale) lives inside the workspace mockups but is not used on the marketing chrome itself. Motion timings were not extracted; 200ms ease is a safe default."
+      answer: 'A handful of items, documented in the Known Gaps section. The dark-mode token layer is referenced by CSS variable names (--darkmode-bg, --darkmode-text-strong) but is not visible on the captured marketing surface — the page renders light-only. Form-field error and validation states are not visible above the fold. The richer in-product color-tag palette (red, orange, yellow, green, blue, purple at the "-1000" scale) lives inside the workspace mockups but is not used on the marketing chrome itself. Motion timings were not extracted; 200ms ease is a safe default.'
 
 colors:
   primary: "#0d0d0d"
@@ -84,73 +84,73 @@ colors:
 
 typography:
   display-xl:
-    fontFamily: "Ghost, \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: 'Ghost, "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 72px
     fontWeight: 500
     lineHeight: 72px
     letterSpacing: "-0.5px"
   display-lg:
-    fontFamily: "Ghost, \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: 'Ghost, "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 60px
     fontWeight: 500
     lineHeight: 60px
     letterSpacing: 0
   display-md:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 36px
     fontWeight: 400
     lineHeight: 43.2px
     letterSpacing: "-0.36px"
   display-md-light:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 36px
     fontWeight: 300
     lineHeight: 46.8px
     letterSpacing: "-0.36px"
   heading-md:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 30px
     fontWeight: 400
     lineHeight: 36px
     letterSpacing: 0
   heading-sm:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 24px
     fontWeight: 500
     lineHeight: 28.8px
     letterSpacing: 0
   body-lg:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 20px
     fontWeight: 300
     lineHeight: 30px
     letterSpacing: 0.4px
   body-md:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 16px
     fontWeight: 400
     lineHeight: 24px
     letterSpacing: 0
   body-md-light:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 16px
     fontWeight: 300
     lineHeight: 24px
     letterSpacing: 0.32px
   body-sm:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 14px
     fontWeight: 400
     lineHeight: 21px
     letterSpacing: 0
   button:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 14px
     fontWeight: 500
     lineHeight: 21px
     letterSpacing: 0.5px
   eyebrow:
-    fontFamily: "\"TWK Lausanne\", \"Helvetica Neue\", Helvetica, sans-serif"
+    fontFamily: '"TWK Lausanne", "Helvetica Neue", Helvetica, sans-serif'
     fontSize: 11px
     fontWeight: 500
     lineHeight: 16.5px
@@ -314,6 +314,7 @@ Asana's marketing chrome inverts two project-management conventions at once. Fir
 The page rhythm flows off-white → indigo card → off-white → pale-sky band → two indigo cards. The pale-sky `{colors.accent-sky}` ("#cbefff") opens the "What sets Asana apart" section before the indigo cards drop in, providing a chromatic ramp from canvas through accent into the brand voltage.
 
 **Key Characteristics:**
+
 - **Panel-fill indigo** `{colors.brand-indigo}` ("#222875") — band and card fill, never CTA.
 - **Two-typeface ramp** — Ghost (display 60–72px / 500) against TWK Lausanne (body 14–20px / 300).
 - Primary CTA is a 100px-pill near-black at `{rounded.pill}` — secondary inverts white over hairline.

@@ -68,12 +68,7 @@ async function expandAccordion() {
 
 describe("McpReferencePanel", () => {
   it("shows connection name and health badge", () => {
-    render(
-      <McpReferencePanel
-        initialConnections={createConnections()}
-        onRefresh={vi.fn()}
-      />,
-    );
+    render(<McpReferencePanel initialConnections={createConnections()} onRefresh={vi.fn()} />);
 
     expect(screen.getByText("PPID Database")).toBeInTheDocument();
     expect(screen.getByText("Reference DB")).toBeInTheDocument();
@@ -84,12 +79,7 @@ describe("McpReferencePanel", () => {
   });
 
   it("shows only active tools with name, description, input schema", async () => {
-    render(
-      <McpReferencePanel
-        initialConnections={createConnections()}
-        onRefresh={vi.fn()}
-      />,
-    );
+    render(<McpReferencePanel initialConnections={createConnections()} onRefresh={vi.fn()} />);
 
     await expandAccordion();
 
@@ -102,12 +92,7 @@ describe("McpReferencePanel", () => {
   });
 
   it("has no checkbox, mapping control, credential, or Test Call", () => {
-    render(
-      <McpReferencePanel
-        initialConnections={createConnections()}
-        onRefresh={vi.fn()}
-      />,
-    );
+    render(<McpReferencePanel initialConnections={createConnections()} onRefresh={vi.fn()} />);
 
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByText(/simpan/i)).not.toBeInTheDocument();
@@ -116,13 +101,7 @@ describe("McpReferencePanel", () => {
   });
 
   it("renders panel header on desktop and mobile", () => {
-    render(
-      <McpReferencePanel
-        initialConnections={[]}
-        onRefresh={vi.fn()}
-        error={null}
-      />,
-    );
+    render(<McpReferencePanel initialConnections={[]} onRefresh={vi.fn()} error={null} />);
 
     const headers = screen.getAllByText("Referensi MCP");
     expect(headers.length).toBeGreaterThanOrEqual(1);

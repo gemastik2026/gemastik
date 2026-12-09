@@ -55,9 +55,8 @@ function detailScope(
   if (management.kind === "institution_admin" && institutionId !== management.scope.institutionId) {
     throw new Error("RESOURCE_NOT_FOUND");
   }
-  const slug = management.kind === "institution_admin"
-    ? management.scope.institutionSlug
-    : institutionSlug;
+  const slug =
+    management.kind === "institution_admin" ? management.scope.institutionSlug : institutionSlug;
   if (!slug) throw new Error("RESOURCE_NOT_FOUND");
   return { kind: "institution", institutionId, institutionSlug: slug };
 }
@@ -88,15 +87,13 @@ export async function getSkillCollectionFromApi(
   if (filters.status && filters.status !== "all") params.set("status", filters.status);
   const suffix = params.size ? `?${params.toString()}` : "";
   const result = await apiServerRequest<{
-    skills: SkillSummary[];
+    skills?: SkillSummary[];
     items?: SkillSummary[];
     page?: number;
     pageSize?: number;
     totalItems?: number;
     totalPages?: number;
-  }>(
-    `${skillsBase(management)}${suffix}`,
-  );
+  }>(`${skillsBase(management)}${suffix}`);
   if (!result.ok || !result.data) throw new Error("Koleksi skill tidak dapat dimuat.");
   const skills = result.data.skills ?? result.data.items ?? [];
   return {
@@ -149,7 +146,13 @@ export async function validateSkillFromApi(
   if (!result.ok || !result.data) {
     return {
       status: "invalid",
-      errors: [{ code: result.error ?? "VALIDATION_FAILED", message: "Validasi tidak tersedia.", path: null }],
+      errors: [
+        {
+          code: result.error ?? "VALIDATION_FAILED",
+          message: "Validasi tidak tersedia.",
+          path: null,
+        },
+      ],
       warnings: [],
     };
   }
@@ -167,9 +170,7 @@ export async function saveSkillToApi(
   },
 ): Promise<SkillCommitResult> {
   const result = await apiServerRequest<SkillCommitResult>(
-    input.skillId
-      ? `${skillsBase(management)}/${input.skillId}/revisions`
-      : skillsBase(management),
+    input.skillId ? `${skillsBase(management)}/${input.skillId}/revisions` : skillsBase(management),
     {
       method: "POST",
       body: {
@@ -219,6 +220,7 @@ export async function hardDeleteSkillInApi(
     { method: "DELETE", body: { expectedLockVersion } },
   );
   if (result.ok) return { status: "success" };
-  if (result.status === 409) return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+  if (result.status === 409)
+    return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
   return { status: "unavailable", message: result.error ?? "Skill tidak dapat dihapus." };
 }
