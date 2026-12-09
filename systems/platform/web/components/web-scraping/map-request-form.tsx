@@ -11,10 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type {
-  MapOptions,
-  ScrapeJobRequest,
-} from "@/lib/web-scraping/job-schema";
+import type { MapOptions, ScrapeJobRequest } from "@/lib/web-scraping/job-schema";
 
 export type MapRequestDraft = Extract<ScrapeJobRequest, { operation: "map" }>;
 
@@ -22,7 +19,7 @@ export type MapRequestFormProps = {
   value: MapRequestDraft;
   errors: Record<string, string[]>;
   disabled: boolean;
-  onChange(value: MapRequestDraft): void;
+  onChange: (value: MapRequestDraft) => void;
 };
 
 const SITEMAP_MODES: Array<{ value: MapOptions["sitemap"]; label: string }> = [
@@ -33,23 +30,27 @@ const SITEMAP_MODES: Array<{ value: MapOptions["sitemap"]; label: string }> = [
 
 export function MapRequestForm({ value, errors, disabled, onChange }: MapRequestFormProps) {
   const fieldErrors = (key: string) => errors[`options.${key}`] ?? [];
-  const update = (options: MapOptions) => onChange({ ...value, options });
+  const update = (options: MapOptions) => {
+    onChange({ ...value, options });
+  };
 
   return (
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
-        <Field data-invalid={Boolean(errors.sourceUrl?.length)}>
+        <Field data-invalid={Boolean(errors.sourceUrl.length)}>
           <FieldLabel htmlFor="map-source-url">Base URL</FieldLabel>
           <Input
             id="map-source-url"
             value={value.sourceUrl}
-            onChange={(event) => onChange({ ...value, sourceUrl: event.currentTarget.value })}
+            onChange={(event) => {
+              onChange({ ...value, sourceUrl: event.currentTarget.value });
+            }}
             aria-describedby="map-source-url-description"
           />
           <FieldDescription id="map-source-url-description">
             Public site whose links should be discovered.
           </FieldDescription>
-          <FieldError errors={(errors.sourceUrl ?? []).map((message) => ({ message }))} />
+          <FieldError errors={errors.sourceUrl.map((message) => ({ message }))} />
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("search").length)}>
@@ -57,7 +58,9 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
           <Input
             id="map-search"
             value={value.options.search}
-            onChange={(event) => update({ ...value.options, search: event.currentTarget.value })}
+            onChange={(event) => {
+              update({ ...value.options, search: event.currentTarget.value });
+            }}
           />
           <FieldDescription>Optional terms to scope discovery.</FieldDescription>
           <FieldError errors={fieldErrors("search").map((message) => ({ message }))} />
@@ -74,7 +77,9 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             }}
           >
             {SITEMAP_MODES.map((mode) => (
-              <ToggleGroupItem key={mode.value} value={mode.value}>{mode.label}</ToggleGroupItem>
+              <ToggleGroupItem key={mode.value} value={mode.value}>
+                {mode.label}
+              </ToggleGroupItem>
             ))}
           </ToggleGroup>
           <FieldError errors={fieldErrors("sitemap").map((message) => ({ message }))} />
@@ -84,7 +89,9 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
           <Switch
             id="map-include-subdomains"
             checked={value.options.includeSubdomains}
-            onCheckedChange={(checked) => update({ ...value.options, includeSubdomains: Boolean(checked) })}
+            onCheckedChange={(checked) => {
+              update({ ...value.options, includeSubdomains: checked });
+            }}
           />
           <FieldLabel htmlFor="map-include-subdomains">Include subdomains</FieldLabel>
         </Field>
@@ -97,7 +104,9 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             min={1}
             max={5_000}
             value={value.options.limit}
-            onChange={(event) => update({ ...value.options, limit: Number(event.currentTarget.value) })}
+            onChange={(event) => {
+              update({ ...value.options, limit: Number(event.currentTarget.value) });
+            }}
           />
           <FieldDescription>Maximum discovered URLs, from 1 to 5,000.</FieldDescription>
           <FieldError errors={fieldErrors("limit").map((message) => ({ message }))} />
@@ -111,7 +120,9 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             min={1_000}
             max={30_000}
             value={value.options.timeoutMs}
-            onChange={(event) => update({ ...value.options, timeoutMs: Number(event.currentTarget.value) })}
+            onChange={(event) => {
+              update({ ...value.options, timeoutMs: Number(event.currentTarget.value) });
+            }}
           />
           <FieldError errors={fieldErrors("timeoutMs").map((message) => ({ message }))} />
         </Field>

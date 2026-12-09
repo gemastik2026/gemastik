@@ -77,7 +77,10 @@ suite("hosted RLS isolation", () => {
 
   it("does not expose owner-scoped Knowledge resources to browser roles", async () => {
     const tenantA = await authenticatedClient(emailA, password);
-    const { data, error } = await tenantA.from("knowledge_sources").select("id,knowledge_space_id").limit(1);
+    const { data, error } = await tenantA
+      .from("knowledge_sources")
+      .select("id,knowledge_space_id")
+      .limit(1);
     expect(error).not.toBeNull();
     expect(data).toBeNull();
   });
@@ -133,5 +136,4 @@ suite("hosted RLS isolation", () => {
     expect(error).toBeNull();
     await admin!.from("audit_events").delete().eq("object_id", `scrape-${suffix}`);
   });
-
 });

@@ -30,22 +30,31 @@ function ports(
     syntheticSmoke: async () => calls.push("synthetic-smoke"),
     ...overrides,
   };
-  return { base, calls, get state() { return state; } };
+  return {
+    base,
+    calls,
+    get state() {
+      return state;
+    },
+  };
 }
 
 describe("owner-scoped cutover", () => {
   it("builds indexed smoke rows with a complete immutable artifact reference", () => {
-    expect(buildOwnerScopedIndexedDocumentRow({
-      id: "70000000-0000-4000-8000-000000000001",
-      spaceId: "70000000-0000-4000-8000-000000000002",
-      sourceId: "70000000-0000-4000-8000-000000000003",
-      revisionId: "70000000-0000-4000-8000-000000000004",
-      workspaceKey: "1".repeat(64),
-      documentKey: "2".repeat(64),
-      contentChecksum: "3".repeat(64),
-      pipelineHash: "4".repeat(64),
-      storagePath: "platform/70000000-0000-4000-8000-000000000003/revisions/70000000-0000-4000-8000-000000000004.txt",
-    })).toEqual({
+    expect(
+      buildOwnerScopedIndexedDocumentRow({
+        id: "70000000-0000-4000-8000-000000000001",
+        spaceId: "70000000-0000-4000-8000-000000000002",
+        sourceId: "70000000-0000-4000-8000-000000000003",
+        revisionId: "70000000-0000-4000-8000-000000000004",
+        workspaceKey: "1".repeat(64),
+        documentKey: "2".repeat(64),
+        contentChecksum: "3".repeat(64),
+        pipelineHash: "4".repeat(64),
+        storagePath:
+          "platform/70000000-0000-4000-8000-000000000003/revisions/70000000-0000-4000-8000-000000000004.txt",
+      }),
+    ).toEqual({
       id: "70000000-0000-4000-8000-000000000001",
       knowledge_space_id: "70000000-0000-4000-8000-000000000002",
       source_id: "70000000-0000-4000-8000-000000000003",
@@ -55,7 +64,8 @@ describe("owner-scoped cutover", () => {
       content_checksum: "3".repeat(64),
       pipeline_hash: "4".repeat(64),
       artifact_bucket: "knowledge-files",
-      artifact_storage_key: "platform/70000000-0000-4000-8000-000000000003/revisions/70000000-0000-4000-8000-000000000004.txt",
+      artifact_storage_key:
+        "platform/70000000-0000-4000-8000-000000000003/revisions/70000000-0000-4000-8000-000000000004.txt",
       artifact_media_type: "text/plain",
       artifact_checksum: "3".repeat(64),
     });
@@ -91,11 +101,16 @@ describe("owner-scoped cutover", () => {
   it("persists the failed remote phase and leaves maintenance enabled", async () => {
     const fake = ports(
       { mode: "active", checkpoint: "initial" },
-      { purgeRemote: async () => { throw new Error("REMOTE_DELETE_NOT_CONFIRMED"); } },
+      {
+        purgeRemote: async () => {
+          throw new Error("REMOTE_DELETE_NOT_CONFIRMED");
+        },
+      },
     );
 
-    await expect(runCutover({ phase: "remote-purge", ports: fake.base }))
-      .rejects.toThrow("REMOTE_DELETE_NOT_CONFIRMED");
+    await expect(runCutover({ phase: "remote-purge", ports: fake.base })).rejects.toThrow(
+      "REMOTE_DELETE_NOT_CONFIRMED",
+    );
 
     expect(fake.state).toMatchObject({
       mode: "maintenance",
@@ -113,8 +128,9 @@ describe("owner-scoped cutover", () => {
       },
     );
 
-    await expect(runCutover({ phase: "synthetic-smoke", ports: fake.base }))
-      .rejects.toThrow("CUTOVER_PHASE_FAILED:synthetic-smoke:PGRST202:function signature mismatch");
+    await expect(runCutover({ phase: "synthetic-smoke", ports: fake.base })).rejects.toThrow(
+      "CUTOVER_PHASE_FAILED:synthetic-smoke:PGRST202:function signature mismatch",
+    );
   });
 
   it("resumes after a completed checkpoint without rerunning older purges", async () => {
@@ -130,7 +146,10 @@ describe("owner-scoped cutover", () => {
   });
 
   it("runs the schema verifier after the migration checkpoint", async () => {
-    const fake = ports({ mode: "maintenance", checkpoint: "owner-scoped-resource-cutover-complete" });
+    const fake = ports({
+      mode: "maintenance",
+      checkpoint: "owner-scoped-resource-cutover-complete",
+    });
 
     await runCutover({ phase: "schema-applied", ports: fake.base });
 
@@ -140,11 +159,16 @@ describe("owner-scoped cutover", () => {
   it("keeps maintenance on synthetic-smoke failure and never activates early", async () => {
     const fake = ports(
       { mode: "maintenance", checkpoint: "synthetic-smoke" },
-      { syntheticSmoke: async () => { throw new Error("SYNTHETIC_SMOKE_FAILED"); } },
+      {
+        syntheticSmoke: async () => {
+          throw new Error("SYNTHETIC_SMOKE_FAILED");
+        },
+      },
     );
 
-    await expect(runCutover({ phase: "synthetic-smoke", ports: fake.base }))
-      .rejects.toThrow("SYNTHETIC_SMOKE_FAILED");
+    await expect(runCutover({ phase: "synthetic-smoke", ports: fake.base })).rejects.toThrow(
+      "SYNTHETIC_SMOKE_FAILED",
+    );
 
     expect(fake.state).toEqual({ mode: "maintenance", checkpoint: "synthetic-smoke" });
     expect(fake.calls).not.toContain("state:active:synthetic-smoke");
@@ -173,7 +197,11 @@ describe("owner-scoped cutover", () => {
   it("does not activate when a verifier fails and persists clean-verify maintenance", async () => {
     const fake = ports(
       { mode: "active", checkpoint: "synthetic-smoke" },
-      { verifyClean: async () => { throw new Error("CUTOVER_NOT_CLEAN"); } },
+      {
+        verifyClean: async () => {
+          throw new Error("CUTOVER_NOT_CLEAN");
+        },
+      },
     );
 
     await expect(verifyOwnerScopedResources(fake.base)).rejects.toThrow("CUTOVER_NOT_CLEAN");
@@ -184,9 +212,14 @@ describe("owner-scoped cutover", () => {
 
 describe("remote deletion confirmation", () => {
   it("accepts only deleted or NOT_FOUND confirmation", () => {
-    expect(() => assertConfirmedRemoteDeletion("deleted")).not.toThrow();
-    expect(() => assertConfirmedRemoteDeletion("not_found")).not.toThrow();
-    expect(() => assertConfirmedRemoteDeletion("timeout" as never))
-      .toThrow("REMOTE_DELETE_NOT_CONFIRMED");
+    expect(() => {
+      assertConfirmedRemoteDeletion("deleted");
+    }).not.toThrow();
+    expect(() => {
+      assertConfirmedRemoteDeletion("not_found");
+    }).not.toThrow();
+    expect(() => {
+      assertConfirmedRemoteDeletion("timeout");
+    }).toThrow("REMOTE_DELETE_NOT_CONFIRMED");
   });
 });

@@ -70,20 +70,6 @@ function makeImage(id: string): TurnAttachment {
   };
 }
 
-function makePdf(id: string): TurnAttachment {
-  return {
-    id,
-    displayName: `dokumen-${id}.pdf`,
-    detectedMime: "application/pdf",
-    byteSize: 5000,
-    checksum: "b".repeat(64),
-    transportReady: true,
-    contextKind: "document",
-    contextState: "ready",
-    contextFailureCode: null,
-  };
-}
-
 describe("validateAttachmentAssignments", () => {
   it("validates a valid single assignment", () => {
     const live = makeLive();

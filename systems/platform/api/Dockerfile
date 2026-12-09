@@ -25,10 +25,10 @@ COPY --from=base /usr/src/app/systems/platform/api/node_modules ./systems/platfo
 COPY --from=base /usr/src/app/systems/platform/api/dist ./systems/platform/api/dist
 
 RUN groupadd --system appgroup \
- && useradd --system --gid appgroup --create-home appuser \
+ && useradd --system --uid 10001 --gid appgroup --create-home appuser \
  && chown -R appuser:appgroup /usr/src/app
 
-USER appuser
+USER 10001:10001
 
 EXPOSE 4000
 

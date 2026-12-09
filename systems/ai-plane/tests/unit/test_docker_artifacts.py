@@ -1,18 +1,15 @@
-import math
 import re
 
-import pytest
 
 from release.docker_artifacts import (
     LockedImage,
-    PreflightReport,
     calculate_preflight,
     cleanup_image_ids,
     inactive_release_names,
     safety_reserve,
 )
 
-GIB = 1024 ** 3
+GIB = 1024**3
 
 
 def test_reserve_is_greater_of_twenty_gib_or_ten_percent() -> None:

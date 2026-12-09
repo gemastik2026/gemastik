@@ -46,7 +46,8 @@ describe("legacy web scraping routes", () => {
 
     await RunDetailPage({ params: Promise.resolve({ institutionSlug: "acme", runId: "run-1" }) });
 
-    expect(mocks.requireInstitutionAdmin.mock.invocationCallOrder[0])
-      .toBeLessThan(mocks.redirect.mock.invocationCallOrder[0]);
+    expect(mocks.requireInstitutionAdmin.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.redirect.mock.invocationCallOrder[0],
+    );
   });
 });

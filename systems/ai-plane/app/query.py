@@ -67,9 +67,7 @@ class QueryService:
                     ):
                         yield ndjson(DoneEvent(finishReason="no_evidence"))
                         return
-                    yield ndjson(
-                        StreamErrorEvent(code="DEPENDENCY_UNAVAILABLE", retryable=True)
-                    )
+                    yield ndjson(StreamErrorEvent(code="DEPENDENCY_UNAVAILABLE", retryable=True))
                     return
                 raw_data = result.get("data")
                 raw_refs = raw_data.get("references", []) if isinstance(raw_data, dict) else []

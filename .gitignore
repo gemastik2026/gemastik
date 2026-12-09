@@ -18,11 +18,12 @@ tsconfig.tsbuildinfo
 *.tsbuildinfo
 next-env.d.ts
 
-# Python virtual environments
+# Python virtual environments and tooling caches
 .venv/
 systems/ppid/api/.venv/
 __pycache__/
 *.pyc
+.ruff_cache/
 
 # Build output
 dist/

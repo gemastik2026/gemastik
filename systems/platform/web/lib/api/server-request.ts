@@ -27,7 +27,9 @@ type CookieOptions = {
   sameSite?: "lax" | "strict" | "none";
 };
 
-function parseSetCookie(header: string): { name: string; value: string; options: CookieOptions } | null {
+function parseSetCookie(
+  header: string,
+): { name: string; value: string; options: CookieOptions } | null {
   const [pair, ...attributes] = header.split(";").map((part) => part.trim());
   const separator = pair.indexOf("=");
   if (!pair || separator <= 0) return null;
@@ -60,10 +62,14 @@ function parseSetCookie(header: string): { name: string; value: string; options:
 }
 
 async function copySetCookies(response: Response): Promise<void> {
-  const headers = response.headers as Headers & { getSetCookie?: () => string[] };
-  const setCookies = headers.getSetCookie?.() ?? (
-    response.headers.get("set-cookie") ? [response.headers.get("set-cookie")!] : []
-  );
+  const headers = response.headers as { getSetCookie?: () => string[] };
+  const rawSetCookie = response.headers.get("set-cookie");
+  const setCookies =
+    typeof headers.getSetCookie === "function"
+      ? headers.getSetCookie()
+      : rawSetCookie
+        ? [rawSetCookie]
+        : [];
   if (setCookies.length === 0) return;
   try {
     const store = await cookies();
@@ -125,9 +131,10 @@ export async function apiServerRequest<T>(
     response = await fetch(`${apiInternalUrl()}${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers,
-      body: init.body === undefined || isFormData
-        ? init.body as BodyInit | undefined
-        : JSON.stringify(init.body),
+      body:
+        init.body === undefined || isFormData
+          ? (init.body as BodyInit | undefined)
+          : JSON.stringify(init.body),
       cache: "no-store",
     });
   } catch {
@@ -144,7 +151,7 @@ export async function apiServerRequest<T>(
   }
   const error =
     data && typeof data === "object" && "error" in data
-      ? String((data as { error: unknown }).error)
+      ? String(data.error)
       : response.ok
         ? null
         : "REQUEST_FAILED";

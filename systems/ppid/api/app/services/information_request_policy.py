@@ -52,8 +52,11 @@ def _contains_unnegated_term(tokens: list[str], term: str) -> bool:
             continue
         preceding = tokens[max(0, index - 4) : index]
         last_contrast = max(
-            (preceding_index for preceding_index, token in enumerate(preceding)
-             if token in _CONTRAST_TERMS),
+            (
+                preceding_index
+                for preceding_index, token in enumerate(preceding)
+                if token in _CONTRAST_TERMS
+            ),
             default=-1,
         )
         if not any(token in _NEGATION_TERMS for token in preceding[last_contrast + 1 :]):

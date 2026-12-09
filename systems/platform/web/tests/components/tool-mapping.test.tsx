@@ -4,15 +4,25 @@ import { describe, expect, it, vi } from "vitest";
 import { TestToolDialog } from "@/components/mcp/test-tool-dialog";
 import { ToolTable } from "@/components/mcp/tool-table";
 
-const skill = { id: "00000000-0000-4000-8000-000000000201", name: "Permohonan informasi" };
 const tool = { id: "00000000-0000-4000-8000-000000000202", name: "create_test_application" };
 
 describe("ToolTable", () => {
   it("makes long JSON schemas keyboard-scrollable", () => {
-    render(<ToolTable
-      tools={[{ ...tool, description: "", inputSchema: { type: "object", properties: { reference: { type: "string" } } }, capabilityMetadata: {}, discoveryRevision: 1, active: true }]}
-      onTest={vi.fn()}
-    />);
+    render(
+      <ToolTable
+        tools={[
+          {
+            ...tool,
+            description: "",
+            inputSchema: { type: "object", properties: { reference: { type: "string" } } },
+            capabilityMetadata: {},
+            discoveryRevision: 1,
+            active: true,
+          },
+        ]}
+        onTest={vi.fn()}
+      />,
+    );
 
     expect(screen.getByLabelText(`Schema input ${tool.name}`)).toHaveAttribute("tabindex", "0");
   });
@@ -26,7 +36,9 @@ describe("TestToolDialog", () => {
 
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: `Uji tool ${tool.name}` })).toBeInTheDocument();
-    expect(screen.getByText("Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Diizinkan")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(trigger).toHaveFocus();

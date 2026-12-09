@@ -9,7 +9,8 @@ type McpConnectionConfig = {
 };
 
 export async function loadConnectionConfig(configPath?: string): Promise<McpConnectionConfig> {
-  const resolvedPath = configPath ?? path.resolve(import.meta.dirname ?? __dirname, "mcp-connection.json");
+  const resolvedPath =
+    configPath ?? path.resolve(import.meta.dirname ?? __dirname, "mcp-connection.json");
   const raw = await readFile(resolvedPath, "utf8");
   const config: McpConnectionConfig = JSON.parse(raw);
   if (!config.id || !config.name || !config.url || config.type !== "streamable-http") {

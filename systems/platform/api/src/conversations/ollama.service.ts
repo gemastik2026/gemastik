@@ -43,7 +43,7 @@ export class OllamaService {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
@@ -69,10 +69,7 @@ export class OllamaService {
     }
   }
 
-  async complete(
-    messages: ChatMessage[],
-    signal: AbortSignal,
-  ): Promise<string> {
+  async complete(messages: ChatMessage[], signal: AbortSignal): Promise<string> {
     let output = "";
     for await (const delta of this.streamChat(messages, signal)) {
       output += delta;

@@ -18,12 +18,9 @@ export type InspectionResult = {
   warnings: string[];
 };
 
-const DOCX_MIME =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const XLSX_MIME =
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const PPTX_MIME =
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 function startsWith(bytes: Uint8Array, magic: number[]): boolean {
   if (bytes.length < magic.length) return false;
@@ -66,9 +63,7 @@ function validateTextEncoding(bytes: Uint8Array): void {
 
 function detectTextMime(bytes: Uint8Array): string {
   validateTextEncoding(bytes);
-  const text = new TextDecoder("utf-8").decode(
-    bytes.slice(0, Math.min(bytes.length, 4096)),
-  );
+  const text = new TextDecoder("utf-8").decode(bytes.slice(0, Math.min(bytes.length, 4096)));
   if (/^\s*<!DOCTYPE\s+html/i.test(text) || /^\s*<html[\s>]/i.test(text)) {
     return "text/html";
   }
@@ -77,9 +72,7 @@ function detectTextMime(bytes: Uint8Array): string {
 }
 
 function validatePdf(bytes: Uint8Array): void {
-  const tail = new TextDecoder().decode(
-    bytes.slice(Math.max(0, bytes.length - 200)),
-  );
+  const tail = new TextDecoder().decode(bytes.slice(Math.max(0, bytes.length - 200)));
   if (!tail.includes("%%EOF")) {
     throw new AttachmentInspectionError("CORRUPT_FILE", "PDF is missing %%EOF marker");
   }
@@ -93,7 +86,7 @@ function validateImage(bytes: Uint8Array, mime: string): void {
     if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
       throw new AttachmentInspectionError(
         "IMAGE_LIMIT_EXCEEDED",
-        `PNG dimensions ${width}x${height} exceed limit`,
+        `PNG dimensions ${String(width)}x${String(height)} exceed limit`,
       );
     }
   }
@@ -106,10 +99,7 @@ function safeMimeMatch(declared: string, detected: string): boolean {
   return false;
 }
 
-export function inspectAttachment(
-  bytes: Uint8Array,
-  declaredMime: string,
-): InspectionResult {
+export function inspectAttachment(bytes: Uint8Array, declaredMime: string): InspectionResult {
   if (bytes.byteLength > MAX_ATTACHMENT_FILE_BYTES) {
     throw new AttachmentInspectionError("FILE_TOO_LARGE", "File exceeds maximum size");
   }

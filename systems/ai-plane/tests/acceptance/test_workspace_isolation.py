@@ -64,9 +64,7 @@ async def test_zero_cross_workspace_references(live_adapter):
                 foreign_texts.append(doc["content"])
 
         for src_doc in CANARY_DOCUMENTS[target_workspace]:
-            events = await live_adapter.query(
-                target_workspace, src_doc["content"].split(":")[1]
-            )
+            events = await live_adapter.query(target_workspace, src_doc["content"].split(":")[1])
             if not events:
                 continue
             for event in events:
@@ -74,16 +72,10 @@ async def test_zero_cross_workspace_references(live_adapter):
                     assert ref.get("documentKey") not in foreign_keys, (
                         f"{target_workspace} leaked key {ref['documentKey']} from foreign workspace"
                     )
-            text = "".join(
-                e.get("delta", "")
-                for e in events
-                if e.get("type") == "token"
-            )
+            text = "".join(e.get("delta", "") for e in events if e.get("type") == "token")
             for foreign_text in foreign_texts:
                 if foreign_text in text:
-                    pytest.fail(
-                        f"{target_workspace} leaked text {foreign_text!r}"
-                    )
+                    pytest.fail(f"{target_workspace} leaked text {foreign_text!r}")
 
 
 @pytest.mark.asyncio

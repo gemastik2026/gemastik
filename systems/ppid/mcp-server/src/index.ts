@@ -18,7 +18,7 @@ const ppidClient = new PpidClient({
   contracts,
 });
 const runtime = createPpidMcpRuntime({
-  createServer: async () => createPpidMcpServer(ppidClient, contracts),
+  createServer: () => Promise.resolve(createPpidMcpServer(ppidClient, contracts)),
   readiness: (signal) => ppidClient.ready(signal),
   accessTokens: config.accessTokens,
   rateLimitPerMinute: config.rateLimitPerMinute,
@@ -30,9 +30,9 @@ const server = await runtime.listen(config.port);
 logger({ event: "started" });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, async () => {
+  process.once(signal, () => {
     logger({ event: "shutdown" });
-    await runtime.close(config.shutdownGraceMs);
+    void runtime.close(config.shutdownGraceMs);
   });
 }
 

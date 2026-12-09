@@ -22,7 +22,6 @@ from app.services.information_requests import (
     InformationRequestDraft,
     InformationRequestService,
     StatusIdentifier,
-    _ticket_number,
 )
 from app.db.database import get_db
 from app.models.keberatan import BerkasKeberatan
@@ -30,7 +29,6 @@ from app.models.permohonan import BerkasDokumen, PermohonanInformasi
 from app.schemas.portal import (
     ObjectionSubmissionRead,
     PublicArchiveList,
-    PublicFileRead,
     PublicStatusRead,
     StatusLookup,
     SubmissionRead,
@@ -41,7 +39,6 @@ from app.services.objections import (
     ObjectionDraft,
     ObjectionNotFoundError,
     ObjectionService,
-    _objection_ticket_number,
 )
 from app.services.reporting import ReportingService
 
@@ -75,23 +72,27 @@ async def submit_request(
     tor: Annotated[UploadFile | None, File()] = None,
 ) -> SubmissionRead:
     try:
-        draft = InformationRequestDraft.model_validate({
-            "nama_lengkap": nama_lengkap,
-            "nik": nik,
-            "alamat": alamat,
-            "pekerjaan": pekerjaan,
-            "no_telpon": no_telpon,
-            "email": email,
-            "rincian_informasi": rincian_informasi,
-            "tujuan_penggunaan": tujuan_penggunaan,
-            "cara_memperoleh": cara_memperoleh,
-            "cara_mendapatkan_salinan": cara_mendapatkan_salinan,
-        })
+        draft = InformationRequestDraft.model_validate(
+            {
+                "nama_lengkap": nama_lengkap,
+                "nik": nik,
+                "alamat": alamat,
+                "pekerjaan": pekerjaan,
+                "no_telpon": no_telpon,
+                "email": email,
+                "rincian_informasi": rincian_informasi,
+                "tujuan_penggunaan": tujuan_penggunaan,
+                "cara_memperoleh": cara_memperoleh,
+                "cara_mendapatkan_salinan": cara_mendapatkan_salinan,
+            }
+        )
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc.errors())) from exc
     validation = InformationRequestService.validate(draft)
     if not validation.valid:
-        raise HTTPException(status_code=422, detail=f"Kolom tidak valid: {', '.join(validation.missing_fields)}")
+        raise HTTPException(
+            status_code=422, detail=f"Kolom tidak valid: {', '.join(validation.missing_fields)}"
+        )
 
     validated_ktp = await validate_upload(ktp, KTP_POLICY, "KTP")
     validated_tor = await validate_upload(tor, TOR_POLICY, "ToR") if tor and tor.filename else None
@@ -117,7 +118,9 @@ async def submit_request(
 
 
 @router.post("/permohonan/status", response_model=PublicStatusRead)
-def request_status(payload: StatusLookup, session: Annotated[Session, Depends(get_db)]) -> PublicStatusRead:
+def request_status(
+    payload: StatusLookup, session: Annotated[Session, Depends(get_db)]
+) -> PublicStatusRead:
     identifier = StatusIdentifier(ticket_number=payload.ticket_number, nik=payload.nik)
     results = InformationRequestService.lookup(session, identifier)
     if not results:
@@ -140,12 +143,19 @@ def download_result(
     if not request:
         raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
     file = session.get(BerkasDokumen, berkas_id)
-    if not file or file.permohonan_id != request.id or file.jenis_berkas != "result" or request.status != "approved":
+    if (
+        not file
+        or file.permohonan_id != request.id
+        or file.jenis_berkas != "result"
+        or request.status != "approved"
+    ):
         raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
     return _file_response(file)
 
 
-@router.post("/keberatan", response_model=ObjectionSubmissionRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/keberatan", response_model=ObjectionSubmissionRead, status_code=status.HTTP_201_CREATED
+)
 async def submit_objection(
     session: Annotated[Session, Depends(get_db)],
     nama_lengkap: Annotated[str, Form()],

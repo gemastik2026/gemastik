@@ -18,16 +18,28 @@ describe("agent draft item lifecycle", () => {
   });
 
   it("duplicates fields without reusing draft IDs", () => {
-    expect(duplicateField(validDraft.skills[0].fields[0], 3)).toMatchObject({ label: "Nama lengkap (salinan)", sortOrder: 3 });
+    expect(duplicateField(validDraft.skills[0].fields[0], 3)).toMatchObject({
+      label: "Nama lengkap (salinan)",
+      sortOrder: 3,
+    });
   });
 
   it("moves items and rewrites contiguous sortOrder values", () => {
     const skillA = validDraft.skills[0];
-    const skillB = { ...validDraft.skills[0], id: crypto.randomUUID(), name: "Layanan PPID (salinan)", sortOrder: 2 };
+    const skillB = {
+      ...validDraft.skills[0],
+      id: crypto.randomUUID(),
+      name: "Layanan PPID (salinan)",
+      sortOrder: 2,
+    };
     expect(moveSkills([skillA, skillB], 1, 0).map((item) => [item.name, item.sortOrder])).toEqual([
       ["Layanan PPID (salinan)", 1],
       ["Layanan PPID", 2],
     ]);
-    expect(moveFields([skillA.fields[0], duplicateField(skillA.fields[0], 2)], 0, 1).map((item) => item.sortOrder)).toEqual([1, 2]);
+    expect(
+      moveFields([skillA.fields[0], duplicateField(skillA.fields[0], 2)], 0, 1).map(
+        (item) => item.sortOrder,
+      ),
+    ).toEqual([1, 2]);
   });
 });

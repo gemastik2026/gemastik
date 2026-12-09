@@ -36,10 +36,14 @@ function item(overrides: Partial<ExpiredItem> = {}): ExpiredItem {
 
 function retentionPorts() {
   return {
-    claimExpired: vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([item()]),
+    claimExpired: vi
+      .fn<(now: string, limit: number) => Promise<ExpiredItem[]>>()
+      .mockResolvedValue([item()]),
     deleteCandidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     deleteStorageObject: vi.fn<(key: string) => Promise<void>>().mockResolvedValue(undefined),
-    markExpired: vi.fn<(input: { revisionId: string }) => Promise<void>>().mockResolvedValue(undefined),
+    markExpired: vi
+      .fn<(input: { revisionId: string }) => Promise<void>>()
+      .mockResolvedValue(undefined),
   };
 }
 
@@ -68,16 +72,20 @@ describe("expireCandidates", () => {
 
   it("deletes derivative storage when present", async () => {
     const ports = retentionPorts();
-    ports.claimExpired = vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([item({
-      id: "rev-2",
-      itemId: "item-2",
-      candidateWorkspaceKey: "ws-key-2",
-      candidateDocumentKey: "doc-key-2",
-      originalStorageKey: "orig/key-2",
-      normalizedStorageKey: "norm/key-2",
-      derivativeStorageKey: "deriv/key-2",
-      pipelineHash: "pipeline-hash-2",
-    })]);
+    ports.claimExpired = vi
+      .fn<(now: string, limit: number) => Promise<ExpiredItem[]>>()
+      .mockResolvedValue([
+        item({
+          id: "rev-2",
+          itemId: "item-2",
+          candidateWorkspaceKey: "ws-key-2",
+          candidateDocumentKey: "doc-key-2",
+          originalStorageKey: "orig/key-2",
+          normalizedStorageKey: "norm/key-2",
+          derivativeStorageKey: "deriv/key-2",
+          pipelineHash: "pipeline-hash-2",
+        }),
+      ]);
 
     await expireCandidates(NOW, 100, ports);
 
@@ -89,12 +97,16 @@ describe("expireCandidates", () => {
 
   it("never expires an indexed result's normalized artifact or isolated document", async () => {
     const ports = retentionPorts();
-    ports.claimExpired = vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([item({
-      id: "rev-indexed",
-      state: "kept",
-      resultState: "indexed",
-      normalizedStorageKey: "norm/indexed.md",
-    })]);
+    ports.claimExpired = vi
+      .fn<(now: string, limit: number) => Promise<ExpiredItem[]>>()
+      .mockResolvedValue([
+        item({
+          id: "rev-indexed",
+          state: "kept",
+          resultState: "indexed",
+          normalizedStorageKey: "norm/indexed.md",
+        }),
+      ]);
 
     const count = await expireCandidates(NOW, 100, ports);
 

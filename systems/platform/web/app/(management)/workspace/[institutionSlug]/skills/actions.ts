@@ -3,10 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getSkillCollection, getSkillTarget } from "@/lib/skills/queries";
-import {
-  duplicateSkillInApi,
-  hardDeleteSkillInApi,
-} from "@/lib/skills/api-client";
+import { duplicateSkillInApi, hardDeleteSkillInApi } from "@/lib/skills/api-client";
 import { apiServerRequest } from "@/lib/api/server-request";
 
 function revalidateWorkspaceSkills(institutionSlug: string) {
@@ -36,11 +33,7 @@ async function changePublication(
   );
   if (result.ok) revalidateWorkspaceSkills(institutionSlug);
   return {
-    status: result.ok
-      ? "success"
-      : result.status === 409
-        ? "conflict"
-        : "unknown",
+    status: result.ok ? "success" : result.status === 409 ? "conflict" : "unknown",
     skillId,
     lockVersion: result.data?.lock_version ?? lockVersion,
   };

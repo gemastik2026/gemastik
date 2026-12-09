@@ -68,27 +68,29 @@ export type DeleteRevisionFromServingScopesInput = {
 
 /** Resolves the storage owner prefix ("platform" or the institution id) for a
  * Knowledge Space. There is no global prefix or fallback. */
-async function loadOwnerPrefix(
-  db: SupabaseClient<Database>,
-  spaceId: string,
-): Promise<string> {
+async function loadOwnerPrefix(db: SupabaseClient<Database>, spaceId: string): Promise<string> {
   const { data, error } = await db
     .from("knowledge_spaces")
     .select("owner_scope,institution_id")
     .eq("id", spaceId)
     .single();
-  if (error || !data) throw new Error("KNOWLEDGE_SPACE_NOT_FOUND");
+  if (error) throw new Error("KNOWLEDGE_SPACE_NOT_FOUND");
   if (data.owner_scope === "platform") return "platform";
   if (!data.institution_id) throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
   return data.institution_id;
 }
 
+function abortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error("ABORTED");
+}
+
 function pause(signal: AbortSignal) {
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (signal.aborted) return Promise.reject(abortReason(signal));
   return new Promise<void>((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer);
-      reject(signal.reason);
+      reject(abortReason(signal));
     };
     const timer = setTimeout(() => {
       signal.removeEventListener("abort", onAbort);
@@ -129,9 +131,10 @@ async function waitForIndexedDocument(input: {
       // both as transient, but keep a bounded grace period for genuine
       // failures.
       const code = (error as { code?: string }).code;
-      const transient = code === "NOT_FOUND"
-        || code === "DEPENDENCY_UNAVAILABLE"
-        || code === "ADAPTER_REQUEST_FAILED";
+      const transient =
+        code === "NOT_FOUND" ||
+        code === "DEPENDENCY_UNAVAILABLE" ||
+        code === "ADAPTER_REQUEST_FAILED";
       if (!transient || transientErrorPolls >= REMOTE_STATUS_TRANSIENT_ERROR_GRACE_POLLS) {
         throw error;
       }
@@ -139,7 +142,10 @@ async function waitForIndexedDocument(input: {
       await pause(input.signal);
       continue;
     }
-    if (status.contentChecksum !== input.contentChecksum || status.pipelineHash !== input.pipelineHash) {
+    if (
+      status.contentChecksum !== input.contentChecksum ||
+      status.pipelineHash !== input.pipelineHash
+    ) {
       throw documentIdentityMismatch(input.contentChecksum, input.pipelineHash);
     }
     if (status.status === "processed") {
@@ -422,10 +428,9 @@ export async function indexRevisionWithoutServing(
 ): Promise<IndexedDocument> {
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
   const ownerPrefix = await loadOwnerPrefix(input.db, input.spaceId);
-  const storageKey =
-    `${ownerPrefix}/${input.sourceId}/indexed/${input.revisionId}/${contentChecksum}`;
-  const { error: uploadError } = await input.db
-    .storage.from("knowledge-files")
+  const storageKey = `${ownerPrefix}/${input.sourceId}/indexed/${input.revisionId}/${contentChecksum}`;
+  const { error: uploadError } = await input.db.storage
+    .from("knowledge-files")
     .upload(storageKey, input.bytes, { contentType: input.mediaType, upsert: true });
   if (uploadError) throw uploadError;
 
@@ -454,21 +459,19 @@ export async function indexRevisionWithoutServing(
     });
   }
 
-  const { error: insertError } = await input.db
-    .from("knowledge_indexed_documents")
-    .insert({
-      knowledge_space_id: input.spaceId,
-      source_id: input.sourceId,
-      revision_id: input.revisionId,
-      workspace_key: indexed.workspaceKey,
-      document_key: indexed.documentKey,
-      content_checksum: indexed.contentChecksum,
-      pipeline_hash: indexed.pipelineHash,
-      artifact_bucket: "knowledge-files",
-      artifact_storage_key: storageKey,
-      artifact_media_type: input.mediaType,
-      artifact_checksum: contentChecksum,
-    });
+  const { error: insertError } = await input.db.from("knowledge_indexed_documents").insert({
+    knowledge_space_id: input.spaceId,
+    source_id: input.sourceId,
+    revision_id: input.revisionId,
+    workspace_key: indexed.workspaceKey,
+    document_key: indexed.documentKey,
+    content_checksum: indexed.contentChecksum,
+    pipeline_hash: indexed.pipelineHash,
+    artifact_bucket: "knowledge-files",
+    artifact_storage_key: storageKey,
+    artifact_media_type: input.mediaType,
+    artifact_checksum: contentChecksum,
+  });
   if (insertError && insertError.code !== "23505") throw insertError;
 
   const { error: updateError } = await input.db
@@ -528,7 +531,6 @@ export async function stageRevisionForServingScopes(
     .eq("document_key", documentKey)
     .single();
   if (error) throw error;
-  if (!mapping) throw new Error("LIGHTRAG_MAPPING_NOT_FOUND");
   if (mapping.content_checksum !== contentChecksum) {
     throw Object.assign(new Error("PIPELINE_PROFILE_MISMATCH"), {
       code: "PIPELINE_PROFILE_MISMATCH",
@@ -599,15 +601,17 @@ export async function stageRevisionForServingScopes(
     await pause(input.signal);
   }
 
-  return [{
-    id: mapping.id,
-    agentId,
-    workspaceKey,
-    documentKey,
-    contentChecksum,
-    pipelineHash,
-    state: "processed",
-  }];
+  return [
+    {
+      id: mapping.id,
+      agentId,
+      workspaceKey,
+      documentKey,
+      contentChecksum,
+      pipelineHash,
+      state: "processed",
+    },
+  ];
 }
 
 async function markMappingDeleted(
@@ -703,15 +707,17 @@ export function mutationIdempotencyKey(
   generation?: string,
 ): `${string}-${string}-${string}-${string}-${string}` {
   const bytes = createHash("sha256")
-    .update([
-      operation,
-      "v2",
-      mappingId,
-      documentKey,
-      checksum,
-      pipelineHash,
-      ...(generation ? [generation] : []),
-    ].join(":"))
+    .update(
+      [
+        operation,
+        "v2",
+        mappingId,
+        documentKey,
+        checksum,
+        pipelineHash,
+        ...(generation ? [generation] : []),
+      ].join(":"),
+    )
     .digest();
   bytes[6] = (bytes[6] & 0x0f) | 0x50;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;

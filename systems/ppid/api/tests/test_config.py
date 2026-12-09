@@ -55,17 +55,14 @@ def test_alembic_can_use_separate_direct_migration_url() -> None:
     )
 
     assert "pooler.example.test" in settings.database_connection_url()
-    assert "db.kaeqhpuzgmbohriyoftc.supabase.co" in settings.database_connection_url(
-        migration=True
-    )
+    assert "db.kaeqhpuzgmbohriyoftc.supabase.co" in settings.database_connection_url(migration=True)
 
 
 def test_transaction_pooler_disables_prepared_statements() -> None:
     settings = Settings(
         _env_file=None,
         DATABASE_URL=(
-            "postgresql://ppid_app:password@"
-            "aws-0-example.pooler.supabase.com:6543/postgres"
+            "postgresql://ppid_app:password@aws-0-example.pooler.supabase.com:6543/postgres"
         ),
         ENVIRONMENT="development",
     )
@@ -90,11 +87,7 @@ def test_runtime_database_role_requires_strong_password(monkeypatch) -> None:
         {"COOKIE_SECURE": False},
         {"COOKIE_SAMESITE": "lax"},
         {"DATABASE_SSLMODE": "disable"},
-        {
-            "DATABASE_URL": (
-                "postgresql://admin:password@db.example.test/postgres?sslmode=disable"
-            )
-        },
+        {"DATABASE_URL": ("postgresql://admin:password@db.example.test/postgres?sslmode=disable")},
         {
             "DATABASE_URL": (
                 "postgresql://app:password@pooler.example.test/postgres?sslmode=disable"
@@ -106,8 +99,7 @@ def test_runtime_database_role_requires_strong_password(monkeypatch) -> None:
         {"DATABASE_URL": "sqlite:///production.db"},
         {
             "DATABASE_URL": (
-                "postgresql://app:password@pooler.example.test:6543/postgres"
-                "?sslmode=require"
+                "postgresql://app:password@pooler.example.test:6543/postgres?sslmode=require"
             )
         },
         {"ACCESS_TOKEN_EXPIRE_MINUTES": 0},

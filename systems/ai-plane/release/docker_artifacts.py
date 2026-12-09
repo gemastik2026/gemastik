@@ -12,7 +12,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Set
 
-GIB = 1024 ** 3
+GIB = 1024**3
 COMPOSE_PROJECT = "faishal-gemastik-ai-plane"
 BUILDER_NAME = "gemastik-ai-plane-builder"
 EXAMPLE_POSTGRES_PASSWORD = "replace-with-at-least-32-random-characters"
@@ -126,13 +126,16 @@ def cmd_resolve_lock(args: argparse.Namespace) -> None:
         print(f"Pulling {name} ({ref})...", file=sys.stderr)
         _run(["docker", "pull", ref])
 
-        print(f"  inspecting manifest...", file=sys.stderr)
+        print("  inspecting manifest...", file=sys.stderr)
         manifest_str = _run(
             ["docker", "manifest", "inspect", ref],
         ).stdout
         manifest = json.loads(manifest_str)
 
-        if manifest.get("mediaType", "").endswith("manifest.list.v2+json") or "manifests" in manifest:
+        if (
+            manifest.get("mediaType", "").endswith("manifest.list.v2+json")
+            or "manifests" in manifest
+        ):
             target = None
             for entry in manifest.get("manifests", []):
                 plat = entry.get("platform", {})
@@ -287,8 +290,11 @@ def _active_container_ids() -> Set[str]:
     try:
         result = _run(
             [
-                "docker", "ps", "-q",
-                "--filter", f"label=com.docker.compose.project={COMPOSE_PROJECT}",
+                "docker",
+                "ps",
+                "-q",
+                "--filter",
+                f"label=com.docker.compose.project={COMPOSE_PROJECT}",
             ],
         )
         return set(filter(None, result.stdout.strip().splitlines()))
@@ -319,11 +325,18 @@ def _stopped_containers_for_project() -> List[str]:
     try:
         result = _run(
             [
-                "docker", "ps", "-a", "-q",
-                "--filter", f"label=com.docker.compose.project={COMPOSE_PROJECT}",
-                "--filter", "status=exited",
-                "--filter", "status=created",
-                "--filter", "status=dead",
+                "docker",
+                "ps",
+                "-a",
+                "-q",
+                "--filter",
+                f"label=com.docker.compose.project={COMPOSE_PROJECT}",
+                "--filter",
+                "status=exited",
+                "--filter",
+                "status=created",
+                "--filter",
+                "status=dead",
             ],
         )
         cids = list(filter(None, result.stdout.strip().splitlines()))
@@ -419,9 +432,7 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
     def _recheck() -> None:
         current_active = _active_container_ids()
         if current_active != planned_active_containers:
-            raise SystemExit(
-                "active containers changed since planning; aborting cleanup"
-            )
+            raise SystemExit("active containers changed since planning; aborting cleanup")
         current_symlink = releases_path.parent / "current"
         current_release = ""
         if current_symlink.is_symlink():
@@ -430,9 +441,7 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
             except OSError:
                 pass
         if current_release != planned_active_release:
-            raise SystemExit(
-                "active release changed since planning; aborting cleanup"
-            )
+            raise SystemExit("active release changed since planning; aborting cleanup")
 
     for cid in plan.get("stopped_container_ids", []):
         _recheck()

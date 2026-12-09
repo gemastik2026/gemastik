@@ -7,7 +7,11 @@ import type { LightRagClient } from "@/lib/lightrag/client";
 const parseSecret = Buffer.alloc(32, 9).toString("base64");
 
 function uid(label: string): string {
-  const hex = Array.from(label).map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("").slice(0, 12).padEnd(12, "0");
+  const hex = Array.from(label)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 12)
+    .padEnd(12, "0");
   return `00000000-0000-4000-8000-${hex}`;
 }
 
@@ -55,7 +59,8 @@ async function exerciseParseFailure(
   const key = new Uint8Array(32).fill(42);
   const fixture = createEncryptedFixture(key);
   const supabase = mockSupabase();
-  supabase.rpc = vi.fn()
+  supabase.rpc = vi
+    .fn()
     .mockResolvedValueOnce({
       data: [{ id: uid(jobLabel), attachment_id: uid("att"), job_kind: "parse_document" }],
       error: null,
@@ -76,20 +81,23 @@ async function exerciseParseFailure(
   const loadAttachment = vi.fn().mockResolvedValue(attachment);
   const failArtifact = vi.fn().mockResolvedValue(undefined);
   const markFailure = vi.fn().mockResolvedValue(undefined);
-  const processFn = vi.fn((input: {
-    bytes: Uint8Array;
-    mime: string;
-    filename?: string;
-    conversationId: string;
-    attachmentId: string;
-    signal?: AbortSignal;
-  }) => parseAttachment({
-    ...input,
-    secret: parseSecret,
-    client,
-    pollIntervalMs: 0,
-    maxPolls: 1,
-  }));
+  const processFn = vi.fn(
+    (input: {
+      bytes: Uint8Array;
+      mime: string;
+      filename?: string;
+      conversationId: string;
+      attachmentId: string;
+      signal?: AbortSignal;
+    }) =>
+      parseAttachment({
+        ...input,
+        secret: parseSecret,
+        client,
+        pollIntervalMs: 0,
+        maxPolls: 1,
+      }),
+  );
   const worker = new AttachmentWorker(
     () => supabase as never,
     key,
@@ -104,7 +112,9 @@ async function exerciseParseFailure(
     failArtifact,
   );
   const promise = worker.run();
-  await vi.waitFor(() => expect(failArtifact).toHaveBeenCalledWith(uid("att"), expectedCode));
+  await vi.waitFor(() => {
+    expect(failArtifact).toHaveBeenCalledWith(uid("att"), expectedCode);
+  });
   expect(markFailure).toHaveBeenCalledWith(uid(jobLabel), expectedCode);
   expect(attachment.state).toBe("ready");
   expect(supabase.from).not.toHaveBeenCalledWith("agent_attachments");
@@ -118,7 +128,8 @@ describe("AttachmentWorker", () => {
     const key = new Uint8Array(32).fill(42);
     const fixture = createEncryptedFixture(key);
     const supabase = mockSupabase();
-    supabase.rpc = vi.fn()
+    supabase.rpc = vi
+      .fn()
       .mockResolvedValueOnce({
         data: [{ id: uid("parse-job"), attachment_id: uid("att"), job_kind: "parse_document" }],
         error: null,
@@ -159,17 +170,21 @@ describe("AttachmentWorker", () => {
       vi.fn(),
     );
     const promise = worker.run();
-    await vi.waitFor(() => expect(completeArtifact).toHaveBeenCalledOnce());
+    await vi.waitFor(() => {
+      expect(completeArtifact).toHaveBeenCalledOnce();
+    });
     expect(uploadBytes).toHaveBeenCalledWith(
       `artifacts/${uid("conv")}/${uid("att")}/markdown`,
       expect.any(Uint8Array),
     );
-    expect(completeArtifact).toHaveBeenCalledWith(expect.objectContaining({
-      attachmentId: uid("att"),
-      parseJobKey: "a".repeat(64),
-      parserVersion: "parser-1",
-      encryptedArtifactRef: `artifacts/${uid("conv")}/${uid("att")}/markdown`,
-    }));
+    expect(completeArtifact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachmentId: uid("att"),
+        parseJobKey: "a".repeat(64),
+        parserVersion: "parser-1",
+        encryptedArtifactRef: `artifacts/${uid("conv")}/${uid("att")}/markdown`,
+      }),
+    );
     expect(supabase.from).not.toHaveBeenCalledWith("agent_attachments");
     worker.stop();
     await worker.drain();
@@ -180,7 +195,8 @@ describe("AttachmentWorker", () => {
     const key = new Uint8Array(32).fill(42);
     const fixture = createEncryptedFixture(key);
     const supabase = mockSupabase();
-    supabase.rpc = vi.fn()
+    supabase.rpc = vi
+      .fn()
       .mockResolvedValueOnce({
         data: [{ id: uid("storage-job"), attachment_id: uid("att"), job_kind: "parse_document" }],
         error: null,
@@ -205,9 +221,11 @@ describe("AttachmentWorker", () => {
       markdown,
       locationSummary: "sections=1",
     });
-    const uploadBytes = vi.fn().mockRejectedValue(
-      Object.assign(new Error("bucket unavailable"), { code: "STORAGE_UPLOAD_FAILED" }),
-    );
+    const uploadBytes = vi
+      .fn()
+      .mockRejectedValue(
+        Object.assign(new Error("bucket unavailable"), { code: "STORAGE_UPLOAD_FAILED" }),
+      );
     const failArtifact = vi.fn().mockResolvedValue(undefined);
     const markFailure = vi.fn().mockResolvedValue(undefined);
     const worker = new AttachmentWorker(
@@ -224,7 +242,9 @@ describe("AttachmentWorker", () => {
       failArtifact,
     );
     const promise = worker.run();
-    await vi.waitFor(() => expect(failArtifact).toHaveBeenCalledWith(uid("att"), "STORAGE_UPLOAD_FAILED"));
+    await vi.waitFor(() => {
+      expect(failArtifact).toHaveBeenCalledWith(uid("att"), "STORAGE_UPLOAD_FAILED");
+    });
     expect(markFailure).toHaveBeenCalledWith(uid("storage-job"), "STORAGE_UPLOAD_FAILED");
     expect(markdown).toEqual(new Uint8Array([0, 0, 0]));
     expect(supabase.from).not.toHaveBeenCalledWith("agent_attachments");
@@ -236,10 +256,18 @@ describe("AttachmentWorker", () => {
   it("records parser polling timeout on the artifact while the original stays ready", async () => {
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), status: "queued", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        status: "queued",
+        replayed: false,
+        failure: null,
       }),
       getParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), status: "parsing", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        status: "parsing",
+        replayed: false,
+        failure: null,
       }),
     } as unknown as LightRagClient;
     await exerciseParseFailure(client, "PROCESSING_TIMEOUT", "timeout-job");
@@ -248,14 +276,30 @@ describe("AttachmentWorker", () => {
   it("records input checksum mismatch on the artifact while the original stays ready", async () => {
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), status: "completed", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        status: "completed",
+        replayed: false,
+        failure: null,
       }),
       getParseManifest: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), parserVersion: "parser-1",
-        pipelineVersion: "b".repeat(64), inputChecksum: "0".repeat(64), markdownChecksum: "1".repeat(64),
-        canonicalMediaType: "text/plain", sectionCount: 0,
-        statistics: { textLength: 0, headingCount: 0, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
-        artifacts: { markdown: "markdown", derivative: null }, warnings: [],
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        parserVersion: "parser-1",
+        pipelineVersion: "b".repeat(64),
+        inputChecksum: "0".repeat(64),
+        markdownChecksum: "1".repeat(64),
+        canonicalMediaType: "text/plain",
+        sectionCount: 0,
+        statistics: {
+          textLength: 0,
+          headingCount: 0,
+          tableCount: 0,
+          formulaCount: 0,
+          visualDescriptionCount: 0,
+        },
+        artifacts: { markdown: "markdown", derivative: null },
+        warnings: [],
         expiresAt: "2026-08-01T00:00:00+00:00",
       }),
     } as unknown as LightRagClient;
@@ -266,14 +310,30 @@ describe("AttachmentWorker", () => {
     const inputChecksum = await sha256Hex(new Uint8Array([1, 2, 3, 4, 5]));
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), status: "completed", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        status: "completed",
+        replayed: false,
+        failure: null,
       }),
       getParseManifest: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "a".repeat(64), parserVersion: "parser-1",
-        pipelineVersion: "b".repeat(64), inputChecksum, markdownChecksum: "1".repeat(64),
-        canonicalMediaType: "text/plain", sectionCount: 0,
-        statistics: { textLength: 0, headingCount: 0, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
-        artifacts: { markdown: "markdown", derivative: null }, warnings: [],
+        apiVersion: "1",
+        parseJobKey: "a".repeat(64),
+        parserVersion: "parser-1",
+        pipelineVersion: "b".repeat(64),
+        inputChecksum,
+        markdownChecksum: "1".repeat(64),
+        canonicalMediaType: "text/plain",
+        sectionCount: 0,
+        statistics: {
+          textLength: 0,
+          headingCount: 0,
+          tableCount: 0,
+          formulaCount: 0,
+          visualDescriptionCount: 0,
+        },
+        artifacts: { markdown: "markdown", derivative: null },
+        warnings: [],
         expiresAt: "2026-08-01T00:00:00+00:00",
       }),
       downloadParseMarkdown: vi.fn().mockResolvedValue(new Uint8Array([9, 8, 7])),
@@ -286,8 +346,12 @@ describe("AttachmentWorker", () => {
     const fixture = createEncryptedFixture(key);
 
     const supabase = mockSupabase();
-    supabase.rpc = vi.fn()
-      .mockResolvedValueOnce({ data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }], error: null })
+    supabase.rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }],
+        error: null,
+      })
       .mockResolvedValueOnce({ data: null, error: null });
 
     const loadAttachment = vi.fn().mockResolvedValue({
@@ -363,8 +427,12 @@ describe("AttachmentWorker", () => {
     const fixture = createEncryptedFixture(key);
 
     const supabase = mockSupabase();
-    supabase.rpc = vi.fn()
-      .mockResolvedValueOnce({ data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }], error: null })
+    supabase.rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }],
+        error: null,
+      })
       .mockResolvedValueOnce({ data: null, error: null });
 
     const loadAttachment = vi.fn().mockResolvedValue({
@@ -415,8 +483,12 @@ describe("AttachmentWorker", () => {
     const fixture = createEncryptedFixture(key);
 
     const supabase = mockSupabase();
-    supabase.rpc = vi.fn()
-      .mockResolvedValueOnce({ data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }], error: null })
+    supabase.rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }],
+        error: null,
+      })
       .mockResolvedValueOnce({ data: null, error: null });
 
     const loadAttachment = vi.fn().mockResolvedValue({
@@ -455,13 +527,17 @@ describe("AttachmentWorker", () => {
     );
     const promise = worker.run();
 
-    await vi.waitFor(() => expect(processFn).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(processFn).toHaveBeenCalled();
+    });
 
     expect(plaintextSnapshot).not.toBeNull();
     const plainBefore = new Uint8Array(plaintextSnapshot!);
     expect(Array.from(plainBefore)).toEqual([1, 2, 3, 4, 5]);
 
-    await vi.waitFor(() => expect(markComplete).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(markComplete).toHaveBeenCalled();
+    });
 
     worker.stop();
     await worker.drain();
@@ -475,8 +551,12 @@ describe("AttachmentWorker", () => {
       const fixture = createEncryptedFixture(key);
 
       const supabase = mockSupabase();
-      const rpcMock = vi.fn()
-        .mockResolvedValueOnce({ data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }], error: null })
+      const rpcMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: [{ id: uid("job"), attachment_id: uid("att"), job_kind: "virus_scan" }],
+          error: null,
+        })
         .mockResolvedValue({ data: true, error: null });
       supabase.rpc = rpcMock;
 
@@ -497,7 +577,9 @@ describe("AttachmentWorker", () => {
 
       let resolveProcessing: ((value: { status: "ready" }) => void) | undefined;
       const processFn = vi.fn().mockImplementation(async () => {
-        await new Promise<{ status: "ready" }>((r) => { resolveProcessing = r; });
+        await new Promise<{ status: "ready" }>((r) => {
+          resolveProcessing = r;
+        });
         return { status: "ready" };
       });
 

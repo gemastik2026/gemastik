@@ -21,9 +21,7 @@ describe("hostname limiter", () => {
       running--;
     };
 
-    const promises = Array.from({ length: 5 }, () =>
-      limiter.withPermit("example.com", op),
-    );
+    const promises = Array.from({ length: 5 }, () => limiter.withPermit("example.com", op));
     await Promise.all(promises);
     expect(max).toBeLessThanOrEqual(2);
   });

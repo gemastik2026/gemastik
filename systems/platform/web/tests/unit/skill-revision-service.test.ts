@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { projectSkillMarkdown } from "@/lib/skills/skill-md";
 import { createSkillRevisionService } from "@/lib/skills/service";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { type createAdminSupabase } from "@/lib/supabase/admin";
 import { createSupabaseSkillRepository, type SkillRepository } from "@/lib/skills/repository";
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { GENERATION_MODEL } from "@/lib/ai/types";
@@ -55,29 +55,34 @@ const institutionActor: VerifiedActor = {
   displayName: "Institution Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: scope.institutionId,
-    institutionSlug: scope.institutionSlug,
-    institutionName: "Test Institution",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  }],
+  memberships: [
+    {
+      institutionId: scope.institutionId,
+      institutionSlug: scope.institutionSlug,
+      institutionName: "Test Institution",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
+  ],
 };
 
-const managementContext: ManagementActorContext = createInstitutionManagementContext({
-  actor: institutionActor,
-  membership: {
-    institutionId: scope.institutionId,
-    institutionSlug: scope.institutionSlug,
-    institutionName: "Test Institution",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
+const managementContext: ManagementActorContext = createInstitutionManagementContext(
+  {
+    actor: institutionActor,
+    membership: {
+      institutionId: scope.institutionId,
+      institutionSlug: scope.institutionSlug,
+      institutionName: "Test Institution",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
   },
-}, scope.institutionSlug);
+  scope.institutionSlug,
+);
 
 const markdown = `---
 name: layanan-ppid
@@ -160,32 +165,39 @@ describe("Skill revision service", () => {
       files: validPackageFiles(),
     });
     expect(result.status).toBe("success");
-    expect(repo.uploadObject).toHaveBeenCalledWith(expect.objectContaining({
-      key: expect.stringMatching(/^[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+$/),
-    }));
-    expect(vi.mocked(repo.uploadObject).mock.invocationCallOrder[0])
-      .toBeLessThan(vi.mocked(repo.commitSkillRevision).mock.invocationCallOrder[0]);
+    expect(repo.uploadObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: expect.stringMatching(/^[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+$/),
+      }),
+    );
+    expect(vi.mocked(repo.uploadObject).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(repo.commitSkillRevision).mock.invocationCallOrder[0],
+    );
   });
 
   it("removes pre-commit objects after a non-conflict failure and preserves conflict uploads for retry", async () => {
     const failedRepo = repository();
     vi.mocked(failedRepo.commitSkillRevision).mockRejectedValueOnce(new Error("DATABASE_DOWN"));
     const service = createSkillRevisionService(failedRepo);
-    await expect(service.commit({
-      management: managementContext,
-      targetScope: scope,
-      agentId: GLOBAL_AGENT_ID,
-      skillId: null,
-      packageId: null,
-      expectedLockVersion: 1,
-      source: "manual",
-      modelName: null,
-      files: validPackageFiles(),
-    })).resolves.toMatchObject({ status: "unavailable" });
+    await expect(
+      service.commit({
+        management: managementContext,
+        targetScope: scope,
+        agentId: GLOBAL_AGENT_ID,
+        skillId: null,
+        packageId: null,
+        expectedLockVersion: 1,
+        source: "manual",
+        modelName: null,
+        files: validPackageFiles(),
+      }),
+    ).resolves.toMatchObject({ status: "unavailable" });
     expect(failedRepo.removeObjects).toHaveBeenCalled();
-    expect(failedRepo.appendFailureAudit).toHaveBeenCalledWith(expect.objectContaining({
-      result: "failure",
-    }));
+    expect(failedRepo.appendFailureAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result: "failure",
+      }),
+    );
   });
 
   it("verifies stored bytes before returning them", async () => {
@@ -199,12 +211,14 @@ describe("Skill revision service", () => {
     });
     vi.mocked(repo.downloadObject).mockResolvedValue(Buffer.from("tampered"));
     const service = createSkillRevisionService(repo);
-    await expect(service.readFile({
-      scope,
-      agentId: GLOBAL_AGENT_ID,
-      skillId: "00000000-0000-4000-8000-000000000004",
-      fileId: "00000000-0000-4000-8000-000000000005",
-    })).rejects.toThrow("Checksum file tersimpan tidak cocok.");
+    await expect(
+      service.readFile({
+        scope,
+        agentId: GLOBAL_AGENT_ID,
+        skillId: "00000000-0000-4000-8000-000000000004",
+        fileId: "00000000-0000-4000-8000-000000000005",
+      }),
+    ).rejects.toThrow("Checksum file tersimpan tidak cocok.");
   });
 
   it("passes the locked Gemma identity to committed AI revision metadata", async () => {
@@ -384,11 +398,13 @@ describe("inline skill object locators", () => {
 
   it("rejects malformed and oversized inline locators", async () => {
     const repository = repositoryWithClient({});
-    await expect(repository.downloadObject("inline+base64:not base64"))
-      .rejects.toThrow("INLINE_SKILL_OBJECT_INVALID");
+    await expect(repository.downloadObject("inline+base64:not base64")).rejects.toThrow(
+      "INLINE_SKILL_OBJECT_INVALID",
+    );
     const oversized = Buffer.alloc(70 * 1024).toString("base64");
-    await expect(repository.downloadObject(`inline+base64:${oversized}`))
-      .rejects.toThrow("INLINE_SKILL_OBJECT_TOO_LARGE");
+    await expect(repository.downloadObject(`inline+base64:${oversized}`)).rejects.toThrow(
+      "INLINE_SKILL_OBJECT_TOO_LARGE",
+    );
   });
 });
 
@@ -402,25 +418,58 @@ describe("pinned revision loads", () => {
     const oldBytes = new TextEncoder().encode(oldText);
     const oldKey = `inline+base64:${Buffer.from(oldBytes).toString("base64")}`;
     const oldChecksum = sha256(oldBytes);
-    const oldRoot = rootChecksum([{ path: "SKILL.md", checksum: oldChecksum, byteSize: oldBytes.byteLength }]);
+    const oldRoot = rootChecksum([
+      { path: "SKILL.md", checksum: oldChecksum, byteSize: oldBytes.byteLength },
+    ]);
 
     const repository = repositoryWithClient({
-      skills: [{
-        id: skillId, agent_id: agentId, owner_scope: "platform", institution_id: null,
-        package_id: packageId, package_revision_id: "revision-new",
-        publication_status: "published", archived_at: null,
-      }],
-      skill_package_revisions: [
-        { id: "revision-old", package_id: packageId, institution_id: null, source: "migration",
-          spec_flavor: "generic", validation_status: "valid", warnings: [], root_checksum: oldRoot },
-        { id: "revision-new", package_id: packageId, institution_id: null, source: "migration",
-          spec_flavor: "generic", validation_status: "valid", warnings: [], root_checksum: "f".repeat(64) },
+      skills: [
+        {
+          id: skillId,
+          agent_id: agentId,
+          owner_scope: "platform",
+          institution_id: null,
+          package_id: packageId,
+          package_revision_id: "revision-new",
+          publication_status: "published",
+          archived_at: null,
+        },
       ],
-      skill_package_files: [{
-        id: fileId, revision_id: "revision-old", institution_id: null, path: "SKILL.md",
-        storage_key: oldKey, mime_type: "text/markdown", byte_size: oldBytes.byteLength,
-        checksum: oldChecksum, is_text: true,
-      }],
+      skill_package_revisions: [
+        {
+          id: "revision-old",
+          package_id: packageId,
+          institution_id: null,
+          source: "migration",
+          spec_flavor: "generic",
+          validation_status: "valid",
+          warnings: [],
+          root_checksum: oldRoot,
+        },
+        {
+          id: "revision-new",
+          package_id: packageId,
+          institution_id: null,
+          source: "migration",
+          spec_flavor: "generic",
+          validation_status: "valid",
+          warnings: [],
+          root_checksum: "f".repeat(64),
+        },
+      ],
+      skill_package_files: [
+        {
+          id: fileId,
+          revision_id: "revision-old",
+          institution_id: null,
+          path: "SKILL.md",
+          storage_key: oldKey,
+          mime_type: "text/markdown",
+          byte_size: oldBytes.byteLength,
+          checksum: oldChecksum,
+          is_text: true,
+        },
+      ],
     });
 
     const loaded = await repository.loadRevision({

@@ -33,10 +33,12 @@ describe("MCP collection schema compatibility", () => {
       error: "INTERNAL_ERROR",
     });
 
-    await expect(getMcpConnectionPage({
-      management,
-      ownerFilter: { kind: "all" },
-      query: { cursor: null, limit: 25 },
-    })).rejects.toThrow("Daftar koneksi MCP tidak dapat dimuat.");
+    await expect(
+      getMcpConnectionPage({
+        management,
+        ownerFilter: { kind: "all" },
+        query: { cursor: null, limit: 25 },
+      }),
+    ).rejects.toThrow("Daftar koneksi MCP tidak dapat dimuat.");
   });
 });

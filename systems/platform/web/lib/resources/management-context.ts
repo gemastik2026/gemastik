@@ -45,15 +45,11 @@ export type ResourceOwnerSummary = {
 };
 
 export type ResourceOwnerFilter =
-  | { kind: "all" }
-  | { kind: "platform" }
-  | { kind: "institution"; institutionId: string };
+  { kind: "all" } | { kind: "platform" } | { kind: "institution"; institutionId: string };
 
 const trustedManagementActorContexts = new WeakSet<object>();
 
-function trustedManagementActorContext<T extends ManagementActorContext>(
-  context: T,
-): T {
+function trustedManagementActorContext<T extends ManagementActorContext>(context: T): T {
   const trusted = Object.freeze(context);
   trustedManagementActorContexts.add(trusted);
   return trusted;
@@ -62,9 +58,9 @@ function trustedManagementActorContext<T extends ManagementActorContext>(
 export function isTrustedManagementActorContext(
   context: unknown,
 ): context is ManagementActorContext {
-  return typeof context === "object"
-    && context !== null
-    && trustedManagementActorContexts.has(context);
+  return (
+    typeof context === "object" && context !== null && trustedManagementActorContexts.has(context)
+  );
 }
 
 export const isTrustedManagementContext = isTrustedManagementActorContext;
@@ -94,10 +90,12 @@ export function createInstitutionManagementContext(
     throw new Error("verified institution membership does not match authorization result");
   }
 
-  const scope = Object.freeze(institutionScope({
-    institutionId: membership.institutionId,
-    institutionSlug: membership.institutionSlug,
-  }));
+  const scope = Object.freeze(
+    institutionScope({
+      institutionId: membership.institutionId,
+      institutionSlug: membership.institutionSlug,
+    }),
+  );
 
   return trustedManagementActorContext({
     kind: "institution_admin",
@@ -120,11 +118,10 @@ export function canManageOwner(
 ): boolean {
   if (!isTrustedManagementActorContext(context)) return false;
 
-  return context.kind === "platform_admin"
-    || (
-      owner.ownerScope === "institution"
-      && owner.institutionId === context.scope.institutionId
-    );
+  return (
+    context.kind === "platform_admin" ||
+    (owner.ownerScope === "institution" && owner.institutionId === context.scope.institutionId)
+  );
 }
 
 export function resolveResourceOwnerFilter(
@@ -138,9 +135,7 @@ export function resolveResourceOwnerFilter(
     : { kind: "institution", institutionId: context.scope.institutionId };
 }
 
-export function resolveTargetOwner(
-  context: ManagementActorContext,
-): ResourceScope;
+export function resolveTargetOwner(context: ManagementActorContext): ResourceScope;
 export function resolveTargetOwner(
   context: ManagementActorContext,
   owner: ResourceOwnerSummary,
@@ -157,9 +152,7 @@ export function resolveTargetOwner(
   }
 
   if (owner === undefined) {
-    return context.kind === "platform_admin"
-      ? context.createScope
-      : context.scope;
+    return context.kind === "platform_admin" ? context.createScope : context.scope;
   }
 
   return canManageOwner(context, owner) ? owner : null;

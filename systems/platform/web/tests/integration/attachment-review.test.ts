@@ -145,27 +145,27 @@ suite("attachment review integration", () => {
     expect(error).toBeNull();
     expect(version).toBe(1);
 
-    const { data: secondOperationVersion, error: secondOperationError } =
-      await admin.rpc("replace_attachment_review", {
+    const { data: secondOperationVersion, error: secondOperationError } = await admin.rpc(
+      "replace_attachment_review",
+      {
         p_conversation_id: conversationIds[0],
         p_operation: secondaryOperation,
         p_expected_review_version: 0,
-        p_assignments: [
-          { attachmentId: attachmentIds[1], fieldKey: "request_letter" },
-        ],
-      });
+        p_assignments: [{ attachmentId: attachmentIds[1], fieldKey: "request_letter" }],
+      },
+    );
     expect(secondOperationError).toBeNull();
     expect(secondOperationVersion).toBe(1);
 
-    const { data: secondConversationVersion, error: secondConversationError } =
-      await admin.rpc("replace_attachment_review", {
+    const { data: secondConversationVersion, error: secondConversationError } = await admin.rpc(
+      "replace_attachment_review",
+      {
         p_conversation_id: conversationIds[1],
         p_operation: reviewOperation,
         p_expected_review_version: 0,
-        p_assignments: [
-          { attachmentId: attachmentIds[2], fieldKey: "request_letter" },
-        ],
-      });
+        p_assignments: [{ attachmentId: attachmentIds[2], fieldKey: "request_letter" }],
+      },
+    );
     expect(secondConversationError).toBeNull();
     expect(secondConversationVersion).toBe(1);
 
@@ -175,9 +175,7 @@ suite("attachment review integration", () => {
         p_conversation_id: conversationIds[0],
         p_operation: reviewOperation,
         p_expected_review_version: 1,
-        p_assignments: [
-          { attachmentId: attachmentIds[1], fieldKey: "request_letter" },
-        ],
+        p_assignments: [{ attachmentId: attachmentIds[1], fieldKey: "request_letter" }],
       },
     );
     expect(nextVersionError).toBeNull();
@@ -189,32 +187,25 @@ suite("attachment review integration", () => {
       p_conversation_id: conversationIds[0],
       p_operation: "ppid.cross_conversation_test",
       p_expected_review_version: 0,
-      p_assignments: [
-        { attachmentId: attachmentIds[2], fieldKey: "request_letter" },
-      ],
+      p_assignments: [{ attachmentId: attachmentIds[2], fieldKey: "request_letter" }],
     });
 
     expect(error?.message).toContain("ATTACHMENT_SCOPE_OR_READINESS_VIOLATION");
   });
 
   it("locks exactly the persisted attachment, field, and checksum set", async () => {
-    const { data: locked, error: lockError } = await admin.rpc(
-      "lock_attachment_review",
-      {
-        p_conversation_id: conversationIds[0],
-        p_operation: reviewOperation,
-        p_review_version: 1,
-      },
-    );
+    const { data: locked, error: lockError } = await admin.rpc("lock_attachment_review", {
+      p_conversation_id: conversationIds[0],
+      p_operation: reviewOperation,
+      p_review_version: 1,
+    });
 
     expect(lockError).toBeNull();
     expect(locked).toBe(true);
 
     const { data: links, error: linksError } = await admin
       .from("agent_attachment_links")
-      .select(
-        "attachment_id, field_key, locked_at, locked_checksum, invalidated_at",
-      )
+      .select("attachment_id, field_key, locked_at, locked_checksum, invalidated_at")
       .eq("conversation_id", conversationIds[0])
       .eq("operation", reviewOperation)
       .eq("review_version", 1)
@@ -243,9 +234,7 @@ suite("attachment review integration", () => {
       .eq("conversation_id", conversationIds[0])
       .eq("operation", secondaryOperation)
       .eq("review_version", 1);
-    expect(unrelatedLinks).toEqual([
-      { locked_at: null, locked_checksum: null },
-    ]);
+    expect(unrelatedLinks).toEqual([{ locked_at: null, locked_checksum: null }]);
 
     await admin
       .from("agent_attachments")
@@ -270,9 +259,7 @@ suite("attachment review integration", () => {
       p_conversation_id: conversationIds[0],
       p_operation: "ppid.denied_test",
       p_expected_review_version: 0,
-      p_assignments: [
-        { attachmentId: attachmentIds[0], fieldKey: "ktp" },
-      ],
+      p_assignments: [{ attachmentId: attachmentIds[0], fieldKey: "ktp" }],
     };
     const lockArguments = {
       p_conversation_id: conversationIds[0],
@@ -287,10 +274,7 @@ suite("attachment review integration", () => {
       );
       expect(replaceError).not.toBeNull();
 
-      const { error: lockError } = await client.rpc(
-        "lock_attachment_review",
-        lockArguments,
-      );
+      const { error: lockError } = await client.rpc("lock_attachment_review", lockArguments);
       expect(lockError).not.toBeNull();
     }
   });

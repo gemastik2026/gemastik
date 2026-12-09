@@ -3,7 +3,8 @@ import yazl from "yazl";
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+export const PPTX_MIME =
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 function crc32(data: Uint8Array): number {
   let crc = 0xffffffff;
@@ -59,11 +60,17 @@ startxref
   return new TextEncoder().encode(body);
 })();
 
-export const utf8Fixture: Uint8Array = new TextEncoder().encode("Hello, world! This is a plain text file with valid UTF-8 content.");
+export const utf8Fixture: Uint8Array = new TextEncoder().encode(
+  "Hello, world! This is a plain text file with valid UTF-8 content.",
+);
 
-export const markdownFixture: Uint8Array = new TextEncoder().encode("# Test Document\n\nThis is a **markdown** file with `code` and [links](https://example.com).");
+export const markdownFixture: Uint8Array = new TextEncoder().encode(
+  "# Test Document\n\nThis is a **markdown** file with `code` and [links](https://example.com).",
+);
 
-export const htmlFixture: Uint8Array = new TextEncoder().encode("<!DOCTYPE html><html><head><title>Test</title></head><body><p>Hello</p></body></html>");
+export const htmlFixture: Uint8Array = new TextEncoder().encode(
+  "<!DOCTYPE html><html><head><title>Test</title></head><body><p>Hello</p></body></html>",
+);
 
 export const pngFixture: Uint8Array = (() => {
   const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -366,7 +373,9 @@ export async function initializeFixtures(): Promise<{
 
 export const spoofedPdf: Uint8Array = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
-export const truncatedPdf: Uint8Array = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n");
+export const truncatedPdf: Uint8Array = new TextEncoder().encode(
+  "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n",
+);
 
 export const hugeDimensionPng: Uint8Array = (() => {
   const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);

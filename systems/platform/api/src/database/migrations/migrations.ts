@@ -13,8 +13,8 @@ export class Baseline1700000000001 implements MigrationInterface {
     await queryRunner.query(readSql("0001-baseline.sql"));
   }
 
-  async down(): Promise<void> {
-    throw new Error("The GovAgent baseline is not reversible.");
+  down(): Promise<void> {
+    return Promise.reject(new Error("The GovAgent baseline is not reversible."));
   }
 }
 
@@ -50,8 +50,8 @@ export class RemoveSkillCreator1700000000003 implements MigrationInterface {
     await queryRunner.query(readSql("0003-remove-skill-creator.sql"));
   }
 
-  async down(): Promise<void> {
-    throw new Error("Removing the Skill Creator workflow is not reversible.");
+  down(): Promise<void> {
+    return Promise.reject(new Error("Removing the Skill Creator workflow is not reversible."));
   }
 }
 
@@ -62,8 +62,8 @@ export class RemoveInvitationsAndEmail1700000000004 implements MigrationInterfac
     await queryRunner.query(readSql("0004-remove-invitations-and-email.sql"));
   }
 
-  async down(): Promise<void> {
-    throw new Error("Removing invitations and email delivery is not reversible.");
+  down(): Promise<void> {
+    return Promise.reject(new Error("Removing invitations and email delivery is not reversible."));
   }
 }
 

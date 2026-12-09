@@ -16,10 +16,13 @@ ADMIN_PASSWORD = "password-test-123"
 
 def test_auth_cookie_logout_and_admin_protection(client: TestClient) -> None:
     assert client.get("/api/admin/dashboard/summary").status_code == 401
-    assert client.post(
-        "/api/auth/login",
-        json={"username": ADMIN_USERNAME, "password": "salah"},
-    ).status_code == 401
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"username": ADMIN_USERNAME, "password": "salah"},
+        ).status_code
+        == 401
+    )
 
     login = client.post(
         "/api/auth/login",
@@ -250,9 +253,7 @@ def test_dashboard_groups_activity_by_asia_jakarta_day(
         params={"days": 1},
     )
     assert activity.status_code == 200
-    assert activity.json() == [
-        {"date": "2026-01-01", "requests": 1, "objections": 0}
-    ]
+    assert activity.json() == [{"date": "2026-01-01", "requests": 1, "objections": 0}]
 
 
 def test_admin_objection_list_detail_response_and_private_file(
@@ -276,12 +277,8 @@ def test_admin_objection_list_detail_response_and_private_file(
     assert detail.json()["status"] == "pending"
     assert detail.json()["berkas"]["tipe_mime"] == "application/pdf"
     assert detail.json()["berkas"]["jenis_berkas"] == "dokumen_pendukung"
-    assert [item["jenis_berkas"] for item in detail.json()["berkas_items"]] == [
-        "dokumen_pendukung"
-    ]
-    download = authenticated_client.get(
-        f"/api/admin/keberatan/{objection_id}/berkas/download"
-    )
+    assert [item["jenis_berkas"] for item in detail.json()["berkas_items"]] == ["dokumen_pendukung"]
+    download = authenticated_client.get(f"/api/admin/keberatan/{objection_id}/berkas/download")
     assert download.status_code == 200
     assert download.content == pdf_bytes
     assert download.headers["cache-control"] == "no-store"

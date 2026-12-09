@@ -6,26 +6,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { paginationHref, type PageMeta } from "@/lib/management/pagination";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import type {
   ScrapeJobDetailView,
   ScrapeResultState,
   ScrapeResultSummary,
 } from "@/lib/web-scraping/job-types";
-import { readSafeApiError, type SafeApiError } from "./playground-response";
+import { throwSafeApiError, type SafeApiError } from "./playground-response";
 
 const REVIEW_LIMIT = 100;
 
@@ -69,10 +58,21 @@ function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-center gap-2">
-      <Button type="button" variant="outline" size="sm" onClick={async () => setCopied(await copyText(text))}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          void copyText(text).then(setCopied);
+        }}
+      >
         Copy
       </Button>
-      {copied ? <span role="status" className="text-xs text-muted-foreground">Copied</span> : null}
+      {copied ? (
+        <span role="status" className="text-xs text-muted-foreground">
+          Copied
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -111,11 +111,13 @@ export function JobResultReview({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(contentResults[0]?.id ?? null);
   const [discoverySelected, setDiscoverySelected] = useState<string[]>([]);
-  const [createdJobs, setCreatedJobs] = useState<Array<{ id: string; sourceUrl: string; href: string }>>([]);
+  const [createdJobs, setCreatedJobs] = useState<
+    Array<{ id: string; sourceUrl: string; href: string }>
+  >([]);
   const [submitting, setSubmitting] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [error, setError] = useState<SafeApiError | null>(null);
-  const pageKey = `${resultPageNumber}:${discoveryPageNumber}`;
+  const pageKey = `${String(resultPageNumber)}:${String(discoveryPageNumber)}`;
   const [lastPageKey, setLastPageKey] = useState(pageKey);
   if (lastPageKey !== pageKey) {
     setLastPageKey(pageKey);
@@ -130,7 +132,12 @@ export function JobResultReview({
     setSelectedIds((prev) => {
       if (prev.includes(resultId)) return prev.filter((id) => id !== resultId);
       if (prev.length >= REVIEW_LIMIT) {
-        setError({ status: 0, code: "REVIEW_LIMIT", message: `Pilih maksimal ${REVIEW_LIMIT} hasil.`, fieldErrors: {} });
+        setError({
+          status: 0,
+          code: "REVIEW_LIMIT",
+          message: `Pilih maksimal ${String(REVIEW_LIMIT)} hasil.`,
+          fieldErrors: {},
+        });
         return prev;
       }
       setError(null);
@@ -166,10 +173,12 @@ export function JobResultReview({
           body: JSON.stringify({ decisions }),
         },
       );
-      if (!response.ok) throw await readSafeApiError(response);
-      const updated = await response.json() as ScrapeJobDetailView;
+      if (!response.ok) await throwSafeApiError(response);
+      const updated = (await response.json()) as ScrapeJobDetailView | null;
       setSelectedIds([]);
-      setAnnouncement(`${decisions.length} hasil ${decision === "approve" ? "disetujui" : "ditolak"}.`);
+      setAnnouncement(
+        `${String(decisions.length)} hasil ${decision === "approve" ? "disetujui" : "ditolak"}.`,
+      );
       if (updated && typeof updated === "object" && typeof updated.id === "string") {
         onChanged?.(updated);
       }
@@ -200,11 +209,13 @@ export function JobResultReview({
           body: JSON.stringify({ resultIds: discoverySelected }),
         },
       );
-      if (!response.ok) throw await readSafeApiError(response);
-      const result = await response.json() as { jobs: Array<{ id: string; sourceUrl: string; href: string }> };
+      if (!response.ok) await throwSafeApiError(response);
+      const result = (await response.json()) as {
+        jobs: Array<{ id: string; sourceUrl: string; href: string }>;
+      };
       setCreatedJobs(result.jobs);
       setDiscoverySelected([]);
-      setAnnouncement(`${result.jobs.length} pekerjaan dibuat.`);
+      setAnnouncement(`${String(result.jobs.length)} pekerjaan dibuat.`);
       onReload?.();
     } catch (caught) {
       setError(toSafeError(caught));
@@ -214,7 +225,11 @@ export function JobResultReview({
   }
 
   function downloadJson() {
-    const payload = exportDiscoveries.map(({ canonicalUrl, title, description }) => ({ canonicalUrl, title, description }));
+    const payload = exportDiscoveries.map(({ canonicalUrl, title, description }) => ({
+      canonicalUrl,
+      title,
+      description,
+    }));
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -231,7 +246,9 @@ export function JobResultReview({
           <Empty>
             <EmptyHeader>
               <EmptyTitle>Belum ada hasil</EmptyTitle>
-              <EmptyDescription>Tidak ada hasil yang tersedia untuk pekerjaan ini.</EmptyDescription>
+              <EmptyDescription>
+                Tidak ada hasil yang tersedia untuk pekerjaan ini.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         </CardContent>
@@ -242,13 +259,19 @@ export function JobResultReview({
   return (
     <div className="flex flex-col gap-6">
       {announcement ? <p role="status">{announcement}</p> : null}
-      {error ? <p role="alert" className="text-sm text-destructive">{error.code}: {error.message}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error.code}: {error.message}
+        </p>
+      ) : null}
 
       {contentResults.length > 0 ? (
         <Card id="job-result-review">
           <CardHeader>
             <CardTitle>Review results</CardTitle>
-            <CardDescription>Pilih hasil untuk menyetujui atau menolak pengindeksannya.</CardDescription>
+            <CardDescription>
+              Pilih hasil untuk menyetujui atau menolak pengindeksannya.
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <ul className="flex flex-col gap-2">
@@ -257,18 +280,27 @@ export function JobResultReview({
                 const checked = selectedIds.includes(result.id);
                 const previewing = preview?.id === result.id;
                 return (
-                  <li key={result.id} className="flex items-start gap-3 rounded-lg border border-input px-3 py-2">
+                  <li
+                    key={result.id}
+                    className="flex items-start gap-3 rounded-lg border border-input px-3 py-2"
+                  >
                     {reviewable ? (
                       <Checkbox
                         aria-label={`Select result ${label(result)}`}
                         checked={checked}
                         disabled={submitting || (!checked && selectedIds.length >= REVIEW_LIMIT)}
-                        onCheckedChange={() => toggleContent(result.id)}
+                        onCheckedChange={() => {
+                          toggleContent(result.id);
+                        }}
                       />
-                    ) : <span aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+                    ) : (
+                      <span aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{label(result)}</p>
-                      <p className="truncate text-xs text-muted-foreground">{result.canonicalUrl}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {result.canonicalUrl}
+                      </p>
                       {result.failure ? (
                         <p className="text-xs text-destructive">
                           <span>{result.failure.code}</span>: <span>{result.failure.summary}</span>
@@ -276,7 +308,10 @@ export function JobResultReview({
                       ) : null}
                     </div>
                     {result.knowledgeItem && result.state === "indexed" ? (
-                      <Link className="mt-0.5 shrink-0 text-sm text-primary underline underline-offset-4" href={result.knowledgeItem.href}>
+                      <Link
+                        className="mt-0.5 shrink-0 text-sm text-primary underline underline-offset-4"
+                        href={result.knowledgeItem.href}
+                      >
                         {result.knowledgeItem.title}
                       </Link>
                     ) : null}
@@ -287,7 +322,9 @@ export function JobResultReview({
                       size="sm"
                       aria-pressed={previewing}
                       aria-label={`Preview ${label(result)}`}
-                      onClick={() => setPreviewId(result.id)}
+                      onClick={() => {
+                        setPreviewId(result.id);
+                      }}
                     >
                       Preview
                     </Button>
@@ -295,19 +332,33 @@ export function JobResultReview({
                 );
               })}
             </ul>
-            {paginationBase && resultsPage && resultsPage.totalItems > resultsPage.pageSize ? <NumberedPagination
-              page={resultsPage.page}
-              pageSize={resultsPage.pageSize}
-              totalItems={resultsPage.totalItems}
-              hrefForPage={(page) => paginationHref(paginationBase.pathname, paginationBase.current, "resultsPage", page)}
-              label="Navigasi halaman hasil"
-            /> : null}
+            {paginationBase && resultsPage && resultsPage.totalItems > resultsPage.pageSize ? (
+              <NumberedPagination
+                page={resultsPage.page}
+                pageSize={resultsPage.pageSize}
+                totalItems={resultsPage.totalItems}
+                hrefForPage={(page) =>
+                  paginationHref(
+                    paginationBase.pathname,
+                    paginationBase.current,
+                    "resultsPage",
+                    page,
+                  )
+                }
+                label="Navigasi halaman hasil"
+              />
+            ) : null}
             {preview ? (
-              <div aria-label="Preview" className="flex flex-col gap-1 rounded-lg border border-input bg-muted/40 p-3">
+              <div
+                aria-label="Preview"
+                className="flex flex-col gap-1 rounded-lg border border-input bg-muted/40 p-3"
+              >
                 <p className="font-medium">{preview.title}</p>
                 <p className="truncate text-sm text-muted-foreground">{preview.canonicalUrl}</p>
                 <p className="text-sm">{preview.description}</p>
-                <p className="text-sm">Media type: <span>{preview.mediaType}</span></p>
+                <p className="text-sm">
+                  Media type: <span>{preview.mediaType}</span>
+                </p>
                 <p className="text-sm">Size: {preview.byteSize ?? 0} bytes</p>
               </div>
             ) : null}
@@ -336,18 +387,24 @@ export function JobResultReview({
         <Card aria-label="Map discoveries">
           <CardHeader>
             <CardTitle>Map discoveries</CardTitle>
-            <CardDescription>Salin atau unduh penemuan, lalu pilih untuk membuat pekerjaan Scrape.</CardDescription>
+            <CardDescription>
+              Salin atau unduh penemuan, lalu pilih untuk membuat pekerjaan Scrape.
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
-                onClick={async () => { await copyText(exportDiscoveries.map((result) => result.canonicalUrl).join("\n")); }}
+                onClick={() => {
+                  void copyText(exportDiscoveries.map((result) => result.canonicalUrl).join("\n"));
+                }}
               >
                 Copy All
               </Button>
-              <Button type="button" variant="outline" onClick={downloadJson}>Download JSON</Button>
+              <Button type="button" variant="outline" onClick={downloadJson}>
+                Download JSON
+              </Button>
               <Button
                 type="button"
                 onClick={() => void submitSelection()}
@@ -360,12 +417,19 @@ export function JobResultReview({
               {discoveries.map((result) => {
                 const checked = discoverySelected.includes(result.id);
                 return (
-                  <li key={result.id} className="flex items-start gap-3 rounded-lg border border-input px-3 py-2">
+                  <li
+                    key={result.id}
+                    className="flex items-start gap-3 rounded-lg border border-input px-3 py-2"
+                  >
                     <Checkbox
                       aria-label={`Select discovery ${label(result)}`}
                       checked={checked}
-                      disabled={submitting || (!checked && discoverySelected.length >= REVIEW_LIMIT)}
-                      onCheckedChange={() => toggleDiscovery(result.id)}
+                      disabled={
+                        submitting || (!checked && discoverySelected.length >= REVIEW_LIMIT)
+                      }
+                      onCheckedChange={() => {
+                        toggleDiscovery(result.id);
+                      }}
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{result.title}</p>
@@ -385,18 +449,33 @@ export function JobResultReview({
                 );
               })}
             </ul>
-            {paginationBase && discoveriesPage && discoveriesPage.totalItems > discoveriesPage.pageSize ? <NumberedPagination
-              page={discoveriesPage.page}
-              pageSize={discoveriesPage.pageSize}
-              totalItems={discoveriesPage.totalItems}
-              hrefForPage={(page) => paginationHref(paginationBase.pathname, paginationBase.current, "discoveriesPage", page)}
-              label="Navigasi halaman penemuan"
-            /> : null}
+            {paginationBase &&
+            discoveriesPage &&
+            discoveriesPage.totalItems > discoveriesPage.pageSize ? (
+              <NumberedPagination
+                page={discoveriesPage.page}
+                pageSize={discoveriesPage.pageSize}
+                totalItems={discoveriesPage.totalItems}
+                hrefForPage={(page) =>
+                  paginationHref(
+                    paginationBase.pathname,
+                    paginationBase.current,
+                    "discoveriesPage",
+                    page,
+                  )
+                }
+                label="Navigasi halaman penemuan"
+              />
+            ) : null}
             {createdJobs.length > 0 ? (
               <div aria-label="Created jobs" className="flex flex-col gap-1">
                 <p className="text-sm font-medium">Pekerjaan yang dibuat</p>
                 {createdJobs.map((job) => (
-                  <Link key={job.id} href={job.href} className="truncate text-sm text-primary underline underline-offset-4">
+                  <Link
+                    key={job.id}
+                    href={job.href}
+                    className="truncate text-sm text-primary underline underline-offset-4"
+                  >
                     {job.sourceUrl}
                   </Link>
                 ))}

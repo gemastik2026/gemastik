@@ -4,18 +4,10 @@
     "markdown": "# Semua\n\nKonten penuh.",
     "html": "<article><h1>Semua</h1><p>Konten.</p></article>",
     "rawHtml": "<!DOCTYPE html><html><body>raw</body></html>",
-    "links": [
-      "https://example.go.id/a",
-      "https://example.go.id/b"
-    ],
-    "images": [
-      "https://example.go.id/a.png",
-      "https://example.go.id/b.png"
-    ],
+    "links": ["https://example.go.id/a", "https://example.go.id/b"],
+    "images": ["https://example.go.id/a.png", "https://example.go.id/b.png"],
     "screenshot": "https://example.go.id/screenshots/semua.png",
-    "attributes": [
-      { "selector": "h1", "data-value": "Semua" }
-    ],
+    "attributes": [{ "selector": "h1", "data-value": "Semua" }],
     "metadata": {
       "title": "Semua",
       "description": "Halaman semua format",

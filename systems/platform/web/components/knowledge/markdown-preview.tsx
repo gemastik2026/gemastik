@@ -5,9 +5,31 @@ import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
 const allowedElements = [
-  "h1", "h2", "h3", "h4", "h5", "h6", "p", "a", "blockquote",
-  "ul", "ol", "li", "strong", "em", "del", "hr", "br", "pre", "code",
-  "table", "thead", "tbody", "tr", "th", "td",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "p",
+  "a",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "strong",
+  "em",
+  "del",
+  "hr",
+  "br",
+  "pre",
+  "code",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
 ];
 
 export function safeMarkdownUrl(value: string): string {
@@ -20,10 +42,7 @@ export function safeMarkdownUrl(value: string): string {
   }
 }
 
-export function MarkdownPreview({ markdown, className }: {
-  markdown: string;
-  className?: string;
-}) {
+export function MarkdownPreview({ markdown, className }: { markdown: string; className?: string }) {
   return (
     <div className={cn("prose max-w-none dark:prose-invert", className)}>
       <ReactMarkdown
@@ -34,9 +53,13 @@ export function MarkdownPreview({ markdown, className }: {
         urlTransform={safeMarkdownUrl}
         components={{
           a: ({ href, children }) =>
-            href
-              ? <a href={href} rel="noreferrer noopener">{children}</a>
-              : <>{children}</>,
+            href ? (
+              <a href={href} rel="noreferrer noopener">
+                {children}
+              </a>
+            ) : (
+              <>{children}</>
+            ),
         }}
       >
         {markdown}

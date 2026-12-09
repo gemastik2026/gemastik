@@ -14,7 +14,7 @@ type ModelContent = { type: string; image?: string; text?: string };
 function modelContent(input: unknown): ModelContent[] {
   if (!input || typeof input !== "object" || !("content" in input)) return [];
   const content = (input as { content?: unknown }).content;
-  return Array.isArray(content) ? content as ModelContent[] : [];
+  return Array.isArray(content) ? (content as ModelContent[]) : [];
 }
 
 function encryptedAttachment(bytes: Uint8Array, id: string) {
@@ -26,7 +26,8 @@ function encryptedAttachment(bytes: Uint8Array, id: string) {
   return {
     id,
     conversation_id: convId,
-    detected_mime: bytes === imageFixture || bytes === largeImageFixture ? "image/png" : "application/pdf",
+    detected_mime:
+      bytes === imageFixture || bytes === largeImageFixture ? "image/png" : "application/pdf",
     byte_size: bytes.byteLength,
     checksum: createHash("sha256").update(bytes).digest("hex"),
     object_ref: `encrypted/${convId}/${id}`,
@@ -53,7 +54,10 @@ function mockSupabase() {
     eq: vi.fn().mockReturnThis(),
     in: vi.fn().mockImplementation((_col: string, ids: string[]) => {
       const rows = allRows.filter((r) => ids.includes(r.id));
-      return Promise.resolve({ data: rows.length ? rows : null, error: rows.length ? null : new Error("not found") });
+      return Promise.resolve({
+        data: rows.length ? rows : null,
+        error: rows.length ? null : new Error("not found"),
+      });
     }),
   });
   const storageFrom = vi.fn().mockReturnValue({
@@ -61,7 +65,7 @@ function mockSupabase() {
       const match = allRows.find((r) => r.object_ref === ref);
       if (!match) return { data: null, error: new Error("not found") };
       storageCalls.push({ ref, data: match.ciphertext });
-      return { data: new Blob([Buffer.from(match.ciphertext as Uint8Array)]), error: null };
+      return { data: new Blob([Buffer.from(match.ciphertext)]), error: null };
     }),
   });
   return { from, storageFrom, storageCalls };
@@ -122,7 +126,7 @@ function makeDoc(id: string, overrides: Partial<TurnAttachment> = {}): TurnAttac
 describe("buildTurnModelInput", () => {
   it("keeps an operational identity image metadata-only until the agent chooses to read it", async () => {
     const identityImage = makeImage(enc1.id, { displayName: "KTP.png" });
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Gunakan dokumen ini sebagai KTP untuk pengajuan saya.",
       conversationId: convId,
       attachments: [identityImage],
@@ -137,7 +141,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("delimits trusted metadata without eagerly loading native image content", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Tolong jelaskan gambar ini.",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
@@ -154,7 +158,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("keeps a generic image question intact for agentic reader-tool selection", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "bisakah anda baca gambar ini?",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
@@ -170,7 +174,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("exposes all safe image metadata without loading image bytes", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Lihat banyak gambar.",
       conversationId: convId,
       attachments: [
@@ -192,12 +196,10 @@ describe("buildTurnModelInput", () => {
   });
 
   it("keeps oversized images metadata-only in the initial model input", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Gambar besar.",
       conversationId: convId,
-      attachments: [
-        makeImage(encLarge.id, { byteSize: largeImageFixture.byteLength }),
-      ],
+      attachments: [makeImage(encLarge.id, { byteSize: largeImageFixture.byteLength })],
     });
 
     const hasImage = modelContent(result.input[0]).some(
@@ -209,7 +211,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("documents not in NATIVE_IMAGE_MIMES remain metadata-only", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Baca PDF ini.",
       conversationId: convId,
       attachments: [makeDoc(encPdf.id)],
@@ -238,7 +240,7 @@ describe("buildTurnModelInput", () => {
       contextState: "unavailable",
       contextFailureCode: "UNSUPPORTED_MIME",
     });
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Tolong baca kedua file ini.",
       conversationId: convId,
       attachments: [failed, unavailable],
@@ -263,7 +265,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("uses server-detected MIME in metadata without creating a data URL", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Lihat gambar.",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
@@ -306,7 +308,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("cleanup remains idempotent for metadata-only input", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Lihat.",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
@@ -319,7 +321,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("manifest contains only safe metadata fields", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Lihat.",
       conversationId: convId,
       attachments: [makeImage(enc1.id), makeDoc(encPdf.id)],
@@ -332,9 +334,7 @@ describe("buildTurnModelInput", () => {
     expect(textContent.text).not.toContain("object_ref");
     expect(textContent.text).not.toContain("object_iv");
     expect(textContent.text).not.toContain("checksum");
-    const manifest = JSON.parse(
-      textContent.text.match(/\[([\s\S]*?)\]/)?.[0] ?? "[]",
-    );
+    const manifest = JSON.parse(textContent.text.match(/\[([\s\S]*?)\]/)?.[0] ?? "[]");
     for (const entry of manifest) {
       expect(entry).toHaveProperty("id");
       expect(entry).toHaveProperty("displayName");
@@ -350,7 +350,7 @@ describe("buildTurnModelInput", () => {
 
   it("includes prior conversation attachments in the trusted manifest without loading them", async () => {
     const prior = makeDoc("00000000-0000-4000-8000-000000000099");
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Tolong lanjutkan pembahasan file sebelumnya.",
       conversationId: convId,
       attachments: [],
@@ -378,7 +378,7 @@ describe("buildTurnModelInput", () => {
       displayName: "75 SI408 – Software Testing (1).pdf",
       createdAt: "2026-08-09T10:00:00.000Z",
     };
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "siapa penanggung jawab mata kuliah ini",
       conversationId: convId,
       attachments: [newest],
@@ -402,7 +402,7 @@ describe("buildTurnModelInput", () => {
   });
 
   it("text-only with no attachments still produces valid trusted prompt", async () => {
-    const result = await buildTurnModelInput({
+    const result = buildTurnModelInput({
       text: "Halo.",
       conversationId: convId,
       attachments: [],

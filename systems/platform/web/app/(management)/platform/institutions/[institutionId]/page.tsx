@@ -32,14 +32,18 @@ export default async function InstitutionDetailPage({
           <CardDescription>Informasi non-sensitif untuk pengelolaan platform.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
-          <p>Status: <StatusBadge status={detail.institution.status} /></p>
+          <p>
+            Status: <StatusBadge status={detail.institution.status} />
+          </p>
           <p>ID instansi: {detail.institution.id}</p>
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
           <CardTitle>Logo instansi</CardTitle>
-          <CardDescription>Logo akan tampil pada sidebar seluruh workspace instansi ini.</CardDescription>
+          <CardDescription>
+            Logo akan tampil pada sidebar seluruh workspace instansi ini.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <InstitutionLogoForm
@@ -52,7 +56,9 @@ export default async function InstitutionDetailPage({
       <Card>
         <CardHeader>
           <CardTitle>Admin instansi</CardTitle>
-          <CardDescription>Menonaktifkan admin tidak menghapus akun atau data tenant.</CardDescription>
+          <CardDescription>
+            Menonaktifkan admin tidak menghapus akun atau data tenant.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <MemberTable institutionId={detail.institution.id} members={detail.members} />
@@ -60,12 +66,14 @@ export default async function InstitutionDetailPage({
             page={detail.membersPage.page}
             pageSize={detail.membersPage.pageSize}
             totalItems={detail.membersPage.totalItems}
-            hrefForPage={(page) => paginationHref(
-              `/platform/institutions/${detail.institution.id}`,
-              {},
-              "membersPage",
-              page,
-            )}
+            hrefForPage={(page) =>
+              paginationHref(
+                `/platform/institutions/${detail.institution.id}`,
+                {},
+                "membersPage",
+                page,
+              )
+            }
           />
         </CardContent>
       </Card>

@@ -188,9 +188,7 @@ def find_source_file(stored_path: str, source_root: Path) -> Path:
     source_root = source_root.resolve()
     candidates: list[Path] = []
     raw_path = Path(raw)
-    posix_parts = [
-        part for part in PurePosixPath(raw).parts if part not in ("", ".", "/")
-    ]
+    posix_parts = [part for part in PurePosixPath(raw).parts if part not in ("", ".", "/")]
     if ".." in posix_parts:
         raise MigrationError(f"Path traversal ditolak: {stored_path!r}")
 
@@ -205,9 +203,7 @@ def find_source_file(stored_path: str, source_root: Path) -> Path:
     # final `uploads` segment. This also handles Windows drive paths after slash
     # normalization when the migration runs on Linux.
     lowered_parts = [part.lower() for part in posix_parts]
-    upload_indexes = [
-        index for index, part in enumerate(lowered_parts) if part == "uploads"
-    ]
+    upload_indexes = [index for index, part in enumerate(lowered_parts) if part == "uploads"]
     if upload_indexes:
         suffix = posix_parts[upload_indexes[-1] + 1 :]
         if suffix:
@@ -270,9 +266,7 @@ def validate_text_lengths(row: dict[str, Any]) -> None:
                 f"Permohonan {row['id_permohonan']}: {key} melebihi {limit} karakter"
             )
     if not re.fullmatch(r"\d{16}", str(row["nik"])):
-        raise MigrationError(
-            f"Permohonan {row['id_permohonan']}: NIK legacy harus tepat 16 digit"
-        )
+        raise MigrationError(f"Permohonan {row['id_permohonan']}: NIK legacy harus tepat 16 digit")
 
 
 def assert_target_ready(connection: psycopg.Connection[Any]) -> None:
@@ -283,9 +277,7 @@ def assert_target_ready(connection: psycopg.Connection[Any]) -> None:
         cursor.execute("SELECT version_num FROM alembic_version")
         revisions = {row[0] for row in cursor.fetchall()}
         if revisions != {"20260722_03"}:
-            raise MigrationError(
-                "Target harus berada tepat pada revision Alembic 20260722_03"
-            )
+            raise MigrationError("Target harus berada tepat pada revision Alembic 20260722_03")
         for table in TARGET_TABLES:
             cursor.execute("SELECT to_regclass(%s)", (f"public.{table}",))
             if cursor.fetchone()[0] is None:
@@ -294,9 +286,7 @@ def assert_target_ready(connection: psycopg.Connection[Any]) -> None:
                 )
             cursor.execute(f'SELECT count(*) FROM "{table}"')
             if cursor.fetchone()[0] != 0:
-                raise MigrationError(
-                    f"Target harus kosong; tabel {table!r} sudah berisi data"
-                )
+                raise MigrationError(f"Target harus kosong; tabel {table!r} sudah berisi data")
 
 
 def read_legacy(connection: psycopg.Connection[Any]) -> dict[str, list[dict[str, Any]]]:
@@ -421,8 +411,7 @@ def transform_legacy(
             selected_rows[key] = (row, kind)
         else:
             warnings.append(
-                f"Berkas legacy duplikat {row['id_berkas']} dilewati; "
-                f"versi terbaru {kind} dipakai"
+                f"Berkas legacy duplikat {row['id_berkas']} dilewati; versi terbaru {kind} dipakai"
             )
 
     for row, kind in sorted(
@@ -490,7 +479,9 @@ def transform_legacy(
     }, warnings
 
 
-def insert_target(connection: psycopg.Connection[Any], data: dict[str, list[dict[str, Any]]]) -> None:
+def insert_target(
+    connection: psycopg.Connection[Any], data: dict[str, list[dict[str, Any]]]
+) -> None:
     with connection.cursor() as cursor:
         cursor.executemany(
             """
@@ -592,9 +583,7 @@ def cleanup_new_files(paths: list[Path]) -> None:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--legacy-database-url", default=os.getenv("LEGACY_DATABASE_URL")
-    )
+    parser.add_argument("--legacy-database-url", default=os.getenv("LEGACY_DATABASE_URL"))
     parser.add_argument("--target-database-url", default=target_dsn_from_environment())
     parser.add_argument("--legacy-upload-dir", type=Path, required=True)
     parser.add_argument(
@@ -622,11 +611,10 @@ def main(argv: list[str] | None = None) -> int:
     committed = False
 
     try:
-        with psycopg.connect(
-            database_dsn(args.legacy_database_url), row_factory=dict_row
-        ) as source, psycopg.connect(
-            database_dsn(args.target_database_url, require_ssl=True)
-        ) as target:
+        with (
+            psycopg.connect(database_dsn(args.legacy_database_url), row_factory=dict_row) as source,
+            psycopg.connect(database_dsn(args.target_database_url, require_ssl=True)) as target,
+        ):
             source.execute("SET TRANSACTION READ ONLY")
             if database_identity(source) == database_identity(target):
                 raise MigrationError("Database legacy dan target harus berbeda")

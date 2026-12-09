@@ -40,7 +40,7 @@ export class AttachmentWorkerService {
     this.config = configService.getOrThrow<AppConfig>("app");
     this.key = Buffer.from(this.config.GOV_AGENT_ATTACHMENT_KEY, "base64");
     this.workerId =
-      this.config.WORKER_ID ?? `attachment-${process.pid}-${Date.now()}`;
+      this.config.WORKER_ID ?? `attachment-${String(process.pid)}-${String(Date.now())}`;
   }
 
   async tick(): Promise<boolean> {
@@ -49,7 +49,7 @@ export class AttachmentWorkerService {
          from public.claim_attachment_job($1, $2)`,
       [this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
-    const job = jobs[0];
+    const job = jobs.at(0);
     if (!job) return false;
 
     try {
@@ -65,20 +65,21 @@ export class AttachmentWorkerService {
           [job.attachment_id],
         );
       }
-      await this.dataSource.query(
-        `select public.complete_attachment_job($1, $2)`,
-        [job.id, this.workerId],
-      );
+      await this.dataSource.query(`select public.complete_attachment_job($1, $2)`, [
+        job.id,
+        this.workerId,
+      ]);
     } catch (error) {
       const code =
         error instanceof Error && /^[A-Z_]{3,100}$/.test(error.message)
           ? error.message
           : "PROCESSING_FAILED";
       this.logger.warn(`Attachment job ${job.id} failed: ${code}`);
-      await this.dataSource.query(
-        `select public.fail_attachment_job($1, $2, $3)`,
-        [job.id, this.workerId, code],
-      );
+      await this.dataSource.query(`select public.fail_attachment_job($1, $2, $3)`, [
+        job.id,
+        this.workerId,
+        code,
+      ]);
     }
     return true;
   }
@@ -90,7 +91,7 @@ export class AttachmentWorkerService {
          from public.agent_attachments where id = $1`,
       [job.attachment_id],
     );
-    const attachment = rows[0];
+    const attachment = rows.at(0);
     if (!attachment) throw new Error("ATTACHMENT_NOT_FOUND");
 
     const ciphertext = await this.storage.getObjectBytes(
@@ -101,10 +102,7 @@ export class AttachmentWorkerService {
       {
         ciphertext: new Uint8Array(ciphertext),
         iv: Buffer.from(attachment.object_iv, "hex"),
-        authenticationTag: Buffer.from(
-          attachment.object_authentication_tag,
-          "hex",
-        ),
+        authenticationTag: Buffer.from(attachment.object_authentication_tag, "hex"),
       },
       this.key,
       {
@@ -120,15 +118,11 @@ export class AttachmentWorkerService {
       throw new Error("PARSER_UNAVAILABLE");
     }
 
-    const artifact = encryptAttachmentObject(
-      new TextEncoder().encode(text),
-      this.key,
-      {
-        conversationId: attachment.conversation_id,
-        attachmentId: attachment.id,
-        purpose: "artifact",
-      },
-    );
+    const artifact = encryptAttachmentObject(new TextEncoder().encode(text), this.key, {
+      conversationId: attachment.conversation_id,
+      attachmentId: attachment.id,
+      purpose: "artifact",
+    });
     const artifactKey = `artifacts/${attachment.id}/parsed.txt`;
     await this.storage.putObject({
       bucket: this.storage.buckets.attachments,

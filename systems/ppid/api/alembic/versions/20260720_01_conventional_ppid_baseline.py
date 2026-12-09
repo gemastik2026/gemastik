@@ -85,9 +85,7 @@ def upgrade() -> None:
         sa.Column("rincian_informasi", sa.Text(), nullable=False),
         sa.Column("tujuan_penggunaan", sa.Text(), nullable=False),
         sa.Column("cara_memperoleh", sa.String(length=100), nullable=False),
-        sa.Column(
-            "cara_mendapatkan_salinan", sa.String(length=100), nullable=False
-        ),
+        sa.Column("cara_mendapatkan_salinan", sa.String(length=100), nullable=False),
         sa.Column(
             "status",
             sa.String(length=20),
@@ -129,9 +127,7 @@ def upgrade() -> None:
         unique=True,
         schema="ppid",
     )
-    op.create_index(
-        "ix_permohonan_informasi_nik", "permohonan_informasi", ["nik"], schema="ppid"
-    )
+    op.create_index("ix_permohonan_informasi_nik", "permohonan_informasi", ["nik"], schema="ppid")
 
     op.create_table(
         "berkas_dokumen",
@@ -148,18 +144,14 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.CheckConstraint(
-            "jenis_berkas IN ('ktp', 'tor', 'result')", name="ck_berkas_jenis"
-        ),
+        sa.CheckConstraint("jenis_berkas IN ('ktp', 'tor', 'result')", name="ck_berkas_jenis"),
         sa.ForeignKeyConstraint(
             ["permohonan_id"],
             ["ppid.permohonan_informasi.id"],
             name="fk_berkas_permohonan",
             ondelete="CASCADE",
         ),
-        sa.UniqueConstraint(
-            "permohonan_id", "jenis_berkas", name="uq_berkas_permohonan_jenis"
-        ),
+        sa.UniqueConstraint("permohonan_id", "jenis_berkas", name="uq_berkas_permohonan_jenis"),
         schema="ppid",
     )
     op.create_index(
@@ -172,25 +164,17 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # The ppid schema itself is left in place; alembic_version lives there.
-    op.drop_index(
-        "ix_berkas_dokumen_permohonan_id", table_name="berkas_dokumen", schema="ppid"
-    )
+    op.drop_index("ix_berkas_dokumen_permohonan_id", table_name="berkas_dokumen", schema="ppid")
     op.drop_table("berkas_dokumen", schema="ppid")
-    op.drop_index(
-        "ix_permohonan_informasi_nik", table_name="permohonan_informasi", schema="ppid"
-    )
+    op.drop_index("ix_permohonan_informasi_nik", table_name="permohonan_informasi", schema="ppid")
     op.drop_index(
         "ix_permohonan_informasi_ticket_number",
         table_name="permohonan_informasi",
         schema="ppid",
     )
     op.drop_table("permohonan_informasi", schema="ppid")
-    op.drop_index(
-        "ix_public_information_category", table_name="public_information", schema="ppid"
-    )
-    op.drop_index(
-        "ix_public_information_slug", table_name="public_information", schema="ppid"
-    )
+    op.drop_index("ix_public_information_category", table_name="public_information", schema="ppid")
+    op.drop_index("ix_public_information_slug", table_name="public_information", schema="ppid")
     op.drop_table("public_information", schema="ppid")
     op.drop_index("ix_users_username", table_name="users", schema="ppid")
     op.drop_table("users", schema="ppid")

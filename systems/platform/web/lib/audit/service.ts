@@ -4,10 +4,19 @@ import { apiServerRequest } from "@/lib/api/server-request";
 import { authorizePlatform, authorizeWorkspace } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import type { Json } from "@/lib/supabase/database.types";
-import { parseResourceOwnerFilter, type ResourceOwnerFilter } from "@/lib/resources/management-context";
+import {
+  parseResourceOwnerFilter,
+  type ResourceOwnerFilter,
+} from "@/lib/resources/management-context";
 import { z } from "zod";
 import { sanitizeAuditMetadata } from "./sanitize";
-import { cursorPage, parseCursor, validateCursor, type CursorPage, type StableCursor } from "@/lib/management/query";
+import {
+  cursorPage,
+  parseCursor,
+  validateCursor,
+  type CursorPage,
+  type StableCursor,
+} from "@/lib/management/query";
 import {
   AUDIT_PAGE_SIZE,
   pageMeta,
@@ -22,10 +31,16 @@ export {
   type ResourceAuditOwner,
 } from "./writer";
 
-const optionalText = z.preprocess((value) => value === "" ? undefined : value, z.string().trim().max(100).optional());
-const optionalIso = z.preprocess((value) => value === "" ? undefined : value, z.string().datetime({ offset: true }).optional());
+const optionalText = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.string().trim().max(100).optional(),
+);
+const optionalIso = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.iso.datetime({ offset: true }).optional(),
+);
 const auditFilters = z.object({
-  actor: z.preprocess((value) => value === "" ? undefined : value, z.string().uuid().optional()),
+  actor: z.preprocess((value) => (value === "" ? undefined : value), z.uuid().optional()),
   action: optionalText,
   object: optionalText,
   result: optionalText,
@@ -34,9 +49,15 @@ const auditFilters = z.object({
   limit: z.coerce.number().int().positive().max(100).catch(50),
 });
 
-export type ParsedFilters = z.infer<typeof auditFilters> & { cursor: StableCursor | null; page: number; numbered?: boolean };
+export type ParsedFilters = z.infer<typeof auditFilters> & {
+  cursor: StableCursor | null;
+  page: number;
+  numbered?: boolean;
+};
 
-export function parseAuditFilters(input: Record<string, string | string[] | undefined>): ParsedFilters {
+export function parseAuditFilters(
+  input: Record<string, string | string[] | undefined>,
+): ParsedFilters {
   const normalized = Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
   );
@@ -48,15 +69,25 @@ export function parseAuditFilters(input: Record<string, string | string[] | unde
       value: z.iso.datetime({ offset: true }),
       id: z.string().min(1).max(50),
     });
-  } catch { cursor = null; }
+  } catch {
+    cursor = null;
+  }
   const filters = auditFilters.parse(normalized);
   return { ...filters, cursor, page };
 }
 
 export type AuditListItem = {
-  id: number; actorId: string; actorName: string | null; actorEmail: string;
-  action: string; objectType: string; objectId: string; result: string;
-  createdAt: string; metadata: Record<string, Json>; ownerLabel?: string;
+  id: number;
+  actorId: string;
+  actorName: string | null;
+  actorEmail: string;
+  action: string;
+  objectType: string;
+  objectId: string;
+  result: string;
+  createdAt: string;
+  metadata: Record<string, Json>;
+  ownerLabel?: string;
 };
 
 export type AuditOwnerOption = { value: string; label: string };
@@ -68,11 +99,17 @@ export type PlatformAuditData = {
 };
 
 type ReaderDependencies = {
-  query: (filters: ParsedFilters & { institutionId: string; institutionSlug?: string }) => Promise<CursorPage<AuditListItem>>;
+  query: (
+    filters: ParsedFilters & { institutionId: string; institutionSlug?: string },
+  ) => Promise<CursorPage<AuditListItem>>;
 };
 
 export function createTenantAuditReader(dependencies: ReaderDependencies) {
-  return async (actor: VerifiedActor, slug: string, input: Record<string, string | string[] | undefined>) => {
+  return async (
+    actor: VerifiedActor,
+    slug: string,
+    input: Record<string, string | string[] | undefined>,
+  ) => {
     const membership = authorizeTenantAudit(actor, slug);
     return dependencies.query({
       ...parseAuditFilters(input),
@@ -85,7 +122,9 @@ export function createTenantAuditReader(dependencies: ReaderDependencies) {
 export type PlatformAuditReaderDependencies = {
   authorize: (actor: VerifiedActor) => void;
   loadOwnerOptions: () => Promise<AuditOwnerOption[]>;
-  query: (filters: ParsedFilters & { ownerFilter: ResourceOwnerFilter }) => Promise<CursorPage<AuditListItem> & PageMeta>;
+  query: (
+    filters: ParsedFilters & { ownerFilter: ResourceOwnerFilter },
+  ) => Promise<CursorPage<AuditListItem> & PageMeta>;
 };
 
 export function normalizePlatformAuditOwnerFilter(
@@ -93,14 +132,10 @@ export function normalizePlatformAuditOwnerFilter(
   options: AuditOwnerOption[],
 ): ResourceOwnerFilter {
   if (filter.kind !== "institution") return filter;
-  return options.some((option) => option.value === filter.institutionId)
-    ? filter
-    : { kind: "all" };
+  return options.some((option) => option.value === filter.institutionId) ? filter : { kind: "all" };
 }
 
-export function createPlatformAuditReader(
-  dependencies: PlatformAuditReaderDependencies,
-) {
+export function createPlatformAuditReader(dependencies: PlatformAuditReaderDependencies) {
   return async (
     actor: VerifiedActor,
     input: Record<string, string | string[] | undefined>,
@@ -125,8 +160,16 @@ export function authorizeTenantAudit(actor: VerifiedActor, slug: string) {
 }
 
 type AuditQueryRow = {
-  id: number; institution_id?: string | null; actor_id: string; action: string; object_type: string; object_id: string;
-  result: string; created_at: string; metadata: Json; profiles: { display_name: string | null; email: string } | null;
+  id: number;
+  institution_id?: string | null;
+  actor_id: string;
+  action: string;
+  object_type: string;
+  object_id: string;
+  result: string;
+  created_at: string;
+  metadata: Json;
+  profiles: { display_name: string | null; email: string } | null;
 };
 
 export function toAuditListItem(event: AuditQueryRow, ownerLabel?: string): AuditListItem {
@@ -141,7 +184,10 @@ export function toAuditListItem(event: AuditQueryRow, ownerLabel?: string): Audi
     objectId: event.object_id,
     result: event.result,
     createdAt: event.created_at,
-    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<string, Json>,
+    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<
+      string,
+      Json
+    >,
     ...(ownerLabel ? { ownerLabel } : {}),
   };
 }
@@ -175,15 +221,15 @@ function apiEventToAuditItem(event: AuditApiEvent, ownerLabel?: string): AuditLi
     objectId: event.object_id ?? event.target_id ?? "",
     result: event.result,
     createdAt: event.created_at,
-    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<string, Json>,
+    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<
+      string,
+      Json
+    >,
     ...(ownerLabel ? { ownerLabel } : {}),
   };
 }
 
-function filterApiEvents(
-  events: AuditApiEvent[],
-  filters: ParsedFilters,
-): AuditApiEvent[] {
+function filterApiEvents(events: AuditApiEvent[], filters: ParsedFilters): AuditApiEvent[] {
   return events.filter((event) => {
     if (filters.actor && event.actor_id !== filters.actor) return false;
     if (filters.action && event.action !== filters.action) return false;
@@ -200,21 +246,19 @@ function pageFromApiEvents(
   filters: ParsedFilters,
   labelFor?: (event: AuditApiEvent) => string | undefined,
 ): CursorPage<AuditListItem> {
-  const filtered = filterApiEvents(events, filters)
-    .sort((left, right) => {
-      const compared = left.created_at.localeCompare(right.created_at)
-        || left.id - right.id;
-      return filters.cursor?.direction === "previous" ? compared : -compared;
-    });
+  const filtered = filterApiEvents(events, filters).sort((left, right) => {
+    const compared = left.created_at.localeCompare(right.created_at) || left.id - right.id;
+    return filters.cursor?.direction === "previous" ? compared : -compared;
+  });
   let rows = filtered;
   if (filters.cursor) {
     const { value, id } = filters.cursor;
     const cursorId = Number(id);
-    rows = rows.filter((event) => (
+    rows = rows.filter((event) =>
       filters.cursor?.direction === "previous"
         ? event.created_at > value || (event.created_at === value && event.id > cursorId)
-        : event.created_at < value || (event.created_at === value && event.id < cursorId)
-    ));
+        : event.created_at < value || (event.created_at === value && event.id < cursorId),
+    );
   }
   return cursorPage({
     rows: rows
@@ -226,7 +270,9 @@ function pageFromApiEvents(
   });
 }
 
-async function queryTenantAudit(filters: ParsedFilters & { institutionId: string; institutionSlug?: string }) {
+async function queryTenantAudit(
+  filters: ParsedFilters & { institutionId: string; institutionSlug?: string },
+) {
   if (!filters.institutionSlug) throw new Error("Audit tidak dapat dimuat.");
   const result = await apiServerRequest<{ events: AuditApiEvent[] }>(
     `/api/workspaces/${filters.institutionSlug}/audit?limit=200`,
@@ -253,7 +299,9 @@ export async function loadPlatformAuditOwnerOptions(): Promise<AuditOwnerOption[
 
 type PlatformAuditQueryFilters = ParsedFilters & { ownerFilter: ResourceOwnerFilter };
 
-export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Promise<CursorPage<AuditListItem> & PageMeta> {
+export async function queryPlatformAudit(
+  filters: PlatformAuditQueryFilters,
+): Promise<CursorPage<AuditListItem> & PageMeta> {
   try {
     if (!filters.numbered) {
       const legacy = await apiServerRequest<{ events: AuditApiEvent[] }>(
@@ -267,11 +315,11 @@ export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Pr
         }
         return true;
       });
-      const page = pageFromApiEvents(events, filters, (event) => (
+      const page = pageFromApiEvents(events, filters, (event) =>
         event.institution_id === null
           ? "Platform"
-          : event.institution_name ?? "Instansi tidak tersedia"
-      ));
+          : (event.institution_name ?? "Instansi tidak tersedia"),
+      );
       return {
         ...page,
         ...pageMeta(filters.page, AUDIT_PAGE_SIZE, events.length),
@@ -308,11 +356,14 @@ export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Pr
         }
         return true;
       })
-      .map((event) => apiEventToAuditItem(event, (
-        event.institution_id === null
-          ? "Platform"
-          : event.institution_name ?? "Instansi tidak tersedia"
-      )));
+      .map((event) =>
+        apiEventToAuditItem(
+          event,
+          event.institution_id === null
+            ? "Platform"
+            : (event.institution_name ?? "Instansi tidak tersedia"),
+        ),
+      );
     const meta = pageMeta(
       result.data.page ?? filters.page,
       result.data.pageSize ?? AUDIT_PAGE_SIZE,
@@ -331,7 +382,9 @@ export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Pr
 }
 
 export const listPlatformAuditEvents = createPlatformAuditReader({
-  authorize: (actor) => { authorizePlatform(actor); },
+  authorize: (actor) => {
+    authorizePlatform(actor);
+  },
   loadOwnerOptions: loadPlatformAuditOwnerOptions,
   query: queryPlatformAudit,
 });

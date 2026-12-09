@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import { KnowledgeEditor } from "@/components/knowledge/knowledge-editor";
 import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
@@ -8,8 +16,14 @@ import { KnowledgeDangerZone } from "@/components/knowledge/knowledge-danger-zon
 import { KnowledgeMetadataPanel } from "@/components/knowledge/knowledge-metadata-panel";
 import { KnowledgeProcessingStatus } from "@/components/knowledge/knowledge-processing-status";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -49,14 +63,14 @@ function isActiveStatus(
   sourceStatus: KnowledgeSourceDetail["status"],
 ): boolean {
   return (
-    latestJob?.status === "pending"
-    || latestJob?.status === "processing"
-    || latestRevision?.status === "pending"
-    || latestRevision?.status === "processing"
-    || latestRevision?.status === "indexing"
-    || sourceStatus === "pending"
-    || sourceStatus === "processing"
-    || sourceStatus === "indexing"
+    latestJob?.status === "pending" ||
+    latestJob?.status === "processing" ||
+    latestRevision?.status === "pending" ||
+    latestRevision?.status === "processing" ||
+    latestRevision?.status === "indexing" ||
+    sourceStatus === "pending" ||
+    sourceStatus === "processing" ||
+    sourceStatus === "indexing"
   );
 }
 
@@ -70,10 +84,8 @@ export function KnowledgeSourceDetail({
 }: KnowledgeSourceDetailProps) {
   const router = useRouter();
 
-  const [editorState, dispatch] = useReducer(
-    knowledgeEditorReducer,
-    detail,
-    (initial) => createKnowledgeEditorState({
+  const [editorState, dispatch] = useReducer(knowledgeEditorReducer, detail, (initial) =>
+    createKnowledgeEditorState({
       title: initial.title,
       markdown: initial.markdown ?? "",
       editVersion: initial.editVersion,
@@ -95,7 +107,9 @@ export function KnowledgeSourceDetail({
     statusRef.current = { latestJob, latestRevision, sourceStatus };
   }, [editorState, latestJob, latestRevision, sourceStatus]);
 
-  const bumpPoll = useCallback(() => setPollNonce((nonce) => nonce + 1), []);
+  const bumpPoll = useCallback(() => {
+    setPollNonce((nonce) => nonce + 1);
+  }, []);
   const [, startTransition] = useTransition();
 
   const runSave = useCallback(
@@ -173,32 +187,33 @@ export function KnowledgeSourceDetail({
   }, [deleteAction, detail.id, institutionSlug, router]);
 
   useEffect(() => {
-    let cancelled = false;
+    const cancelState = { cancelled: false };
+    const isCancelled = () => cancelState.cancelled;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function loop() {
-      if (cancelled) return;
+      if (isCancelled()) return;
       const current = statusRef.current;
       if (!isActiveStatus(current.latestJob, current.latestRevision, current.sourceStatus)) return;
       let snapshot: KnowledgeProcessingSnapshot;
       try {
         snapshot = await statusAction(detail.id);
       } catch {
-        if (!cancelled) timer = setTimeout(loop, POLL_INTERVAL_MS);
+        if (!isCancelled()) timer = setTimeout(() => void loop(), POLL_INTERVAL_MS);
         return;
       }
-      if (cancelled) return;
+      if (isCancelled()) return;
       startTransition(() => {
         setLatestJob(snapshot.latestJob);
         setLatestRevision(snapshot.latestRevision);
         setSourceStatus(snapshot.sourceStatus);
       });
       if (isActiveStatus(snapshot.latestJob, snapshot.latestRevision, snapshot.sourceStatus)) {
-        if (!cancelled) timer = setTimeout(loop, POLL_INTERVAL_MS);
+        if (!isCancelled()) timer = setTimeout(() => void loop(), POLL_INTERVAL_MS);
       }
     }
-    timer = setTimeout(loop, POLL_INTERVAL_MS);
+    timer = setTimeout(() => void loop(), POLL_INTERVAL_MS);
     return () => {
-      cancelled = true;
+      cancelState.cancelled = true;
       if (timer) clearTimeout(timer);
     };
   }, [statusAction, detail.id, pollNonce, startTransition]);
@@ -207,9 +222,7 @@ export function KnowledgeSourceDetail({
   useUnsavedChanges(dirty);
 
   const originalHref =
-    detail.kind === "file"
-      ? `/workspace/${institutionSlug}/knowledge/${detail.id}/original`
-      : null;
+    detail.kind === "file" ? `/workspace/${institutionSlug}/knowledge/${detail.id}/original` : null;
 
   let content: ReactNode;
   if (detail.contentState === "content_unavailable") {
@@ -217,9 +230,7 @@ export function KnowledgeSourceDetail({
       <Card>
         <CardHeader>
           <CardTitle>Menunggu hasil parser</CardTitle>
-          <CardDescription>
-            Hasil parser untuk item ini belum disetujui.
-          </CardDescription>
+          <CardDescription>Hasil parser untuk item ini belum disetujui.</CardDescription>
         </CardHeader>
         <CardContent>
           <a
@@ -235,8 +246,8 @@ export function KnowledgeSourceDetail({
         <CardHeader>
           <CardTitle>Markdown tidak tersedia</CardTitle>
           <CardDescription>
-            Markdown tersimpan untuk item ini tidak tersedia, sehingga tidak dapat
-            ditampilkan atau disunting.
+            Markdown tersimpan untuk item ini tidak tersedia, sehingga tidak dapat ditampilkan atau
+            disunting.
           </CardDescription>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
@@ -264,12 +275,22 @@ export function KnowledgeSourceDetail({
         state={editorState}
         latestJob={latestJob}
         latestRevision={latestRevision}
-        onTitleChange={(value) => dispatch({ type: "draftTitleChanged", value })}
-        onMarkdownChange={(value) => dispatch({ type: "draftMarkdownChanged", value })}
-        onReset={() => dispatch({ type: "reset" })}
+        onTitleChange={(value) => {
+          dispatch({ type: "draftTitleChanged", value });
+        }}
+        onMarkdownChange={(value) => {
+          dispatch({ type: "draftMarkdownChanged", value });
+        }}
+        onReset={() => {
+          dispatch({ type: "reset" });
+        }}
         onSave={handleSave}
-        onLoadLatest={() => { void handleLoadLatest(); }}
-        onOverwrite={() => setOverwriteOpen(true)}
+        onLoadLatest={() => {
+          void handleLoadLatest();
+        }}
+        onOverwrite={() => {
+          setOverwriteOpen(true);
+        }}
       />
     );
   }
@@ -289,10 +310,7 @@ export function KnowledgeSourceDetail({
             sourceStatus={sourceStatus}
           />
         </div>
-        <aside
-          data-testid="knowledge-aside"
-          className="order-2 flex flex-col gap-6 lg:order-none"
-        >
+        <aside data-testid="knowledge-aside" className="order-2 flex flex-col gap-6 lg:order-none">
           <KnowledgeMetadataPanel detail={detail} originalHref={originalHref} />
           <KnowledgeDangerZone onDelete={handleDelete} />
         </aside>
@@ -302,8 +320,8 @@ export function KnowledgeSourceDetail({
           <AlertDialogHeader>
             <AlertDialogTitle>Timpa dengan perubahan saya?</AlertDialogTitle>
             <AlertDialogDescription>
-              Perubahan di editor akan dikirim sebagai versi baru dan menggantikan versi
-              terbaru yang tersimpan.
+              Perubahan di editor akan dikirim sebagai versi baru dan menggantikan versi terbaru
+              yang tersimpan.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

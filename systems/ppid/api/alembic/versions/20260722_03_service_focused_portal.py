@@ -174,17 +174,14 @@ def upgrade() -> None:
             "FOR ALL TO ppid_app USING (true) WITH CHECK (true)"
         )
 
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON TABLE ppid.keberatan_informasi TO ppid_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE ppid.keberatan_informasi TO ppid_app")
     op.execute("GRANT SELECT, INSERT ON TABLE ppid.berkas_keberatan TO ppid_app")
     op.execute(
         "GRANT USAGE, SELECT ON SEQUENCE "
         "ppid.keberatan_informasi_id_seq, ppid.berkas_keberatan_id_seq TO ppid_app"
     )
     op.execute(
-        "REVOKE ALL PRIVILEGES ON TABLE "
-        "ppid.keberatan_informasi, ppid.berkas_keberatan FROM PUBLIC"
+        "REVOKE ALL PRIVILEGES ON TABLE ppid.keberatan_informasi, ppid.berkas_keberatan FROM PUBLIC"
     )
     op.execute(
         "REVOKE ALL PRIVILEGES ON SEQUENCE "
@@ -197,9 +194,7 @@ def upgrade() -> None:
 
     # Articles/CMS are outside the service-focused portal. Revoke explicitly
     # before dropping so no stale Data API privilege survives a failed step.
-    op.execute(
-        "DROP POLICY IF EXISTS public_information_ppid_app_all ON ppid.public_information"
-    )
+    op.execute("DROP POLICY IF EXISTS public_information_ppid_app_all ON ppid.public_information")
     op.execute("REVOKE ALL PRIVILEGES ON TABLE ppid.public_information FROM ppid_app")
     op.execute("REVOKE ALL PRIVILEGES ON SEQUENCE ppid.public_information_id_seq FROM ppid_app")
     op.drop_table("public_information", schema="ppid")
@@ -217,13 +212,26 @@ def downgrade() -> None:
         sa.Column("category", sa.String(length=100), nullable=False),
         sa.Column("source_url", sa.String(length=2048), nullable=True),
         sa.Column("author", sa.String(length=255), nullable=True),
-        sa.Column("published_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "published_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         schema="ppid",
     )
-    op.create_index("ix_public_information_slug", "public_information", ["slug"], unique=True, schema="ppid")
-    op.create_index("ix_public_information_published_id", "public_information", ["published_at", "id"], schema="ppid")
+    op.create_index(
+        "ix_public_information_slug", "public_information", ["slug"], unique=True, schema="ppid"
+    )
+    op.create_index(
+        "ix_public_information_published_id",
+        "public_information",
+        ["published_at", "id"],
+        schema="ppid",
+    )
     op.create_index(
         "ix_public_information_category_published_id",
         "public_information",
@@ -235,12 +243,8 @@ def downgrade() -> None:
         "CREATE POLICY public_information_ppid_app_all ON ppid.public_information "
         "FOR ALL TO ppid_app USING (true) WITH CHECK (true)"
     )
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ppid.public_information TO ppid_app"
-    )
-    op.execute(
-        "GRANT USAGE, SELECT ON SEQUENCE ppid.public_information_id_seq TO ppid_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ppid.public_information TO ppid_app")
+    op.execute("GRANT USAGE, SELECT ON SEQUENCE ppid.public_information_id_seq TO ppid_app")
     op.execute("REVOKE ALL PRIVILEGES ON TABLE ppid.public_information FROM PUBLIC")
     op.execute("REVOKE ALL PRIVILEGES ON SEQUENCE ppid.public_information_id_seq FROM PUBLIC")
     _revoke_supabase_roles(
@@ -249,9 +253,7 @@ def downgrade() -> None:
     )
 
     for table_name in ("berkas_keberatan", "keberatan_informasi"):
-        op.execute(
-            f"DROP POLICY IF EXISTS {table_name}_ppid_app_all ON ppid.{table_name}"
-        )
+        op.execute(f"DROP POLICY IF EXISTS {table_name}_ppid_app_all ON ppid.{table_name}")
     op.execute(
         "REVOKE ALL PRIVILEGES ON TABLE "
         "ppid.keberatan_informasi, ppid.berkas_keberatan FROM ppid_app"

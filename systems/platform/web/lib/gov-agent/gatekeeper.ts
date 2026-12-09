@@ -7,7 +7,8 @@ import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { fingerprintArguments } from "./argument-fingerprint";
 
 /** Deterministic free-chat answers, moved verbatim from the old workflow.ts. */
-const AFFIRMATIVE_RE = /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
+const AFFIRMATIVE_RE =
+  /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
 const NEGATIVE_RE = /^(?:tidak|nggak|enggak|tolak|batal|batalkan|jangan)(?:\s.*)?$/i;
 
 /**
@@ -29,9 +30,10 @@ function sameJsonValue(left: unknown, right: unknown): boolean {
   const leftKeys = Object.keys(leftRecord);
   const rightKeys = Object.keys(rightRecord);
   if (leftKeys.length !== rightKeys.length) return false;
-  return leftKeys.every((key) =>
-    Object.prototype.hasOwnProperty.call(rightRecord, key)
-    && sameJsonValue(leftRecord[key], rightRecord[key]),
+  return leftKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(rightRecord, key) &&
+      sameJsonValue(leftRecord[key], rightRecord[key]),
   );
 }
 
@@ -39,7 +41,11 @@ export type GateDecision =
   | { kind: "none" }
   | { kind: "approve-and-resume" }
   | { kind: "reject-and-resume"; message: string }
-  | { kind: "prompt"; prompt: PromptDescriptor; publicState: "awaiting_consent" | "awaiting_review" | "awaiting_confirmation" }
+  | {
+      kind: "prompt";
+      prompt: PromptDescriptor;
+      publicState: "awaiting_consent" | "awaiting_review" | "awaiting_confirmation";
+    }
   | { kind: "reject"; message: string }
   | { kind: "invalid-turn"; prompt: PromptDescriptor | null };
 
@@ -66,8 +72,7 @@ export const skillForOperation = resolveSkillForOperation;
 
 function documentFieldsFor(live: LiveGovAgent, operation: string) {
   const tool = live.tools.find(
-    (candidate) =>
-      candidate.available && candidate.mutation && candidate.runtimeName === operation,
+    (candidate) => candidate.available && candidate.mutation && candidate.runtimeName === operation,
   );
   const policies =
     tool && tool.documentPolicies.length > 0
@@ -78,7 +83,7 @@ function documentFieldsFor(live: LiveGovAgent, operation: string) {
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : null;
 }
 
@@ -89,7 +94,8 @@ function reviewValue(value: unknown): string {
   try {
     return JSON.stringify(value);
   } catch {
-    return String(value);
+    if (typeof value === "bigint") return value.toString();
+    return Object.prototype.toString.call(value);
   }
 }
 
@@ -124,10 +130,10 @@ function reviewSummary(
   const businessArgs: Record<string, unknown> = nestedPayload
     ? { ...nestedPayload }
     : Object.fromEntries(
-      Object.entries(args).filter(([key]) =>
-        key !== "documents" && key !== "idempotency_key" && key !== "idempotencyKey",
-      ),
-    );
+        Object.entries(args).filter(
+          ([key]) => key !== "documents" && key !== "idempotency_key" && key !== "idempotencyKey",
+        ),
+      );
   const fields = Object.keys(businessArgs)
     .sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
     .map((fieldKey) => ({
@@ -136,14 +142,14 @@ function reviewSummary(
       value: reviewValue(businessArgs[fieldKey]),
     }));
   const attachments = (preparedAttachments ?? []).map((pa) => ({
-      id: pa.attachmentId,
-      displayName: pa.displayName,
-      detectedMime: pa.detectedMime,
-      byteSize: pa.byteSize,
-      fieldKey: pa.fieldKey,
-      eligible: pa.lockedAt === null || pa.invalidatedAt !== null,
-      reasons: [],
-    }));
+    id: pa.attachmentId,
+    displayName: pa.displayName,
+    detectedMime: pa.detectedMime,
+    byteSize: pa.byteSize,
+    fieldKey: pa.fieldKey,
+    eligible: pa.lockedAt === null || pa.invalidatedAt !== null,
+    reasons: [],
+  }));
   return { fields, attachments };
 }
 
@@ -177,7 +183,7 @@ function confirmationPrompt(gate: GateState, operation: string): GateDecision {
     confirmationId,
     operation,
     reviewVersion: gate.reviewVersion,
-    summary: `Pengajuan ${operation} (review ke-${reviewNumber}) siap dikirim ke sistem instansi.`,
+    summary: `Pengajuan ${operation} (review ke-${String(reviewNumber)}) siap dikirim ke sistem instansi.`,
   };
   gate.confirmationId = confirmationId;
   gate.pendingPrompt = prompt;
@@ -241,8 +247,8 @@ export function handleMutationInterruption(input: {
     };
   }
 
-  const argumentsChanged = gate.pendingArguments !== null
-    && !sameJsonValue(gate.pendingArguments, args);
+  const argumentsChanged =
+    gate.pendingArguments !== null && !sameJsonValue(gate.pendingArguments, args);
   if (argumentsChanged) {
     gate.checklist.consentRecorded = false;
     gate.checklist.reviewAcknowledged = false;
@@ -267,7 +273,10 @@ export function handleMutationInterruption(input: {
   }
 
   if (!gate.checklist.consentRecorded || !gate.checklist.reviewAcknowledged) {
-    return { gate, decision: reviewConsentPrompt(gate, live, operation, args, preparedAttachments) };
+    return {
+      gate,
+      decision: reviewConsentPrompt(gate, live, operation, args, preparedAttachments),
+    };
   }
 
   if (!gate.checklist.confirmationAccepted) {
@@ -309,18 +318,30 @@ export function transitionGate(input: {
       });
     }
     if (pending.kind === "review") {
-      return transitionGate({ gate, live, turn: { type: "review", accepted: answered === "accepted" } });
+      return transitionGate({
+        gate,
+        live,
+        turn: { type: "review", accepted: answered === "accepted" },
+      });
     }
     if (pending.kind === "confirmation") {
-      return transitionGate({ gate, live, turn: { type: "confirmation", confirmationId: pending.confirmationId, accepted: answered === "accepted" } });
+      return transitionGate({
+        gate,
+        live,
+        turn: {
+          type: "confirmation",
+          confirmationId: pending.confirmationId,
+          accepted: answered === "accepted",
+        },
+      });
     }
     return { gate, transition: { kind: "none" } };
   }
 
   if (turn.type === "consent") {
     if (
-      (pending?.kind !== "review_consent" && pending?.kind !== "consent")
-      || pending.consentId !== turn.consentId
+      (pending?.kind !== "review_consent" && pending?.kind !== "consent") ||
+      pending.consentId !== turn.consentId
     ) {
       return { gate, transition: { kind: "invalid-turn", prompt: pending } };
     }
@@ -378,9 +399,6 @@ export function transitionGate(input: {
     return { gate, transition: { kind: "reject-and-resume", message: CANCEL_MESSAGE } };
   }
 
-  if (turn.type !== "confirmation") {
-    return { gate, transition: { kind: "invalid-turn", prompt: pending } };
-  }
   if (pending?.kind !== "confirmation" || pending.confirmationId !== turn.confirmationId) {
     return { gate, transition: { kind: "invalid-turn", prompt: pending } };
   }
@@ -404,10 +422,10 @@ export function assertExecutionAuthorized(
     checklist.reviewAcknowledged &&
     checklist.confirmationAccepted;
   if (
-    !complete
-    || gate.operation !== operation
-    || !gate.pendingArguments
-    || gate.validationFingerprint === null
+    !complete ||
+    gate.operation !== operation ||
+    !gate.pendingArguments ||
+    gate.validationFingerprint === null
   ) {
     throw new Error("GATE_NOT_CLEARED");
   }

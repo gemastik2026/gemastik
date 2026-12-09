@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import {
-  adminClient,
-  integrationEnabled,
-} from "../integration/helpers/supabase";
+import { adminClient, integrationEnabled } from "../integration/helpers/supabase";
 
 const AGENT_ID = "agent_test_lightrag_01";
 const INSTITUTION_ID = "inst_test_lightrag_01";
@@ -18,11 +15,34 @@ interface ToolResult {
 }
 
 interface RuntimePorts {
-  loadLiveAgent: () => Promise<{ id: string; name: string; skills: Array<{ id: string; name: string; revisionId: string }>; runtimeConfig: Record<string, string> }>;
-  loadWorkspaceSnapshot: () => Promise<{ knowledgeRevisions: Array<{ sourceId: string; revisionId: string }> }>;
-  generateModel: (sysPrompt: string, messages: Array<{ role: string; content: string }>) => Promise<{ role: string; content: string }>;
-  retrieveScoped: (query: string, scope: unknown) => Promise<Array<{ documentKey: string; content: string; score: number }>>;
-  resolveAccessPolicy: (operation: string) => Promise<{ operation: string; mode: string; lookupKeys: Array<string>; fieldSensitivity: Record<string, string>; publicProjection: Array<string>; documentVisibility: string; consentPurpose: string | null; adapterPolicyRef: string | null; fallback: string }>;
+  loadLiveAgent: () => Promise<{
+    id: string;
+    name: string;
+    skills: Array<{ id: string; name: string; revisionId: string }>;
+    runtimeConfig: Record<string, string>;
+  }>;
+  loadWorkspaceSnapshot: () => Promise<{
+    knowledgeRevisions: Array<{ sourceId: string; revisionId: string }>;
+  }>;
+  generateModel: (
+    sysPrompt: string,
+    messages: Array<{ role: string; content: string }>,
+  ) => Promise<{ role: string; content: string }>;
+  retrieveScoped: (
+    query: string,
+    scope: unknown,
+  ) => Promise<Array<{ documentKey: string; content: string; score: number }>>;
+  resolveAccessPolicy: (operation: string) => Promise<{
+    operation: string;
+    mode: string;
+    lookupKeys: Array<string>;
+    fieldSensitivity: Record<string, string>;
+    publicProjection: Array<string>;
+    documentVisibility: string;
+    consentPurpose: string | null;
+    adapterPolicyRef: string | null;
+    fallback: string;
+  }>;
   callTool: (toolId: string, args: Record<string, unknown>, ctx: unknown) => Promise<ToolResult>;
   readRuntimeStore: <T>(key: string) => Promise<T | null>;
   writeRuntimeStore: (key: string, value: unknown) => Promise<void>;
@@ -31,14 +51,19 @@ interface RuntimePorts {
   appendEvent: (event: unknown) => Promise<void>;
   now: () => Date;
   generateId: () => string;
-  lightragQuery: (workspace: string, query: string) => Promise<{ references: Array<string>; answer: string; finishReason: string }>;
-  lightragIngest: (workspace: string, document: { documentKey: string; content: string }) => Promise<{ status: string }>;
+  lightragQuery: (
+    workspace: string,
+    query: string,
+  ) => Promise<{ references: Array<string>; answer: string; finishReason: string }>;
+  lightragIngest: (
+    workspace: string,
+    document: { documentKey: string; content: string },
+  ) => Promise<{ status: string }>;
   vaultRedact: (value: string) => Promise<string>;
   vaultStore: (key: string, value: string) => Promise<void>;
 }
 
 function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
-  let lightragCallCount = 0;
   const store = new Map<string, unknown>();
   const vault = new Map<string, string>();
 
@@ -53,20 +78,27 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
       runtimeConfig: {},
     }),
     loadWorkspaceSnapshot: async () => ({
-      knowledgeRevisions: [
-        { sourceId: "src_ppid_001", revisionId: "kn_rev_001" },
-      ],
+      knowledgeRevisions: [{ sourceId: "src_ppid_001", revisionId: "kn_rev_001" }],
     }),
 
     generateModel: async (_sysPrompt, messages) => {
       const last = messages[messages.length - 1]?.content?.toLowerCase() ?? "";
       if (/\b(ajukan|daftar|buat|mengajukan)\b/i.test(last)) {
-        return { role: "assistant", content: JSON.stringify({ intent: "ajukan_permohonan", confidence: 0.95 }) };
+        return {
+          role: "assistant",
+          content: JSON.stringify({ intent: "ajukan_permohonan", confidence: 0.95 }),
+        };
       }
       if (/\b(status|cek|tracking|permohonan)\b/i.test(last)) {
-        return { role: "assistant", content: JSON.stringify({ intent: "status_permohonan", confidence: 0.95 }) };
+        return {
+          role: "assistant",
+          content: JSON.stringify({ intent: "status_permohonan", confidence: 0.95 }),
+        };
       }
-      return { role: "assistant", content: JSON.stringify({ intent: "informasi_ppid", confidence: 0.9 }) };
+      return {
+        role: "assistant",
+        content: JSON.stringify({ intent: "informasi_ppid", confidence: 0.9 }),
+      };
     },
 
     retrieveScoped: async (_query, _scope) => [],
@@ -87,7 +119,9 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
       if (_toolId === "ppid.lookup_status") {
         return {
           result: { ok: true, data: [{ ticket_number: "PPID-LR-001", status: "diproses" }] },
-          citations: [{ sourceId: "src_ppid_001", title: "PPID Record", location: { ref: "ppid-lr-001" } }],
+          citations: [
+            { sourceId: "src_ppid_001", title: "PPID Record", location: { ref: "ppid-lr-001" } },
+          ],
         };
       }
       return { result: { ok: true, data: null }, citations: [] };
@@ -112,10 +146,13 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
     generateId: () => `idem_lr_${Math.random().toString(36).slice(2, 8)}`,
 
     lightragQuery: async (_workspace, query) => {
-      lightragCallCount++;
       const lower = query.toLowerCase();
       if (lower.includes("tidak ada") || lower.includes("nonexistent")) {
-        return { references: [], answer: "Maaf, informasi tidak ditemukan dalam dokumen yang tersedia.", finishReason: "no_evidence" };
+        return {
+          references: [],
+          answer: "Maaf, informasi tidak ditemukan dalam dokumen yang tersedia.",
+          finishReason: "no_evidence",
+        };
       }
       return {
         references: ["ref_001"],
@@ -140,11 +177,7 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
   };
 }
 
-function parseEvents(body: string): Array<Record<string, unknown>> {
-  return body.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-}
-
-async function runConversation(ports: RuntimePorts, message: string, state?: string, context?: Record<string, unknown>) {
+async function runConversation(ports: RuntimePorts, message: string) {
   const redacted = await ports.vaultRedact(message);
   const response = await ports.lightragQuery(INSTITUTION_ID, redacted);
   return {
@@ -217,13 +250,16 @@ describe("LightRAG Gov-Agent acceptance", () => {
 
   describe("UC-5: NIK redaction in informational queries", () => {
     it("redacts NIK before AI call in informational sentences", async () => {
-      const modelInput = "";
       let lightragCalls = 0;
       const ports = mockLightragPorts({
         lightragQuery: async (_ws, query) => {
           lightragCalls++;
           expect(query).not.toContain("1234567890123456");
-          return { references: ["ref_001"], answer: "Hak anda dijamin undang-undang.", finishReason: "stop" };
+          return {
+            references: ["ref_001"],
+            answer: "Hak anda dijamin undang-undang.",
+            finishReason: "stop",
+          };
         },
         vaultRedact: async (value) => {
           const match = value.match(/\b\d{16}\b/);
@@ -326,12 +362,15 @@ describe("LightRAG Gov-Agent acceptance", () => {
     it("repeated LightRAG ingest with same key returns replayed status", async () => {
       let callCount = 0;
       const ports = mockLightragPorts({
-        lightragIngest: async (_ws, doc) => {
+        lightragIngest: async (_ws, _doc) => {
           callCount++;
           return { status: callCount === 1 ? "pending" : "processed" };
         },
       });
-      const result = await ports.lightragIngest(INSTITUTION_ID, { documentKey: "replay-key", content: "test" });
+      const result = await ports.lightragIngest(INSTITUTION_ID, {
+        documentKey: "replay-key",
+        content: "test",
+      });
       expect(result.status).toMatch(/^(pending|processed)$/);
     });
 
@@ -373,11 +412,15 @@ cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
     if (userError) throw userError;
     const adminId = created.user.id;
     await db.from("profiles").upsert({ id: adminId, email });
-    const { data: institution, error: institutionError } = await db.from("institutions").insert({
-      name: `Cutover ${suffix}`,
-      slug: `cutover-${suffix}`,
-      created_by: adminId,
-    }).select("id").single();
+    const { data: institution, error: institutionError } = await db
+      .from("institutions")
+      .insert({
+        name: `Cutover ${suffix}`,
+        slug: `cutover-${suffix}`,
+        created_by: adminId,
+      })
+      .select("id")
+      .single();
     if (institutionError) throw institutionError;
     const institutionId = institution.id;
     await db.from("institution_members").insert({
@@ -459,13 +502,18 @@ cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
         status: "pending",
         max_attempts: 3,
       });
-      await db.from("knowledge_sources").update({
-        active_revision_id: oldRevisionId,
-        latest_revision_id: newRevisionId,
-      }).eq("id", sourceId).eq("institution_id", institutionId);
+      await db
+        .from("knowledge_sources")
+        .update({
+          active_revision_id: oldRevisionId,
+          latest_revision_id: newRevisionId,
+        })
+        .eq("id", sourceId)
+        .eq("institution_id", institutionId);
 
       // Before activation the serving mapping still points at the old revision.
-      const before = await db.from("lightrag_document_mappings")
+      const before = await db
+        .from("lightrag_document_mappings")
         .select("state,revision_id")
         .eq("institution_id", institutionId)
         .eq("source_id", sourceId)
@@ -476,11 +524,14 @@ cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
 
       // Activate the new revision through the same RPC path the worker uses.
       const worker = `cutover-worker-${suffix}`;
-      await db.from("knowledge_jobs").update({
-        status: "processing",
-        lease_owner: worker,
-        lease_expires_at: new Date(Date.now() + 30_000).toISOString(),
-      }).eq("id", jobId);
+      await db
+        .from("knowledge_jobs")
+        .update({
+          status: "processing",
+          lease_owner: worker,
+          lease_expires_at: new Date(Date.now() + 30_000).toISOString(),
+        })
+        .eq("id", jobId);
       const newMappingId = crypto.randomUUID();
       await db.from("lightrag_document_mappings").insert({
         id: newMappingId,
@@ -502,7 +553,8 @@ cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
       expect(activateError).toBeNull();
       expect(activated).toBe(true);
 
-      const after = await db.from("lightrag_document_mappings")
+      const after = await db
+        .from("lightrag_document_mappings")
         .select("state,revision_id")
         .eq("institution_id", institutionId)
         .eq("source_id", sourceId)
@@ -512,9 +564,12 @@ cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
       expect(serving).toHaveLength(1);
       expect(serving[0].revision_id).toBe(newRevisionId);
 
-      const sourceAfter = await db.from("knowledge_sources")
+      const sourceAfter = await db
+        .from("knowledge_sources")
         .select("active_revision_id,serving_state,status")
-        .eq("id", sourceId).eq("institution_id", institutionId).single();
+        .eq("id", sourceId)
+        .eq("institution_id", institutionId)
+        .single();
       expect(sourceAfter.error).toBeNull();
       expect(sourceAfter.data).toMatchObject({
         active_revision_id: newRevisionId,
@@ -528,7 +583,11 @@ cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
       );
       expect(oldServing).toBeUndefined();
     } finally {
-      await db.from("knowledge_sources").delete().eq("id", sourceId).eq("institution_id", institutionId);
+      await db
+        .from("knowledge_sources")
+        .delete()
+        .eq("id", sourceId)
+        .eq("institution_id", institutionId);
       await db.from("institutions").delete().eq("id", institutionId);
       await db.auth.admin.deleteUser(adminId);
     }

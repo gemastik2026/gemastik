@@ -18,7 +18,16 @@ async function startAdapter(options?: { dataFile?: string; faults?: Record<strin
   const adapter = createPpidServer({
     dataFile: options?.dataFile ?? path.join(directory, "data.json"),
     allowedOrigins: new Set(["https://platform.example.test"]),
-    faults: options?.faults as { rateLimitAfter?: number; unavailable?: boolean; delayMs?: number; malformed?: boolean; mutationTimeout?: boolean; inconsistentReconciliation?: boolean } | undefined,
+    faults: options?.faults as
+      | {
+          rateLimitAfter?: number;
+          unavailable?: boolean;
+          delayMs?: number;
+          malformed?: boolean;
+          mutationTimeout?: boolean;
+          inconsistentReconciliation?: boolean;
+        }
+      | undefined,
   });
   const httpServer = await adapter.listen(0);
   closeables.push(adapter);
@@ -93,9 +102,15 @@ async function tooManyLookups() {
   try {
     await client.connect(transport);
     for (let i = 0; i < 3; i++) {
-      await client.callTool({ name: "ppid.lookup_status", arguments: { ticket_number: `TICKET-${i}` } });
+      await client.callTool({
+        name: "ppid.lookup_status",
+        arguments: { ticket_number: `TICKET-${i}` },
+      });
     }
-    const result = await client.callTool({ name: "ppid.lookup_status", arguments: { ticket_number: "RATE-LIMITED" } });
+    const result = await client.callTool({
+      name: "ppid.lookup_status",
+      arguments: { ticket_number: "RATE-LIMITED" },
+    });
     const envelope = envelopeFromResult(result);
     return {
       message: envelope.error?.message ?? "Request completed",
@@ -115,7 +130,10 @@ async function connectionRefused() {
     return { message: "Connected unexpectedly", error: undefined };
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Connection refused";
-    return { message: msg, error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true } };
+    return {
+      message: msg,
+      error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
+    };
   }
 }
 
@@ -126,7 +144,9 @@ async function delayedLookup() {
   try {
     await client.connect(transport);
     const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Request timed out")), 1000),
+      setTimeout(() => {
+        reject(new Error("Request timed out"));
+      }, 1000),
     );
     try {
       await Promise.race([
@@ -136,7 +156,10 @@ async function delayedLookup() {
       return { message: "Completed too quickly", error: undefined };
     } catch (callError) {
       const msg = callError instanceof Error ? callError.message : "Timeout";
-      return { message: msg, error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true } };
+      return {
+        message: msg,
+        error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
+      };
     }
   } finally {
     await client.close();
@@ -150,16 +173,24 @@ async function malformedStructuredContent() {
   try {
     await client.connect(transport);
     const idKey = "10000000-0000-4000-8000-000000000001";
-    const createResult = envelopeFromResult(await client.callTool({
-      name: "ppid.create_information_request",
-      arguments: {
-        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
-        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
-        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
-        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
-        idempotency_key: idKey,
-      },
-    }));
+    const createResult = envelopeFromResult(
+      await client.callTool({
+        name: "ppid.create_information_request",
+        arguments: {
+          nama_lengkap: "Test User",
+          nik: "1234567890123456",
+          alamat: "Jl. Test",
+          pekerjaan: "Test",
+          no_telpon: "081234567890",
+          email: "test@example.test",
+          rincian_informasi: "Test data",
+          tujuan_penggunaan: "Testing",
+          cara_memperoleh: "salinan",
+          cara_mendapatkan_salinan: "email",
+          idempotency_key: idKey,
+        },
+      }),
+    );
     const ticketNumber = createResult.data.ticket_number;
     const lookupResult = await client.callTool({
       name: "ppid.lookup_status",
@@ -177,7 +208,11 @@ async function malformedStructuredContent() {
     if (json.includes("nik") || json.includes("1234567890123456")) {
       return {
         message: "Private data leaked in response",
-        error: { code: "STATUS_RESPONSE_INVALID", message: "Schema rejected NIK in response", retryable: false },
+        error: {
+          code: "STATUS_RESPONSE_INVALID",
+          message: "Schema rejected NIK in response",
+          retryable: false,
+        },
       };
     }
     return { message: "Response accepted despite malformed fault", error: undefined };
@@ -195,10 +230,16 @@ async function droppedMutationResponse() {
     const result = await client.callTool({
       name: "ppid.create_information_request",
       arguments: {
-        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
-        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
-        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
-        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        nama_lengkap: "Test User",
+        nik: "1234567890123456",
+        alamat: "Jl. Test",
+        pekerjaan: "Test",
+        no_telpon: "081234567890",
+        email: "test@example.test",
+        rincian_informasi: "Test data",
+        tujuan_penggunaan: "Testing",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
         idempotency_key: "20000000-0000-4000-8000-000000000002",
       },
     });
@@ -218,13 +259,20 @@ async function streamDisconnectBeforeDispatch() {
     const transport = new StreamableHTTPClientTransport(new URL("http://127.0.0.1:18999/mcp"));
     await Promise.race([
       client.connect(transport),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Stream disconnected")), 5_000)),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => {
+          reject(new Error("Stream disconnected"));
+        }, 5_000),
+      ),
     ]);
     await client.close();
     return { message: "Connected unexpectedly", error: undefined };
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Stream disconnected";
-    return { message: msg, error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true } };
+    return {
+      message: msg,
+      error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
+    };
   }
 }
 
@@ -237,10 +285,16 @@ async function streamDisconnectAfterDispatch() {
     const result = await client.callTool({
       name: "ppid.create_information_request",
       arguments: {
-        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
-        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
-        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
-        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        nama_lengkap: "Test User",
+        nik: "1234567890123456",
+        alamat: "Jl. Test",
+        pekerjaan: "Test",
+        no_telpon: "081234567890",
+        email: "test@example.test",
+        rincian_informasi: "Test data",
+        tujuan_penggunaan: "Testing",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
         idempotency_key: "40000000-0000-4000-8000-000000000004",
       },
     });
@@ -263,17 +317,28 @@ async function validationFailure() {
     const result = await client.callTool({
       name: "ppid.validate_information_request",
       arguments: {
-        nama_lengkap: "", nik: "invalid", alamat: "", pekerjaan: "",
-        no_telpon: "123", email: "not-an-email", rincian_informasi: "", tujuan_penggunaan: "",
-        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        nama_lengkap: "",
+        nik: "invalid",
+        alamat: "",
+        pekerjaan: "",
+        no_telpon: "123",
+        email: "not-an-email",
+        rincian_informasi: "",
+        tujuan_penggunaan: "",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
       },
     });
     const envelope = envelopeFromResult(result);
     const valid = envelope.data?.valid ?? false;
     const missingFields = envelope.data?.missing_fields ?? [];
     return {
-      message: valid ? "Validation passed unexpectedly" : `Missing fields: ${missingFields.join(", ")}`,
-      error: valid ? undefined : { code: "INVALID_INPUT", message: "Validation failed", retryable: false },
+      message: valid
+        ? "Validation passed unexpectedly"
+        : `Missing fields: ${missingFields.join(", ")}`,
+      error: valid
+        ? undefined
+        : { code: "INVALID_INPUT", message: "Validation failed", retryable: false },
     };
   } finally {
     await client.close();
@@ -287,16 +352,24 @@ async function contradictoryReceipt() {
   try {
     await client.connect(transport);
     const idKey = "30000000-0000-4000-8000-000000000003";
-    const createResult = envelopeFromResult(await client.callTool({
-      name: "ppid.create_information_request",
-      arguments: {
-        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
-        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
-        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
-        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
-        idempotency_key: idKey,
-      },
-    }));
+    const createResult = envelopeFromResult(
+      await client.callTool({
+        name: "ppid.create_information_request",
+        arguments: {
+          nama_lengkap: "Test User",
+          nik: "1234567890123456",
+          alamat: "Jl. Test",
+          pekerjaan: "Test",
+          no_telpon: "081234567890",
+          email: "test@example.test",
+          rincian_informasi: "Test data",
+          tujuan_penggunaan: "Testing",
+          cara_memperoleh: "salinan",
+          cara_mendapatkan_salinan: "email",
+          idempotency_key: idKey,
+        },
+      }),
+    );
     const ticketNumber = createResult.data.ticket_number;
     const reconcileResult = await client.callTool({
       name: "ppid.reconcile_information_request",
@@ -321,11 +394,23 @@ it.each([
   ["malformed output", malformedStructuredContent, "STATUS_RESPONSE_INVALID", false],
   ["mutation timeout", droppedMutationResponse, "MUTATION_RESULT_UNKNOWN", false],
   ["inconsistent reconciliation", contradictoryReceipt, "MUTATION_RESULT_UNKNOWN", false],
-  ["stream disconnect before dispatch", streamDisconnectBeforeDispatch, "STATUS_TEMPORARILY_UNAVAILABLE", true],
-  ["stream disconnect after dispatch", streamDisconnectAfterDispatch, "MUTATION_RESULT_UNKNOWN", false],
+  [
+    "stream disconnect before dispatch",
+    streamDisconnectBeforeDispatch,
+    "STATUS_TEMPORARILY_UNAVAILABLE",
+    true,
+  ],
+  [
+    "stream disconnect after dispatch",
+    streamDisconnectAfterDispatch,
+    "MUTATION_RESULT_UNKNOWN",
+    false,
+  ],
   ["validation failure", validationFailure, "INVALID_INPUT", false],
 ])("projects %s without success", async (_label, arrange, expectedCode, retryable) => {
   const view = await arrange();
   if (expectedCode) expect(view.error).toMatchObject({ code: expectedCode, retryable });
-  expect(`${view.message} ${view.error?.message ?? ""}`).not.toMatch(/berhasil dibuat|berhasil diajukan/i);
+  expect(`${view.message} ${view.error?.message ?? ""}`).not.toMatch(
+    /berhasil dibuat|berhasil diajukan/i,
+  );
 });

@@ -30,10 +30,13 @@ function fixture() {
       storageKey: "private/revision/logo",
     },
   ];
-  return { locations, bytes: new Map([
-    ["private/revision/alur", text],
-    ["private/revision/logo", image],
-  ]) };
+  return {
+    locations,
+    bytes: new Map([
+      ["private/revision/alur", text],
+      ["private/revision/logo", image],
+    ]),
+  };
 }
 
 describe("skill resource reader", () => {
@@ -45,10 +48,12 @@ describe("skill resource reader", () => {
       downloadObject: async (key) => bytes.get(key)!,
     });
 
-    await expect(reader({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 8 }))
-      .resolves.toMatchObject({ kind: "text", text: "baris pe", nextOffset: 8, end: false });
-    await expect(reader({ skillId, revisionId, path: "references/alur.md", offset: 8, limit: 32 }))
-      .resolves.toMatchObject({ kind: "text", text: "rtama\nbaris kedua\n", end: true });
+    await expect(
+      reader({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 8 }),
+    ).resolves.toMatchObject({ kind: "text", text: "baris pe", nextOffset: 8, end: false });
+    await expect(
+      reader({ skillId, revisionId, path: "references/alur.md", offset: 8, limit: 32 }),
+    ).resolves.toMatchObject({ kind: "text", text: "rtama\nbaris kedua\n", end: true });
   });
 
   it("fails closed for inactive, traversal, checksum, and unsupported binary reads", async () => {
@@ -58,19 +63,24 @@ describe("skill resource reader", () => {
       isActive: () => false,
       downloadObject: async (key) => bytes.get(key)!,
     });
-    await expect(reader({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 10 }))
-      .rejects.toMatchObject({ code: "SKILL_RESOURCE_DENIED" });
+    await expect(
+      reader({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 10 }),
+    ).rejects.toMatchObject({ code: "SKILL_RESOURCE_DENIED" });
 
     const activeReader = createSkillResourceReader({
       locations,
       isActive: () => true,
-      downloadObject: async (key) => key.endsWith("alur") ? new TextEncoder().encode("tampered") : bytes.get(key)!,
+      downloadObject: async (key) =>
+        key.endsWith("alur") ? new TextEncoder().encode("tampered") : bytes.get(key)!,
     });
-    await expect(activeReader({ skillId, revisionId, path: "../alur.md", offset: 0, limit: 10 }))
-      .rejects.toMatchObject({ code: "SKILL_RESOURCE_PATH" });
-    await expect(activeReader({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 10 }))
-      .rejects.toMatchObject({ code: "SKILL_RESOURCE_CHECKSUM" });
-    await expect(activeReader({ skillId, revisionId, path: "assets/logo.png", offset: 0, limit: 10 }))
-      .resolves.toMatchObject({ kind: "image", mimeType: "image/png" });
+    await expect(
+      activeReader({ skillId, revisionId, path: "../alur.md", offset: 0, limit: 10 }),
+    ).rejects.toMatchObject({ code: "SKILL_RESOURCE_PATH" });
+    await expect(
+      activeReader({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 10 }),
+    ).rejects.toMatchObject({ code: "SKILL_RESOURCE_CHECKSUM" });
+    await expect(
+      activeReader({ skillId, revisionId, path: "assets/logo.png", offset: 0, limit: 10 }),
+    ).resolves.toMatchObject({ kind: "image", mimeType: "image/png" });
   });
 });

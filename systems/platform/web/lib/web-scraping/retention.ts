@@ -1,24 +1,30 @@
 import "server-only";
 import type { KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
+import type { LightRagClient } from "@/lib/lightrag/client";
 
 export type RetentionPorts = {
-  claimExpired(now: string, limit: number): Promise<Array<{
-    id: string;
-    spaceId: string;
-    itemId: string;
-    candidateWorkspaceKey: string;
-    candidateDocumentKey: string;
-    originalStorageKey: string;
-    normalizedStorageKey: string;
-    derivativeStorageKey: string | null;
-    pipelineHash: string;
-    state: string;
-    resultState: string;
-  }>>;
+  claimExpired(
+    now: string,
+    limit: number,
+  ): Promise<
+    Array<{
+      id: string;
+      spaceId: string;
+      itemId: string;
+      candidateWorkspaceKey: string;
+      candidateDocumentKey: string;
+      originalStorageKey: string;
+      normalizedStorageKey: string;
+      derivativeStorageKey: string | null;
+      pipelineHash: string;
+      state: string;
+      resultState: string;
+    }>
+  >;
 
   deleteCandidate(input: {
     input: {
-      client: import("@/lib/lightrag/client").LightRagClient;
+      client: LightRagClient;
       workspaceKey: string;
       documentKey: string;
       revisionId: string;
@@ -79,7 +85,7 @@ export async function expireCandidates(
 
     await ports.deleteCandidate({
       input: {
-        client: undefined as unknown as import("@/lib/lightrag/client").LightRagClient,
+        client: undefined as unknown as LightRagClient,
         workspaceKey: item.candidateWorkspaceKey,
         documentKey: item.candidateDocumentKey,
         revisionId: item.id,

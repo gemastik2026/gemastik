@@ -16,10 +16,7 @@ import type {
 } from "@/lib/web-scraping/worker-repository";
 import type { WebScrapeRepository } from "@/lib/web-scraping/repository";
 import type { LightRagClient } from "@/lib/lightrag/client";
-import {
-  deriveScrapeIndexDocumentKey,
-  deriveScrapeIndexWorkspaceKey,
-} from "@/lib/lightrag/keys";
+import { deriveScrapeIndexDocumentKey, deriveScrapeIndexWorkspaceKey } from "@/lib/lightrag/keys";
 import { indexDocumentWithoutServing } from "@/lib/lightrag/lifecycle";
 
 vi.mock("@/lib/lightrag/lifecycle", () => ({
@@ -98,10 +95,12 @@ type IndexRepositoryMock = {
   getSafeJob: Mock;
 };
 
-function makePorts(overrides: {
-  repository?: IndexRepositoryMock;
-  findExisting?: ExistingIndexedRevision | null;
-} = {}): { ports: IndexResultPorts; repository: IndexRepositoryMock } {
+function makePorts(
+  overrides: {
+    repository?: IndexRepositoryMock;
+    findExisting?: ExistingIndexedRevision | null;
+  } = {},
+): { ports: IndexResultPorts; repository: IndexRepositoryMock } {
   const repository: IndexRepositoryMock = overrides.repository ?? {
     completeResultIndex: vi.fn().mockResolvedValue(undefined),
     markIndexResultFailed: vi.fn().mockResolvedValue(undefined),
@@ -131,9 +130,9 @@ function makePorts(overrides: {
       bytes: new TextEncoder().encode(MARKDOWN),
       checksum: CHECKSUM,
     }),
-    findExistingIndexedRevision: vi.fn().mockResolvedValue(
-      overrides.findExisting === undefined ? null : overrides.findExisting,
-    ),
+    findExistingIndexedRevision: vi
+      .fn()
+      .mockResolvedValue(overrides.findExisting === undefined ? null : overrides.findExisting),
   };
   return { ports, repository };
 }
@@ -168,7 +167,9 @@ function makeBuilder(): Builder {
   }
   builder.single = vi.fn().mockResolvedValue({ data: null, error: null });
   builder.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-  builder.then = vi.fn((resolve: (value: unknown) => unknown) => resolve({ data: null, error: null })) as Mock;
+  builder.then = vi.fn((resolve: (value: unknown) => unknown) =>
+    resolve({ data: null, error: null }),
+  ) as Mock;
   return builder;
 }
 
@@ -214,23 +215,22 @@ function makeFakeDb(): FakeDb {
 }
 
 function repoFrom(fake: FakeDb) {
-  return createIndexWorkerRepository(fake.db as unknown as Parameters<typeof createIndexWorkerRepository>[0]);
+  return createIndexWorkerRepository(fake.db);
 }
 
 describe("aggregate state around indexing", () => {
   it("keeps a partial Crawl reviewable while selected results index", () => {
-    expect(deriveStateFromCounts("crawl", counts({ acquired: 2, needsReview: 1, indexing: 1 })))
-      .toBe("needs_review");
+    expect(
+      deriveStateFromCounts("crawl", counts({ acquired: 2, needsReview: 1, indexing: 1 })),
+    ).toBe("needs_review");
   });
 
   it("marks an all-rejected content job as failed with options retained", () => {
-    expect(deriveStateFromCounts("scrape", counts({ acquired: 2, rejected: 2 })))
-      .toBe("failed");
+    expect(deriveStateFromCounts("scrape", counts({ acquired: 2, rejected: 2 }))).toBe("failed");
   });
 
   it("marks a job whose reviewed results all failed as retryable failed", () => {
-    expect(deriveStateFromCounts("scrape", counts({ acquired: 1, failed: 1 })))
-      .toBe("failed");
+    expect(deriveStateFromCounts("scrape", counts({ acquired: 1, failed: 1 }))).toBe("failed");
   });
 });
 
@@ -238,18 +238,20 @@ describe("claiming index and purge work", () => {
   it("claims one indexing result carrying only identity/lease metadata", async () => {
     const fake = makeFakeDb();
     fake.rpc.mockResolvedValue({
-      data: [{
-        result_id: RESULT,
-        job_id: JOB,
-        knowledge_space_id: SPACE,
-        canonical_url: "https://example.go.id/beranda",
-        normalized_checksum: CHECKSUM,
-        artifact_bucket: "web-scrape-files",
-        artifact_storage_key: `${INSTITUTION}/job/result/md`,
-        artifact_media_type: "text/markdown",
-        lease_owner: "worker-1",
-        lease_expires_at: "2026-01-01T00:00:00.000Z",
-      }],
+      data: [
+        {
+          result_id: RESULT,
+          job_id: JOB,
+          knowledge_space_id: SPACE,
+          canonical_url: "https://example.go.id/beranda",
+          normalized_checksum: CHECKSUM,
+          artifact_bucket: "web-scrape-files",
+          artifact_storage_key: `${INSTITUTION}/job/result/md`,
+          artifact_media_type: "text/markdown",
+          lease_owner: "worker-1",
+          lease_expires_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
       error: null,
     });
     const spaces = fake.tables.get("knowledge_spaces")!;
@@ -331,10 +333,7 @@ describe("claiming index and purge work", () => {
       p_content_checksum: CHECKSUM,
       p_pipeline_hash: PIPELINE_HASH,
     });
-    expect(fake.rpc).not.toHaveBeenCalledWith(
-      "activate_lightrag_revision",
-      expect.anything(),
-    );
+    expect(fake.rpc).not.toHaveBeenCalledWith("activate_lightrag_revision", expect.anything());
   });
 
   it("marks an index failure through a direct retryable-failed transition", async () => {
@@ -355,8 +354,8 @@ describe("claiming index and purge work", () => {
       { data: null, error: null },
       { data: [{ result_kind: "content", state: "failed" }], error: null },
     ];
-    revisions.then.mockImplementation(
-      (resolve: (value: unknown) => unknown) => resolve(answers.shift() ?? { data: null, error: null }),
+    revisions.then.mockImplementation((resolve: (value: unknown) => unknown) =>
+      resolve(answers.shift() ?? { data: null, error: null }),
     );
     const repo = repoFrom(fake);
 
@@ -368,12 +367,14 @@ describe("claiming index and purge work", () => {
       retryable: true,
     });
 
-    expect(revisions.update).toHaveBeenCalledWith(expect.objectContaining({
-      state: "failed",
-      failure_code: "WEB_SCRAPE_INDEX_FAILED",
-      retryable: true,
-      index_lease_owner: null,
-    }));
+    expect(revisions.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: "failed",
+        failure_code: "WEB_SCRAPE_INDEX_FAILED",
+        retryable: true,
+        index_lease_owner: null,
+      }),
+    );
   });
 });
 
@@ -398,8 +399,9 @@ describe("purge work", () => {
     });
     const repo = repoFrom(fake);
 
-    await expect(repo.purgeJobOptions(JOB, "worker-1"))
-      .rejects.toThrow("WEB_SCRAPE_PURGE_NOT_ELIGIBLE");
+    await expect(repo.purgeJobOptions(JOB, "worker-1")).rejects.toThrow(
+      "WEB_SCRAPE_PURGE_NOT_ELIGIBLE",
+    );
 
     // The RPC raises before committing `completed`, so the job stays `purging`
     // and the next worker claim retries idempotently.
@@ -424,10 +426,7 @@ describe("worker index result processing", () => {
     expect(indexDocumentWithoutServing).toHaveBeenCalledWith(
       expect.objectContaining({ workspaceKey: expectedIsolatedWorkspace }),
     );
-    expect(db.rpc).not.toHaveBeenCalledWith(
-      "activate_lightrag_revision",
-      expect.anything(),
-    );
+    expect(db.rpc).not.toHaveBeenCalledWith("activate_lightrag_revision", expect.anything());
     expect(repository.completeResultIndex).toHaveBeenCalledWith(
       expect.objectContaining({ resultId: claimedIndexResult.resultId }),
     );
@@ -449,7 +448,7 @@ describe("worker index result processing", () => {
         pipelineHash: PIPELINE_HASH,
       };
     });
-    (repository.completeResultIndex as Mock).mockImplementation(async () => {
+    repository.completeResultIndex.mockImplementation(async () => {
       order.push("complete");
     });
     const worker = workerWithPorts(ports);
@@ -491,10 +490,12 @@ describe("worker index result processing", () => {
   it("retries a transient LightRAG overload before marking the result failed", async () => {
     const { ports, repository } = makePorts();
     vi.mocked(indexDocumentWithoutServing)
-      .mockRejectedValueOnce(Object.assign(new Error("OVERLOADED"), {
-        code: "OVERLOADED",
-        retryable: true,
-      }))
+      .mockRejectedValueOnce(
+        Object.assign(new Error("OVERLOADED"), {
+          code: "OVERLOADED",
+          retryable: true,
+        }),
+      )
       .mockResolvedValueOnce({
         workspaceKey: expectedIsolatedWorkspace,
         documentKey: expectedIsolatedDocument,
@@ -558,10 +559,7 @@ describe("worker index result processing", () => {
         pipelineHash: PIPELINE_HASH,
       }),
     );
-    expect(db.rpc).not.toHaveBeenCalledWith(
-      "activate_lightrag_revision",
-      expect.anything(),
-    );
+    expect(db.rpc).not.toHaveBeenCalledWith("activate_lightrag_revision", expect.anything());
   });
 });
 
@@ -584,12 +582,8 @@ describe("scraping worker run loop", () => {
     const worker = new ScrapingWorker(repository, {
       checkFirecrawl: vi.fn().mockResolvedValue({ status: "unhealthy" }),
       sleep: vi.fn(async () => worker.stop()),
-      claimIndexResult: vi.fn()
-        .mockResolvedValueOnce(claimedIndexResult)
-        .mockResolvedValue(null),
-      claimOptionsPurge: vi.fn()
-        .mockResolvedValueOnce(claimedPurge)
-        .mockResolvedValue(null),
+      claimIndexResult: vi.fn().mockResolvedValueOnce(claimedIndexResult).mockResolvedValue(null),
+      claimOptionsPurge: vi.fn().mockResolvedValueOnce(claimedPurge).mockResolvedValue(null),
       buildIndexPorts: vi.fn().mockResolvedValue(ports),
       processPurge,
       claimAttempt,

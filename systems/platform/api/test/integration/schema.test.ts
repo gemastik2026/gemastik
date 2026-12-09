@@ -48,12 +48,14 @@ describe.skipIf(!url)("database schema invariants", () => {
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public'
           and p.proname = any($1::text[])`,
-      [[
-        "create_pending_invitation",
-        "accept_invitation",
-        "mark_invitation_email_sent",
-        "revoke_undelivered_invitation",
-      ]],
+      [
+        [
+          "create_pending_invitation",
+          "accept_invitation",
+          "mark_invitation_email_sent",
+          "revoke_undelivered_invitation",
+        ],
+      ],
     );
     expect(functions).toEqual([]);
 
@@ -79,7 +81,7 @@ describe.skipIf(!url)("database schema invariants", () => {
     const buckets = await dataSource.query<Array<{ public: boolean }>>(
       `select public from storage.buckets`,
     );
-    expect(buckets.every((row) => row.public === false)).toBe(true);
+    expect(buckets.every((row) => !row.public)).toBe(true);
 
     await expect(
       dataSource.query(

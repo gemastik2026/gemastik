@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { FloatingAgent } from "./floating-agent";
 import { GovAgentProvider } from "./gov-agent/provider";
 
@@ -45,16 +38,13 @@ export function GovAgent({ children }: GovAgentProps) {
     setIsOpen(false);
   }, []);
 
-  const submitHeroMessage = useCallback(
-    (text: string, trigger?: HTMLElement | null) => {
-      heroQueueRef.current = text;
-      lastTriggerRef.current =
-        trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      setEntryView("conversation");
-      setIsOpen(true);
-    },
-    [],
-  );
+  const submitHeroMessage = useCallback((text: string, trigger?: HTMLElement | null) => {
+    heroQueueRef.current = text;
+    lastTriggerRef.current =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setEntryView("conversation");
+    setIsOpen(true);
+  }, []);
 
   const openHeroAttachmentPicker = useCallback(
     (trigger?: HTMLElement | null) => {
@@ -71,8 +61,7 @@ export function GovAgent({ children }: GovAgentProps) {
     const trigger = heroEntryRef.current;
     if (!trigger) return;
 
-    const supportsIntersectionObserver =
-      typeof globalThis.IntersectionObserver === "function";
+    const supportsIntersectionObserver = typeof globalThis.IntersectionObserver === "function";
 
     if (supportsIntersectionObserver) {
       const observer = new IntersectionObserver(([entry]) => {
@@ -83,7 +72,9 @@ export function GovAgent({ children }: GovAgentProps) {
         setHasPassedChat(entry.boundingClientRect.bottom < 0);
       });
       observer.observe(trigger);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+      };
     }
 
     const handleScroll = () => {
@@ -91,7 +82,9 @@ export function GovAgent({ children }: GovAgentProps) {
     };
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+    };
   }, []);
 
   useEffect(() => {
@@ -116,7 +109,9 @@ export function GovAgent({ children }: GovAgentProps) {
         <FloatingAgent
           onOpen={openAgent}
           showTooltip={isFloatingTooltipVisible}
-          onDismissTooltip={() => setIsFloatingTooltipVisible(false)}
+          onDismissTooltip={() => {
+            setIsFloatingTooltipVisible(false);
+          }}
         />
       ) : null}
     </GovAgentProvider>

@@ -2,7 +2,14 @@
  * resolved and validated server-side; the select submits a plain GET that the
  * page re-parses against All/Platform/each institution. Not rendered for
  * workspace portals, which always scope to the exact owner. */
-export function ResourceOwnerFilter({ owner, ownerOptions, name = "owner", label = "Pemilik", allLabel = "Semua", alwaysShow = false }: {
+export function ResourceOwnerFilter({
+  owner,
+  ownerOptions,
+  name = "owner",
+  label = "Pemilik",
+  allLabel = "Semua",
+  alwaysShow = false,
+}: {
   owner?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
   name?: string;
@@ -23,7 +30,9 @@ export function ResourceOwnerFilter({ owner, ownerOptions, name = "owner", label
         <option value="">{allLabel}</option>
         <option value="platform">Platform</option>
         {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
         ))}
       </select>
     </label>

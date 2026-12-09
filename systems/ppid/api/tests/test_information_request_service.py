@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.db.database import engine
-from app.models.permohonan import PermohonanInformasi
 from app.services.information_requests import (
     ApproveCommand,
     CreateInformationRequestCommand,
@@ -311,5 +310,6 @@ class TestApproveReject:
 class TestTicketGeneration:
     def test_ticket_uses_asia_jakarta_calendar_month(self):
         from datetime import datetime, timezone
+
         created_at = datetime(2025, 12, 31, 17, 30, tzinfo=timezone.utc)
         assert _ticket_number(9, created_at) == "009/PPID/I/2026"

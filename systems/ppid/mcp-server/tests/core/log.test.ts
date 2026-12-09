@@ -1,32 +1,35 @@
 import { describe, expect, it } from "vitest";
-import type { RuntimeLogEvent } from "../../src/core/log.js";
 import { createLogger } from "../../src/core/log.js";
 
 describe("createLogger", () => {
   it("creates a logger that does not throw on valid events", () => {
     const logger = createLogger("info");
-    expect(() => logger({ event: "started" })).not.toThrow();
-    expect(() =>
+    expect(() => {
+      logger({ event: "started" });
+    }).not.toThrow();
+    expect(() => {
       logger({
         event: "toolCall",
         toolName: "greet",
         sessionIdHash: "abc123",
         durationMs: 42,
         outcome: "success",
-      }),
-    ).not.toThrow();
-    expect(() =>
+      });
+    }).not.toThrow();
+    expect(() => {
       logger({
         event: "shutdown",
         outcome: "cancelled",
         errorCode: "TIMEOUT",
-      }),
-    ).not.toThrow();
+      });
+    }).not.toThrow();
   });
 
   it("logger is callable with all fields undefined except event", () => {
     const logger = createLogger("debug");
-    expect(() => logger({ event: "sessionOpened" } as RuntimeLogEvent)).not.toThrow();
+    expect(() => {
+      logger({ event: "sessionOpened" });
+    }).not.toThrow();
   });
 
   it("logger writes valid JSON to stdout", () => {

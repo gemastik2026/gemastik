@@ -49,8 +49,7 @@ const PPID_FORM_DIALOGUE = [
   {
     key: "tujuan_penggunaan",
     question: "Untuk tujuan apa informasi tersebut akan digunakan?",
-    answer:
-      "Analisis akademik perubahan produktivitas pertanian dan ketahanan pangan daerah.",
+    answer: "Analisis akademik perubahan produktivitas pertanian dan ketahanan pangan daerah.",
   },
   {
     key: "nama_lengkap",
@@ -90,8 +89,7 @@ const PPID_FORM_DIALOGUE = [
   },
   {
     key: "cara_mendapatkan_salinan",
-    question:
-      "Bagaimana Anda ingin menerima salinan: mengambil langsung, email, pos, atau kurir?",
+    question: "Bagaimana Anda ingin menerima salinan: mengambil langsung, email, pos, atau kurir?",
     answer: "Melalui email.",
   },
 ] as const;
@@ -99,32 +97,23 @@ const PPID_FORM_DIALOGUE = [
 const OBJECTION_FORM_DIALOGUE = [
   {
     key: "jenis_keberatan",
-    question:
-      "Jenis keberatan apa yang akan Anda ajukan? Pilih alasan yang paling sesuai.",
+    question: "Jenis keberatan apa yang akan Anda ajukan? Pilih alasan yang paling sesuai.",
     answer: "Tidak ditanggapinya permintaan informasi.",
   },
   {
     key: "alasan_keberatan",
     question: "Apa alasan keberatan Anda?",
-    answer:
-      "Permohonan belum memperoleh tanggapan hingga melewati batas waktu layanan.",
+    answer: "Permohonan belum memperoleh tanggapan hingga melewati batas waktu layanan.",
   },
   {
     key: "kasus_posisi",
-    question:
-      "Ceritakan secara singkat kronologi atau kasus posisi keberatan Anda.",
+    question: "Ceritakan secara singkat kronologi atau kasus posisi keberatan Anda.",
     answer:
       "Permohonan diajukan pada 5 Juli 2026. Hingga 20 Juli 2026, belum ada tanggapan atau pemberitahuan perpanjangan dari PPID.",
   },
 ] as const;
 
-function ToolReceipt({
-  tool,
-  detail,
-}: {
-  tool: string;
-  detail: string;
-}) {
+function ToolReceipt({ tool, detail }: { tool: string; detail: string }) {
   return (
     <div className="ppid-demo-tool" role="status">
       <span className="ppid-demo-tool__icon" aria-hidden="true">
@@ -134,7 +123,7 @@ function ToolReceipt({
         <small>Terhubung ke layanan PPID</small>
         <strong aria-label={tool}>
           {tool.split(/([._])/).map((part, index) => (
-            <span key={`${part}-${index}`}>
+            <span key={`${part}-${String(index)}`}>
               {part}
               {part === "." || part === "_" ? <wbr /> : null}
             </span>
@@ -160,20 +149,18 @@ export function PpidDemoScenario() {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [stage]);
 
   return (
     <div className="ppid-demo" data-testid="ppid-demo-scenario">
-      <DemoUserMessage>
-        Berapa lama permohonan informasi diproses oleh PPID?
-      </DemoUserMessage>
+      <DemoUserMessage>Berapa lama permohonan informasi diproses oleh PPID?</DemoUserMessage>
       <div className="message message--assistant ppid-demo-message ppid-demo-message--wide">
         <div className="message__markdown">
           <p>
-            Permohonan lengkap diproses paling lama <strong>10 hari kerja</strong>.
-            Jika diperlukan, PPID dapat memperpanjang hingga <strong>7 hari kerja</strong>{" "}
-            dengan pemberitahuan alasan kepada pemohon.
+            Permohonan lengkap diproses paling lama <strong>10 hari kerja</strong>. Jika diperlukan,
+            PPID dapat memperpanjang hingga <strong>7 hari kerja</strong> dengan pemberitahuan
+            alasan kepada pemohon.
           </p>
         </div>
         <p className="ppid-demo-reference">
@@ -187,7 +174,12 @@ export function PpidDemoScenario() {
 
       {stage === 1 ? (
         <div className="ppid-demo__next">
-          <button type="button" onClick={() => setStage(2)}>
+          <button
+            type="button"
+            onClick={() => {
+              setStage(2);
+            }}
+          >
             Lanjut ke panduan permohonan
           </button>
         </div>
@@ -195,9 +187,7 @@ export function PpidDemoScenario() {
 
       {stage >= 2 ? (
         <>
-          <DemoUserMessage>
-            Saya ingin mengajukan permohonan informasi.
-          </DemoUserMessage>
+          <DemoUserMessage>Saya ingin mengajukan permohonan informasi.</DemoUserMessage>
 
           {PPID_FORM_DIALOGUE.map((field) => (
             <Fragment key={field.key}>
@@ -210,13 +200,11 @@ export function PpidDemoScenario() {
 
           <div className="message message--assistant ppid-demo-message ppid-demo-message--wide">
             <p>
-              Terima kasih. Silakan unggah KTP atau identitas yang masih berlaku.
-              KAK/ToR dapat dilampirkan bila tersedia.
+              Terima kasih. Silakan unggah KTP atau identitas yang masih berlaku. KAK/ToR dapat
+              dilampirkan bila tersedia.
             </p>
           </div>
-          <DemoUserMessage>
-            Saya lampirkan identitas pemohon dalam format PDF.
-          </DemoUserMessage>
+          <DemoUserMessage>Saya lampirkan identitas pemohon dalam format PDF.</DemoUserMessage>
           <div className="ppid-demo-upload" role="status">
             <span className="ppid-demo-upload__icon" aria-hidden="true">
               <FileText size={20} />
@@ -246,7 +234,12 @@ export function PpidDemoScenario() {
 
       {stage === 2 ? (
         <div className="ppid-demo__next">
-          <button type="button" onClick={() => setStage(3)}>
+          <button
+            type="button"
+            onClick={() => {
+              setStage(3);
+            }}
+          >
             Kirim permohonan
           </button>
         </div>
@@ -261,9 +254,8 @@ export function PpidDemoScenario() {
           />
           <div className="message message--assistant ppid-demo-message ppid-demo-message--wide">
             <p>
-              Permohonan berhasil dikirim dengan nomor registrasi{" "}
-              <strong>009/PPID/VII/2026</strong>. Bukti registrasi telah dikirim ke
-              email Anda.
+              Permohonan berhasil dikirim dengan nomor registrasi <strong>009/PPID/VII/2026</strong>
+              . Bukti registrasi telah dikirim ke email Anda.
             </p>
           </div>
         </>
@@ -271,7 +263,12 @@ export function PpidDemoScenario() {
 
       {stage === 3 ? (
         <div className="ppid-demo__next">
-          <button type="button" onClick={() => setStage(4)}>
+          <button
+            type="button"
+            onClick={() => {
+              setStage(4);
+            }}
+          >
             Cek status permohonan
           </button>
         </div>
@@ -279,9 +276,7 @@ export function PpidDemoScenario() {
 
       {stage >= 4 ? (
         <>
-          <DemoUserMessage>
-            Cek status permohonan 009/PPID/VII/2026.
-          </DemoUserMessage>
+          <DemoUserMessage>Cek status permohonan 009/PPID/VII/2026.</DemoUserMessage>
           <ToolReceipt
             tool="ppid.lookup_status"
             detail="Status diterima dari layanan internal PPID"
@@ -302,8 +297,8 @@ export function PpidDemoScenario() {
                 <div>
                   <dt>Informasi</dt>
                   <dd>
-                    Data produksi padi, luas panen, dan produktivitas per kecamatan
-                    tahun 2022–2025 dalam format tabel.
+                    Data produksi padi, luas panen, dan produktivitas per kecamatan tahun 2022–2025
+                    dalam format tabel.
                   </dd>
                 </div>
                 <div>
@@ -320,19 +315,17 @@ export function PpidDemoScenario() {
                 </div>
               </dl>
               <blockquote>
-                “Batas tanggapan telah terlewati. Anda dapat mengajukan keberatan
-                kepada Atasan PPID.”
+                “Batas tanggapan telah terlewati. Anda dapat mengajukan keberatan kepada Atasan
+                PPID.”
               </blockquote>
             </div>
           </div>
 
-          <DemoUserMessage>
-            Saya ingin mengajukan keberatan atas permohonan ini.
-          </DemoUserMessage>
+          <DemoUserMessage>Saya ingin mengajukan keberatan atas permohonan ini.</DemoUserMessage>
           <div className="message message--assistant ppid-demo-message ppid-demo-message--wide">
             <p>
-              Baik, saya akan membantu menyiapkan keberatan atas permohonan yang
-              belum ditanggapi ini. Mari lengkapi beberapa informasi berikut.
+              Baik, saya akan membantu menyiapkan keberatan atas permohonan yang belum ditanggapi
+              ini. Mari lengkapi beberapa informasi berikut.
             </p>
           </div>
           {OBJECTION_FORM_DIALOGUE.map((field) => (
@@ -362,8 +355,7 @@ export function PpidDemoScenario() {
           <div className="message message--assistant ppid-demo-message ppid-demo-message--wide">
             <p>
               Keberatan berhasil dikirim dengan nomor registrasi{" "}
-              <strong>001/KEB/PPID/VII/2026</strong>. Bukti registrasi telah dikirim
-              ke email Anda.
+              <strong>001/KEB/PPID/VII/2026</strong>. Bukti registrasi telah dikirim ke email Anda.
             </p>
           </div>
         </>
@@ -386,9 +378,7 @@ export function PpidDemoLauncher({ onStart }: { onStart: () => void }) {
       </span>
       <span className="ppid-demo-launcher__copy">
         <strong>Layanan PPID Terpadu</strong>
-        <small>
-          Dapatkan panduan permohonan dan periksa status melalui Gov-Agent.
-        </small>
+        <small>Dapatkan panduan permohonan dan periksa status melalui Gov-Agent.</small>
       </span>
       <span className="ppid-demo-launcher__path" aria-hidden="true">
         FAQ

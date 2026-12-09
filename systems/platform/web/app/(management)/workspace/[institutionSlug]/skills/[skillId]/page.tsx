@@ -44,9 +44,14 @@ export default async function EditSkillPage({
     loadStudio,
     queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
-      (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
+      (e: unknown): [McpReferenceConnection[], string] => [
+        [],
+        e instanceof Error ? e.message : "Gagal memuat referensi MCP.",
+      ],
     ),
-  ]).then(([studio, [connections, error]]) => [studio, connections, error] as const).catch(() => notFound());
+  ])
+    .then(([studio, [connections, error]]) => [studio, connections, error] as const)
+    .catch(() => notFound());
 
   const state = loaded.state;
   const packageRevisionId = loaded.packageRevisionId;
@@ -72,7 +77,7 @@ export default async function EditSkillPage({
         basePath={basePath}
         revisionId={packageRevisionId ?? undefined}
         initialMcpConnections={mcpConnections}
-        onRefreshMcpReference={loadMcpReferenceAction.bind(null, institutionSlug)}
+        onRefreshMcpReference={() => void loadMcpReferenceAction(institutionSlug)}
         mcpReferenceError={mcpError}
         previewKey={previewKey}
       />

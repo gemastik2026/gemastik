@@ -1,8 +1,7 @@
 import { Router, json } from "express";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { randomUUID } from "node:crypto";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Logger } from "./log.js";
 
 type Session = {
@@ -46,7 +45,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
       }
       stored.inFlight++;
       try {
-        await stored.transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse, req.body);
+        await stored.transport.handleRequest(req, res, req.body);
       } catch {
         options.logger({
           event: "sessionError",
@@ -91,7 +90,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
     }
 
     try {
-      await transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse, body);
+      await transport.handleRequest(req, res, body);
     } catch {
       await server.close();
       await transport.close();
@@ -99,19 +98,20 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
       return;
     }
 
-    if (transport.sessionId) {
+    const newSessionId = transport.sessionId;
+    if (newSessionId) {
       const session: Session = { server, transport, abortController: ac, inFlight: 0 };
-      sessions.set(transport.sessionId, session);
+      sessions.set(newSessionId, session);
       transport.onclose = () => {
-        sessions.delete(transport.sessionId!);
+        sessions.delete(newSessionId);
         options.logger({
           event: "sessionClosed",
-          sessionIdHash: transport.sessionId!.slice(0, 8),
+          sessionIdHash: newSessionId.slice(0, 8),
         });
       };
       options.logger({
         event: "sessionOpened",
-        sessionIdHash: transport.sessionId.slice(0, 8),
+        sessionIdHash: newSessionId.slice(0, 8),
       });
     }
   });
@@ -129,7 +129,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
     }
     stored.inFlight++;
     try {
-      await stored.transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse, req.body);
+      await stored.transport.handleRequest(req, res, req.body);
     } catch {
       options.logger({
         event: "sessionError",
@@ -153,7 +153,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
     }
     stored.inFlight++;
     try {
-      await stored.transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse, req.body);
+      await stored.transport.handleRequest(req, res, req.body);
     } catch {
       options.logger({
         event: "sessionError",

@@ -30,37 +30,21 @@ export type ValidateAssignmentsResult =
   | { status: "ambiguous"; choices: Array<{ attachmentId: string; fieldKeys: string[] }> }
   | { status: "invalid"; errors: PolicyError[] };
 
-function attachmentById(
-  attachments: TurnAttachment[],
-  id: string,
-): TurnAttachment | undefined {
+function attachmentById(attachments: TurnAttachment[], id: string): TurnAttachment | undefined {
   return attachments.find((a) => a.id === id);
 }
 
-function fieldsForOperation(
-  live: LiveGovAgent,
-  operation: string,
-): DocumentRequirement[] | null {
-  const policy = live.documentPolicies.find(
-    (p) => p.operation === operation,
-  );
+function fieldsForOperation(live: LiveGovAgent, operation: string): DocumentRequirement[] | null {
+  const policy = live.documentPolicies.find((p) => p.operation === operation);
   if (!policy) return null;
   return policy.documentFields;
 }
 
-function matchingMimeTypes(
-  field: DocumentRequirement,
-  mime: string,
-): boolean {
-  return field.allowedMimeTypes
-    .map((m) => m.toLowerCase())
-    .includes(mime.toLowerCase());
+function matchingMimeTypes(field: DocumentRequirement, mime: string): boolean {
+  return field.allowedMimeTypes.map((m) => m.toLowerCase()).includes(mime.toLowerCase());
 }
 
-function countByField(
-  assignments: AttachmentAssignment[],
-  fieldKey: string,
-): number {
+function countByField(assignments: AttachmentAssignment[], fieldKey: string): number {
   return assignments.filter((a) => a.fieldKey === fieldKey).length;
 }
 
@@ -73,21 +57,29 @@ export function validateAttachmentAssignments(input: {
   const errors: PolicyError[] = [];
 
   if (input.assignments.length === 0) {
-    return { status: "invalid", errors: [{ code: "NO_ASSIGNMENTS", message: "No attachment assignments provided" }] };
+    return {
+      status: "invalid",
+      errors: [{ code: "NO_ASSIGNMENTS", message: "No attachment assignments provided" }],
+    };
   }
 
   if (input.assignments.length > 10) {
-    return { status: "invalid", errors: [{ code: "TOO_MANY_ASSIGNMENTS", message: "At most 10 assignments allowed" }] };
+    return {
+      status: "invalid",
+      errors: [{ code: "TOO_MANY_ASSIGNMENTS", message: "At most 10 assignments allowed" }],
+    };
   }
 
   const fields = fieldsForOperation(input.live, input.operation);
   if (!fields) {
     return {
       status: "invalid",
-      errors: [{
-        code: "UNKNOWN_OPERATION",
-        message: `Operation "${input.operation}" is not available`,
-      }],
+      errors: [
+        {
+          code: "UNKNOWN_OPERATION",
+          message: `Operation "${input.operation}" is not available`,
+        },
+      ],
     };
   }
 
@@ -107,14 +99,6 @@ export function validateAttachmentAssignments(input: {
       errors.push({
         code: "ATTACHMENT_NOT_FOUND",
         message: `Attachment ${id} not found in this conversation`,
-        attachmentId: id,
-      });
-      continue;
-    }
-    if (!attachment.transportReady) {
-      errors.push({
-        code: "ATTACHMENT_NOT_READY",
-        message: `Attachment ${id} is not transport-ready`,
         attachmentId: id,
       });
       continue;
@@ -165,11 +149,10 @@ export function validateAttachmentAssignments(input: {
   const validated: ValidatedAttachmentAssignment[] = [];
   for (const assignment of input.assignments) {
     const attachment = attachmentMap.get(assignment.attachmentId);
-    if (!attachment) continue; 
+    if (!attachment) continue;
     const matches = matchingFields.get(assignment.attachmentId) ?? [];
     const fieldDef =
-      fieldKeys.get(assignment.fieldKey) ??
-      matches.find((f) => f.fieldKey === assignment.fieldKey);
+      fieldKeys.get(assignment.fieldKey) ?? matches.find((f) => f.fieldKey === assignment.fieldKey);
     if (!fieldDef) {
       errors.push({
         code: "UNKNOWN_FIELD",
@@ -192,7 +175,7 @@ export function validateAttachmentAssignments(input: {
     if (perFieldCount > fieldDef.maxFiles) {
       errors.push({
         code: "FIELD_FILE_LIMIT_EXCEEDED",
-        message: `Field "${fieldDef.fieldKey}" accepts at most ${fieldDef.maxFiles} file(s)`,
+        message: `Field "${fieldDef.fieldKey}" accepts at most ${String(fieldDef.maxFiles)} file(s)`,
         fieldKey: fieldDef.fieldKey,
       });
       continue;
@@ -206,7 +189,7 @@ export function validateAttachmentAssignments(input: {
     if (totalBytesPerField > fieldDef.maxTotalBytes) {
       errors.push({
         code: "FIELD_SIZE_LIMIT_EXCEEDED",
-        message: `Total size for field "${fieldDef.fieldKey}" exceeds ${fieldDef.maxTotalBytes} bytes`,
+        message: `Total size for field "${fieldDef.fieldKey}" exceeds ${String(fieldDef.maxTotalBytes)} bytes`,
         fieldKey: fieldDef.fieldKey,
       });
       continue;
@@ -214,7 +197,7 @@ export function validateAttachmentAssignments(input: {
     if (attachment.byteSize > fieldDef.maxBytesPerFile) {
       errors.push({
         code: "FILE_SIZE_EXCEEDED",
-        message: `File exceeds ${fieldDef.maxBytesPerFile} bytes for field "${fieldDef.fieldKey}"`,
+        message: `File exceeds ${String(fieldDef.maxBytesPerFile)} bytes for field "${fieldDef.fieldKey}"`,
         attachmentId: assignment.attachmentId,
         fieldKey: fieldDef.fieldKey,
       });

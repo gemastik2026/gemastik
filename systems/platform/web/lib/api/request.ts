@@ -1,5 +1,5 @@
 import "server-only";
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { toSafeApiError } from "@/lib/api/idempotency";
 
@@ -37,10 +37,7 @@ export function assertSameOriginMutation(request: NextRequest): void {
   }
 }
 
-export async function readBoundedJson(
-  request: NextRequest,
-  maxBytes: number,
-): Promise<unknown> {
+export async function readBoundedJson(request: NextRequest, maxBytes: number): Promise<unknown> {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) {
     throw new ApiRequestError(400, "CONTENT_TYPE_UNSUPPORTED");
@@ -65,9 +62,7 @@ export function apiErrorResponse(error: unknown): NextResponse {
   }
   const safe = toSafeApiError(error);
   return NextResponse.json(
-    safe.errors
-      ? { error: safe.code, errors: safe.errors }
-      : { error: safe.code },
+    safe.errors ? { error: safe.code, errors: safe.errors } : { error: safe.code },
     { status: safe.status, headers: PRIVATE_NO_STORE_HEADERS },
   );
 }

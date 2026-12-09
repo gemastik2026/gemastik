@@ -5,10 +5,7 @@ import {
   createPlatformManagementContext,
   type ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
-import {
-  queryMcpReference,
-  type McpReferenceQueryPort,
-} from "@/lib/skills/mcp-reference";
+import { queryMcpReference, type McpReferenceQueryPort } from "@/lib/skills/mcp-reference";
 
 const actorId = "00000000-0000-4000-8000-000000000002";
 const alphaId = "00000000-0000-4000-8000-000000000101";
@@ -66,10 +63,13 @@ const alphaActor: VerifiedActor = {
   memberships: [alphaMembership],
 };
 
-const alphaManagement = createInstitutionManagementContext({
-  actor: alphaActor,
-  membership: alphaMembership,
-}, "alpha");
+const alphaManagement = createInstitutionManagementContext(
+  {
+    actor: alphaActor,
+    membership: alphaMembership,
+  },
+  "alpha",
+);
 
 function connection(
   id: string,
@@ -82,18 +82,22 @@ function connection(
 
 function port(): McpReferenceQueryPort {
   return {
-    listConnections: vi.fn().mockResolvedValue([
-      connection("00000000-0000-4000-8000-000000000201", "Platform Search", platformOwner),
-      connection("00000000-0000-4000-8000-000000000202", "Alpha Records", alphaOwner),
-      connection("00000000-0000-4000-8000-000000000203", "Beta Records", betaOwner, "unhealthy"),
-    ]),
-    listTools: vi.fn().mockImplementation(async (connectionIds: string[]) => connectionIds.map((connectionId, index) => ({
-      id: `00000000-0000-4000-8000-00000000030${index + 1}`,
-      connectionId,
-      name: `tool_${index + 1}`,
-      description: "Read-only reference",
-      inputSchema: { type: "object" },
-    }))),
+    listConnections: vi
+      .fn()
+      .mockResolvedValue([
+        connection("00000000-0000-4000-8000-000000000201", "Platform Search", platformOwner),
+        connection("00000000-0000-4000-8000-000000000202", "Alpha Records", alphaOwner),
+        connection("00000000-0000-4000-8000-000000000203", "Beta Records", betaOwner, "unhealthy"),
+      ]),
+    listTools: vi.fn().mockImplementation(async (connectionIds: string[]) =>
+      connectionIds.map((connectionId, index) => ({
+        id: `00000000-0000-4000-8000-00000000030${index + 1}`,
+        connectionId,
+        name: `tool_${index + 1}`,
+        description: "Read-only reference",
+        inputSchema: { type: "object" },
+      })),
+    ),
   };
 }
 
@@ -105,11 +109,7 @@ describe("queryMcpReference", () => {
 
     expect(queryPort.listConnections).toHaveBeenCalledWith({ kind: "all" });
     expect(result).toHaveLength(3);
-    expect(result.map((item) => item.owner)).toEqual([
-      platformOwner,
-      alphaOwner,
-      betaOwner,
-    ]);
+    expect(result.map((item) => item.owner)).toEqual([platformOwner, alphaOwner, betaOwner]);
     expect(result[2]).toMatchObject({
       health: "unhealthy",
       owner: { institutionName: "Beta", institutionStatus: "inactive" },
@@ -131,9 +131,7 @@ describe("queryMcpReference", () => {
         owner: alphaOwner,
       }),
     ]);
-    expect(queryPort.listTools).toHaveBeenCalledWith([
-      "00000000-0000-4000-8000-000000000202",
-    ]);
+    expect(queryPort.listTools).toHaveBeenCalledWith(["00000000-0000-4000-8000-000000000202"]);
   });
 
   it("returns only active tool DTO fields supplied by the query port", async () => {
@@ -150,10 +148,15 @@ describe("queryMcpReference", () => {
   });
 
   it("fails closed for a fabricated management context", async () => {
-    await expect(queryMcpReference({
-      kind: "platform_admin",
-      actorId,
-      createScope: { kind: "platform" },
-    } as typeof platformManagement, port())).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
+    await expect(
+      queryMcpReference(
+        {
+          kind: "platform_admin",
+          actorId,
+          createScope: { kind: "platform" },
+        },
+        port(),
+      ),
+    ).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
   });
 });

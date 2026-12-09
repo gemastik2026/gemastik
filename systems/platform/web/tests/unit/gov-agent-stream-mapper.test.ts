@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { mapSdkStreamEvent } from "@/lib/gov-agent/stream-mapper";
-import type { StreamEvent } from "@/lib/gov-agent/contracts";
 
 describe("mapSdkStreamEvent", () => {
   it("maps chat-completions text deltas to token events", () => {
@@ -75,11 +74,14 @@ describe("mapSdkStreamEvent", () => {
 
   it("skips bound submission tools (owned by the turn runner) and unrelated events", () => {
     expect(
-      mapSdkStreamEvent({
-        type: "run_item_stream_event",
-        name: "tool_called",
-        item: { type: "tool_call_item", rawItem: { name: "submit_ppid_submit_request" } },
-      } as never, { submitToolNames: new Set(["submit_ppid_submit_request"]) }),
+      mapSdkStreamEvent(
+        {
+          type: "run_item_stream_event",
+          name: "tool_called",
+          item: { type: "tool_call_item", rawItem: { name: "submit_ppid_submit_request" } },
+        } as never,
+        { submitToolNames: new Set(["submit_ppid_submit_request"]) },
+      ),
     ).toEqual([]);
     expect(
       mapSdkStreamEvent({ type: "agent_updated_stream_event", agent: { name: "x" } } as never),

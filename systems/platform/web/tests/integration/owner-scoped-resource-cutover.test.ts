@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { runCutover, type CutoverState, type OwnerScopedCutoverPorts } from "@/lib/knowledge/cutover";
+import {
+  runCutover,
+  type CutoverState,
+  type OwnerScopedCutoverPorts,
+} from "@/lib/knowledge/cutover";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 
 function smokePorts(events: string[]) {
   let state: CutoverState = { mode: "active", checkpoint: "initial" };
   const ports: OwnerScopedCutoverPorts = {
     readState: async () => state,
-    setState: async (mode, checkpoint) => { state = { mode, checkpoint }; },
+    setState: async (mode, checkpoint) => {
+      state = { mode, checkpoint };
+    },
     preflight: async () => events.push("preflight:maintenance"),
     purgeRemote: async () => events.push("remote-purge:maintenance"),
     purgeStorage: async () => events.push("storage-purge:maintenance"),
@@ -27,7 +33,12 @@ function smokePorts(events: string[]) {
       events.push("zero-state:verified");
     },
   };
-  return { ports, get state() { return state; } };
+  return {
+    ports,
+    get state() {
+      return state;
+    },
+  };
 }
 
 describe("owner-scoped resource cutover integration contract", () => {
@@ -65,7 +76,9 @@ describe("owner-scoped resource cutover integration contract", () => {
       .from("knowledge_spaces")
       .select("id,owner_scope,institution_id");
     expect(error).toBeNull();
-    expect(data?.some((space) => space.owner_scope === "platform" && space.institution_id === null)).toBe(true);
+    expect(
+      data?.some((space) => space.owner_scope === "platform" && space.institution_id === null),
+    ).toBe(true);
     expect(data?.some((space) => space.id === "global")).toBe(false);
   });
 });

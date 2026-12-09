@@ -7,8 +7,13 @@ import type { UrlScopePolicy, UrlSecurityDependencies } from "@/lib/web-scraping
 
 export type MediaMimeType =
   | "application/pdf"
-  | "image/png" | "image/jpeg" | "image/webp"
-  | "text/plain" | "text/markdown" | "text/x-markdown" | "text/html"
+  | "image/png"
+  | "image/jpeg"
+  | "image/webp"
+  | "text/plain"
+  | "text/markdown"
+  | "text/x-markdown"
+  | "text/html"
   | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   | "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -57,23 +62,26 @@ function assetError(code: string, message: string) {
 }
 
 function createPinnedDispatcher(address: string, family: number) {
-  const lookup: LookupFunction = ((_hostname: string, options: { all?: boolean } | number, callback: (
-    error: NodeJS.ErrnoException | null,
-    result: string | Array<{ address: string; family: number }>,
-    resultFamily?: number,
-  ) => void) => {
+  const lookup: LookupFunction = (
+    _hostname: string,
+    options: { all?: boolean } | number,
+    callback: (
+      error: NodeJS.ErrnoException | null,
+      result: string | Array<{ address: string; family: number }>,
+      resultFamily?: number,
+    ) => void,
+  ) => {
     if (typeof options === "object" && options.all) {
       callback(null, [{ address, family }]);
       return;
     }
     callback(null, address, family);
-  }) as unknown as LookupFunction;
+  };
   return new Agent({ connect: { lookup } });
 }
 
 const magic: Record<MediaMimeType, (bytes: Uint8Array) => boolean> = {
-  "application/pdf": (bytes) =>
-    new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-",
+  "application/pdf": (bytes) => new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-",
   "text/plain": utf8,
   "text/markdown": utf8,
   "text/x-markdown": utf8,
@@ -82,8 +90,8 @@ const magic: Record<MediaMimeType, (bytes: Uint8Array) => boolean> = {
     Buffer.from(bytes.subarray(0, 8)).equals(Buffer.from("89504e470d0a1a0a", "hex")),
   "image/jpeg": (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8,
   "image/webp": (bytes) =>
-    new TextDecoder().decode(bytes.subarray(0, 4)) === "RIFF"
-    && new TextDecoder().decode(bytes.subarray(8, 12)) === "WEBP",
+    new TextDecoder().decode(bytes.subarray(0, 4)) === "RIFF" &&
+    new TextDecoder().decode(bytes.subarray(8, 12)) === "WEBP",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": office,
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": office,
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": office,
@@ -106,43 +114,59 @@ const TOTAL_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
 export const MAX_PUBLIC_DOCUMENT_BYTES = 10_485_760;
 
+/** Reads `aborted` behind a function boundary so the check is not elided by
+ * control-flow narrowing when an await may have triggered the abort. */
+function throwIfAborted(signal: AbortSignal, code: string, message: string): void {
+  if (signal.aborted) throw assetError(code, message);
+}
+
 export async function fetchPublicDocumentBytes(
   input: { url: string; maxBytes?: number },
   dependencies: AssetDependencies = {},
 ): Promise<Uint8Array> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, TOTAL_TIMEOUT_MS);
   try {
     const maxBytes = input.maxBytes ?? MAX_PUBLIC_DOCUMENT_BYTES;
-    const { addresses } = await assertUrlAllowed(input.url, {
-      allowedDomains: [new URL(input.url).hostname],
-      includePaths: [],
-      excludePaths: [],
-    }, dependencies);
+    const { addresses } = await assertUrlAllowed(
+      input.url,
+      {
+        allowedDomains: [new URL(input.url).hostname],
+        includePaths: [],
+        excludePaths: [],
+      },
+      dependencies,
+    );
     if (!addresses.length) throw assetError("URL_DNS", "Hostname dokumen tidak dapat diurai.");
     const pinnedAddress = addresses[0];
     const dispatcher = createPinnedDispatcher(pinnedAddress.address, pinnedAddress.family);
     try {
-      const fetchFn = dependencies.fetchImpl
-        ?? (undiciFetch as unknown as (url: string, init: RequestInit) => Promise<Response>);
+      const fetchFn =
+        dependencies.fetchImpl ??
+        (undiciFetch as unknown as (url: string, init: RequestInit) => Promise<Response>);
       let currentUrl = canonicalizeUrl(input.url);
       for (let redirects = 0; ; redirects++) {
-        if (controller.signal.aborted) throw assetError("ASSET_TIMEOUT", "Unduhan dokumen melewati batas waktu.");
+        if (controller.signal.aborted)
+          throw assetError("ASSET_TIMEOUT", "Unduhan dokumen melewati batas waktu.");
         const response = await fetchFn(currentUrl, {
           redirect: "manual",
           signal: controller.signal,
-          ...(dependencies.fetchImpl ? {} : { dispatcher: dispatcher as Agent }),
+          ...(dependencies.fetchImpl ? {} : { dispatcher: dispatcher }),
         });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           await response.body?.cancel().catch(() => undefined);
-          if (redirects >= MAX_REDIRECTS) throw assetError("ASSET_REDIRECT_LIMIT", "Terlalu banyak pengalihan dokumen.");
+          if (redirects >= MAX_REDIRECTS)
+            throw assetError("ASSET_REDIRECT_LIMIT", "Terlalu banyak pengalihan dokumen.");
           const location = response.headers.get("location");
-          if (!location) throw assetError("ASSET_REDIRECT", "Pengalihan dokumen tidak memiliki lokasi.");
+          if (!location)
+            throw assetError("ASSET_REDIRECT", "Pengalihan dokumen tidak memiliki lokasi.");
           currentUrl = new URL(location, currentUrl).toString();
           continue;
         }
         if (response.status < 200 || response.status >= 300) {
-          throw Object.assign(new Error(`Dokumen merespons HTTP ${response.status}.`), {
+          throw Object.assign(new Error(`Dokumen merespons HTTP ${String(response.status)}.`), {
             status: response.status,
             code: "ASSET_HTTP",
           });
@@ -151,8 +175,12 @@ export async function fetchPublicDocumentBytes(
         if (!reader) return new Uint8Array();
         const chunks: Uint8Array[] = [];
         let total = 0;
-        while (true) {
-          if (controller.signal.aborted) throw assetError("ASSET_TIMEOUT", "Unduhan dokumen melewati batas waktu.");
+        for (;;) {
+          throwIfAborted(
+            controller.signal,
+            "ASSET_TIMEOUT",
+            "Unduhan dokumen melewati batas waktu.",
+          );
           const { done, value } = await reader.read();
           if (done) break;
           total += value.byteLength;
@@ -183,7 +211,9 @@ export async function fetchOriginalAsset(
   dependencies: AssetDependencies = {},
 ): Promise<AcquiredAsset> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, TOTAL_TIMEOUT_MS);
 
   try {
     const { url: rawUrl, policy, maxBytes, enabledTypes, parentPublicationDate } = input;
@@ -193,7 +223,7 @@ export async function fetchOriginalAsset(
     let responseBody: Uint8Array | null = null;
     let redirectCount = 0;
 
-    while (true) {
+    for (;;) {
       const { addresses } = await assertUrlAllowed(currentUrl, policy, dependencies);
       if (!addresses.length) {
         throw assetError("URL_DNS", "Hostname asset tidak dapat diurai.");
@@ -202,14 +232,15 @@ export async function fetchOriginalAsset(
       const dispatcher = createPinnedDispatcher(pinnedAddress.address, pinnedAddress.family);
 
       try {
-        const fetchFn = dependencies.fetchImpl
-          ?? (undiciFetch as unknown as (url: string, init: RequestInit) => Promise<Response>);
+        const fetchFn =
+          dependencies.fetchImpl ??
+          (undiciFetch as unknown as (url: string, init: RequestInit) => Promise<Response>);
         let response: Response;
         try {
           response = await fetchFn(currentUrl, {
             redirect: "manual",
             signal: controller.signal,
-            ...(dependencies.fetchImpl ? {} : { dispatcher: dispatcher as Agent }),
+            ...(dependencies.fetchImpl ? {} : { dispatcher: dispatcher }),
           });
         } catch (err) {
           if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
@@ -233,14 +264,16 @@ export async function fetchOriginalAsset(
         }
 
         if (response.status < 200 || response.status >= 300) {
-          throw Object.assign(
-            new Error(`Asset merespons HTTP ${response.status}.`),
-            { status: response.status, code: "ASSET_HTTP" },
-          );
+          throw Object.assign(new Error(`Asset merespons HTTP ${String(response.status)}.`), {
+            status: response.status,
+            code: "ASSET_HTTP",
+          });
         }
 
         const contentType = (response.headers.get("content-type") ?? "")
-          .split(";", 1)[0].trim().toLowerCase();
+          .split(";", 1)[0]
+          .trim()
+          .toLowerCase();
         const typeMatched = enabledTypes.some((t) => contentType.includes(t));
         if (!typeMatched) {
           throw assetError("ASSET_TYPE_DISABLED", `Tipe asset ${contentType} tidak diizinkan.`);
@@ -256,10 +289,12 @@ export async function fetchOriginalAsset(
         }
         const chunks: Uint8Array[] = [];
         let total = 0;
-        while (true) {
-          if (controller.signal.aborted) {
-            throw assetError("ASSET_TIMEOUT", "Permintaan asset melewati batas waktu.");
-          }
+        for (;;) {
+          throwIfAborted(
+            controller.signal,
+            "ASSET_TIMEOUT",
+            "Permintaan asset melewati batas waktu.",
+          );
           const { done, value } = await reader.read();
           if (done) break;
           total += value.byteLength;
@@ -282,15 +317,12 @@ export async function fetchOriginalAsset(
       }
     }
 
-    if (!finalContentType || !responseBody) {
+    if (!finalContentType) {
       throw assetError("ASSET_FETCH_FAILED", "Gagal mengambil asset.");
     }
 
     if (!isMediaMimeType(finalContentType)) {
-      throw assetError(
-        "ASSET_TYPE_DISABLED",
-        `Tipe konten ${finalContentType} tidak didukung.`,
-      );
+      throw assetError("ASSET_TYPE_DISABLED", `Tipe konten ${finalContentType} tidak didukung.`);
     }
     const magicChecker = magic[finalContentType];
     if (!magicChecker(responseBody)) {
@@ -310,16 +342,14 @@ export async function fetchOriginalAsset(
       }
     }
 
-    const rawChecksum = createHash("sha256")
-      .update(Buffer.from(responseBody))
-      .digest("hex");
+    const rawChecksum = createHash("sha256").update(Buffer.from(responseBody)).digest("hex");
 
     return {
       kind: "asset",
       sourceUrl: canonicalizeUrl(rawUrl),
       finalUrl: currentUrl,
       publicationDate,
-      mediaType: finalContentType as MediaMimeType,
+      mediaType: finalContentType,
       bytes: responseBody,
       rawChecksum,
     };

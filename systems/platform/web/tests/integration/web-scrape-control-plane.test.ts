@@ -3,7 +3,11 @@ import { adminClient, anonymousClient, integrationEnabled } from "./helpers/supa
 
 const suite = integrationEnabled ? describe : describe.skip;
 
-function jobPayload(operation: "scrape" | "crawl" | "map", sourceUrl: string, options: Record<string, unknown>) {
+function jobPayload(
+  operation: "scrape" | "crawl" | "map",
+  sourceUrl: string,
+  options: Record<string, unknown>,
+) {
   return { operation, sourceUrl, options };
 }
 
@@ -22,17 +26,22 @@ async function seedWebScrapeFixture(): Promise<WebScrapeFixture> {
     password: "Only-for-confirmed-development-42!",
     email_confirm: true,
   });
-  if (created.error || !created.data?.user) throw created.error ?? new Error("fixture user creation failed");
+  if (created.error || !created.data?.user)
+    throw created.error ?? new Error("fixture user creation failed");
   const adminId = created.data.user.id;
   await db.from("profiles").upsert({ id: adminId, email: created.data.user.email ?? adminId });
   const institutionId = crypto.randomUUID();
-  const institution = await db.from("institutions").insert({
-    id: institutionId,
-    name: `Scrape ${suffix}`,
-    slug: `scrape-${suffix}`,
-    status: "active",
-    created_by: adminId,
-  } as never).select("id").single();
+  const institution = await db
+    .from("institutions")
+    .insert({
+      id: institutionId,
+      name: `Scrape ${suffix}`,
+      slug: `scrape-${suffix}`,
+      status: "active",
+      created_by: adminId,
+    } as never)
+    .select("id")
+    .single();
   if (institution.error) throw institution.error;
   const member = await db.from("institution_members").insert({
     institution_id: institutionId,
@@ -137,7 +146,8 @@ suite("web scrape control plane", () => {
       p_checksum: "d".repeat(64),
     } as never);
     expect(created.error).toBeNull();
-    await db.from("web_scrape_jobs")
+    await db
+      .from("web_scrape_jobs")
       .update({ state: "purging" } as never)
       .eq("id", created.data!);
 
@@ -160,7 +170,7 @@ suite("web scrape control plane", () => {
   it("job Fail marks every unreviewed result failed/retryable while preserving indexed results", async () => {
     const fixture = await seedWebScrapeFixture();
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const { jobId, resultId } = await seedReviewableJob(db, fixture, {
       results: ["needs_review", "indexed"],
     });
@@ -187,12 +197,14 @@ suite("web scrape control plane", () => {
       failure_code: "ADMIN_FAILED_REVIEW",
       retryable: true,
     });
-    const { data: preserved } = await db.from("web_scrape_item_revisions")
+    const { data: preserved } = await db
+      .from("web_scrape_item_revisions")
       .select("state")
       .eq("job_id", jobId)
-      .eq("state", "indexed" as never);
+      .eq("state", "indexed");
     expect(preserved).toHaveLength(1);
-    const { data: job } = await db.from("web_scrape_jobs")
+    const { data: job } = await db
+      .from("web_scrape_jobs")
       .select("state, request_options")
       .eq("id", jobId)
       .single();
@@ -203,7 +215,7 @@ suite("web scrape control plane", () => {
   it("an all-rejected review retains options and leaves the job failed", async () => {
     const fixture = await seedWebScrapeFixture();
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const { jobId, resultId } = await seedReviewableJob(db, fixture, { results: ["needs_review"] });
 
     const review = await db.rpc("request_web_scrape_review", {
@@ -218,14 +230,16 @@ suite("web scrape control plane", () => {
     } as never);
     expect(review.error).toBeNull();
 
-    const { data: job, error } = await db.from("web_scrape_jobs")
+    const { data: job, error } = await db
+      .from("web_scrape_jobs")
       .select("state, request_options")
       .eq("id", jobId)
       .single();
     expect(error).toBeNull();
     expect(job).toMatchObject({ state: "failed" });
     expect((job as Record<string, unknown> | null)?.request_options).not.toBeNull();
-    const { data: result } = await db.from("web_scrape_item_revisions")
+    const { data: result } = await db
+      .from("web_scrape_item_revisions")
       .select("state")
       .eq("id", resultId)
       .single();
@@ -235,7 +249,7 @@ suite("web scrape control plane", () => {
   it("Delete soft-hides the failed job, clears options, and retains indexed results", async () => {
     const fixture = await seedWebScrapeFixture();
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const { jobId } = await seedReviewableJob(db, fixture, {
       results: ["failed", "indexed"],
       jobState: "failed",
@@ -252,7 +266,8 @@ suite("web scrape control plane", () => {
     } as never);
     expect(deleted.error).toBeNull();
 
-    const { data: job } = await db.from("web_scrape_jobs")
+    const { data: job } = await db
+      .from("web_scrape_jobs")
       .select("state, request_options, deleted_at, options_purged_at")
       .eq("id", jobId)
       .single();
@@ -260,7 +275,8 @@ suite("web scrape control plane", () => {
     expect((job as Record<string, unknown> | null)?.options_purged_at).not.toBeNull();
     expect((job as Record<string, unknown> | null)?.request_options).toBeNull();
 
-    const { data: remaining } = await db.from("web_scrape_item_revisions")
+    const { data: remaining } = await db
+      .from("web_scrape_item_revisions")
       .select("state")
       .eq("job_id", jobId)
       .order("state" as never);
@@ -270,11 +286,12 @@ suite("web scrape control plane", () => {
   it("denies browser roles from reading or forging another tenant's job/result relationships", async () => {
     const fixture = await seedWebScrapeFixture();
     cleanup = fixture.cleanup;
-    const db = adminClient() as Untyped;
+    const db = adminClient();
     const { jobId } = await seedReviewableJob(db, fixture, { results: ["needs_review"] });
     const browser = anonymousClient();
 
-    const deniedRead = await browser.from("web_scrape_jobs")
+    const deniedRead = await browser
+      .from("web_scrape_jobs")
       .select("id")
       .eq("id", jobId)
       .maybeSingle();
@@ -301,8 +318,6 @@ suite("web scrape control plane", () => {
   });
 });
 
-type Untyped = ReturnType<typeof adminClient>;
-
 type SeededReviewableJob = {
   jobId: string;
   resultId: string;
@@ -326,17 +341,15 @@ async function seedReviewableJob(
     p_checksum: "e".repeat(64),
   } as never);
   if (created.error) throw created.error;
-  const jobId = created.data!;
-  const { data: jobSpace } = await db.from("web_scrape_jobs")
+  const jobId = created.data;
+  const { data: jobSpace } = await db
+    .from("web_scrape_jobs")
     .select("knowledge_space_id")
     .eq("id", jobId)
     .single();
   const spaceId = jobSpace?.knowledge_space_id;
   if (!spaceId) throw new Error("created job has no Space");
-  const { data: run } = await db.from("web_scrape_runs")
-    .select("id")
-    .eq("job_id", jobId)
-    .single();
+  const { data: run } = await db.from("web_scrape_runs").select("id").eq("job_id", jobId).single();
   const results = options.results ?? ["needs_review"];
   let firstResultId = "";
   for (const resultState of results) {
@@ -368,7 +381,9 @@ async function seedReviewableJob(
     } as never);
     if (!firstResultId) firstResultId = resultId;
   }
-  await db.from("web_scrape_jobs").update({ state: options.jobState ?? "needs_review" } as never)
+  await db
+    .from("web_scrape_jobs")
+    .update({ state: options.jobState ?? "needs_review" } as never)
     .eq("id", jobId)
     .eq("knowledge_space_id", spaceId);
   return { jobId, resultId: firstResultId };

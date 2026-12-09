@@ -14,8 +14,14 @@ class DocumentMetadata(StrictModel):
     documentKey: OpaqueKey
     filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
     mediaType: Literal[
-        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
-        "image/png", "image/jpeg", "image/webp",
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "text/x-markdown",
+        "text/html",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -68,9 +74,10 @@ class DocumentStatusResponse(StrictModel):
 
 class QueryRequest(StrictModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
-    responseInstructions: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
-    ] | None = None
+    responseInstructions: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+        | None
+    ) = None
 
 
 class Reference(StrictModel):
@@ -122,9 +129,9 @@ class HealthResponse(StrictModel):
 class ReadinessResponse(StrictModel):
     status: Literal["ready", "not_ready"]
     apiVersion: Literal["1"] = "1"
-    lightragCommit: Literal[
+    lightragCommit: Literal["9a45b64c2ee25b1d806e90db926a8af37480bb16"] = (
         "9a45b64c2ee25b1d806e90db926a8af37480bb16"
-    ] = "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    )
     schemaVersion: int = Field(ge=1)
     pipelineHash: OpaqueKey
     workspace: "WorkspaceInfo"
@@ -173,8 +180,14 @@ class ParseJobMetadata(StrictModel):
     parseJobKey: OpaqueKey
     filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
     mediaType: Literal[
-        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
-        "image/png", "image/jpeg", "image/webp",
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "text/x-markdown",
+        "text/html",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -229,13 +242,21 @@ class ParseManifest(StrictModel):
     inputChecksum: OpaqueKey
     markdownChecksum: OpaqueKey
     canonicalMediaType: Literal[
-        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
-        "image/png", "image/jpeg", "image/webp",
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "text/x-markdown",
+        "text/html",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
     ]
     sectionCount: int = Field(ge=0)
     statistics: ParseStatistics
     artifacts: ParseArtifacts
-    warnings: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=50)]
+    warnings: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=50)
+    ]
     expiresAt: str  # ISO datetime
 
 

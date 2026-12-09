@@ -9,9 +9,7 @@ export async function GET(
 ) {
   const { sourceId } = await params;
   await requirePlatformAdmin();
-  const response = await apiServerFetch(
-    `/api/platform/knowledge/${sourceId}/original`,
-  );
+  const response = await apiServerFetch(`/api/platform/knowledge/${sourceId}/original`);
   if (!response.ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const contentType = response.headers.get("content-type") ?? "application/octet-stream";
@@ -19,7 +17,8 @@ export async function GET(
     return new NextResponse(sanitizeKnowledgeHtml(await response.text()), {
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "content-security-policy": "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
+        "content-security-policy":
+          "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
         "x-content-type-options": "nosniff",
         "content-disposition": "inline",
       },

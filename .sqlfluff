@@ -1,0 +1,5 @@
+[sqlfluff]
+dialect = postgres
+templater = raw
+rules = CV01,CV05,LT12
+large_file_skip_byte_limit = 0

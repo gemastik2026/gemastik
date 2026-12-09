@@ -130,7 +130,7 @@ export function createGovSkillRegistry(
 
   for (const [index, skill] of live.skills.entries()) {
     const revisionId = skill.packageRevisionId;
-    const instructions = skill.instructions ?? "";
+    const instructions = skill.instructions;
     const bytes = new TextEncoder().encode(instructions).byteLength;
     const name = canonicalName(skill.name);
     const entry: RuntimeSkillCatalogEntry = {
@@ -148,11 +148,23 @@ export function createGovSkillRegistry(
       sortOrder: skill.sortOrder ?? index,
     };
     if (!name || !entry.description.trim()) {
-      diagnostics.push(diagnostic("SKILL_METADATA_UNUSABLE", "Metadata Skill tidak lengkap; Skill tidak dimasukkan ke katalog.", entry));
+      diagnostics.push(
+        diagnostic(
+          "SKILL_METADATA_UNUSABLE",
+          "Metadata Skill tidak lengkap; Skill tidak dimasukkan ke katalog.",
+          entry,
+        ),
+      );
       continue;
     }
     if (bytes > MAX_RUNTIME_BODY_BYTES) {
-      diagnostics.push(diagnostic("SKILL_BODY_OMITTED", "Instruksi Skill melebihi 64 KiB dan tidak dimasukkan ke katalog runtime.", entry));
+      diagnostics.push(
+        diagnostic(
+          "SKILL_BODY_OMITTED",
+          "Instruksi Skill melebihi 64 KiB dan tidak dimasukkan ke katalog runtime.",
+          entry,
+        ),
+      );
       continue;
     }
     candidates.push(entry);
@@ -165,43 +177,59 @@ export function createGovSkillRegistry(
       selectedByName.set(candidate.name, candidate);
       continue;
     }
-    const winner = ownerRank(candidate) > ownerRank(existing)
-      || (ownerRank(candidate) === ownerRank(existing)
-        && (candidate.sortOrder < existing.sortOrder
-          || (candidate.sortOrder === existing.sortOrder && candidate.skillId < existing.skillId)))
-      ? candidate
-      : existing;
+    const winner =
+      ownerRank(candidate) > ownerRank(existing) ||
+      (ownerRank(candidate) === ownerRank(existing) &&
+        (candidate.sortOrder < existing.sortOrder ||
+          (candidate.sortOrder === existing.sortOrder && candidate.skillId < existing.skillId)))
+        ? candidate
+        : existing;
     const loser = winner === candidate ? existing : candidate;
     selectedByName.set(candidate.name, winner);
-    diagnostics.push(diagnostic(
-      "SKILL_NAME_COLLISION",
-      `Nama Skill '${candidate.name}' bentrok; entri dengan prioritas owner/sort deterministik dipilih.`,
-      loser,
-    ));
+    diagnostics.push(
+      diagnostic(
+        "SKILL_NAME_COLLISION",
+        `Nama Skill '${candidate.name}' bentrok; entri dengan prioritas owner/sort deterministik dipilih.`,
+        loser,
+      ),
+    );
   }
 
-  const catalog = [...selectedByName.values()].sort((left, right) =>
-    left.sortOrder - right.sortOrder
-      || left.name.localeCompare(right.name)
-      || left.skillId.localeCompare(right.skillId),
+  const catalog = [...selectedByName.values()].sort(
+    (left, right) =>
+      left.sortOrder - right.sortOrder ||
+      left.name.localeCompare(right.name) ||
+      left.skillId.localeCompare(right.skillId),
   );
-  let state = initialState ? cloneState(initialState) : { schemaVersion: 1 as const, activations: [] };
+  let state = initialState
+    ? cloneState(initialState)
+    : { schemaVersion: 1 as const, activations: [] };
 
-  const getActive = () => state.activations
-    .map((activation) => catalog.find((entry) =>
-      entry.skillId === activation.skillId && entry.revisionId === activation.revisionId,
-    ))
-    .filter((entry): entry is RuntimeSkillCatalogEntry => entry !== undefined);
+  const getActive = () =>
+    state.activations
+      .map((activation) =>
+        catalog.find(
+          (entry) =>
+            entry.skillId === activation.skillId && entry.revisionId === activation.revisionId,
+        ),
+      )
+      .filter((entry): entry is RuntimeSkillCatalogEntry => entry !== undefined);
 
   const registry: GovSkillRegistry = {
     catalog,
     diagnostics,
-    get active() { return getActive(); },
-    getState() { return cloneState(state); },
-    setState(next) { state = cloneState(skillActivationStateSchema.parse(next)); },
+    get active() {
+      return getActive();
+    },
+    getState() {
+      return cloneState(state);
+    },
+    setState(next) {
+      state = cloneState(skillActivationStateSchema.parse(next));
+    },
     isActive(skillId, revisionId) {
-      return state.activations.some((activation) =>
-        activation.skillId === skillId && activation.revisionId === revisionId,
+      return state.activations.some(
+        (activation) => activation.skillId === skillId && activation.revisionId === revisionId,
       );
     },
     activate(name, conversationVersion) {
@@ -217,7 +245,11 @@ export function createGovSkillRegistry(
         schemaVersion: 1,
         activations: [
           ...state.activations,
-          { skillId: entry.skillId, revisionId: entry.revisionId, activatedAtVersion: conversationVersion },
+          {
+            skillId: entry.skillId,
+            revisionId: entry.revisionId,
+            activatedAtVersion: conversationVersion,
+          },
         ],
       };
       return { kind: "activated", entry, wrapper: wrapperFor(entry) };
@@ -225,11 +257,14 @@ export function createGovSkillRegistry(
     reconcile(inputState, _conversationVersion) {
       const next = {
         schemaVersion: 1 as const,
-        activations: inputState.activations.filter((activation) =>
-          catalog.some((entry) =>
-            entry.skillId === activation.skillId && entry.revisionId === activation.revisionId,
-          ),
-        ).slice(0, 32),
+        activations: inputState.activations
+          .filter((activation) =>
+            catalog.some(
+              (entry) =>
+                entry.skillId === activation.skillId && entry.revisionId === activation.revisionId,
+            ),
+          )
+          .slice(0, 32),
       };
       state = cloneState(next);
       return cloneState(next);

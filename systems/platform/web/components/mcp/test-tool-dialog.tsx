@@ -3,7 +3,15 @@
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,24 +22,34 @@ export type TestToolInput = {
   input: unknown;
 };
 
-const sensitiveKey = /authorization|cookie|password|token|secret|credential|file|document|raw|binary/i;
+const sensitiveKey =
+  /authorization|cookie|password|token|secret|credential|file|document|raw|binary/i;
 function safeDisplay(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(safeDisplay);
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
-    key,
-    sensitiveKey.test(key) ? "[REDACTED]" : safeDisplay(entry),
-  ]));
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+      key,
+      sensitiveKey.test(key) ? "[REDACTED]" : safeDisplay(entry),
+    ]),
+  );
 }
 
-export function TestToolDialog({ tool, onTest }: {
+export function TestToolDialog({
+  tool,
+  onTest,
+}: {
   tool: { id: string; name: string; inputSchema?: unknown };
   onTest: (input: TestToolInput) => Promise<McpCallResult>;
 }) {
   const [json, setJson] = useState("{}");
   const [error, setError] = useState("");
   const [dispatched, setDispatched] = useState(false);
-  const [result, setResult] = useState<{ call: McpCallResult; input: unknown; latencyMs: number }>();
+  const [result, setResult] = useState<{
+    call: McpCallResult;
+    input: unknown;
+    latencyMs: number;
+  }>();
   const [pending, startTransition] = useTransition();
 
   function run() {
@@ -66,33 +84,67 @@ export function TestToolDialog({ tool, onTest }: {
   }
 
   const visibleStatus = result?.call.status === "error" ? "failure" : result?.call.status;
-  return <Dialog>
-    <DialogTrigger render={<Button size="sm" variant="outline" />}>Uji {tool.name}</DialogTrigger>
-    <DialogContent className="sm:max-w-2xl">
-      <DialogHeader>
-        <DialogTitle>Uji tool {tool.name}</DialogTitle>
-        <DialogDescription>Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim.</DialogDescription>
-      </DialogHeader>
-      <Badge variant="secondary">Diizinkan</Badge>
-      <Field data-invalid={Boolean(error) || undefined}>
-        <FieldLabel htmlFor={`tool-input-${tool.id}`}>Input JSON</FieldLabel>
-        <Textarea id={`tool-input-${tool.id}`} rows={8} value={json} onChange={(event) => setJson(event.target.value)} aria-invalid={Boolean(error) || undefined} />
-        {error ? <FieldError>{error}</FieldError> : null}
-      </Field>
-      {result ? <div className="flex flex-col gap-3" aria-live="polite">
-        <strong>Status: {visibleStatus}</strong>
-        <span>Latensi: {Number(result.latencyMs.toFixed(2))} ms</span>
-        <section><h3>Input tersanitasi</h3><pre aria-label="Input tersanitasi" className="overflow-x-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0}>{JSON.stringify(safeDisplay(result.input), null, 2)}</pre></section>
-        {result.call.result !== undefined ? <section><h3>Output tersanitasi</h3><pre aria-label="Output tersanitasi" className="overflow-x-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0}>{JSON.stringify(safeDisplay(result.call.result), null, 2)}</pre></section> : null}
-        {result.call.error ? <p>{result.call.error}</p> : null}
-        {result.call.verificationHint ? <p>{result.call.verificationHint}</p> : null}
-      </div> : null}
-      <DialogFooter>
-        <Button type="button" onClick={run} disabled={pending || dispatched}>
-          {pending ? <Spinner data-icon="inline-start" /> : null}
-          {pending ? "Menjalankan…" : "Jalankan pengujian"}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>;
+  return (
+    <Dialog>
+      <DialogTrigger render={<Button size="sm" variant="outline" />}>Uji {tool.name}</DialogTrigger>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Uji tool {tool.name}</DialogTitle>
+          <DialogDescription>
+            Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim.
+          </DialogDescription>
+        </DialogHeader>
+        <Badge variant="secondary">Diizinkan</Badge>
+        <Field data-invalid={Boolean(error) || undefined}>
+          <FieldLabel htmlFor={`tool-input-${tool.id}`}>Input JSON</FieldLabel>
+          <Textarea
+            id={`tool-input-${tool.id}`}
+            rows={8}
+            value={json}
+            onChange={(event) => {
+              setJson(event.target.value);
+            }}
+            aria-invalid={Boolean(error) || undefined}
+          />
+          {error ? <FieldError>{error}</FieldError> : null}
+        </Field>
+        {result ? (
+          <div className="flex flex-col gap-3" aria-live="polite">
+            <strong>Status: {visibleStatus}</strong>
+            <span>Latensi: {Number(result.latencyMs.toFixed(2))} ms</span>
+            <section>
+              <h3>Input tersanitasi</h3>
+              <pre
+                aria-label="Input tersanitasi"
+                className="overflow-x-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                tabIndex={0}
+              >
+                {JSON.stringify(safeDisplay(result.input), null, 2)}
+              </pre>
+            </section>
+            {result.call.result !== undefined ? (
+              <section>
+                <h3>Output tersanitasi</h3>
+                <pre
+                  aria-label="Output tersanitasi"
+                  className="overflow-x-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  tabIndex={0}
+                >
+                  {JSON.stringify(safeDisplay(result.call.result), null, 2)}
+                </pre>
+              </section>
+            ) : null}
+            {result.call.error ? <p>{result.call.error}</p> : null}
+            {result.call.verificationHint ? <p>{result.call.verificationHint}</p> : null}
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button type="button" onClick={run} disabled={pending || dispatched}>
+            {pending ? <Spinner data-icon="inline-start" /> : null}
+            {pending ? "Menjalankan…" : "Jalankan pengujian"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }

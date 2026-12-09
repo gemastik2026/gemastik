@@ -7,9 +7,15 @@ function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
-    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",")}}`;
   }
-  return JSON.stringify(String(value));
+  if (typeof value === "bigint" || typeof value === "symbol" || typeof value === "function") {
+    return JSON.stringify(String(value));
+  }
+  return JSON.stringify("undefined");
 }
 
 export function fingerprintArguments(args: Record<string, unknown>): string {

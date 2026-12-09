@@ -12,8 +12,14 @@ import {
 describe("reduced public workflow state", () => {
   it("accepts the SDK-era states and rejects the removed ones", () => {
     for (const state of [
-      "active", "awaiting_consent", "awaiting_review", "awaiting_confirmation",
-      "executing_tool", "completed", "handoff", "failed",
+      "active",
+      "awaiting_consent",
+      "awaiting_review",
+      "awaiting_confirmation",
+      "executing_tool",
+      "completed",
+      "handoff",
+      "failed",
     ]) {
       expect(publicWorkflowStateSchema.parse(state)).toBe(state);
     }
@@ -26,10 +32,27 @@ describe("reduced public workflow state", () => {
 describe("turn inputs", () => {
   it("accepts message and typed gate turns", () => {
     const base = { expectedVersion: 0, idempotencyKey: crypto.randomUUID() };
-    expect(turnRequestSchema.parse({ ...base, input: { type: "message", text: "halo", attachmentIds: [] } }).input.type).toBe("message");
-    expect(turnRequestSchema.parse({ ...base, input: { type: "consent", consentId: crypto.randomUUID(), accepted: true } }).input.type).toBe("consent");
-    expect(turnRequestSchema.parse({ ...base, input: { type: "review", accepted: true } }).input.type).toBe("review");
-    expect(turnRequestSchema.parse({ ...base, input: { type: "confirmation", confirmationId: crypto.randomUUID(), accepted: false } }).input.type).toBe("confirmation");
+    expect(
+      turnRequestSchema.parse({
+        ...base,
+        input: { type: "message", text: "halo", attachmentIds: [] },
+      }).input.type,
+    ).toBe("message");
+    expect(
+      turnRequestSchema.parse({
+        ...base,
+        input: { type: "consent", consentId: crypto.randomUUID(), accepted: true },
+      }).input.type,
+    ).toBe("consent");
+    expect(
+      turnRequestSchema.parse({ ...base, input: { type: "review", accepted: true } }).input.type,
+    ).toBe("review");
+    expect(
+      turnRequestSchema.parse({
+        ...base,
+        input: { type: "confirmation", confirmationId: crypto.randomUUID(), accepted: false },
+      }).input.type,
+    ).toBe("confirmation");
   });
 
   it("rejects the removed field turn type", () => {
@@ -47,7 +70,12 @@ describe("prompt descriptors", () => {
   it("rejects the removed field prompt kind", () => {
     expect(() =>
       promptDescriptorSchema.parse({
-        kind: "field", fieldKey: "nik", label: "NIK", fieldType: "text", required: true, options: [],
+        kind: "field",
+        fieldKey: "nik",
+        label: "NIK",
+        fieldType: "text",
+        required: true,
+        options: [],
       }),
     ).toThrow();
   });
@@ -69,13 +97,15 @@ describe("conversation attachment contracts", () => {
       conversationId: crypto.randomUUID(),
       version: 0,
       state: "active",
-      messages: [{
-        id: crypto.randomUUID(),
-        role: "user",
-        content: "Tolong cek dokumen ini.",
-        status: "committed",
-        citations: [],
-      }],
+      messages: [
+        {
+          id: crypto.randomUUID(),
+          role: "user",
+          content: "Tolong cek dokumen ini.",
+          status: "committed",
+          citations: [],
+        },
+      ],
       prompt: null,
     });
 
@@ -90,21 +120,26 @@ describe("conversation attachment contracts", () => {
       conversationId,
       version: 1,
       state: "active",
-      messages: [{
-        id: messageId,
-        role: "user",
-        content: "Baca file ini.",
-        status: "committed",
-        citations: [],
-        attachments: [{
-          id: attachmentId,
-          displayName: "Proposal.docx",
-          detectedMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          byteSize: 1024,
-          contextKind: "document",
-          contextState: "ready",
-        }],
-      }],
+      messages: [
+        {
+          id: messageId,
+          role: "user",
+          content: "Baca file ini.",
+          status: "committed",
+          citations: [],
+          attachments: [
+            {
+              id: attachmentId,
+              displayName: "Proposal.docx",
+              detectedMime:
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              byteSize: 1024,
+              contextKind: "document",
+              contextState: "ready",
+            },
+          ],
+        },
+      ],
       prompt: null,
     });
     expect(view.messages[0].attachments[0]).toMatchObject({
@@ -113,17 +148,22 @@ describe("conversation attachment contracts", () => {
       contextState: "ready",
     });
 
-    expect(streamEventSchema.parse({
-      version: 1,
-      type: "error",
-      code: "ATTACHMENT_CONTEXT_NOT_READY",
-      retryable: false,
-    })).toMatchObject({ code: "ATTACHMENT_CONTEXT_NOT_READY" });
+    expect(
+      streamEventSchema.parse({
+        version: 1,
+        type: "error",
+        code: "ATTACHMENT_CONTEXT_NOT_READY",
+        retryable: false,
+      }),
+    ).toMatchObject({ code: "ATTACHMENT_CONTEXT_NOT_READY" });
   });
 
   it("declares the message attachment ID column in the migration", () => {
     const migration = fs.readFileSync(
-      path.join(process.cwd(), "supabase/migrations/20260806190000_chat_message_attachment_references.sql"),
+      path.join(
+        process.cwd(),
+        "supabase/migrations/20260806190000_chat_message_attachment_references.sql",
+      ),
       "utf8",
     );
     expect(migration).toContain("attachment_ids uuid[]");
@@ -137,17 +177,19 @@ describe("conversation attachment contracts", () => {
       role: "assistant" as const,
       content: "Jawaban resmi.",
       status: "committed" as const,
-      citations: [{
-        sourceId,
-        referenceId: "4",
-        title: "Permohonan Informasi",
-        location: {
-          type: "url",
-          url: "https://example.go.id/permohonan",
+      citations: [
+        {
+          sourceId,
+          referenceId: "4",
+          title: "Permohonan Informasi",
+          location: {
+            type: "url",
+            url: "https://example.go.id/permohonan",
+          },
+          links: ["https://example.go.id/formulir.pdf"],
+          images: ["https://example.go.id/alur.png"],
         },
-        links: ["https://example.go.id/formulir.pdf"],
-        images: ["https://example.go.id/alur.png"],
-      }],
+      ],
       attachments: [],
     };
     const view = conversationViewSchema.parse({
@@ -164,33 +206,47 @@ describe("conversation attachment contracts", () => {
       images: ["https://example.go.id/alur.png"],
     });
 
-    expect(conversationViewSchema.parse({
-      ...view,
-      messages: [{ ...message, citations: [{ ...message.citations[0], referenceId: undefined }] }],
-    }).messages[0].citations[0].referenceId).toBeUndefined();
+    expect(
+      conversationViewSchema.parse({
+        ...view,
+        messages: [
+          { ...message, citations: [{ ...message.citations[0], referenceId: undefined }] },
+        ],
+      }).messages[0].citations[0].referenceId,
+    ).toBeUndefined();
 
     for (const referenceId of ["0", "10000"]) {
-      expect(() => conversationViewSchema.parse({
-        ...view,
-        messages: [{
-          ...message,
-          citations: [{ ...message.citations[0], referenceId }],
-        }],
-      })).toThrow();
+      expect(() =>
+        conversationViewSchema.parse({
+          ...view,
+          messages: [
+            {
+              ...message,
+              citations: [{ ...message.citations[0], referenceId }],
+            },
+          ],
+        }),
+      ).toThrow();
     }
 
-    expect(() => conversationViewSchema.parse({
-      conversationId: crypto.randomUUID(),
-      version: 1,
-      state: "active",
-      messages: [{
-        ...message,
-        citations: [{
-          ...message.citations[0],
-          links: ["javascript:alert(1)"],
-        }],
-      }],
-      prompt: null,
-    })).toThrow();
+    expect(() =>
+      conversationViewSchema.parse({
+        conversationId: crypto.randomUUID(),
+        version: 1,
+        state: "active",
+        messages: [
+          {
+            ...message,
+            citations: [
+              {
+                ...message.citations[0],
+                links: ["javascript:alert(1)"],
+              },
+            ],
+          },
+        ],
+        prompt: null,
+      }),
+    ).toThrow();
   });
 });

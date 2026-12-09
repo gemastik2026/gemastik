@@ -10,17 +10,31 @@ import {
   saveReviewDraftAction,
 } from "../../actions";
 
-export default async function ReviewPage({ params }: { params: Promise<{ institutionSlug: string; sourceId: string }> }) {
+export default async function ReviewPage({
+  params,
+}: {
+  params: Promise<{ institutionSlug: string; sourceId: string }>;
+}) {
   const { institutionSlug, sourceId } = await params;
-  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
+  const context = createWorkspaceKnowledgeContext(
+    await requireInstitutionAdmin(institutionSlug),
+    institutionSlug,
+  );
   const detail = await getKnowledgeReviewDetail({ context, sourceId });
 
-  return <ReviewWorkspace
-    detail={detail}
-    onSave={saveReviewDraftAction.bind(null, institutionSlug, sourceId)}
-    onReset={resetReviewDraftAction.bind(null, institutionSlug, sourceId)}
-    onReject={rejectReviewDraftAction.bind(null, institutionSlug, sourceId)}
-    onApprove={approveReviewDraftAction.bind(null, institutionSlug, sourceId)}
-    onReparse={reparseReviewSourceAction.bind(null, institutionSlug, sourceId, detail.sourceChecksum)}
-  />;
+  return (
+    <ReviewWorkspace
+      detail={detail}
+      onSave={saveReviewDraftAction.bind(null, institutionSlug, sourceId)}
+      onReset={resetReviewDraftAction.bind(null, institutionSlug, sourceId)}
+      onReject={rejectReviewDraftAction.bind(null, institutionSlug, sourceId)}
+      onApprove={approveReviewDraftAction.bind(null, institutionSlug, sourceId)}
+      onReparse={reparseReviewSourceAction.bind(
+        null,
+        institutionSlug,
+        sourceId,
+        detail.sourceChecksum,
+      )}
+    />
+  );
 }

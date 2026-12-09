@@ -19,7 +19,9 @@ function reservePort(): Promise<number> {
     const server = net.createServer();
     server.listen(0, "127.0.0.1", () => {
       const port = (server.address() as net.AddressInfo).port;
-      server.close(() => resolve(port));
+      server.close(() => {
+        resolve(port);
+      });
     });
     server.on("error", reject);
   });
@@ -68,9 +70,7 @@ export async function startRealPpidApi(): Promise<RealPpidApi> {
   const pythonBin = path.resolve(apiDir, ".venv/bin/python");
 
   if (!fs.existsSync(pythonBin)) {
-    throw new Error(
-      `Python venv not found at ${pythonBin}. Run the API setup first.`,
-    );
+    throw new Error(`Python venv not found at ${pythonBin}. Run the API setup first.`);
   }
 
   const env: Record<string, string> = {
@@ -83,19 +83,30 @@ export async function startRealPpidApi(): Promise<RealPpidApi> {
     PYTHONUNBUFFERED: "1",
   };
 
-  const child: ChildProcess = spawn(pythonBin, [
-    "-m", "uvicorn", "app.main:app",
-    "--host", "127.0.0.1",
-    "--port", String(port),
-    "--log-level", "error",
-  ], {
-    cwd: apiDir,
-    env: { ...process.env, ...env },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child: ChildProcess = spawn(
+    pythonBin,
+    [
+      "-m",
+      "uvicorn",
+      "app.main:app",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--log-level",
+      "error",
+    ],
+    {
+      cwd: apiDir,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
 
   let stderrBuf = "";
-  child.stderr?.on("data", (chunk: Buffer) => { stderrBuf += chunk.toString(); });
+  child.stderr?.on("data", (chunk: Buffer) => {
+    stderrBuf += chunk.toString();
+  });
 
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -113,11 +124,14 @@ export async function startRealPpidApi(): Promise<RealPpidApi> {
     token,
     async close() {
       child.kill();
-      await new Promise<void>((resolve) => child.on("exit", () => resolve()));
+      await new Promise<void>((resolve) =>
+        child.on("exit", () => {
+          resolve();
+        }),
+      );
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });
-      } catch {
-      }
+      } catch {}
     },
   };
 }

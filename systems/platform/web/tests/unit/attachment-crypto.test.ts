@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { encryptAttachmentObject, decryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
+import {
+  encryptAttachmentObject,
+  decryptAttachmentObject,
+} from "@/lib/gov-agent/attachments/crypto";
 import type { AttachmentAad } from "@/lib/gov-agent/attachments/crypto";
 
 describe("attachment encryption", () => {
@@ -21,7 +24,9 @@ describe("attachment encryption", () => {
     const decrypted = decryptAttachmentObject(encrypted, key, aad1);
     expect(decrypted).toEqual(bytes);
 
-    expect(() => decryptAttachmentObject(encrypted, key, aad2)).toThrow("ATTACHMENT_AUTHENTICATION_FAILED");
+    expect(() => decryptAttachmentObject(encrypted, key, aad2)).toThrow(
+      "ATTACHMENT_AUTHENTICATION_FAILED",
+    );
   });
 
   it("round-trips large payload", () => {
@@ -50,7 +55,9 @@ describe("attachment encryption", () => {
     };
 
     const encrypted = encryptAttachmentObject(bytes, key1, aad);
-    expect(() => decryptAttachmentObject(encrypted, key2, aad)).toThrow("ATTACHMENT_AUTHENTICATION_FAILED");
+    expect(() => decryptAttachmentObject(encrypted, key2, aad)).toThrow(
+      "ATTACHMENT_AUTHENTICATION_FAILED",
+    );
   });
 
   it("fails with wrong purpose", () => {
@@ -67,7 +74,9 @@ describe("attachment encryption", () => {
     };
 
     const encrypted = encryptAttachmentObject(bytes, key, aad1);
-    expect(() => decryptAttachmentObject(encrypted, key, aad2)).toThrow("ATTACHMENT_AUTHENTICATION_FAILED");
+    expect(() => decryptAttachmentObject(encrypted, key, aad2)).toThrow(
+      "ATTACHMENT_AUTHENTICATION_FAILED",
+    );
   });
 
   it("fails with wrong attachment id", () => {
@@ -84,7 +93,9 @@ describe("attachment encryption", () => {
     };
 
     const encrypted = encryptAttachmentObject(bytes, key, aad1);
-    expect(() => decryptAttachmentObject(encrypted, key, aad2)).toThrow("ATTACHMENT_AUTHENTICATION_FAILED");
+    expect(() => decryptAttachmentObject(encrypted, key, aad2)).toThrow(
+      "ATTACHMENT_AUTHENTICATION_FAILED",
+    );
   });
 
   it("does not expose key material in ciphertext", () => {

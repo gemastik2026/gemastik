@@ -1,6 +1,6 @@
 import secrets
 
-from fastapi import HTTPException, Request, status
+from fastapi import HTTPException, Request
 
 
 async def verify_integration_token(request: Request) -> None:

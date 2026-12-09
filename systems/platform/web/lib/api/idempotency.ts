@@ -33,7 +33,7 @@ export type SafeApiError = {
   errors?: Array<{ field: string; message: string }>;
 };
 
-const WEB_SCRAPE_STATUS: Record<string, number> = {
+const WEB_SCRAPE_STATUS: Record<string, number | undefined> = {
   WEB_SCRAPE_JOB_NOT_FOUND: 404,
   WEB_SCRAPE_IDEMPOTENCY_CONFLICT: 409,
   WEB_SCRAPE_REVIEW_STATE_INVALID: 409,
@@ -81,11 +81,16 @@ export function toSafeApiError(error: unknown): SafeApiError {
   }
   const code = errorCode(error);
   if (!code) return { status: 500, code: "INTERNAL_ERROR" };
-  if (code === "institution admin required") return { status: 403, code: "INSTITUTION_ADMIN_REQUIRED" };
+  if (code === "institution admin required")
+    return { status: 403, code: "INSTITUTION_ADMIN_REQUIRED" };
   const known = WEB_SCRAPE_STATUS[code];
   if (known !== undefined) return { status: known, code };
   if (/WEB_SCRAPE_[A-Z_]+_STATE_INVALID/.test(code)) return { status: 409, code };
-  if (code.startsWith("WEB_SCRAPE_") || code.startsWith("IDEMPOTENCY_") || code.startsWith("URL_")) {
+  if (
+    code.startsWith("WEB_SCRAPE_") ||
+    code.startsWith("IDEMPOTENCY_") ||
+    code.startsWith("URL_")
+  ) {
     return { status: 400, code };
   }
   return { status: 500, code: "INTERNAL_ERROR" };

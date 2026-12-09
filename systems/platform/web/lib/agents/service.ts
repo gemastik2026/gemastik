@@ -17,23 +17,34 @@ type EditorData = {
   tools: Array<{ id: string; name: string; connectionName: string; active: boolean }>;
 };
 
-type AgentIdentity = Pick<AgentDraft, "id" | "institutionId" | "name" | "description" | "instructions" | "fallbackMessage" | "lockVersion">;
+type AgentIdentity = Pick<
+  AgentDraft,
+  | "id"
+  | "institutionId"
+  | "name"
+  | "description"
+  | "instructions"
+  | "fallbackMessage"
+  | "lockVersion"
+>;
 
 export function createInitialAgentDraft(identity: AgentIdentity): AgentDraft {
   return {
     ...identity,
-    skills: [{
-      id: randomUUID(),
-      name: "Skill utama",
-      packageRevisionId: randomUUID(),
-      description: "",
-      instructions: "",
-      active: true,
-      sortOrder: 1,
-      fields: [],
-      knowledge: [],
-      tools: [],
-    }],
+    skills: [
+      {
+        id: randomUUID(),
+        name: "Skill utama",
+        packageRevisionId: randomUUID(),
+        description: "",
+        instructions: "",
+        active: true,
+        sortOrder: 1,
+        fields: [],
+        knowledge: [],
+        tools: [],
+      },
+    ],
     agentKnowledge: [],
   };
 }
@@ -57,11 +68,20 @@ const saveInputSchema = z.object({
 function isEditConflict(error: unknown) {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: string; message?: string };
-  return candidate.code === "40001" || candidate.code === "EDIT_CONFLICT" || candidate.message === "EDIT_CONFLICT";
+  return (
+    candidate.code === "40001" ||
+    candidate.code === "EDIT_CONFLICT" ||
+    candidate.message === "EDIT_CONFLICT"
+  );
 }
 
-function conflict(): EditConflict {
-  return { code: "EDIT_CONFLICT", message: "Draft telah berubah. Muat ulang sebelum menyimpan." };
+class EditConflictError extends Error {
+  readonly code = "EDIT_CONFLICT";
+
+  constructor() {
+    super("Draft telah berubah. Muat ulang sebelum menyimpan.");
+    this.name = "EditConflictError";
+  }
 }
 
 export async function saveLiveAgentConfig(input: {
@@ -95,10 +115,11 @@ export async function saveLiveAgentConfig(input: {
     p_fallback_message: parsed.fallbackMessage,
   });
   if (error) {
-    if (isEditConflict(error)) throw conflict();
-    throw error;
+    if (isEditConflict(error)) throw new EditConflictError();
+    if (error instanceof Error) throw error;
+    throw new Error(typeof error === "string" ? error : "Unknown error");
   }
-  return { lockVersion: data as unknown as number };
+  return { lockVersion: data as number };
 }
 
 export async function getAgentSkillCollection(
@@ -164,7 +185,10 @@ export async function getAgentSkillCollection(
   return { agent, skills };
 }
 
-export async function getAgentEditorData(institutionId: string, agentId?: string): Promise<EditorData> {
+export async function getAgentEditorData(
+  institutionId: string,
+  agentId?: string,
+): Promise<EditorData> {
   const targetInstitutionId = z.uuid().parse(institutionId);
   const supabase = createAdminSupabase();
   const agentsPromise = supabase
@@ -187,36 +211,74 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     .order("name");
   const agentPromise = agentId
     ? supabase
-      .from("agents")
-      .select("id,institution_id,name,description,instructions,fallback_message,lock_version")
-      .eq("id", z.uuid().parse(agentId))
-      .maybeSingle()
+        .from("agents")
+        .select("id,institution_id,name,description,instructions,fallback_message,lock_version")
+        .eq("id", z.uuid().parse(agentId))
+        .maybeSingle()
     : Promise.resolve({ data: null, error: null });
   const skillsPromise = agentId
-    ? supabase.from("skills").select("id,name,description,instructions,package_revision_id,runtime_metadata").eq("agent_id", agentId).eq("institution_id", targetInstitutionId).order("name")
+    ? supabase
+        .from("skills")
+        .select("id,name,description,instructions,package_revision_id,runtime_metadata")
+        .eq("agent_id", agentId)
+        .eq("institution_id", targetInstitutionId)
+        .order("name")
     : Promise.resolve({ data: [], error: null });
   const fieldsPromise = agentId
-    ? supabase.from("skill_fields").select("id,skill_id,field_key,label,field_type,is_required,sort_order,validation").eq("institution_id", targetInstitutionId).order("sort_order")
+    ? supabase
+        .from("skill_fields")
+        .select("id,skill_id,field_key,label,field_type,is_required,sort_order,validation")
+        .eq("institution_id", targetInstitutionId)
+        .order("sort_order")
     : Promise.resolve({ data: [], error: null });
 
-  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult] = await Promise.all([
-    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise,
-  ]);
-  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error) {
+  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult] =
+    await Promise.all([
+      agentsPromise,
+      sourcesPromise,
+      toolsPromise,
+      agentPromise,
+      skillsPromise,
+      fieldsPromise,
+    ]);
+  if (
+    agentsResult.error ||
+    sourcesResult.error ||
+    toolsResult.error ||
+    agentResult.error ||
+    skillsResult.error ||
+    fieldsResult.error
+  ) {
     throw new Error("Data editor agent tidak dapat dimuat.");
   }
   if (!agentId) {
     return {
-      agents: agentsResult.data.map((agent) => ({ id: agent.id, name: agent.name, status: "live" as const, updatedAt: agent.updated_at })),
+      agents: agentsResult.data.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        status: "live" as const,
+        updatedAt: agent.updated_at,
+      })),
       draft: null,
-      sources: sourcesResult.data.map((source) => ({ id: source.id, title: source.title, status: source.status })),
-      tools: toolsResult.data.map((tool) => ({ id: tool.id, name: tool.name, connectionName: tool.mcp_connections.name, active: tool.is_active })),
+      sources: sourcesResult.data.map((source) => ({
+        id: source.id,
+        title: source.title,
+        status: source.status,
+      })),
+      tools: toolsResult.data.map((tool) => ({
+        id: tool.id,
+        name: tool.name,
+        connectionName: tool.mcp_connections.name,
+        active: tool.is_active,
+      })),
     };
   }
   if (!agentResult.data) throw new Error("Agent tidak ditemukan di instansi ini.");
 
   const fieldsBySkill = new Map<string, typeof fieldsResult.data>();
-  fieldsResult.data.forEach((field) => fieldsBySkill.set(field.skill_id, [...(fieldsBySkill.get(field.skill_id) ?? []), field]));
+  fieldsResult.data.forEach((field) =>
+    fieldsBySkill.set(field.skill_id, [...(fieldsBySkill.get(field.skill_id) ?? []), field]),
+  );
 
   const identity: AgentIdentity = {
     id: agentResult.data.id,
@@ -227,29 +289,69 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     fallbackMessage: agentResult.data.fallback_message,
     lockVersion: agentResult.data.lock_version,
   };
-  const savedSkills = (skillsResult.data as unknown as Array<{ id: string; name: string; description: string | null; instructions: string | null; sort_order: number | null; package_revision_id: string | null; runtime_metadata: unknown }>).map((skill) => ({
-      id: skill.id,
-      name: skill.name,
-      description: skill.description ?? "",
-      instructions: skill.instructions ?? "",
-      active: true,
-      sortOrder: skill.sort_order ?? 0,
-      fields: (fieldsBySkill.get(skill.id) ?? []).map((field) => ({ id: field.id, fieldKey: field.field_key, label: field.label, fieldType: field.field_type, required: field.is_required, sortOrder: field.sort_order, validation: field.validation })),
-      knowledge: [],
-      tools: [],
-      ...(skill.runtime_metadata && typeof skill.runtime_metadata === "object" && !Array.isArray(skill.runtime_metadata) ? { runtimeMetadata: skill.runtime_metadata } : {}),
-      packageRevisionId: skill.package_revision_id ?? null,
-    }));
-  const draft = agentDraftSchema.parse(savedSkills.length ? {
-    ...identity,
-    skills: savedSkills,
-    agentKnowledge: [],
-  } : createInitialAgentDraft(identity));
+  const savedSkills = (
+    skillsResult.data as unknown as Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      instructions: string | null;
+      sort_order: number | null;
+      package_revision_id: string | null;
+      runtime_metadata: unknown;
+    }>
+  ).map((skill) => ({
+    id: skill.id,
+    name: skill.name,
+    description: skill.description ?? "",
+    instructions: skill.instructions ?? "",
+    active: true,
+    sortOrder: skill.sort_order ?? 0,
+    fields: (fieldsBySkill.get(skill.id) ?? []).map((field) => ({
+      id: field.id,
+      fieldKey: field.field_key,
+      label: field.label,
+      fieldType: field.field_type,
+      required: field.is_required,
+      sortOrder: field.sort_order,
+      validation: field.validation,
+    })),
+    knowledge: [],
+    tools: [],
+    ...(skill.runtime_metadata &&
+    typeof skill.runtime_metadata === "object" &&
+    !Array.isArray(skill.runtime_metadata)
+      ? { runtimeMetadata: skill.runtime_metadata }
+      : {}),
+    packageRevisionId: skill.package_revision_id ?? null,
+  }));
+  const draft = agentDraftSchema.parse(
+    savedSkills.length
+      ? {
+          ...identity,
+          skills: savedSkills,
+          agentKnowledge: [],
+        }
+      : createInitialAgentDraft(identity),
+  );
 
   return {
-    agents: agentsResult.data.map((agent) => ({ id: agent.id, name: agent.name, status: "live" as const, updatedAt: agent.updated_at })),
+    agents: agentsResult.data.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      status: "live" as const,
+      updatedAt: agent.updated_at,
+    })),
     draft,
-    sources: sourcesResult.data.map((source) => ({ id: source.id, title: source.title, status: source.status })),
-    tools: toolsResult.data.map((tool) => ({ id: tool.id, name: tool.name, connectionName: tool.mcp_connections.name, active: tool.is_active })),
+    sources: sourcesResult.data.map((source) => ({
+      id: source.id,
+      title: source.title,
+      status: source.status,
+    })),
+    tools: toolsResult.data.map((tool) => ({
+      id: tool.id,
+      name: tool.name,
+      connectionName: tool.mcp_connections.name,
+      active: tool.is_active,
+    })),
   };
 }

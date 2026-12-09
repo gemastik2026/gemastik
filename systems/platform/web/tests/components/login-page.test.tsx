@@ -28,8 +28,6 @@ describe("LoginPage", () => {
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Akses ditolak");
-    expect(alert).toHaveTextContent(
-      "Akun ini tidak memiliki akses ke halaman tersebut.",
-    );
+    expect(alert).toHaveTextContent("Akun ini tidak memiliki akses ke halaman tersebut.");
   });
 });

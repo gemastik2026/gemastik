@@ -10,7 +10,12 @@ function hasForbiddenBinary(value: unknown, parentKey = ""): boolean {
   if (typeof value === "string") {
     if (/^data:image\/[^;,]+;base64,/i.test(value)) return true;
     if (/(?:base64|dataurl|image_url)/i.test(parentKey)) return true;
-    if (/^data:(?:application\/pdf|application\/octet-stream|text\/(?:plain|markdown));base64,/i.test(value)) return true;
+    if (
+      /^data:(?:application\/pdf|application\/octet-stream|text\/(?:plain|markdown));base64,/i.test(
+        value,
+      )
+    )
+      return true;
     return false;
   }
   if (Array.isArray(value)) return value.some((item) => hasForbiddenBinary(item, parentKey));
@@ -32,7 +37,7 @@ function replaceImages(value: unknown): unknown {
   );
 }
 
-export function serializeRunStateWithoutBinary<T extends StringifiableRunState>(state: T): string {
+export function serializeRunStateWithoutBinary(state: StringifiableRunState): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(state.toString());

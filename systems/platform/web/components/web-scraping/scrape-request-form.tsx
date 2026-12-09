@@ -14,10 +14,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type {
-  ScrapeJobRequest,
-  ScrapeOptions,
-} from "@/lib/web-scraping/job-schema";
+import type { ScrapeJobRequest, ScrapeOptions } from "@/lib/web-scraping/job-schema";
 import { MultiValueField } from "./multi-value-field";
 
 export type ScrapeRequestDraft = Extract<ScrapeJobRequest, { operation: "scrape" }>;
@@ -26,7 +23,7 @@ export type ScrapeRequestFormProps = {
   value: ScrapeRequestDraft;
   errors: Record<string, string[]>;
   disabled: boolean;
-  onChange(value: ScrapeRequestDraft): void;
+  onChange: (value: ScrapeRequestDraft) => void;
 };
 
 const FORMAT_OPTIONS: Array<{
@@ -56,7 +53,7 @@ function AttributeRows({
   value: ScrapeOptions["attributes"];
   errors: Record<string, string[]>;
   disabled: boolean;
-  onChange(value: ScrapeOptions["attributes"]): void;
+  onChange: (value: ScrapeOptions["attributes"]) => void;
 }) {
   const [selector, setSelector] = useState("");
   const [attribute, setAttribute] = useState("");
@@ -83,7 +80,9 @@ function AttributeRows({
               id={`${idPrefix}-attribute-selector`}
               value={selector}
               disabled={disabled}
-              onChange={(event) => setSelector(event.currentTarget.value)}
+              onChange={(event) => {
+                setSelector(event.currentTarget.value);
+              }}
             />
           </Field>
           <Field>
@@ -92,17 +91,24 @@ function AttributeRows({
               id={`${idPrefix}-attribute-name`}
               value={attribute}
               disabled={disabled}
-              onChange={(event) => setAttribute(event.currentTarget.value)}
+              onChange={(event) => {
+                setAttribute(event.currentTarget.value);
+              }}
             />
           </Field>
         </div>
         <div>
-          <Button type="button" variant="outline" disabled={disabled} onClick={add}>Add attribute</Button>
+          <Button type="button" variant="outline" disabled={disabled} onClick={add}>
+            Add attribute
+          </Button>
         </div>
         {value.length ? (
           <ul className="flex flex-col gap-2">
             {value.map((row, index) => (
-              <li key={`${row.selector}-${row.attribute}-${index}`} className="flex items-center gap-2">
+              <li
+                key={`${row.selector}-${row.attribute}-${String(index)}`}
+                className="flex items-center gap-2"
+              >
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {row.selector} → {row.attribute}
                 </span>
@@ -112,7 +118,9 @@ function AttributeRows({
                   size="icon-sm"
                   disabled={disabled}
                   aria-label={`Remove ${row.selector}`}
-                  onClick={() => onChange(value.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    onChange(value.filter((_, i) => i !== index));
+                  }}
                 >
                   Remove
                 </Button>
@@ -139,7 +147,7 @@ export function ScrapeOptionsFields({
   value: ScrapeOptions;
   errors: Record<string, string[]>;
   disabled: boolean;
-  onChange(value: ScrapeOptions): void;
+  onChange: (value: ScrapeOptions) => void;
 }) {
   const fieldErrors = (key: string) => errors[`${errorsPrefix}${key}`] ?? [];
 
@@ -163,7 +171,9 @@ export function ScrapeOptionsFields({
               <Checkbox
                 id={`${idPrefix}-format-${option.value}`}
                 checked={value.additionalFormats.includes(option.value)}
-                onCheckedChange={() => toggleFormat(option.value)}
+                onCheckedChange={() => {
+                  toggleFormat(option.value);
+                }}
               />
               <FieldLabel htmlFor={`${idPrefix}-format-${option.value}`}>{option.label}</FieldLabel>
             </Field>
@@ -176,7 +186,9 @@ export function ScrapeOptionsFields({
         <Switch
           id={`${idPrefix}-only-main-content`}
           checked={value.onlyMainContent}
-          onCheckedChange={(checked) => onChange({ ...value, onlyMainContent: Boolean(checked) })}
+          onCheckedChange={(checked) => {
+            onChange({ ...value, onlyMainContent: checked });
+          }}
         />
         <FieldLabel htmlFor={`${idPrefix}-only-main-content`}>Only main content</FieldLabel>
       </Field>
@@ -190,7 +202,9 @@ export function ScrapeOptionsFields({
         items={value.includeSelectors}
         errors={fieldErrors("includeSelectors")}
         disabled={disabled}
-        onChange={(includeSelectors) => onChange({ ...value, includeSelectors })}
+        onChange={(includeSelectors) => {
+          onChange({ ...value, includeSelectors });
+        }}
       />
       <MultiValueField
         id={`${idPrefix}-exclude-selectors`}
@@ -201,7 +215,9 @@ export function ScrapeOptionsFields({
         items={value.excludeSelectors}
         errors={fieldErrors("excludeSelectors")}
         disabled={disabled}
-        onChange={(excludeSelectors) => onChange({ ...value, excludeSelectors })}
+        onChange={(excludeSelectors) => {
+          onChange({ ...value, excludeSelectors });
+        }}
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -213,7 +229,9 @@ export function ScrapeOptionsFields({
             min={0}
             max={10_000}
             value={value.waitMs}
-            onChange={(event) => onChange({ ...value, waitMs: Number(event.currentTarget.value) })}
+            onChange={(event) => {
+              onChange({ ...value, waitMs: Number(event.currentTarget.value) });
+            }}
           />
           <FieldDescription>Delay before capture, from 0 to 10,000 ms.</FieldDescription>
           <FieldError errors={fieldErrors("waitMs").map((message) => ({ message }))} />
@@ -226,7 +244,9 @@ export function ScrapeOptionsFields({
             min={1_000}
             max={30_000}
             value={value.timeoutMs}
-            onChange={(event) => onChange({ ...value, timeoutMs: Number(event.currentTarget.value) })}
+            onChange={(event) => {
+              onChange({ ...value, timeoutMs: Number(event.currentTarget.value) });
+            }}
           />
           <FieldDescription>Capture timeout, from 1,000 to 30,000 ms.</FieldDescription>
           <FieldError errors={fieldErrors("timeoutMs").map((message) => ({ message }))} />
@@ -237,7 +257,9 @@ export function ScrapeOptionsFields({
         <Switch
           id={`${idPrefix}-mobile`}
           checked={value.mobile}
-          onCheckedChange={(checked) => onChange({ ...value, mobile: Boolean(checked) })}
+          onCheckedChange={(checked) => {
+            onChange({ ...value, mobile: checked });
+          }}
         />
         <FieldLabel htmlFor={`${idPrefix}-mobile`}>Mobile emulation</FieldLabel>
       </Field>
@@ -245,7 +267,9 @@ export function ScrapeOptionsFields({
         <Switch
           id={`${idPrefix}-block-ads`}
           checked={value.blockAds}
-          onCheckedChange={(checked) => onChange({ ...value, blockAds: Boolean(checked) })}
+          onCheckedChange={(checked) => {
+            onChange({ ...value, blockAds: checked });
+          }}
         />
         <FieldLabel htmlFor={`${idPrefix}-block-ads`}>Block ads</FieldLabel>
       </Field>
@@ -255,7 +279,9 @@ export function ScrapeOptionsFields({
         value={value.attributes}
         errors={errors}
         disabled={disabled}
-        onChange={(attributes) => onChange({ ...value, attributes })}
+        onChange={(attributes) => {
+          onChange({ ...value, attributes });
+        }}
       />
     </FieldGroup>
   );
@@ -265,18 +291,20 @@ export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeR
   return (
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
-        <Field data-invalid={Boolean(errors.sourceUrl?.length)}>
+        <Field data-invalid={Boolean(errors.sourceUrl.length)}>
           <FieldLabel htmlFor="scrape-source-url">Public URL</FieldLabel>
           <Input
             id="scrape-source-url"
             value={value.sourceUrl}
-            onChange={(event) => onChange({ ...value, sourceUrl: event.currentTarget.value })}
+            onChange={(event) => {
+              onChange({ ...value, sourceUrl: event.currentTarget.value });
+            }}
             aria-describedby="scrape-source-url-description"
           />
           <FieldDescription id="scrape-source-url-description">
             Markdown is always included in the stored result.
           </FieldDescription>
-          <FieldError errors={(errors.sourceUrl ?? []).map((message) => ({ message }))} />
+          <FieldError errors={errors.sourceUrl.map((message) => ({ message }))} />
         </Field>
         <ScrapeOptionsFields
           idPrefix="scrape"
@@ -284,7 +312,9 @@ export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeR
           value={value.options}
           errors={errors}
           disabled={disabled}
-          onChange={(options) => onChange({ ...value, options })}
+          onChange={(options) => {
+            onChange({ ...value, options });
+          }}
         />
       </FieldGroup>
     </FieldSet>

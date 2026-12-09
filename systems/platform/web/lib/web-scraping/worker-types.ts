@@ -63,14 +63,10 @@ export type LegacyBatchJobOptions = {
   scrape: ScrapeOptions;
 };
 
-export type ScrapeAttemptNextState =
-  | "needs_review" | "failed" | "purging" | "cancelled";
+export type ScrapeAttemptNextState = "needs_review" | "failed" | "purging" | "cancelled";
 
 export type ScrapeAcquisitionPorts = {
-  firecrawl: Pick<
-    FirecrawlClient,
-    "scrape" | "startCrawl" | "getJobPage" | "map" | "cancel"
-  >;
+  firecrawl: Pick<FirecrawlClient, "scrape" | "startCrawl" | "getJobPage" | "map" | "cancel">;
   persistAcquiredDocument(input: {
     attempt: ClaimedScrapeAttempt;
     document: FirecrawlDocument;
@@ -91,11 +87,11 @@ export type ScrapeAcquisitionPorts = {
     code: string;
     retryable: boolean;
   }): Promise<void>;
-  finishAcquisition(
-    jobId: string,
-    input: { nextState: ScrapeAttemptNextState },
-  ): Promise<void>;
-  renewLease(attemptId: string, signal: AbortSignal): Promise<{
+  finishAcquisition(jobId: string, input: { nextState: ScrapeAttemptNextState }): Promise<void>;
+  renewLease(
+    attemptId: string,
+    signal: AbortSignal,
+  ): Promise<{
     cancelRequestedAt: string | null;
   }>;
   validatePublicUrl(url: string, allowedHosts: readonly string[]): Promise<URL>;
@@ -143,18 +139,16 @@ export type FirecrawlAcquisition = {
 export type ScrapingWorkerDependencies = {
   checkFirecrawl(): Promise<{ status: "healthy" | "unhealthy"; latencyMs?: number }>;
   sleep(milliseconds: number): Promise<void>;
-  claimAttempt?: (
-    input: { workerId: string; leaseSeconds: number },
-  ) => Promise<ClaimedScrapeAttempt | null>;
+  claimAttempt?: (input: {
+    workerId: string;
+    leaseSeconds: number;
+  }) => Promise<ClaimedScrapeAttempt | null>;
   processAttempt?: (
     claimed: ClaimedScrapeAttempt,
     ports: ScrapeAcquisitionPorts,
     signal: AbortSignal,
   ) => Promise<void>;
-  processRun?: (
-    run: ClaimedScrapeRun,
-    signal: AbortSignal,
-  ) => Promise<RunSummary>;
+  processRun?: (run: ClaimedScrapeRun, signal: AbortSignal) => Promise<RunSummary>;
 };
 
 export class ScrapeDependencyError extends Error {
@@ -177,29 +171,79 @@ export type WorkerPorts = {
     map(input: FirecrawlMapInput, signal: AbortSignal): Promise<FirecrawlDiscovery[]>;
     startBatch(input: { urls: string[] }, signal: AbortSignal): Promise<{ jobId: string }>;
     startCrawl(input: FirecrawlCrawlInput, signal: AbortSignal): Promise<{ jobId: string }>;
-    getJobPage(operation: "crawl" | "legacy_batch", jobId: string, cursor: string | null, signal: AbortSignal): Promise<FirecrawlJobPage>;
+    getJobPage(
+      operation: "crawl" | "legacy_batch",
+      jobId: string,
+      cursor: string | null,
+      signal: AbortSignal,
+    ): Promise<FirecrawlJobPage>;
     cancel(operation: "crawl" | "legacy_batch", jobId: string, signal: AbortSignal): Promise<void>;
   };
   assets: {
-    fetch(input: { url: string; run: ClaimedScrapeRun; publicationDate: string | null }, signal: AbortSignal): Promise<AcquiredAsset>;
+    fetch(
+      input: { url: string; run: ClaimedScrapeRun; publicationDate: string | null },
+      signal: AbortSignal,
+    ): Promise<AcquiredAsset>;
   };
   database: {
     setRunState(runId: string, state: string, fields?: Record<string, unknown>): Promise<void>;
-    upsertDiscovery(input: { run: ClaimedScrapeRun; canonicalUrl: string; metadata: Record<string, unknown> }): Promise<{ itemId: string }>;
+    upsertDiscovery(input: {
+      run: ClaimedScrapeRun;
+      canonicalUrl: string;
+      metadata: Record<string, unknown>;
+    }): Promise<{ itemId: string }>;
     findChecksum(itemId: string, normalizedChecksum: string): Promise<boolean>;
-    recordSkipped(input: { runId: string; itemId: string; reason: "UNCHANGED" | "OUTSIDE_DATE_BOUND" }): Promise<void>;
-    createRevision(input: { run: ClaimedScrapeRun; itemId: string; document: AcquiredDocument; prepared: PreparedCandidate }): Promise<{ revisionId: string; workspaceKey: string; documentKey: string; artifact: CandidateArtifact }>;
-    markReady(input: { revisionId: string; pipelineHash: string; expiresAt: string }): Promise<void>;
-    markItemFailed(input: { runId: string; itemId: string; code: string; retryable: boolean; phase: string }): Promise<void>;
+    recordSkipped(input: {
+      runId: string;
+      itemId: string;
+      reason: "UNCHANGED" | "OUTSIDE_DATE_BOUND";
+    }): Promise<void>;
+    createRevision(input: {
+      run: ClaimedScrapeRun;
+      itemId: string;
+      document: AcquiredDocument;
+      prepared: PreparedCandidate;
+    }): Promise<{
+      revisionId: string;
+      workspaceKey: string;
+      documentKey: string;
+      artifact: CandidateArtifact;
+    }>;
+    markReady(input: {
+      revisionId: string;
+      pipelineHash: string;
+      expiresAt: string;
+    }): Promise<void>;
+    markItemFailed(input: {
+      runId: string;
+      itemId: string;
+      code: string;
+      retryable: boolean;
+      phase: string;
+    }): Promise<void>;
     completeRun(runId: string, summary: RunSummary): Promise<void>;
   };
   storage: {
-    prepare(input: { run: ClaimedScrapeRun; document: AcquiredDocument }): Promise<PreparedCandidate>;
+    prepare(input: {
+      run: ClaimedScrapeRun;
+      document: AcquiredDocument;
+    }): Promise<PreparedCandidate>;
     persist(input: { artifact: CandidateArtifact; prepared: PreparedCandidate }): Promise<void>;
     persistDerivative(input: { artifact: CandidateArtifact; bytes: Uint8Array }): Promise<void>;
   };
   candidate: {
-    ingest(input: { run: ClaimedScrapeRun; revisionId: string; artifact: CandidateArtifact; bytes: Uint8Array; signal: AbortSignal }): Promise<{ workspaceKey: string; documentKey: string; pipelineHash: string; derivativeBytes: Uint8Array | null }>;
+    ingest(input: {
+      run: ClaimedScrapeRun;
+      revisionId: string;
+      artifact: CandidateArtifact;
+      bytes: Uint8Array;
+      signal: AbortSignal;
+    }): Promise<{
+      workspaceKey: string;
+      documentKey: string;
+      pipelineHash: string;
+      derivativeBytes: Uint8Array | null;
+    }>;
   };
 };
 
@@ -222,6 +266,4 @@ export type PreparedCandidate = {
   extension: string;
 };
 
-export type AcquiredDocument =
-  | { kind: "page"; page: FirecrawlDocument }
-  | AcquiredAsset;
+export type AcquiredDocument = { kind: "page"; page: FirecrawlDocument } | AcquiredAsset;

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  decryptAttachmentObject,
-  encryptAttachmentObject,
-} from "../../src/attachments/crypto";
+import { decryptAttachmentObject, encryptAttachmentObject } from "../../src/attachments/crypto";
 
 const key = Buffer.alloc(32, 7);
 const aad = {
@@ -23,11 +20,7 @@ describe("attachment encryption", () => {
   });
 
   it("rejects a swapped attachment id (AAD binding)", () => {
-    const encrypted = encryptAttachmentObject(
-      new TextEncoder().encode("payload"),
-      key,
-      aad,
-    );
+    const encrypted = encryptAttachmentObject(new TextEncoder().encode("payload"), key, aad);
     expect(() =>
       decryptAttachmentObject(encrypted, key, {
         ...aad,

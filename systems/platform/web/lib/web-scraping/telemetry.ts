@@ -2,13 +2,28 @@ import { z } from "zod";
 
 const operationSchema = z.enum(["scrape", "crawl", "map"]);
 export const jobStateSchema = z.enum([
-  "queued", "scraping", "needs_review", "failed", "cancelled",
-  "retrying", "indexing", "purging", "completed",
+  "queued",
+  "scraping",
+  "needs_review",
+  "failed",
+  "cancelled",
+  "retrying",
+  "indexing",
+  "purging",
+  "completed",
 ]);
 const transitionStateSchema = z.enum([
-  "queued", "scraping", "needs_review", "failed", "cancelled",
-  "retrying", "indexing", "purging", "completed",
-  "indexed", "rejected",
+  "queued",
+  "scraping",
+  "needs_review",
+  "failed",
+  "cancelled",
+  "retrying",
+  "indexing",
+  "purging",
+  "completed",
+  "indexed",
+  "rejected",
 ]);
 const publicationActionSchema = z.enum(["publish", "unpublish"]);
 const publicationStateSchema = z.enum(["published", "unpublished"]);
@@ -22,35 +37,41 @@ export type KnowledgePublicationAction = z.infer<typeof publicationActionSchema>
 export type KnowledgePublicationState = z.infer<typeof publicationStateSchema>;
 
 const eventBase = {
-  resourceId: z.string().uuid(),
+  resourceId: z.uuid(),
   portal: portalSchema.optional(),
-  contextInstitutionId: z.string().uuid().nullable().optional(),
+  contextInstitutionId: z.uuid().nullable().optional(),
   contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
   // Kept optional for Knowledge publication callers that are migrated in the
   // LightRAG/global Knowledge task; it is never used as row ownership here.
-  institutionId: z.string().uuid().nullable().optional(),
+  institutionId: z.uuid().nullable().optional(),
   outcome: outcomeSchema,
   count: z.number().int().nonnegative().max(1_000_000).optional(),
   durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
   failureCode: failureCodeSchema.optional(),
 };
 
-export const webScrapeTelemetryEventSchema = z.object({
-  ...eventBase,
-  operation: operationSchema,
-  fromState: transitionStateSchema.optional(),
-  toState: transitionStateSchema.optional(),
-}).strict();
+export const webScrapeTelemetryEventSchema = z
+  .object({
+    ...eventBase,
+    operation: operationSchema,
+    fromState: transitionStateSchema.optional(),
+    toState: transitionStateSchema.optional(),
+  })
+  .strict();
 
-export const knowledgePublicationTelemetryEventSchema = z.object({
-  ...eventBase,
-  action: publicationActionSchema,
-  fromState: publicationStateSchema.optional(),
-  toState: publicationStateSchema.optional(),
-}).strict();
+export const knowledgePublicationTelemetryEventSchema = z
+  .object({
+    ...eventBase,
+    action: publicationActionSchema,
+    fromState: publicationStateSchema.optional(),
+    toState: publicationStateSchema.optional(),
+  })
+  .strict();
 
 export type WebScrapeTelemetryEvent = z.infer<typeof webScrapeTelemetryEventSchema>;
-export type KnowledgePublicationTelemetryEvent = z.infer<typeof knowledgePublicationTelemetryEventSchema>;
+export type KnowledgePublicationTelemetryEvent = z.infer<
+  typeof knowledgePublicationTelemetryEventSchema
+>;
 export type ScrapeTelemetryEvent = WebScrapeTelemetryEvent | KnowledgePublicationTelemetryEvent;
 
 export const SCRAPE_AUDIT_ACTIONS = [
@@ -64,13 +85,10 @@ export const SCRAPE_AUDIT_ACTIONS = [
   "web_scrape.options_purged",
 ] as const;
 
-export const KNOWLEDGE_AUDIT_ACTIONS = [
-  "knowledge.published",
-  "knowledge.unpublished",
-] as const;
+export const KNOWLEDGE_AUDIT_ACTIONS = ["knowledge.published", "knowledge.unpublished"] as const;
 
-export type ScrapeAuditAction = typeof SCRAPE_AUDIT_ACTIONS[number];
-export type KnowledgeAuditAction = typeof KNOWLEDGE_AUDIT_ACTIONS[number];
+export type ScrapeAuditAction = (typeof SCRAPE_AUDIT_ACTIONS)[number];
+export type KnowledgeAuditAction = (typeof KNOWLEDGE_AUDIT_ACTIONS)[number];
 export type ScrapeAuditActionName = ScrapeAuditAction | KnowledgeAuditAction;
 
 export function safeWebScrapeEvent(input: unknown): WebScrapeTelemetryEvent {
@@ -86,30 +104,34 @@ export function safeKnowledgePublicationEvent(input: unknown): KnowledgePublicat
 }
 
 const auditMetadataSchema = z.union([
-  z.object({
-    operation: operationSchema,
-    fromState: transitionStateSchema.optional(),
-    toState: transitionStateSchema.optional(),
-    outcome: outcomeSchema,
-    count: z.number().int().nonnegative().max(1_000_000).optional(),
-    durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
-    failureCode: failureCodeSchema.optional(),
-    portal: portalSchema.optional(),
-    contextInstitutionId: z.string().uuid().nullable().optional(),
-    contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
-  }).strict(),
-  z.object({
-    action: publicationActionSchema,
-    fromState: publicationStateSchema.optional(),
-    toState: publicationStateSchema.optional(),
-    outcome: outcomeSchema,
-    count: z.number().int().nonnegative().max(1_000_000).optional(),
-    durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
-    failureCode: failureCodeSchema.optional(),
-    portal: portalSchema.optional(),
-    contextInstitutionId: z.string().uuid().nullable().optional(),
-    contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
-  }).strict(),
+  z
+    .object({
+      operation: operationSchema,
+      fromState: transitionStateSchema.optional(),
+      toState: transitionStateSchema.optional(),
+      outcome: outcomeSchema,
+      count: z.number().int().nonnegative().max(1_000_000).optional(),
+      durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
+      failureCode: failureCodeSchema.optional(),
+      portal: portalSchema.optional(),
+      contextInstitutionId: z.uuid().nullable().optional(),
+      contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: publicationActionSchema,
+      fromState: publicationStateSchema.optional(),
+      toState: publicationStateSchema.optional(),
+      outcome: outcomeSchema,
+      count: z.number().int().nonnegative().max(1_000_000).optional(),
+      durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
+      failureCode: failureCodeSchema.optional(),
+      portal: portalSchema.optional(),
+      contextInstitutionId: z.uuid().nullable().optional(),
+      contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
+    })
+    .strict(),
 ]);
 
 /** Allowlisted audit metadata: identifiers are dropped and the remaining
@@ -120,7 +142,7 @@ export function scrapeAuditMetadata(event: ScrapeTelemetryEvent): Record<string,
   );
   const result = auditMetadataSchema.safeParse(rest);
   if (!result.success) throw new Error("UNSAFE_TELEMETRY_FIELD");
-  return result.data as unknown as Record<string, unknown>;
+  return result.data;
 }
 
 export type ScrapeAuditRecord = {
@@ -166,18 +188,24 @@ export function scrapeMetricLines(
       break;
     case "web_scrape.result_reviewed":
       if (operation && event.toState && event.count !== undefined) {
-        lines.push(`web_scrape_results_total{operation="${operation}",state="${event.toState}"} ${event.count}`);
+        lines.push(
+          `web_scrape_results_total{operation="${operation}",state="${event.toState}"} ${String(event.count)}`,
+        );
       }
       break;
     case "web_scrape.options_purged":
       if (operation) {
-        lines.push(`web_scrape_purge_retries_total{operation="${operation}"} ${event.count ?? 1}`);
+        lines.push(
+          `web_scrape_purge_retries_total{operation="${operation}"} ${String(event.count ?? 1)}`,
+        );
       }
       break;
     case "knowledge.published":
     case "knowledge.unpublished":
       if (publicationAction) {
-        lines.push(`knowledge_publication_total{action="${publicationAction}",outcome="${event.outcome}"} 1`);
+        lines.push(
+          `knowledge_publication_total{action="${publicationAction}",outcome="${event.outcome}"} 1`,
+        );
       }
       break;
   }
