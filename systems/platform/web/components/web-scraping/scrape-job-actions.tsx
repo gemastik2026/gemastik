@@ -79,7 +79,10 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
       }
       const updated = await response.json() as ScrapeJobDetailView;
       setAnnouncement(`${ACTION_LABELS[action]} berhasil.`);
-      onChanged?.(updated);
+      if (updated && typeof updated === "object" && typeof updated.id === "string") {
+        onChanged?.(updated);
+      }
+      if (typeof router.refresh === "function") router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Tindakan gagal.");
     } finally {

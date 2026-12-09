@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
+import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import {
   Card,
   CardContent,
@@ -75,15 +77,36 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-export function JobResultReview({ portal = "workspace", institutionSlug, jobId, results, onChanged }: {
+export function JobResultReview({
+  portal = "workspace",
+  institutionSlug,
+  jobId,
+  results,
+  discoveries: discoveriesProp,
+  allDiscoveries,
+  resultsPage,
+  discoveriesPage,
+  paginationBase,
+  onChanged,
+  onReload,
+}: {
   portal?: "workspace" | "platform";
   institutionSlug?: string;
   jobId: string;
   results: ScrapeResultSummary[];
+  discoveries?: ScrapeResultSummary[];
+  allDiscoveries?: ScrapeResultSummary[];
+  resultsPage?: PageMeta;
+  discoveriesPage?: PageMeta;
+  paginationBase?: { pathname: string; current: Record<string, string | undefined> };
   onChanged?: (job: ScrapeJobDetailView) => void;
+  onReload?: () => void;
 }) {
   const contentResults = results.filter((result) => result.kind === "content");
-  const discoveries = results.filter((result) => result.kind === "discovery");
+  const discoveries = discoveriesProp ?? results.filter((result) => result.kind === "discovery");
+  const exportDiscoveries = allDiscoveries ?? discoveries;
+  const resultPageNumber = resultsPage?.page ?? 1;
+  const discoveryPageNumber = discoveriesPage?.page ?? 1;
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(contentResults[0]?.id ?? null);
@@ -92,6 +115,14 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
   const [submitting, setSubmitting] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [error, setError] = useState<SafeApiError | null>(null);
+  const pageKey = `${resultPageNumber}:${discoveryPageNumber}`;
+  const [lastPageKey, setLastPageKey] = useState(pageKey);
+  if (lastPageKey !== pageKey) {
+    setLastPageKey(pageKey);
+    setSelectedIds([]);
+    setDiscoverySelected([]);
+    setPreviewId(contentResults[0]?.id ?? null);
+  }
 
   const preview = contentResults.find((result) => result.id === previewId) ?? null;
 
@@ -139,7 +170,10 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
       const updated = await response.json() as ScrapeJobDetailView;
       setSelectedIds([]);
       setAnnouncement(`${decisions.length} hasil ${decision === "approve" ? "disetujui" : "ditolak"}.`);
-      onChanged?.(updated);
+      if (updated && typeof updated === "object" && typeof updated.id === "string") {
+        onChanged?.(updated);
+      }
+      onReload?.();
     } catch (caught) {
       setError(toSafeError(caught));
     } finally {
@@ -171,6 +205,7 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
       setCreatedJobs(result.jobs);
       setDiscoverySelected([]);
       setAnnouncement(`${result.jobs.length} pekerjaan dibuat.`);
+      onReload?.();
     } catch (caught) {
       setError(toSafeError(caught));
     } finally {
@@ -179,7 +214,7 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
   }
 
   function downloadJson() {
-    const payload = discoveries.map(({ canonicalUrl, title, description }) => ({ canonicalUrl, title, description }));
+    const payload = exportDiscoveries.map(({ canonicalUrl, title, description }) => ({ canonicalUrl, title, description }));
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -260,6 +295,13 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
                 );
               })}
             </ul>
+            {paginationBase && resultsPage && resultsPage.totalItems > resultsPage.pageSize ? <NumberedPagination
+              page={resultsPage.page}
+              pageSize={resultsPage.pageSize}
+              totalItems={resultsPage.totalItems}
+              hrefForPage={(page) => paginationHref(paginationBase.pathname, paginationBase.current, "resultsPage", page)}
+              label="Navigasi halaman hasil"
+            /> : null}
             {preview ? (
               <div aria-label="Preview" className="flex flex-col gap-1 rounded-lg border border-input bg-muted/40 p-3">
                 <p className="font-medium">{preview.title}</p>
@@ -301,7 +343,7 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
               <Button
                 type="button"
                 variant="outline"
-                onClick={async () => { await copyText(discoveries.map((result) => result.canonicalUrl).join("\n")); }}
+                onClick={async () => { await copyText(exportDiscoveries.map((result) => result.canonicalUrl).join("\n")); }}
               >
                 Copy All
               </Button>
@@ -343,6 +385,13 @@ export function JobResultReview({ portal = "workspace", institutionSlug, jobId, 
                 );
               })}
             </ul>
+            {paginationBase && discoveriesPage && discoveriesPage.totalItems > discoveriesPage.pageSize ? <NumberedPagination
+              page={discoveriesPage.page}
+              pageSize={discoveriesPage.pageSize}
+              totalItems={discoveriesPage.totalItems}
+              hrefForPage={(page) => paginationHref(paginationBase.pathname, paginationBase.current, "discoveriesPage", page)}
+              label="Navigasi halaman penemuan"
+            /> : null}
             {createdJobs.length > 0 ? (
               <div aria-label="Created jobs" className="flex flex-col gap-1">
                 <p className="text-sm font-medium">Pekerjaan yang dibuat</p>

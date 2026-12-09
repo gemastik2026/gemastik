@@ -1,8 +1,48 @@
+import { createHash, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { z } from "zod";
 import { AppError } from "../common/errors";
+import {
+  effectivePage,
+  isNumberedPageQuery,
+  numberedPage,
+  numberedPageOffset,
+  parsePageWindow,
+} from "../common/pagination";
+import { resolveActiveInstitution } from "../common/resource-owner";
 import { StorageService } from "../storage/storage.service";
+
+export const MAX_KNOWLEDGE_FILES = 20;
+export const MAX_KNOWLEDGE_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
+const MAX_KNOWLEDGE_TEXT_CHARS = 2_000_000;
+
+export type UploadedKnowledgeFile = {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
+};
+
+export type KnowledgeUploadInput = {
+  title?: string;
+  text?: string;
+  files: UploadedKnowledgeFile[];
+};
+
+type FileValidation =
+  | {
+      ok: true;
+      name: string;
+      title: string;
+      mediaType: string;
+      bytes: Buffer;
+      size: number;
+      checksum: string;
+    }
+  | { ok: false; name: string; error: string };
 
 export type KnowledgeScope = {
   actorId: string;
@@ -10,6 +50,164 @@ export type KnowledgeScope = {
   institutionId: string | null;
   institutionSlug: string | null;
 };
+
+export type KnowledgeCollectionQuery = {
+  owner?: string;
+  search?: string;
+  type?: string;
+  status?: string;
+  cursorValue?: string;
+  cursorId?: string;
+  cursorDirection?: string;
+  limit?: string;
+  mode?: string;
+  page?: string;
+  pageSize?: string;
+};
+
+const KNOWLEDGE_STATUSES = [
+  "uploaded", "parsing", "awaiting_review", "rejected", "approved", "indexing",
+  "ready", "parse_failed", "index_failed", "pending", "processing", "failed",
+  "superseded",
+] as const;
+
+const SOURCE_KINDS = ["file", "text", "url", "web"] as const;
+
+const ownerParameter = z.union([z.literal("all"), z.literal("platform"), z.uuid()]);
+
+type OwnerFilter =
+  | { kind: "all" }
+  | { kind: "platform" }
+  | { kind: "institution"; institutionId: string };
+
+type SqlFilter = { sql: string; params: unknown[] };
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+function stringParameter(value: string | string[] | undefined) {
+  return typeof value === "string" ? value : undefined;
+}
+
+const extensionMediaTypes: Record<string, string> = {
+  pdf: "application/pdf",
+  txt: "text/plain",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  html: "text/html",
+  htm: "text/html",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+
+const officeMediaTypes = new Set([
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
+function hasPrefix(bytes: Buffer, prefix: readonly number[]): boolean {
+  return prefix.every((value, index) => bytes[index] === value);
+}
+
+function safeFilename(value: string): string {
+  const cleaned = value
+    .normalize("NFKC")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/_{2,}/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "");
+  return cleaned || "dokumen";
+}
+
+function normalizeTitle(value: string): string | null {
+  const title = value.trim().replace(/\s+/g, " ");
+  return title.length >= 2 && title.length <= 200 ? title : null;
+}
+
+function titleFromFilename(value: string): string {
+  const withoutExtension = value.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  return normalizeTitle(withoutExtension) ?? normalizeTitle(value) ?? "Berkas tanpa judul";
+}
+
+function sanitizePastedText(value: string): string {
+  return value
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function validateKnowledgeFile(file: UploadedKnowledgeFile): FileValidation {
+  const name = file.originalname || "dokumen";
+  if (file.size < 1 || file.buffer.length < 1) {
+    return { ok: false, name, error: "File kosong tidak dapat diunggah." };
+  }
+  if (file.size > MAX_KNOWLEDGE_FILE_BYTES || file.buffer.length > MAX_KNOWLEDGE_FILE_BYTES) {
+    return { ok: false, name, error: "Ukuran file maksimal 100 MiB." };
+  }
+  const extension = name.toLowerCase().split(".").pop() ?? "";
+  const expectedMediaType = extensionMediaTypes[extension];
+  if (!expectedMediaType) {
+    return { ok: false, name, error: `Format .${extension || "?"} tidak didukung.` };
+  }
+  if (
+    file.mimetype
+    && file.mimetype !== "application/octet-stream"
+    && file.mimetype !== expectedMediaType
+  ) {
+    return { ok: false, name, error: "Tipe MIME tidak sesuai dengan ekstensi file." };
+  }
+
+  const bytes = Buffer.from(file.buffer);
+  if (expectedMediaType === "application/pdf" && !hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
+    return { ok: false, name, error: "File PDF tidak valid." };
+  }
+  if (expectedMediaType === "image/png" && !hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return { ok: false, name, error: "File PNG tidak valid." };
+  }
+  if (expectedMediaType === "image/jpeg" && !hasPrefix(bytes, [0xff, 0xd8, 0xff])) {
+    return { ok: false, name, error: "File JPEG tidak valid." };
+  }
+  if (
+    expectedMediaType === "image/webp"
+    && (!hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46])
+      || !hasPrefix(bytes.subarray(8), [0x57, 0x45, 0x42, 0x50]))
+  ) {
+    return { ok: false, name, error: "File WEBP tidak valid." };
+  }
+  if (
+    officeMediaTypes.has(expectedMediaType)
+    && !hasPrefix(bytes, [0x50, 0x4b, 0x03, 0x04])
+    && !hasPrefix(bytes, [0x50, 0x4b, 0x05, 0x06])
+    && !hasPrefix(bytes, [0x50, 0x4b, 0x07, 0x08])
+  ) {
+    return { ok: false, name, error: "File Office tidak valid." };
+  }
+  if (expectedMediaType.startsWith("text/")) {
+    try {
+      if (bytes.includes(0)) throw new Error("binary");
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return { ok: false, name, error: "File teks harus UTF-8." };
+    }
+  }
+
+  return {
+    ok: true,
+    name,
+    title: titleFromFilename(name),
+    mediaType: expectedMediaType,
+    bytes,
+    size: bytes.length,
+    checksum: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
 
 @Injectable()
 export class KnowledgeService {
@@ -32,6 +230,639 @@ export class KnowledgeService {
           );
     if (!rows[0]) throw new AppError(404, "KNOWLEDGE_SPACE_NOT_FOUND");
     return rows[0].id;
+  }
+
+  private ownerFilter(scope: KnowledgeScope, owner?: string): OwnerFilter {
+    if (scope.portal === "workspace") {
+      if (!scope.institutionId) throw new AppError(403, "WORKSPACE_REQUIRED");
+      return { kind: "institution", institutionId: scope.institutionId };
+    }
+    const normalized = owner?.trim();
+    if (!normalized) return { kind: "all" };
+    const parsed = ownerParameter.safeParse(normalized);
+    if (!parsed.success || parsed.data === "all") return { kind: "all" };
+    if (parsed.data === "platform") return { kind: "platform" };
+    return { kind: "institution", institutionId: parsed.data };
+  }
+
+  resolveInstitution(institutionId?: string) {
+    return resolveActiveInstitution(this.dataSource, institutionId);
+  }
+
+  async upload(scope: KnowledgeScope, input: KnowledgeUploadInput) {
+    const hasFiles = input.files.length > 0;
+    const hasText = typeof input.text === "string" && input.text.trim().length > 0;
+    if (hasFiles && hasText) throw new AppError(400, "KNOWLEDGE_UPLOAD_AMBIGUOUS");
+    if (hasFiles) return this.uploadFiles(scope, input);
+    if (hasText) return this.uploadText(scope, input);
+    throw new AppError(400, "KNOWLEDGE_UPLOAD_EMPTY");
+  }
+
+  private storagePrefix(scope: KnowledgeScope) {
+    return scope.institutionId ?? "platform";
+  }
+
+  private async removeObjects(keys: string[]) {
+    await Promise.all(keys.map((key) =>
+      this.storage.deleteObject(this.storage.buckets.knowledge, key).catch(() => undefined),
+    ));
+  }
+
+  private async uploadFiles(scope: KnowledgeScope, input: KnowledgeUploadInput) {
+    if (input.files.length > MAX_KNOWLEDGE_FILES) {
+      throw new AppError(400, "KNOWLEDGE_BATCH_FILE_COUNT_INVALID");
+    }
+    const selectedBytes = input.files.reduce((sum, file) => sum + file.size, 0);
+    if (selectedBytes > MAX_KNOWLEDGE_BATCH_BYTES) {
+      throw new AppError(400, "KNOWLEDGE_BATCH_BYTES_INVALID");
+    }
+
+    const results: Array<{ name: string; sourceId?: string; error?: string }> = [];
+    const valid: Array<Extract<FileValidation, { ok: true }>> = [];
+    for (const file of input.files) {
+      const inspection = validateKnowledgeFile(file);
+      if (inspection.ok) valid.push(inspection);
+      else results.push({ name: inspection.name, error: inspection.error });
+    }
+    if (valid.length === 0) return { batchId: "", files: results };
+
+    const requestedTitle = normalizeTitle(input.title ?? "");
+    const uploaded: Array<{
+      inspection: Extract<FileValidation, { ok: true }>;
+      sourceId: string;
+      storagePath: string;
+    }> = [];
+    for (const inspection of valid) {
+      const sourceId = randomUUID();
+      const storagePath =
+        `${this.storagePrefix(scope)}/${sourceId}/original/${randomUUID()}-${safeFilename(inspection.name)}`;
+      try {
+        await this.storage.putObject({
+          bucket: this.storage.buckets.knowledge,
+          key: storagePath,
+          body: inspection.bytes,
+          contentType: inspection.mediaType,
+        });
+        uploaded.push({ inspection, sourceId, storagePath });
+      } catch {
+        results.push({ name: inspection.name, error: "File tidak dapat diunggah." });
+      }
+    }
+    if (uploaded.length === 0) return { batchId: "", files: results };
+
+    const owner = scope.portal === "workspace" || scope.institutionId
+      ? {
+          institutionId: scope.institutionId,
+          institutionSlug: scope.institutionSlug,
+          portal: scope.portal,
+        }
+      : { institutionId: null, institutionSlug: null, portal: scope.portal };
+
+    if (input.files.length === 1 && uploaded.length === 1) {
+      const item = uploaded[0];
+      try {
+        await this.dataSource.transaction(async (manager) => {
+          await manager.query(
+            `select * from public.create_knowledge_file_draft(
+               $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid,
+               $7::text, $8::text, $9::bigint, $10::text, $11::text, $12::text
+             )`,
+            [
+              scope.actorId,
+              owner.portal,
+              owner.institutionId,
+              owner.institutionSlug,
+              null,
+              scope.actorId,
+              requestedTitle ?? item.inspection.title,
+              item.inspection.mediaType,
+              item.inspection.size,
+              item.inspection.checksum,
+              item.storagePath,
+              "file",
+            ],
+          );
+        });
+      } catch (error) {
+        await this.removeObjects([item.storagePath]);
+        throw this.uploadError(error);
+      }
+      results.push({ name: item.inspection.name, sourceId: item.sourceId });
+      return { batchId: "", files: results };
+    }
+
+    const totalBytes = uploaded.reduce((sum, item) => sum + item.inspection.size, 0);
+    try {
+      const batchId = await this.dataSource.transaction(async (manager) => {
+        const rows = await manager.query<Array<{ batch_id: string }>>(
+          `select public.create_knowledge_upload_batch(
+             $1::uuid, $2::text, $3::uuid, $4::text, $5::integer, $6::bigint
+           ) as batch_id`,
+          [
+            scope.actorId,
+            owner.portal,
+            owner.institutionId,
+            owner.institutionSlug,
+            uploaded.length,
+            totalBytes,
+          ],
+        );
+        const id = rows[0]?.batch_id;
+        if (!id) throw new Error("KNOWLEDGE_BATCH_NOT_CREATED");
+        for (const item of uploaded) {
+          await manager.query(
+            `select * from public.create_knowledge_file_draft(
+               $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid,
+               $7::text, $8::text, $9::bigint, $10::text, $11::text, $12::text
+             )`,
+            [
+              scope.actorId,
+              owner.portal,
+              owner.institutionId,
+              owner.institutionSlug,
+              id,
+              scope.actorId,
+              item.inspection.title,
+              item.inspection.mediaType,
+              item.inspection.size,
+              item.inspection.checksum,
+              item.storagePath,
+              "file",
+            ],
+          );
+        }
+        return id;
+      });
+      for (const item of uploaded) {
+        results.push({ name: item.inspection.name, sourceId: item.sourceId });
+      }
+      return { batchId, files: results };
+    } catch (error) {
+      await this.removeObjects(uploaded.map((item) => item.storagePath));
+      throw this.uploadError(error);
+    }
+  }
+
+  private async uploadText(scope: KnowledgeScope, input: KnowledgeUploadInput) {
+    const title = normalizeTitle(input.title ?? "");
+    if (!title) throw new AppError(400, "KNOWLEDGE_TITLE_INVALID");
+    if ((input.text?.length ?? 0) > MAX_KNOWLEDGE_TEXT_CHARS) {
+      throw new AppError(400, "KNOWLEDGE_TEXT_TOO_LARGE");
+    }
+    const markdown = sanitizePastedText(input.text ?? "");
+    if (!markdown) throw new AppError(400, "KNOWLEDGE_SOURCE_EMPTY");
+
+    const sourceId = randomUUID();
+    const revisionId = randomUUID();
+    const bytes = Buffer.from(markdown.replace(/\r\n?/g, "\n"), "utf8");
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const storagePath =
+      `${this.storagePrefix(scope)}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
+
+    try {
+      await this.storage.putObject({
+        bucket: this.storage.buckets.knowledge,
+        key: storagePath,
+        body: bytes,
+        contentType: "text/markdown",
+      });
+    } catch {
+      throw new AppError(503, "KNOWLEDGE_STORAGE_UNAVAILABLE");
+    }
+
+    try {
+      const rows = await this.dataSource.transaction(async (manager) =>
+        manager.query<Array<{ source_id: string; revision_id: string; job_id: string }>>(
+          `select * from public.create_knowledge_text_source_with_snapshot(
+             $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid,
+             $7::text, $8::text, $9::text, $10::text, $11::text
+           )`,
+          [
+            scope.actorId,
+            scope.portal,
+            scope.institutionId,
+            scope.institutionSlug,
+            sourceId,
+            revisionId,
+            title,
+            markdown,
+            this.storage.buckets.knowledge,
+            storagePath,
+            checksum,
+          ],
+        ));
+      const row = rows[0];
+      if (!row) throw new Error("KNOWLEDGE_SOURCE_NOT_CREATED");
+      return {
+        sourceId: row.source_id,
+        revisionId: row.revision_id,
+        jobId: row.job_id,
+        kind: "text" as const,
+      };
+    } catch (error) {
+      await this.removeObjects([storagePath]);
+      throw this.uploadError(error);
+    }
+  }
+
+  private uploadError(error: unknown): AppError {
+    if (error instanceof AppError) return error;
+    const message = error instanceof Error ? error.message : "";
+    const known: Record<string, string> = {
+      BATCH_FILE_COUNT_INVALID: "KNOWLEDGE_BATCH_FILE_COUNT_INVALID",
+      BATCH_BYTES_INVALID: "KNOWLEDGE_BATCH_BYTES_INVALID",
+      OWNER_STORAGE_PATH_INVALID: "KNOWLEDGE_STORAGE_PATH_INVALID",
+      KNOWLEDGE_SOURCE_PAYLOAD_INVALID: "KNOWLEDGE_SOURCE_INVALID",
+      KNOWLEDGE_FILE_DRAFT_PAYLOAD_INVALID: "KNOWLEDGE_FILE_INVALID",
+      MANAGEMENT_OWNER_UNAUTHORIZED: "KNOWLEDGE_OWNER_UNAUTHORIZED",
+      PLATFORM_KNOWLEDGE_SPACE_NOT_FOUND: "KNOWLEDGE_SPACE_NOT_FOUND",
+    };
+    for (const [needle, code] of Object.entries(known)) {
+      if (message.includes(needle)) {
+        return new AppError(code === "KNOWLEDGE_OWNER_UNAUTHORIZED" ? 403 : 400, code);
+      }
+    }
+    return new AppError(500, "KNOWLEDGE_UPLOAD_FAILED");
+  }
+
+  async batchDetail(scope: KnowledgeScope, batchId: string) {
+    const spaceId = scope.portal === "workspace" ? await this.spaceId(scope) : null;
+    const params: unknown[] = [batchId];
+    const spaceClause = spaceId ? `and b.knowledge_space_id = $2` : "";
+    if (spaceId) params.push(spaceId);
+    const [batch] = await this.dataSource.query<Array<{
+      id: string;
+      file_count: number;
+      total_bytes: string | number;
+      knowledge_space_id: string;
+      aggregate_status: string;
+    }>>(
+      `select b.id, b.file_count, b.total_bytes, b.knowledge_space_id,
+              case
+                when count(d.id) filter (where d.review_status in ('parsing', 'awaiting_review')) > 0 then 'processing'
+                when count(d.id) filter (where d.review_status = 'parse_failed') > 0 then 'failed'
+                else 'completed'
+              end as aggregate_status
+         from public.knowledge_upload_batches b
+         left join public.knowledge_parse_drafts d
+           on d.batch_id = b.id and d.knowledge_space_id = b.knowledge_space_id
+        where b.id = $1 ${spaceClause}
+        group by b.id, b.file_count, b.total_bytes, b.knowledge_space_id`,
+      params,
+    );
+    if (!batch) throw new AppError(404, "KNOWLEDGE_BATCH_NOT_FOUND");
+
+    const files = await this.dataSource.query<Array<{
+      source_id: string;
+      title: string;
+      source_status: string;
+      review_status: string | null;
+      progress: number | null;
+      error_code: string | null;
+      error_message: string | null;
+    }>>(
+      `select d.source_id, s.title, s.status::text as source_status,
+              d.review_status::text as review_status, j.progress,
+              d.error_code, d.error_message
+         from public.knowledge_parse_drafts d
+         join public.knowledge_sources s
+           on s.id = d.source_id and s.knowledge_space_id = d.knowledge_space_id
+         left join lateral (
+           select job.progress
+             from public.knowledge_jobs job
+            where job.draft_id = d.id and job.knowledge_space_id = d.knowledge_space_id
+            order by job.created_at desc, job.id desc
+            limit 1
+         ) j on true
+        where d.batch_id = $1 and d.knowledge_space_id = $2
+        order by s.created_at, s.id`,
+      [batchId, batch.knowledge_space_id],
+    );
+
+    return {
+      batchId: batch.id,
+      aggregateStatus: batch.aggregate_status,
+      fileCount: batch.file_count,
+      totalBytes: Number(batch.total_bytes),
+      files: files.map((file) => ({
+        sourceId: file.source_id,
+        title: file.title,
+        sourceStatus: file.source_status,
+        reviewStatus: file.review_status,
+        progress: file.progress,
+        error: file.error_code
+          ? `${file.error_code}: ${file.error_message ?? ""}`.trim()
+          : null,
+      })),
+    };
+  }
+
+  async parsePreview(scope: KnowledgeScope, sourceId: string) {
+    const spaceId = scope.portal === "workspace" ? await this.spaceId(scope) : null;
+    const params: unknown[] = [sourceId];
+    const spaceClause = spaceId ? `and d.knowledge_space_id = $2` : "";
+    if (spaceId) params.push(spaceId);
+    const [draft] = await this.dataSource.query<Array<{
+      id: string;
+      source_id: string;
+      review_status: string;
+      version: number;
+      parser_version: string | null;
+      pipeline_version: string | null;
+      parser_markdown_path: string | null;
+      edited_markdown_path: string | null;
+      parse_statistics: Record<string, unknown>;
+      warnings: unknown;
+      error_code: string | null;
+      error_message: string | null;
+      approved_at: Date | null;
+      final_markdown_checksum: string | null;
+      title: string;
+      source_status: string;
+      mime_type: string | null;
+      indexed_revision_id: string | null;
+      active_revision_id: string | null;
+      owner_scope: "platform" | "institution";
+      institution_id: string | null;
+      source_checksum: string | null;
+    }>>(
+      `select d.id, d.source_id, d.review_status::text as review_status, d.version,
+              d.parser_version, d.pipeline_version, d.parser_markdown_path,
+              d.edited_markdown_path, d.parse_statistics, d.warnings,
+              d.error_code, d.error_message, d.approved_at,
+              d.final_markdown_checksum, s.title, s.status::text as source_status,
+              s.mime_type, s.indexed_revision_id, s.active_revision_id,
+              ks.owner_scope::text as owner_scope, ks.institution_id,
+              (
+                select r.content_checksum
+                  from public.knowledge_source_revisions r
+                 where r.source_id = s.id and r.knowledge_space_id = s.knowledge_space_id
+                 order by r.revision_number desc
+                 limit 1
+              ) as source_checksum
+         from public.knowledge_parse_drafts d
+         join public.knowledge_sources s
+           on s.id = d.source_id and s.knowledge_space_id = d.knowledge_space_id
+         join public.knowledge_spaces ks on ks.id = d.knowledge_space_id
+        where d.source_id = $1 ${spaceClause}
+        order by d.created_at desc, d.id desc
+        limit 1`,
+      params,
+    );
+    if (!draft) throw new AppError(404, "KNOWLEDGE_DRAFT_NOT_FOUND");
+
+    let markdown: string | null = null;
+    const markdownPath = draft.edited_markdown_path ?? draft.parser_markdown_path;
+    const prefix = draft.owner_scope === "platform"
+      ? "platform"
+      : draft.institution_id;
+    if (markdownPath && prefix && markdownPath.startsWith(`${prefix}/${sourceId}/`)) {
+      try {
+        const bytes = await this.storage.getObjectBytes(
+          this.storage.buckets.knowledge,
+          markdownPath,
+        );
+        markdown = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        markdown = null;
+      }
+    }
+
+    return {
+      sourceId: draft.source_id,
+      draftId: draft.id,
+      title: draft.title,
+      mediaType: draft.mime_type ?? "application/octet-stream",
+      reviewStatus: draft.review_status,
+      sourceStatus: draft.source_status,
+      version: draft.version,
+      markdown,
+      parserVersion: draft.parser_version,
+      pipelineVersion: draft.pipeline_version,
+      statistics: draft.parse_statistics,
+      warnings: Array.isArray(draft.warnings)
+        ? draft.warnings.filter((value): value is string => typeof value === "string")
+        : [],
+      error: draft.error_code
+        ? { code: draft.error_code, message: draft.error_message ?? "" }
+        : null,
+      approvedAt: draft.approved_at,
+      finalChecksum: draft.final_markdown_checksum,
+      sourceChecksum: draft.source_checksum,
+      indexedRevisionId: draft.indexed_revision_id,
+      activeRevisionId: draft.active_revision_id,
+    };
+  }
+
+  private collectionFilter(
+    owner: OwnerFilter,
+    query: Pick<KnowledgeCollectionQuery, "search" | "type" | "status">,
+    options: { includeStatus: boolean },
+  ): SqlFilter {
+    const clauses = ["src.is_active"];
+    const params: unknown[] = [];
+    const push = (value: unknown) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+
+    if (owner.kind === "platform") {
+      clauses.push("ks.owner_scope = 'platform'");
+    } else if (owner.kind === "institution") {
+      clauses.push("ks.owner_scope = 'institution'");
+      clauses.push(`ks.institution_id = ${push(owner.institutionId)}::uuid`);
+    }
+
+    if (query.search) {
+      clauses.push(`src.title ilike ${push(`%${escapeLike(query.search)}%`)}`);
+    }
+    if (query.type && (SOURCE_KINDS as readonly string[]).includes(query.type)) {
+      clauses.push(`src.kind::text = ${push(query.type)}`);
+    }
+    if (
+      options.includeStatus
+      && query.status
+      && (KNOWLEDGE_STATUSES as readonly string[]).includes(query.status)
+    ) {
+      clauses.push(`src.status::text = ${push(query.status)}`);
+    }
+
+    return { sql: clauses.join(" and "), params };
+  }
+
+  private collectionCursor(query: KnowledgeCollectionQuery) {
+    const value = stringParameter(query.cursorValue);
+    const id = stringParameter(query.cursorId);
+    const direction = stringParameter(query.cursorDirection);
+    if (direction !== "next" && direction !== "previous") return null;
+    if (!value || !z.iso.datetime({ offset: true }).safeParse(value).success) {
+      return null;
+    }
+    if (!id || !z.uuid().safeParse(id).success) return null;
+    return { value, id, direction };
+  }
+
+  private collectionLimit(query: KnowledgeCollectionQuery) {
+    const requested = Number.parseInt(query.limit ?? "", 10);
+    if (!Number.isFinite(requested)) return 25;
+    return Math.min(Math.max(requested, 1), 200);
+  }
+
+  async collection(scope: KnowledgeScope, query: KnowledgeCollectionQuery) {
+    const owner = this.ownerFilter(scope, stringParameter(query.owner));
+    const normalizedQuery = {
+      search: stringParameter(query.search),
+      type: stringParameter(query.type),
+      status: stringParameter(query.status),
+    };
+    const filter = this.collectionFilter(owner, normalizedQuery, {
+      includeStatus: true,
+    });
+
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      const [totalRows] = await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${filter.sql}`,
+        filter.params,
+      );
+      const totalItems = Number.parseInt(totalRows?.count ?? "0", 10);
+      const page = effectivePage(window.page, totalItems, window.pageSize);
+      const items = await this.dataSource.query(
+        `select src.id, src.title, src.kind::text as kind, src.status::text as status,
+                src.updated_at, ks.owner_scope::text as owner_scope,
+                ks.institution_id, inst.slug::text as institution_slug,
+                inst.name as institution_name, inst.status::text as institution_status
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+           left join public.institutions inst on inst.id = ks.institution_id
+          where ${filter.sql}
+          order by src.updated_at desc, src.id desc
+          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+        [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+      );
+      return {
+        ...numberedPage({
+          items,
+          page,
+          pageSize: window.pageSize,
+          totalItems,
+        }),
+        totalCount: totalItems,
+      };
+    }
+
+    const cursor = this.collectionCursor(query);
+    const limit = this.collectionLimit(query);
+    const cursorSql = cursor
+      ? ` and (src.updated_at, src.id) ${cursor.direction === "previous" ? ">" : "<"} ($${filter.params.length + 1}::timestamptz, $${filter.params.length + 2}::uuid)`
+      : "";
+    const cursorParams = cursor ? [cursor.value, cursor.id] : [];
+    const order = cursor?.direction === "previous" ? "asc" : "desc";
+    const limitParameter = `$${filter.params.length + cursorParams.length + 1}`;
+
+    const [rows, totalRows] = await Promise.all([
+      this.dataSource.query(
+        `select src.id, src.title, src.kind::text as kind, src.status::text as status,
+                src.updated_at, ks.owner_scope::text as owner_scope,
+                ks.institution_id, inst.slug::text as institution_slug,
+                inst.name as institution_name, inst.status::text as institution_status
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+           left join public.institutions inst on inst.id = ks.institution_id
+          where ${filter.sql}${cursorSql}
+          order by src.updated_at ${order}, src.id ${order}
+          limit ${limitParameter}`,
+        [...filter.params, ...cursorParams, limit],
+      ),
+      this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${filter.sql}`,
+        filter.params,
+      ),
+    ]);
+
+    return {
+      items: rows as Array<Record<string, unknown>>,
+      totalCount: Number.parseInt(totalRows[0]?.count ?? "0", 10),
+    };
+  }
+
+  async statusCounts(scope: KnowledgeScope, query: KnowledgeCollectionQuery) {
+    const owner = this.ownerFilter(scope, stringParameter(query.owner));
+    const filter = this.collectionFilter(owner, {}, { includeStatus: false });
+    const rows = await this.dataSource.query<Array<{ status: string; count: string }>>(
+      `select src.status::text as status, count(*)::text as count
+         from public.knowledge_sources src
+         join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+        where ${filter.sql}
+        group by src.status`,
+      filter.params,
+    );
+    const counts = Object.fromEntries(
+      KNOWLEDGE_STATUSES.map((status) => [status, 0]),
+    ) as Record<(typeof KNOWLEDGE_STATUSES)[number], number>;
+    for (const row of rows) {
+      if ((KNOWLEDGE_STATUSES as readonly string[]).includes(row.status)) {
+        counts[row.status as (typeof KNOWLEDGE_STATUSES)[number]] =
+          Number.parseInt(row.count, 10);
+      }
+    }
+    return counts;
+  }
+
+  async intakeQueue(scope: KnowledgeScope, query: KnowledgeCollectionQuery = {}) {
+    const filter = this.collectionFilter(
+      this.ownerFilter(scope, stringParameter(query.owner)),
+      {},
+      { includeStatus: false },
+    );
+    const baseWhere = `${filter.sql}
+          and src.indexed_revision_id is null
+          and src.kind::text in ('file', 'text', 'url')`;
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${baseWhere}`,
+        filter.params,
+      );
+      const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+      const page = effectivePage(window.page, totalItems, window.pageSize);
+      const items = await this.dataSource.query(
+        `select src.id, src.title, src.kind::text as kind,
+                src.status::text as status, src.updated_at
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${baseWhere}
+          order by src.updated_at desc, src.id desc
+          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+        [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+      );
+      return numberedPage({
+        items,
+        page,
+        pageSize: window.pageSize,
+        totalItems,
+      });
+    }
+    const items = await this.dataSource.query(
+      `select src.id, src.title, src.kind::text as kind,
+              src.status::text as status, src.updated_at
+         from public.knowledge_sources src
+         join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+        where ${baseWhere}
+        order by src.updated_at desc, src.id desc
+        limit 25`,
+      filter.params,
+    ) as Array<Record<string, unknown>>;
+    return { items, page: 1, pageSize: 25, totalItems: items.length, totalPages: items.length > 0 ? 1 : 0 };
   }
 
   async listSources(scope: KnowledgeScope) {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { apiServerRequest } from "@/lib/api/server-request";
+import { DEFAULT_PAGE_SIZE, type PageMeta } from "@/lib/management/pagination";
 import type {
   ManagementActorContext,
   ResourceOwnerFilter,
@@ -67,10 +68,17 @@ export async function getSkillCollectionFromApi(
     ownerFilter: ResourceOwnerFilter;
     search?: string;
     status?: SkillCollectionFilter;
+    page?: number;
+    pageSize?: number;
   },
-): Promise<{ skills: SkillSummary[] }> {
+): Promise<{ skills: SkillSummary[] } & PageMeta> {
   const params = new URLSearchParams();
+  const page = filters.page ?? 1;
+  const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
   if (management.kind === "platform_admin") {
+    params.set("mode", "numbered");
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
     if (filters.ownerFilter.kind === "platform") params.set("owner", "platform");
     else if (filters.ownerFilter.kind === "institution") {
       params.set("owner", filters.ownerFilter.institutionId);
@@ -79,11 +87,25 @@ export async function getSkillCollectionFromApi(
   if (filters.search) params.set("search", filters.search);
   if (filters.status && filters.status !== "all") params.set("status", filters.status);
   const suffix = params.size ? `?${params.toString()}` : "";
-  const result = await apiServerRequest<{ skills: SkillSummary[] }>(
+  const result = await apiServerRequest<{
+    skills: SkillSummary[];
+    items?: SkillSummary[];
+    page?: number;
+    pageSize?: number;
+    totalItems?: number;
+    totalPages?: number;
+  }>(
     `${skillsBase(management)}${suffix}`,
   );
   if (!result.ok || !result.data) throw new Error("Koleksi skill tidak dapat dimuat.");
-  return { skills: result.data.skills };
+  const skills = result.data.skills ?? result.data.items ?? [];
+  return {
+    skills,
+    page: result.data.page ?? page,
+    pageSize: result.data.pageSize ?? pageSize,
+    totalItems: result.data.totalItems ?? skills.length,
+    totalPages: result.data.totalPages ?? (skills.length > 0 ? 1 : 0),
+  };
 }
 
 export async function getSkillTargetFromApi(

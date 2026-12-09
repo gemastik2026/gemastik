@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPlatformManagementContext } from "@/lib/resources/management-context";
 
 const fixtures = vi.hoisted(() => ({
-  from: vi.fn(),
+  apiServerRequest: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: () => ({ from: fixtures.from }),
+vi.mock("@/lib/api/server-request", () => ({
+  apiServerRequest: fixtures.apiServerRequest,
 }));
 
 import { getMcpConnectionPage } from "@/lib/mcp/queries";
@@ -20,35 +20,18 @@ const management = createPlatformManagementContext({
   memberships: [],
 });
 
-function failingBuilder() {
-  const builder = {
-    select: vi.fn(),
-    eq: vi.fn(),
-    is: vi.fn(),
-    in: vi.fn(),
-    order: vi.fn(),
-    limit: vi.fn(),
-    ilike: vi.fn(),
-    or: vi.fn(),
-  };
-  builder.select.mockReturnValue(builder);
-  builder.eq.mockReturnValue(builder);
-  builder.is.mockReturnValue(builder);
-  builder.in.mockReturnValue(builder);
-  builder.order.mockReturnValue(builder);
-  builder.ilike.mockReturnValue(builder);
-  builder.or.mockReturnValue(builder);
-  builder.limit.mockResolvedValue({ data: null, error: { code: "42703", message: 'column "owner_scope" does not exist' } });
-  return builder;
-}
-
 describe("MCP collection schema compatibility", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("fails closed when the collection query hits an incompatible schema", async () => {
-    fixtures.from.mockReturnValue(failingBuilder());
+  it("fails closed when the Platform collection API is unavailable", async () => {
+    fixtures.apiServerRequest.mockResolvedValue({
+      status: 500,
+      ok: false,
+      data: null,
+      error: "INTERNAL_ERROR",
+    });
 
     await expect(getMcpConnectionPage({
       management,

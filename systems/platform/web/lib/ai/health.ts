@@ -188,8 +188,16 @@ export function createAiHealthChecker({
 let configuredHealthChecker: ReturnType<typeof createAiHealthChecker> | undefined;
 
 export function getAiHealth(): Promise<AiHealth> {
-  if (!configuredHealthChecker) {
-    configuredHealthChecker = createAiHealthChecker({ baseUrl: serverEnv().OLLAMA_BASE_URL });
+  try {
+    if (!configuredHealthChecker) {
+      configuredHealthChecker = createAiHealthChecker({ baseUrl: serverEnv().OLLAMA_BASE_URL });
+    }
+    return configuredHealthChecker();
+  } catch {
+    // Configuration drift must degrade the health page, not crash the render.
+    return Promise.resolve({
+      status: "ollama_unavailable",
+      message: "Konfigurasi layanan AI belum lengkap.",
+    });
   }
-  return configuredHealthChecker();
 }

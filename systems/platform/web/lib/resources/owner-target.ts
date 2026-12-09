@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { authorizePlatform } from "@/lib/auth/authorization";
 import type { VerifiedActor } from "@/lib/auth/types";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { institutionScope, platformScope, type ResourceScope } from "./scope";
 
 export type PlatformOwnerRequest =
@@ -40,13 +40,10 @@ const ownerRequestSchema = z.discriminatedUnion("kind", [
 
 const defaultDependencies: PlatformOwnerTargetDependencies = {
   async loadInstitution(institutionId) {
-    const { data, error } = await createAdminSupabase()
-      .from("institutions")
-      .select("id,slug,status")
-      .eq("id", institutionId)
-      .maybeSingle();
-    if (error || !data) return null;
-    return data as LoadedInstitution;
+    const response = await apiServerRequest<{ institution: LoadedInstitution }>(
+      `/api/platform/institutions/${institutionId}`,
+    );
+    return response.ok ? response.data?.institution ?? null : null;
   },
 };
 

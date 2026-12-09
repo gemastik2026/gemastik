@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import type { KnowledgeBatchDetail } from "@/lib/knowledge/types";
 
-export function BatchDetail({ detail }: { detail: KnowledgeBatchDetail }) {
+export function BatchDetail({ detail, pagination }: { detail: KnowledgeBatchDetail; pagination?: ReactNode }) {
   const hasActiveJobs = detail.files.some(f => f.sourceStatus === "processing" || f.sourceStatus === "pending");
 
   useEffect(() => {
@@ -43,6 +43,7 @@ export function BatchDetail({ detail }: { detail: KnowledgeBatchDetail }) {
         </div>
       ))}
     </div>
+    {pagination}
   </div>;
 }
 

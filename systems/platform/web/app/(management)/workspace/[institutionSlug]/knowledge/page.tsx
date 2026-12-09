@@ -71,7 +71,10 @@ export default async function KnowledgePage({ params, searchParams }: {
       <PageHeader
         title="Knowledge Items"
         description="Konten terindeks dan status pemrosesannya. Gunakan Web Scraping untuk sumber dari situs web."
-        action={<AddSourceSurface onSubmit={addSourceAction.bind(null, institutionSlug)} />}
+        action={<AddSourceSurface
+          onSubmit={addSourceAction.bind(null, institutionSlug)}
+          batchBasePath={`/workspace/${institutionSlug}/knowledge/batches`}
+        />}
       />
       <KnowledgeIntakeQueue institutionSlug={institutionSlug} items={intake} />
       <CollectionToolbar
