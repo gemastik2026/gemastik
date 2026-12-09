@@ -9,7 +9,7 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
-import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsIn, IsString, MaxLength, MinLength } from "class-validator";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import {
@@ -18,19 +18,8 @@ import {
   requireWorkspace,
 } from "../common/access";
 import { AppError } from "../common/errors";
-import { AuthService } from "../auth/auth.service";
 import { StorageService } from "../storage/storage.service";
 import { WorkspacesService } from "./workspaces.service";
-
-class InviteDto {
-  @IsEmail()
-  email!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(160)
-  displayName?: string;
-}
 
 class UpdateMemberDto {
   @IsString()
@@ -66,10 +55,7 @@ class InstitutionLogoDto {
 
 @Controller("workspaces")
 export class WorkspacesController {
-  constructor(
-    private readonly workspaces: WorkspacesService,
-    private readonly auth: AuthService,
-  ) {}
+  constructor(private readonly workspaces: WorkspacesService) {}
 
   @Get()
   async list(@CurrentActor() actor: RequestActor | undefined) {
@@ -96,53 +82,6 @@ export class WorkspacesController {
   ) {
     const { membership } = requireInstitutionAdmin(actor, slug);
     return { members: await this.workspaces.listMembers(membership.institutionId) };
-  }
-
-  @Get(":slug/invitations")
-  async invitations(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
-    const { membership } = requireInstitutionAdmin(actor, slug);
-    return {
-      invitations: await this.workspaces.listInvitations(membership.institutionId),
-    };
-  }
-
-  @Post(":slug/invitations")
-  @HttpCode(201)
-  async invite(
-    @Param("slug") slug: string,
-    @Body() body: InviteDto,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
-    const { user, membership } = requireInstitutionAdmin(actor, slug);
-    const invitation = await this.auth.createInvitation({
-      institutionId: membership.institutionId,
-      email: body.email,
-      invitedBy: user.userId,
-    });
-    return {
-      invitation,
-      inviteUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/login?invitation=${encodeURIComponent(
-        invitation.token,
-      )}`,
-    };
-  }
-
-  @Post(":slug/invitations/:invitationId/revoke")
-  @HttpCode(200)
-  async revoke(
-    @Param("slug") slug: string,
-    @Param("invitationId") invitationId: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
-    const { membership } = requireInstitutionAdmin(actor, slug);
-    await this.workspaces.revokeInvitation(
-      membership.institutionId,
-      invitationId,
-    );
-    return { ok: true };
   }
 
   @Post(":slug/members/:memberId/status")
@@ -211,7 +150,6 @@ export class PlatformDashboardController {
 export class PlatformInstitutionsController {
   constructor(
     private readonly workspaces: WorkspacesService,
-    private readonly auth: AuthService,
     private readonly storage: StorageService,
   ) {}
 
@@ -258,27 +196,6 @@ export class PlatformInstitutionsController {
       institutionId,
       status: body.status,
     });
-  }
-
-  @Post(":institutionId/invitations")
-  @HttpCode(201)
-  async invite(
-    @Param("institutionId") institutionId: string,
-    @Body() body: InviteDto,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
-    const user = requirePlatformAdminActor(actor);
-    const invitation = await this.auth.createInvitation({
-      institutionId,
-      email: body.email,
-      invitedBy: user.userId,
-    });
-    return {
-      invitation,
-      inviteUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/login?invitation=${encodeURIComponent(
-        invitation.token,
-      )}`,
-    };
   }
 
   @Post(":institutionId/logo")

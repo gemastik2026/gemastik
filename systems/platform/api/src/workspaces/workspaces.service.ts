@@ -163,16 +163,8 @@ export class WorkspacesService {
     );
     const institution = institutions[0];
     if (!institution) return null;
-    const [invitations, members] = await Promise.all([
-      this.dataSource.query(
-        `select id, email::text as email, status::text as status, expires_at
-           from public.invitations where institution_id = $1
-          order by created_at desc limit 100`,
-        [institutionId],
-      ),
-      this.listMembers(institutionId),
-    ]);
-    return { institution, invitations, members };
+    const members = await this.listMembers(institutionId);
+    return { institution, members };
   }
 
   async setInstitutionLogo(input: {
@@ -312,33 +304,6 @@ export class WorkspacesService {
         order by p.email`,
       [institutionId],
     );
-  }
-
-  async listInvitations(institutionId: string) {
-    return this.dataSource.query(
-      `select id,
-              email::text as email,
-              status::text as status,
-              delivery_status::text as delivery_status,
-              expires_at,
-              created_at
-         from public.invitations
-        where institution_id = $1
-        order by created_at desc
-        limit 100`,
-      [institutionId],
-    );
-  }
-
-  async revokeInvitation(institutionId: string, invitationId: string) {
-    const rows = await this.dataSource.query<Array<{ id: string }>>(
-      `update public.invitations
-          set status = 'revoked', token_hash = null, updated_at = now()
-        where id = $1 and institution_id = $2 and status = 'pending'
-        returning id`,
-      [invitationId, institutionId],
-    );
-    if (!rows[0]) throw new AppError(404, "INVITATION_NOT_FOUND");
   }
 
   async updateMemberStatus(input: {

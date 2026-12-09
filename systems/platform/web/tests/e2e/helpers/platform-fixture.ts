@@ -631,15 +631,10 @@ export async function createPlatformFixture() {
       })();
       return fn;
     },
-    async bridgeInvitation(invitationId: string, email: string, institutionId?: string) {
+    async createInstitutionAdmin(email: string, institutionId: string) {
       const users = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (users.error) throw users.error;
       let user = users.data.users.find((candidate) => candidate.email === email);
-      // A live target may have email delivery disabled without enabling the
-      // server-side generateLink bridge. Keep the PPID E2E deterministic by
-      // creating the confirmed test user directly, then accepting the
-      // invitation (or bridging its membership if the invitation was revoked
-      // after the email provider rejected it).
       if (!user) {
         const created = await admin.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true });
         if (created.error) throw created.error;
@@ -648,18 +643,21 @@ export async function createPlatformFixture() {
       if (!userIds.includes(user.id)) userIds.push(user.id);
       const updated = await admin.auth.admin.updateUserById(user.id, { password: PASSWORD, email_confirm: true });
       if (updated.error) throw updated.error;
-      const client = await browserClient(email);
-      const accepted = await client.rpc("accept_invitation", { invitation_id: invitationId });
-      if (accepted.error) {
-        if (!institutionId) throw accepted.error;
-        const bridged = await admin.from("institution_members").upsert({
-          institution_id: institutionId,
-          user_id: user.id,
-          role: "institution_admin",
-          status: "active",
-        }, { onConflict: "institution_id,user_id" });
-        if (bridged.error) throw accepted.error;
-      }
+      const profile = await admin.from("profiles").upsert({ id: user.id, email });
+      if (profile.error) throw profile.error;
+      const deactivated = await admin.from("institution_members")
+        .update({ status: "inactive" })
+        .eq("user_id", user.id)
+        .eq("status", "active")
+        .neq("institution_id", institutionId);
+      if (deactivated.error) throw deactivated.error;
+      const membership = await admin.from("institution_members").upsert({
+        institution_id: institutionId,
+        user_id: user.id,
+        role: "institution_admin",
+        status: "active",
+      }, { onConflict: "institution_id,user_id" });
+      if (membership.error) throw membership.error;
       return user.id;
     },
     async cleanup() {

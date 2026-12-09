@@ -3099,7 +3099,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      accept_invitation: { Args: { invitation_id: string }; Returns: string }
       accept_lightrag_reindex_campaign: {
         Args: { campaign_id: string }
         Returns: undefined
@@ -3541,15 +3540,6 @@ export type Database = {
         }
         Returns: string
       }
-      create_pending_invitation: {
-        Args: {
-          p_email: string
-          p_expires_at: string
-          p_institution_id: string
-          p_invited_by: string
-        }
-        Returns: string
-      }
       create_web_scrape_job: {
         Args: {
           p_actor_id: string
@@ -3684,10 +3674,6 @@ export type Database = {
           p_review_version: number
         }
         Returns: boolean
-      }
-      mark_invitation_email_sent: {
-        Args: { p_invitation_id: string }
-        Returns: undefined
       }
       mark_knowledge_publication_remote_started: {
         Args: { job_id: string; worker_id: string }
@@ -3932,10 +3918,6 @@ export type Database = {
           p_source_id: string
         }
         Returns: string
-      }
-      revoke_undelivered_invitation: {
-        Args: { p_invitation_id: string }
-        Returns: undefined
       }
       rollback_lightrag_reindex_campaign: {
         Args: { campaign_id: string }

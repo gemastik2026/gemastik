@@ -68,11 +68,6 @@ suite("hosted security boundaries", () => {
       created_by: userIds[0],
     });
     if (knowledgeTarget.error) throw knowledgeTarget.error;
-    const invitation = await admin!.from("invitations").insert({
-      institution_id: tenantA.data.id, email: `task16-invited-${tag}@example.invalid`,
-      invited_by: userIds[2], expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-    });
-    if (invitation.error) throw invitation.error;
     const version = await admin!.from("agent_versions").insert({ institution_id: institutionIds[0], agent_id: agentId, version_number: 1, published_by: userIds[0], snapshot: { tag } }).select("id").single();
     if (version.error) throw version.error;
     versionId = version.data.id;
@@ -130,10 +125,10 @@ suite("hosted security boundaries", () => {
     ]);
     expect(institutions.error).toBeNull();
     expect(members.error).toBeNull();
-    expect(invitations.error).toBeNull();
+    expect(invitations.error).not.toBeNull();
+    expect(invitations.data).toBeNull();
     expect(institutions.data?.length).toBeGreaterThanOrEqual(2);
     expect(members.data?.length).toBeGreaterThanOrEqual(2);
-    expect(invitations.data).toEqual([expect.objectContaining({ email: `task16-invited-${tag}@example.invalid`, status: "pending" })]);
     for (const result of details) {
       expect(result.error).toBeNull();
       expect(result.data).toEqual([]);

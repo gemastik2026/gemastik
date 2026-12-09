@@ -8,7 +8,6 @@ const suffix = crypto.randomUUID();
 const emailA = `tenant-a-${suffix}@example.invalid`;
 const emailB = `tenant-b-${suffix}@example.invalid`;
 const emailPlatform = `platform-${suffix}@example.invalid`;
-const emailInvitee = `invitee-${suffix}@example.invalid`;
 const auditObjectId = `audit-${suffix}`;
 
 suite("hosted RLS isolation", () => {
@@ -19,7 +18,7 @@ suite("hosted RLS isolation", () => {
   const institutionIds: string[] = [];
 
   beforeAll(async () => {
-    for (const email of [emailA, emailB, emailPlatform, emailInvitee]) {
+    for (const email of [emailA, emailB, emailPlatform]) {
       const { data, error } = await admin!.auth.admin.createUser({
         email,
         password,
@@ -135,80 +134,4 @@ suite("hosted RLS isolation", () => {
     await admin!.from("audit_events").delete().eq("object_id", `scrape-${suffix}`);
   });
 
-  it("expires an unavailable invitation and atomically reissues only a delivered replacement", async () => {
-    const { data: expiredInvitation, error: invitationError } = await admin!
-      .from("invitations")
-      .insert({
-        institution_id: institutionIds[0],
-        email: emailInvitee,
-        invited_by: userIds[0],
-        expires_at: new Date(Date.now() - 60_000).toISOString(),
-      })
-      .select("id")
-      .single();
-    expect(invitationError).toBeNull();
-
-    const invitee = await authenticatedClient(emailInvitee, password);
-    const { data: acceptedInstitutionId, error: acceptanceError } = await invitee.rpc(
-      "accept_invitation",
-      { invitation_id: expiredInvitation!.id },
-    );
-    expect(acceptanceError).toBeNull();
-    expect(acceptedInstitutionId).toBeNull();
-
-    const { data: expiredStatus, error: statusError } = await admin!
-      .from("invitations")
-      .select("status")
-      .eq("id", expiredInvitation!.id)
-      .single();
-    expect(statusError).toBeNull();
-    expect(expiredStatus).toEqual({ status: "expired" });
-
-    const replacementArgs = {
-      p_institution_id: institutionIds[0],
-      p_email: emailInvitee,
-      p_invited_by: userIds[0],
-      p_expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-    };
-    const { data: firstAttemptId, error: firstAttemptError } = await admin!.rpc(
-      "create_pending_invitation",
-      replacementArgs,
-    );
-    expect(firstAttemptError).toBeNull();
-    expect(firstAttemptId).toBeTruthy();
-
-    const { data: replacementId, error: replacementError } = await admin!.rpc(
-      "create_pending_invitation",
-      replacementArgs,
-    );
-    expect(replacementError).toBeNull();
-    expect(replacementId).toBeTruthy();
-    expect(replacementId).not.toBe(firstAttemptId);
-
-    const { data: retiredAttempt, error: retiredAttemptError } = await admin!
-      .from("invitations")
-      .select("status,delivery_status")
-      .eq("id", firstAttemptId!)
-      .single();
-    expect(retiredAttemptError).toBeNull();
-    expect(retiredAttempt).toEqual({ status: "revoked", delivery_status: "sending" });
-
-    const { error: deliveryError } = await admin!.rpc("mark_invitation_email_sent", {
-      p_invitation_id: replacementId!,
-    });
-    expect(deliveryError).toBeNull();
-
-    const { error: duplicateDeliveryError } = await admin!.rpc(
-      "create_pending_invitation",
-      replacementArgs,
-    );
-    expect(duplicateDeliveryError).not.toBeNull();
-
-    const { data: acceptedReplacementId, error: acceptedReplacementError } = await invitee.rpc(
-      "accept_invitation",
-      { invitation_id: replacementId! },
-    );
-    expect(acceptedReplacementError).toBeNull();
-    expect(acceptedReplacementId).toBe(institutionIds[0]);
-  });
 });

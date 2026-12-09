@@ -38,8 +38,6 @@ const schema = z.object({
   SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 7),
   CITIZEN_COOKIE_NAME: z.string().min(1).default("__Host-gov-agent"),
   CITIZEN_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
-  INVITATION_TTL_HOURS: z.coerce.number().int().positive().default(72),
-  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   TRUSTED_ORIGIN: z.string().optional(),
 
   STORAGE_ENDPOINT: z.url().default("http://localhost:8333"),

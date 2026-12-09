@@ -14,12 +14,7 @@ import type { RequestActor } from "../common/actor";
 import { AppError } from "../common/errors";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { AuthService } from "./auth.service";
-import {
-  AcceptInvitationDto,
-  LoginDto,
-  PasswordResetConfirmDto,
-  PasswordResetRequestDto,
-} from "./auth.dto";
+import { LoginDto } from "./auth.dto";
 import { Public } from "./decorators";
 
 function sessionCookieOptions(config: AppConfig) {
@@ -112,21 +107,6 @@ export class AuthController {
   }
 
   @Public()
-  @Post("password-reset")
-  @HttpCode(202)
-  requestPasswordReset(@Body() body: PasswordResetRequestDto) {
-    return this.auth.requestPasswordReset(body.email);
-  }
-
-  @Public()
-  @Post("password-reset/confirm")
-  @HttpCode(200)
-  async confirmPasswordReset(@Body() body: PasswordResetConfirmDto) {
-    await this.auth.confirmPasswordReset(body.token, body.password);
-    return { ok: true };
-  }
-
-  @Public()
   @Post("citizen-session")
   @HttpCode(201)
   async createCitizenSession(@Res({ passthrough: true }) response: Response) {
@@ -137,28 +117,5 @@ export class AuthController {
       citizenCookieOptions(this.config),
     );
     return { expiresAt: result.expiresAt };
-  }
-
-  @Public()
-  @Post("invitations/accept")
-  @HttpCode(200)
-  async acceptInvitation(
-    @Body() body: AcceptInvitationDto,
-    @Res({ passthrough: true }) response: Response,
-  ) {
-    const result = await this.auth.acceptInvitation({
-      token: body.token,
-      password: body.password,
-      displayName: body.displayName,
-    });
-    response.cookie(
-      this.config.SESSION_COOKIE_NAME,
-      result.token,
-      sessionCookieOptions(this.config),
-    );
-    return {
-      institutionSlug: result.institutionSlug,
-      user: result.actor,
-    };
   }
 }

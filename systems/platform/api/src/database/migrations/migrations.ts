@@ -55,8 +55,21 @@ export class RemoveSkillCreator1700000000003 implements MigrationInterface {
   }
 }
 
+export class RemoveInvitationsAndEmail1700000000004 implements MigrationInterface {
+  name = "RemoveInvitationsAndEmail1700000000004";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0004-remove-invitations-and-email.sql"));
+  }
+
+  async down(): Promise<void> {
+    throw new Error("Removing invitations and email delivery is not reversible.");
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
   RemoveSkillCreator1700000000003,
+  RemoveInvitationsAndEmail1700000000004,
 ];

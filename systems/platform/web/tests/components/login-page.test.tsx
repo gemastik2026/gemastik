@@ -8,17 +8,28 @@ vi.mock("@/components/auth/login-form", () => ({
 import LoginPage from "@/app/(auth)/login/page";
 
 describe("LoginPage", () => {
-  it("explains that an invalid auth link must be replaced", async () => {
+  it("renders the ordinary login form for a legacy invitation link", async () => {
     render(
       await LoginPage({
-        searchParams: Promise.resolve({ error: "invalid-link" }),
+        searchParams: Promise.resolve({ invitation: "legacy-invitation-token" }),
+      }),
+    );
+
+    expect(screen.getByLabelText("Form masuk")).toBeInTheDocument();
+    expect(screen.queryByText("Lupa password?")).not.toBeInTheDocument();
+  });
+
+  it("explains that an account cannot access a protected page", async () => {
+    render(
+      await LoginPage({
+        searchParams: Promise.resolve({ error: "forbidden" }),
       }),
     );
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Tautan tidak valid");
+    expect(alert).toHaveTextContent("Akses ditolak");
     expect(alert).toHaveTextContent(
-      "Tautan undangan atau pemulihan tidak valid atau sudah kedaluwarsa. Minta tautan baru.",
+      "Akun ini tidak memiliki akses ke halaman tersebut.",
     );
   });
 });

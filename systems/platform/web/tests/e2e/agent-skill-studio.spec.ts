@@ -18,7 +18,7 @@ async function expectAccessible(page: Page) {
   expect(scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
 }
 
-async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
+async function createInstitutionAndAdmin(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
   await page.goto("/platform/institutions");
   await page.getByRole("button", { name: "Buat instansi" }).click();
   await page.getByLabel("Nama instansi").fill(input.name);
@@ -30,14 +30,9 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
   const institution = await fixture.admin.from("institutions").select("id").eq("slug", input.slug).single();
   if (institution.error) throw institution.error;
   fixture.institutionIds.push(institution.data.id);
-  await page.getByRole("link", { name: input.name }).click();
-  await page.getByLabel("Email admin instansi").fill(input.email);
-  await page.getByRole("button", { name: "Kirim undangan" }).click();
+  await fixture.createInstitutionAdmin(input.email, institution.data.id);
+  await page.goto(`/platform/institutions/${institution.data.id}`);
   await expect(page.getByText(input.email)).toBeVisible();
-  const invitation = await fixture.admin.from("invitations").select("id,status").eq("institution_id", institution.data.id).eq("email", input.email).single();
-  expect(invitation.error).toBeNull();
-  expect(invitation.data?.status).toBe("pending");
-  await fixture.bridgeInvitation(invitation.data!.id, input.email);
   return institution.data.id;
 }
 
@@ -46,7 +41,7 @@ test.describe("Workspace Skills Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      const institutionId = await createInstitutionAndInvite(page, fixture, {
+      const institutionId = await createInstitutionAndAdmin(page, fixture, {
         name: `Studio Tenant ${fixture.tag}`,
         slug: `studio-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -71,7 +66,7 @@ test.describe("Workspace Skills Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `Import Tenant ${fixture.tag}`,
         slug: `import-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -133,7 +128,7 @@ test.describe("Workspace Skills Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `Conflict Tenant ${fixture.tag}`,
         slug: `conflict-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -165,7 +160,7 @@ test.describe("Workspace Skills Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      const institutionId = await createInstitutionAndInvite(page, fixture, {
+      const institutionId = await createInstitutionAndAdmin(page, fixture, {
         name: `Lifecycle Tenant ${fixture.tag}`,
         slug: `lifecycle-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -193,7 +188,7 @@ test.describe("Workspace Skills Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      const institutionId = await createInstitutionAndInvite(page, fixture, {
+      const institutionId = await createInstitutionAndAdmin(page, fixture, {
         name: `HardDel Tenant ${fixture.tag}`,
         slug: `harddel-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -229,7 +224,7 @@ test.describe("Workspace Skills Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `McpRef Tenant ${fixture.tag}`,
         slug: `mcref-${fixture.tag}`,
         email: fixture.emails.tenantA,

@@ -2,14 +2,12 @@ import "server-only";
 
 import { appendAuditEvent, type AuditEventInput } from "@/lib/audit/service";
 import { apiServerRequest } from "@/lib/api/server-request";
-import { serverEnv } from "@/lib/env";
 import { invalidateGovAgentRuntimeCache } from "@/lib/gov-agent/runtime-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { institutionLogoUrl } from "./logo";
 import {
   institutionInput,
   institutionStatusInput,
-  invitationInput,
   memberStatusInput,
 } from "./schema";
 
@@ -24,15 +22,6 @@ export type ManagedInstitution = {
   createdBy: string;
 };
 
-export type ManagedInvitation = {
-  id: string;
-  institutionId: string;
-  email: string;
-  status: "pending" | "accepted" | "expired" | "revoked";
-  expiresAt: string;
-  invitedBy: string;
-};
-
 export type InstitutionAdminPort = {
   insertInstitution: (input: {
     name: string;
@@ -43,18 +32,6 @@ export type InstitutionAdminPort = {
     institutionId: string,
     status: "active" | "inactive",
   ) => Promise<ManagedInstitution>;
-  insertInvitation: (input: {
-    institutionId: string;
-    email: string;
-    invitedBy: string;
-    expiresAt: string;
-  }) => Promise<ManagedInvitation>;
-  updateInvitationStatus: (
-    invitationId: string,
-    status: "revoked",
-  ) => Promise<void>;
-  markInvitationEmailSent: (invitationId: string) => Promise<void>;
-  sendAuthInvitation: (input: { email: string; redirectTo: string }) => Promise<void>;
   updateMemberStatus: (
     memberId: string,
     status: "active" | "inactive",
@@ -69,8 +46,6 @@ type AuditFailureReport = Pick<
 >;
 
 type ServiceOptions = {
-  appUrl?: string;
-  now?: () => Date;
   reportAuditFailure?: (event: AuditFailureReport) => void;
 };
 
@@ -112,7 +87,6 @@ async function appendAuditWithoutChangingOutcome(
 }
 
 export function createInstitutionService(port: InstitutionAdminPort, options: ServiceOptions = {}) {
-  const now = options.now ?? (() => new Date());
   const reportAuditFailure = options.reportAuditFailure ?? defaultAuditFailureReporter;
 
   return {
@@ -173,89 +147,6 @@ export function createInstitutionService(port: InstitutionAdminPort, options: Se
       }
     },
 
-    async invite(institutionId: string, input: unknown, actor: InstitutionAdminActor) {
-      const { email } = invitationInput.parse(
-        typeof input === "string" ? { email: input } : input,
-      );
-      const expiresAt = new Date(now().getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
-      let invitation: ManagedInvitation;
-      try {
-        invitation = await port.insertInvitation({
-          institutionId,
-          email,
-          invitedBy: actor.id,
-          expiresAt,
-        });
-      } catch (error) {
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution_admin.invited",
-          objectType: "invitation",
-          objectId: email,
-          result: "failure",
-          metadata: { email },
-        }, reportAuditFailure);
-        throw new Error(failureMessage(error));
-      }
-      const appUrl = options.appUrl ?? serverEnv().APP_URL;
-      const redirectTo = `${appUrl}/auth/confirm?next=/update-password&invitation=${invitation.id}`;
-
-      try {
-        await port.sendAuthInvitation({ email, redirectTo });
-      } catch (error) {
-        let cancellationError: unknown;
-        try {
-          await port.updateInvitationStatus(invitation.id, "revoked");
-        } catch (revokeError) {
-          cancellationError = revokeError;
-        }
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution_admin.invited",
-          objectType: "invitation",
-          objectId: invitation.id,
-          result: "failure",
-          metadata: { invitationId: invitation.id, email },
-        }, reportAuditFailure);
-        if (cancellationError) {
-          throw new Error(
-            "Email invitation failed. Automatic cancellation failed; please reissue the invitation.",
-          );
-        }
-        throw new Error(failureMessage(error));
-      }
-
-      try {
-        await port.markInvitationEmailSent(invitation.id);
-      } catch {
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution_admin.invited",
-          objectType: "invitation",
-          objectId: invitation.id,
-          result: "failure",
-          metadata: { invitationId: invitation.id, email },
-        }, reportAuditFailure);
-        throw new Error(
-          "Email invitation may have been sent but could not be activated; please reissue the invitation.",
-        );
-      }
-
-      await appendAuditWithoutChangingOutcome(port, {
-        institutionId,
-        actorId: actor.id,
-        action: "institution_admin.invited",
-        objectType: "invitation",
-        objectId: invitation.id,
-        result: "success",
-        metadata: { invitationId: invitation.id, email, expiresAt },
-      }, reportAuditFailure);
-      return invitation;
-    },
-
     async setMemberStatus(
       institutionId: string,
       memberId: string,
@@ -293,13 +184,6 @@ export function createInstitutionService(port: InstitutionAdminPort, options: Se
 function databaseError(error: unknown, message: string): never {
   if (error) throw new Error(message);
   throw new Error(message);
-}
-
-function shouldUseNoEmailInvitationBridge() {
-  return process.env.NODE_ENV !== "production"
-    && process.env.RUN_PLATFORM_E2E === "true"
-    && process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true"
-    && process.env.SUPABASE_AUTH_TEST_NO_EMAIL === "true";
 }
 
 export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
@@ -340,56 +224,6 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
         deactivatedAt: data.deactivated_at,
         createdBy: data.created_by,
       };
-    },
-
-    async insertInvitation(input) {
-      const { data: invitationId, error: creationError } = await supabase.rpc(
-        "create_pending_invitation",
-        {
-          p_institution_id: input.institutionId,
-          p_email: input.email,
-          p_invited_by: input.invitedBy,
-          p_expires_at: input.expiresAt,
-        },
-      );
-      if (creationError || !invitationId) databaseError(creationError, "Undangan tidak dapat disimpan.");
-      return {
-        id: invitationId,
-        institutionId: input.institutionId,
-        email: input.email,
-        status: "pending",
-        expiresAt: input.expiresAt,
-        invitedBy: input.invitedBy,
-      };
-    },
-
-    async updateInvitationStatus(invitationId, status) {
-      if (status !== "revoked") throw new Error("Status undangan tidak dapat diperbarui.");
-      const { error } = await supabase.rpc("revoke_undelivered_invitation", {
-        p_invitation_id: invitationId,
-      });
-      if (error) throw new Error("Status undangan tidak dapat diperbarui.");
-    },
-
-    async markInvitationEmailSent(invitationId) {
-      const { error } = await supabase.rpc("mark_invitation_email_sent", {
-        p_invitation_id: invitationId,
-      });
-      if (error) throw new Error("Status undangan tidak dapat diperbarui.");
-    },
-
-    async sendAuthInvitation({ email, redirectTo }) {
-      if (shouldUseNoEmailInvitationBridge()) {
-        const { error } = await supabase.auth.admin.generateLink({
-          type: "invite",
-          email,
-          options: { redirectTo },
-        });
-        if (error) throw new Error("Undangan Auth pengujian tidak dapat dibuat.");
-        return;
-      }
-      const { error } = await supabase.auth.admin.inviteUserByEmail(email, { redirectTo });
-      if (error) throw new Error("Undangan email tidak dapat dikirim.");
     },
 
     async updateMemberStatus(memberId, status, institutionId) {
@@ -436,7 +270,6 @@ export async function listPlatformInstitutions(): Promise<PlatformInstitutionLis
 
 export type PlatformInstitutionDetail = {
   institution: PlatformInstitutionListItem & { logoUrl: string };
-  invitations: Array<Pick<ManagedInvitation, "id" | "email" | "status" | "expiresAt">>;
   members: Array<{ id: string; email: string; displayName: string | null; status: "active" | "inactive" }>;
 };
 
@@ -445,12 +278,6 @@ export async function getPlatformInstitutionDetail(
 ): Promise<PlatformInstitutionDetail | null> {
   const result = await apiServerRequest<{
     institution: PlatformInstitutionApiRow;
-    invitations: Array<{
-      id: string;
-      email: string;
-      status: ManagedInvitation["status"];
-      expires_at: string;
-    }>;
     members: Array<{
       id: string;
       email: string;
@@ -460,7 +287,7 @@ export async function getPlatformInstitutionDetail(
   }>(`/api/platform/institutions/${institutionId}`);
   if (result.status === 404) return null;
   if (!result.ok || !result.data) throw new Error("Detail instansi tidak dapat dimuat.");
-  const { institution, invitations, members } = result.data;
+  const { institution, members } = result.data;
   return {
     institution: {
       id: institution.id,
@@ -471,14 +298,6 @@ export async function getPlatformInstitutionDetail(
       createdBy: institution.created_by ?? "",
       deactivatedAt: institution.deactivated_at,
     },
-    invitations: invitations
-      .filter((item) => item.status === "pending")
-      .map((item) => ({
-        id: item.id,
-        email: item.email,
-        status: item.status,
-        expiresAt: item.expires_at,
-      })),
     members: members.map((item) => ({
       id: item.id,
       email: item.email,

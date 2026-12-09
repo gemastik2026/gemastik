@@ -8,7 +8,7 @@ test.describe.configure({ mode: "serial" });
 test.skip(!platformE2EEnabled() || !platformScopeEnabled(),
   "Requires RUN_PLATFORM_E2E=true, confirmed Supabase, and RUN_PLATFORM_SCOPE_TESTS=true");
 
-async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
+async function createInstitutionAndAdmin(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
   await page.goto("/platform/institutions");
   await page.getByRole("button", { name: "Buat instansi" }).click();
   await page.getByLabel("Nama instansi").fill(input.name);
@@ -20,14 +20,9 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
   const institution = await fixture.admin.from("institutions").select("id").eq("slug", input.slug).single();
   if (institution.error) throw institution.error;
   fixture.institutionIds.push(institution.data.id);
-  await page.getByRole("link", { name: input.name }).click();
-  await page.getByLabel("Email admin instansi").fill(input.email);
-  await page.getByRole("button", { name: "Kirim undangan" }).click();
+  await fixture.createInstitutionAdmin(input.email, institution.data.id);
+  await page.goto(`/platform/institutions/${institution.data.id}`);
   await expect(page.getByText(input.email)).toBeVisible();
-  const invitation = await fixture.admin.from("invitations").select("id,status").eq("institution_id", institution.data.id).eq("email", input.email).single();
-  expect(invitation.error).toBeNull();
-  expect(invitation.data?.status).toBe("pending");
-  await fixture.bridgeInvitation(invitation.data!.id, input.email);
   return institution.data.id;
 }
 
@@ -78,7 +73,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       const skill = await fixture.createPlatformSkill({ name: `cross-scope-${fixture.tag}`, published: false });
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `CrossScope Tenant ${fixture.tag}`,
         slug: `cross-scope-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -100,7 +95,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
         status: "healthy",
         tools: [{ name: "local_tool", active: true }],
       });
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `Scope Local Tenant ${fixture.tag}`,
         slug: `scope-local-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -142,7 +137,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
         tools: [{ name: "regression_tool", active: true }],
       });
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `Regression Tenant ${fixture.tag}`,
         slug: `regression-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -159,7 +154,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `Isolation Tenant ${fixture.tag}`,
         slug: `isolation-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -179,7 +174,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndAdmin(page, fixture, {
         name: `Owner Filter Tenant ${fixture.tag}`,
         slug: `owner-filter-${fixture.tag}`,
         email: fixture.emails.tenantA,

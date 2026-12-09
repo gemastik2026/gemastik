@@ -93,6 +93,27 @@ catalogSuite("confirmed hosted migration catalog", () => {
     `)).toEqual(["0"]);
   });
 
+  it("retires invitations and denies application access to invitation history", () => {
+    expect(query(`
+      select count(*) from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname in (
+        'create_pending_invitation', 'accept_invitation',
+        'mark_invitation_email_sent', 'revoke_undelivered_invitation'
+      )
+    `)).toEqual(["0"]);
+    expect(query(`
+      select grantee || ':' || privilege_type from information_schema.role_table_grants
+      where table_schema='public' and table_name='invitations'
+        and grantee in ('anon', 'authenticated')
+      order by 1
+    `)).toEqual([]);
+    expect(query(`
+      select count(*) from information_schema.columns
+      where table_schema='public' and table_name='invitations' and column_name='token_hash'
+    `)).toEqual(["0"]);
+  });
+
   it("installs the UUID owner-scoped Knowledge Space boundary", () => {
     expect(query("select owner_scope || '|' || (institution_id is null)::text from public.knowledge_spaces")).toEqual(["platform|true"]);
     expect(query(`
