@@ -1,6 +1,6 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom"
-import { useAuth } from "@/contexts/AuthContext"
-import { Spinner } from "@/components/ui/spinner"
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { Spinner } from "@/components/ui/spinner";
 
 export function RouteLoadingState({ label }: { label: string }) {
   return (
@@ -10,15 +10,15 @@ export function RouteLoadingState({ label }: { label: string }) {
         <p className="mt-3 text-sm text-muted-foreground">{label}</p>
       </div>
     </div>
-  )
+  );
 }
 
 export default function ProtectedRoute() {
-  const { isAuthenticated, isLoading } = useAuth()
-  const location = useLocation()
+  const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
-  if (isLoading) return <RouteLoadingState label="Memeriksa sesi..." />
+  if (isLoading) return <RouteLoadingState label="Memeriksa sesi..." />;
 
-  if (!isAuthenticated) return <Navigate to="/admin/login" state={{ from: location }} replace />
-  return <Outlet />
+  if (!isAuthenticated) return <Navigate to="/admin/login" state={{ from: location }} replace />;
+  return <Outlet />;
 }

@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decideApplication, downloadApplicationDocument, listApplications, login } from "../src/api";
+import {
+  decideApplication,
+  downloadApplicationDocument,
+  listApplications,
+  login,
+} from "../src/api";
 
 describe("DPMPTSP admin API client", () => {
-  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it("uses the HttpOnly session cookie and sends no officer or integration token", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ items: [], total: 0, page: 1, page_size: 25 }) });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ items: [], total: 0, page: 1, page_size: 25 }),
+    });
     vi.stubGlobal("fetch", fetchMock);
     await listApplications({ page: 1, pageSize: 25 });
     const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -15,9 +27,18 @@ describe("DPMPTSP admin API client", () => {
   });
 
   it("sends admin mutations with same-origin credentials", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "admin-1", username: "petugas" }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ticket_number: "DPM-2026-TEST" }) });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: "admin-1", username: "petugas" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ticket_number: "DPM-2026-TEST" }),
+      });
     vi.stubGlobal("fetch", fetchMock);
     await login("petugas", "rahasia");
     await decideApplication("DPM-2026-TEST", "approved", "Dokumen sesuai");
@@ -27,7 +48,9 @@ describe("DPMPTSP admin API client", () => {
   });
 
   it("downloads an application document with the HttpOnly session cookie", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(["pdf"]) });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, status: 200, blob: async () => new Blob(["pdf"]) });
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:document");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
@@ -44,8 +67,17 @@ describe("DPMPTSP admin API client", () => {
   });
 
   it("surfaces an unauthorized download response as an ApiError", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({ detail: "Sesi tidak valid" }) }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ detail: "Sesi tidak valid" }),
+      }),
+    );
 
-    await expect(downloadApplicationDocument("DPM-2026-TEST", "doc-1", "surat-penelitian.pdf")).rejects.toMatchObject({ status: 401 });
+    await expect(
+      downloadApplicationDocument("DPM-2026-TEST", "doc-1", "surat-penelitian.pdf"),
+    ).rejects.toMatchObject({ status: 401 });
   });
 });

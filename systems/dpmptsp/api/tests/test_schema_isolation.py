@@ -9,4 +9,7 @@ def test_dpmptsp_tables_are_prefixed_and_do_not_overlap_dukcapil():
     assert all(name.startswith("dpmptsp_") for name in own)
     assert "dukcapil_applications" not in own
     assert "dukcapil_application_events" not in own
-    assert all(name.startswith("dukcapil_") or name.startswith("dpmptsp_") for name in SQLModel.metadata.tables)
+    assert all(
+        name.startswith("dukcapil_") or name.startswith("dpmptsp_")
+        for name in SQLModel.metadata.tables
+    )

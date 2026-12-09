@@ -11,16 +11,40 @@ SERVICE_CATALOG: list[dict[str, Any]] = [
         "description": "Penerbitan dokumen akta kelahiran bagi penduduk Bojonegoro.",
         "fields": [
             {"key": "full_name", "label": "Nama lengkap", "type": "text", "required": True},
-            {"key": "nik", "label": "NIK", "type": "text", "required": True, "pattern": r"^[0-9]{16}$"},
+            {
+                "key": "nik",
+                "label": "NIK",
+                "type": "text",
+                "required": True,
+                "pattern": r"^[0-9]{16}$",
+            },
             {"key": "birth_date", "label": "Tanggal lahir", "type": "date", "required": True},
             {"key": "birth_place", "label": "Tempat lahir", "type": "text", "required": True},
             {"key": "father_name", "label": "Nama ayah", "type": "text", "required": True},
             {"key": "mother_name", "label": "Nama ibu", "type": "text", "required": True},
         ],
         "documents": [
-            {"field_key": "birth_statement", "label": "Surat keterangan lahir", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
-            {"field_key": "family_card", "label": "Kartu keluarga", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
-            {"field_key": "parent_id", "label": "Identitas orang tua", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
+            {
+                "field_key": "birth_statement",
+                "label": "Surat keterangan lahir",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
+            {
+                "field_key": "family_card",
+                "label": "Kartu keluarga",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
+            {
+                "field_key": "parent_id",
+                "label": "Identitas orang tua",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
         ],
     },
     {
@@ -29,14 +53,44 @@ SERVICE_CATALOG: list[dict[str, Any]] = [
         "description": "Pengajuan KTP elektronik baru, penggantian, atau perubahan data.",
         "fields": [
             {"key": "full_name", "label": "Nama lengkap", "type": "text", "required": True},
-            {"key": "nik", "label": "NIK", "type": "text", "required": True, "pattern": r"^[0-9]{16}$"},
-            {"key": "family_card_number", "label": "Nomor kartu keluarga", "type": "text", "required": True, "pattern": r"^[0-9]{16}$"},
+            {
+                "key": "nik",
+                "label": "NIK",
+                "type": "text",
+                "required": True,
+                "pattern": r"^[0-9]{16}$",
+            },
+            {
+                "key": "family_card_number",
+                "label": "Nomor kartu keluarga",
+                "type": "text",
+                "required": True,
+                "pattern": r"^[0-9]{16}$",
+            },
             {"key": "address", "label": "Alamat", "type": "textarea", "required": True},
-            {"key": "reason", "label": "Keperluan", "type": "select", "required": True, "options": ["new", "lost", "change_data"]},
+            {
+                "key": "reason",
+                "label": "Keperluan",
+                "type": "select",
+                "required": True,
+                "options": ["new", "lost", "change_data"],
+            },
         ],
         "documents": [
-            {"field_key": "family_card", "label": "Kartu keluarga", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
-            {"field_key": "supporting_letter", "label": "Surat pendukung", "required": False, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
+            {
+                "field_key": "family_card",
+                "label": "Kartu keluarga",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
+            {
+                "field_key": "supporting_letter",
+                "label": "Surat pendukung",
+                "required": False,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
         ],
     },
     {
@@ -45,14 +99,42 @@ SERVICE_CATALOG: list[dict[str, Any]] = [
         "description": "Pengajuan perpindahan domisili antarkabupaten.",
         "fields": [
             {"key": "full_name", "label": "Nama lengkap", "type": "text", "required": True},
-            {"key": "nik", "label": "NIK", "type": "text", "required": True, "pattern": r"^[0-9]{16}$"},
-            {"key": "current_address", "label": "Alamat asal", "type": "textarea", "required": True},
-            {"key": "destination_address", "label": "Alamat tujuan", "type": "textarea", "required": True},
+            {
+                "key": "nik",
+                "label": "NIK",
+                "type": "text",
+                "required": True,
+                "pattern": r"^[0-9]{16}$",
+            },
+            {
+                "key": "current_address",
+                "label": "Alamat asal",
+                "type": "textarea",
+                "required": True,
+            },
+            {
+                "key": "destination_address",
+                "label": "Alamat tujuan",
+                "type": "textarea",
+                "required": True,
+            },
             {"key": "reason", "label": "Alasan pindah", "type": "textarea", "required": True},
         ],
         "documents": [
-            {"field_key": "family_card", "label": "Kartu keluarga", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
-            {"field_key": "moving_letter", "label": "Surat keterangan pindah", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
+            {
+                "field_key": "family_card",
+                "label": "Kartu keluarga",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
+            {
+                "field_key": "moving_letter",
+                "label": "Surat keterangan pindah",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
         ],
     },
 ]
@@ -62,10 +144,17 @@ def service_definition(service_code: str) -> dict[str, Any] | None:
     return next((service for service in SERVICE_CATALOG if service["code"] == service_code), None)
 
 
-def validate_draft(service_code: str, payload: dict[str, Any], documents: list[dict[str, Any]]) -> dict[str, Any]:
+def validate_draft(
+    service_code: str, payload: dict[str, Any], documents: list[dict[str, Any]]
+) -> dict[str, Any]:
     service = service_definition(service_code)
     if service is None:
-        return {"valid": False, "missing_fields": [], "missing_documents": [], "issues": ["Layanan tidak ditemukan"]}
+        return {
+            "valid": False,
+            "missing_fields": [],
+            "missing_documents": [],
+            "issues": ["Layanan tidak ditemukan"],
+        }
 
     missing_fields: list[str] = []
     missing_documents: list[str] = []

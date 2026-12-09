@@ -26,7 +26,12 @@ def test_admin_routes_require_cookie_and_public_boundaries_are_404(client, integ
     assert client.get("/api/services").status_code == 404
     assert client.get("/api/services/birth_certificate/requirements").status_code == 404
     assert client.post("/api/public/status", json={}).status_code == 404
-    assert client.get("/api/officer/applications", headers={"X-Officer-Token": "officer-secret"}).status_code == 404
+    assert (
+        client.get(
+            "/api/officer/applications", headers={"X-Officer-Token": "officer-secret"}
+        ).status_code
+        == 404
+    )
     assert client.get("/integration/v1/services", headers=integration_headers).status_code == 200
 
 
@@ -36,9 +41,18 @@ def test_admin_summary_list_detail_and_masking(client, integration_headers):
 
     summary = client.get("/api/admin/dashboard/summary")
     assert summary.status_code == 200
-    assert summary.json() == {"total": 1, "queued": 1, "under_review": 0, "approved": 0, "rejected": 0}
+    assert summary.json() == {
+        "total": 1,
+        "queued": 1,
+        "under_review": 0,
+        "approved": 0,
+        "rejected": 0,
+    }
 
-    listing = client.get("/api/admin/applications", params={"service_code": "birth_certificate", "search": created["ticket_number"]})
+    listing = client.get(
+        "/api/admin/applications",
+        params={"service_code": "birth_certificate", "search": created["ticket_number"]},
+    )
     assert listing.status_code == 200
     assert listing.json()["total"] == 1
     item = listing.json()["items"][0]
@@ -106,7 +120,9 @@ def test_admin_can_download_stored_document_but_not_without_session(client, inte
 
     login(client)
     detail = client.get(f"/api/admin/applications/{created['ticket_number']}")
-    document = next(item for item in detail.json()["documents"] if item["filename"] == document_filename)
+    document = next(
+        item for item in detail.json()["documents"] if item["filename"] == document_filename
+    )
     assert document["document_id"]
     assert "data" not in document
     assert "storage_key" not in document
@@ -117,4 +133,9 @@ def test_admin_can_download_stored_document_but_not_without_session(client, inte
     assert downloaded.status_code == 200
     assert downloaded.content == raw_by_filename[document_filename]
     assert downloaded.headers["content-type"] == "application/pdf"
-    assert client.get(f"/api/admin/applications/{created['ticket_number']}/documents/not-a-document").status_code == 404
+    assert (
+        client.get(
+            f"/api/admin/applications/{created['ticket_number']}/documents/not-a-document"
+        ).status_code
+        == 404
+    )

@@ -4,6 +4,7 @@ import base64
 import hashlib
 from pathlib import Path
 
+
 def valid_research_request():
     return {
         "payload": {
@@ -15,8 +16,18 @@ def valid_research_request():
             "end_date": "2026-11-30",
         },
         "documents": [
-            {"field_key": "research_letter", "filename": "surat-penelitian.pdf", "mime_type": "application/pdf", "size_bytes": 1200},
-            {"field_key": "proposal", "filename": "proposal.pdf", "mime_type": "application/pdf", "size_bytes": 1400},
+            {
+                "field_key": "research_letter",
+                "filename": "surat-penelitian.pdf",
+                "mime_type": "application/pdf",
+                "size_bytes": 1200,
+            },
+            {
+                "field_key": "proposal",
+                "filename": "proposal.pdf",
+                "mime_type": "application/pdf",
+                "size_bytes": 1400,
+            },
         ],
     }
 
@@ -31,9 +42,24 @@ def valid_health_worker_request():
             "service_address": "Jl. Panglima Sudirman No. 1",
         },
         "documents": [
-            {"field_key": "identity", "filename": "ktp.pdf", "mime_type": "application/pdf", "size_bytes": 1200},
-            {"field_key": "diploma", "filename": "ijazah.pdf", "mime_type": "application/pdf", "size_bytes": 1400},
-            {"field_key": "practice_recommendation", "filename": "rekomendasi.pdf", "mime_type": "application/pdf", "size_bytes": 1300},
+            {
+                "field_key": "identity",
+                "filename": "ktp.pdf",
+                "mime_type": "application/pdf",
+                "size_bytes": 1200,
+            },
+            {
+                "field_key": "diploma",
+                "filename": "ijazah.pdf",
+                "mime_type": "application/pdf",
+                "size_bytes": 1400,
+            },
+            {
+                "field_key": "practice_recommendation",
+                "filename": "rekomendasi.pdf",
+                "mime_type": "application/pdf",
+                "size_bytes": 1300,
+            },
         ],
     }
 
@@ -44,7 +70,11 @@ def request_with_document_content():
     for index, document in enumerate(request["documents"]):
         raw = f"synthetic-dpmptsp-document-{index}".encode()
         raw_by_filename[document["filename"]] = raw
-        document.update(size_bytes=len(raw), data=base64.b64encode(raw).decode(), sha256=hashlib.sha256(raw).hexdigest())
+        document.update(
+            size_bytes=len(raw),
+            data=base64.b64encode(raw).decode(),
+            sha256=hashlib.sha256(raw).hexdigest(),
+        )
     return request, raw_by_filename
 
 
@@ -70,7 +100,9 @@ def test_submit_persists_document_bytes_and_rejects_checksum_mismatch(client, in
     submitted = client.post("/integration/v1/research_clearance", headers=headers, json=request)
 
     assert submitted.status_code == 200
-    files = [path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()]
+    files = [
+        path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()
+    ]
     assert len(files) == len(raw_by_filename)
     assert sorted(path.read_bytes() for path in files) == sorted(raw_by_filename.values())
 
@@ -90,9 +122,13 @@ def test_duplicate_submit_does_not_write_document_bytes_twice(client, integratio
     headers = {**integration_headers, "Idempotency-Key": "44444444-4444-4444-8444-444444444447"}
 
     first = client.post("/integration/v1/research_clearance", headers=headers, json=request)
-    first_files = [path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()]
+    first_files = [
+        path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()
+    ]
     second = client.post("/integration/v1/research_clearance", headers=headers, json=request)
-    second_files = [path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()]
+    second_files = [
+        path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()
+    ]
 
     assert first.status_code == 200
     assert second.status_code == 200
@@ -160,7 +196,9 @@ def test_status_by_nik_is_available_only_for_stored_nik_history(client, integrat
     assert research.status_code == 200
 
 
-def test_status_requires_exactly_one_identifier_and_rejects_verification_code(client, integration_headers):
+def test_status_requires_exactly_one_identifier_and_rejects_verification_code(
+    client, integration_headers
+):
     both = client.post(
         "/integration/v1/status",
         headers=integration_headers,
@@ -178,4 +216,9 @@ def test_status_requires_exactly_one_identifier_and_rejects_verification_code(cl
 def test_catalog_and_requirements_require_integration_token(client):
     assert client.get("/integration/v1/services").status_code == 401
     assert client.get("/integration/v1/services/research_clearance/requirements").status_code == 401
-    assert client.post("/api/public/applications/research_clearance", json=valid_research_request()).status_code == 404
+    assert (
+        client.post(
+            "/api/public/applications/research_clearance", json=valid_research_request()
+        ).status_code
+        == 404
+    )

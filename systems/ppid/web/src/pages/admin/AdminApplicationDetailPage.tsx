@@ -1,20 +1,27 @@
-import { useEffect, useMemo, useState } from "react"
-import { Link, useParams } from "react-router-dom"
-import { ArrowLeft, Download, FileText } from "lucide-react"
-import { MetadataCard } from "@/components/admin/metadata-card"
-import { PageHeader } from "@/components/admin/page-header"
-import { AdminStatusBadge } from "@/components/admin/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
-import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api"
-import type { ApplicationDetail, ApplicationFile } from "@/types/api"
-import { toast } from "sonner"
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Download, FileText } from "lucide-react";
+import { MetadataCard } from "@/components/admin/metadata-card";
+import { PageHeader } from "@/components/admin/page-header";
+import { AdminStatusBadge } from "@/components/admin/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api";
+import type { ApplicationDetail, ApplicationFile } from "@/types/api";
+import { toast } from "sonner";
 
 const RESULT_TYPES = [
   "application/pdf",
@@ -22,7 +29,7 @@ const RESULT_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-]
+];
 
 const methodLabels: Record<string, string> = {
   melihat_membaca: "Melihat/membaca",
@@ -36,16 +43,16 @@ const methodLabels: Record<string, string> = {
   pos: "Pos",
   kurir: "Kurir",
   faksimili: "Faksimili",
-}
+};
 
 function DetailItem({
   label,
   value,
   wide = false,
 }: {
-  label: string
-  value: React.ReactNode
-  wide?: boolean
+  label: string;
+  value: React.ReactNode;
+  wide?: boolean;
 }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
@@ -56,7 +63,7 @@ function DetailItem({
         {value || "-"}
       </dd>
     </div>
-  )
+  );
 }
 
 function FileRow({
@@ -65,10 +72,10 @@ function FileRow({
   pending,
   onDownload,
 }: {
-  file: ApplicationFile
-  label: string
-  pending: boolean
-  onDownload: (file: ApplicationFile) => void
+  file: ApplicationFile;
+  label: string;
+  pending: boolean;
+  onDownload: (file: ApplicationFile) => void;
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -77,7 +84,9 @@ function FileRow({
           <FileText />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{label} · {file.nama_file_asli}</p>
+          <p className="truncate text-sm font-medium text-foreground">
+            {label} · {file.nama_file_asli}
+          </p>
           <p className="text-xs text-muted-foreground">{formatBytes(file.ukuran_file)}</p>
         </div>
       </div>
@@ -87,157 +96,166 @@ function FileRow({
         size="sm"
         aria-label={`Unduh ${label.toLowerCase()} ${file.nama_file_asli}`}
         disabled={pending}
-        onClick={() => onDownload(file)}
+        onClick={() => {
+          onDownload(file);
+        }}
       >
         {pending ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
         {pending ? "Mengunduh..." : "Unduh"}
       </Button>
     </div>
-  )
+  );
 }
 
 export default function AdminApplicationDetailPage() {
-  const { id = "" } = useParams()
-  const [application, setApplication] = useState<ApplicationDetail | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
-  const [approveOpen, setApproveOpen] = useState(false)
-  const [rejectOpen, setRejectOpen] = useState(false)
-  const [adminResponse, setAdminResponse] = useState("")
-  const [resultFile, setResultFile] = useState<File | null>(null)
-  const [rejectionReason, setRejectionReason] = useState("")
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [downloadingId, setDownloadingId] = useState<number | null>(null)
-  const [approveAttempted, setApproveAttempted] = useState(false)
-  const [rejectAttempted, setRejectAttempted] = useState(false)
+  const { id = "" } = useParams();
+  const [application, setApplication] = useState<ApplicationDetail | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const requestKey = `${id}:${String(refreshKey)}`;
+  const loading = loadedKey !== requestKey;
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [adminResponse, setAdminResponse] = useState("");
+  const [resultFile, setResultFile] = useState<File | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [approveAttempted, setApproveAttempted] = useState(false);
+  const [rejectAttempted, setRejectAttempted] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController()
-
-    setLoading(true)
-    setError(null)
+    const controller = new AbortController();
+    const key = `${id}:${String(refreshKey)}`;
 
     apiFetch<ApplicationDetail>(`/api/admin/permohonan/${encodeURIComponent(id)}`, {
       signal: controller.signal,
     })
-      .then(setApplication)
+      .then((data) => {
+        setApplication(data);
+        setError(null);
+      })
       .catch((caught: unknown) => {
         if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-          setError(caught instanceof Error ? caught.message : "Permohonan gagal dimuat.")
+          setError(caught instanceof Error ? caught.message : "Permohonan gagal dimuat.");
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) {
-          setLoading(false)
+          setLoadedKey(key);
         }
-      })
+      });
 
-    return () => controller.abort()
-  }, [id, refreshKey])
+    return () => {
+      controller.abort();
+    };
+  }, [id, refreshKey]);
 
   const inputFiles = useMemo(
-    () => application?.berkas.filter((file) => file.jenis_berkas === "ktp" || file.jenis_berkas === "tor") ?? [],
+    () =>
+      application?.berkas.filter(
+        (file) => file.jenis_berkas === "ktp" || file.jenis_berkas === "tor",
+      ) ?? [],
     [application],
-  )
+  );
   const resultFiles = useMemo(
     () => application?.berkas.filter((file) => file.jenis_berkas === "result") ?? [],
     [application],
-  )
-  const approveValidationError = approveAttempted && !adminResponse.trim() && !resultFile
-    ? "Isi jawaban admin atau unggah berkas hasil."
-    : null
-  const resultFileError = resultFile && (
-    resultFile.size > 20 * 1024 * 1024 || !RESULT_TYPES.includes(resultFile.type)
-  )
-    ? "Berkas hasil harus PDF, DOC, DOCX, XLS, atau XLSX dengan ukuran maksimal 20 MB."
-    : null
-  const rejectionReasonError = rejectAttempted && !rejectionReason.trim()
-    ? "Alasan penolakan wajib diisi."
-    : null
+  );
+  const approveValidationError =
+    approveAttempted && !adminResponse.trim() && !resultFile
+      ? "Isi jawaban admin atau unggah berkas hasil."
+      : null;
+  const resultFileError =
+    resultFile && (resultFile.size > 20 * 1024 * 1024 || !RESULT_TYPES.includes(resultFile.type))
+      ? "Berkas hasil harus PDF, DOC, DOCX, XLS, atau XLSX dengan ukuran maksimal 20 MB."
+      : null;
+  const rejectionReasonError =
+    rejectAttempted && !rejectionReason.trim() ? "Alasan penolakan wajib diisi." : null;
 
   const handleDownload = async (file: ApplicationFile) => {
-    setDownloadingId(file.id)
-    setActionError(null)
+    setDownloadingId(file.id);
+    setActionError(null);
 
     try {
-      await downloadFile(`/api/admin/berkas/${file.id}/download`, file.nama_file_asli)
+      await downloadFile(`/api/admin/berkas/${String(file.id)}/download`, file.nama_file_asli);
     } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Berkas gagal diunduh.")
+      setActionError(caught instanceof Error ? caught.message : "Berkas gagal diunduh.");
     } finally {
-      setDownloadingId(null)
+      setDownloadingId(null);
     }
-  }
+  };
 
-  const handleApprove = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setActionError(null)
-    setApproveAttempted(true)
+  const handleApprove = async (event: React.SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setActionError(null);
+    setApproveAttempted(true);
 
     if (!adminResponse.trim() && !resultFile) {
-      return
+      return;
     }
 
     if (resultFileError) {
-      return
+      return;
     }
 
-    const body = new FormData()
+    const body = new FormData();
     if (adminResponse.trim()) {
-      body.append("admin_response", adminResponse.trim())
+      body.append("admin_response", adminResponse.trim());
     }
     if (resultFile) {
-      body.append("result", resultFile)
+      body.append("result", resultFile);
     }
 
-    setSubmitting(true)
+    setSubmitting(true);
 
     try {
       const updated = await apiFetch<ApplicationDetail>(`/api/admin/permohonan/${id}/approve`, {
         method: "POST",
         body,
-      })
-      setApplication(updated)
-      setApproveOpen(false)
-      setAdminResponse("")
-      setResultFile(null)
-      setApproveAttempted(false)
-      toast.success("Permohonan disetujui.")
+      });
+      setApplication(updated);
+      setApproveOpen(false);
+      setAdminResponse("");
+      setResultFile(null);
+      setApproveAttempted(false);
+      toast.success("Permohonan disetujui.");
     } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Permohonan gagal disetujui.")
+      setActionError(caught instanceof Error ? caught.message : "Permohonan gagal disetujui.");
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
-  }
+  };
 
-  const handleReject = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setActionError(null)
-    setRejectAttempted(true)
+  const handleReject = async (event: React.SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setActionError(null);
+    setRejectAttempted(true);
 
     if (!rejectionReason.trim()) {
-      return
+      return;
     }
 
-    setSubmitting(true)
+    setSubmitting(true);
 
     try {
       const updated = await apiFetch<ApplicationDetail>(`/api/admin/permohonan/${id}/reject`, {
         method: "POST",
         body: JSON.stringify({ rejection_reason: rejectionReason.trim() }),
-      })
-      setApplication(updated)
-      setRejectOpen(false)
-      setRejectionReason("")
-      setRejectAttempted(false)
-      toast.success("Permohonan ditolak.")
+      });
+      setApplication(updated);
+      setRejectOpen(false);
+      setRejectionReason("");
+      setRejectAttempted(false);
+      toast.success("Permohonan ditolak.");
     } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Permohonan gagal ditolak.")
+      setActionError(caught instanceof Error ? caught.message : "Permohonan gagal ditolak.");
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
-  }
+  };
 
   if (loading) {
     return (
@@ -245,7 +263,7 @@ export default function AdminApplicationDetailPage() {
         <Spinner className="size-8 text-primary" />
         <span className="sr-only">Memuat permohonan</span>
       </div>
-    )
+    );
   }
 
   if (error || !application) {
@@ -255,16 +273,23 @@ export default function AdminApplicationDetailPage() {
           <AlertTitle>Permohonan gagal dimuat</AlertTitle>
           <AlertDescription>
             <p>{error ?? "Permohonan tidak ditemukan."}</p>
-            <Button variant="outline" size="sm" onClick={() => setRefreshKey((value) => value + 1)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRefreshKey((value) => value + 1);
+              }}
+            >
               Coba lagi
             </Button>
           </AlertDescription>
         </Alert>
       </div>
-    )
+    );
   }
 
-  const backTo = application.status === "pending" ? "/admin/permohonan/antrian" : "/admin/permohonan/riwayat"
+  const backTo =
+    application.status === "pending" ? "/admin/permohonan/antrian" : "/admin/permohonan/riwayat";
 
   return (
     <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
@@ -281,7 +306,10 @@ export default function AdminApplicationDetailPage() {
         <PageHeader title="Detail Permohonan" />
         <div className="flex flex-wrap items-center gap-3">
           <AdminStatusBadge kind="application" status={application.status} />
-          <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
+          <Badge
+            variant="outline"
+            className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold"
+          >
             {application.ticket_number}
           </Badge>
         </div>
@@ -309,7 +337,11 @@ export default function AdminApplicationDetailPage() {
 
           <MetadataCard title="Rincian Permohonan">
             <dl className="grid gap-5 sm:grid-cols-2">
-              <DetailItem label="Informasi yang diminta" value={application.rincian_informasi} wide />
+              <DetailItem
+                label="Informasi yang diminta"
+                value={application.rincian_informasi}
+                wide
+              />
               <DetailItem label="Tujuan penggunaan" value={application.tujuan_penggunaan} wide />
               <DetailItem
                 label="Cara memperoleh"
@@ -317,7 +349,10 @@ export default function AdminApplicationDetailPage() {
               />
               <DetailItem
                 label="Cara menerima salinan"
-                value={methodLabels[application.cara_mendapatkan_salinan] ?? application.cara_mendapatkan_salinan}
+                value={
+                  methodLabels[application.cara_mendapatkan_salinan] ??
+                  application.cara_mendapatkan_salinan
+                }
               />
             </dl>
           </MetadataCard>
@@ -346,7 +381,9 @@ export default function AdminApplicationDetailPage() {
                         file={file}
                         label="Hasil"
                         pending={downloadingId === file.id}
-                        onDownload={handleDownload}
+                        onDownload={(selected) => {
+                          void handleDownload(selected);
+                        }}
                       />
                     ))}
                   </div>
@@ -362,9 +399,9 @@ export default function AdminApplicationDetailPage() {
               <div className="flex flex-col gap-3">
                 <Button
                   onClick={() => {
-                    setActionError(null)
-                    setApproveAttempted(false)
-                    setApproveOpen(true)
+                    setActionError(null);
+                    setApproveAttempted(false);
+                    setApproveOpen(true);
                   }}
                 >
                   Setujui
@@ -372,16 +409,18 @@ export default function AdminApplicationDetailPage() {
                 <Button
                   variant="destructive"
                   onClick={() => {
-                    setActionError(null)
-                    setRejectAttempted(false)
-                    setRejectOpen(true)
+                    setActionError(null);
+                    setRejectAttempted(false);
+                    setRejectOpen(true);
                   }}
                 >
                   Tolak
                 </Button>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Permohonan ini sudah selesai diproses.</p>
+              <p className="text-sm text-muted-foreground">
+                Permohonan ini sudah selesai diproses.
+              </p>
             )}
           </MetadataCard>
 
@@ -389,15 +428,24 @@ export default function AdminApplicationDetailPage() {
             <dl className="flex flex-col gap-4">
               <DetailItem
                 label="Diajukan"
-                value={formatDate(application.created_at, { dateStyle: "long", timeStyle: "short" })}
+                value={formatDate(application.created_at, {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
               />
               <DetailItem
                 label="Diproses"
-                value={formatDate(application.processed_at, { dateStyle: "long", timeStyle: "short" })}
+                value={formatDate(application.processed_at, {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
               />
               <DetailItem
                 label="Diperbarui"
-                value={formatDate(application.updated_at, { dateStyle: "long", timeStyle: "short" })}
+                value={formatDate(application.updated_at, {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
               />
             </dl>
           </MetadataCard>
@@ -411,9 +459,17 @@ export default function AdminApplicationDetailPage() {
                   <FileRow
                     key={file.id}
                     file={file}
-                    label={file.jenis_berkas === "ktp" ? "KTP" : file.jenis_berkas === "tor" ? "TOR" : "Hasil"}
+                    label={
+                      file.jenis_berkas === "ktp"
+                        ? "KTP"
+                        : file.jenis_berkas === "tor"
+                          ? "TOR"
+                          : "Hasil"
+                    }
                     pending={downloadingId === file.id}
-                    onDownload={handleDownload}
+                    onDownload={(selected) => {
+                      void handleDownload(selected);
+                    }}
                   />
                 ))}
               </div>
@@ -426,16 +482,21 @@ export default function AdminApplicationDetailPage() {
         open={approveOpen}
         onOpenChange={(open) => {
           if (!submitting) {
-            setApproveOpen(open)
-            setActionError(null)
+            setApproveOpen(open);
+            setActionError(null);
             if (!open) {
-              setApproveAttempted(false)
+              setApproveAttempted(false);
             }
           }
         }}
       >
         <DialogContent>
-          <form onSubmit={handleApprove} className="flex flex-col gap-5">
+          <form
+            onSubmit={(event) => {
+              void handleApprove(event);
+            }}
+            className="flex flex-col gap-5"
+          >
             <DialogHeader>
               <DialogTitle>Setujui permohonan</DialogTitle>
               <DialogDescription>
@@ -449,7 +510,9 @@ export default function AdminApplicationDetailPage() {
                 <Textarea
                   id="admin-response"
                   value={adminResponse}
-                  onChange={(event) => setAdminResponse(event.target.value)}
+                  onChange={(event) => {
+                    setAdminResponse(event.target.value);
+                  }}
                   rows={5}
                   maxLength={20000}
                 />
@@ -461,12 +524,12 @@ export default function AdminApplicationDetailPage() {
                   id="result-file"
                   type="file"
                   accept=".pdf,.doc,.docx,.xls,.xlsx"
-                  onChange={(event) => setResultFile(event.target.files?.[0] ?? null)}
+                  onChange={(event) => {
+                    setResultFile(event.target.files?.[0] ?? null);
+                  }}
                   aria-invalid={Boolean(resultFileError)}
                 />
-                <FieldDescription>
-                  PDF, DOC, DOCX, XLS, atau XLSX; maksimal 20 MB.
-                </FieldDescription>
+                <FieldDescription>PDF, DOC, DOCX, XLS, atau XLSX; maksimal 20 MB.</FieldDescription>
                 <FieldError>{resultFileError}</FieldError>
               </Field>
             </FieldGroup>
@@ -479,7 +542,14 @@ export default function AdminApplicationDetailPage() {
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setApproveOpen(false)} disabled={submitting}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setApproveOpen(false);
+                }}
+                disabled={submitting}
+              >
                 Batal
               </Button>
               <Button type="submit" disabled={submitting}>
@@ -495,16 +565,21 @@ export default function AdminApplicationDetailPage() {
         open={rejectOpen}
         onOpenChange={(open) => {
           if (!submitting) {
-            setRejectOpen(open)
-            setActionError(null)
+            setRejectOpen(open);
+            setActionError(null);
             if (!open) {
-              setRejectAttempted(false)
+              setRejectAttempted(false);
             }
           }
         }}
       >
         <DialogContent>
-          <form onSubmit={handleReject} className="flex flex-col gap-5">
+          <form
+            onSubmit={(event) => {
+              void handleReject(event);
+            }}
+            className="flex flex-col gap-5"
+          >
             <DialogHeader>
               <DialogTitle>Tolak permohonan</DialogTitle>
               <DialogDescription>
@@ -518,7 +593,9 @@ export default function AdminApplicationDetailPage() {
                 <Textarea
                   id="rejection-reason"
                   value={rejectionReason}
-                  onChange={(event) => setRejectionReason(event.target.value)}
+                  onChange={(event) => {
+                    setRejectionReason(event.target.value);
+                  }}
                   rows={5}
                   maxLength={20000}
                   autoFocus
@@ -536,7 +613,14 @@ export default function AdminApplicationDetailPage() {
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setRejectOpen(false)} disabled={submitting}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setRejectOpen(false);
+                }}
+                disabled={submitting}
+              >
                 Batal
               </Button>
               <Button type="submit" variant="destructive" disabled={submitting}>
@@ -548,5 +632,5 @@ export default function AdminApplicationDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }

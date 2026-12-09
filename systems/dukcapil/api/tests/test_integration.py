@@ -4,6 +4,7 @@ import base64
 import hashlib
 from pathlib import Path
 
+
 def valid_birth_request():
     return {
         "payload": {
@@ -15,9 +16,24 @@ def valid_birth_request():
             "mother_name": "Rina Wijaya",
         },
         "documents": [
-            {"field_key": "birth_statement", "filename": "surat-lahir.pdf", "mime_type": "application/pdf", "size_bytes": 1200},
-            {"field_key": "family_card", "filename": "kk.png", "mime_type": "image/png", "size_bytes": 900},
-            {"field_key": "parent_id", "filename": "orang-tua.jpg", "mime_type": "image/jpeg", "size_bytes": 800},
+            {
+                "field_key": "birth_statement",
+                "filename": "surat-lahir.pdf",
+                "mime_type": "application/pdf",
+                "size_bytes": 1200,
+            },
+            {
+                "field_key": "family_card",
+                "filename": "kk.png",
+                "mime_type": "image/png",
+                "size_bytes": 900,
+            },
+            {
+                "field_key": "parent_id",
+                "filename": "orang-tua.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": 800,
+            },
         ],
     }
 
@@ -28,7 +44,11 @@ def request_with_document_content():
     for index, document in enumerate(request["documents"]):
         raw = f"synthetic-dukcapil-document-{index}".encode()
         raw_by_filename[document["filename"]] = raw
-        document.update(size_bytes=len(raw), data=base64.b64encode(raw).decode(), sha256=hashlib.sha256(raw).hexdigest())
+        document.update(
+            size_bytes=len(raw),
+            data=base64.b64encode(raw).decode(),
+            sha256=hashlib.sha256(raw).hexdigest(),
+        )
     return request, raw_by_filename
 
 
@@ -54,7 +74,9 @@ def test_submit_persists_document_bytes_and_rejects_checksum_mismatch(client, in
     submitted = client.post("/integration/v1/birth_certificate", headers=headers, json=request)
 
     assert submitted.status_code == 200
-    files = [path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()]
+    files = [
+        path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()
+    ]
     assert len(files) == len(raw_by_filename)
     assert sorted(path.read_bytes() for path in files) == sorted(raw_by_filename.values())
 
@@ -75,9 +97,13 @@ def test_duplicate_submit_does_not_write_document_bytes_twice(client, integratio
     headers = {**integration_headers, "Idempotency-Key": "11111111-1111-4111-8111-111111111114"}
 
     first = client.post("/integration/v1/birth_certificate", headers=headers, json=request)
-    first_files = [path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()]
+    first_files = [
+        path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()
+    ]
     second = client.post("/integration/v1/birth_certificate", headers=headers, json=request)
-    second_files = [path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()]
+    second_files = [
+        path for path in Path(client.app.state.document_storage_dir).rglob("*") if path.is_file()
+    ]
 
     assert first.status_code == 200
     assert second.status_code == 200
@@ -136,7 +162,9 @@ def test_status_by_nik_returns_newest_first_pages(client, integration_headers):
     assert all("nik" not in item for item in first_page.json()["items"])
 
 
-def test_status_requires_exactly_one_identifier_and_rejects_verification_code(client, integration_headers):
+def test_status_requires_exactly_one_identifier_and_rejects_verification_code(
+    client, integration_headers
+):
     both = client.post(
         "/integration/v1/status",
         headers=integration_headers,
@@ -154,4 +182,9 @@ def test_status_requires_exactly_one_identifier_and_rejects_verification_code(cl
 def test_catalog_and_requirements_require_integration_token(client):
     assert client.get("/integration/v1/services").status_code == 401
     assert client.get("/integration/v1/services/birth_certificate/requirements").status_code == 401
-    assert client.post("/api/public/applications/birth_certificate", json=valid_birth_request()).status_code == 404
+    assert (
+        client.post(
+            "/api/public/applications/birth_certificate", json=valid_birth_request()
+        ).status_code
+        == 404
+    )
