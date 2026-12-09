@@ -1,57 +1,88 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { redirect, signInWithPassword, getUser, profileEq, membershipEq } = vi.hoisted(() => ({
+const { redirect, apiServerRequest } = vi.hoisted(() => ({
   redirect: vi.fn((path: string) => {
     throw Object.assign(new Error(`redirect:${path}`), { path });
   }),
-  signInWithPassword: vi.fn(),
-  getUser: vi.fn(),
-  profileEq: vi.fn(),
-  membershipEq: vi.fn(),
+  apiServerRequest: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect }));
-vi.mock("@/lib/supabase/server", () => ({
-  createServerSupabase: async () => ({
-    auth: { signInWithPassword, getUser, signOut: vi.fn() },
-    from: (table: string) => {
-      if (table === "profiles") {
-        const query = {
-          select: vi.fn(() => query),
-          eq: profileEq.mockImplementation(() => query),
-          single: vi.fn(async () => profileEq.mock.calls.length
-            ? { data: { global_role: "platform_admin", disabled_at: null } }
-            : { data: null, error: { code: "PGRST116" } }),
-        };
-        return query;
-      }
-      const query = {
-        select: vi.fn(() => query),
-        eq: membershipEq.mockImplementation(() => query),
-        limit: vi.fn(() => query),
-        maybeSingle: vi.fn(async () => ({ data: null })),
-      };
-      return query;
-    },
-  }),
-}));
+vi.mock("@/lib/api/server-request", () => ({ apiServerRequest }));
 
 import { login } from "@/lib/auth/actions";
 
 describe("login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    signInWithPassword.mockResolvedValue({ error: null });
-    getUser.mockResolvedValue({ data: { user: { id: "authenticated-user" } }, error: null });
   });
 
-  it("routes using only the authenticated user's profile", async () => {
+  it("routes a platform admin to the platform portal", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        user: {
+          userId: "authenticated-user",
+          email: "admin@example.go.id",
+          displayName: null,
+          globalRole: "platform_admin",
+          memberships: [],
+        },
+      },
+    });
     const form = new FormData();
     form.set("email", "admin@example.go.id");
     form.set("password", "correct-password");
 
     await expect(login(form)).rejects.toMatchObject({ path: "/platform" });
-    expect(getUser).toHaveBeenCalledOnce();
-    expect(profileEq).toHaveBeenCalledWith("id", "authenticated-user");
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/auth/login", {
+      method: "POST",
+      body: { email: "admin@example.go.id", password: "correct-password" },
+    });
+  });
+
+  it("routes an institution admin to its workspace", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        user: {
+          userId: "institution-user",
+          email: "admin@ppid.go.id",
+          displayName: null,
+          globalRole: null,
+          memberships: [{
+            institutionSlug: "ppid",
+            institutionStatus: "active",
+            membershipStatus: "active",
+            role: "institution_admin",
+          }],
+        },
+      },
+    });
+    const form = new FormData();
+    form.set("email", "admin@ppid.go.id");
+    form.set("password", "correct-password");
+
+    await expect(login(form)).rejects.toMatchObject({ path: "/workspace/ppid" });
+  });
+
+  it("returns a safe error for invalid credentials", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: false,
+      status: 401,
+      error: "INVALID_CREDENTIALS",
+      data: null,
+    });
+    const form = new FormData();
+    form.set("email", "admin@example.go.id");
+    form.set("password", "wrong-password");
+
+    await expect(login(form)).resolves.toEqual({
+      error: "Email atau password tidak valid.",
+    });
   });
 });

@@ -2,7 +2,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { rootChecksum, sha256 } from "./checksum";
 import { scopeColumns, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
-import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillPublicationStatus, SkillSystemRole, SkillValidationResult, StoredSkillRevision } from "./types";
+import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillPublicationStatus, SkillValidationResult, StoredSkillRevision } from "./types";
 
 export type SkillMutationReceipt = {
   skillId: string;
@@ -36,7 +36,6 @@ export type StoredStudioData = {
   files: Array<SkillPackageFile & { storageKey: string | null }>;
   publicationStatus: SkillPublicationStatus;
   archivedAt: string | null;
-  systemRole: SkillSystemRole | null;
 };
 
 export type SkillRepository = {
@@ -444,7 +443,7 @@ export function createSupabaseSkillRepository(
 
       let skillQuery = client
         .from("skills")
-        .select("id, name, description, instructions, package_id, package_revision_id, lock_version, publication_status, archived_at, system_role")
+        .select("id, name, description, instructions, package_id, package_revision_id, lock_version, publication_status, archived_at")
         .eq("id", input.skillId)
         .eq("agent_id", input.agentId);
       skillQuery = applySkillScope(skillQuery, input.scope);
@@ -488,7 +487,6 @@ export function createSupabaseSkillRepository(
         files,
         publicationStatus: (skill.publication_status ?? "unpublished") as SkillPublicationStatus,
         archivedAt: skill.archived_at,
-        systemRole: skill.system_role === "skill_creator_workflow" ? "skill_creator_workflow" : null,
       };
     },
 

@@ -1,0 +1,62 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { MigrationInterface, QueryRunner } from "typeorm";
+
+function readSql(name: string): string {
+  return readFileSync(join(__dirname, "..", "sql", name), "utf8");
+}
+
+export class Baseline1700000000001 implements MigrationInterface {
+  name = "Baseline1700000000001";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0001-baseline.sql"));
+  }
+
+  async down(): Promise<void> {
+    throw new Error("The GovAgent baseline is not reversible.");
+  }
+}
+
+export class LocalIdentity1700000000002 implements MigrationInterface {
+  name = "LocalIdentity1700000000002";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0002-local-identity.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop table if exists public.storage_access_events;
+      drop table if exists public.storage_upload_intents;
+      drop table if exists public.platform_bootstrap_state;
+      alter table public.invitations drop column if exists token_hash;
+      drop table if exists auth.citizen_sessions;
+      drop table if exists auth.password_reset_tokens;
+      drop table if exists auth.sessions;
+      alter table auth.users
+        drop column if exists password_hash,
+        drop column if exists email_confirmed_at,
+        drop column if exists disabled_at,
+        drop column if exists last_sign_in_at;
+    `);
+  }
+}
+
+export class RemoveSkillCreator1700000000003 implements MigrationInterface {
+  name = "RemoveSkillCreator1700000000003";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0003-remove-skill-creator.sql"));
+  }
+
+  async down(): Promise<void> {
+    throw new Error("Removing the Skill Creator workflow is not reversible.");
+  }
+}
+
+export const migrations = [
+  Baseline1700000000001,
+  LocalIdentity1700000000002,
+  RemoveSkillCreator1700000000003,
+];

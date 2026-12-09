@@ -8,6 +8,22 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: repositoryRoot,
   reactStrictMode: true,
   allowedDevOrigins: ["127.0.0.1"],
+  async rewrites() {
+    const apiInternalUrl = process.env.API_INTERNAL_URL;
+    if (!apiInternalUrl) return [];
+    const target = apiInternalUrl.replace(/\/+$/, "");
+    return {
+      // Run before filesystem routes so /api/* is served by the NestJS API
+      // instead of the legacy Next.js route handlers. Cross-origin proxy
+      // preserves cookies, status codes, error bodies and NDJSON streaming.
+      beforeFiles: [
+        { source: "/api", destination: `${target}/api` },
+        { source: "/api/:path*", destination: `${target}/api/:path*` },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   turbopack: {
     root: repositoryRoot,
   },

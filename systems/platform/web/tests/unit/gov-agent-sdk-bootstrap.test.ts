@@ -238,7 +238,7 @@ describe("createGovAgentProviderOptions", () => {
     expect(requestBody.tools[0].function.parameters.$schema).toBeUndefined();
   });
 
-  it("can disable native thinking for Creator tool calls", async () => {
+  it("can disable native thinking for tool calls", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({
         model: GENERATION_MODEL,
@@ -248,7 +248,7 @@ describe("createGovAgentProviderOptions", () => {
           tool_calls: [{
             id: "call-1",
             type: "function",
-            function: { name: "define_test_cases", arguments: {} },
+            function: { name: "knowledge_search", arguments: {} },
           }],
         },
         done_reason: "stop",

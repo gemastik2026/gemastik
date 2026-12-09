@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { institutionLogoUrl } from "@/lib/institutions/logo";
 import type { VerifiedActor } from "./types";
 import {
@@ -31,41 +31,43 @@ export type {
   InstitutionAdminMembership,
 } from "./authorization";
 
+type SessionResponse = {
+  user: {
+    userId: string;
+    email: string;
+    displayName: string | null;
+    globalRole: "platform_admin" | null;
+    disabled: boolean;
+    memberships: Array<{
+      institutionId: string;
+      institutionSlug: string;
+      institutionName: string;
+      institutionLogoPath?: string | null;
+      institutionStatus: "active" | "inactive";
+      membershipStatus: "active" | "inactive";
+      role: string;
+    }>;
+  };
+};
+
 export const getVerifiedActor = cache(async (): Promise<VerifiedActor | null> => {
-  const supabase = await createServerSupabase();
-  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-  const userId = claimsData?.claims?.sub;
-  if (claimsError || !userId) return null;
-
-  const profilePromise = supabase
-    .from("profiles")
-    .select("id,email,display_name,global_role,disabled_at")
-    .eq("id", userId)
-    .single();
-  const membershipPromise = supabase
-    .from("institution_members")
-    .select("status,role,institutions!inner(id,slug,name,status,logo_path)")
-    .eq("user_id", userId);
-  const [
-    { data: profile, error: profileError },
-    { data: memberships, error: membershipError },
-  ] = await Promise.all([profilePromise, membershipPromise]);
-  if (profileError || membershipError || !profile || !memberships) return null;
-
+  const result = await apiServerRequest<SessionResponse>("/api/auth/session");
+  if (!result.ok || !result.data?.user) return null;
+  const user = result.data.user;
   return {
-    id: profile.id,
-    email: profile.email,
-    displayName: profile.display_name,
-    globalRole: profile.global_role,
-    disabled: profile.disabled_at !== null,
-    memberships: memberships.map(({ status, role, institutions }) => ({
-      institutionId: institutions.id,
-      institutionSlug: institutions.slug,
-      institutionName: institutions.name,
-      institutionLogoUrl: institutionLogoUrl(institutions.logo_path),
-      institutionStatus: institutions.status,
-      membershipStatus: status,
-      role,
+    id: user.userId,
+    email: user.email,
+    displayName: user.displayName,
+    globalRole: user.globalRole,
+    disabled: user.disabled,
+    memberships: user.memberships.map((membership) => ({
+      institutionId: membership.institutionId,
+      institutionSlug: membership.institutionSlug,
+      institutionName: membership.institutionName,
+      institutionLogoUrl: institutionLogoUrl(membership.institutionLogoPath),
+      institutionStatus: membership.institutionStatus,
+      membershipStatus: membership.membershipStatus,
+      role: membership.role,
     })),
   };
 });

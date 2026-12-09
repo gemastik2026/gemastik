@@ -1,35 +1,54 @@
-services:
-  platform-web-dev-init:
-    image: alpine:3.22.1
-    user: "0:0"
-    command: ["sh", "-c", "chown -R ${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000} /next"]
-    volumes:
-      - type: volume
-        source: platform_web_next
-        target: /next
+name: platform
 
-  platform-web:
+services:
+  platform-db:
+    ports:
+      - "${PLATFORM_DB_PORT:-5432}:5432"
+
+  platform-seaweedfs-s3:
+    ports:
+      - "${PLATFORM_SEAWEEDFS_PORT:-8333}:8333"
+
+  platform-api:
     build:
-      target: development
-    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
-    command: ["sh", "-c", "npm run dev --workspace @gemastik/platform-web -- --hostname 0.0.0.0"]
-    depends_on: !override
-      ai-plane-tunnel:
-        condition: service_healthy
-      platform-web-dev-init:
-        condition: service_completed_successfully
+      target: base
+    command:
+      - sh
+      - -c
+      - >-
+        npm run migration:run --workspace @gemastik/platform-api &&
+        npm run bootstrap --workspace @gemastik/platform-api &&
+        npm run dev --workspace @gemastik/platform-api
     environment:
       NODE_ENV: development
-      OLLAMA_BASE_URL: http://127.0.0.1:11434
-      LIGHTRAG_ADAPTER_URL: http://127.0.0.1:19621
-      OLLAMA_MODEL: gemma4:26b
+      DATABASE_SSL: "false"
+    volumes:
+      - ./api:/usr/src/app/systems/platform/api
+      - platform_api_node_modules:/usr/src/app/node_modules
 
-      GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      GOV_AGENT_TRUSTED_IP_HEADER: x-real-ip
-    network_mode: host
-    networks: !reset []
-    ports: !reset []
+  platform-knowledge-worker:
+    build:
+      target: base
+    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/knowledge-worker.js"]
+    volumes:
+      - ./api:/usr/src/app/systems/platform/api
+
+  platform-attachment-worker:
+    build:
+      target: base
+    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/attachment-worker.js"]
+    volumes:
+      - ./api:/usr/src/app/systems/platform/api
+
+  platform-scraping-worker:
+    build:
+      target: base
+    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js"]
+    volumes:
+      - ./api:/usr/src/app/systems/platform/api
+
+  platform-web:
+    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
     volumes:
       - ./web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules
@@ -39,28 +58,7 @@ services:
         volume:
           nocopy: true
 
-  platform-attachment-worker:
-    build:
-      target: development
-    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
-    depends_on: !override
-      ai-plane-tunnel:
-        condition: service_healthy
-      platform-web:
-        condition: service_healthy
-    environment:
-      NODE_ENV: development
-      OLLAMA_BASE_URL: http://127.0.0.1:11434
-      LIGHTRAG_ADAPTER_URL: http://127.0.0.1:19621
-      OLLAMA_MODEL: gemma4:26b
-      GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      GOV_AGENT_TRUSTED_IP_HEADER: x-real-ip
-    network_mode: host
-    ports: !reset []
-    volumes:
-      - ./web:/usr/src/app/systems/platform/web
-      - platform_web_node_modules:/usr/src/app/node_modules
 volumes:
+  platform_api_node_modules:
   platform_web_node_modules:
   platform_web_next:

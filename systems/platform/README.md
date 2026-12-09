@@ -3,29 +3,18 @@
 Platform Layanan Publik berbasis AI dengan Gov-Agent concierge, agent management
 workspace, dan PPID MCP adapter untuk integrasi dengan sistem PPID.
 
-## Creator session shell
+## Skill editor
 
-Skill Creator is an optional platform-web admin surface. Its transcript and
-workspace are page-ephemeral; the one-replica/process-local registry sweeps
-idle sessions every lima menit and expires them after 30 menit. The
-platform-web image owns Bubblewrap/seccomp and `exec_shell`; the AI-plane does
-not host a Creator sandbox or its fixtures. Restart loss is expected.
-
-```bash
-cd systems/platform/web
-npm run verify:skill-creator
-```
-
-Use the [Skill Creator operations runbook](../../docs/operations/skill-creator.md)
-for forced workflow revision SQL, security checks, and rollback. Fast rollback
-sets `SKILL_CREATOR_ENABLED=false`; manual editing, validation, Save, and
-Publish remain available. A full rollback redeploys the old source/image/config
-and cannot restore lost ephemeral workspaces.
+Admins create and edit Skill packages through the manual Skill Studio in both
+the platform and institution portals. Import, validation, Save revision,
+Publish, archive, restore, duplicate, and hard delete remain available. The AI
+Skill Creator, its session workspace, tool loop, and sandbox have been removed.
 
 ## Components
 
 | Component | Tech | Port |
 |---|---|---|---|
+| API | NestJS | 4000 |
 | Web app | Next.js | 3000 |
 | Knowledge worker | Node.js | Profile: `worker` |
 | Scraping worker | Node.js | Profile: `worker` — connects to AI-plane Firecrawl via Tailscale egress |
@@ -183,8 +172,8 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 cp systems/platform/.env.example systems/platform/.env
 ```
 
-Isi nilai Supabase URL, anon key, service role key, PPID MCP connection
-credentials, dan Gov-Agent secret keys pada file `.env` yang telah disalin.
+Isi nilai PostgreSQL, object storage, PPID MCP connection credentials, dan
+Gov-Agent secret keys pada file `.env` yang telah disalin.
 
 Platform stores the PPID MCP URL and credential in its encrypted connection
 store. It does not hold the PPID Integration API token or any database
@@ -195,9 +184,9 @@ untuk panduan setup.
 
 ## Database
 
-Platform menggunakan Supabase sebagai database. Migrasi dikelola di
-`systems/platform/web/supabase/migrations/` dan diaplikasikan melalui
-Supabase CLI.
+Platform menggunakan PostgreSQL standalone. Migrasi dikelola sebagai TypeORM
+migration di `systems/platform/api/src/database/migrations/` dan dijalankan
+otomatis oleh container `platform-api` (`npm run migration:run`).
 
 ## Chat Attachment Orchestration
 

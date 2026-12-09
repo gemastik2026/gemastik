@@ -128,8 +128,6 @@ export type SkillCommitResult =
 export type SkillPublicationStatus = "published" | "unpublished";
 export type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";
 
-export type SkillSystemRole = "skill_creator_workflow";
-
 export type SkillLifecycleState = {
   publicationStatus: SkillPublicationStatus;
   archivedAt: string | null;
@@ -145,7 +143,6 @@ export type SkillSummary = {
   activePackageRevisionId: string;
   lockVersion: number;
   updatedAt: string;
-  systemRole: SkillSystemRole | null;
   owner: ResourceOwnerSummary;
 };
 

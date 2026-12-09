@@ -1,16 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  resetPasswordForEmail: vi.fn(),
+  apiServerRequest: vi.fn(),
 }));
 
-vi.mock("@/lib/env", () => ({
-  serverEnv: () => ({ APP_URL: "http://localhost:3000" }),
-}));
-vi.mock("@/lib/supabase/server", () => ({
-  createServerSupabase: vi.fn().mockResolvedValue({
-    auth: { resetPasswordForEmail: mocks.resetPasswordForEmail },
-  }),
+vi.mock("@/lib/api/server-request", () => ({
+  apiServerRequest: mocks.apiServerRequest,
 }));
 
 import { requestPasswordReset } from "@/lib/auth/actions";
@@ -20,15 +15,33 @@ describe("requestPasswordReset", () => {
     vi.clearAllMocks();
   });
 
-  it("reports a safe error when Supabase cannot create the recovery request", async () => {
-    mocks.resetPasswordForEmail.mockResolvedValue({
-      error: { message: "SMTP unavailable" },
+  it("reports a safe error when the API cannot create the recovery request", async () => {
+    mocks.apiServerRequest.mockResolvedValue({
+      ok: false,
+      status: 503,
+      data: null,
+      error: "API_UNAVAILABLE",
     });
     const form = new FormData();
     form.set("email", "admin@example.go.id");
 
     await expect(requestPasswordReset(form)).resolves.toEqual({
       error: "Email pemulihan tidak dapat dikirim. Coba lagi nanti.",
+    });
+  });
+
+  it("does not reveal whether the account exists", async () => {
+    mocks.apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 202,
+      data: { accepted: true },
+      error: null,
+    });
+    const form = new FormData();
+    form.set("email", "unknown@example.go.id");
+
+    await expect(requestPasswordReset(form)).resolves.toEqual({
+      success: "Jika akun terdaftar, email pemulihan telah dikirim.",
     });
   });
 });

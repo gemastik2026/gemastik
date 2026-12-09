@@ -1,0 +1,35 @@
+FROM node:22-bookworm-slim AS base
+
+WORKDIR /usr/src/app
+
+COPY package.json package-lock.json ./
+COPY systems/platform/api/package.json systems/platform/api/
+
+RUN npm ci --workspace @gemastik/platform-api --legacy-peer-deps --include=optional
+
+COPY systems/platform/api systems/platform/api
+
+RUN npm run build --workspace @gemastik/platform-api
+
+
+FROM node:22-bookworm-slim AS production
+
+WORKDIR /usr/src/app
+
+ENV NODE_ENV=production
+
+COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY --from=base /usr/src/app/package.json ./package.json
+COPY --from=base /usr/src/app/systems/platform/api/package.json ./systems/platform/api/package.json
+COPY --from=base /usr/src/app/systems/platform/api/node_modules ./systems/platform/api/node_modules
+COPY --from=base /usr/src/app/systems/platform/api/dist ./systems/platform/api/dist
+
+RUN groupadd --system appgroup \
+ && useradd --system --gid appgroup --create-home appuser \
+ && chown -R appuser:appgroup /usr/src/app
+
+USER appuser
+
+EXPOSE 4000
+
+CMD ["node", "systems/platform/api/dist/main.js"]

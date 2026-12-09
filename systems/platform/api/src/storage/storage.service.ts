@@ -1,0 +1,240 @@
+import {
+  CreateBucketCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { Readable } from "node:stream";
+import type { AppConfig } from "../config/configuration";
+import { AppError } from "../common/errors";
+
+export type StoredObject = {
+  body: Readable;
+  contentType: string | undefined;
+  contentLength: number | undefined;
+  etag: string | undefined;
+};
+
+@Injectable()
+export class StorageService implements OnModuleInit {
+  private readonly logger = new Logger(StorageService.name);
+  private readonly config: AppConfig;
+  private readonly internal: S3Client;
+  private readonly publicClient: S3Client;
+
+  constructor(configService: ConfigService) {
+    this.config = configService.getOrThrow<AppConfig>("app");
+    const base = {
+      region: this.config.STORAGE_REGION,
+      forcePathStyle: this.config.STORAGE_FORCE_PATH_STYLE,
+      requestChecksumCalculation: "WHEN_REQUIRED" as const,
+      responseChecksumValidation: "WHEN_REQUIRED" as const,
+      credentials: {
+        accessKeyId: this.config.STORAGE_ACCESS_KEY,
+        secretAccessKey: this.config.STORAGE_SECRET_KEY,
+      },
+    };
+    this.internal = new S3Client({
+      ...base,
+      endpoint: this.config.STORAGE_ENDPOINT,
+    });
+    this.publicClient = new S3Client({
+      ...base,
+      endpoint:
+        this.config.STORAGE_PUBLIC_ENDPOINT ?? this.config.STORAGE_ENDPOINT,
+    });
+  }
+
+  get buckets() {
+    return {
+      attachments: this.config.STORAGE_BUCKET_ATTACHMENTS,
+      staging: this.config.STORAGE_BUCKET_STAGING,
+      knowledge: this.config.STORAGE_BUCKET_KNOWLEDGE,
+      skills: this.config.STORAGE_BUCKET_SKILLS,
+      logos: this.config.STORAGE_BUCKET_LOGOS,
+    } as const;
+  }
+
+  async ready(): Promise<boolean> {
+    try {
+      await this.internal.send(
+        new HeadBucketCommand({ Bucket: this.buckets.attachments }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async onModuleInit(): Promise<void> {
+    const buckets = new Set(Object.values(this.buckets));
+    for (let attempt = 1; attempt <= 15; attempt += 1) {
+      try {
+        for (const bucket of buckets) {
+          await this.ensureBucket(bucket);
+        }
+        this.logger.log(`Object storage ready (${buckets.size} private buckets)`);
+        return;
+      } catch (error) {
+        if (attempt === 15) {
+          this.logger.error(
+            `Object storage unavailable after ${attempt} attempts: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+    }
+  }
+
+  private async ensureBucket(bucket: string): Promise<void> {
+    try {
+      await this.internal.send(new HeadBucketCommand({ Bucket: bucket }));
+      return;
+    } catch {
+      // fall through to create
+    }
+    try {
+      await this.internal.send(new CreateBucketCommand({ Bucket: bucket }));
+      this.logger.log(`Created private bucket ${bucket}`);
+    } catch (error) {
+      const name = (error as { name?: string }).name;
+      if (name === "BucketAlreadyOwnedByYou" || name === "BucketAlreadyExists") {
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async putObject(input: {
+    bucket: string;
+    key: string;
+    body: Uint8Array | Buffer | string;
+    contentType?: string;
+    metadata?: Record<string, string>;
+  }): Promise<void> {
+    await this.internal.send(
+      new PutObjectCommand({
+        Bucket: input.bucket,
+        Key: input.key,
+        Body: input.body,
+        ContentType: input.contentType,
+        Metadata: input.metadata,
+      }),
+    );
+  }
+
+  async getObject(bucket: string, key: string): Promise<StoredObject> {
+    try {
+      const result = await this.internal.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      if (!result.Body) throw new AppError(404, "OBJECT_NOT_FOUND");
+      return {
+        body: result.Body as Readable,
+        contentType: result.ContentType,
+        contentLength: result.ContentLength,
+        etag: result.ETag,
+      };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      const name = (error as { name?: string }).name;
+      if (name === "NoSuchKey" || name === "NotFound") {
+        throw new AppError(404, "OBJECT_NOT_FOUND");
+      }
+      throw error;
+    }
+  }
+
+  async getObjectBytes(bucket: string, key: string): Promise<Buffer> {
+    const object = await this.getObject(bucket, key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of object.body) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
+
+  async headObject(
+    bucket: string,
+    key: string,
+  ): Promise<{ contentLength: number; contentType?: string } | null> {
+    try {
+      const result = await this.internal.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      return {
+        contentLength: result.ContentLength ?? 0,
+        contentType: result.ContentType,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteObject(bucket: string, key: string): Promise<void> {
+    await this.internal.send(
+      new DeleteObjectCommand({ Bucket: bucket, Key: key }),
+    );
+  }
+
+  async presignUpload(input: {
+    bucket: string;
+    key: string;
+    contentType: string;
+    expiresIn?: number;
+  }): Promise<{ url: string; expiresAt: string }> {
+    const expiresIn = input.expiresIn ?? this.config.STORAGE_URL_TTL_SECONDS;
+    const url = await getSignedUrl(
+      this.publicClient,
+      new PutObjectCommand({
+        Bucket: input.bucket,
+        Key: input.key,
+        ContentType: input.contentType,
+      }),
+      { expiresIn },
+    );
+    return {
+      url,
+      expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+    };
+  }
+
+  async presignDownload(input: {
+    bucket: string;
+    key: string;
+    expiresIn?: number;
+    filename?: string;
+  }): Promise<{ url: string; expiresAt: string }> {
+    const expiresIn = input.expiresIn ?? this.config.STORAGE_URL_TTL_SECONDS;
+    const command = new GetObjectCommand({
+      Bucket: input.bucket,
+      Key: input.key,
+      ...(input.filename
+        ? {
+            ResponseContentDisposition: `attachment; filename="${input.filename.replace(
+              /["\\\r\n]/g,
+              "_",
+            )}"`,
+          }
+        : {}),
+    });
+    const url = await getSignedUrl(this.publicClient, command, { expiresIn });
+    return {
+      url,
+      expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+    };
+  }
+}

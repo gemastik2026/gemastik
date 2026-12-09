@@ -1,10 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  type Model,
-  type ModelRequest,
-  type ModelResponse,
-  type ResponseStreamEvent,
-} from "@openai/agents";
 
 vi.mock("@/lib/env", () => ({
   serverEnv: () => ({
@@ -22,45 +16,8 @@ import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
-import {
-  filterLiveConfigForEvaluation,
-  runEphemeralGovAgentCase,
-} from "@/lib/gov-agent/evaluation";
 import type { GateState, StreamEvent, TurnInput } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
-
-class StreamedFallbackModel implements Model {
-  readonly name = "streamed-fallback";
-
-  async getResponse(_request: ModelRequest): Promise<ModelResponse> {
-    return {
-      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-      output: [{
-        type: "message",
-        role: "assistant",
-        status: "completed",
-        content: [{ type: "output_text", text: "Maaf, tidak paham." }],
-      }],
-    } as unknown as ModelResponse;
-  }
-
-  async *getStreamedResponse(_request: ModelRequest): AsyncIterable<ResponseStreamEvent> {
-    yield { type: "output_text_delta", delta: "Maaf, tidak paham." } as unknown as ResponseStreamEvent;
-    yield {
-      type: "response_done",
-      response: {
-        id: "streamed-fallback-1",
-        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-        output: [{
-          type: "message",
-          role: "assistant",
-          status: "completed",
-          content: [{ type: "output_text", text: "Maaf, tidak paham." }],
-        }],
-      },
-    } as unknown as ResponseStreamEvent;
-  }
-}
 
 function live(): LiveGovAgent {
   return {
@@ -1384,60 +1341,5 @@ describe("runGovAgentTurn — failure handling", () => {
     expect(dependencyErrors).toHaveLength(1);
     expect(dependencyErrors[0]).toMatchObject({ retryable: true });
     expect(boundary.runState).toBeNull();
-  });
-});
-
-describe("runEphemeralGovAgentCase — read-only evaluation isolation", () => {
-  it("filters every mutation tool and unreferenced endpoints out of the evaluation config", () => {
-    const filtered = filterLiveConfigForEvaluation(live());
-    expect(filtered.tools.length).toBe(0);
-    expect(filtered.tools.some((tool) => tool.mutation)).toBe(false);
-    expect(filtered.tools.some((tool) => !tool.available)).toBe(false);
-    expect(filtered.mcpEndpoints.length).toBe(0);
-  });
-
-  it("cannot reach mutation dispatch from a filtered evaluation live config", async () => {
-    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim." }));
-    const submitCall = {
-      kind: "tool_call" as const,
-      tool: "ppid_submit_request",
-      arguments: { nik: "3201234567890001" },
-    };
-
-    await expect(runEphemeralGovAgentCase({
-      live: live(),
-      prompt: "tolong ajukan",
-      signal: new AbortController().signal,
-      conversationId: "conv-eval-1",
-      deps: {
-        model: new ScriptedModel([submitCall, { kind: "text", text: "Selesai." }]),
-        dispatch,
-      },
-    })).rejects.toThrow();
-
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-
-  it("returns the final assistant text and called read-only tool names from events", async () => {
-    const result = await runEphemeralGovAgentCase({
-      live: live(),
-      prompt: "halo",
-      signal: new AbortController().signal,
-      conversationId: "conv-eval-2",
-      deps: { model: new ScriptedModel([{ kind: "text", text: "Halo! Ada yang bisa dibantu?" }]) },
-    });
-    expect(result.response).toContain("Halo!");
-    expect(result.toolCalls).toEqual([]);
-  });
-
-  it("keeps a streamed fallback message as a ready result instead of a maxTurns technical failure", async () => {
-    const result = await runEphemeralGovAgentCase({
-      live: live(),
-      prompt: "tolong ajukan pengajuan",
-      signal: new AbortController().signal,
-      conversationId: "conv-eval-fallback",
-      deps: { model: new StreamedFallbackModel() },
-    });
-    expect(result.response).toBe("Maaf, tidak paham.");
   });
 });

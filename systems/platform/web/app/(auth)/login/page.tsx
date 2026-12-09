@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
@@ -13,9 +14,17 @@ import { LoginForm } from "@/components/auth/login-form";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; password?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    password?: string;
+    invitation?: string;
+    logout?: string;
+  }>;
 }) {
   const params = await searchParams;
+  if (params.invitation) {
+    redirect(`/update-password?invitation=${encodeURIComponent(params.invitation)}`);
+  }
   const errorMessage =
     params.error === "invalid-link"
       ? "Tautan undangan atau pemulihan tidak valid atau sudah kedaluwarsa. Minta tautan baru."

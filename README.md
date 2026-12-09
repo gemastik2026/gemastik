@@ -82,12 +82,11 @@ publik.
 | `dpmptsp-web` | DPMPTSP admin workspace | 8080 | admin ingress only |
 | `dpmptsp-api` | DPMPTSP | 8000 | private network only |
 | `dpmptsp-mcp-server` | DPMPTSP | 8201 | DPMPTSP ingress `/mcp`; host port only in development |
-| Creator shell runtime | Platform web | (in-container) | private runtime only |
 | Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; private Tailscale egress proxy |
 
 ## Migration Ownership
 
-- **Platform Supabase** → `systems/platform/web/supabase/migrations/` (schema `public`)
+- **Platform NestJS + PostgreSQL** → `systems/platform/api/src/database/migrations/` (TypeORM migrations)
 - **PPID Alembic** → `systems/ppid/api/alembic/versions/` (dedicated `ppid` schema, including `alembic_version`)
 
 PPID migration one-shot:
@@ -311,17 +310,9 @@ must stop the Tailscale service without deleting that volume.
 - [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
 - [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
 - [Tailscale AI-plane Connectivity Acceptance](docs/quality/tailscale-ai-plane-connectivity-acceptance.md)
-- [AI Skill Creator Operations](docs/operations/skill-creator.md)
 - [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
-
-### Skill Creator state model
-
-Skill Creator sessions are **page-ephemeral**: transcripts, working edits, test
-cases, and evaluation results live only in browser memory and are discarded on
-reload. Nothing is persisted until the admin explicitly saves, and nothing
-becomes visible to citizens until the admin explicitly publishes.
 
 ### Firecrawl Architecture
 
@@ -329,7 +320,7 @@ becomes visible to citizens until the admin explicitly publishes.
 - **AI plane** owns and operates the five-service Firecrawl module (`systems/ai-plane/compose.firecrawl.yml`): API server, Playwright service, Redis, RabbitMQ, and Postgres. Only the AI-server loopback port 3002 is published.
 - **Aggregate/standalone development** uses the private Tailscale egress proxy (`ai-plane-tunnel`) to reach the AI-server Firecrawl instance.
 - **`systems/platform/scripts/firecrawl-e2e`** is the only local Firecrawl startup script — it starts an isolated Firecrawl stack for E2E tests.
-- **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in Supabase.
+- **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in PostgreSQL.
 
 ## Contracts
 

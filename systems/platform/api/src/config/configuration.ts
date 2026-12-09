@@ -1,0 +1,111 @@
+import { z } from "zod";
+
+const bool = z
+  .string()
+  .optional()
+  .transform((value) => value === "true" || value === "1");
+
+const base64Key = z
+  .string()
+  .refine(
+    (value) => {
+      try {
+        return Buffer.from(value, "base64").byteLength === 32;
+      } catch {
+        return false;
+      }
+    },
+    { message: "must decode to 32 bytes" },
+  );
+
+const optionalUrl = z.preprocess(
+  (value) => (value === "" || value === undefined ? undefined : value),
+  z.url().optional(),
+);
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  API_PORT: z.coerce.number().int().positive().default(4000),
+  APP_URL: z.url().default("http://localhost:3000"),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .default("postgres://govagent:govagent@localhost:5432/govagent"),
+  DATABASE_SSL: bool,
+  DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+
+  SESSION_COOKIE_NAME: z.string().min(1).default("gov_agent_session"),
+  SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 7),
+  CITIZEN_COOKIE_NAME: z.string().min(1).default("__Host-gov-agent"),
+  CITIZEN_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
+  INVITATION_TTL_HOURS: z.coerce.number().int().positive().default(72),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
+  TRUSTED_ORIGIN: z.string().optional(),
+
+  STORAGE_ENDPOINT: z.url().default("http://localhost:8333"),
+  STORAGE_PUBLIC_ENDPOINT: optionalUrl,
+  STORAGE_REGION: z.string().min(1).default("us-east-1"),
+  STORAGE_ACCESS_KEY: z.string().min(1).default("govagent"),
+  STORAGE_SECRET_KEY: z.string().min(1).default("govagent-secret"),
+  STORAGE_FORCE_PATH_STYLE: bool.default(true),
+  STORAGE_BUCKET_ATTACHMENTS: z.string().min(3).default("attachments"),
+  STORAGE_BUCKET_STAGING: z.string().min(3).default("attachments-staging"),
+  STORAGE_BUCKET_KNOWLEDGE: z.string().min(3).default("knowledge"),
+  STORAGE_BUCKET_SKILLS: z.string().min(3).default("skill-packages"),
+  STORAGE_BUCKET_LOGOS: z.string().min(3).default("institution-logos"),
+  STORAGE_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  STORAGE_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
+
+  GOV_AGENT_ATTACHMENT_KEY: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
+  GOV_AGENT_COOKIE_HASH_KEY: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
+  MCP_CREDENTIAL_KEY_BASE64: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
+
+  OLLAMA_BASE_URL: z.url().default("http://127.0.0.1:11434"),
+  OLLAMA_MODEL: z.string().min(1).default("gemma4:26b"),
+  OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
+  KNOWLEDGE_CHUNK_SIZE: z.coerce.number().int().positive().default(1_200),
+  KNOWLEDGE_CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(200),
+  LIGHTRAG_ADAPTER_URL: optionalUrl,
+  LIGHTRAG_SERVICE_TOKEN: z.string().optional(),
+  FIRECRAWL_BASE_URL: optionalUrl,
+
+  BOOTSTRAP_ADMIN_EMAIL: z.email().default("admin@govagent.local"),
+  BOOTSTRAP_ADMIN_PASSWORD: z.string().min(12).default("govagent-admin-2026"),
+  BOOTSTRAP_ADMIN_NAME: z.string().min(1).default("Platform Admin"),
+  BOOTSTRAP_INSTITUTION_NAME: z.string().min(2).default("PPID"),
+  BOOTSTRAP_INSTITUTION_SLUG: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .default("ppid"),
+  BOOTSTRAP_AGENT_NAME: z.string().min(2).default("PPID Agent"),
+  BOOTSTRAP_AGENT_INSTRUCTIONS: z
+    .string()
+    .default(
+      "Anda adalah GovAgent layanan publik. Jawab hanya berdasarkan sumber resmi yang tersedia dan gunakan MCP untuk operasi instansi.",
+    ),
+  BOOTSTRAP_AGENT_FALLBACK: z
+    .string()
+    .default(
+      "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia.",
+    ),
+  BOOTSTRAP_MCP_ENDPOINT: z.string().optional(),
+  BOOTSTRAP_MCP_BEARER_TOKEN: z.string().optional(),
+
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
+  WORKER_LEASE_SECONDS: z.coerce.number().int().positive().default(90),
+  WORKER_ID: z.string().optional(),
+  INTERNAL_API_TOKEN: z.string().min(16).default("govagent-internal-token-2026"),
+});
+
+export type AppConfig = z.infer<typeof schema>;
+
+export function validateConfig(raw: Record<string, unknown>): AppConfig {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const message = parsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "_root"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment configuration: ${message}`);
+  }
+  return parsed.data;
+}

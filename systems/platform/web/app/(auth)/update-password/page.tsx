@@ -7,16 +7,14 @@ import {
 } from "@/components/ui/card";
 import { UpdatePasswordForm } from "@/components/auth/update-password-form";
 
-function invitationId(value: string | undefined) {
-  return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
-    ? value
-    : undefined;
+function token(value: string | undefined) {
+  return value && value.length >= 16 && value.length <= 512 ? value : undefined;
 }
 
 export default async function UpdatePasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invitation?: string }>;
+  searchParams: Promise<{ invitation?: string; token?: string }>;
 }) {
   const params = await searchParams;
   return (
@@ -26,7 +24,12 @@ export default async function UpdatePasswordPage({
           <CardTitle>Buat password</CardTitle>
           <CardDescription>Gunakan setidaknya 12 karakter untuk mengamankan akun Anda.</CardDescription>
         </CardHeader>
-        <CardContent><UpdatePasswordForm invitationId={invitationId(params.invitation)} /></CardContent>
+        <CardContent>
+          <UpdatePasswordForm
+            invitationToken={token(params.invitation)}
+            resetToken={token(params.token)}
+          />
+        </CardContent>
       </Card>
     </main>
   );

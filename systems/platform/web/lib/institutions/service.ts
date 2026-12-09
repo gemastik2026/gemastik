@@ -1,6 +1,7 @@
 import "server-only";
 
 import { appendAuditEvent, type AuditEventInput } from "@/lib/audit/service";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { serverEnv } from "@/lib/env";
 import { invalidateGovAgentRuntimeCache } from "@/lib/gov-agent/runtime-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -408,18 +409,27 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
 
 export type PlatformInstitutionListItem = Pick<ManagedInstitution, "id" | "name" | "slug" | "status" | "createdBy" | "deactivatedAt">;
 
+type PlatformInstitutionApiRow = {
+  id: string;
+  name: string;
+  slug: string;
+  status: "active" | "inactive";
+  created_by: string | null;
+  deactivated_at: string | null;
+  logo_path: string | null;
+};
+
 export async function listPlatformInstitutions(): Promise<PlatformInstitutionListItem[]> {
-  const { data, error } = await createAdminSupabase()
-    .from("institutions")
-    .select("id,name,slug,status,created_by,deactivated_at")
-    .order("created_at", { ascending: false });
-  if (error) throw new Error("Daftar instansi tidak dapat dimuat.");
-  return data.map((item) => ({
+  const result = await apiServerRequest<{ institutions: PlatformInstitutionApiRow[] }>(
+    "/api/platform/institutions",
+  );
+  if (!result.ok || !result.data) throw new Error("Daftar instansi tidak dapat dimuat.");
+  return result.data.institutions.map((item) => ({
     id: item.id,
     name: item.name,
     slug: item.slug,
     status: item.status,
-    createdBy: item.created_by,
+    createdBy: item.created_by ?? "",
     deactivatedAt: item.deactivated_at,
   }));
 }
@@ -433,52 +443,46 @@ export type PlatformInstitutionDetail = {
 export async function getPlatformInstitutionDetail(
   institutionId: string,
 ): Promise<PlatformInstitutionDetail | null> {
-  const supabase = createAdminSupabase();
-  const institutionPromise = supabase
-    .from("institutions")
-    .select("id,name,slug,status,created_by,deactivated_at,logo_path")
-    .eq("id", institutionId)
-    .maybeSingle();
-  const invitationsPromise = supabase
-    .from("invitations")
-    .select("id,email,status,expires_at")
-    .eq("institution_id", institutionId)
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-  const membersPromise = supabase
-    .from("institution_members")
-    .select("id,status,profiles!inner(email,display_name)")
-    .eq("institution_id", institutionId)
-    .order("created_at", { ascending: false });
-  const [institutionResult, invitationsResult, membersResult] = await Promise.all([
-    institutionPromise,
-    invitationsPromise,
-    membersPromise,
-  ]);
-  if (institutionResult.error || invitationsResult.error || membersResult.error) {
-    throw new Error("Detail instansi tidak dapat dimuat.");
-  }
-  if (!institutionResult.data) return null;
+  const result = await apiServerRequest<{
+    institution: PlatformInstitutionApiRow;
+    invitations: Array<{
+      id: string;
+      email: string;
+      status: ManagedInvitation["status"];
+      expires_at: string;
+    }>;
+    members: Array<{
+      id: string;
+      email: string;
+      display_name: string | null;
+      status: "active" | "inactive";
+    }>;
+  }>(`/api/platform/institutions/${institutionId}`);
+  if (result.status === 404) return null;
+  if (!result.ok || !result.data) throw new Error("Detail instansi tidak dapat dimuat.");
+  const { institution, invitations, members } = result.data;
   return {
     institution: {
-      id: institutionResult.data.id,
-      name: institutionResult.data.name,
-      slug: institutionResult.data.slug,
-      logoUrl: institutionLogoUrl(institutionResult.data.logo_path),
-      status: institutionResult.data.status,
-      createdBy: institutionResult.data.created_by,
-      deactivatedAt: institutionResult.data.deactivated_at,
+      id: institution.id,
+      name: institution.name,
+      slug: institution.slug,
+      logoUrl: institutionLogoUrl(institution.logo_path),
+      status: institution.status,
+      createdBy: institution.created_by ?? "",
+      deactivatedAt: institution.deactivated_at,
     },
-    invitations: invitationsResult.data.map((item) => ({
+    invitations: invitations
+      .filter((item) => item.status === "pending")
+      .map((item) => ({
+        id: item.id,
+        email: item.email,
+        status: item.status,
+        expiresAt: item.expires_at,
+      })),
+    members: members.map((item) => ({
       id: item.id,
       email: item.email,
-      status: item.status,
-      expiresAt: item.expires_at,
-    })),
-    members: membersResult.data.map((item) => ({
-      id: item.id,
-      email: item.profiles.email,
-      displayName: item.profiles.display_name,
+      displayName: item.display_name,
       status: item.status,
     })),
   };

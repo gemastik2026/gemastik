@@ -2,14 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { appendAuditEvent } from "@/lib/audit/service";
 import { requirePlatformAdmin } from "@/lib/auth/access";
-import {
-  createInstitutionService,
-  createProductionInstitutionAdminPort,
-} from "@/lib/institutions/service";
-import { INSTITUTION_LOGO_BUCKET } from "@/lib/institutions/logo";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerRequest } from "@/lib/api/server-request";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -22,10 +16,6 @@ function formValue(formData: FormData, name: string) {
 function safeError(error: unknown) {
   if (error instanceof z.ZodError) return "Data yang diisi belum valid.";
   return "Operasi tidak dapat diproses. Silakan coba lagi.";
-}
-
-function service() {
-  return createInstitutionService(createProductionInstitutionAdminPort());
 }
 
 const logoTypes = {
@@ -43,16 +33,20 @@ async function parseLogo(file: FormDataEntryValue | null) {
   const contentType = file.type as LogoContentType;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!logoTypes[contentType].signature(bytes)) throw new Error("Isi berkas logo tidak sesuai dengan formatnya.");
-  return { file, contentType, extension: logoTypes[contentType].extension };
+  return { bytes, contentType, extension: logoTypes[contentType].extension };
 }
 
 export async function createInstitution(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePlatformAdmin();
+  await requirePlatformAdmin();
   try {
-    await service().create({
-      name: formValue(formData, "name"),
-      slug: formValue(formData, "slug"),
-    }, actor);
+    const result = await apiServerRequest("/api/platform/institutions", {
+      method: "POST",
+      body: {
+        name: formValue(formData, "name"),
+        slug: formValue(formData, "slug"),
+      },
+    });
+    if (!result.ok) throw new Error(result.error ?? "INSTITUTION_CREATE_FAILED");
     revalidatePath("/platform");
     revalidatePath("/platform/institutions");
     return { ok: true };
@@ -62,10 +56,17 @@ export async function createInstitution(formData: FormData): Promise<ActionResul
 }
 
 export async function setInstitutionStatus(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePlatformAdmin();
+  await requirePlatformAdmin();
   try {
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
-    await service().setStatus(institutionId, formValue(formData, "status"), actor);
+    const result = await apiServerRequest(
+      `/api/platform/institutions/${institutionId}/status`,
+      {
+        method: "PATCH",
+        body: { status: formValue(formData, "status") },
+      },
+    );
+    if (!result.ok) throw new Error(result.error ?? "INSTITUTION_STATUS_FAILED");
     revalidatePath("/platform");
     revalidatePath("/platform/institutions");
     revalidatePath(`/platform/institutions/${institutionId}`);
@@ -76,70 +77,43 @@ export async function setInstitutionStatus(formData: FormData): Promise<ActionRe
 }
 
 export async function updateInstitutionLogo(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePlatformAdmin();
-  let uploadedPath: string | null = null;
-  let persisted = false;
+  await requirePlatformAdmin();
   try {
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
     const logo = await parseLogo(formData.get("logo"));
-    const supabase = createAdminSupabase();
-    const { data: institution, error: institutionError } = await supabase
-      .from("institutions")
-      .select("id,slug,logo_path")
-      .eq("id", institutionId)
-      .maybeSingle();
-    if (institutionError || !institution) throw new Error("Instansi tidak ditemukan.");
-
-    uploadedPath = `${institution.id}/${crypto.randomUUID()}.${logo.extension}`;
-    const { error: uploadError } = await supabase.storage
-      .from(INSTITUTION_LOGO_BUCKET)
-      .upload(uploadedPath, logo.file, {
-        cacheControl: "31536000",
-        contentType: logo.contentType,
-        upsert: false,
-      });
-    if (uploadError) throw new Error("Logo tidak dapat diunggah.");
-
-    const { error: updateError } = await supabase
-      .from("institutions")
-      .update({ logo_path: uploadedPath })
-      .eq("id", institution.id);
-    if (updateError) throw new Error("Logo tidak dapat disimpan.");
-    persisted = true;
-
-    if (institution.logo_path) {
-      await supabase.storage.from(INSTITUTION_LOGO_BUCKET).remove([institution.logo_path]);
-    }
-    await appendAuditEvent({
-      actorId: actor.id,
-      actorKind: "platform_admin",
-      action: "institution.logo_changed",
-      objectType: "institution",
-      objectId: institution.id,
-      result: "success",
-      metadata: { path: uploadedPath },
-      ownerScope: "institution",
-      institutionId: institution.id,
-    }).catch(() => undefined);
-
+    const result = await apiServerRequest(
+      `/api/platform/institutions/${institutionId}/logo`,
+      {
+        method: "POST",
+        body: {
+          contentType: logo.contentType,
+          contentBase64: Buffer.from(logo.bytes).toString("base64"),
+        },
+      },
+    );
+    if (!result.ok) throw new Error(result.error ?? "LOGO_UPDATE_FAILED");
     revalidatePath("/platform");
     revalidatePath("/platform/institutions");
-    revalidatePath(`/platform/institutions/${institution.id}`);
-    revalidatePath(`/workspace/${institution.slug}`, "layout");
+    revalidatePath(`/platform/institutions/${institutionId}`);
+    revalidatePath(`/workspace/${institutionId}`, "layout");
     return { ok: true };
   } catch (error) {
-    if (uploadedPath && !persisted) {
-      await createAdminSupabase().storage.from(INSTITUTION_LOGO_BUCKET).remove([uploadedPath]);
-    }
     return { ok: false, error: error instanceof Error ? error.message : safeError(error) };
   }
 }
 
 export async function inviteInstitutionAdmin(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePlatformAdmin();
+  await requirePlatformAdmin();
   try {
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
-    await service().invite(institutionId, { email: formValue(formData, "email") }, actor);
+    const result = await apiServerRequest(
+      `/api/platform/institutions/${institutionId}/invitations`,
+      {
+        method: "POST",
+        body: { email: formValue(formData, "email") },
+      },
+    );
+    if (!result.ok) throw new Error(result.error ?? "INVITATION_FAILED");
     revalidatePath(`/platform/institutions/${institutionId}`);
     return { ok: true };
   } catch (error) {
@@ -148,16 +122,18 @@ export async function inviteInstitutionAdmin(formData: FormData): Promise<Action
 }
 
 export async function setMemberStatus(formData: FormData): Promise<ActionResult> {
-  const actor = await requirePlatformAdmin();
+  await requirePlatformAdmin();
   try {
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
     const memberId = idInput.parse(formValue(formData, "memberId"));
-    await service().setMemberStatus(
-      institutionId,
-      memberId,
-      formValue(formData, "status"),
-      actor,
+    const result = await apiServerRequest(
+      `/api/platform/institutions/${institutionId}/members/${memberId}/status`,
+      {
+        method: "POST",
+        body: { status: formValue(formData, "status") },
+      },
     );
+    if (!result.ok) throw new Error(result.error ?? "MEMBER_STATUS_FAILED");
     revalidatePath(`/platform/institutions/${institutionId}`);
     return { ok: true };
   } catch (error) {

@@ -64,43 +64,6 @@ describe("serverEnv locked generation model", () => {
   });
 });
 
-describe("serverEnv SKILL_CREATOR_ENABLED feature flag", () => {
-  beforeEach(setValidServerEnvironment);
-
-  afterEach(() => {
-    for (const name of Object.keys(process.env)) delete process.env[name];
-    Object.assign(process.env, originalEnv);
-  });
-
-  it("defaults to disabled when unset", () => {
-    delete process.env.SKILL_CREATOR_ENABLED;
-    expect(serverEnv().SKILL_CREATOR_ENABLED).toBe(false);
-  });
-
-  it("enables for the literal string true", () => {
-    process.env.SKILL_CREATOR_ENABLED = "true";
-    process.env.OLLAMA_BASE_URL = "http://ai-plane-tunnel:11434";
-    expect(serverEnv().SKILL_CREATOR_ENABLED).toBe(true);
-  });
-
-  it("rejects a loopback Ollama endpoint when Creator is enabled", () => {
-    process.env.SKILL_CREATOR_ENABLED = "true";
-    expect(() => serverEnv()).toThrow(
-      "SKILL_CREATOR_ENABLED requires OLLAMA_BASE_URL=http://ai-plane-tunnel:11434",
-    );
-  });
-
-  it("disables for the literal string false", () => {
-    process.env.SKILL_CREATOR_ENABLED = "false";
-    expect(serverEnv().SKILL_CREATOR_ENABLED).toBe(false);
-  });
-
-  it("rejects non-boolean values", () => {
-    process.env.SKILL_CREATOR_ENABLED = "1";
-    expect(() => serverEnv()).toThrow();
-  });
-});
-
 describe("scrapingWorkerEnv FIRECRAWL_BASE_URL validation", () => {
   beforeEach(() => {
     setValidServerEnvironment();

@@ -3,30 +3,6 @@
 Panduan operasional untuk menjalankan, melakukan health check, migrasi, backup,
 dan troubleshooting seluruh layanan dalam monorepo Gemastik.
 
-## Platform-web Creator runtime
-
-Creator shell execution belongs to `platform-web`, not the AI-plane. The image
-must contain Bubblewrap, the seccomp filter, and the fixed runtime toolchain.
-The session registry is one-replica and process-local: no Creator workspace is
-stored in a database or shared volume. An idle session expires after **30 menit**
-and the sweeper runs setiap **lima menit**; restart loss is expected.
-The only agent filesystem capability is `exec_shell`, with fixed command,
-output, wall-time, file-count, and package-size limits.
-
-```bash
-curl -fsS http://localhost:3000/api/health
-cd systems/platform/web
-npm run verify:skill-creator
-```
-
-The old AI-plane Creator sandbox is not part of Compose. Do not add a service,
-port, image, tunnel, or fixture for it. The platform-web Bubblewrap runtime is
-the security boundary. For operational details and the safe rollback path,
-see [Skill Creator session shell](skill-creator.md).
-
-Fast rollback sets `SKILL_CREATOR_ENABLED=false` and redeploys platform-web;
-manual editor continuity remains available.
-
 ## Prerequisites
 
 | Dependency | Minimum Version |
@@ -203,18 +179,21 @@ Override `compose.migrate.yml` menyediakan `DATABASE_MIGRATION_URL` (owner
 connection) untuk operasi DDL. Service `ppid-api` normal hanya menggunakan
 role `ppid_app` dengan hak DML minimum.
 
-### Platform Supabase
+### Platform NestJS + PostgreSQL
 
-Migrasi Platform dikelola melalui Supabase CLI dan disimpan di
-`systems/platform/web/supabase/migrations/`. Migrasi diaplikasikan ke project
-Supabase melalui:
+Migrasi Platform dikelola sebagai TypeORM migration di
+`systems/platform/api/src/database/migrations/` dan dijalankan otomatis oleh
+container `platform-api` saat startup. Untuk menjalankan manual terhadap
+database yang dituju:
 
 ```bash
-supabase db push     # development
-supabase db push --linked  # linked production project
+npm run migration:run --workspace @gemastik/platform-api
+npm run bootstrap --workspace @gemastik/platform-api
 ```
 
-Atau melalui dashboard Supabase untuk managed deployments.
+Migrations are ordered: baseline, local identity/session tables, then the
+Skill Creator removal migration. The migration runner is a no-op when the
+recorded migration set is already applied.
 
 ## Named Volume Backup / Restore
 

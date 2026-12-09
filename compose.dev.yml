@@ -18,7 +18,8 @@ services:
         condition: service_completed_successfully
     environment:
       NODE_ENV: development
-      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
+      API_INTERNAL_URL: http://platform-api:4000
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
       PLATFORM_MCP_AGGREGATE_DEV: "true"
       MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
     networks:
@@ -32,45 +33,58 @@ services:
         volume:
           nocopy: true
 
-  platform-scraping-worker:
+  platform-api:
     build:
-      target: development
-    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
-    command: ["sh", "-c", "cd /usr/src/app && if [ ! -x ./node_modules/.bin/tsx ]; then npm ci --legacy-peer-deps --include=dev --include=optional; fi && cd systems/platform/web && exec ../../../node_modules/.bin/tsx --conditions=react-server worker/scraping-worker.ts"]
-    depends_on: !override
-      ai-plane-tunnel:
-        condition: service_healthy
-      platform-web:
-        condition: service_healthy
-    profiles: !reset []
+      target: base
+    command:
+      - sh
+      - -c
+      - >-
+        npm run migration:run --workspace @gemastik/platform-api &&
+        npm run bootstrap --workspace @gemastik/platform-api &&
+        npm run dev --workspace @gemastik/platform-api
     environment:
       NODE_ENV: development
-      FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
-      SCRAPING_GLOBAL_CONCURRENCY: ${SCRAPING_GLOBAL_CONCURRENCY:-2}
-    networks:
-      - default
+      DATABASE_SSL: "false"
     volumes:
-      - ./systems/platform/web:/usr/src/app/systems/platform/web
-      - platform_web_node_modules:/usr/src/app/node_modules
+      - ./systems/platform/api:/usr/src/app/systems/platform/api
+      - platform_api_node_modules:/usr/src/app/node_modules
+
+  platform-db:
+    ports:
+      - "${PLATFORM_DB_PORT:-5432}:5432"
+
+  platform-seaweedfs-s3:
+    ports:
+      - "${PLATFORM_SEAWEEDFS_PORT:-8333}:8333"
+
+  platform-knowledge-worker:
+    build:
+      target: base
+    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/knowledge-worker.js"]
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./systems/platform/api:/usr/src/app/systems/platform/api
+
+  platform-scraping-worker:
+    build:
+      target: base
+    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js"]
+    environment:
+      NODE_ENV: development
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-}
+    volumes:
+      - ./systems/platform/api:/usr/src/app/systems/platform/api
 
   platform-attachment-worker:
     build:
-      target: development
-    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
-    command: ["sh", "-c", "cd /usr/src/app && if [ ! -x ./node_modules/.bin/tsx ]; then npm ci --legacy-peer-deps --include=dev --include=optional; fi && cd systems/platform/web && exec ../../../node_modules/.bin/tsx --conditions=react-server worker/attachment-worker.ts"]
-    depends_on: !override
-      ai-plane-tunnel:
-        condition: service_healthy
-      platform-web:
-        condition: service_healthy
-    profiles: !reset []
+      target: base
+    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/attachment-worker.js"]
     environment:
       NODE_ENV: development
-    networks:
-      - default
     volumes:
-      - ./systems/platform/web:/usr/src/app/systems/platform/web
-      - platform_web_node_modules:/usr/src/app/node_modules
+      - ./systems/platform/api:/usr/src/app/systems/platform/api
 
   ppid-mcp-server:
     build:
@@ -221,6 +235,7 @@ services:
       - dpmptsp_mcp_node_modules:/usr/src/app/node_modules
 
 volumes:
+  platform_api_node_modules:
   platform_web_node_modules:
   platform_web_next:
   ppid_mcp_node_modules:

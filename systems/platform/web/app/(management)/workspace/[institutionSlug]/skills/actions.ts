@@ -2,31 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
-import { getAgentSkillCollection } from "@/lib/agents/service";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import type { SkillMutationContext } from "@/lib/resources/scope";
-import type { InstitutionManagementActorContext } from "@/lib/resources/management-context";
-import { getSkillTarget } from "@/lib/skills/queries";
+import { getSkillCollection, getSkillTarget } from "@/lib/skills/queries";
 import {
-  archiveSkill as archiveSkillService,
-  duplicateSkill as duplicateSkillService,
-  hardDeleteSkill as hardDeleteSkillService,
-  publishSkill as publishSkillService,
-  restoreSkill as restoreSkillService,
-  unpublishSkill as unpublishSkillService,
-} from "@/lib/skills/action-service";
-
-async function workspaceSkillMutationContext(
-  management: InstitutionManagementActorContext,
-  skillId: string,
-): Promise<SkillMutationContext> {
-  const target = await getSkillTarget({ management, skillId });
-  return {
-    management,
-    targetScope: target.targetScope,
-    agentId: GLOBAL_AGENT_ID,
-  };
-}
+  duplicateSkillInApi,
+  hardDeleteSkillInApi,
+} from "@/lib/skills/api-client";
+import { apiServerRequest } from "@/lib/api/server-request";
 
 function revalidateWorkspaceSkills(institutionSlug: string) {
   revalidatePath(`/workspace/${institutionSlug}`);
@@ -35,7 +16,34 @@ function revalidateWorkspaceSkills(institutionSlug: string) {
 
 export async function loadSkillCollectionAction(institutionSlug: string) {
   const management = await requireInstitutionManagementContext(institutionSlug);
-  return getAgentSkillCollection(management, GLOBAL_AGENT_ID);
+  return getSkillCollection({
+    management,
+    ownerFilter: { kind: "institution", institutionId: management.scope.institutionId },
+    cursor: null,
+  });
+}
+
+async function changePublication(
+  institutionSlug: string,
+  skillId: string,
+  lockVersion: number,
+  status: "published" | "unpublished",
+) {
+  await requireInstitutionManagementContext(institutionSlug);
+  const result = await apiServerRequest<{ lock_version?: number }>(
+    `/api/workspaces/${institutionSlug}/skills/${skillId}/publication`,
+    { method: "POST", body: { expectedLockVersion: lockVersion, status } },
+  );
+  if (result.ok) revalidateWorkspaceSkills(institutionSlug);
+  return {
+    status: result.ok
+      ? "success"
+      : result.status === 409
+        ? "conflict"
+        : "unknown",
+    skillId,
+    lockVersion: result.data?.lock_version ?? lockVersion,
+  };
 }
 
 export async function publishSkillAction(
@@ -43,14 +51,7 @@ export async function publishSkillAction(
   skillId: string,
   lockVersion: number,
 ) {
-  const management = await requireInstitutionManagementContext(institutionSlug);
-  const result = await publishSkillService(
-    { context: await workspaceSkillMutationContext(management, skillId), basePath: `/workspace/${institutionSlug}` },
-    { skillId, lockVersion },
-  );
-  result.pathsToRevalidate.forEach((path) => revalidatePath(path));
-  revalidateWorkspaceSkills(institutionSlug);
-  return { status: result.status, skillId, lockVersion };
+  return changePublication(institutionSlug, skillId, lockVersion, "published");
 }
 
 export async function unpublishSkillAction(
@@ -58,14 +59,26 @@ export async function unpublishSkillAction(
   skillId: string,
   lockVersion: number,
 ) {
-  const management = await requireInstitutionManagementContext(institutionSlug);
-  const result = await unpublishSkillService(
-    { context: await workspaceSkillMutationContext(management, skillId), basePath: `/workspace/${institutionSlug}` },
-    { skillId, lockVersion },
+  return changePublication(institutionSlug, skillId, lockVersion, "unpublished");
+}
+
+async function changeLifecycle(
+  institutionSlug: string,
+  skillId: string,
+  lockVersion: number,
+  action: "archive" | "restore",
+) {
+  await requireInstitutionManagementContext(institutionSlug);
+  const result = await apiServerRequest<{ lock_version?: number }>(
+    `/api/workspaces/${institutionSlug}/skills/${skillId}/${action}`,
+    { method: "POST", body: { expectedLockVersion: lockVersion } },
   );
-  result.pathsToRevalidate.forEach((path) => revalidatePath(path));
-  revalidateWorkspaceSkills(institutionSlug);
-  return { status: result.status, skillId, lockVersion };
+  if (result.ok) revalidateWorkspaceSkills(institutionSlug);
+  return {
+    status: result.ok ? "success" : result.status === 409 ? "conflict" : "unknown",
+    skillId,
+    lockVersion: result.data?.lock_version ?? lockVersion,
+  };
 }
 
 export async function archiveSkillAction(
@@ -73,14 +86,7 @@ export async function archiveSkillAction(
   skillId: string,
   lockVersion: number,
 ) {
-  const management = await requireInstitutionManagementContext(institutionSlug);
-  const result = await archiveSkillService(
-    { context: await workspaceSkillMutationContext(management, skillId), basePath: `/workspace/${institutionSlug}` },
-    { skillId, lockVersion },
-  );
-  result.pathsToRevalidate.forEach((path) => revalidatePath(path));
-  revalidateWorkspaceSkills(institutionSlug);
-  return { status: result.status, skillId, lockVersion };
+  return changeLifecycle(institutionSlug, skillId, lockVersion, "archive");
 }
 
 export async function restoreSkillAction(
@@ -88,14 +94,7 @@ export async function restoreSkillAction(
   skillId: string,
   lockVersion: number,
 ) {
-  const management = await requireInstitutionManagementContext(institutionSlug);
-  const result = await restoreSkillService(
-    { context: await workspaceSkillMutationContext(management, skillId), basePath: `/workspace/${institutionSlug}` },
-    { skillId, lockVersion },
-  );
-  result.pathsToRevalidate.forEach((path) => revalidatePath(path));
-  revalidateWorkspaceSkills(institutionSlug);
-  return { status: result.status, skillId, lockVersion };
+  return changeLifecycle(institutionSlug, skillId, lockVersion, "restore");
 }
 
 export async function hardDeleteSkillAction(
@@ -104,13 +103,14 @@ export async function hardDeleteSkillAction(
   lockVersion: number,
 ) {
   const management = await requireInstitutionManagementContext(institutionSlug);
-  const result = await hardDeleteSkillService(
-    { context: await workspaceSkillMutationContext(management, skillId), basePath: `/workspace/${institutionSlug}` },
-    { skillId, lockVersion },
-  );
-  result.pathsToRevalidate.forEach((path) => revalidatePath(path));
-  revalidateWorkspaceSkills(institutionSlug);
-  return { status: result.status, skillId, lockVersion };
+  const target = await getSkillTarget({ management, skillId });
+  const result = await hardDeleteSkillInApi(management, skillId, lockVersion);
+  if (result.status === "success") revalidateWorkspaceSkills(institutionSlug);
+  return {
+    status: result.status === "success" ? "success" : result.status,
+    skillId,
+    lockVersion: target.skill.lockVersion,
+  };
 }
 
 export async function duplicateSkillAction(
@@ -119,11 +119,13 @@ export async function duplicateSkillAction(
   lockVersion: number,
 ) {
   const management = await requireInstitutionManagementContext(institutionSlug);
-  const result = await duplicateSkillService(
-    { context: await workspaceSkillMutationContext(management, skillId), basePath: `/workspace/${institutionSlug}` },
-    { skillId, lockVersion, name: "" },
-  );
-  result.pathsToRevalidate.forEach((path) => revalidatePath(path));
-  revalidateWorkspaceSkills(institutionSlug);
-  return { status: result.status, skillId, lockVersion };
+  const result = await duplicateSkillInApi(management, skillId, {
+    expectedLockVersion: lockVersion,
+  });
+  if (result.status === "success") revalidateWorkspaceSkills(institutionSlug);
+  return {
+    status: result.status === "success" ? "success" : result.status,
+    skillId: result.status === "success" ? result.skillId : skillId,
+    lockVersion: result.status === "success" ? result.lockVersion : lockVersion,
+  };
 }

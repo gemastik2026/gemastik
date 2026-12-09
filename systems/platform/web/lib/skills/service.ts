@@ -8,7 +8,7 @@ import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { SkillRepository } from "./repository";
-import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus, SkillSystemRole } from "./types";
+import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus } from "./types";
 import type { SkillValidationResult } from "./types";
 import { SkillPackageError } from "./errors";
 import { validatePackageFilesWithBytes } from "./validator";
@@ -214,7 +214,6 @@ export function createSkillRevisionService(repository: SkillRepository) {
     async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<SkillEditorState & {
       publicationStatus: SkillPublicationStatus;
       archivedAt: string | null;
-      systemRole: SkillSystemRole | null;
     }> {
       const studio = await repository.loadStudio(input);
       if (!studio) throw new Error("Skill tidak ditemukan.");
@@ -250,7 +249,6 @@ export function createSkillRevisionService(repository: SkillRepository) {
         dirty: false,
         publicationStatus: studio.publicationStatus,
         archivedAt: studio.archivedAt,
-        systemRole: studio.systemRole,
       };
     },
 

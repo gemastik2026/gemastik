@@ -1,14 +1,13 @@
 import "server-only";
 
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { authorizePlatform, authorizeWorkspace } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
-import { createServerSupabase } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 import { parseResourceOwnerFilter, type ResourceOwnerFilter } from "@/lib/resources/management-context";
 import { z } from "zod";
 import { sanitizeAuditMetadata } from "./sanitize";
-import { cursorPage, parseCursor, quotePostgrestValue, validateCursor, type CursorPage, type StableCursor } from "@/lib/management/query";
+import { cursorPage, parseCursor, validateCursor, type CursorPage, type StableCursor } from "@/lib/management/query";
 
 export {
   appendAuditEvent,
@@ -62,13 +61,17 @@ export type PlatformAuditData = {
 };
 
 type ReaderDependencies = {
-  query: (filters: ParsedFilters & { institutionId: string }) => Promise<CursorPage<AuditListItem>>;
+  query: (filters: ParsedFilters & { institutionId: string; institutionSlug?: string }) => Promise<CursorPage<AuditListItem>>;
 };
 
 export function createTenantAuditReader(dependencies: ReaderDependencies) {
   return async (actor: VerifiedActor, slug: string, input: Record<string, string | string[] | undefined>) => {
     const membership = authorizeTenantAudit(actor, slug);
-    return dependencies.query({ ...parseAuditFilters(input), institutionId: membership.institutionId });
+    return dependencies.query({
+      ...parseAuditFilters(input),
+      institutionId: membership.institutionId,
+      institutionSlug: slug,
+    });
   };
 }
 
@@ -136,49 +139,104 @@ export function toAuditListItem(event: AuditQueryRow, ownerLabel?: string): Audi
   };
 }
 
-async function queryTenantAudit(filters: ParsedFilters & { institutionId: string }) {
-  const supabase = await createServerSupabase();
-  const backwards = filters.cursor?.direction === "previous";
+type AuditApiEvent = {
+  id: number;
+  institution_id?: string | null;
+  institution_name?: string | null;
+  actor_id: string;
+  actor_name: string | null;
+  actor_email: string | null;
+  action: string;
+  object_type: string | null;
+  object_id: string | null;
+  target_type?: string | null;
+  target_id?: string | null;
+  result: string;
+  created_at: string;
+  metadata: unknown;
+};
 
-  let query = supabase.from("audit_events")
-    .select("id,actor_id,action,object_type,object_id,result,created_at,metadata,profiles(display_name,email)")
-    .eq("institution_id", filters.institutionId)
-    .order("created_at", { ascending: backwards })
-    .order("id", { ascending: backwards })
-    .limit(filters.limit + 1);
+function apiEventToAuditItem(event: AuditApiEvent, ownerLabel?: string): AuditListItem {
+  const actorFallback = event.actor_id;
+  return {
+    id: event.id,
+    actorId: event.actor_id,
+    actorName: event.actor_name ?? event.actor_email ?? actorFallback,
+    actorEmail: event.actor_email ?? actorFallback,
+    action: event.action,
+    objectType: event.object_type ?? event.target_type ?? "unknown",
+    objectId: event.object_id ?? event.target_id ?? "",
+    result: event.result,
+    createdAt: event.created_at,
+    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<string, Json>,
+    ...(ownerLabel ? { ownerLabel } : {}),
+  };
+}
 
-  if (filters.actor) query = query.eq("actor_id", filters.actor);
-  if (filters.action) query = query.eq("action", filters.action);
-  if (filters.object) query = query.eq("object_type", filters.object);
-  if (filters.result) query = query.eq("result", filters.result);
-  if (filters.start) query = query.gte("created_at", filters.start);
-  if (filters.end) query = query.lte("created_at", filters.end);
+function filterApiEvents(
+  events: AuditApiEvent[],
+  filters: ParsedFilters,
+): AuditApiEvent[] {
+  return events.filter((event) => {
+    if (filters.actor && event.actor_id !== filters.actor) return false;
+    if (filters.action && event.action !== filters.action) return false;
+    if (filters.object && (event.object_type ?? event.target_type) !== filters.object) return false;
+    if (filters.result && event.result !== filters.result) return false;
+    if (filters.start && event.created_at < filters.start) return false;
+    if (filters.end && event.created_at > filters.end) return false;
+    return true;
+  });
+}
+
+function pageFromApiEvents(
+  events: AuditApiEvent[],
+  filters: ParsedFilters,
+  labelFor?: (event: AuditApiEvent) => string | undefined,
+): CursorPage<AuditListItem> {
+  const filtered = filterApiEvents(events, filters)
+    .sort((left, right) => {
+      const compared = left.created_at.localeCompare(right.created_at)
+        || left.id - right.id;
+      return filters.cursor?.direction === "previous" ? compared : -compared;
+    });
+  let rows = filtered;
   if (filters.cursor) {
-    const operator = backwards ? "gt" : "lt";
-    const value = quotePostgrestValue(filters.cursor.value);
-    query = query.or(`created_at.${operator}.${value},and(created_at.eq.${value},id.${operator}.${filters.cursor.id})`);
+    const { value, id } = filters.cursor;
+    const cursorId = Number(id);
+    rows = rows.filter((event) => (
+      filters.cursor?.direction === "previous"
+        ? event.created_at > value || (event.created_at === value && event.id > cursorId)
+        : event.created_at < value || (event.created_at === value && event.id < cursorId)
+    ));
   }
-
-  const { data, error } = await query;
-  if (error) throw new Error("Audit tidak dapat dimuat.");
-
   return cursorPage({
-    rows: data.map((event) => toAuditListItem(event)),
+    rows: rows
+      .slice(0, filters.limit + 1)
+      .map((event) => apiEventToAuditItem(event, labelFor?.(event))),
     limit: filters.limit,
     incoming: filters.cursor,
     cursorFor: (row) => ({ value: row.createdAt, id: String(row.id) }),
   });
 }
 
+async function queryTenantAudit(filters: ParsedFilters & { institutionId: string; institutionSlug?: string }) {
+  if (!filters.institutionSlug) throw new Error("Audit tidak dapat dimuat.");
+  const result = await apiServerRequest<{ events: AuditApiEvent[] }>(
+    `/api/workspaces/${filters.institutionSlug}/audit?limit=200`,
+  );
+  if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
+  return pageFromApiEvents(result.data.events, filters);
+}
+
 export const listTenantAuditEvents = createTenantAuditReader({ query: queryTenantAudit });
 
 export async function loadPlatformAuditOwnerOptions(): Promise<AuditOwnerOption[]> {
   try {
-    const { data, error } = await createAdminSupabase()
-      .from("institutions")
-      .select("id,name");
-    if (error) throw error;
-    return (data ?? [])
+    const result = await apiServerRequest<{
+      institutions: Array<{ id: string; name: string }>;
+    }>("/api/platform/institutions");
+    if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
+    return result.data.institutions
       .map((institution) => ({ value: institution.id, label: institution.name }))
       .sort((left, right) => new Intl.Collator("id").compare(left.label, right.label));
   } catch {
@@ -190,55 +248,22 @@ type PlatformAuditQueryFilters = ParsedFilters & { ownerFilter: ResourceOwnerFil
 
 export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Promise<CursorPage<AuditListItem>> {
   try {
-    const supabase = createAdminSupabase();
-    const backwards = filters.cursor?.direction === "previous";
-    let query = supabase.from("audit_events")
-      .select("id,institution_id,actor_id,action,object_type,object_id,result,created_at,metadata,profiles(display_name,email)")
-      .order("created_at", { ascending: backwards })
-      .order("id", { ascending: backwards })
-      .limit(filters.limit + 1);
-
-    if (filters.ownerFilter.kind === "platform") query = query.is("institution_id", null);
-    if (filters.ownerFilter.kind === "institution") query = query.eq("institution_id", filters.ownerFilter.institutionId);
-    if (filters.actor) query = query.eq("actor_id", filters.actor);
-    if (filters.action) query = query.eq("action", filters.action);
-    if (filters.object) query = query.eq("object_type", filters.object);
-    if (filters.result) query = query.eq("result", filters.result);
-    if (filters.start) query = query.gte("created_at", filters.start);
-    if (filters.end) query = query.lte("created_at", filters.end);
-    if (filters.cursor) {
-      const operator = backwards ? "gt" : "lt";
-      const value = quotePostgrestValue(filters.cursor.value);
-      query = query.or(`created_at.${operator}.${value},and(created_at.eq.${value},id.${operator}.${filters.cursor.id})`);
-    }
-
-    const { data, error } = await query;
-    if (error) throw error;
-    const rows = data ?? [];
-    const institutionIds = [...new Set(rows
-      .map((event) => event.institution_id)
-      .filter((institutionId): institutionId is string => institutionId !== null))];
-    const institutionNames = new Map<string, string>();
-    if (institutionIds.length > 0) {
-      const { data: institutions, error: institutionsError } = await supabase
-        .from("institutions")
-        .select("id,name")
-        .in("id", institutionIds);
-      if (institutionsError) throw institutionsError;
-      for (const institution of institutions ?? []) institutionNames.set(institution.id, institution.name);
-    }
-
-    return cursorPage({
-      rows: rows.map((event) => toAuditListItem(
-        event,
-        event.institution_id === null
-          ? "Platform"
-          : institutionNames.get(event.institution_id) ?? "Instansi tidak tersedia",
-      )),
-      limit: filters.limit,
-      incoming: filters.cursor,
-      cursorFor: (row) => ({ value: row.createdAt, id: String(row.id) }),
+    const result = await apiServerRequest<{ events: AuditApiEvent[] }>(
+      "/api/platform/audit?limit=200",
+    );
+    if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
+    const events = result.data.events.filter((event) => {
+      if (filters.ownerFilter.kind === "platform") return event.institution_id === null;
+      if (filters.ownerFilter.kind === "institution") {
+        return event.institution_id === filters.ownerFilter.institutionId;
+      }
+      return true;
     });
+    return pageFromApiEvents(events, filters, (event) => (
+      event.institution_id === null
+        ? "Platform"
+        : event.institution_name ?? "Instansi tidak tersedia"
+    ));
   } catch (error) {
     if (error instanceof Error && error.message === "Audit tidak dapat dimuat.") throw error;
     throw new Error("Audit tidak dapat dimuat.");

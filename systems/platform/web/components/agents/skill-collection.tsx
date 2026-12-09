@@ -28,7 +28,6 @@ export type SkillCollectionItem = {
   activePackageRevisionId: string;
   lockVersion: number;
   updatedAt: string;
-  systemRole?: "skill_creator_workflow" | null;
   owner?: ResourceOwnerSummary;
 };
 
@@ -59,7 +58,6 @@ export function SkillCollection({
   onReloadCollection,
   ownerFilter,
   ownerOptions,
-  creatorEnabled = false,
 }: {
   items: SkillCollectionItem[];
   skillsBasePath: string;
@@ -72,7 +70,6 @@ export function SkillCollection({
   onReloadCollection?: () => Promise<unknown>;
   ownerFilter?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
-  creatorEnabled?: boolean;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -130,11 +127,6 @@ export function SkillCollection({
           <Button render={<a href={`${skillsBasePath}/new`} />}>
             <PlusIcon data-icon="inline-start" />Tambah Skill
           </Button>
-          {creatorEnabled ? (
-            <Button variant="outline" render={<a href={`${skillsBasePath}/creator/new`} />}>
-              Skill Creator
-            </Button>
-          ) : null}
         </div>
       </div>
 
@@ -170,7 +162,6 @@ export function SkillCollection({
               <TableRow key={item.id}>
                 <TableCell className="font-medium">
                   {item.name}
-                  {item.systemRole ? <Badge variant="outline">System workflow</Badge> : null}
                   {item.owner ? (
                     <div className="mt-1">
                       <ResourceOwnerLabel owner={item.owner} />
@@ -195,11 +186,6 @@ export function SkillCollection({
                       <DropdownMenuItem onClick={() => router.push(`${skillsBasePath}/${item.id}`)}>
                         <EyeIcon />Buka
                       </DropdownMenuItem>
-                      {creatorEnabled ? (
-                        <DropdownMenuItem onClick={() => router.push(`${skillsBasePath}/creator/${item.id}`)}>
-                          <EyeIcon />Buka di Skill Creator
-                        </DropdownMenuItem>
-                      ) : null}
                       {item.archivedAt === null ? (
                         item.publicationStatus === "published" ? (
                           <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onUnpublish)}>

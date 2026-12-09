@@ -456,11 +456,10 @@ export async function createPlatformFixture() {
 
   async function readPublishedRuntimeSkill(skillId: string) {
     const result = await admin.from("skills")
-      .select("id,package_revision_id,instructions,publication_status,archived_at,system_role")
+      .select("id,package_revision_id,instructions,publication_status,archived_at")
       .eq("id", skillId)
       .eq("publication_status", "published")
       .is("archived_at", null)
-      .is("system_role", null)
       .single();
     if (result.error) throw result.error;
     return result.data;
@@ -728,40 +727,6 @@ export async function login(page: Page, email: string, password = PASSWORD) {
     }
   }
   throw lastError instanceof Error ? lastError : new Error("Login gagal setelah beberapa percobaan.");
-}
-
-/** Create the PPID-scoped institution admin used by the live Creator journey. */
-export async function createPpidInstitutionAdmin(
-  page: Page,
-  fixture: PlatformFixture,
-  input: { name: string; slug: string; email: string },
-) {
-  await page.goto("/platform/institutions");
-  await page.getByRole("button", { name: "Buat instansi" }).click();
-  await page.getByLabel("Nama instansi").fill(input.name);
-  await page.getByLabel("Slug").fill(input.slug);
-  await page.getByRole("button", { name: "Buat instansi", exact: true }).last().click();
-  await expect(page.getByText("Instansi berhasil dibuat.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: input.name }).click();
-  await page.getByLabel("Email admin instansi").fill(input.email);
-  await page.getByRole("button", { name: "Kirim undangan" }).click();
-  const institution = await fixture.admin.from("institutions").select("id").eq("slug", input.slug).single();
-  if (institution.error) throw institution.error;
-  fixture.institutionIds.push(institution.data.id);
-  let invitationId: string | null = null;
-  await expect.poll(async () => {
-    const invitation = await fixture.admin.from("invitations")
-      .select("id")
-      .eq("institution_id", institution.data.id)
-      .eq("email", input.email)
-      .maybeSingle();
-    if (invitation.error) throw invitation.error;
-    invitationId = invitation.data?.id ?? null;
-    return invitationId;
-  }, { timeout: 30_000, intervals: [250, 500, 1_000] }).toBeTruthy();
-  await fixture.bridgeInvitation(invitationId!, input.email, institution.data.id);
-  return { slug: input.slug, email: input.email, institutionId: institution.data.id };
 }
 
 export async function waitForSourceStatus(page: Page, title: string, expected = "Siap") {

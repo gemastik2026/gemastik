@@ -85,7 +85,7 @@ npm run resources:cutover -- --phase=clean-verify
 
 Integration and E2E suites are environment-gated: they exercise the full stack
 only when a hosted Supabase target is confirmed. The `npm test` baseline carries
-known pre-existing failures in skill-creator-pages, skill-revision-service, and
+known pre-existing failures in skill-revision-service and
 global-knowledge-authorization that exist at the base commit and are not part of
 this release's scope.
 

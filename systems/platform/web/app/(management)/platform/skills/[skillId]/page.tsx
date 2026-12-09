@@ -1,14 +1,11 @@
 import { notFound } from "next/navigation";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { requirePlatformManagementContext } from "@/lib/auth/access";
-import { createSkillRevisionService } from "@/lib/skills/service";
-import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { toStudioState } from "@/lib/skills/editor-state";
 import type { SkillStudioState } from "@/lib/skills/types";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
-import { getSkillTarget } from "@/lib/skills/queries";
+import { getSkillTargetFromApi } from "@/lib/skills/api-client";
 import type { PlatformManagementActorContext } from "@/lib/resources/management-context";
 import {
   saveSkillStudioAction,
@@ -21,19 +18,20 @@ import {
 async function loadEditor(
   management: PlatformManagementActorContext,
   skillId: string,
-): Promise<{ state: SkillStudioState; packageRevisionId: string | null; systemRole: "skill_creator_workflow" | null }> {
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillRevisionService(repository);
-  const target = await getSkillTarget({ management, skillId });
-  const loaded = await service.load({
-    scope: target.targetScope,
-    agentId: GLOBAL_AGENT_ID,
-    skillId,
-  });
+): Promise<{ state: SkillStudioState; packageRevisionId: string | null }> {
+  const target = await getSkillTargetFromApi(management, skillId);
+  const editor = target.detail.editor;
   return {
-    state: toStudioState(loaded),
-    packageRevisionId: loaded.packageRevisionId,
-    systemRole: loaded.systemRole,
+    state: toStudioState({
+      skillId: editor.skillId,
+      expectedLockVersion: editor.expectedLockVersion,
+      publicationStatus: target.skill.publicationStatus,
+      archivedAt: target.skill.archivedAt,
+      files: editor.files,
+      activePath: editor.activePath,
+      validation: editor.validation,
+    }),
+    packageRevisionId: editor.packageRevisionId,
   };
 }
 

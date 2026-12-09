@@ -1,0 +1,155 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+
+export type ApiResponse<T> = {
+  status: number;
+  ok: boolean;
+  data: T | null;
+  error: string | null;
+};
+
+export function apiInternalUrl(): string {
+  return (
+    process.env.API_INTERNAL_URL ??
+    process.env.NEXT_PUBLIC_API_URL ??
+    "http://127.0.0.1:4000"
+  ).replace(/\/+$/, "");
+}
+
+type CookieOptions = {
+  path?: string;
+  domain?: string;
+  maxAge?: number;
+  expires?: Date;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: "lax" | "strict" | "none";
+};
+
+function parseSetCookie(header: string): { name: string; value: string; options: CookieOptions } | null {
+  const [pair, ...attributes] = header.split(";").map((part) => part.trim());
+  const separator = pair.indexOf("=");
+  if (!pair || separator <= 0) return null;
+
+  const name = pair.slice(0, separator).trim();
+  const value = pair.slice(separator + 1).trim();
+  const options: CookieOptions = {};
+  for (const attribute of attributes) {
+    const [rawKey, ...rawValue] = attribute.split("=");
+    const key = rawKey.toLowerCase();
+    const attrValue = rawValue.join("=").trim();
+    if (key === "path" && attrValue) options.path = attrValue;
+    else if (key === "domain" && attrValue) options.domain = attrValue;
+    else if (key === "max-age" && attrValue) {
+      const maxAge = Number(attrValue);
+      if (Number.isFinite(maxAge)) options.maxAge = maxAge;
+    } else if (key === "expires" && attrValue) {
+      const expires = new Date(attrValue);
+      if (!Number.isNaN(expires.getTime())) options.expires = expires;
+    } else if (key === "httponly") options.httpOnly = true;
+    else if (key === "secure") options.secure = true;
+    else if (key === "samesite" && attrValue) {
+      const sameSite = attrValue.toLowerCase();
+      if (sameSite === "lax" || sameSite === "strict" || sameSite === "none") {
+        options.sameSite = sameSite;
+      }
+    }
+  }
+  return { name, value, options };
+}
+
+async function copySetCookies(response: Response): Promise<void> {
+  const headers = response.headers as Headers & { getSetCookie?: () => string[] };
+  const setCookies = headers.getSetCookie?.() ?? (
+    response.headers.get("set-cookie") ? [response.headers.get("set-cookie")!] : []
+  );
+  if (setCookies.length === 0) return;
+  try {
+    const store = await cookies();
+    for (const header of setCookies) {
+      const parsed = parseSetCookie(header);
+      if (!parsed) continue;
+      store.set(parsed.name, parsed.value, parsed.options);
+    }
+  } catch {
+    // Server Components cannot write cookies; server actions can.
+  }
+}
+
+export async function apiServerFetch(
+  path: string,
+  init: { method?: string; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const store = await cookies();
+  const cookieHeader = store
+    .getAll()
+    .map((cookie) => `${cookie.name}=${cookie.value}`)
+    .join("; ");
+  return fetch(`${apiInternalUrl()}${path}`, {
+    method: init.method ?? "GET",
+    headers: {
+      accept: "application/json, application/zip, application/octet-stream",
+      ...(cookieHeader ? { cookie: cookieHeader } : {}),
+      ...init.headers,
+    },
+    cache: "no-store",
+  });
+}
+
+export async function apiServerRequest<T>(
+  path: string,
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+    forwardCookies?: boolean;
+  } = {},
+): Promise<ApiResponse<T>> {
+  const store = await cookies();
+  const cookieHeader = store
+    .getAll()
+    .map((cookie) => `${cookie.name}=${cookie.value}`)
+    .join("; ");
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    origin: process.env.APP_URL ?? "http://localhost:3000",
+    ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+    ...(init.forwardCookies === false || !cookieHeader ? {} : { cookie: cookieHeader }),
+    ...init.headers,
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiInternalUrl()}${path}`, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+    });
+  } catch {
+    return { status: 503, ok: false, data: null, error: "API_UNAVAILABLE" };
+  }
+
+  await copySetCookies(response);
+
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  const error =
+    data && typeof data === "object" && "error" in data
+      ? String((data as { error: unknown }).error)
+      : response.ok
+        ? null
+        : "REQUEST_FAILED";
+
+  return {
+    status: response.status,
+    ok: response.ok,
+    data: (data as T | null) ?? null,
+    error,
+  };
+}
