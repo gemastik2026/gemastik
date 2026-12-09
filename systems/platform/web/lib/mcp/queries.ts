@@ -18,6 +18,11 @@ import {
   type ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
 import type { McpConnectionListItem } from "./types";
+import {
+  DEFAULT_PAGE_SIZE,
+  pageMeta,
+  parsePageParam,
+} from "@/lib/management/pagination";
 
 export type McpCollectionHealth = "unknown" | "healthy" | "unhealthy";
 
@@ -25,12 +30,18 @@ export type McpCollectionQuery = {
   search?: string;
   health?: McpCollectionHealth;
   cursor: StableCursor | null;
+  page?: number;
+  pageSize?: number;
   limit: 25;
 };
 
 export type McpCollectionPage = CursorPage<McpConnectionListItem> & {
   totalCount: number;
   filtered: boolean;
+  page?: number;
+  pageSize?: number;
+  totalItems?: number;
+  totalPages?: number;
 };
 
 export type McpConnectionQueryPort = {
@@ -40,8 +51,10 @@ export type McpConnectionQueryPort = {
     health?: McpCollectionHealth;
     cursor: StableCursor | null;
     limit: number;
+    page?: number;
+    pageSize?: number;
     order: Array<{ column: string; ascending: boolean }>;
-  }): Promise<{ items: McpConnectionListItem[]; totalCount: number }>;
+  }): Promise<{ items: McpConnectionListItem[]; totalCount: number; page?: number; pageSize?: number; totalItems?: number; totalPages?: number }>;
 };
 
 export type McpConnectionListPort = McpConnectionQueryPort;
@@ -101,7 +114,14 @@ export function parseMcpCollectionQuery(input: Record<string, SearchParamValue>)
   } catch {
     cursor = null;
   }
-  return { search, health, cursor, limit: 25 };
+  const requestedPage = readSearchParam(input.page);
+  return {
+    search,
+    health,
+    cursor,
+    ...(requestedPage ? { page: parsePageParam(requestedPage), pageSize: DEFAULT_PAGE_SIZE } : {}),
+    limit: 25,
+  };
 }
 
 export function parseMcpOwnerFilter(value: SearchParamValue): ResourceOwnerFilter {
@@ -125,6 +145,40 @@ export async function queryMcpConnectionPage({
   port: McpConnectionQueryPort;
 }): Promise<McpCollectionPage> {
   const effectiveFilter = effectiveOwnerFilter(management, ownerFilter);
+  const pageSize = query.pageSize ?? query.limit;
+  if (query.page !== undefined && !query.cursor) {
+    const result = await port.list({
+      ownerFilter: effectiveFilter,
+      search: query.search,
+      health: query.health,
+      cursor: null,
+      limit: pageSize,
+      page: query.page,
+      pageSize,
+      order: [
+        { column: "name", ascending: true },
+        { column: "id", ascending: true },
+      ],
+    });
+    const allowedRows = result.items.filter((row) => ownerMatches(row.owner, effectiveFilter));
+    const meta = pageMeta(
+      result.page ?? query.page,
+      result.pageSize ?? pageSize,
+      result.totalItems ?? result.totalCount,
+    );
+    return {
+      items: allowedRows,
+      previousCursor: null,
+      nextCursor: null,
+      totalCount: meta.totalItems,
+      filtered: Boolean(
+        query.search
+        || query.health
+        || (management.kind === "platform_admin" && ownerFilter.kind !== "all"),
+      ),
+      ...meta,
+    };
+  }
   const backwards = query.cursor?.direction === "previous";
   const result = await port.list({
     ownerFilter: effectiveFilter,
@@ -165,8 +219,15 @@ export async function getMcpConnectionPage(input: {
   return queryMcpConnectionPage({
     ...input,
     port: {
-      async list({ ownerFilter, search, health, cursor, limit }) {
-        const params = new URLSearchParams({ limit: String(limit) });
+      async list({ ownerFilter, search, health, cursor, limit, page, pageSize }) {
+        const params = new URLSearchParams();
+        if (page !== undefined) {
+          params.set("mode", "numbered");
+          params.set("page", String(page));
+          params.set("pageSize", String(pageSize ?? limit));
+        } else {
+          params.set("limit", String(limit));
+        }
         if (ownerFilter.kind === "institution") params.set("owner", ownerFilter.institutionId);
         if (ownerFilter.kind === "platform") params.set("owner", "platform");
         if (search) params.set("search", search);
@@ -176,11 +237,25 @@ export async function getMcpConnectionPage(input: {
           params.set("cursorId", cursor.id);
           params.set("cursorDirection", cursor.direction);
         }
-        const response = await apiServerRequest<{ items: McpConnectionListItem[]; totalCount: number }>(
+        const response = await apiServerRequest<{
+          items: McpConnectionListItem[];
+          totalCount: number;
+          page?: number;
+          pageSize?: number;
+          totalItems?: number;
+          totalPages?: number;
+        }>(
           `${mcpApiPath(input.management)}/collection?${params}`,
         );
         if (!response.ok || !response.data) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-        return response.data;
+        return {
+          items: response.data.items,
+          totalCount: response.data.totalCount ?? response.data.totalItems ?? 0,
+          page: response.data.page,
+          pageSize: response.data.pageSize,
+          totalItems: response.data.totalItems,
+          totalPages: response.data.totalPages,
+        };
       },
     },
   });

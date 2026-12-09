@@ -20,6 +20,8 @@ export default async function PlatformMcpConnectionsPage({ searchParams }: {
     ? undefined
     : ownerFilter.kind === "platform" ? "platform" : ownerFilter.institutionId;
   const query = parseMcpCollectionQuery(raw);
+  query.page = query.page ?? 1;
+  query.cursor = null;
   const [page, ownerOptions] = await Promise.all([
     getPage({ management, ownerFilter, query }),
     getMcpOwnerFilterOptions(management),

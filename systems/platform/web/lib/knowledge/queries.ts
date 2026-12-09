@@ -27,6 +27,11 @@ import type {
   KnowledgeSourceKind,
   KnowledgeSourceListItem,
 } from "./types";
+import {
+  DEFAULT_PAGE_SIZE,
+  pageMeta,
+  parsePageParam,
+} from "@/lib/management/pagination";
 
 export const KNOWLEDGE_ITEM_PAGE_SIZE = 25;
 
@@ -56,6 +61,8 @@ export type KnowledgeCollectionQuery = {
   type?: KnowledgeSourceKind;
   status?: KnowledgeProcessingStatus;
   cursor: StableCursor | null;
+  page?: number;
+  pageSize?: number;
   limit: 25;
 };
 
@@ -68,6 +75,10 @@ export type KnowledgeCollectionPage = CursorPage<KnowledgeCollectionItem> & {
   filtered: boolean;
   statusCounts: Record<KnowledgeProcessingStatus, number>;
   totalCount: number;
+  page?: number;
+  pageSize?: number;
+  totalItems?: number;
+  totalPages?: number;
 };
 
 export type KnowledgeCollectionPort = {
@@ -78,8 +89,10 @@ export type KnowledgeCollectionPort = {
     status?: KnowledgeProcessingStatus;
     cursor: StableCursor | null;
     limit: number;
+    page?: number;
+    pageSize?: number;
     order: Array<{ column: string; ascending: boolean }>;
-  }): Promise<{ items: KnowledgeCollectionItem[]; totalCount: number }>;
+  }): Promise<{ items: KnowledgeCollectionItem[]; totalCount: number; page?: number; pageSize?: number; totalItems?: number; totalPages?: number }>;
   statusCounts(input: {
     ownerFilter: ResourceOwnerFilter;
   }): Promise<Record<KnowledgeProcessingStatus, number>>;
@@ -133,7 +146,15 @@ export function parseKnowledgeCollectionQuery(input: Record<string, SearchParamV
   } catch {
     cursor = null;
   }
-  return { search, type, status, cursor, limit: 25 };
+  return {
+    search,
+    type,
+    status,
+    cursor,
+    page: readSearchParam(input.page) ? parsePageParam(input.page) : undefined,
+    pageSize: DEFAULT_PAGE_SIZE,
+    limit: 25,
+  };
 }
 
 export function getKnowledgeItemsQuery(
@@ -315,11 +336,21 @@ function createApiKnowledgeCollectionPort(
       params.set("cursorId", input.cursor.id);
       params.set("cursorDirection", input.cursor.direction);
     }
-    params.set("limit", String(input.limit));
+    if (input.page !== undefined) {
+      params.set("mode", "numbered");
+      params.set("page", String(input.page));
+      params.set("pageSize", String(input.pageSize ?? input.limit));
+    } else {
+      params.set("limit", String(input.limit));
+    }
 
     const result = await apiServerRequest<{
       items: KnowledgeCollectionApiRow[];
       totalCount: number;
+      page?: number;
+      pageSize?: number;
+      totalItems?: number;
+      totalPages?: number;
     }>(`${basePath}/collection?${params.toString()}`);
     if (!result.ok || !result.data) {
       throw new Error("Daftar sumber pengetahuan tidak dapat dimuat.");
@@ -333,7 +364,11 @@ function createApiKnowledgeCollectionPort(
         updatedAt: row.updated_at,
         owner: ownerFromApiRow(row),
       })),
-      totalCount: result.data.totalCount,
+      totalCount: result.data.totalCount ?? result.data.totalItems ?? 0,
+      page: result.data.page,
+      pageSize: result.data.pageSize,
+      totalItems: result.data.totalItems,
+      totalPages: result.data.totalPages,
     };
   }
 
@@ -369,6 +404,45 @@ export async function queryKnowledgeCollection(input: {
   port: KnowledgeCollectionPort;
 }): Promise<KnowledgeCollectionPage> {
   const effectiveFilter = effectiveOwnerFilter(input.management, input.ownerFilter);
+  const pageSize = input.query.pageSize ?? input.query.limit;
+  if (input.query.page !== undefined && !input.query.cursor) {
+    const result = await input.port.list({
+      ownerFilter: effectiveFilter,
+      search: input.query.search,
+      type: input.query.type,
+      status: input.query.status,
+      cursor: null,
+      limit: pageSize,
+      page: input.query.page,
+      pageSize,
+      order: [
+        { column: "updated_at", ascending: false },
+        { column: "id", ascending: false },
+      ],
+    });
+    const allowedRows = result.items.filter((item) => ownerMatches(item.owner, effectiveFilter));
+    const meta = pageMeta(
+      result.page ?? input.query.page,
+      result.pageSize ?? pageSize,
+      result.totalItems ?? result.totalCount,
+    );
+    const statusCounts = await input.port.statusCounts({ ownerFilter: effectiveFilter });
+    return {
+      items: allowedRows,
+      nextCursor: null,
+      previousCursor: null,
+      hasActiveJobs: hasActiveJobs(statusCounts),
+      filtered: Boolean(
+        input.query.search
+        || input.query.type
+        || input.query.status
+        || (input.management.kind === "platform_admin" && input.ownerFilter.kind !== "all"),
+      ),
+      statusCounts,
+      totalCount: meta.totalItems,
+      ...meta,
+    };
+  }
   const backwards = input.query.cursor?.direction === "previous";
   const result = await input.port.list({
     ownerFilter: effectiveFilter,

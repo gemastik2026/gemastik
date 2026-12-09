@@ -2,6 +2,8 @@ import "server-only";
 
 import { appendAuditEvent, type AuditEventInput } from "@/lib/audit/service";
 import { apiServerRequest } from "@/lib/api/server-request";
+import type { PageMeta } from "@/lib/management/pagination";
+import { pageMeta, parsePageParam, DEFAULT_PAGE_SIZE } from "@/lib/management/pagination";
 import { invalidateGovAgentRuntimeCache } from "@/lib/gov-agent/runtime-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { institutionLogoUrl } from "./logo";
@@ -271,11 +273,15 @@ export async function listPlatformInstitutions(): Promise<PlatformInstitutionLis
 export type PlatformInstitutionDetail = {
   institution: PlatformInstitutionListItem & { logoUrl: string };
   members: Array<{ id: string; email: string; displayName: string | null; status: "active" | "inactive" }>;
+  membersPage: PageMeta;
 };
 
 export async function getPlatformInstitutionDetail(
   institutionId: string,
+  options: { membersPage?: number; pageSize?: number } = {},
 ): Promise<PlatformInstitutionDetail | null> {
+  const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+  const membersPage = parsePageParam(options.membersPage ?? 1);
   const result = await apiServerRequest<{
     institution: PlatformInstitutionApiRow;
     members: Array<{
@@ -284,10 +290,14 @@ export async function getPlatformInstitutionDetail(
       display_name: string | null;
       status: "active" | "inactive";
     }>;
-  }>(`/api/platform/institutions/${institutionId}`);
+    membersPage?: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  }>(`/api/platform/institutions/${institutionId}?membersPage=${membersPage}&membersPageSize=${pageSize}`);
   if (result.status === 404) return null;
   if (!result.ok || !result.data) throw new Error("Detail instansi tidak dapat dimuat.");
   const { institution, members } = result.data;
+  const meta = result.data.membersPage
+    ? pageMeta(result.data.membersPage.page, result.data.membersPage.pageSize, result.data.membersPage.totalItems)
+    : pageMeta(membersPage, pageSize, members.length);
   return {
     institution: {
       id: institution.id,
@@ -304,5 +314,6 @@ export async function getPlatformInstitutionDetail(
       displayName: item.display_name,
       status: item.status,
     })),
+    membersPage: meta,
   };
 }

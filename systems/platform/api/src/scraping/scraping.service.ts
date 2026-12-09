@@ -4,6 +4,13 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { z } from "zod";
 import { AppError } from "../common/errors";
+import {
+  effectivePage,
+  isNumberedPageQuery,
+  numberedPage,
+  numberedPageOffset,
+  parsePageWindow,
+} from "../common/pagination";
 
 export type ScrapeScope = {
   actorId: string;
@@ -19,6 +26,12 @@ export type ScrapeCollectionQuery = {
   search?: string;
   cursor?: string;
   limit?: string;
+  mode?: string;
+  page?: string;
+  pageSize?: string;
+  resultsPage?: string;
+  discoveriesPage?: string;
+  attemptsPage?: string;
 };
 
 const SCRAPE_JOB_STATES = [
@@ -72,6 +85,13 @@ type CreateBody = {
 function checksum(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
+
+export type ScrapeDetailPages = {
+  resultsPage?: number;
+  discoveriesPage?: number;
+  attemptsPage?: number;
+  pageSize?: number;
+};
 
 @Injectable()
 export class ScrapingService {
@@ -179,6 +199,42 @@ export class ScrapingService {
       this.ownerFilter(scope, stringParameter(query.owner)),
       normalizedQuery,
     );
+
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.web_scrape_jobs j
+           join public.knowledge_spaces ks on ks.id = j.knowledge_space_id
+          where ${filter.sql}`,
+        filter.params,
+      );
+      const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+      const page = effectivePage(window.page, totalItems, window.pageSize);
+      const items = await this.dataSource.query(
+        `select j.id, j.knowledge_space_id, j.operation::text as operation,
+                j.source_url, j.state::text as state, j.attempt_count, j.counts,
+                j.last_error_code, j.last_error_summary, j.options_purged_at,
+                j.reviewed_at, j.terminal_at, j.created_at, j.updated_at,
+                ks.owner_scope::text as owner_scope, ks.institution_id,
+                inst.slug::text as institution_slug, inst.name as institution_name,
+                inst.status::text as institution_status
+           from public.web_scrape_jobs j
+           join public.knowledge_spaces ks on ks.id = j.knowledge_space_id
+           left join public.institutions inst on inst.id = ks.institution_id
+          where ${filter.sql}
+          order by j.created_at desc, j.id desc
+          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+        [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+      );
+      return numberedPage({
+        items,
+        page,
+        pageSize: window.pageSize,
+        totalItems,
+      });
+    }
+
     const cursor = decodeJobCursor(stringParameter(query.cursor));
     const requestedLimit = Number.parseInt(stringParameter(query.limit) ?? "", 10);
     const limit = Number.isFinite(requestedLimit)
@@ -236,7 +292,7 @@ export class ScrapingService {
     return counts;
   }
 
-  async get(scope: ScrapeScope, jobId: string) {
+  async get(scope: ScrapeScope, jobId: string, pages?: ScrapeDetailPages) {
     const spaceId = await this.spaceId(scope);
     const [job] = await this.dataSource.query(
       `select id, operation::text as operation, source_url, state::text as state,
@@ -247,16 +303,78 @@ export class ScrapingService {
       [jobId, spaceId],
     );
     if (!job) throw new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
-    const results = await this.dataSource.query(
-      `select id, canonical_url, final_url, media_type, title, state::text as state,
-              result_kind::text as result_kind, failure_code, created_at
-         from public.web_scrape_item_revisions
-        where job_id = $1 and knowledge_space_id = $2
-        order by created_at desc
-        limit 100`,
+    if (!pages) {
+      const results = await this.dataSource.query(
+        `select id, canonical_url, final_url, media_type, title, state::text as state,
+                result_kind::text as result_kind, failure_code, created_at
+           from public.web_scrape_item_revisions
+          where job_id = $1 and knowledge_space_id = $2
+          order by created_at desc, id desc
+          limit 100`,
+        [jobId, spaceId],
+      );
+      return { job, results };
+    }
+    const pageSize = Math.min(Math.max(pages.pageSize ?? 25, 1), 100);
+
+    const loadPage = async (kind: "content" | "discovery", requestedPage: number) => {
+      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.web_scrape_item_revisions
+          where job_id = $1 and knowledge_space_id = $2 and result_kind::text = $3`,
+        [jobId, spaceId, kind],
+      );
+      const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+      const page = effectivePage(requestedPage, totalItems, pageSize);
+      const items = await this.dataSource.query(
+        `select id, canonical_url, final_url, media_type, title, state::text as state,
+                result_kind::text as result_kind, failure_code, created_at
+           from public.web_scrape_item_revisions
+          where job_id = $1 and knowledge_space_id = $2 and result_kind::text = $3
+          order by created_at desc, id desc
+          limit $4 offset $5`,
+        [jobId, spaceId, kind, pageSize, numberedPageOffset(page, pageSize)],
+      );
+      return numberedPage({ items, page, pageSize, totalItems });
+    };
+
+    const [resultsPage, discoveriesPage] = await Promise.all([
+      loadPage("content", pages.resultsPage ?? 1),
+      loadPage("discovery", pages.discoveriesPage ?? 1),
+    ]);
+
+    const [attemptTotalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      `select count(*)::text as count
+         from public.web_scrape_runs
+        where job_id = $1 and knowledge_space_id = $2`,
       [jobId, spaceId],
     );
-    return { job, results };
+    const attemptTotal = Number.parseInt(attemptTotalRow?.count ?? "0", 10);
+    const attemptsPageNumber = effectivePage(pages.attemptsPage ?? 1, attemptTotal, pageSize);
+    const attempts = await this.dataSource.query(
+      `select id, attempt, state::text as state, counts, failure_code,
+              failure_summary, started_at, completed_at
+         from public.web_scrape_runs
+        where job_id = $1 and knowledge_space_id = $2
+        order by attempt asc, id asc
+        limit $3 offset $4`,
+      [jobId, spaceId, pageSize, numberedPageOffset(attemptsPageNumber, pageSize)],
+    );
+
+    return {
+      job,
+      results: resultsPage.items,
+      resultsPage,
+      discoveries: discoveriesPage.items,
+      discoveriesPage,
+      attempts,
+      attemptsPage: numberedPage({
+        items: attempts,
+        page: attemptsPageNumber,
+        pageSize,
+        totalItems: attemptTotal,
+      }),
+    };
   }
 
   async create(scope: ScrapeScope, body: unknown, key: string) {

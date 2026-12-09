@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import type { KnowledgeIntakeListItem } from "@/lib/knowledge/types";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL" } as const;
@@ -11,10 +13,13 @@ const kindLabels = { file: "File", text: "Teks", url: "URL" } as const;
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 
-export function KnowledgeIntakeQueue({ institutionSlug: _institutionSlug, routeContext: _routeContext, items }: {
+export function KnowledgeIntakeQueue({ institutionSlug: _institutionSlug, routeContext: _routeContext, items, pagination, pathname, current }: {
   institutionSlug?: string;
   routeContext?: { portal: "platform" | "workspace"; basePath: string; apiBasePath: string };
   items: KnowledgeIntakeListItem[];
+  pagination?: PageMeta;
+  pathname?: string;
+  current?: Record<string, string | undefined>;
 }) {
   if (items.length === 0) return null;
 
@@ -72,6 +77,13 @@ export function KnowledgeIntakeQueue({ institutionSlug: _institutionSlug, routeC
         Dokumen yang belum menjadi Knowledge Items. Selesaikan unggah, parsing, atau review untuk mengindeksnya.
       </p>
       <ResponsiveCollection label="Pending intake" table={table} cards={cards} />
+      {pagination && pathname ? <NumberedPagination
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        totalItems={pagination.totalItems}
+        hrefForPage={(page) => paginationHref(pathname, current ?? {}, "intakePage", page)}
+        label="Navigasi halaman pending intake"
+      /> : null}
     </section>
   );
 }

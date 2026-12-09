@@ -3,7 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
-import { parseCursor, readSearchParam, quotePostgrestValue, type SearchParamValue, type StableCursor } from "@/lib/management/query";
+import { parseCursor, readSearchParam, type SearchParamValue, type StableCursor } from "@/lib/management/query";
+import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 import type { ScrapeConfigState, CandidateState } from "./job-types";
 import type {
   CursorPage,
@@ -293,7 +294,15 @@ export function parseScrapeJobCollectionQuery(input: Record<string, SearchParamV
         : null;
     } catch { cursor = null; }
   }
-  return { operation, state, search, cursor, limit: 25 };
+  return {
+    operation,
+    state,
+    search,
+    cursor,
+    page: parsePageParam(input.page),
+    pageSize: DEFAULT_PAGE_SIZE,
+    limit: 25,
+  };
 }
 
 const SAFE_JOB_COLUMNS = [
@@ -477,19 +486,39 @@ async function loadSafeJob(
   return (data as Record<string, unknown> | null) ?? null;
 }
 
+function applyRange<T>(builder: T, from: number, to: number): T {
+  const ranged = builder as unknown as {
+    range?: (from: number, to: number) => T;
+    limit: (value: number) => T;
+  };
+  return typeof ranged.range === "function"
+    ? ranged.range(from, to)
+    : ranged.limit(to - from + 1);
+}
+
 async function loadSafeAttempts(
   supabase: ReturnType<typeof createAdminSupabase>,
   spaceIds: string[],
   jobId: string,
-): Promise<ScrapeJobDetailView["attempts"]> {
-  const { data, error } = await supabase.from("web_scrape_runs")
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<CursorPage<ScrapeJobDetailView["attempts"][number]>> {
+  const { count, error: countError } = await supabase.from("web_scrape_runs")
+    .select("id", { count: "exact", head: true })
+    .in("knowledge_space_id", spaceIds)
+    .eq("job_id", jobId);
+  if (countError) throw new Error("Percobaan tidak dapat dimuat.");
+  const totalItems = count ?? 0;
+  const effective = pageMeta(page, pageSize, totalItems).page;
+  const from = (effective - 1) * pageSize;
+  const { data, error } = await applyRange(supabase.from("web_scrape_runs")
     .select(SAFE_RUN_COLUMNS)
     .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId)
-    .order("attempt", { ascending: true });
+    .order("attempt", { ascending: true }), from, from + pageSize - 1);
   if (error) throw new Error("Percobaan tidak dapat dimuat.");
   const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
-  return rows.map((row) => ({
+  const items = rows.map((row) => ({
     id: row.id as string,
     attempt: row.attempt as number,
     state: mapRunState(row.state as string),
@@ -500,51 +529,84 @@ async function loadSafeAttempts(
     startedAt: (row.started_at as string | null) ?? null,
     completedAt: (row.completed_at as string | null) ?? null,
   }));
+  return {
+    items,
+    nextCursor: null,
+    ...pageMeta(effective, pageSize, totalItems),
+  };
 }
 
-async function loadSafeResults(
+async function loadSafeResultsPage(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
   spaceIds: string[],
   jobId: string,
-  cursor: string | null,
+  kind: ScrapeResultKind,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
 ): Promise<CursorPage<ScrapeResultSummary>> {
-  const limit = 25;
-  const plusOne = limit + 1;
-  let builder = supabase.from("web_scrape_item_revisions")
+  const { count, error: countError } = await supabase.from("web_scrape_item_revisions")
+    .select("id", { count: "exact", head: true })
+    .in("knowledge_space_id", spaceIds)
+    .eq("job_id", jobId)
+    .eq("result_kind", kind);
+  if (countError) throw new Error("Hasil tidak dapat dimuat.");
+  const totalItems = count ?? 0;
+  const effective = pageMeta(page, pageSize, totalItems).page;
+  const from = (effective - 1) * pageSize;
+  const { data, error } = await applyRange(supabase.from("web_scrape_item_revisions")
     .select(SAFE_RESULT_COLUMNS)
     .in("knowledge_space_id", spaceIds)
-    .eq("job_id", jobId);
-  if (cursor) {
-    const [createdAt, id] = decodeCursor(cursor);
-    builder = builder.or(
-      `created_at.lt.${quotePostgrestValue(createdAt)},and(created_at.eq.${quotePostgrestValue(createdAt)},id.lt.${quotePostgrestValue(id)})`,
-    );
-  }
-  const { data, error } = await builder
+    .eq("job_id", jobId)
+    .eq("result_kind", kind)
     .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(plusOne);
+    .order("id", { ascending: false }), from, from + pageSize - 1);
   if (error) throw new Error("Hasil tidak dapat dimuat.");
-  const rows = ((data as unknown as Array<Record<string, unknown>> | null) ?? []).slice(0, limit);
-  const hasMore = ((data as unknown as Array<Record<string, unknown>> | null)?.length ?? 0) > limit;
+  const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
   const sourceIds = [...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
   const links = await loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
   const items = rows.map((row) => mapResultSummary(row, links));
   return {
     items,
-    nextCursor: hasMore && items.length > 0
-      ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
-      : null,
+    nextCursor: null,
+    ...pageMeta(effective, pageSize, totalItems),
   };
 }
 
-async function loadKnowledgeLinks(
+async function loadAllDiscoveryResults(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
   spaceIds: string[],
   jobId: string,
-): Promise<KnowledgeItemLink[]> {
+): Promise<ScrapeResultSummary[]> {
+  const chunkSize = 1_000;
+  const rows: Array<Record<string, unknown>> = [];
+  for (let offset = 0; ; offset += chunkSize) {
+    const { data, error } = await applyRange(supabase.from("web_scrape_item_revisions")
+      .select(SAFE_RESULT_COLUMNS)
+      .in("knowledge_space_id", spaceIds)
+      .eq("job_id", jobId)
+      .eq("result_kind", "discovery")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false }), offset, offset + chunkSize - 1);
+    if (error) throw new Error("Penemuan tidak dapat dimuat.");
+    const chunk = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
+    rows.push(...chunk);
+    if (chunk.length < chunkSize) break;
+  }
+  const sourceIds = [...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
+  const links = await loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
+  return rows.map((row) => mapResultSummary(row, links));
+}
+
+async function loadKnowledgeLinksPage(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  context: KnowledgeAuthorizationContext,
+  spaceIds: string[],
+  jobId: string,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<CursorPage<KnowledgeItemLink>> {
   const { data, error } = await supabase.from("web_scrape_item_revisions")
     .select("knowledge_source_id")
     .in("knowledge_space_id", spaceIds)
@@ -552,7 +614,16 @@ async function loadKnowledgeLinks(
     .not("knowledge_source_id", "is", null);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
   const sourceIds = [...new Set((data ?? []).map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
-  return loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
+  sourceIds.sort();
+  const totalItems = sourceIds.length;
+  const effective = pageMeta(page, pageSize, totalItems).page;
+  const pageSourceIds = sourceIds.slice((effective - 1) * pageSize, effective * pageSize);
+  const items = await loadKnowledgeLinksForIds(supabase, context, spaceIds, pageSourceIds);
+  return {
+    items,
+    nextCursor: null,
+    ...pageMeta(effective, pageSize, totalItems),
+  };
 }
 
 export async function getScrapeJobCollection(input: {
@@ -562,15 +633,46 @@ export async function getScrapeJobCollection(input: {
 }): Promise<CursorPage<ScrapeJobSummary>> {
   assertTrustedContext(input.context);
   const limit = Math.min(Math.max(input.query.limit, 1), 100);
+  const pageSize = input.query.pageSize ?? DEFAULT_PAGE_SIZE;
   const params = new URLSearchParams();
   const owner = ownerQueryValue(input.ownerFilter);
   if (owner) params.set("owner", owner);
   if (input.query.operation) params.set("operation", input.query.operation);
   if (input.query.state) params.set("state", input.query.state);
   if (input.query.search) params.set("search", input.query.search);
+
+  if (input.query.page !== undefined) {
+    const numberedParams = new URLSearchParams(params);
+    numberedParams.set("mode", "numbered");
+    numberedParams.set("page", String(input.query.page ?? 1));
+    numberedParams.set("pageSize", String(pageSize));
+    const result = await apiServerRequest<{
+      items: ScrapeJobApiRow[];
+      page?: number;
+      pageSize?: number;
+      totalItems?: number;
+      totalPages?: number;
+    }>(
+      `${scrapeApiBasePath(input.context)}/collection?${numberedParams.toString()}`,
+    );
+    if (!result.ok || !result.data) {
+      throw new Error("Daftar pekerjaan tidak dapat dimuat.");
+    }
+    const items = result.data.items.map((row) => mapJobSummary(row, ownerFromJobRow(row)));
+    const meta = pageMeta(
+      result.data.page ?? input.query.page,
+      result.data.pageSize ?? pageSize,
+      result.data.totalItems ?? items.length,
+    );
+    return {
+      items: items.slice(0, meta.pageSize),
+      nextCursor: null,
+      ...meta,
+    };
+  }
+
   if (input.query.cursor) params.set("cursor", input.query.cursor);
   params.set("limit", String(limit + 1));
-
   const result = await apiServerRequest<{ items: ScrapeJobApiRow[] }>(
     `${scrapeApiBasePath(input.context)}/collection?${params.toString()}`,
   );
@@ -614,11 +716,13 @@ export async function getScrapeJobDetail(input: {
   const supabase = createAdminSupabase();
   const jobId = z.uuid().parse(input.jobId);
   const spaceIds = await resolveSpaceIds(supabase, input.context);
-  const [job, attempts, results, knowledgeLinks] = await Promise.all([
+  const [job, attempts, results, discoveries, allDiscoveries, knowledgeLinks] = await Promise.all([
     loadSafeJob(supabase, spaceIds, jobId),
-    loadSafeAttempts(supabase, spaceIds, jobId),
-    loadSafeResults(supabase, input.context, spaceIds, jobId, input.query.cursor),
-    loadKnowledgeLinks(supabase, input.context, spaceIds, jobId),
+    loadSafeAttempts(supabase, spaceIds, jobId, input.query.attemptsPage ?? 1),
+    loadSafeResultsPage(supabase, input.context, spaceIds, jobId, "content", input.query.resultsPage ?? 1),
+    loadSafeResultsPage(supabase, input.context, spaceIds, jobId, "discovery", input.query.discoveriesPage ?? 1),
+    loadAllDiscoveryResults(supabase, input.context, spaceIds, jobId),
+    loadKnowledgeLinksPage(supabase, input.context, spaceIds, jobId, input.query.knowledgeLinksPage ?? 1),
   ]);
   if (!job) return null;
   const owners = await loadJobOwners(
@@ -629,9 +733,15 @@ export async function getScrapeJobDetail(input: {
   if (!owner) throw new Error("RESOURCE_OWNER_INVALID");
   return {
     ...mapJobSummary(job, owner),
-    attempts,
+    attempts: attempts.items,
+    attemptsPage: attempts,
     results,
-    knowledgeLinks,
+    resultsPage: results,
+    discoveries,
+    discoveriesPage: discoveries,
+    allDiscoveries,
+    knowledgeLinks: knowledgeLinks.items,
+    knowledgeLinksPage: knowledgeLinks,
     reviewedAt: (job.reviewed_at as string | null) ?? null,
     terminalAt: (job.terminal_at as string | null) ?? null,
   };

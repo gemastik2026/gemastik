@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { PageState } from "@/components/admin/page-state";
 import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/table";
 import { ACTIVE_JOB_STATES, POLL_DELAYS_MS, useVisibilityPolling } from "@/hooks/use-visibility-polling";
 import { hrefWithQuery } from "@/lib/management/query";
+import { paginationHref } from "@/lib/management/pagination";
 import type {
   CursorPage,
   ScrapeJobCounts,
@@ -42,6 +44,8 @@ export type ScrapeJobCollectionQuery = {
   state: string | null;
   search: string | null;
   cursor: string | null;
+  page?: number;
+  pageSize?: number;
 };
 
 export const OPERATION_LABELS: Record<ScrapeJobOperation, string> = {
@@ -120,6 +124,11 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
       if (current?.state) params.set("state", current.state);
       if (current?.search) params.set("search", current.search);
       if (current?.cursor) params.set("cursor", current.cursor);
+      if (current?.page !== undefined) {
+        params.set("mode", "numbered");
+        params.set("page", String(current.page));
+      }
+      if (current?.pageSize) params.set("pageSize", String(current.pageSize));
       if (ownerFilter) params.set("owner", ownerFilter);
       const serialized = params.toString();
       const response = await fetch(
@@ -154,7 +163,9 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
     operation: query?.operation ?? undefined,
     state: query?.state ?? undefined,
     search: query?.search ?? undefined,
+    ...(query?.page !== undefined ? { page: String(query.page) } : {}),
   };
+  const showNumberedPagination = display.page !== undefined && display.totalItems !== undefined;
 
   const detailHref = (id: string) => routeContext
     ? `${routeContext.basePath}/web-scraping/jobs/${id}`
@@ -241,7 +252,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
         {STATE_ORDER.filter((state) => counts[state] > 0).map((state) => (
           <Link
             key={state}
-            href={hrefWithQuery(pathname, current, { state: state === query?.state ? null : state })}
+            href={hrefWithQuery(pathname, current, { state: state === query?.state ? null : state, cursor: null, page: null })}
             className="inline-flex h-7 items-center gap-1.5 rounded-full border border-input px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             {STATE_LABELS[state]} {counts[state]}
@@ -253,10 +264,15 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
       ) : (
         <ResponsiveCollection label="Scrape jobs" table={table} cards={cards} />
       )}
-      <CursorPagination
+      {showNumberedPagination ? <NumberedPagination
+        page={display.page ?? 1}
+        pageSize={display.pageSize ?? query?.pageSize ?? 25}
+        totalItems={display.totalItems ?? 0}
+        hrefForPage={(target) => paginationHref(pathname, current, "page", target)}
+      /> : <CursorPagination
         previousHref={null}
-        nextHref={display.nextCursor ? hrefWithQuery(pathname, current, { cursor: display.nextCursor }) : null}
-      />
+        nextHref={display.nextCursor ? hrefWithQuery(pathname, current, { cursor: display.nextCursor, page: null }) : null}
+      />}
     </div>
   );
 }

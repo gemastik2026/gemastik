@@ -15,6 +15,11 @@ import { Type } from "class-transformer";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin } from "../common/access";
+import {
+  isNumberedPageQuery,
+  parsePageWindow,
+  type NumberedPageQuery,
+} from "../common/pagination";
 import { SkillsService, type SkillScope } from "./skills.service";
 
 class LifecycleDto {
@@ -227,16 +232,28 @@ export class PlatformSkillsController {
   @Get()
   async list(
     @CurrentActor() actor: RequestActor | undefined,
-    @Query("search") search?: string,
-    @Query("status") status?: string,
-    @Query("owner") owner?: string,
+    @Query() query: NumberedPageQuery & {
+      search?: string;
+      status?: string;
+      owner?: string;
+    },
   ) {
     const scope = platformScope(actor);
     let ownerInstitutionId: string | null | undefined;
-    if (owner === "platform") ownerInstitutionId = null;
-    else if (owner && owner !== "all") ownerInstitutionId = owner;
+    if (query.owner === "platform") ownerInstitutionId = null;
+    else if (query.owner && query.owner !== "all") ownerInstitutionId = query.owner;
+    const filters = {
+      search: query.search,
+      status: query.status,
+      ownerInstitutionId,
+    };
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      const page = await this.skills.listPage(scope, filters, window);
+      return { ...page, skills: page.items };
+    }
     return {
-      skills: await this.skills.list(scope, { search, status, ownerInstitutionId }),
+      skills: await this.skills.list(scope, filters),
     };
   }
 

@@ -10,18 +10,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { parsePageParam } from "@/lib/management/pagination";
 import { queryInstitutions, type InstitutionQuery } from "@/lib/institutions/queries";
 
 export default async function PlatformInstitutionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; status?: string; cursor?: string }>;
+  searchParams: Promise<{ search?: string; status?: string; page?: string; cursor?: string }>;
 }) {
   const params = await searchParams;
-  const query: InstitutionQuery = {};
+  const query: InstitutionQuery = { page: parsePageParam(params.page) };
   if (params.search) query.search = params.search;
   if (params.status === "active" || params.status === "inactive") query.status = params.status;
-  if (params.cursor) query.cursor = params.cursor;
 
   const result = await queryInstitutions(query);
 
@@ -43,7 +43,13 @@ export default async function PlatformInstitutionsPage({
           </Dialog>
         }
       />
-      <InstitutionCollection items={result.items} query={query} nextCursor={result.nextCursor} />
+      <InstitutionCollection
+        items={result.items}
+        query={query}
+        page={result.page}
+        pageSize={result.pageSize}
+        totalItems={result.totalItems}
+      />
     </div>
   );
 }

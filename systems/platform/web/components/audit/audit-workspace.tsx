@@ -2,8 +2,10 @@ import { AuditTable } from "@/components/audit/audit-table";
 import { AuditActiveFilters } from "@/components/audit/audit-active-filters";
 import { AuditFilters } from "@/components/audit/audit-filters";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { PageState } from "@/components/admin/page-state";
 import { hrefWithQuery } from "@/lib/management/query";
+import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import type { AuditListItem, AuditOwnerOption } from "@/lib/audit/service";
 
 type FilterValues = Partial<Record<"actor" | "action" | "object" | "result" | "owner" | "start" | "end", string>>;
@@ -18,6 +20,7 @@ export function AuditWorkspace({
   nextCursor,
   pathname,
   current,
+  pageInfo,
 }: {
   scope?: "platform" | "workspace";
   institutionSlug?: string;
@@ -28,6 +31,7 @@ export function AuditWorkspace({
   nextCursor: string | null;
   pathname: string;
   current: Record<string, string | undefined>;
+  pageInfo?: PageMeta;
 }) {
   const showOwner = scope === "platform";
   const ownerLabels = Object.fromEntries([
@@ -59,9 +63,14 @@ export function AuditWorkspace({
               : "Aktivitas administratif akan muncul di sini."
           }
         />}
-    <CursorPagination
+    {pageInfo ? <NumberedPagination
+      page={pageInfo.page}
+      pageSize={pageInfo.pageSize}
+      totalItems={pageInfo.totalItems}
+      hrefForPage={(page) => paginationHref(pathname, current, "page", page)}
+    /> : <CursorPagination
       previousHref={previousCursor ? hrefWithQuery(pathname, current, { cursor: previousCursor }) : null}
       nextHref={nextCursor ? hrefWithQuery(pathname, current, { cursor: nextCursor }) : null}
-    />
+    />}
   </div>;
 }

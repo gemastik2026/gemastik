@@ -29,6 +29,10 @@ export type SafeFailure = { code: string; summary: string };
 export type CursorPage<T> = {
   items: T[];
   nextCursor: string | null;
+  page?: number;
+  pageSize?: number;
+  totalItems?: number;
+  totalPages?: number;
 };
 export type KnowledgeItemLink = {
   sourceId: string;
@@ -86,8 +90,14 @@ export type ScrapeJobSummary = {
 };
 export type ScrapeJobDetailView = ScrapeJobSummary & {
   attempts: ScrapeJobAttemptSummary[];
+  attemptsPage?: CursorPage<ScrapeJobAttemptSummary>;
   results: CursorPage<ScrapeResultSummary>;
+  resultsPage?: CursorPage<ScrapeResultSummary>;
+  discoveries?: CursorPage<ScrapeResultSummary>;
+  discoveriesPage?: CursorPage<ScrapeResultSummary>;
+  allDiscoveries?: ScrapeResultSummary[];
   knowledgeLinks: KnowledgeItemLink[];
+  knowledgeLinksPage?: CursorPage<KnowledgeItemLink>;
   reviewedAt: string | null;
   terminalAt: string | null;
 };

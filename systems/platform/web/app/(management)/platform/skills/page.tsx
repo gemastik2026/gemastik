@@ -1,8 +1,11 @@
 import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { getSkillCollection, getSkillOwnerFilterOptions } from "@/lib/skills/queries";
 import { parseResourceOwnerFilter } from "@/lib/resources/management-context";
+import { parsePageParam } from "@/lib/management/pagination";
+import { readSearchParam } from "@/lib/management/query";
 import { SkillCollection } from "@/components/agents/skill-collection";
 import { PageHeader } from "@/components/admin/page-header";
+import type { SkillCollectionFilter } from "@/lib/skills/types";
 import {
   loadSkillCollectionAction,
   publishSkillAction,
@@ -13,6 +16,15 @@ import {
   duplicateSkillCollectionAction,
 } from "./actions";
 
+const skillStatuses = new Set<SkillCollectionFilter>(["all", "published", "unpublished", "archived"]);
+
+function parseSkillStatus(value: string | string[] | undefined): SkillCollectionFilter {
+  const normalized = Array.isArray(value) ? value[0] : value;
+  return normalized && skillStatuses.has(normalized as SkillCollectionFilter)
+    ? normalized as SkillCollectionFilter
+    : "all";
+}
+
 export default async function PlatformSkillsPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
@@ -22,12 +34,18 @@ export default async function PlatformSkillsPage({ searchParams }: {
   const ownerFilterValue = ownerFilter.kind === "all"
     ? undefined
     : ownerFilter.kind === "platform" ? "platform" : ownerFilter.institutionId;
+  const search = readSearchParam(raw.search)?.slice(0, 120);
+  const status = parseSkillStatus(raw.status);
+  const page = parsePageParam(raw.page);
 
-  const [{ skills }, ownerOptions] = await Promise.all([
+  const [collection, ownerOptions] = await Promise.all([
     getSkillCollection({
       management,
       ownerFilter,
+      search,
+      status,
       cursor: null,
+      page,
     }),
     getSkillOwnerFilterOptions(management),
   ]);
@@ -39,10 +57,14 @@ export default async function PlatformSkillsPage({ searchParams }: {
         description="Kelola package Skill milik Platform dan institusi sesuai pemilik aktualnya."
       />
       <SkillCollection
-        items={skills}
+        items={collection.skills}
         skillsBasePath="/platform/skills"
+        pathname="/platform/skills"
         ownerFilter={ownerFilterValue}
         ownerOptions={ownerOptions.map((option) => ({ value: option.institutionId!, label: `${option.institutionName ?? option.institutionSlug} · ${option.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}` }))}
+        searchValue={search}
+        statusValue={status}
+        pagination={collection}
         onReloadCollection={loadSkillCollectionAction}
         onPublish={publishSkillAction}
         onUnpublish={unpublishSkillAction}

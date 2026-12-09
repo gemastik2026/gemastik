@@ -8,6 +8,12 @@ import { parseResourceOwnerFilter, type ResourceOwnerFilter } from "@/lib/resour
 import { z } from "zod";
 import { sanitizeAuditMetadata } from "./sanitize";
 import { cursorPage, parseCursor, validateCursor, type CursorPage, type StableCursor } from "@/lib/management/query";
+import {
+  AUDIT_PAGE_SIZE,
+  pageMeta,
+  parsePageParam,
+  type PageMeta,
+} from "@/lib/management/pagination";
 
 export {
   appendAuditEvent,
@@ -28,13 +34,14 @@ const auditFilters = z.object({
   limit: z.coerce.number().int().positive().max(100).catch(50),
 });
 
-export type ParsedFilters = z.infer<typeof auditFilters> & { cursor: StableCursor | null };
+export type ParsedFilters = z.infer<typeof auditFilters> & { cursor: StableCursor | null; page: number; numbered?: boolean };
 
 export function parseAuditFilters(input: Record<string, string | string[] | undefined>): ParsedFilters {
   const normalized = Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
   );
   if (normalized.limit && Number(normalized.limit) > 100) normalized.limit = "100";
+  const page = parsePageParam(input.page);
   let cursor: StableCursor | null = null;
   try {
     cursor = validateCursor(parseCursor(normalized.cursor), {
@@ -43,7 +50,7 @@ export function parseAuditFilters(input: Record<string, string | string[] | unde
     });
   } catch { cursor = null; }
   const filters = auditFilters.parse(normalized);
-  return { ...filters, cursor };
+  return { ...filters, cursor, page };
 }
 
 export type AuditListItem = {
@@ -55,7 +62,7 @@ export type AuditListItem = {
 export type AuditOwnerOption = { value: string; label: string };
 
 export type PlatformAuditData = {
-  page: CursorPage<AuditListItem>;
+  page: CursorPage<AuditListItem> & PageMeta;
   ownerFilter: ResourceOwnerFilter;
   ownerOptions: AuditOwnerOption[];
 };
@@ -78,7 +85,7 @@ export function createTenantAuditReader(dependencies: ReaderDependencies) {
 export type PlatformAuditReaderDependencies = {
   authorize: (actor: VerifiedActor) => void;
   loadOwnerOptions: () => Promise<AuditOwnerOption[]>;
-  query: (filters: ParsedFilters & { ownerFilter: ResourceOwnerFilter }) => Promise<CursorPage<AuditListItem>>;
+  query: (filters: ParsedFilters & { ownerFilter: ResourceOwnerFilter }) => Promise<CursorPage<AuditListItem> & PageMeta>;
 };
 
 export function normalizePlatformAuditOwnerFilter(
@@ -99,7 +106,7 @@ export function createPlatformAuditReader(
     input: Record<string, string | string[] | undefined>,
   ): Promise<PlatformAuditData> => {
     dependencies.authorize(actor);
-    const filters = parseAuditFilters(input);
+    const filters = { ...parseAuditFilters(input), numbered: true };
     const ownerOptions = await dependencies.loadOwnerOptions();
     const ownerFilter = normalizePlatformAuditOwnerFilter(
       parseResourceOwnerFilter(input.owner),
@@ -246,24 +253,77 @@ export async function loadPlatformAuditOwnerOptions(): Promise<AuditOwnerOption[
 
 type PlatformAuditQueryFilters = ParsedFilters & { ownerFilter: ResourceOwnerFilter };
 
-export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Promise<CursorPage<AuditListItem>> {
+export async function queryPlatformAudit(filters: PlatformAuditQueryFilters): Promise<CursorPage<AuditListItem> & PageMeta> {
   try {
-    const result = await apiServerRequest<{ events: AuditApiEvent[] }>(
-      "/api/platform/audit?limit=200",
-    );
-    if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
-    const events = result.data.events.filter((event) => {
-      if (filters.ownerFilter.kind === "platform") return event.institution_id === null;
-      if (filters.ownerFilter.kind === "institution") {
-        return event.institution_id === filters.ownerFilter.institutionId;
-      }
-      return true;
+    if (!filters.numbered) {
+      const legacy = await apiServerRequest<{ events: AuditApiEvent[] }>(
+        "/api/platform/audit?limit=200",
+      );
+      if (!legacy.ok || !legacy.data) throw new Error("Audit tidak dapat dimuat.");
+      const events = legacy.data.events.filter((event) => {
+        if (filters.ownerFilter.kind === "platform") return event.institution_id === null;
+        if (filters.ownerFilter.kind === "institution") {
+          return event.institution_id === filters.ownerFilter.institutionId;
+        }
+        return true;
+      });
+      const page = pageFromApiEvents(events, filters, (event) => (
+        event.institution_id === null
+          ? "Platform"
+          : event.institution_name ?? "Instansi tidak tersedia"
+      ));
+      return {
+        ...page,
+        ...pageMeta(filters.page, AUDIT_PAGE_SIZE, events.length),
+      };
+    }
+    const params = new URLSearchParams({
+      mode: "numbered",
+      page: String(filters.page),
+      pageSize: String(AUDIT_PAGE_SIZE),
     });
-    return pageFromApiEvents(events, filters, (event) => (
-      event.institution_id === null
-        ? "Platform"
-        : event.institution_name ?? "Instansi tidak tersedia"
-    ));
+    if (filters.actor) params.set("actor", filters.actor);
+    if (filters.action) params.set("action", filters.action);
+    if (filters.object) params.set("object", filters.object);
+    if (filters.result) params.set("result", filters.result);
+    if (filters.start) params.set("start", filters.start);
+    if (filters.end) params.set("end", filters.end);
+    if (filters.ownerFilter.kind === "platform") params.set("owner", "platform");
+    if (filters.ownerFilter.kind === "institution") {
+      params.set("owner", filters.ownerFilter.institutionId);
+    }
+    const result = await apiServerRequest<{
+      events: AuditApiEvent[];
+      page?: number;
+      pageSize?: number;
+      totalItems?: number;
+      totalPages?: number;
+    }>(`/api/platform/audit?${params.toString()}`);
+    if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
+    const items = result.data.events
+      .filter((event) => {
+        if (filters.ownerFilter.kind === "platform") return event.institution_id === null;
+        if (filters.ownerFilter.kind === "institution") {
+          return event.institution_id === filters.ownerFilter.institutionId;
+        }
+        return true;
+      })
+      .map((event) => apiEventToAuditItem(event, (
+        event.institution_id === null
+          ? "Platform"
+          : event.institution_name ?? "Instansi tidak tersedia"
+      )));
+    const meta = pageMeta(
+      result.data.page ?? filters.page,
+      result.data.pageSize ?? AUDIT_PAGE_SIZE,
+      result.data.totalItems ?? items.length,
+    );
+    return {
+      items,
+      nextCursor: null,
+      previousCursor: null,
+      ...meta,
+    };
   } catch (error) {
     if (error instanceof Error && error.message === "Audit tidak dapat dimuat.") throw error;
     throw new Error("Audit tidak dapat dimuat.");

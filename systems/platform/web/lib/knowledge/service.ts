@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
 import { apiServerRequest } from "@/lib/api/server-request";
+import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam, type PageMeta } from "@/lib/management/pagination";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { appendAuditEvent } from "@/lib/audit/writer";
 import { stableFailureCode } from "@/lib/audit/sanitize";
@@ -646,8 +647,24 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
   };
 }
 
-export async function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationContext): Promise<KnowledgeIntakeListItem[]> {
+export function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationContext): Promise<KnowledgeIntakeListItem[]>;
+export function getKnowledgeIntakeQueue(
+  context: KnowledgeAuthorizationContext,
+  options: { page?: number; pageSize?: number },
+): Promise<{ items: KnowledgeIntakeListItem[] } & PageMeta>;
+export async function getKnowledgeIntakeQueue(
+  context: KnowledgeAuthorizationContext,
+  options?: { page?: number; pageSize?: number },
+): Promise<KnowledgeIntakeListItem[] | ({ items: KnowledgeIntakeListItem[] } & PageMeta)> {
+  const numbered = options !== undefined;
   const params = new URLSearchParams();
+  const page = parsePageParam(options?.page ?? 1);
+  const pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE;
+  if (numbered) {
+    params.set("mode", "numbered");
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
+  }
   let apiBasePath: string;
   if (context.portal === "platform") {
     apiBasePath = "/api/platform/knowledge";
@@ -667,6 +684,10 @@ export async function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationCon
       status: string;
       updated_at: string;
     }>;
+    page?: number;
+    pageSize?: number;
+    totalItems?: number;
+    totalPages?: number;
   }>(`${apiBasePath}/intake?${params.toString()}`);
   if (!result.ok || !result.data) {
     throw new Error("Antrean intake tidak dapat dimuat.");
@@ -675,7 +696,7 @@ export async function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationCon
   const basePath = context.portal === "platform"
     ? "/platform/knowledge"
     : `/workspace/${context.contextInstitutionSlug}/knowledge`;
-  return result.data.items.map((row) => {
+  const items = result.data.items.map((row) => {
     const status = row.status;
     const reviewHref = reviewableStatuses.has(status) ? `${basePath}/${row.id}/review` : null;
     return {
@@ -687,4 +708,13 @@ export async function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationCon
       updatedAt: row.updated_at,
     };
   });
+  if (!numbered) return items;
+  return {
+    items,
+    ...pageMeta(
+      result.data.page ?? page,
+      result.data.pageSize ?? pageSize,
+      result.data.totalItems ?? items.length,
+    ),
+  };
 }

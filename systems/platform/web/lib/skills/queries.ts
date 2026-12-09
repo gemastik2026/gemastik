@@ -10,6 +10,7 @@ import {
 import type { ResourceScope } from "@/lib/resources/scope";
 import { apiServerRequest } from "@/lib/api/server-request";
 import type { StableCursor } from "@/lib/management/query";
+import { DEFAULT_PAGE_SIZE, pageMeta, type PageMeta } from "@/lib/management/pagination";
 import {
   getSkillCollectionFromApi,
   getSkillTargetFromApi,
@@ -22,6 +23,8 @@ export type SkillCollectionInput = {
   search?: string;
   status?: SkillCollectionFilter;
   cursor: StableCursor | null;
+  page?: number;
+  pageSize?: number;
 };
 
 export type SkillTarget = {
@@ -35,7 +38,9 @@ export type SkillQueryPort = {
     search?: string;
     status?: SkillCollectionFilter;
     cursor: StableCursor | null;
-  }): Promise<SkillSummary[]>;
+    page?: number;
+    pageSize?: number;
+  }): Promise<SkillSummary[] | ({ skills: SkillSummary[] } & PageMeta)>;
   findTarget(skillId: string): Promise<SkillSummary | null>;
 };
 
@@ -75,12 +80,13 @@ function createApiSkillQueryPort(
 ): SkillQueryPort {
   return {
     async list(input) {
-      const result = await getSkillCollectionFromApi(management, {
+      return getSkillCollectionFromApi(management, {
         ownerFilter: input.ownerFilter,
         search: input.search,
         status: input.status,
+        page: input.page,
+        pageSize: input.pageSize,
       });
-      return result.skills;
     },
 
     async findTarget(skillId) {
@@ -97,16 +103,27 @@ function createApiSkillQueryPort(
 export async function getSkillCollection(
   input: SkillCollectionInput,
   port?: SkillQueryPort,
-): Promise<{ skills: SkillSummary[] }> {
+): Promise<{ skills: SkillSummary[] } & PageMeta> {
   const ownerFilter = effectiveOwnerFilter(input.management, input.ownerFilter);
   const queryPort = port ?? createApiSkillQueryPort(input.management);
-  const skills = await queryPort.list({
+  const page = input.page ?? 1;
+  const pageSize = input.pageSize ?? DEFAULT_PAGE_SIZE;
+  const result = await queryPort.list({
     ownerFilter,
     search: input.search,
     status: input.status,
     cursor: input.cursor,
+    page,
+    pageSize,
   });
-  return { skills };
+  if (Array.isArray(result)) {
+    const items = result.slice((page - 1) * pageSize, page * pageSize);
+    return {
+      skills: items,
+      ...pageMeta(page, pageSize, result.length),
+    };
+  }
+  return { skills: result.skills, page: result.page, pageSize: result.pageSize, totalItems: result.totalItems, totalPages: result.totalPages };
 }
 
 export async function getSkillTarget(

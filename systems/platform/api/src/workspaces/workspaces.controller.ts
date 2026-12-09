@@ -19,7 +19,12 @@ import {
 } from "../common/access";
 import { AppError } from "../common/errors";
 import { StorageService } from "../storage/storage.service";
-import { WorkspacesService } from "./workspaces.service";
+import { WorkspacesService, type AuditQuery } from "./workspaces.service";
+import {
+  isNumberedPageQuery,
+  parsePageWindow,
+  type NumberedPageQuery,
+} from "../common/pagination";
 
 class UpdateMemberDto {
   @IsString()
@@ -104,16 +109,18 @@ export class WorkspacesController {
   @Get(":slug/audit")
   async audit(
     @Param("slug") slug: string,
-    @Query("limit") limit: string | undefined,
+    @Query() query: AuditQuery & NumberedPageQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { membership } = requireInstitutionAdmin(actor, slug);
-    return {
-      events: await this.workspaces.audit(
-        membership.institutionId,
-        Math.min(Number(limit ?? 50) || 50, 200),
-      ),
-    };
+    const numbered = isNumberedPageQuery(query);
+    const window = parsePageWindow(query, { pageSize: 50, maxPageSize: 200 });
+    return this.workspaces.audit(membership.institutionId, {
+      ...query,
+      numbered,
+      page: window.page,
+      pageSize: window.pageSize,
+    });
   }
 }
 
@@ -123,15 +130,18 @@ export class PlatformAuditController {
 
   @Get()
   async list(
-    @Query("limit") limit: string | undefined,
+    @Query() query: AuditQuery & NumberedPageQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     requirePlatformAdminActor(actor);
-    return {
-      events: await this.workspaces.platformAudit(
-        Math.min(Number(limit ?? 100) || 100, 200),
-      ),
-    };
+    const numbered = isNumberedPageQuery(query);
+    const window = parsePageWindow(query, { pageSize: 50, maxPageSize: 200 });
+    return this.workspaces.platformAudit({
+      ...query,
+      numbered,
+      page: window.page,
+      pageSize: window.pageSize,
+    });
   }
 }
 
@@ -140,9 +150,14 @@ export class PlatformDashboardController {
   constructor(private readonly workspaces: WorkspacesService) {}
 
   @Get()
-  async get(@CurrentActor() actor: RequestActor | undefined) {
+  async get(
+    @Query("page") page: string | undefined,
+    @Query("pageSize") pageSize: string | undefined,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
     requirePlatformAdminActor(actor);
-    return this.workspaces.dashboard();
+    const window = parsePageWindow({ page, pageSize }, { pageSize: 8, maxPageSize: 100 });
+    return this.workspaces.dashboard(window);
   }
 }
 
@@ -154,8 +169,19 @@ export class PlatformInstitutionsController {
   ) {}
 
   @Get()
-  async list(@CurrentActor() actor: RequestActor | undefined) {
+  async list(
+    @Query() query: NumberedPageQuery & { search?: string; status?: string },
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
     requirePlatformAdminActor(actor);
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      return this.workspaces.listInstitutionsPage({
+        ...window,
+        search: query.search?.trim().slice(0, 120),
+        status: query.status,
+      });
+    }
     return { institutions: await this.workspaces.listInstitutions() };
   }
 
@@ -176,12 +202,33 @@ export class PlatformInstitutionsController {
   @Get(":institutionId")
   async detail(
     @Param("institutionId") institutionId: string,
+    @Query() query: NumberedPageQuery & { membersPage?: string; membersPageSize?: string },
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     requirePlatformAdminActor(actor);
-    const detail = await this.workspaces.institutionDetail(institutionId);
+    const numbered = isNumberedPageQuery(query)
+      || query.membersPage !== undefined
+      || query.membersPageSize !== undefined;
+    const window = numbered
+      ? parsePageWindow(
+        { page: query.membersPage ?? query.page, pageSize: query.membersPageSize ?? query.pageSize },
+        { pageSize: 25 },
+      )
+      : undefined;
+    const detail = await this.workspaces.institutionDetail(institutionId, window);
     if (!detail) throw new AppError(404, "INSTITUTION_NOT_FOUND");
     return detail;
+  }
+
+  @Get(":institutionId/members")
+  async members(
+    @Param("institutionId") institutionId: string,
+    @Query() query: NumberedPageQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    requirePlatformAdminActor(actor);
+    const window = parsePageWindow(query);
+    return this.workspaces.listMembersPage(institutionId, window);
   }
 
   @Patch(":institutionId/status")

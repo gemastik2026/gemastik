@@ -5,6 +5,13 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
+import {
+  effectivePage,
+  isNumberedPageQuery,
+  numberedPage,
+  numberedPageOffset,
+  parsePageWindow,
+} from "../common/pagination";
 import { resolveActiveInstitution } from "../common/resource-owner";
 import {
   callTool,
@@ -45,6 +52,9 @@ export type McpCollectionQuery = {
   cursorId?: string;
   cursorDirection?: string;
   limit?: string;
+  mode?: string;
+  page?: string;
+  pageSize?: string;
 };
 
 type ManagedConnectionRow = Omit<ConnectionRow, "encrypted_credential" | "credential_iv" | "credential_tag"> & {
@@ -134,6 +144,32 @@ export class McpService {
     }
     if (query.health) filters.push(`c.status = ${bind(query.health)}`);
     const where = filters.length ? `where ${filters.join(" and ")}` : "";
+
+    if (isNumberedPageQuery(input)) {
+      const window = parsePageWindow(input);
+      const [total] = await this.dataSource.query<Array<{ count: number }>>(
+        `select count(*)::int as count from public.mcp_connections c ${where}`,
+        params,
+      );
+      const totalItems = Number(total?.count ?? 0);
+      const page = effectivePage(window.page, totalItems, window.pageSize);
+      const rows = await this.dataSource.query<ManagedConnectionRow[]>(
+        `${managedConnections} ${where}
+         order by c.name asc, c.id asc
+         limit $${params.length + 1} offset $${params.length + 2}`,
+        [...params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+      );
+      return {
+        ...numberedPage({
+          items: rows.map(connectionItem),
+          page,
+          pageSize: window.pageSize,
+          totalItems,
+        }),
+        totalCount: totalItems,
+      };
+    }
+
     const countParams = [...params];
     const backwards = query.cursorDirection === "previous";
     const order = backwards ? "desc" : "asc";
@@ -160,16 +196,50 @@ export class McpService {
     return resolveActiveInstitution(this.dataSource, institutionId);
   }
 
-  async detail(institutionId: string | null, connectionId: string) {
+  async detail(
+    institutionId: string | null,
+    connectionId: string,
+    input?: { page?: number; pageSize?: number },
+  ) {
     const row = await this.managedConnection(institutionId, connectionId);
+    if (!input) {
+      const tools = await this.dataSource.query(
+        `select id, name, qualified_name as "qualifiedName", description,
+                input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
+                discovery_revision as "discoveryRevision", is_active as active
+           from public.mcp_tools
+          where connection_id = $1 and discovery_revision = $2
+          order by name, id`,
+        [connectionId, row.discovery_revision],
+      );
+      return {
+        connection: {
+          ...connectionItem(row),
+          referenceAdapter: row.reference_adapter,
+          credentialStored: row.credential_stored,
+          healthMetadata: row.health_metadata,
+        },
+        tools,
+      };
+    }
+    const pageSize = Math.min(Math.max(input.pageSize ?? 25, 1), 100);
+    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      `select count(*)::text as count
+         from public.mcp_tools
+        where connection_id = $1 and discovery_revision = $2`,
+      [connectionId, row.discovery_revision],
+    );
+    const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+    const page = effectivePage(input.page ?? 1, totalItems, pageSize);
     const tools = await this.dataSource.query(
       `select id, name, qualified_name as "qualifiedName", description,
               input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
               discovery_revision as "discoveryRevision", is_active as active
          from public.mcp_tools
         where connection_id = $1 and discovery_revision = $2
-        order by name`,
-      [connectionId, row.discovery_revision],
+        order by name, id
+        limit $3 offset $4`,
+      [connectionId, row.discovery_revision, pageSize, numberedPageOffset(page, pageSize)],
     );
     return {
       connection: {
@@ -179,6 +249,7 @@ export class McpService {
         healthMetadata: row.health_metadata,
       },
       tools,
+      toolsPage: numberedPage({ items: tools, page, pageSize, totalItems }),
     };
   }
 

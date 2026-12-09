@@ -1,11 +1,13 @@
 import "server-only";
 
 import { apiServerRequest } from "@/lib/api/server-request";
+import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam, slicePage } from "@/lib/management/pagination";
 
 export type InstitutionQuery = {
   search?: string;
   status?: "active" | "inactive";
   cursor?: string;
+  page?: number;
   limit?: number;
 };
 
@@ -23,6 +25,10 @@ export type CursorPage<T> = {
   nextCursor: string | null;
   previousCursor: string | null;
   totalCount: number;
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
 };
 
 type InstitutionApiRow = {
@@ -32,6 +38,16 @@ type InstitutionApiRow = {
   status: "active" | "inactive";
   deactivated_at: string | null;
   created_by: string | null;
+  logo_path?: string | null;
+};
+
+type InstitutionApiResponse = {
+  institutions?: InstitutionApiRow[];
+  items?: InstitutionApiRow[];
+  page?: number;
+  pageSize?: number;
+  totalItems?: number;
+  totalPages?: number;
 };
 
 function encodeCursor(name: string, id: string): string {
@@ -45,46 +61,101 @@ function decodeCursor(cursor: string): [string, string] {
   return [decoded.slice(0, sepIndex), decoded.slice(sepIndex + 1)];
 }
 
-export async function queryInstitutions(query: InstitutionQuery): Promise<CursorPage<CursorPageItem>> {
-  const result = await apiServerRequest<{ institutions: InstitutionApiRow[] }>(
-    "/api/platform/institutions",
-  );
-  if (!result.ok || !result.data) throw new Error("Daftar instansi tidak dapat dimuat.");
-
-  const search = query.search?.trim().toLowerCase() ?? "";
-  let rows = result.data.institutions
-    .filter((item) => !query.status || item.status === query.status)
-    .filter((item) => !search
-      || item.name.toLowerCase().includes(search)
-      || item.slug.toLowerCase().includes(search))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-
-  const totalCount = rows.length;
-  if (query.cursor) {
-    const [cursorName, cursorId] = decodeCursor(query.cursor);
-    rows = rows.filter((item) => (
-      item.name > cursorName || (item.name === cursorName && item.id > cursorId)
-    ));
-  }
-
-  const limit = query.limit ?? 25;
-  const page = rows.slice(0, limit);
-  const hasMore = rows.length > limit;
-  const items = page.map((item) => ({
+function mapItem(item: InstitutionApiRow): CursorPageItem {
+  return {
     id: item.id,
     name: item.name,
     slug: item.slug,
     status: item.status,
     deactivatedAt: item.deactivated_at,
     createdBy: item.created_by ?? "",
-  }));
+  };
+}
 
+export async function queryInstitutions(query: InstitutionQuery): Promise<CursorPage<CursorPageItem>> {
+  const pageSize = query.limit ?? DEFAULT_PAGE_SIZE;
+  const requestedPage = parsePageParam(query.page ?? 1);
+  const params = new URLSearchParams();
+  params.set("mode", "numbered");
+  params.set("page", String(requestedPage));
+  params.set("pageSize", String(pageSize));
+  if (query.search) params.set("search", query.search);
+  if (query.status) params.set("status", query.status);
+
+  const result = await apiServerRequest<InstitutionApiResponse>(
+    `/api/platform/institutions?${params.toString()}`,
+  );
+  if (!result.ok || !result.data) throw new Error("Daftar instansi tidak dapat dimuat.");
+
+  if (query.cursor) {
+    const rows = (result.data.institutions ?? result.data.items ?? [])
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    const [cursorName, cursorId] = decodeCursor(query.cursor);
+    const filtered = rows.filter((item) => (
+      item.name > cursorName || (item.name === cursorName && item.id > cursorId)
+    ));
+    const pageRows = filtered.slice(0, pageSize);
+    const items = pageRows.map(mapItem);
+    const hasMore = filtered.length > pageSize;
+    const meta = pageMeta(1, pageSize, rows.length);
+    return {
+      items,
+      nextCursor: hasMore && items.length > 0
+        ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
+        : null,
+      previousCursor: query.cursor,
+      totalCount: rows.length,
+      ...meta,
+    };
+  }
+
+  const hasServerPage = typeof result.data.page === "number" && typeof result.data.totalItems === "number";
+  if (hasServerPage) {
+    const items = (result.data.items ?? result.data.institutions ?? []).map(mapItem);
+    const meta = pageMeta(result.data.page!, result.data.pageSize ?? pageSize, result.data.totalItems!);
+    return {
+      items,
+      nextCursor: null,
+      previousCursor: null,
+      totalCount: meta.totalItems,
+      ...meta,
+    };
+  }
+
+  // Compatibility with older API deployments (and injected fakes) that still
+  // return the complete collection.
+  const search = query.search?.trim().toLowerCase() ?? "";
+  const rows = (result.data.institutions ?? result.data.items ?? [])
+    .filter((item) => !query.status || item.status === query.status)
+    .filter((item) => !search
+      || item.name.toLowerCase().includes(search)
+      || item.slug.toLowerCase().includes(search))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  if (query.page === undefined) {
+    const pageRows = rows.slice(0, pageSize);
+    const items = pageRows.map(mapItem);
+    const hasMore = rows.length > pageSize;
+    const meta = pageMeta(1, pageSize, rows.length);
+    return {
+      items,
+      nextCursor: hasMore && items.length > 0
+        ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
+        : null,
+      previousCursor: null,
+      totalCount: rows.length,
+      ...meta,
+    };
+  }
+  const page = slicePage(rows, requestedPage, pageSize);
   return {
-    items,
-    nextCursor: hasMore && items.length > 0
-      ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
-      : null,
-    previousCursor: query.cursor ?? null,
-    totalCount,
+    items: page.items.map(mapItem),
+    nextCursor: null,
+    previousCursor: null,
+    totalCount: page.totalItems,
+    page: page.page,
+    pageSize: page.pageSize,
+    totalItems: page.totalItems,
+    totalPages: page.totalPages,
   };
 }

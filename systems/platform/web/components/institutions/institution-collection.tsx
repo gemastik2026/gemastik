@@ -1,21 +1,10 @@
 import Link from "next/link";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
-import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { PageState } from "@/components/admin/page-state";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { paginationHref } from "@/lib/management/pagination";
 import {
   Table,
   TableBody,
@@ -34,24 +23,22 @@ function InstitutionCards({ items }: { items: CursorPageItem[] }) {
 export function InstitutionCollection({
   items,
   query,
-  nextCursor,
+  page,
+  pageSize,
+  totalItems,
 }: {
   items: CursorPageItem[];
   query: InstitutionQuery;
-  nextCursor: string | null;
+  page: number;
+  pageSize: number;
+  totalItems: number;
 }) {
-  function buildHref(override: Partial<InstitutionQuery>): string {
-    const params = new URLSearchParams();
-    const merged = { ...query, ...override };
-    if (merged.search) params.set("search", merged.search);
-    if (merged.status) params.set("status", merged.status);
-    if (merged.cursor) params.set("cursor", merged.cursor);
-    const qs = params.toString();
-    return qs ? `?${qs}` : "/platform/institutions";
+  function buildHref(target: number): string {
+    return paginationHref("/platform/institutions", {
+      search: query.search,
+      status: query.status,
+    }, "page", target);
   }
-
-  const previousHref = query.cursor ? buildHref({ cursor: undefined }) : null;
-  const nextHref = nextCursor ? buildHref({ cursor: nextCursor }) : null;
 
   const statusFilter = (
     <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
@@ -114,7 +101,7 @@ export function InstitutionCollection({
         }
         cards={<InstitutionCards items={items} />}
       />
-      <CursorPagination previousHref={previousHref} nextHref={nextHref} />
+      <NumberedPagination page={page} pageSize={pageSize} totalItems={totalItems} hrefForPage={buildHref} />
     </div>
   );
 }

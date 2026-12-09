@@ -134,17 +134,19 @@ export class WorkspaceKnowledgeController {
   @Get("intake")
   async intake(
     @Param("slug") slug: string,
+    @Query() query: KnowledgeCollectionQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
-    return {
-      items: await this.knowledge.intakeQueue({
+    return this.knowledge.intakeQueue(
+      {
         actorId: user.userId,
         portal: "workspace",
         institutionId: membership.institutionId,
         institutionSlug: slug,
-      }),
-    };
+      },
+      query,
+    );
   }
 
   @Get("batches/:batchId")
@@ -330,17 +332,15 @@ export class PlatformKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const user = requirePlatformAdminActor(actor);
-    return {
-      items: await this.knowledge.intakeQueue(
-        {
-          actorId: user,
-          portal: "platform",
-          institutionId: null,
-          institutionSlug: null,
-        },
-        query.owner,
-      ),
-    };
+    return this.knowledge.intakeQueue(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      query,
+    );
   }
 
   @Get("batches/:batchId")

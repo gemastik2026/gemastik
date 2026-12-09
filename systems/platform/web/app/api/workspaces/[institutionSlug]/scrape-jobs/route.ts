@@ -53,7 +53,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
     );
     const collection = await getScrapeJobCollection({
       context: knowledgeContext,
-      query,
+      query: {
+        ...query,
+        page: query.page ?? (query.mode === "numbered" ? 1 : undefined),
+      },
     });
     return NextResponse.json(collection, {
       headers: PRIVATE_NO_STORE_HEADERS,

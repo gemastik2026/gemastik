@@ -150,6 +150,9 @@ export type ScrapeJobListQuery = {
   state: ScrapeJobState | null;
   search: string | null;
   cursor: string | null;
+  page?: number;
+  pageSize?: number;
+  mode?: "cursor" | "numbered";
   limit: number;
 };
 
@@ -158,6 +161,10 @@ export type ScrapeJobDetailQuery = {
   resultId: string | null;
   artifact: ResultArtifactKind | null;
   download: boolean;
+  resultsPage?: number;
+  discoveriesPage?: number;
+  attemptsPage?: number;
+  knowledgeLinksPage?: number;
 };
 
 const scrapeJobOperationSchema = z.enum(["scrape", "crawl", "map"]);
@@ -173,6 +180,9 @@ export const scrapeJobListQuerySchema = z.object({
   state: scrapeJobStateSchema.nullable().default(null),
   search: z.string().trim().max(200).nullable().default(null),
   cursor: z.string().max(512).nullable().default(null),
+  page: z.coerce.number().int().min(1).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+  mode: z.enum(["cursor", "numbered"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 }).strict();
 export const scrapeJobDetailQuerySchema = z.object({

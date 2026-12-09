@@ -26,6 +26,7 @@ import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin, requireWorkspace } from "../common/access";
 import { AppError } from "../common/errors";
 import { McpService, type McpCollectionQuery } from "./mcp.service";
+import { isNumberedPageQuery, parsePageWindow, type NumberedPageQuery } from "../common/pagination";
 
 class CreateConnectionDto {
   @IsString()
@@ -114,9 +115,14 @@ export class McpManagementController {
   detail(
     @Param("slug") slug: string | undefined,
     @Param("connectionId", ParseUUIDPipe) connectionId: string,
+    @Query() query: NumberedPageQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.mcp.detail(this.scope(actor, slug).institutionId, connectionId);
+    return this.mcp.detail(
+      this.scope(actor, slug).institutionId,
+      connectionId,
+      isNumberedPageQuery(query) ? parsePageWindow(query) : undefined,
+    );
   }
 
   @Post("connections")

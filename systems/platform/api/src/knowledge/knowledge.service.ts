@@ -4,6 +4,13 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { z } from "zod";
 import { AppError } from "../common/errors";
+import {
+  effectivePage,
+  isNumberedPageQuery,
+  numberedPage,
+  numberedPageOffset,
+  parsePageWindow,
+} from "../common/pagination";
 import { resolveActiveInstitution } from "../common/resource-owner";
 import { StorageService } from "../storage/storage.service";
 
@@ -53,6 +60,9 @@ export type KnowledgeCollectionQuery = {
   cursorId?: string;
   cursorDirection?: string;
   limit?: string;
+  mode?: string;
+  page?: string;
+  pageSize?: string;
 };
 
 const KNOWLEDGE_STATUSES = [
@@ -708,9 +718,44 @@ export class KnowledgeService {
     const filter = this.collectionFilter(owner, normalizedQuery, {
       includeStatus: true,
     });
+
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      const [totalRows] = await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${filter.sql}`,
+        filter.params,
+      );
+      const totalItems = Number.parseInt(totalRows?.count ?? "0", 10);
+      const page = effectivePage(window.page, totalItems, window.pageSize);
+      const items = await this.dataSource.query(
+        `select src.id, src.title, src.kind::text as kind, src.status::text as status,
+                src.updated_at, ks.owner_scope::text as owner_scope,
+                ks.institution_id, inst.slug::text as institution_slug,
+                inst.name as institution_name, inst.status::text as institution_status
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+           left join public.institutions inst on inst.id = ks.institution_id
+          where ${filter.sql}
+          order by src.updated_at desc, src.id desc
+          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+        [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+      );
+      return {
+        ...numberedPage({
+          items,
+          page,
+          pageSize: window.pageSize,
+          totalItems,
+        }),
+        totalCount: totalItems,
+      };
+    }
+
     const cursor = this.collectionCursor(query);
     const limit = this.collectionLimit(query);
-
     const cursorSql = cursor
       ? ` and (src.updated_at, src.id) ${cursor.direction === "previous" ? ">" : "<"} ($${filter.params.length + 1}::timestamptz, $${filter.params.length + 2}::uuid)`
       : "";
@@ -770,24 +815,54 @@ export class KnowledgeService {
     return counts;
   }
 
-  async intakeQueue(scope: KnowledgeScope, owner?: string) {
+  async intakeQueue(scope: KnowledgeScope, query: KnowledgeCollectionQuery = {}) {
     const filter = this.collectionFilter(
-      this.ownerFilter(scope, owner),
+      this.ownerFilter(scope, stringParameter(query.owner)),
       {},
       { includeStatus: false },
     );
-    return this.dataSource.query(
+    const baseWhere = `${filter.sql}
+          and src.indexed_revision_id is null
+          and src.kind::text in ('file', 'text', 'url')`;
+    if (isNumberedPageQuery(query)) {
+      const window = parsePageWindow(query);
+      const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${baseWhere}`,
+        filter.params,
+      );
+      const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+      const page = effectivePage(window.page, totalItems, window.pageSize);
+      const items = await this.dataSource.query(
+        `select src.id, src.title, src.kind::text as kind,
+                src.status::text as status, src.updated_at
+           from public.knowledge_sources src
+           join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
+          where ${baseWhere}
+          order by src.updated_at desc, src.id desc
+          limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+        [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+      );
+      return numberedPage({
+        items,
+        page,
+        pageSize: window.pageSize,
+        totalItems,
+      });
+    }
+    const items = await this.dataSource.query(
       `select src.id, src.title, src.kind::text as kind,
               src.status::text as status, src.updated_at
          from public.knowledge_sources src
          join public.knowledge_spaces ks on ks.id = src.knowledge_space_id
-        where ${filter.sql}
-          and src.indexed_revision_id is null
-          and src.kind::text in ('file', 'text', 'url')
-        order by src.updated_at desc
+        where ${baseWhere}
+        order by src.updated_at desc, src.id desc
         limit 25`,
       filter.params,
-    ) as Promise<Array<Record<string, unknown>>>;
+    ) as Array<Record<string, unknown>>;
+    return { items, page: 1, pageSize: 25, totalItems: items.length, totalPages: items.length > 0 ? 1 : 0 };
   }
 
   async listSources(scope: KnowledgeScope) {

@@ -3,6 +3,26 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import type { Membership, UserActor } from "../common/actor";
 import { AppError } from "../common/errors";
+import {
+  effectivePage,
+  numberedPage,
+  numberedPageOffset,
+  parsePageWindow,
+} from "../common/pagination";
+
+export type AuditQuery = {
+  limit?: number;
+  numbered?: boolean;
+  page?: number;
+  pageSize?: number;
+  actor?: string;
+  action?: string;
+  object?: string;
+  result?: string;
+  start?: string;
+  end?: string;
+  owner?: string;
+};
 
 @Injectable()
 export class WorkspacesService {
@@ -83,8 +103,54 @@ export class WorkspacesService {
       `select id, name, slug::text as slug, status::text as status,
               created_by, deactivated_at, logo_path, created_at, updated_at
          from public.institutions
-        order by name`,
+        order by name, id`,
     );
+  }
+
+  async listInstitutionsPage(input: {
+    page: number;
+    pageSize: number;
+    search?: string;
+    status?: string;
+  }) {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    const push = (value: unknown) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    if (input.search) {
+      const search = push(`%${input.search.replace(/[\\%_]/g, "\\$&")}%`);
+      clauses.push(`(name ilike ${search} or slug::text ilike ${search})`);
+    }
+    if (input.status === "active" || input.status === "inactive") {
+      clauses.push(`status = ${push(input.status)}`);
+    }
+    const where = clauses.length ? `where ${clauses.join(" and ")}` : "";
+    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      `select count(*)::text as count from public.institutions ${where}`,
+      params,
+    );
+    const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+    const page = effectivePage(input.page, totalItems, input.pageSize);
+    const rows = await this.dataSource.query(
+      `select id, name, slug::text as slug, status::text as status,
+              created_by, deactivated_at, logo_path, created_at, updated_at
+         from public.institutions
+        ${where}
+        order by name, id
+        limit ${push(input.pageSize)} offset ${push(numberedPageOffset(page, input.pageSize))}`,
+      params,
+    );
+    return {
+      ...numberedPage({
+        items: rows,
+        page,
+        pageSize: input.pageSize,
+        totalItems,
+      }),
+      institutions: rows,
+    };
   }
 
   async createInstitution(input: {
@@ -144,7 +210,10 @@ export class WorkspacesService {
     return institution;
   }
 
-  async institutionDetail(institutionId: string) {
+  async institutionDetail(
+    institutionId: string,
+    membersPage?: { page: number; pageSize: number },
+  ) {
     const institutions = await this.dataSource.query<
       Array<{
         id: string;
@@ -163,8 +232,11 @@ export class WorkspacesService {
     );
     const institution = institutions[0];
     if (!institution) return null;
-    const members = await this.listMembers(institutionId);
-    return { institution, members };
+    if (!membersPage) {
+      return { institution, members: await this.listMembers(institutionId) };
+    }
+    const members = await this.listMembersPage(institutionId, membersPage);
+    return { institution, members: members.items, membersPage: members };
   }
 
   async setInstitutionLogo(input: {
@@ -226,7 +298,14 @@ export class WorkspacesService {
     );
   }
 
-  async dashboard() {
+  async dashboard(input: { page?: number; pageSize?: number } = {}) {
+    const window = parsePageWindow(
+      {
+        page: input.page === undefined ? undefined : String(input.page),
+        pageSize: input.pageSize === undefined ? undefined : String(input.pageSize),
+      },
+      { pageSize: 8, maxPageSize: 100 },
+    );
     const [counts] = await this.dataSource.query<Array<Record<string, string>>>(
       `select
          (select count(*) from public.institutions) as institutions_total,
@@ -237,8 +316,12 @@ export class WorkspacesService {
          (select count(*) from public.knowledge_sources where is_active and serving_state = 'serving') as knowledge_serving,
          (select count(*) from public.mcp_connections) as mcp_total,
          (select count(*) from public.mcp_connections where status = 'healthy') as mcp_healthy,
-         (select count(*) from public.mcp_connections where status = 'unknown') as mcp_unknown`,
+         (select count(*) from public.mcp_connections where status = 'unknown') as mcp_unknown,
+         (select count(*) from public.audit_events) as activity_total`,
     );
+    const totalItems = Number(counts?.activity_total ?? 0);
+    const page = effectivePage(window.page, totalItems, window.pageSize);
+    const offset = numberedPageOffset(page, window.pageSize);
     const activity = await this.dataSource.query<
       Array<{
         id: number;
@@ -255,8 +338,19 @@ export class WorkspacesService {
          from public.audit_events e
          left join public.institutions i on i.id = e.institution_id
         order by e.created_at desc, e.id desc
-        limit 8`,
+        limit $1 offset $2`,
+      [window.pageSize, offset],
     );
+    const activityItems = activity.map((event) => ({
+      id: event.id,
+      action: event.action,
+      objectType: event.object_type,
+      result: event.result,
+      createdAt: event.created_at,
+      ownerLabel: event.institution_id === null
+        ? "Platform"
+        : event.institution_name ?? "Instansi tidak tersedia",
+    }));
     return {
       institutions: {
         total: Number(counts?.institutions_total ?? 0),
@@ -275,16 +369,23 @@ export class WorkspacesService {
         healthy: Number(counts?.mcp_healthy ?? 0),
         unknown: Number(counts?.mcp_unknown ?? 0),
       },
-      activity: activity.map((event) => ({
-        id: event.id,
-        action: event.action,
-        objectType: event.object_type,
-        result: event.result,
-        createdAt: event.created_at,
-        ownerLabel: event.institution_id === null
-          ? "Platform"
-          : event.institution_name ?? "Instansi tidak tersedia",
-      })),
+      activity: activityItems,
+      activityPage: numberedPage({
+        items: activityItems,
+        page,
+        pageSize: window.pageSize,
+        totalItems,
+      }),
+      items: activityItems,
+      page,
+      pageSize: window.pageSize,
+      totalItems,
+      totalPages: numberedPage({
+        items: activityItems,
+        page,
+        pageSize: window.pageSize,
+        totalItems,
+      }).totalPages,
       generatedAt: new Date().toISOString(),
     };
   }
@@ -301,9 +402,44 @@ export class WorkspacesService {
          from public.institution_members m
          join public.profiles p on p.id = m.user_id
         where m.institution_id = $1
-        order by p.email`,
+        order by p.email, m.id`,
       [institutionId],
     );
+  }
+
+  async listMembersPage(
+    institutionId: string,
+    input: { page: number; pageSize: number },
+  ) {
+    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      `select count(*)::text as count
+         from public.institution_members m
+        where m.institution_id = $1`,
+      [institutionId],
+    );
+    const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+    const page = effectivePage(input.page, totalItems, input.pageSize);
+    const items = await this.dataSource.query(
+      `select m.id,
+              m.user_id,
+              m.role,
+              m.status::text as status,
+              m.created_at,
+              p.email::text as email,
+              p.display_name
+         from public.institution_members m
+         join public.profiles p on p.id = m.user_id
+        where m.institution_id = $1
+        order by p.email, m.id
+        limit $2 offset $3`,
+      [institutionId, input.pageSize, numberedPageOffset(page, input.pageSize)],
+    );
+    return numberedPage({
+      items,
+      page,
+      pageSize: input.pageSize,
+      totalItems,
+    });
   }
 
   async updateMemberStatus(input: {
@@ -321,23 +457,62 @@ export class WorkspacesService {
     if (!rows[0]) throw new AppError(404, "MEMBER_NOT_FOUND");
   }
 
-  async audit(institutionId: string, limit: number) {
-    return this.dataSource.query(
-      `select e.id, e.action, e.actor_id,
-              p.display_name as actor_name, p.email::text as actor_email,
-              e.object_type, e.object_id, e.metadata, e.created_at,
-              e.result
-         from public.audit_events e
-         left join public.profiles p on p.id = e.actor_id
-        where e.institution_id = $1
-        order by e.created_at desc, e.id desc
-        limit $2`,
-      [institutionId, limit],
-    );
+  private auditWhere(input: AuditQuery, institutionId: string | null) {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    const push = (value: unknown) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    if (institutionId !== null) {
+      clauses.push(`e.institution_id = ${push(institutionId)}`);
+    } else if (input.owner === "platform") {
+      clauses.push("e.institution_id is null");
+    } else if (input.owner && zUuid(input.owner)) {
+      clauses.push(`e.institution_id = ${push(input.owner)}`);
+    }
+    if (input.actor) clauses.push(`e.actor_id = ${push(input.actor)}`);
+    if (input.action) clauses.push(`e.action = ${push(input.action)}`);
+    if (input.object) clauses.push(`e.object_type = ${push(input.object)}`);
+    if (input.result) clauses.push(`e.result = ${push(input.result)}`);
+    if (input.start) clauses.push(`e.created_at >= ${push(input.start)}::timestamptz`);
+    if (input.end) clauses.push(`e.created_at <= ${push(input.end)}::timestamptz`);
+    return {
+      sql: clauses.length ? `where ${clauses.join(" and ")}` : "",
+      params,
+    };
   }
 
-  async platformAudit(limit: number) {
-    return this.dataSource.query(
+  private async auditPage(institutionId: string | null, input: AuditQuery) {
+    const filter = this.auditWhere(input, institutionId);
+    const pageSize = Math.min(Math.max(input.pageSize ?? 50, 1), 200);
+    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      `select count(*)::text as count
+         from public.audit_events e
+        ${filter.sql}`,
+      filter.params,
+    );
+    const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+    if (!input.numbered) {
+      const events = await this.dataSource.query(
+        `select e.id, e.institution_id, e.action, e.actor_id,
+                p.display_name as actor_name, p.email::text as actor_email,
+                e.object_type, e.object_id, e.metadata, e.created_at,
+                e.result,
+                i.name as institution_name
+           from public.audit_events e
+           left join public.profiles p on p.id = e.actor_id
+           left join public.institutions i on i.id = e.institution_id
+          ${filter.sql}
+          order by e.created_at desc, e.id desc
+          limit $${filter.params.length + 1}`,
+        [...filter.params, Math.min(Math.max(input.limit ?? 50, 1), 200)],
+      );
+      return { events };
+    }
+
+    const page = effectivePage(input.page ?? 1, totalItems, pageSize);
+    const events = await this.dataSource.query(
       `select e.id, e.institution_id, e.action, e.actor_id,
               p.display_name as actor_name, p.email::text as actor_email,
               e.object_type, e.object_id, e.metadata, e.created_at,
@@ -346,9 +521,36 @@ export class WorkspacesService {
          from public.audit_events e
          left join public.profiles p on p.id = e.actor_id
          left join public.institutions i on i.id = e.institution_id
+        ${filter.sql}
         order by e.created_at desc, e.id desc
-        limit $1`,
-      [limit],
+        limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
+      [
+        ...filter.params,
+        pageSize,
+        numberedPageOffset(page, pageSize),
+      ],
+    );
+    return {
+      events,
+      ...numberedPage({ items: events, page, pageSize, totalItems }),
+    };
+  }
+
+  async audit(institutionId: string, input: number | AuditQuery) {
+    return this.auditPage(
+      institutionId,
+      typeof input === "number" ? { limit: input, numbered: false, page: 1, pageSize: input } : input,
     );
   }
+
+  async platformAudit(input: number | AuditQuery) {
+    return this.auditPage(
+      null,
+      typeof input === "number" ? { limit: input, numbered: false, page: 1, pageSize: input } : input,
+    );
+  }
+}
+
+function zUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }

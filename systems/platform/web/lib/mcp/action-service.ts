@@ -6,6 +6,7 @@ import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import { resourceScopeFromOwner } from "@/lib/resources/scope";
 import type { ResourceScope } from "@/lib/resources/scope";
 import { apiServerRequest } from "@/lib/api/server-request";
+import { DEFAULT_PAGE_SIZE, parsePageParam } from "@/lib/management/pagination";
 
 const errorMap: Record<string, string> = {
   MCP_CONNECTION_NOT_FOUND: "Koneksi MCP tidak ditemukan.",
@@ -69,8 +70,14 @@ export async function getPage(input: {
 export async function getDetail(
   management: McpAdminContext["management"],
   connectionId: string,
+  options: { page?: number; pageSize?: number } = {},
 ): Promise<McpConnectionDetail | null> {
-  const response = await apiServerRequest<McpConnectionDetail>(connectionPath({ management }, connectionId));
+  const params = new URLSearchParams({
+    mode: "numbered",
+    page: String(parsePageParam(options.page ?? 1)),
+    pageSize: String(options.pageSize ?? DEFAULT_PAGE_SIZE),
+  });
+  const response = await apiServerRequest<McpConnectionDetail>(`${connectionPath({ management }, connectionId)}?${params.toString()}`);
   if (response.status === 404) return null;
   if (!response.ok || !response.data) throw new Error("Detail koneksi MCP tidak dapat dimuat.");
   return response.data;

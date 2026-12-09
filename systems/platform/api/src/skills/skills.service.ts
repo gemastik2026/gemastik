@@ -4,6 +4,11 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { z } from "zod";
 import { AppError } from "../common/errors";
+import {
+  effectivePage,
+  numberedPage,
+  numberedPageOffset,
+} from "../common/pagination";
 import { StorageService } from "../storage/storage.service";
 import { exportSkillPackage } from "./exporter";
 import { rootChecksum, sha256 } from "./checksum";
@@ -155,7 +160,23 @@ export class SkillsService {
     search?: string;
     status?: string;
     ownerInstitutionId?: string | null;
-  }) {
+  }): Promise<SkillRow[]>;
+  private async loadRows(scope: SkillScope, filters: {
+    search?: string;
+    status?: string;
+    ownerInstitutionId?: string | null;
+  }, pagination: { page: number; pageSize: number }): Promise<{
+    rows: SkillRow[];
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  }>;
+  private async loadRows(scope: SkillScope, filters: {
+    search?: string;
+    status?: string;
+    ownerInstitutionId?: string | null;
+  }, pagination?: { page: number; pageSize: number }) {
     const params: unknown[] = [GLOBAL_AGENT_ID];
     const conditions = ["s.agent_id = $1"];
     if (scope.portal === "workspace") {
@@ -168,8 +189,8 @@ export class SkillsService {
       conditions.push(`s.owner_scope = 'platform'`);
     }
     if (filters.search) {
-      params.push(`%${filters.search.slice(0, 120)}%`);
-      conditions.push(`s.name ilike $${params.length}`);
+      params.push(`%${filters.search.slice(0, 120).replace(/[\\%_]/g, "\\$&")}%`);
+      conditions.push(`(s.name ilike $${params.length} or s.description ilike $${params.length})`);
     }
     if (filters.status === "published" || filters.status === "unpublished") {
       params.push(filters.status);
@@ -177,8 +198,33 @@ export class SkillsService {
     } else if (filters.status === "archived") {
       conditions.push(`s.archived_at is not null`);
     }
-
-    return this.dataSource.query<SkillRow[]>(
+    const where = conditions.join(" and ");
+    if (!pagination) {
+      return this.dataSource.query<SkillRow[]>(
+        `select s.id, s.name, s.description, s.instructions, s.agent_id,
+                s.institution_id, s.owner_scope::text as owner_scope,
+                s.publication_status::text as publication_status,
+                s.archived_at, s.package_id, s.package_revision_id,
+                s.lock_version, s.updated_at, s.created_at,
+                i.slug::text as institution_slug, i.name as institution_name,
+                i.status::text as institution_status
+           from public.skills s
+           left join public.institutions i on i.id = s.institution_id
+          where ${where}
+          order by s.archived_at nulls first, s.name, s.id
+          limit 200`,
+        params,
+      );
+    }
+    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
+      `select count(*)::text as count
+         from public.skills s
+        where ${where}`,
+      params,
+    );
+    const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+    const page = effectivePage(pagination.page, totalItems, pagination.pageSize);
+    const rows = await this.dataSource.query<SkillRow[]>(
       `select s.id, s.name, s.description, s.instructions, s.agent_id,
               s.institution_id, s.owner_scope::text as owner_scope,
               s.publication_status::text as publication_status,
@@ -188,11 +234,23 @@ export class SkillsService {
               i.status::text as institution_status
          from public.skills s
          left join public.institutions i on i.id = s.institution_id
-        where ${conditions.join(" and ")}
+        where ${where}
         order by s.archived_at nulls first, s.name, s.id
-        limit 200`,
-      params,
+        limit $${params.length + 1} offset $${params.length + 2}`,
+      [...params, pagination.pageSize, numberedPageOffset(page, pagination.pageSize)],
     );
+    return {
+      rows,
+      page,
+      pageSize: pagination.pageSize,
+      totalItems,
+      totalPages: numberedPage({
+        items: rows,
+        page,
+        pageSize: pagination.pageSize,
+        totalItems,
+      }).totalPages,
+    };
   }
 
   private mapSummary(row: SkillRow): SkillSummary {
@@ -222,6 +280,23 @@ export class SkillsService {
   ) {
     const rows = await this.loadRows(scope, filters);
     return rows.map((row) => this.mapSummary(row));
+  }
+
+  async listPage(
+    scope: SkillScope,
+    filters: { search?: string; status?: string; ownerInstitutionId?: string | null },
+    pagination: { page: number; pageSize: number },
+  ) {
+    const result = await this.loadRows(scope, filters, pagination);
+    const items = result.rows.map((row) => this.mapSummary(row));
+    return {
+      ...numberedPage({
+        items,
+        page: result.page,
+        pageSize: result.pageSize,
+        totalItems: result.totalItems,
+      }),
+    };
   }
 
   async detail(scope: SkillScope, skillId: string) {

@@ -25,19 +25,24 @@ export default async function PlatformAuditPage({
     ...(filters.start ? { start: filters.start } : {}),
     ...(filters.end ? { end: filters.end } : {}),
     ...(ownerValue ? { owner: ownerValue } : {}),
+    ...(result.page.page > 1 ? { page: String(result.page.page) } : {}),
   };
+  const filterValues = Object.fromEntries(
+    Object.entries(current).filter(([key]) => key !== "page"),
+  );
 
   return <div className="flex flex-col gap-6">
     <PageHeader title="Audit aktivitas" description="Riwayat baca-saja tindakan administratif di Platform dan seluruh instansi." />
     <AuditWorkspace
       scope="platform"
-      filters={current}
+      filters={filterValues}
       ownerOptions={result.ownerOptions}
       events={result.page.items}
       previousCursor={result.page.previousCursor}
       nextCursor={result.page.nextCursor}
       pathname="/platform/audit"
       current={current}
+      pageInfo={result.page}
     />
   </div>;
 }

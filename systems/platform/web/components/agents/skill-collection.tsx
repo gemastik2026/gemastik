@@ -7,7 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
+import { hrefWithQuery } from "@/lib/management/query";
+import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -58,6 +61,10 @@ export function SkillCollection({
   onReloadCollection,
   ownerFilter,
   ownerOptions,
+  searchValue,
+  statusValue,
+  pagination,
+  pathname,
 }: {
   items: SkillCollectionItem[];
   skillsBasePath: string;
@@ -70,8 +77,13 @@ export function SkillCollection({
   onReloadCollection?: () => Promise<unknown>;
   ownerFilter?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
+  searchValue?: string;
+  statusValue?: SkillCollectionFilter;
+  pagination?: PageMeta;
+  pathname?: string;
 }) {
   const router = useRouter();
+  const serverDriven = pagination !== undefined || searchValue !== undefined || statusValue !== undefined;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<SkillCollectionFilter>("all");
   const [hardDeleteTarget, setHardDeleteTarget] = useState<SkillCollectionItem | null>(null);
@@ -79,14 +91,27 @@ export function SkillCollection({
   const [conflictDialog, setConflictDialog] = useState<{ skillId: string; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
+  const currentFilter = serverDriven ? (statusValue ?? "all") : filter;
+
   const filtered = useMemo(() => {
+    if (serverDriven) return items;
     const lower = search.toLowerCase();
     return items.filter((item) => {
       if (!skillFilter(item, filter)) return false;
       if (!search) return true;
       return item.name.toLowerCase().includes(lower) || item.description.toLowerCase().includes(lower);
     });
-  }, [items, search, filter]);
+  }, [items, search, filter, serverDriven]);
+
+  const filterHref = (nextFilter: SkillCollectionFilter) => hrefWithQuery(
+    pathname ?? skillsBasePath,
+    {
+      search: searchValue,
+      status: nextFilter === "all" ? undefined : nextFilter,
+      owner: ownerFilter,
+    },
+    {},
+  );
 
   const runMutation = async (
     skillId: string,
@@ -109,20 +134,35 @@ export function SkillCollection({
           status: r.status,
           message: r.message ?? "",
         });
+        if (r.status === "success" || r.status === "cleanup_pending") {
+          if (typeof router.refresh === "function") router.refresh();
+        }
       }
     });
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
-        <Input
-          placeholder="Cari Skill..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
-          aria-label="Cari Skill"
-        />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        {serverDriven ? (
+          <form method="get" action={pathname ?? skillsBasePath} className="flex items-end gap-2" role="search">
+            {ownerFilter ? <input type="hidden" name="owner" value={ownerFilter} /> : null}
+            {statusValue && statusValue !== "all" ? <input type="hidden" name="status" value={statusValue} /> : null}
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Cari Skill
+              <Input name="search" defaultValue={searchValue} placeholder="Cari Skill..." className="max-w-xs" aria-label="Cari Skill" />
+            </label>
+            <Button type="submit" variant="outline">Terapkan</Button>
+          </form>
+        ) : (
+          <Input
+            placeholder="Cari Skill..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="max-w-xs"
+            aria-label="Cari Skill"
+          />
+        )}
         <div className="flex items-center gap-2">
           <Button render={<a href={`${skillsBasePath}/new`} />}>
             <PlusIcon data-icon="inline-start" />Tambah Skill
@@ -131,13 +171,24 @@ export function SkillCollection({
       </div>
 
       {ownerOptions?.length ? (
-        <form method="get" className="flex items-end gap-3">
+        <form method="get" action={pathname ?? skillsBasePath} className="flex items-end gap-3">
+          {searchValue ? <input type="hidden" name="search" value={searchValue} /> : null}
+          {statusValue && statusValue !== "all" ? <input type="hidden" name="status" value={statusValue} /> : null}
           <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
           <Button type="submit" variant="outline">Terapkan</Button>
         </form>
       ) : null}
 
-      <Tabs value={filter} onValueChange={(v) => setFilter(v as SkillCollectionFilter)}>
+      <Tabs
+        value={currentFilter}
+        onValueChange={(value) => {
+          if (serverDriven) {
+            router.push(filterHref(value as SkillCollectionFilter));
+            return;
+          }
+          setFilter(value as SkillCollectionFilter);
+        }}
+      >
         <TabsList>
           <TabsTrigger value="all">All</TabsTrigger>
           <TabsTrigger value="published">Published</TabsTrigger>
@@ -227,6 +278,22 @@ export function SkillCollection({
           </TableBody>
         </Table>
       </div>
+
+      {pagination ? <NumberedPagination
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        totalItems={pagination.totalItems}
+        hrefForPage={(page) => paginationHref(
+          pathname ?? skillsBasePath,
+          {
+            search: searchValue,
+            status: statusValue === "all" ? undefined : statusValue,
+            owner: ownerFilter,
+          },
+          "page",
+          page,
+        )}
+      /> : null}
 
       {mutationResult && mutationResult.status === "cleanup_pending" ? (
         <div role="alert" className="text-sm text-muted-foreground">
