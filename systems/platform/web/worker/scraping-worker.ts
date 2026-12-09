@@ -378,7 +378,7 @@ export class ScrapingWorker {
   private async buildAcquisitionPorts(attempt: ClaimedScrapeAttempt): Promise<ScrapeAcquisitionPorts> {
     const { FirecrawlClient } = await import("@/lib/firecrawl/client");
     const firecrawlClient = new FirecrawlClient({
-      baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002",
+      baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://127.0.0.1:13002",
     });
     const db = createAttemptDatabase();
     const workerId = this.workerId;

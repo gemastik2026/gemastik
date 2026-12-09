@@ -9,8 +9,8 @@ import {
 
 describe("createGovAgentProviderOptions", () => {
   it("points the OpenAI-compatible provider at the normalized Ollama /v1 endpoint", () => {
-    const options = createGovAgentProviderOptions("http://127.0.0.1:11434");
-    expect(options.baseURL).toBe("http://127.0.0.1:11434/v1");
+    const options = createGovAgentProviderOptions("http://127.0.0.1:21434");
+    expect(options.baseURL).toBe("http://127.0.0.1:21434/v1");
     expect(options.apiKey).toBe("ollama");
     expect(options.useResponses).toBe(false);
   });
@@ -38,12 +38,12 @@ describe("createGovAgentProviderOptions", () => {
       }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
 
     const response = await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -57,7 +57,7 @@ describe("createGovAgentProviderOptions", () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0];
-    expect(String(url)).toBe("http://127.0.0.1:11434/api/chat");
+    expect(String(url)).toBe("http://127.0.0.1:21434/api/chat");
     const requestBody = JSON.parse(String(init?.body));
     expect(requestBody.model).toBe("gemma4:26b");
     expect(requestBody.options.num_ctx).toBe(32768);
@@ -85,12 +85,12 @@ describe("createGovAgentProviderOptions", () => {
       }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
 
     await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -132,12 +132,12 @@ describe("createGovAgentProviderOptions", () => {
       }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
 
     await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       {
         method: "POST",
         body: JSON.stringify({
@@ -200,12 +200,12 @@ describe("createGovAgentProviderOptions", () => {
       }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
 
     await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       {
         method: "POST",
         body: JSON.stringify({
@@ -255,12 +255,12 @@ describe("createGovAgentProviderOptions", () => {
       }), { status: 200, headers: { "content-type": "application/json" } }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
       { thinkForToolCalls: false },
     );
 
-    await boundedFetch("http://127.0.0.1:11434/v1/chat/completions", {
+    await boundedFetch("http://127.0.0.1:21434/v1/chat/completions", {
       method: "POST",
       body: JSON.stringify({
         model: GENERATION_MODEL,
@@ -294,9 +294,9 @@ describe("createGovAgentProviderOptions", () => {
         done_reason: "stop",
       }), { status: 200, headers: { "content-type": "application/json" } }),
     );
-    const boundedFetch = createBoundedOllamaFetch("http://127.0.0.1:11434", fetchImpl);
+    const boundedFetch = createBoundedOllamaFetch("http://127.0.0.1:21434", fetchImpl);
 
-    const response = await boundedFetch("http://127.0.0.1:11434/v1/chat/completions", {
+    const response = await boundedFetch("http://127.0.0.1:21434/v1/chat/completions", {
       method: "POST",
       body: JSON.stringify({
         model: GENERATION_MODEL,
@@ -329,9 +329,9 @@ describe("createGovAgentProviderOptions", () => {
         done_reason: "stop",
       }), { status: 200, headers: { "content-type": "application/json" } }),
     );
-    const boundedFetch = createBoundedOllamaFetch("http://127.0.0.1:11434", fetchImpl);
+    const boundedFetch = createBoundedOllamaFetch("http://127.0.0.1:21434", fetchImpl);
 
-    const response = await boundedFetch("http://127.0.0.1:11434/v1/chat/completions", {
+    const response = await boundedFetch("http://127.0.0.1:21434/v1/chat/completions", {
       method: "POST",
       body: JSON.stringify({
         model: GENERATION_MODEL,
@@ -353,7 +353,7 @@ describe("createGovAgentProviderOptions", () => {
       new Response("vision-response", { status: 200 }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
     const requestInit: RequestInit = {
@@ -372,13 +372,13 @@ describe("createGovAgentProviderOptions", () => {
     };
 
     const response = await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       requestInit,
     );
 
     expect(await response.text()).toBe("vision-response");
     expect(fetchImpl).toHaveBeenCalledWith(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       requestInit,
     );
     expect(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body)).model).toBe("gemma4:26b");
@@ -389,12 +389,12 @@ describe("createGovAgentProviderOptions", () => {
       new Response("vision-response", { status: 200 }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
 
     await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       {
         method: "POST",
         body: JSON.stringify({
@@ -447,12 +447,12 @@ describe("createGovAgentProviderOptions", () => {
       }),
     );
     const boundedFetch = createBoundedOllamaFetch(
-      "http://127.0.0.1:11434",
+      "http://127.0.0.1:21434",
       fetchImpl,
     );
 
     const response = await boundedFetch(
-      "http://127.0.0.1:11434/v1/chat/completions",
+      "http://127.0.0.1:21434/v1/chat/completions",
       {
         method: "POST",
         body: JSON.stringify({
@@ -524,9 +524,9 @@ describe("createGovAgentProviderOptions", () => {
     );
     const client = new OpenAI({
       apiKey: "ollama",
-      baseURL: "http://127.0.0.1:11434/v1",
+      baseURL: "http://127.0.0.1:21434/v1",
       dangerouslyAllowBrowser: true,
-      fetch: createBoundedOllamaFetch("http://127.0.0.1:11434", fetchImpl),
+      fetch: createBoundedOllamaFetch("http://127.0.0.1:21434", fetchImpl),
     });
     const provider = new OpenAIProvider({
       openAIClient: client as unknown as OpenAIClient,

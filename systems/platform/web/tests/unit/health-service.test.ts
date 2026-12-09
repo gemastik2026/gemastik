@@ -65,7 +65,7 @@ describe("platform health service", () => {
     expect(JSON.stringify(health)).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
   });
 
-  it("projects unavailable Tailscale AI health without private metadata", async () => {
+  it("projects unavailable SSH tunnel AI health without private metadata", async () => {
     const service = createPlatformHealthService({
       authorize: vi.fn(),
       now: () => new Date("2026-07-19T10:10:00.000Z"),
@@ -82,7 +82,7 @@ describe("platform health service", () => {
     });
 
     const serialized = JSON.stringify(await service(actor));
-    expect(serialized).toContain("Tailscale AI");
+    expect(serialized).toContain("Tunnel SSH AI");
     expect(serialized).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
   });
 

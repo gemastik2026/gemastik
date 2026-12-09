@@ -19,7 +19,9 @@ services:
     environment:
       NODE_ENV: development
       API_INTERNAL_URL: http://platform-api:4000
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_BASE_URL: http://host.docker.internal:21434
+      LIGHTRAG_ADAPTER_URL: http://host.docker.internal:19621
+      FIRECRAWL_BASE_URL: http://host.docker.internal:13002
       PLATFORM_MCP_AGGREGATE_DEV: "true"
       MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
     networks:
@@ -73,7 +75,7 @@ services:
     command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js"]
     environment:
       NODE_ENV: development
-      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-}
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}
     volumes:
       - ./systems/platform/api:/usr/src/app/systems/platform/api
 

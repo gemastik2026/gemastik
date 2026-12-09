@@ -8,7 +8,7 @@ vi.mock("@/lib/env", () => ({
 
 function checker(modelNames: string[]) {
   return createAiHealthChecker({
-    baseUrl: "http://127.0.0.1:11434",
+    baseUrl: "http://127.0.0.1:21434",
     portProbe: vi.fn().mockResolvedValue(true),
     fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify({
       models: modelNames.map((name) => ({ name })),

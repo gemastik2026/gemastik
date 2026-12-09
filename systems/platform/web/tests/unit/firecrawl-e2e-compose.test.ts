@@ -89,7 +89,7 @@ describe("Firecrawl E2E Compose conformance", () => {
 
   it("keeps the platform service set with no Vue/frontend/Nginx service", () => {
     const platformServices = Object.keys(compose.services ?? {})
-      .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
+      .filter((name) => name.startsWith("platform-"))
       .sort();
     expect(platformServices).toEqual([
       "platform-scraping-worker",

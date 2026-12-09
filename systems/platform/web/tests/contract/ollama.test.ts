@@ -10,7 +10,7 @@ contract("Ollama contract", () => {
   }, 150_000);
 
   it("serves the OpenAI-compatible chat completions endpoint used by the SDK", async () => {
-    const baseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
+    const baseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:21434";
     const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer ollama" },

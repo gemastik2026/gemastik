@@ -90,10 +90,11 @@ services:
       GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
       MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:21434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
-      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-}
+      LIGHTRAG_ADAPTER_URL: ${LIGHTRAG_ADAPTER_URL:-http://host.docker.internal:19621}
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@govagent.local}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-govagent-admin-2026}
       BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Platform Admin}
@@ -101,6 +102,7 @@ services:
       BOOTSTRAP_INSTITUTION_SLUG: ${BOOTSTRAP_INSTITUTION_SLUG:-ppid}
       BOOTSTRAP_AGENT_NAME: ${BOOTSTRAP_AGENT_NAME:-PPID Agent}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-govagent-internal-token-2026}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 10s
@@ -125,9 +127,11 @@ services:
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-govagent-secret}
       STORAGE_FORCE_PATH_STYLE: "true"
       GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:21434}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+      LIGHTRAG_ADAPTER_URL: ${LIGHTRAG_ADAPTER_URL:-http://host.docker.internal:19621}
       WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-2000}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [default]
 
   platform-attachment-worker:
@@ -142,6 +146,7 @@ services:
     environment:
       <<: *worker-environment
       WORKER_ID: attachment-worker
+    extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [default]
 
   platform-scraping-worker:
@@ -156,7 +161,8 @@ services:
     environment:
       <<: *worker-environment
       WORKER_ID: scraping-worker
-      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-}
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [default]
 
   platform-web:
@@ -174,11 +180,14 @@ services:
       NODE_ENV: development
       APP_URL: ${APP_URL:-http://localhost:3000}
       API_INTERNAL_URL: http://platform-api:4000
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:21434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
+      LIGHTRAG_ADAPTER_URL: ${LIGHTRAG_ADAPTER_URL:-http://host.docker.internal:19621}
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
       GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     security_opt:
       - no-new-privileges:true
     cap_drop:

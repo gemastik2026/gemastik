@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME_DIR="$ROOT_DIR/.data/runtime"
-OLLAMA_TUNNEL_PORT="${OLLAMA_LOCAL_PORT:-11434}"
+OLLAMA_TUNNEL_PORT="${OLLAMA_LOCAL_PORT:-21434}"
 SERVICES=(web worker ollama)
 
 pid_file() { echo "$RUNTIME_DIR/$1.pid"; }
@@ -24,7 +24,7 @@ live_owned_pid() {
   pid="$(<"$file")"; [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   command="$(ps -p "$pid" -o args= 2>/dev/null || true)"
   if [[ "$name" == "ollama" ]]; then
-    [[ "$command" == *"ssh"* && "$command" == *"127.0.0.1:${OLLAMA_TUNNEL_PORT}:127.0.0.1:11434"* && "$command" == *"ai-server"* ]]
+    [[ "$command" == *"ssh"* && "$command" == *"127.0.0.1:${OLLAMA_TUNNEL_PORT}:127.0.0.1:11434"* && "$command" == *"127.0.0.1:19621:127.0.0.1:9621"* && "$command" == *"127.0.0.1:13002:127.0.0.1:3002"* && "$command" == *"ai-server"* ]]
   else
     [[ -n "$command" && "$command" == *"$(fingerprint "$name")"* ]]
   fi
