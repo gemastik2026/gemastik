@@ -171,6 +171,24 @@ describe("platform audit reader", () => {
     expect(apiServerRequest).toHaveBeenCalledWith("/api/platform/institutions");
   });
 
+  it("requests ten numbered events per platform audit page", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: { events: [], page: 1, pageSize: 10, totalItems: 0, totalPages: 0 },
+    });
+
+    await queryPlatformAudit({
+      ...parseAuditFilters({}),
+      numbered: true,
+      ownerFilter: { kind: "all" },
+    });
+
+    expect(apiServerRequest).toHaveBeenCalledWith(expect.stringContaining("mode=numbered"));
+    expect(apiServerRequest).toHaveBeenCalledWith(expect.stringContaining("pageSize=10"));
+  });
+
   it("applies owner predicates and resolves canonical/unavailable labels in the default query", async () => {
     const knownId = institutionId;
     const missingId = "00000000-0000-4000-8000-000000000099";

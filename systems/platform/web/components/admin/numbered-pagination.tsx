@@ -9,15 +9,19 @@ export function NumberedPagination({
   totalItems,
   hrefForPage,
   label = "Navigasi halaman",
+  showSinglePage = false,
 }: {
   page: number;
   pageSize: number;
   totalItems: number;
   hrefForPage: (page: number) => string;
   label?: string;
+  /** Keeps the controls visible when a non-empty collection fits on one page. */
+  showSinglePage?: boolean;
 }) {
   const totalPages = pageCount(totalItems, pageSize);
-  if (totalPages <= 1) return null;
+  if (totalPages === 0) return null;
+  if (totalPages === 1 && !showSinglePage) return null;
 
   const current = Math.min(Math.max(page, 1), totalPages);
   const previousHref = current > 1 ? hrefForPage(current - 1) : null;

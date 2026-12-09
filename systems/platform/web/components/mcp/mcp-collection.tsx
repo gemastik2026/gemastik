@@ -19,6 +19,7 @@ export function McpCollection({
   health,
   ownerFilter,
   ownerOptions,
+  showSinglePage = false,
 }: {
   page: McpCollectionPage;
   basePath: string;
@@ -26,6 +27,7 @@ export function McpCollection({
   health?: string;
   ownerFilter?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
+  showSinglePage?: boolean;
 }) {
   const current = { search, health, owner: ownerFilter };
   const table = <Table>
@@ -76,6 +78,7 @@ export function McpCollection({
       pageSize={page.pageSize ?? 25}
       totalItems={page.totalItems ?? page.totalCount}
       hrefForPage={(target) => paginationHref(basePath, current, "page", target)}
+      showSinglePage={showSinglePage}
     />
   </div>;
 }

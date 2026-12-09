@@ -63,7 +63,7 @@ export type KnowledgeCollectionQuery = {
   cursor: StableCursor | null;
   page?: number;
   pageSize?: number;
-  limit: 25;
+  limit: number;
 };
 
 export type KnowledgeCollectionItem = KnowledgeSourceListItem & {

@@ -1,7 +1,7 @@
 import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { getSkillCollection, getSkillOwnerFilterOptions } from "@/lib/skills/queries";
 import { parseResourceOwnerFilter } from "@/lib/resources/management-context";
-import { parsePageParam } from "@/lib/management/pagination";
+import { PLATFORM_PAGE_SIZE, parsePageParam } from "@/lib/management/pagination";
 import { readSearchParam } from "@/lib/management/query";
 import { SkillCollection } from "@/components/agents/skill-collection";
 import { PageHeader } from "@/components/admin/page-header";
@@ -46,6 +46,7 @@ export default async function PlatformSkillsPage({ searchParams }: {
       status,
       cursor: null,
       page,
+      pageSize: PLATFORM_PAGE_SIZE,
     }),
     getSkillOwnerFilterOptions(management),
   ]);

@@ -19,7 +19,7 @@ import {
 } from "@/lib/knowledge/queries";
 import { getKnowledgeIntakeQueue } from "@/lib/knowledge/service";
 import { hrefWithQuery } from "@/lib/management/query";
-import { paginationHref, parsePageParam } from "@/lib/management/pagination";
+import { PLATFORM_PAGE_SIZE, paginationHref, parsePageParam } from "@/lib/management/pagination";
 import type { KnowledgeProcessingStatus } from "@/lib/knowledge/types";
 
 const typeOptions = [
@@ -62,11 +62,13 @@ export default async function PlatformKnowledgePage({ searchParams }: {
   const query = parseKnowledgeCollectionQuery(raw);
   query.page = query.page ?? 1;
   query.cursor = null;
+  query.pageSize = PLATFORM_PAGE_SIZE;
+  query.limit = PLATFORM_PAGE_SIZE;
   const intakePage = parsePageParam(raw.intakePage);
   const routeContext = createPlatformKnowledgeRouteContext();
 
   const [intake, page, ownerOptions] = await Promise.all([
-    getKnowledgeIntakeQueue(context, { page: intakePage }),
+    getKnowledgeIntakeQueue(context, { page: intakePage, pageSize: PLATFORM_PAGE_SIZE }),
     getKnowledgeCollection({ management, ownerFilter, query }),
     getKnowledgeOwnerFilterOptions(management),
   ]);
@@ -157,6 +159,7 @@ export default async function PlatformKnowledgePage({ searchParams }: {
         pageSize={page.pageSize ?? query.limit}
         totalItems={page.totalItems ?? page.totalCount}
         hrefForPage={(target) => paginationHref(pathname, current, "page", target)}
+        showSinglePage
       />
     </div>
   );

@@ -1,8 +1,9 @@
 import { hrefWithQuery, readSearchParam, type SearchParamValue } from "./query";
 
 export const DEFAULT_PAGE_SIZE = 25;
+export const PLATFORM_PAGE_SIZE = 10;
 export const ACTIVITY_PAGE_SIZE = 8;
-export const AUDIT_PAGE_SIZE = 50;
+export const AUDIT_PAGE_SIZE = 10;
 
 export type PageMeta = {
   page: number;

@@ -293,6 +293,7 @@ export function SkillCollection({
           "page",
           page,
         )}
+        showSinglePage
       /> : null}
 
       {mutationResult && mutationResult.status === "cleanup_pending" ? (

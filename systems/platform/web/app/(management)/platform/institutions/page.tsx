@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { parsePageParam } from "@/lib/management/pagination";
+import { PLATFORM_PAGE_SIZE, parsePageParam } from "@/lib/management/pagination";
 import { queryInstitutions, type InstitutionQuery } from "@/lib/institutions/queries";
 
 export default async function PlatformInstitutionsPage({
@@ -19,7 +19,7 @@ export default async function PlatformInstitutionsPage({
   searchParams: Promise<{ search?: string; status?: string; page?: string; cursor?: string }>;
 }) {
   const params = await searchParams;
-  const query: InstitutionQuery = { page: parsePageParam(params.page) };
+  const query: InstitutionQuery = { page: parsePageParam(params.page), limit: PLATFORM_PAGE_SIZE };
   if (params.search) query.search = params.search;
   if (params.status === "active" || params.status === "inactive") query.status = params.status;
 

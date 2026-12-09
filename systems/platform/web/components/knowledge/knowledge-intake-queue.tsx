@@ -83,6 +83,7 @@ export function KnowledgeIntakeQueue({ institutionSlug: _institutionSlug, routeC
         totalItems={pagination.totalItems}
         hrefForPage={(page) => paginationHref(pathname, current ?? {}, "intakePage", page)}
         label="Navigasi halaman pending intake"
+        showSinglePage
       /> : null}
     </section>
   );

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { getPage } from "@/lib/mcp/action-service";
 import { getMcpOwnerFilterOptions, parseMcpCollectionQuery, parseMcpOwnerFilter } from "@/lib/mcp/queries";
+import { PLATFORM_PAGE_SIZE } from "@/lib/management/pagination";
 import { saveConnectionAction } from "./actions";
 
 export default async function PlatformMcpConnectionsPage({ searchParams }: {
@@ -21,6 +22,7 @@ export default async function PlatformMcpConnectionsPage({ searchParams }: {
     : ownerFilter.kind === "platform" ? "platform" : ownerFilter.institutionId;
   const query = parseMcpCollectionQuery(raw);
   query.page = query.page ?? 1;
+  query.pageSize = PLATFORM_PAGE_SIZE;
   query.cursor = null;
   const [page, ownerOptions] = await Promise.all([
     getPage({ management, ownerFilter, query }),
@@ -45,7 +47,7 @@ export default async function PlatformMcpConnectionsPage({ searchParams }: {
   return <div className="flex flex-col gap-6">
     <PageHeader title="Integrasi MCP" description="Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan." action={addAction} />
     {page.items.length
-      ? <McpCollection page={page} basePath="/platform/mcp" search={query.search} health={query.health} ownerFilter={ownerFilterValue} ownerOptions={ownerOptions.map((option) => ({ value: option.owner.institutionId!, label: `${option.owner.institutionName ?? option.owner.institutionSlug} · ${option.owner.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}` }))} />
+      ? <McpCollection page={page} basePath="/platform/mcp" search={query.search} health={query.health} ownerFilter={ownerFilterValue} ownerOptions={ownerOptions.map((option) => ({ value: option.owner.institutionId!, label: `${option.owner.institutionName ?? option.owner.institutionSlug} · ${option.owner.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}` }))} showSinglePage />
       : page.filtered
         ? <PageState kind="filtered-empty" title="Pencarian tidak cocok" description="Coba ubah kata kunci pencarian atau atur ulang filter." />
         : <PageState kind="empty" title="Belum ada koneksi MCP" description="Tambahkan koneksi untuk mulai menemukan tool layanan." />}

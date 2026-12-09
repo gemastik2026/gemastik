@@ -101,7 +101,7 @@ export function InstitutionCollection({
         }
         cards={<InstitutionCards items={items} />}
       />
-      <NumberedPagination page={page} pageSize={pageSize} totalItems={totalItems} hrefForPage={buildHref} />
+      <NumberedPagination page={page} pageSize={pageSize} totalItems={totalItems} hrefForPage={buildHref} showSinglePage />
     </div>
   );
 }

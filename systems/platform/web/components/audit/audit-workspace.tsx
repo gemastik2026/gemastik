@@ -68,6 +68,7 @@ export function AuditWorkspace({
       pageSize={pageInfo.pageSize}
       totalItems={pageInfo.totalItems}
       hrefForPage={(page) => paginationHref(pathname, current, "page", page)}
+      showSinglePage
     /> : <CursorPagination
       previousHref={previousCursor ? hrefWithQuery(pathname, current, { cursor: previousCursor }) : null}
       nextHref={nextCursor ? hrefWithQuery(pathname, current, { cursor: nextCursor }) : null}

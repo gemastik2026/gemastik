@@ -55,6 +55,23 @@ describe("NumberedPagination", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("keeps a single page visible with disabled previous and next controls when requested", () => {
+    render(<NumberedPagination page={1} pageSize={10} totalItems={10} hrefForPage={(page) => `/items?page=${page}`} showSinglePage />);
+
+    expect(screen.getByRole("navigation", { name: "Navigasi halaman" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Halaman 1" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Halaman sebelumnya" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Halaman berikutnya" })).toBeDisabled();
+    expect(screen.queryByText("…")).not.toBeInTheDocument();
+  });
+
+  it("still hides controls for an empty collection when single-page controls are requested", () => {
+    const { container } = render(
+      <NumberedPagination page={1} pageSize={10} totalItems={0} hrefForPage={() => "#"} showSinglePage />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("marks the active page and keeps previous/next links keyboard reachable", () => {
     render(<NumberedPagination page={5} pageSize={25} totalItems={500} hrefForPage={(page) => `/items?page=${page}`} />);
     expect(screen.getByRole("navigation", { name: "Navigasi halaman" })).toBeInTheDocument();
