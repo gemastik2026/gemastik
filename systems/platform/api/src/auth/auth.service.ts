@@ -89,8 +89,8 @@ export class AuthService {
         limit 1`,
       [email],
     );
-    const account = rows[0];
-    if (!account?.password_hash) {
+    const [account] = rows;
+    if (rows.length === 0 || !account.password_hash) {
       throw new AppError(401, "INVALID_CREDENTIALS");
     }
     const valid = await this.verifyPassword(account.password_hash, input.password);
@@ -110,9 +110,7 @@ export class AuthService {
   ): Promise<SessionResult> {
     const token = AuthService.randomToken();
     const tokenHash = AuthService.hashToken(token);
-    const expiresAt = new Date(
-      Date.now() + this.config.SESSION_TTL_SECONDS * 1000,
-    );
+    const expiresAt = new Date(Date.now() + this.config.SESSION_TTL_SECONDS * 1000);
     await this.dataSource.query(
       `insert into auth.sessions (user_id, token_hash, expires_at, ip, user_agent)
        values ($1, $2, $3, $4, $5)`,
@@ -141,9 +139,7 @@ export class AuthService {
     return this.loadUserActorBySessionHash(AuthService.hashToken(token));
   }
 
-  private async loadUserActorBySessionHash(
-    tokenHash: string,
-  ): Promise<UserActor | null> {
+  private async loadUserActorBySessionHash(tokenHash: string): Promise<UserActor | null> {
     const rows = await this.dataSource.query<
       Array<{
         session_id: string;
@@ -172,12 +168,11 @@ export class AuthService {
       [tokenHash],
     );
     const row = rows[0];
-    if (!row) return null;
+    if (rows.length === 0) return null;
     const memberships = await this.loadMemberships(row.user_id);
-    await this.dataSource.query(
-      `update auth.sessions set last_seen_at = now() where id = $1`,
-      [row.session_id],
-    );
+    await this.dataSource.query(`update auth.sessions set last_seen_at = now() where id = $1`, [
+      row.session_id,
+    ]);
     return {
       kind: "user",
       userId: row.user_id,
@@ -199,7 +194,7 @@ export class AuthService {
         logo_path: string | null;
         institution_status: "active" | "inactive";
         membership_status: "active" | "inactive";
-        role: "institution_admin";
+        role: string;
       }>
     >(
       `select m.institution_id,
@@ -277,13 +272,8 @@ export class AuthService {
     run: () => Promise<T>,
   ): Promise<T> {
     if (actorId) {
-      await queryRunner.query(
-        `select set_config('request.jwt.claim.sub', $1, true)`,
-        [actorId],
-      );
-      await queryRunner.query(
-        `select set_config('request.jwt.claim.role', 'authenticated', true)`,
-      );
+      await queryRunner.query(`select set_config('request.jwt.claim.sub', $1, true)`, [actorId]);
+      await queryRunner.query(`select set_config('request.jwt.claim.role', 'authenticated', true)`);
     }
     return run();
   }
@@ -293,9 +283,7 @@ export class AuthService {
     expiresAt: string;
   }> {
     const bindingHash = randomBytes(32).toString("hex");
-    const expiresAt = new Date(
-      Date.now() + this.config.CITIZEN_SESSION_TTL_SECONDS * 1000,
-    );
+    const expiresAt = new Date(Date.now() + this.config.CITIZEN_SESSION_TTL_SECONDS * 1000);
     await this.dataSource.query(
       `insert into auth.citizen_sessions (token_hash, expires_at)
        values ($1, $2)`,

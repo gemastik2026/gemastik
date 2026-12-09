@@ -5,4 +5,5 @@ import { StorageService } from "./storage.service";
   providers: [StorageService],
   exports: [StorageService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class StorageModule {}

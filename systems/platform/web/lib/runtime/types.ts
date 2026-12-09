@@ -38,49 +38,67 @@ export type RuntimeCommand =
   | { type: "handoff.request" }
   | { type: "session.reset" };
 
-const messageSendSchema = z.object({
-  type: z.literal("message.send"),
-  text: z.string().min(1).max(10000),
-}).strict();
+const messageSendSchema = z
+  .object({
+    type: z.literal("message.send"),
+    text: z.string().min(1).max(10000),
+  })
+  .strict();
 
-const consentDecideSchema = z.object({
-  type: z.literal("consent.decide"),
-  consentId: z.string().min(1),
-  accepted: z.boolean(),
-}).strict();
+const consentDecideSchema = z
+  .object({
+    type: z.literal("consent.decide"),
+    consentId: z.string().min(1),
+    accepted: z.boolean(),
+  })
+  .strict();
 
-const fieldSubmitSchema = z.object({
-  type: z.literal("field.submit"),
-  fieldKey: z.string().min(1),
-  value: z.unknown(),
-}).strict();
+const fieldSubmitSchema = z
+  .object({
+    type: z.literal("field.submit"),
+    fieldKey: z.string().min(1),
+    value: z.unknown(),
+  })
+  .strict();
 
-const reviewEditSchema = z.object({
-  type: z.literal("review.edit"),
-  fieldKey: z.string().min(1),
-}).strict();
+const reviewEditSchema = z
+  .object({
+    type: z.literal("review.edit"),
+    fieldKey: z.string().min(1),
+  })
+  .strict();
 
-const reviewAcceptSchema = z.object({
-  type: z.literal("review.accept"),
-}).strict();
+const reviewAcceptSchema = z
+  .object({
+    type: z.literal("review.accept"),
+  })
+  .strict();
 
-const actionConfirmSchema = z.object({
-  type: z.literal("action.confirm"),
-  confirmationId: z.string().min(1),
-}).strict();
+const actionConfirmSchema = z
+  .object({
+    type: z.literal("action.confirm"),
+    confirmationId: z.string().min(1),
+  })
+  .strict();
 
-const caseRefreshSchema = z.object({
-  type: z.literal("case.refresh"),
-  caseReference: z.string().min(1),
-}).strict();
+const caseRefreshSchema = z
+  .object({
+    type: z.literal("case.refresh"),
+    caseReference: z.string().min(1),
+  })
+  .strict();
 
-const handoffRequestSchema = z.object({
-  type: z.literal("handoff.request"),
-}).strict();
+const handoffRequestSchema = z
+  .object({
+    type: z.literal("handoff.request"),
+  })
+  .strict();
 
-const sessionResetSchema = z.object({
-  type: z.literal("session.reset"),
-}).strict();
+const sessionResetSchema = z
+  .object({
+    type: z.literal("session.reset"),
+  })
+  .strict();
 
 export const runtimeCommandSchema = z.discriminatedUnion("type", [
   messageSendSchema,
@@ -99,22 +117,18 @@ export type CitizenCommandEnvelope = {
   command: RuntimeCommand;
 };
 
-export const citizenCommandEnvelopeSchema = z.object({
-  expectedRevision: z.number().int().nonnegative(),
-  command: runtimeCommandSchema,
-}).strict();
+export const citizenCommandEnvelopeSchema = z
+  .object({
+    expectedRevision: z.number().int().nonnegative(),
+    command: runtimeCommandSchema,
+  })
+  .strict();
 
 export type Citation = {
   sourceId: string;
   title: string;
   location: Record<string, unknown>;
 };
-
-const citationSchema = z.object({
-  sourceId: z.string().min(1),
-  title: z.string().min(1),
-  location: z.record(z.string(), z.unknown()),
-}).strict();
 
 export type PublicDocumentView = {
   reference: string;
@@ -125,14 +139,16 @@ export type PublicDocumentView = {
   downloadHref: string;
 };
 
-export const publicDocumentViewSchema = z.object({
-  reference: z.string().min(1),
-  title: z.string().min(1),
-  fileName: z.string().min(1),
-  mediaType: z.string().min(1),
-  sizeBytes: z.number().int().nonnegative(),
-  downloadHref: z.string().min(1),
-}).strict();
+export const publicDocumentViewSchema = z
+  .object({
+    reference: z.string().min(1),
+    title: z.string().min(1),
+    fileName: z.string().min(1),
+    mediaType: z.string().min(1),
+    sizeBytes: z.number().int().nonnegative(),
+    downloadHref: z.string().min(1),
+  })
+  .strict();
 
 export type PublicCaseStatusView = {
   code: string;
@@ -141,12 +157,14 @@ export type PublicCaseStatusView = {
   nextAction: string;
 };
 
-const publicCaseStatusViewSchema = z.object({
-  code: z.string().min(1),
-  label: z.string().min(1),
-  actor: z.string().min(1),
-  nextAction: z.string(),
-}).strict();
+const publicCaseStatusViewSchema = z
+  .object({
+    code: z.string().min(1),
+    label: z.string().min(1),
+    actor: z.string().min(1),
+    nextAction: z.string(),
+  })
+  .strict();
 
 export type PublicCaseSummary = {
   selectionHandle: string;
@@ -158,15 +176,17 @@ export type PublicCaseSummary = {
   status: PublicCaseStatusView;
 };
 
-export const publicCaseSummarySchema = z.object({
-  selectionHandle: z.string().min(1),
-  caseType: z.enum(["application", "objection"]),
-  registrationNumber: z.string().min(1),
-  submittedAt: z.string().min(1),
-  applicantName: z.string().min(1),
-  subject: z.string().min(1),
-  status: publicCaseStatusViewSchema,
-}).strict();
+export const publicCaseSummarySchema = z
+  .object({
+    selectionHandle: z.string().min(1),
+    caseType: z.enum(["application", "objection"]),
+    registrationNumber: z.string().min(1),
+    submittedAt: z.string().min(1),
+    applicantName: z.string().min(1),
+    subject: z.string().min(1),
+    status: publicCaseStatusViewSchema,
+  })
+  .strict();
 
 export type PublicTimelineView = {
   reference: string;
@@ -178,15 +198,17 @@ export type PublicTimelineView = {
   document: PublicDocumentView | null;
 };
 
-const publicTimelineViewSchema = z.object({
-  reference: z.string().min(1),
-  occurredAt: z.string().min(1),
-  actor: z.string().min(1),
-  label: z.string().min(1),
-  description: z.string().nullable(),
-  state: z.enum(["complete", "current"]),
-  document: publicDocumentViewSchema.nullable(),
-}).strict();
+const publicTimelineViewSchema = z
+  .object({
+    reference: z.string().min(1),
+    occurredAt: z.string().min(1),
+    actor: z.string().min(1),
+    label: z.string().min(1),
+    description: z.string().nullable(),
+    state: z.enum(["complete", "current"]),
+    document: publicDocumentViewSchema.nullable(),
+  })
+  .strict();
 
 export type PublicCaseView = Omit<PublicCaseSummary, "selectionHandle"> & {
   platformReference: string;
@@ -197,40 +219,50 @@ export type PublicCaseView = Omit<PublicCaseSummary, "selectionHandle"> & {
   refreshedAt: string;
 };
 
-const caseFieldSchema = z.object({
-  key: z.string().min(1),
-  label: z.string().min(1),
-  value: z.string(),
-}).strict();
+const caseFieldSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    value: z.string(),
+  })
+  .strict();
 
-export const publicCaseViewSchema = z.object({
-  platformReference: z.string().min(1),
-  registrationNumber: z.string().min(1),
-  submittedAt: z.string().min(1),
-  applicantName: z.string().min(1),
-  subject: z.string().min(1),
-  status: publicCaseStatusViewSchema,
-  caseType: z.enum(["application", "objection"]),
-  fields: z.array(caseFieldSchema),
-  timeline: z.array(publicTimelineViewSchema),
-  documents: z.array(publicDocumentViewSchema),
-  receipt: publicDocumentViewSchema.nullable(),
-  refreshedAt: z.string().min(1),
-}).strict();
+export const publicCaseViewSchema = z
+  .object({
+    platformReference: z.string().min(1),
+    registrationNumber: z.string().min(1),
+    submittedAt: z.string().min(1),
+    applicantName: z.string().min(1),
+    subject: z.string().min(1),
+    status: publicCaseStatusViewSchema,
+    caseType: z.enum(["application", "objection"]),
+    fields: z.array(caseFieldSchema),
+    timeline: z.array(publicTimelineViewSchema),
+    documents: z.array(publicDocumentViewSchema),
+    receipt: publicDocumentViewSchema.nullable(),
+    refreshedAt: z.string().min(1),
+  })
+  .strict();
 
 export type PublicCasePage = {
   items: PublicCaseSummary[];
   nextCursor: string | null;
 };
 
-export const publicCasePageSchema = z.object({
-  items: z.array(publicCaseSummarySchema),
-  nextCursor: z.string().nullable(),
-}).strict();
+export const publicCasePageSchema = z
+  .object({
+    items: z.array(publicCaseSummarySchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
 
 export type PublicCaseSearchInput =
   | { kind: "list"; caseType?: "application" | "objection"; cursor?: string; limit?: number }
-  | { kind: "lookup"; lookup: { type: "registration_number" | "nik"; value: string }; limit?: number };
+  | {
+      kind: "lookup";
+      lookup: { type: "registration_number" | "nik"; value: string };
+      limit?: number;
+    };
 
 export type PublicUploadIntentRequest = {
   purpose: string;
@@ -248,13 +280,15 @@ export type PublicUploadIntentView = {
   expiresAt: string;
 };
 
-export const publicUploadIntentViewSchema = z.object({
-  reference: z.string().min(1),
-  method: z.enum(["PUT", "POST"]),
-  uploadUrl: z.string().min(1),
-  headers: z.record(z.string(), z.string()),
-  expiresAt: z.string().min(1),
-}).strict();
+export const publicUploadIntentViewSchema = z
+  .object({
+    reference: z.string().min(1),
+    method: z.enum(["PUT", "POST"]),
+    uploadUrl: z.string().min(1),
+    headers: z.record(z.string(), z.string()),
+    expiresAt: z.string().min(1),
+  })
+  .strict();
 
 export type PublicDocumentResolution =
   | { kind: "redirect"; url: string; expiresAt: string }
@@ -267,54 +301,3 @@ export type PromptUnion =
   | { type: "review"; fields: Array<{ key: string; label: string; displayValue: string }> }
   | { type: "confirmation"; confirmationId: string; summary: string }
   | { type: "handoff"; reason: string };
-
-const clarificationPromptSchema = z.object({
-  type: z.literal("clarification"),
-  question: z.string().min(1),
-}).strict();
-
-const consentPromptSchema = z.object({
-  type: z.literal("consent"),
-  consentId: z.string().min(1),
-  purpose: z.string().min(1),
-  fields: z.array(z.string()),
-}).strict();
-
-const fieldPromptSchema = z.object({
-  type: z.literal("field"),
-  key: z.string().min(1),
-  label: z.string().min(1),
-  fieldType: z.string().min(1),
-  required: z.boolean(),
-}).strict();
-
-const reviewPromptSchema = z.object({
-  type: z.literal("review"),
-  fields: z.array(z.object({
-    key: z.string().min(1),
-    label: z.string().min(1),
-    displayValue: z.string(),
-  }).strict()),
-}).strict();
-
-const confirmationPromptSchema = z.object({
-  type: z.literal("confirmation"),
-  confirmationId: z.string().min(1),
-  summary: z.string().min(1),
-}).strict();
-
-const handoffPromptSchema = z.object({
-  type: z.literal("handoff"),
-  reason: z.string().min(1),
-}).strict();
-
-const promptSchema = z.discriminatedUnion("type", [
-  clarificationPromptSchema,
-  consentPromptSchema,
-  fieldPromptSchema,
-  reviewPromptSchema,
-  confirmationPromptSchema,
-  handoffPromptSchema,
-]);
-
-

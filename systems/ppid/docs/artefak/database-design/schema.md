@@ -7,13 +7,13 @@ sequence aplikasi. Tidak ada tabel artikel atau CMS Informasi Publik.
 
 ## Tabel
 
-| Tabel | Fungsi |
-|---|---|
-| `users` | Akun admin dan hash password |
-| `permohonan_informasi` | Identitas pemohon, rincian, tiket, status, keputusan, dan audit |
-| `berkas_dokumen` | Metadata KTP, ToR, dan satu hasil per permohonan |
-| `keberatan_informasi` | Identitas pengaju, referensi permohonan, jenis/alasan/kasus posisi, pernyataan, tanggapan, dan audit |
-| `berkas_keberatan` | Metadata satu berkas pendukung privat per keberatan |
+| Tabel                  | Fungsi                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `users`                | Akun admin dan hash password                                                                         |
+| `permohonan_informasi` | Identitas pemohon, rincian, tiket, status, keputusan, dan audit                                      |
+| `berkas_dokumen`       | Metadata KTP, ToR, dan satu hasil per permohonan                                                     |
+| `keberatan_informasi`  | Identitas pengaju, referensi permohonan, jenis/alasan/kasus posisi, pernyataan, tanggapan, dan audit |
+| `berkas_keberatan`     | Metadata satu berkas pendukung privat per keberatan                                                  |
 
 ## Relasi dan batasan
 

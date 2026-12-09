@@ -1,13 +1,9 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-} from "@nestjs/common";
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from "@nestjs/common";
 import type { Response } from "express";
 import { ZodError } from "zod";
 import { AppError } from "./errors";
+
+const BAD_REQUEST_STATUS: number = HttpStatus.BAD_REQUEST;
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -37,36 +33,36 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (error instanceof HttpException) {
       const status = error.getStatus();
       const body = error.getResponse();
-      if (typeof body === "object" && body !== null) {
+      if (typeof body === "object") {
         response.status(status).json(body);
         return;
       }
       response.status(status).json({
-        error: status === HttpStatus.BAD_REQUEST ? "INVALID_REQUEST" : "HTTP_ERROR",
+        error: status === BAD_REQUEST_STATUS ? "INVALID_REQUEST" : "HTTP_ERROR",
         message: body,
       });
       return;
     }
 
     const pg = error as { code?: string; constraint?: string; detail?: string };
-    if (pg?.code === "23505") {
+    if (pg.code === "23505") {
       response.status(409).json({
         error: "CONFLICT",
         ...(pg.constraint ? { constraint: pg.constraint } : {}),
       });
       return;
     }
-    if (pg?.code === "23503") {
+    if (pg.code === "23503") {
       response.status(409).json({ error: "REFERENCE_CONFLICT" });
       return;
     }
-    if (pg?.code === "23514") {
+    if (pg.code === "23514") {
       response.status(409).json({ error: "INVARIANT_VIOLATION" });
       return;
     }
 
     // Never leak internal messages or stack traces to clients.
-    // eslint-disable-next-line no-console
+
     console.error("Unhandled API error", error);
     response.status(500).json({ error: "INTERNAL_ERROR" });
   }

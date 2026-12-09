@@ -3,7 +3,18 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -14,7 +25,9 @@ def utc_now() -> datetime:
 class PermohonanInformasi(SQLModel, table=True):
     __tablename__ = "permohonan_informasi"
     __table_args__ = (
-        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_permohonan_status"),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected')", name="ck_permohonan_status"
+        ),
         Index("ix_permohonan_informasi_created_id", "created_at", "id"),
         Index(
             "ix_permohonan_informasi_status_created_id",
@@ -35,7 +48,9 @@ class PermohonanInformasi(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    ticket_number: str = Field(sa_column=Column(String(50), unique=True, index=True, nullable=False))
+    ticket_number: str = Field(
+        sa_column=Column(String(50), unique=True, index=True, nullable=False)
+    )
     nama_lengkap: str = Field(sa_column=Column(String(255), nullable=False))
     nik: str = Field(sa_column=Column(String(16), nullable=False))
     alamat: str = Field(sa_column=Column(Text, nullable=False))
@@ -46,7 +61,9 @@ class PermohonanInformasi(SQLModel, table=True):
     tujuan_penggunaan: str = Field(sa_column=Column(Text, nullable=False))
     cara_memperoleh: str = Field(sa_column=Column(String(100), nullable=False))
     cara_mendapatkan_salinan: str = Field(sa_column=Column(String(100), nullable=False))
-    status: str = Field(default="pending", sa_column=Column(String(20), nullable=False, server_default="pending"))
+    status: str = Field(
+        default="pending", sa_column=Column(String(20), nullable=False, server_default="pending")
+    )
     admin_response: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
     rejection_reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
     processed_at: Optional[datetime] = Field(

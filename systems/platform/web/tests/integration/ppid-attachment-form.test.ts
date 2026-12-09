@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { validateDocumentPolicy } from "@/lib/mcp/document-policy";
-import { allDocumentPolicies, ktpDocumentPolicy, formDocumentPolicy } from "@/tests/fixtures/mcp-document-policies";
+import {
+  allDocumentPolicies,
+  ktpDocumentPolicy,
+  formDocumentPolicy,
+} from "@/tests/fixtures/mcp-document-policies";
 
 describe("PPID attachment form - document policy validation", () => {
   it("validates KTP document policy", () => {
@@ -16,7 +20,9 @@ describe("PPID attachment form - document policy validation", () => {
   it("validates all fixture document policies", () => {
     for (const policy of allDocumentPolicies) {
       const result = validateDocumentPolicy(policy);
-      expect(result.valid, `Policy ${policy.operation} failed: ${result.errors.join(", ")}`).toBe(true);
+      expect(result.valid, `Policy ${policy.operation} failed: ${result.errors.join(", ")}`).toBe(
+        true,
+      );
     }
   });
 
@@ -24,7 +30,18 @@ describe("PPID attachment form - document policy validation", () => {
     const result = validateDocumentPolicy({
       operation: "",
       documentFields: [
-        { fieldKey: "doc", label: "Doc", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "direct" as const, adapterPolicyRef: null },
+        {
+          fieldKey: "doc",
+          label: "Doc",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["image/jpeg"],
+          maxBytesPerFile: 1_048_576,
+          maxTotalBytes: 1_048_576,
+          uploadMode: "direct" as const,
+          adapterPolicyRef: null,
+        },
       ],
     });
     expect(result.valid).toBe(false);
@@ -34,7 +51,18 @@ describe("PPID attachment form - document policy validation", () => {
     const result = validateDocumentPolicy({
       operation: "test:operation",
       documentFields: [
-        { fieldKey: "doc", label: "Doc", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "invalid_mode" as unknown as "direct", adapterPolicyRef: null },
+        {
+          fieldKey: "doc",
+          label: "Doc",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["image/jpeg"],
+          maxBytesPerFile: 1_048_576,
+          maxTotalBytes: 1_048_576,
+          uploadMode: "invalid_mode" as unknown as "direct",
+          adapterPolicyRef: null,
+        },
       ],
     });
     expect(result.valid).toBe(false);
@@ -44,8 +72,30 @@ describe("PPID attachment form - document policy validation", () => {
     const result = validateDocumentPolicy({
       operation: "test:duplicate",
       documentFields: [
-        { fieldKey: "dup", label: "First", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "direct" as const, adapterPolicyRef: null },
-        { fieldKey: "dup", label: "Second", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "direct" as const, adapterPolicyRef: null },
+        {
+          fieldKey: "dup",
+          label: "First",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["image/jpeg"],
+          maxBytesPerFile: 1_048_576,
+          maxTotalBytes: 1_048_576,
+          uploadMode: "direct" as const,
+          adapterPolicyRef: null,
+        },
+        {
+          fieldKey: "dup",
+          label: "Second",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["image/jpeg"],
+          maxBytesPerFile: 1_048_576,
+          maxTotalBytes: 1_048_576,
+          uploadMode: "direct" as const,
+          adapterPolicyRef: null,
+        },
       ],
     });
     expect(result.valid).toBe(false);
@@ -56,7 +106,18 @@ describe("PPID attachment form - document policy validation", () => {
     const result = validateDocumentPolicy({
       operation: "test:range",
       documentFields: [
-        { fieldKey: "doc", label: "Doc", required: true, minFiles: 5, maxFiles: 3, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "direct" as const, adapterPolicyRef: null },
+        {
+          fieldKey: "doc",
+          label: "Doc",
+          required: true,
+          minFiles: 5,
+          maxFiles: 3,
+          allowedMimeTypes: ["image/jpeg"],
+          maxBytesPerFile: 1_048_576,
+          maxTotalBytes: 1_048_576,
+          uploadMode: "direct" as const,
+          adapterPolicyRef: null,
+        },
       ],
     });
     expect(result.valid).toBe(false);

@@ -5,7 +5,7 @@ import { runWorker } from "./worker-runtime";
 void runWorker("knowledge", (app) => {
   const worker = app.get(KnowledgeWorkerService);
   return () => worker.tick();
-}).catch((error) => {
+}).catch((error: unknown) => {
   process.stderr.write(
     `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
   );

@@ -2,6 +2,7 @@
 File: backend/app/models/user.py
 Deskripsi: Model database untuk pengguna.
 """
+
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -12,8 +13,10 @@ from sqlmodel import Field, SQLModel
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
+
 class User(SQLModel, table=True):
     """Tabel untuk menyimpan data pengguna (admin)."""
+
     __tablename__ = "users"
 
     id: Optional[int] = Field(default=None, primary_key=True)

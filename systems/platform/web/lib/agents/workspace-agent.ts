@@ -2,10 +2,7 @@ import "server-only";
 
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { GLOBAL_AGENT_ID } from "./global-agent";
-import {
-  WorkspaceAgentInvariantError,
-  type WorkspaceAgent,
-} from "./workspace-agent-invariant";
+import { WorkspaceAgentInvariantError, type WorkspaceAgent } from "./workspace-agent-invariant";
 
 export { WorkspaceAgentInvariantError, type WorkspaceAgent } from "./workspace-agent-invariant";
 
@@ -19,9 +16,7 @@ export function requireSingleWorkspaceAgent(
   return agents[0];
 }
 
-export async function getWorkspaceAgent(
-  _institutionId: string,
-): Promise<WorkspaceAgent> {
+export async function getWorkspaceAgent(_institutionId: string): Promise<WorkspaceAgent> {
   const { data, error } = await createAdminSupabase()
     .from("agents")
     .select("id,name")

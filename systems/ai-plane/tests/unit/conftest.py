@@ -48,7 +48,9 @@ sys.modules["lightrag.parser.external.mineru.client"].MinerURawClient = _MinerUR
 sys.modules["lightrag.utils"].compute_mdhash_id = lambda value, prefix="": hashlib.md5(
     f"{prefix}{value}".encode()
 ).hexdigest()
-sys.modules["lightrag.utils_pipeline"].input_dir_path = lambda: __import__("pathlib").Path("/tmp/lightrag-inputs")
+sys.modules["lightrag.utils_pipeline"].input_dir_path = lambda: __import__("pathlib").Path(
+    "/tmp/lightrag-inputs"
+)
 
 
 @dataclass

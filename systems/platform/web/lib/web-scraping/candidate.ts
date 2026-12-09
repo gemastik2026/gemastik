@@ -1,20 +1,29 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { LightRagClient } from "@/lib/lightrag/client";
-import {
-  deriveScrapeIndexDocumentKey,
-  deriveScrapeIndexWorkspaceKey,
-} from "@/lib/lightrag/keys";
+import { deriveScrapeIndexDocumentKey, deriveScrapeIndexWorkspaceKey } from "@/lib/lightrag/keys";
 import { mutationIdempotencyKey } from "@/lib/lightrag/lifecycle";
+
+const abortReason = (signal: AbortSignal): Error => {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error("Scrape candidate aborted");
+};
 
 const wait = (milliseconds: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
+    if (signal.aborted) {
+      reject(abortReason(signal));
+      return;
+    }
     const timer = setTimeout(resolve, milliseconds);
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }, { once: true });
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(abortReason(signal));
+      },
+      { once: true },
+    );
   });
 
 export async function ingestCandidate(input: {
@@ -23,8 +32,14 @@ export async function ingestCandidate(input: {
   jobId: string;
   resultId: string;
   mediaType:
-    | "application/pdf" | "text/plain" | "text/markdown" | "text/x-markdown"
-    | "text/html" | "image/png" | "image/jpeg" | "image/webp"
+    | "application/pdf"
+    | "text/plain"
+    | "text/markdown"
+    | "text/x-markdown"
+    | "text/html"
+    | "image/png"
+    | "image/jpeg"
+    | "image/webp"
     | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     | "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -51,7 +66,7 @@ export async function ingestCandidate(input: {
     {
       documentKey,
       filename: documentKey,
-      mediaType: input.mediaType as "application/pdf" | "text/plain" | "text/markdown" | "text/x-markdown" | "text/html",
+      mediaType: input.mediaType,
       contentChecksum,
       pipelineHash: readiness.pipelineHash,
     },
@@ -66,11 +81,7 @@ export async function ingestCandidate(input: {
     input.signal,
   );
   for (;;) {
-    const status = await input.client.getDocument(
-      workspaceKey,
-      documentKey,
-      input.signal,
-    );
+    const status = await input.client.getDocument(workspaceKey, documentKey, input.signal);
     if (status.status === "processed") {
       return {
         workspaceKey,
@@ -81,13 +92,10 @@ export async function ingestCandidate(input: {
       };
     }
     if (status.status === "failed") {
-      throw Object.assign(
-        new Error(status.failure?.code ?? "PROCESSING_FAILED"),
-        {
-          code: status.failure?.code ?? "PROCESSING_FAILED",
-          retryable: status.failure?.retryable ?? true,
-        },
-      );
+      throw Object.assign(new Error(status.failure?.code ?? "PROCESSING_FAILED"), {
+        code: status.failure?.code ?? "PROCESSING_FAILED",
+        retryable: status.failure?.retryable ?? true,
+      });
     }
     await wait(input.pollMilliseconds ?? 1_000, input.signal);
   }

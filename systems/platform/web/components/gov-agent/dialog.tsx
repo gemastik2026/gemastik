@@ -1,14 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import {
-  ArrowUp,
-  Hand,
-  MessageSquareText,
-  Paperclip,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowUp, Hand, MessageSquareText, Paperclip, Plus, X } from "lucide-react";
 import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -52,24 +45,20 @@ const FOCUSABLE =
   'button:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 function toolStatusLabel(tool: string, status: string) {
-  const readableTool = tool
-    .split(".")
-    .at(-1)
-    ?.replaceAll("_", " ") ?? tool;
-  const action = status === "started"
-    ? "Menghubungi"
-    : status === "succeeded"
-      ? "Data diterima dari"
-      : status === "unknown"
-        ? "Status belum pasti dari"
-        : "Gagal menghubungi";
+  const readableTool = tool.split(".").at(-1)?.replaceAll("_", " ") ?? tool;
+  const action =
+    status === "started"
+      ? "Menghubungi"
+      : status === "succeeded"
+        ? "Data diterima dari"
+        : status === "unknown"
+          ? "Status belum pasti dari"
+          : "Gagal menghubungi";
   return `${action} ${readableTool}`;
 }
 
 function readableFieldKey(fieldKey: string): string {
-  return fieldKey
-    .replaceAll("_", " ")
-    .replace(/^[a-z]/, (character) => character.toUpperCase());
+  return fieldKey.replaceAll("_", " ").replace(/^[a-z]/, (character) => character.toUpperCase());
 }
 
 function promptToChatMessage(prompt: PromptDescriptor): string {
@@ -78,15 +67,14 @@ function promptToChatMessage(prompt: PromptDescriptor): string {
       ? [
           "Lampiran yang disiapkan:",
           ...prompt.attachments.map(
-            (attachment) => `- ${attachment.displayName} untuk ${readableFieldKey(attachment.fieldKey)}`,
+            (attachment) =>
+              `- ${attachment.displayName} untuk ${readableFieldKey(attachment.fieldKey)}`,
           ),
         ].join("\n")
       : null;
     return [
       "Berikut ringkasan data pengajuan:",
-      prompt.fields
-        .map((field) => `- ${field.label}: ${field.value}`)
-        .join("\n"),
+      prompt.fields.map((field) => `- ${field.label}: ${field.value}`).join("\n"),
       ...(attachmentSummary ? [attachmentSummary] : []),
       'Balas "ya" jika sudah benar untuk menyetujui dan langsung mengirim data. Balas "tidak" untuk membatalkan.',
     ].join("\n\n");
@@ -105,15 +93,14 @@ function promptToChatMessage(prompt: PromptDescriptor): string {
       ? [
           "Lampiran yang disiapkan:",
           ...prompt.attachments.map(
-            (attachment) => `- ${attachment.displayName} untuk ${readableFieldKey(attachment.fieldKey)}`,
+            (attachment) =>
+              `- ${attachment.displayName} untuk ${readableFieldKey(attachment.fieldKey)}`,
           ),
         ].join("\n")
       : null;
     return [
       "Berikut ringkasan data pengajuan:",
-      prompt.fields
-        .map((field) => `- ${field.label}: ${field.value}`)
-        .join("\n"),
+      prompt.fields.map((field) => `- ${field.label}: ${field.value}`).join("\n"),
       ...(attachmentSummary ? [attachmentSummary] : []),
       'Balas "ya" jika sudah benar. Jika ada yang perlu diubah, sebutkan fieldnya; balas "tidak" untuk membatalkan.',
     ].join("\n\n");
@@ -159,10 +146,7 @@ export function GovAgentDialog({
   const latestToolStatus = Object.entries(state.toolStatuses).at(-1);
   const readyAttachmentIds = getReadyAttachmentIds(attachments);
   const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
-  const canSend =
-    draft.trim().length > 0 &&
-    state.status !== "streaming" &&
-    !hasBlockingAttachment;
+  const canSend = draft.trim().length > 0 && state.status !== "streaming" && !hasBlockingAttachment;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -175,11 +159,13 @@ export function GovAgentDialog({
       onClose();
     };
     document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [onClose]);
 
   useEffect(() => {
-    messageEndRef.current?.scrollIntoView?.({ block: "nearest" });
+    messageEndRef.current?.scrollIntoView({ block: "nearest" });
   }, [conversation?.messages, draftAssistant, isStreaming]);
 
   function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
@@ -187,9 +173,7 @@ export function GovAgentDialog({
     if (files && files.length > 0 && onAddAttachments) {
       onAddAttachments(Array.from(files));
     }
-    if (event.target) {
-      event.target.value = "";
-    }
+    event.target.value = "";
   }
 
   function submitDraft() {
@@ -202,9 +186,7 @@ export function GovAgentDialog({
 
   function handleDialogKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Tab") return;
-    const focusable = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
-    );
+    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     if (focusable.length === 0) return;
 
     const first = focusable[0];
@@ -285,7 +267,8 @@ export function GovAgentDialog({
                 Percakapan baru
               </AlertDialogTitle>
               <AlertDialogDescription className="gov-agent-confirmation__description">
-                Anda akan menghapus pesan yang sudah terkirim dan memulai percakapan baru. Lanjutkan?
+                Anda akan menghapus pesan yang sudah terkirim dan memulai percakapan baru.
+                Lanjutkan?
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="gov-agent-confirmation__footer">
@@ -318,12 +301,11 @@ export function GovAgentDialog({
                     Halo! <Hand className="wave-icon" aria-hidden="true" />
                   </h3>
                   <p>
-                    Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten
-                    Bojonegoro.
+                    Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten Bojonegoro.
                   </p>
                   <p>
-                    Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi
-                    terbaik dengan cepat dan mudah.
+                    Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi terbaik
+                    dengan cepat dan mudah.
                   </p>
                 </div>
                 <div className="gov-agent-welcome__mascot-viewport">
@@ -348,7 +330,9 @@ export function GovAgentDialog({
                       className="topic-card"
                       disabled={isStreaming}
                       aria-label={`${topic.title}: ${topic.description}`}
-                      onClick={() => onSend(topic.prompt)}
+                      onClick={() => {
+                        onSend(topic.prompt);
+                      }}
                     >
                       <span className={`topic-card__icon topic-card__icon--${topic.tone}`}>
                         <ServiceIcon icon={topic.icon} />
@@ -357,7 +341,9 @@ export function GovAgentDialog({
                         <strong>{topic.title}</strong>
                         <small>{topic.description}</small>
                       </span>
-                      <span aria-hidden="true" className="topic-card__arrow">›</span>
+                      <span aria-hidden="true" className="topic-card__arrow">
+                        ›
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -372,11 +358,8 @@ export function GovAgentDialog({
                   <div key={msg.id}>
                     {msg.role === "user" ? (
                       <div className="message message--user" data-testid="user-message">
-                        {(msg.attachments ?? []).map((attachment) => (
-                          <MessageAttachment
-                            key={attachment.id}
-                            attachment={attachment}
-                          />
+                        {msg.attachments.map((attachment) => (
+                          <MessageAttachment key={attachment.id} attachment={attachment} />
                         ))}
                         <p>{msg.content}</p>
                       </div>
@@ -492,7 +475,9 @@ export function GovAgentDialog({
                 maxLength={500}
                 placeholder="Ketik pertanyaan Anda di sini…"
                 aria-label="Ketik pertanyaan Anda"
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
@@ -508,9 +493,7 @@ export function GovAgentDialog({
               >
                 <Paperclip aria-hidden="true" size={21} />
               </button>
-              <span className="gov-agent-composer__count">
-                {draft.length}/500
-              </span>
+              <span className="gov-agent-composer__count">{draft.length}/500</span>
             </div>
             <button
               className="gov-agent-composer__send"

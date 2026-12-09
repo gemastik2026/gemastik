@@ -104,7 +104,9 @@ export function allowedActionsForJob(state: ScrapeJobState): ScrapeJobAction[] {
 }
 
 export function selectRetryTargets(results: ScrapeResultSummary[]): ScrapeResultSummary[] {
-  return results.filter((result) =>
-    (result.kind === "content" && result.state === "failed")
-    || (result.kind === "discovery" && result.state === "discovered"));
+  return results.filter(
+    (result) =>
+      (result.kind === "content" && result.state === "failed") ||
+      (result.kind === "discovery" && result.state === "discovered"),
+  );
 }

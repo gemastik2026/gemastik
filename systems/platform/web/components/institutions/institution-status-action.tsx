@@ -52,7 +52,11 @@ export function InstitutionStatusAction({ institution }: { institution: CursorPa
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction disabled={isPending} onClick={update} variant={nextStatus === "inactive" ? "destructive" : "default"}>
+          <AlertDialogAction
+            disabled={isPending}
+            onClick={update}
+            variant={nextStatus === "inactive" ? "destructive" : "default"}
+          >
             {verb}
           </AlertDialogAction>
         </AlertDialogFooter>

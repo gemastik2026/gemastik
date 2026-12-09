@@ -39,9 +39,7 @@ export function SkillChangeDiff({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`text-xs font-medium px-1.5 py-0.5 rounded ${className}`}>
-            {label}
-          </span>
+          <span className={`text-xs font-medium px-1.5 py-0.5 rounded ${className}`}>{label}</span>
           <span className="text-sm font-mono truncate">{operation.path}</span>
         </div>
         {!readOnly ? (
@@ -50,7 +48,9 @@ export function SkillChangeDiff({
               type="button"
               variant={accepted ? "default" : "outline"}
               size="sm"
-              onClick={() => onAccept(operation.id)}
+              onClick={() => {
+                onAccept(operation.id);
+              }}
               disabled={rejected}
               aria-label={`Terima perubahan ${operation.path}`}
             >
@@ -61,7 +61,9 @@ export function SkillChangeDiff({
               type="button"
               variant={rejected ? "destructive" : "outline"}
               size="sm"
-              onClick={() => onReject(operation.id)}
+              onClick={() => {
+                onReject(operation.id);
+              }}
               disabled={accepted}
               aria-label={`Tolak perubahan ${operation.path}`}
             >

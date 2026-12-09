@@ -78,8 +78,7 @@ async def test_lightrag_no_results_failure_is_public_no_evidence() -> None:
     }
 
     lines = [
-        json.loads(line)
-        async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
     ]
 
     assert lines == [
@@ -94,8 +93,7 @@ async def test_typed_dependency_failure_preserves_public_code_after_empty_refere
     rag.aquery_llm.side_effect = DependencyFailure("RERANKER_UNAVAILABLE")
 
     lines = [
-        json.loads(line)
-        async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
     ]
 
     assert lines == [

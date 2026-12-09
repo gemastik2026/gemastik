@@ -21,7 +21,7 @@ function randomSession() {
   return crypto.sha256(`${__VU}:${__ITER}:${Date.now()}`, "hex");
 }
 
-export default function () {
+export default function lightragQueryLoad() {
   const sessionId = randomSession();
   const baseUrl = __ENV.GOV_AGENT_URL || "http://127.0.0.1:3000";
   const conversationId = __ENV.CONVERSATION_ID || `test-load-${sessionId.slice(0, 12)}`;
@@ -32,18 +32,14 @@ export default function () {
     message: "Apa batas layanan contoh?",
   });
 
-  const infoResponse = http.post(
-    `${baseUrl}/api/gov-agent/message`,
-    infoPayload,
-    {
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      timeout: "21s",
-      tags: { type: "info_query" },
+  const infoResponse = http.post(`${baseUrl}/api/gov-agent/message`, infoPayload, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-  );
+    timeout: "21s",
+    tags: { type: "info_query" },
+  });
 
   check(infoResponse, {
     "status 200": (r) => r.status === 200,

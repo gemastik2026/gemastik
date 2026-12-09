@@ -24,7 +24,9 @@ async function createRepository() {
 }
 
 afterEach(async () => {
-  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  await Promise.all(
+    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+  );
 });
 
 describe("PPID repository", () => {
@@ -32,13 +34,16 @@ describe("PPID repository", () => {
     const { repository } = await createRepository();
 
     const first = await repository.create(draft, "f6b5ef4b-447c-45f0-90cf-99f87b2a83bc");
-    const duplicate = await repository.create({
-      ...draft,
-      applicantName: "Rina Pratama",
-      email: "rina@example.test",
-      informationRequested: "Village budget data",
-      purpose: "Public oversight",
-    }, "f6b5ef4b-447c-45f0-90cf-99f87b2a83bc");
+    const duplicate = await repository.create(
+      {
+        ...draft,
+        applicantName: "Rina Pratama",
+        email: "rina@example.test",
+        informationRequested: "Village budget data",
+        purpose: "Public oversight",
+      },
+      "f6b5ef4b-447c-45f0-90cf-99f87b2a83bc",
+    );
 
     expect(first.reference).toMatch(/^PPID-TEST-[A-F0-9]{12}$/);
     expect(duplicate.reference).toBe(first.reference);
@@ -50,14 +55,17 @@ describe("PPID repository", () => {
 
     await repository.create(draft, key);
 
-    await expect(repository.create({ ...draft, purpose: "Different purpose" }, key))
-      .rejects.toBeInstanceOf(PpidIdempotencyConflictError);
+    await expect(
+      repository.create({ ...draft, purpose: "Different purpose" }, key),
+    ).rejects.toBeInstanceOf(PpidIdempotencyConflictError);
   });
 
   it("returns explicit not_found for an unknown reference", async () => {
     const { repository } = await createRepository();
 
-    await expect(repository.get("PPID-TEST-000000000000")).resolves.toEqual({ status: "not_found" });
+    await expect(repository.get("PPID-TEST-000000000000")).resolves.toEqual({
+      status: "not_found",
+    });
   });
 
   it("persists complete JSON through a temporary file and atomic rename", async () => {
@@ -78,16 +86,21 @@ describe("PPID repository", () => {
     await mkdir(dataFile);
 
     await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({ code: "EISDIR" });
-    const failedApplication = (await readFile(`${dataFile}.tmp`, "utf8").then(JSON.parse)).applications[0];
+    const failedApplication = (await readFile(`${dataFile}.tmp`, "utf8").then(JSON.parse))
+      .applications[0];
 
-    await expect(repository.get(failedApplication.reference)).resolves.toEqual({ status: "not_found" });
+    await expect(repository.get(failedApplication.reference)).resolves.toEqual({
+      status: "not_found",
+    });
     await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({ code: "EISDIR" });
 
     await rm(dataFile, { recursive: true });
     const retry = await repository.createWithResult(draft, key);
 
     expect(retry.duplicate).toBe(false);
-    await expect(repository.get(retry.application.reference)).resolves.toMatchObject({ reference: retry.application.reference });
+    await expect(repository.get(retry.application.reference)).resolves.toMatchObject({
+      reference: retry.application.reference,
+    });
     await expect(readFile(dataFile, "utf8").then(JSON.parse)).resolves.toMatchObject({
       applications: [expect.objectContaining({ reference: retry.application.reference })],
     });

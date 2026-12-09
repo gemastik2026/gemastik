@@ -77,8 +77,10 @@ const ERROR_MAP: Record<string, CitizenErrorInfo> = {
 };
 
 export function citizenError(code: string): CitizenErrorInfo {
-  return ERROR_MAP[code] ?? {
-    message: "Terjadi kesalahan. Silakan coba lagi.",
-    retryable: true,
-  };
+  return (
+    ERROR_MAP[code] ?? {
+      message: "Terjadi kesalahan. Silakan coba lagi.",
+      retryable: true,
+    }
+  );
 }

@@ -46,7 +46,10 @@ export type SkillResourceReadResult =
     };
 
 export class SkillResourceError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
     this.name = "SkillResourceError";
   }
@@ -64,12 +67,12 @@ const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function normalizeResourcePath(path: string): string {
   if (
-    typeof path !== "string"
-    || path.length === 0
-    || path.includes("\0")
-    || path.includes("\\")
-    || path.startsWith("/")
-    || /^[a-zA-Z]:[\\/]/.test(path)
+    typeof path !== "string" ||
+    path.length === 0 ||
+    path.includes("\0") ||
+    path.includes("\\") ||
+    path.startsWith("/") ||
+    /^[a-zA-Z]:[\\/]/.test(path)
   ) {
     throw new SkillResourceError("SKILL_RESOURCE_PATH", "Path resource tidak valid.");
   }
@@ -117,7 +120,10 @@ export function createSkillResourceReader(deps: ReaderDeps): SkillResourceReader
 
     const bytes = await deps.downloadObject(location.storageKey);
     if (bytes.byteLength !== location.byteSize || sha256(bytes) !== location.checksum) {
-      throw new SkillResourceError("SKILL_RESOURCE_CHECKSUM", "Checksum resource Skill tidak cocok.");
+      throw new SkillResourceError(
+        "SKILL_RESOURCE_CHECKSUM",
+        "Checksum resource Skill tidak cocok.",
+      );
     }
 
     const imageMime = location.mimeType as "image/jpeg" | "image/png" | "image/webp";
@@ -131,7 +137,12 @@ export function createSkillResourceReader(deps: ReaderDeps): SkillResourceReader
           reason: "unsupported_binary",
         };
       }
-      return { kind: "image", path, mimeType: imageMime, dataUrl: `data:${location.mimeType};base64,${Buffer.from(bytes).toString("base64")}` };
+      return {
+        kind: "image",
+        path,
+        mimeType: imageMime,
+        dataUrl: `data:${location.mimeType};base64,${Buffer.from(bytes).toString("base64")}`,
+      };
     }
     if (!location.isText) {
       return {

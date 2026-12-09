@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ScrapeJobAction, ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
-import { readSafeApiError } from "./playground-response";
+import { throwSafeApiError } from "./playground-response";
 
 const ACTION_LABELS: Record<ScrapeJobAction, string> = {
   cancel: "Cancel",
@@ -32,14 +32,25 @@ const ACTION_LABELS: Record<ScrapeJobAction, string> = {
   open_knowledge_items: "Open knowledge items",
 };
 
-function actionHref(portal: "workspace" | "platform", jobId: string, action: ScrapeJobAction, institutionSlug?: string): string {
-  const base = portal === "platform"
-    ? `/api/platform/scrape-jobs/${encodeURIComponent(jobId)}`
-    : `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(jobId)}`;
+function actionHref(
+  portal: "workspace" | "platform",
+  jobId: string,
+  action: ScrapeJobAction,
+  institutionSlug?: string,
+): string {
+  const base =
+    portal === "platform"
+      ? `/api/platform/scrape-jobs/${encodeURIComponent(jobId)}`
+      : `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(jobId)}`;
   return action === "delete" ? base : `${base}/${action}`;
 }
 
-export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, onChanged }: {
+export function ScrapeJobActions({
+  portal = "workspace",
+  institutionSlug,
+  job,
+  onChanged,
+}: {
   portal?: "workspace" | "platform";
   institutionSlug?: string;
   job: ScrapeJobDetailView;
@@ -68,16 +79,18 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
         },
         body: JSON.stringify({}),
       });
-      if (!response.ok) throw await readSafeApiError(response);
+      if (!response.ok) await throwSafeApiError(response);
       if (action === "delete") {
         setAnnouncement("Pekerjaan dihapus.");
         setConfirmAction(null);
-        router.push(portal === "platform"
-          ? "/platform/knowledge/web-scraping"
-          : `/workspace/${institutionSlug}/knowledge/web-scraping`);
+        router.push(
+          portal === "platform"
+            ? "/platform/knowledge/web-scraping"
+            : `/workspace/${String(institutionSlug)}/knowledge/web-scraping`,
+        );
         return;
       }
-      const updated = await response.json() as ScrapeJobDetailView;
+      const updated = (await response.json()) as ScrapeJobDetailView | null;
       setAnnouncement(`${ACTION_LABELS[action]} berhasil.`);
       if (updated && typeof updated === "object" && typeof updated.id === "string") {
         onChanged?.(updated);
@@ -98,7 +111,9 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
     }
     if (action === "review") {
       try {
-        document.getElementById("job-result-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document
+          .getElementById("job-result-review")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch {
         // jsdom does not implement scrollIntoView; ignore.
       }
@@ -110,9 +125,11 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
   function openKnowledgeItems() {
     const links = job.knowledgeLinks;
     if (links.length === 0) {
-      router.push(portal === "platform"
-        ? "/platform/knowledge"
-        : `/workspace/${institutionSlug}/knowledge`);
+      router.push(
+        portal === "platform"
+          ? "/platform/knowledge"
+          : `/workspace/${String(institutionSlug)}/knowledge`,
+      );
       return;
     }
     if (links.length === 1) {
@@ -144,7 +161,9 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
                   ? "outline"
                   : "default"
             }
-            onClick={() => handleAction(action)}
+            onClick={() => {
+              handleAction(action);
+            }}
             disabled={submitting}
           >
             {ACTION_LABELS[action]}
@@ -152,9 +171,18 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
         ))}
       </div>
       {announcement ? <p role="status">{announcement}</p> : null}
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
 
-      <AlertDialog open={confirmAction !== null} onOpenChange={(open) => { if (!open) setConfirmAction(null); }}>
+      <AlertDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -170,7 +198,9 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
             <AlertDialogCancel>Batal</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => { if (confirmAction) void runAction(confirmAction); }}
+              onClick={() => {
+                if (confirmAction) void runAction(confirmAction);
+              }}
             >
               {confirmAction === "delete" ? "Delete job" : "Fail job"}
             </AlertDialogAction>
@@ -182,7 +212,9 @@ export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, o
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Knowledge Items</DialogTitle>
-            <DialogDescription>Hasil terindeks dari pekerjaan ini tersedia sebagai Knowledge Items.</DialogDescription>
+            <DialogDescription>
+              Hasil terindeks dari pekerjaan ini tersedia sebagai Knowledge Items.
+            </DialogDescription>
           </DialogHeader>
           <ul className="flex flex-col gap-2">
             {job.knowledgeLinks.map((link) => (

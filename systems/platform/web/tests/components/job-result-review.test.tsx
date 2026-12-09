@@ -97,14 +97,18 @@ describe("JobResultReview", () => {
   it("submits explicit Approve decisions for the selected results", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch(() => Promise.resolve(okResponse({ id: "job-1" })));
-    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
+      "11111111-1111-4111-8111-111111111111",
+    );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
 
     await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[0]);
     await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[1]);
     await user.click(screen.getByRole("button", { name: "Approve" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/review");
     expect(init.method).toBe("POST");
@@ -127,7 +131,9 @@ describe("JobResultReview", () => {
     await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[0]);
     await user.click(screen.getByRole("button", { name: "Reject" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({
       decisions: [{ resultId: "result-1", decision: "reject" }],
@@ -138,7 +144,11 @@ describe("JobResultReview", () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch(() => Promise.resolve(okResponse({ id: "job-1" })));
     const many = Array.from({ length: 101 }, (_, index) =>
-      makeResult({ id: `result-${index}`, title: `Hasil ${index}`, description: `Deskripsi ${index}` }),
+      makeResult({
+        id: `result-${index}`,
+        title: `Hasil ${index}`,
+        description: `Deskripsi ${index}`,
+      }),
     );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={many} />);
 
@@ -150,14 +160,21 @@ describe("JobResultReview", () => {
     expect(boxes[100]).toHaveAttribute("aria-disabled", "true");
 
     await user.click(screen.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string).decisions).toHaveLength(100);
   }, 30_000);
 
   it("shows per-result errors for failed results without offering review", () => {
     const results = [
-      makeResult({ id: "result-1", state: "failed", title: "Hasil gagal", failure: { code: "WEB_SCRAPE_ITEM_FAILED", summary: "Download failed." } }),
+      makeResult({
+        id: "result-1",
+        state: "failed",
+        title: "Hasil gagal",
+        failure: { code: "WEB_SCRAPE_ITEM_FAILED", summary: "Download failed." },
+      }),
       makeResult({ id: "result-2", title: "Hasil baik" }),
     ];
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={results} />);
@@ -195,11 +212,16 @@ describe("JobResultReview", () => {
 
   it("shows a safe submission error when the review request fails", async () => {
     const user = userEvent.setup();
-    stubFetch(() => Promise.resolve({
-      ok: false,
-      status: 400,
-      json: async () => ({ error: "WEB_SCRAPE_REVIEW_BATCH_INVALID", errors: [{ field: "decisions", message: "Review batch invalid." }] }),
-    }));
+    stubFetch(() =>
+      Promise.resolve({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: "WEB_SCRAPE_REVIEW_BATCH_INVALID",
+          errors: [{ field: "decisions", message: "Review batch invalid." }],
+        }),
+      }),
+    );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
 
     await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[0]);
@@ -236,39 +258,75 @@ describe("JobResultReview", () => {
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    render(<JobResultReview institutionSlug="acme" jobId="job-1" results={[discovery("d1"), discovery("d2")]} />);
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[discovery("d1"), discovery("d2")]}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: "Copy All" }));
-    expect(writeText).toHaveBeenCalledWith("https://maps.example.go.id/d1\nhttps://maps.example.go.id/d2");
+    expect(writeText).toHaveBeenCalledWith(
+      "https://maps.example.go.id/d1\nhttps://maps.example.go.id/d2",
+    );
 
     await user.click(screen.getByRole("button", { name: /Download JSON/ }));
     expect(clickSpy).toHaveBeenCalled();
-    const blob = createObjectURL.mock.calls[0][0] as Blob;
+    const blob = createObjectURL.mock.calls[0][0];
     expect(blob.type).toBe("application/json");
     const payload = JSON.parse(await blob.text());
     expect(payload).toEqual([
-      { canonicalUrl: "https://maps.example.go.id/d1", title: "Discovery d1", description: "Discovery description d1" },
-      { canonicalUrl: "https://maps.example.go.id/d2", title: "Discovery d2", description: "Discovery description d2" },
+      {
+        canonicalUrl: "https://maps.example.go.id/d1",
+        title: "Discovery d1",
+        description: "Discovery description d1",
+      },
+      {
+        canonicalUrl: "https://maps.example.go.id/d2",
+        title: "Discovery d2",
+        description: "Discovery description d2",
+      },
     ]);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock");
   });
 
   it("submits discovery selections and renders one Scrape Job link per returned job", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubFetch(() => Promise.resolve(okResponse({
-      jobs: [
-        { id: "job-a", sourceUrl: "https://maps.example.go.id/d1", href: "/workspace/acme/knowledge/web-scraping/jobs/job-a" },
-        { id: "job-b", sourceUrl: "https://maps.example.go.id/d2", href: "/workspace/acme/knowledge/web-scraping/jobs/job-b" },
-      ],
-    })));
-    render(<JobResultReview institutionSlug="acme" jobId="job-1" results={[discovery("d1"), discovery("d2")]} />);
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(
+        okResponse({
+          jobs: [
+            {
+              id: "job-a",
+              sourceUrl: "https://maps.example.go.id/d1",
+              href: "/workspace/acme/knowledge/web-scraping/jobs/job-a",
+            },
+            {
+              id: "job-b",
+              sourceUrl: "https://maps.example.go.id/d2",
+              href: "/workspace/acme/knowledge/web-scraping/jobs/job-b",
+            },
+          ],
+        }),
+      ),
+    );
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[discovery("d1"), discovery("d2")]}
+      />,
+    );
 
     const boxes = screen.getAllByRole("checkbox", { name: /Select discovery/ });
     await user.click(boxes[0]);
     await user.click(boxes[1]);
     await user.click(screen.getByRole("button", { name: "Scrape selected" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/selections");
     expect(init.method).toBe("POST");

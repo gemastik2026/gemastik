@@ -31,14 +31,14 @@ DATABASE_URL_TEST=... npm test --workspace @gemastik/platform-api
 
 ## Processes
 
-| Command | Purpose |
-| --- | --- |
-| `dist/main.js` | HTTP API (`/api/*`) |
-| `dist/workers/attachment-worker.js` | attachment scan/parse jobs |
-| `dist/workers/knowledge-worker.js` | knowledge parse/index jobs |
-| `dist/workers/scraping-worker.js` | web scrape acquisition jobs |
-| `dist/database/run-migrations.js` | explicit migrations (never `synchronize`) |
-| `dist/bootstrap/run-bootstrap.js` | idempotent seed (admin, institution, agent, spaces) |
+| Command                             | Purpose                                             |
+| ----------------------------------- | --------------------------------------------------- |
+| `dist/main.js`                      | HTTP API (`/api/*`)                                 |
+| `dist/workers/attachment-worker.js` | attachment scan/parse jobs                          |
+| `dist/workers/knowledge-worker.js`  | knowledge parse/index jobs                          |
+| `dist/workers/scraping-worker.js`   | web scrape acquisition jobs                         |
+| `dist/database/run-migrations.js`   | explicit migrations (never `synchronize`)           |
+| `dist/bootstrap/run-bootstrap.js`   | idempotent seed (admin, institution, agent, spaces) |
 
 All workers share the same configuration and S3 storage adapter as the API.
 

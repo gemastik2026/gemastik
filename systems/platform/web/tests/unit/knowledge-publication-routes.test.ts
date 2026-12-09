@@ -31,7 +31,12 @@ vi.mock("@/lib/knowledge/service", () => ({
 
 function publishRequest(
   action: "publish" | "unpublish",
-  overrides: { origin?: string | null; idempotencyKey?: string; contentType?: string; body?: unknown } = {},
+  overrides: {
+    origin?: string | null;
+    idempotencyKey?: string;
+    contentType?: string;
+    body?: unknown;
+  } = {},
 ): NextRequest {
   const headers: Record<string, string> = {
     "content-type": overrides.contentType ?? "application/json",
@@ -43,14 +48,11 @@ function publishRequest(
   } else {
     headers["origin"] = APP_URL;
   }
-  return new NextRequest(
-    `${APP_URL}/api/workspaces/${SLUG}/knowledge/${SOURCE_ID}/${action}`,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify(overrides.body ?? {}),
-    },
-  );
+  return new NextRequest(`${APP_URL}/api/workspaces/${SLUG}/knowledge/${SOURCE_ID}/${action}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(overrides.body ?? {}),
+  });
 }
 
 for (const action of ["publish", "unpublish"] as const) {
@@ -67,17 +69,22 @@ for (const action of ["publish", "unpublish"] as const) {
           displayName: "Editor",
           globalRole: null,
           disabled: false,
-          memberships: [{
-            institutionId: "20000000-0000-4000-8000-000000000011",
-            institutionSlug: SLUG,
-            institutionName: "Acme",
-            institutionLogoUrl: "",
-            institutionStatus: "active",
-            membershipStatus: "active",
-            role: "institution_admin",
-          }],
+          memberships: [
+            {
+              institutionId: "20000000-0000-4000-8000-000000000011",
+              institutionSlug: SLUG,
+              institutionName: "Acme",
+              institutionLogoUrl: "",
+              institutionStatus: "active",
+              membershipStatus: "active",
+              role: "institution_admin",
+            },
+          ],
         },
-        membership: { institutionId: "20000000-0000-4000-8000-000000000011", institutionSlug: SLUG },
+        membership: {
+          institutionId: "20000000-0000-4000-8000-000000000011",
+          institutionSlug: SLUG,
+        },
       });
       mocks.requestKnowledgePublication.mockReset();
       mocks.requestKnowledgePublication.mockResolvedValue(publicationOutput);

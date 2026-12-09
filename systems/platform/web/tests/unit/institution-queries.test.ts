@@ -7,9 +7,33 @@ vi.mock("@/lib/api/server-request", () => ({ apiServerRequest }));
 import { queryInstitutions } from "@/lib/institutions/queries";
 
 const sampleInstitutions = [
-  { id: "id-1", name: "Dinas A", slug: "dinas-a", status: "active", deactivated_at: null, created_by: "admin-1", logo_path: null },
-  { id: "id-2", name: "Dinas B", slug: "dinas-b", status: "active", deactivated_at: null, created_by: "admin-1", logo_path: null },
-  { id: "id-3", name: "Dinas C", slug: "dinas-c", status: "inactive", deactivated_at: "2026-07-20T00:00:00.000Z", created_by: "admin-1", logo_path: null },
+  {
+    id: "id-1",
+    name: "Dinas A",
+    slug: "dinas-a",
+    status: "active",
+    deactivated_at: null,
+    created_by: "admin-1",
+    logo_path: null,
+  },
+  {
+    id: "id-2",
+    name: "Dinas B",
+    slug: "dinas-b",
+    status: "active",
+    deactivated_at: null,
+    created_by: "admin-1",
+    logo_path: null,
+  },
+  {
+    id: "id-3",
+    name: "Dinas C",
+    slug: "dinas-c",
+    status: "inactive",
+    deactivated_at: "2026-07-20T00:00:00.000Z",
+    created_by: "admin-1",
+    logo_path: null,
+  },
 ];
 
 function mockInstitutions(rows = sampleInstitutions) {
@@ -51,15 +75,17 @@ describe("institution queries", () => {
   });
 
   it("returns nextCursor when there are more items than limit", async () => {
-    mockInstitutions(Array.from({ length: 26 }, (_, i) => ({
-      id: `id-${i + 1}`,
-      name: `Dinas ${String.fromCharCode(65 + i)}`,
-      slug: `dinas-${String.fromCharCode(65 + i)}`,
-      status: "active" as const,
-      deactivated_at: null,
-      created_by: "admin-1",
-      logo_path: null,
-    })));
+    mockInstitutions(
+      Array.from({ length: 26 }, (_, i) => ({
+        id: `id-${i + 1}`,
+        name: `Dinas ${String.fromCharCode(65 + i)}`,
+        slug: `dinas-${String.fromCharCode(65 + i)}`,
+        status: "active" as const,
+        deactivated_at: null,
+        created_by: "admin-1",
+        logo_path: null,
+      })),
+    );
 
     const result = await queryInstitutions({ limit: 25 });
 
@@ -77,7 +103,15 @@ describe("institution queries", () => {
   it("paginates forward using cursor", async () => {
     mockInstitutions([
       ...sampleInstitutions,
-      { id: "id-4", name: "Dinas D", slug: "dinas-d", status: "active", deactivated_at: null, created_by: "admin-1", logo_path: null },
+      {
+        id: "id-4",
+        name: "Dinas D",
+        slug: "dinas-d",
+        status: "active",
+        deactivated_at: null,
+        created_by: "admin-1",
+        logo_path: null,
+      },
     ]);
 
     const firstPage = await queryInstitutions({ limit: 3 });
@@ -110,7 +144,12 @@ describe("institution queries", () => {
   });
 
   it("propagates API failure", async () => {
-    apiServerRequest.mockResolvedValue({ ok: false, status: 503, error: "API_UNAVAILABLE", data: null });
+    apiServerRequest.mockResolvedValue({
+      ok: false,
+      status: 503,
+      error: "API_UNAVAILABLE",
+      data: null,
+    });
     await expect(queryInstitutions({})).rejects.toThrow("Daftar instansi tidak dapat dimuat.");
   });
 });

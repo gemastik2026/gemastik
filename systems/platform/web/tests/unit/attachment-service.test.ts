@@ -34,7 +34,10 @@ function mockRepo(): AttachmentRepository {
 
 function mockStorage(): StorageOps {
   return {
-    createSignedUploadUrl: vi.fn().mockResolvedValue({ data: { signedUrl: "https://storage.example.com/upload" }, error: null }),
+    createSignedUploadUrl: vi.fn().mockResolvedValue({
+      data: { signedUrl: "https://storage.example.com/upload" },
+      error: null,
+    }),
     download: vi.fn(),
     upload: vi.fn().mockResolvedValue({ error: null }),
     remove: vi.fn().mockResolvedValue({ error: null }),
@@ -70,27 +73,31 @@ describe("AttachmentService", () => {
       const storage = mockStorage();
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
 
-      await expect(svc.createUploadIntent({
-        conversationId: crypto.randomUUID(),
-        bindingHash: "hash",
-        displayName: "sosialisasi.pdf",
-        declaredMime: "application/pdf",
-        declaredBytes: Math.floor(49.2 * 1024 * 1024),
-        idempotencyKey: crypto.randomUUID(),
-      })).resolves.toMatchObject({ uploadUrl: expect.any(String) });
+      await expect(
+        svc.createUploadIntent({
+          conversationId: crypto.randomUUID(),
+          bindingHash: "hash",
+          displayName: "sosialisasi.pdf",
+          declaredMime: "application/pdf",
+          declaredBytes: Math.floor(49.2 * 1024 * 1024),
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).resolves.toMatchObject({ uploadUrl: expect.any(String) });
     });
 
     it("rejects files over 50 MiB", async () => {
       const repo = mockRepo();
       const svc = new AttachmentServiceImpl(repo, mockStorage(), testKey);
-      await expect(svc.createUploadIntent({
-        conversationId: crypto.randomUUID(),
-        bindingHash: "hash",
-        displayName: "large.bin",
-        declaredMime: "application/octet-stream",
-        declaredBytes: 50 * 1024 * 1024 + 1,
-        idempotencyKey: crypto.randomUUID(),
-      })).rejects.toThrowError(expect.objectContaining({ code: "FILE_TOO_LARGE" }));
+      await expect(
+        svc.createUploadIntent({
+          conversationId: crypto.randomUUID(),
+          bindingHash: "hash",
+          displayName: "large.bin",
+          declaredMime: "application/octet-stream",
+          declaredBytes: 50 * 1024 * 1024 + 1,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "FILE_TOO_LARGE" }));
       expect(repo.createAttachment).not.toHaveBeenCalled();
     });
   });
@@ -118,12 +125,14 @@ describe("AttachmentService", () => {
 
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
       const attachmentId = crypto.randomUUID();
-      await expect(svc.finalizeUpload({
-        conversationId: crypto.randomUUID(),
-        attachmentId,
-        bindingHash: "hash",
-        idempotencyKey: crypto.randomUUID(),
-      })).resolves.not.toThrow();
+      await expect(
+        svc.finalizeUpload({
+          conversationId: crypto.randomUUID(),
+          attachmentId,
+          bindingHash: "hash",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).resolves.not.toThrow();
 
       expect(storage.download).toHaveBeenCalledOnce();
       expect(storage.upload).toHaveBeenCalledOnce();
@@ -154,7 +163,9 @@ describe("AttachmentService", () => {
         bindingHash: "hash",
         idempotencyKey: crypto.randomUUID(),
       });
-      expect(repo.updateAttachment).toHaveBeenCalledWith(expect.objectContaining({ state: "ready" }));
+      expect(repo.updateAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "ready" }),
+      );
       expect(repo.upsertPendingArtifact).toHaveBeenCalledWith(
         expect.objectContaining({ attachmentId }),
       );
@@ -178,13 +189,17 @@ describe("AttachmentService", () => {
       const storage = mockStorage();
       storage.download = vi.fn().mockResolvedValue({ data: new Blob(["hello"]), error: null });
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
-      await expect(svc.finalizeUpload({
-        conversationId: crypto.randomUUID(),
-        attachmentId: crypto.randomUUID(),
-        bindingHash: "hash",
-        idempotencyKey: crypto.randomUUID(),
-      })).rejects.toThrowError(expect.objectContaining({ code: "TRANSIENT_ERROR" }));
-      expect(repo.updateAttachment).toHaveBeenCalledWith(expect.objectContaining({ state: "ready" }));
+      await expect(
+        svc.finalizeUpload({
+          conversationId: crypto.randomUUID(),
+          attachmentId: crypto.randomUUID(),
+          bindingHash: "hash",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "TRANSIENT_ERROR" }));
+      expect(repo.updateAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "ready" }),
+      );
       expect(repo.failArtifact).toHaveBeenCalledWith(
         expect.objectContaining({ safeFailureCode: "TRANSIENT_ERROR" }),
       );
@@ -206,7 +221,8 @@ describe("AttachmentService", () => {
         Object.assign(attachment, update);
       });
       repo.loadArtifact = vi.fn().mockResolvedValue(null);
-      repo.upsertPendingArtifact = vi.fn()
+      repo.upsertPendingArtifact = vi
+        .fn()
         .mockRejectedValueOnce(new Error("artifact database unavailable"))
         .mockResolvedValue(undefined);
       const storage = mockStorage();
@@ -224,10 +240,12 @@ describe("AttachmentService", () => {
 
       await expect(svc.finalizeUpload(input)).resolves.toBeUndefined();
       expect(repo.upsertPendingArtifact).toHaveBeenCalledTimes(2);
-      expect(repo.enqueueJob).toHaveBeenCalledWith(expect.objectContaining({
-        attachmentId,
-        jobKind: "parse_document",
-      }));
+      expect(repo.enqueueJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attachmentId,
+          jobKind: "parse_document",
+        }),
+      );
     });
 
     it("uses attachment-scoped parse job keys for matching document bytes", async () => {
@@ -260,10 +278,12 @@ describe("AttachmentService", () => {
 
       expect(keys).toHaveLength(2);
       expect(new Set(keys).size).toBe(2);
-      expect(keys).toEqual(expect.arrayContaining([
-        expect.stringContaining(attachmentIds[0]),
-        expect.stringContaining(attachmentIds[1]),
-      ]));
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(attachmentIds[0]),
+          expect.stringContaining(attachmentIds[1]),
+        ]),
+      );
     });
 
     it("skips finalization for already-processed attachments", async () => {
@@ -317,11 +337,13 @@ describe("AttachmentService", () => {
       });
       repo.hasUndeliveredLockedReview = vi.fn().mockResolvedValue(true);
       const svc = new AttachmentServiceImpl(repo, mockStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: crypto.randomUUID(),
-        attachmentId: crypto.randomUUID(),
-        bindingHash: "hash",
-      })).rejects.toThrowError(expect.objectContaining({ code: "ATTACHMENT_REVIEW_LOCKED" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: crypto.randomUUID(),
+          attachmentId: crypto.randomUUID(),
+          bindingHash: "hash",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "ATTACHMENT_REVIEW_LOCKED" }));
       expect(repo.deleteAttachment).not.toHaveBeenCalled();
     });
 
@@ -329,11 +351,13 @@ describe("AttachmentService", () => {
       const repo = mockRepo();
       repo.loadOwnedAttachment = vi.fn().mockResolvedValue(null);
       const svc = new AttachmentServiceImpl(repo, mockStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: crypto.randomUUID(),
-        attachmentId: crypto.randomUUID(),
-        bindingHash: "hash",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: crypto.randomUUID(),
+          attachmentId: crypto.randomUUID(),
+          bindingHash: "hash",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
   });
 
@@ -345,11 +369,13 @@ describe("AttachmentService", () => {
         state: "ready",
       });
       const svc = new AttachmentServiceImpl(repo, mockStorage(), testKey);
-      await expect(svc.retryProcessing({
-        conversationId: crypto.randomUUID(),
-        attachmentId: crypto.randomUUID(),
-        bindingHash: "hash",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_RETRYABLE" }));
+      await expect(
+        svc.retryProcessing({
+          conversationId: crypto.randomUUID(),
+          attachmentId: crypto.randomUUID(),
+          bindingHash: "hash",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_RETRYABLE" }));
     });
 
     it("retries failed attachments", async () => {
@@ -423,17 +449,21 @@ describe("AttachmentService", () => {
       });
       const svc = new AttachmentServiceImpl(repo, mockStorage(), testKey);
 
-      await expect(svc.retryProcessing({
-        conversationId: crypto.randomUUID(),
-        attachmentId,
-        bindingHash: "hash",
-      })).resolves.toBeUndefined();
+      await expect(
+        svc.retryProcessing({
+          conversationId: crypto.randomUUID(),
+          attachmentId,
+          bindingHash: "hash",
+        }),
+      ).resolves.toBeUndefined();
 
       expect(repo.updateAttachmentState).not.toHaveBeenCalled();
       expect(existingKeys).toHaveLength(2);
-      expect([...existingKeys]).toEqual(expect.arrayContaining([
-        expect.stringMatching(new RegExp(`^parse-retry-${attachmentId}-`)),
-      ]));
+      expect([...existingKeys]).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(new RegExp(`^parse-retry-${attachmentId}-`)),
+        ]),
+      );
     });
   });
 });

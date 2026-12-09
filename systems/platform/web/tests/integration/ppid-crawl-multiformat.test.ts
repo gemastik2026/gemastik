@@ -8,13 +8,18 @@ import type { ClaimedScrapeAttempt, ScrapeAcquisitionPorts } from "@/lib/web-scr
 
 const SOURCE_URL = "https://ppid.bojonegorokab.go.id/dokumen-publik";
 const WORKSPACE_KEY = "a".repeat(64);
-const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" as const;
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document" as const;
 
 function checksum(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function asset(url: string, mediaType: AcquiredAsset["mediaType"], body: string | Uint8Array): AcquiredAsset {
+function asset(
+  url: string,
+  mediaType: AcquiredAsset["mediaType"],
+  body: string | Uint8Array,
+): AcquiredAsset {
   const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
   return {
     kind: "asset",
@@ -88,21 +93,23 @@ function attemptFixture(): ClaimedScrapeAttempt {
 function fakeParseClient() {
   const jobs = new Map<string, { inputChecksum: string; markdown: Uint8Array; failed: boolean }>();
   return {
-    createParseJob: vi.fn(async (
-      _workspaceKey: string,
-      metadata: { parseJobKey: string; inputChecksum: string; filename: string },
-    ) => {
-      const failed = metadata.filename.includes("failed");
-      const markdown = new TextEncoder().encode(`# Parsed ${metadata.filename}`);
-      jobs.set(metadata.parseJobKey, { inputChecksum: metadata.inputChecksum, markdown, failed });
-      return {
-        apiVersion: "1" as const,
-        parseJobKey: metadata.parseJobKey,
-        status: failed ? "failed" as const : "completed" as const,
-        replayed: false,
-        failure: failed ? { code: "UNSAFE_OFFICE_DOCUMENT" as const, retryable: false } : null,
-      };
-    }),
+    createParseJob: vi.fn(
+      async (
+        _workspaceKey: string,
+        metadata: { parseJobKey: string; inputChecksum: string; filename: string },
+      ) => {
+        const failed = metadata.filename.includes("failed");
+        const markdown = new TextEncoder().encode(`# Parsed ${metadata.filename}`);
+        jobs.set(metadata.parseJobKey, { inputChecksum: metadata.inputChecksum, markdown, failed });
+        return {
+          apiVersion: "1" as const,
+          parseJobKey: metadata.parseJobKey,
+          status: failed ? ("failed" as const) : ("completed" as const),
+          replayed: false,
+          failure: failed ? { code: "UNSAFE_OFFICE_DOCUMENT" as const, retryable: false } : null,
+        };
+      },
+    ),
     getParseJob: vi.fn(),
     getParseManifest: vi.fn(async (_workspaceKey: string, parseJobKey: string) => {
       const job = jobs.get(parseJobKey);
@@ -151,7 +158,11 @@ describe("PPID Crawl multi-format fixture", () => {
     const html = asset(htmlUrl, "text/html", "<html><body><h1>HTML PPID</h1></body></html>");
     const failed = asset(failedUrl, DOCX_MIME, new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
     const assets = new Map<string, AcquiredAsset>([
-      [pdfUrl, pdf], [docxUrl, docx], [markdownUrl, markdown], [htmlUrl, html], [failedUrl, failed],
+      [pdfUrl, pdf],
+      [docxUrl, docx],
+      [markdownUrl, markdown],
+      [htmlUrl, html],
+      [failedUrl, failed],
     ]);
     const parseClient = fakeParseClient();
     const fetchAsset = vi.fn(async (input: FetchAssetInput) => {
@@ -165,13 +176,23 @@ describe("PPID Crawl multi-format fixture", () => {
       if (!value) throw new Error(`fixture asset missing: ${input.url}`);
       return value;
     });
-    const acquireDocument = ({ url, signal }: { attempt: ClaimedScrapeAttempt; url: string; signal: AbortSignal }) =>
-      acquireAssetDocument({
-        url,
-        allowedHosts: ["ppid.bojonegorokab.go.id"],
-        workspaceKey: WORKSPACE_KEY,
-        signal,
-      }, { fetchAsset, parseClient, wait: vi.fn().mockResolvedValue(undefined) });
+    const acquireDocument = ({
+      url,
+      signal,
+    }: {
+      attempt: ClaimedScrapeAttempt;
+      url: string;
+      signal: AbortSignal;
+    }) =>
+      acquireAssetDocument(
+        {
+          url,
+          allowedHosts: ["ppid.bojonegorokab.go.id"],
+          workspaceKey: WORKSPACE_KEY,
+          signal,
+        },
+        { fetchAsset, parseClient, wait: vi.fn().mockResolvedValue(undefined) },
+      );
     const listingPage = listing(SOURCE_URL, [
       pdfUrl,
       docxUrl,
@@ -187,7 +208,7 @@ describe("PPID Crawl multi-format fixture", () => {
         getJobPage: vi.fn(),
         map: vi.fn(),
         cancel: vi.fn(),
-      } as unknown as ScrapeAcquisitionPorts["firecrawl"],
+      },
       persistAcquiredDocument: vi.fn().mockResolvedValue(undefined),
       acquireDocument,
       persistDiscovery: vi.fn().mockResolvedValue(undefined),
@@ -211,11 +232,21 @@ describe("PPID Crawl multi-format fixture", () => {
     expect(ports.firecrawl.startCrawl).not.toHaveBeenCalled();
     expect(ports.firecrawl.getJobPage).not.toHaveBeenCalled();
     expect(fetchAsset).toHaveBeenCalledTimes(6);
-    const persistedDocuments = (ports.persistAcquiredDocument as ReturnType<typeof vi.fn>).mock.calls
-      .map(([value]) => value.document as FirecrawlDocument);
-    expect(persistedDocuments.filter((value) => value.finalUrl.includes("/dokumen/") && !value.finalUrl.includes("dokumen-publik"))).toHaveLength(4);
-    expect(ports.persistSafeFailure).toHaveBeenCalledWith(expect.objectContaining({ canonicalUrl: legacyUrl, retryable: false }));
-    expect(ports.persistSafeFailure).toHaveBeenCalledWith(expect.objectContaining({ canonicalUrl: failedUrl, retryable: false }));
+    const persistedDocuments = (
+      ports.persistAcquiredDocument as ReturnType<typeof vi.fn>
+    ).mock.calls.map(([value]) => value.document as FirecrawlDocument);
+    expect(
+      persistedDocuments.filter(
+        (value) =>
+          value.finalUrl.includes("/dokumen/") && !value.finalUrl.includes("dokumen-publik"),
+      ),
+    ).toHaveLength(4);
+    expect(ports.persistSafeFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ canonicalUrl: legacyUrl, retryable: false }),
+    );
+    expect(ports.persistSafeFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ canonicalUrl: failedUrl, retryable: false }),
+    );
     expect(ports.finishAcquisition).toHaveBeenCalledWith("job-ppid", { nextState: "needs_review" });
     expect(attempt.requestOptions).toMatchObject({ autoPublish: true });
     expect(parseClient.createParseJob).toHaveBeenCalledTimes(3);

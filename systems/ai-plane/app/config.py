@@ -53,9 +53,7 @@ class Settings(BaseSettings):
     ollama_url: AnyHttpUrl = Field(
         default="http://host.docker.internal:11434", alias="AI_PLANE_OLLAMA_URL"
     )
-    mineru_url: AnyHttpUrl = Field(
-        default="http://mineru-api:8000", alias="MINERU_LOCAL_ENDPOINT"
-    )
+    mineru_url: AnyHttpUrl = Field(default="http://mineru-api:8000", alias="MINERU_LOCAL_ENDPOINT")
     rerank_url: AnyHttpUrl = Field(
         default="http://ai-inference:8001/v1/rerank", alias="AI_PLANE_RERANK_URL"
     )
@@ -90,9 +88,7 @@ class Settings(BaseSettings):
     mineru_local_backend: Literal["pipeline"] = Field(
         default="pipeline", alias="MINERU_LOCAL_BACKEND"
     )
-    mineru_local_image_analysis: bool = Field(
-        default=False, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
-    )
+    mineru_local_image_analysis: bool = Field(default=False, alias="MINERU_LOCAL_IMAGE_ANALYSIS")
     mineru_enable_table: Literal[True] = Field(default=True, alias="MINERU_ENABLE_TABLE")
     mineru_enable_formula: Literal[True] = Field(default=True, alias="MINERU_ENABLE_FORMULA")
     vlm_process_enable: Literal[False] = Field(default=False, alias="VLM_PROCESS_ENABLE")
@@ -108,7 +104,9 @@ class Settings(BaseSettings):
     max_pdf_pages: Literal[2000] = 2000
     max_pdf_images: Literal[3000] = 3000
     max_image_pixels: Literal[25000000] = 25_000_000
-    parse_artifact_ttl_seconds: int = Field(default=86400, alias="AI_PLANE_PARSE_ARTIFACT_TTL_SECONDS", ge=3600, le=2592000)
+    parse_artifact_ttl_seconds: int = Field(
+        default=86400, alias="AI_PLANE_PARSE_ARTIFACT_TTL_SECONDS", ge=3600, le=2592000
+    )
 
     @field_validator(
         "mineru_local_image_analysis",

@@ -34,9 +34,7 @@ const attachmentId = "00000000-0000-4000-8000-000000000002";
 
 function projectRow(row: Record<string, unknown>, columns: string): Record<string, unknown> {
   const selected = new Set(columns.split(",").map((column) => column.trim()));
-  return Object.fromEntries(
-    Object.entries(row).filter(([column]) => selected.has(column)),
-  );
+  return Object.fromEntries(Object.entries(row).filter(([column]) => selected.has(column)));
 }
 
 function queryFor(rows: Array<Record<string, unknown>>) {
@@ -84,21 +82,25 @@ describe("resolveTurnAttachments", () => {
       throw new Error(`unexpected table: ${table}`);
     });
 
-    await expect(resolveTurnAttachments({
-      conversationId,
-      bindingHash: "binding-hash",
-      attachmentIds: [attachmentId],
-    })).resolves.toEqual([{
-      id: attachmentId,
-      displayName: "ktm.jpg.jpeg",
-      detectedMime: "image/jpeg",
-      byteSize: 1234,
-      checksum: "a".repeat(64),
-      transportReady: true,
-      contextKind: "native_image",
-      contextState: "ready",
-      contextFailureCode: null,
-    }]);
+    await expect(
+      resolveTurnAttachments({
+        conversationId,
+        bindingHash: "binding-hash",
+        attachmentIds: [attachmentId],
+      }),
+    ).resolves.toEqual([
+      {
+        id: attachmentId,
+        displayName: "ktm.jpg.jpeg",
+        detectedMime: "image/jpeg",
+        byteSize: 1234,
+        checksum: "a".repeat(64),
+        transportReady: true,
+        contextKind: "native_image",
+        contextState: "ready",
+        contextFailureCode: null,
+      },
+    ]);
   });
 
   it("resolves the active conversation catalog without exposing expired files", async () => {
@@ -144,15 +146,23 @@ describe("resolveTurnAttachments", () => {
       throw new Error(`unexpected table: ${table}`);
     });
 
-    await expect(resolveConversationAttachments({
-      conversationId,
-      bindingHash: "binding-hash",
-    })).resolves.toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: ids[0], contextKind: "native_image", contextState: "ready" }),
-      expect.objectContaining({ id: ids[1], contextKind: "unavailable", contextState: "unavailable" }),
-      expect.objectContaining({ id: ids[2], contextKind: "document", contextState: "pending" }),
-      expect.objectContaining({ id: ids[3], contextKind: "document", contextState: "failed" }),
-    ]));
+    await expect(
+      resolveConversationAttachments({
+        conversationId,
+        bindingHash: "binding-hash",
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: ids[0], contextKind: "native_image", contextState: "ready" }),
+        expect.objectContaining({
+          id: ids[1],
+          contextKind: "unavailable",
+          contextState: "unavailable",
+        }),
+        expect.objectContaining({ id: ids[2], contextKind: "document", contextState: "pending" }),
+        expect.objectContaining({ id: ids[3], contextKind: "document", contextState: "failed" }),
+      ]),
+    );
   });
 
   it("orders the active conversation attachment catalog newest first", async () => {
@@ -195,7 +205,10 @@ describe("resolveTurnAttachments", () => {
   });
 
   it("blocks only parseable document contexts while MinerU is pending", () => {
-    const makeAttachment = (contextKind: "native_image" | "document" | "unavailable", contextState: "pending" | "ready" | "failed" | "unavailable") => ({
+    const makeAttachment = (
+      contextKind: "native_image" | "document" | "unavailable",
+      contextState: "pending" | "ready" | "failed" | "unavailable",
+    ) => ({
       id: attachmentId,
       displayName: "file",
       detectedMime: "application/pdf",
@@ -207,15 +220,17 @@ describe("resolveTurnAttachments", () => {
       contextFailureCode: null,
     });
 
-    expect(() => assertTurnAttachmentsSendable([
-      makeAttachment("document", "pending"),
-    ])).toThrow("ATTACHMENT_CONTEXT_NOT_READY");
-    expect(() => assertTurnAttachmentsSendable([
-      makeAttachment("document", "ready"),
-      makeAttachment("document", "failed"),
-      makeAttachment("unavailable", "unavailable"),
-      makeAttachment("native_image", "ready"),
-    ])).not.toThrow();
+    expect(() => {
+      assertTurnAttachmentsSendable([makeAttachment("document", "pending")]);
+    }).toThrow("ATTACHMENT_CONTEXT_NOT_READY");
+    expect(() => {
+      assertTurnAttachmentsSendable([
+        makeAttachment("document", "ready"),
+        makeAttachment("document", "failed"),
+        makeAttachment("unavailable", "unavailable"),
+        makeAttachment("native_image", "ready"),
+      ]);
+    }).not.toThrow();
   });
 
   it("reads a historic native image into bounded tool image output", async () => {
@@ -254,23 +269,27 @@ describe("resolveTurnAttachments", () => {
     const result = await readTurnAttachmentArtifacts({
       conversationId,
       attachmentIds: [historicId],
-      attachments: [{
-        id: historicId,
-        displayName: "foto-lama.png",
-        detectedMime: "image/png",
-        byteSize: imageBytes.byteLength,
-        checksum: row.checksum,
-        transportReady: true,
-        contextKind: "native_image",
-        contextState: "ready",
-        contextFailureCode: null,
-      }],
+      attachments: [
+        {
+          id: historicId,
+          displayName: "foto-lama.png",
+          detectedMime: "image/png",
+          byteSize: imageBytes.byteLength,
+          checksum: row.checksum,
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
     });
 
-    expect(result.images).toEqual([{
-      attachmentId: historicId,
-      dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
-      mimeType: "image/png",
-    }]);
+    expect(result.images).toEqual([
+      {
+        attachmentId: historicId,
+        dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
+        mimeType: "image/png",
+      },
+    ]);
   });
 });

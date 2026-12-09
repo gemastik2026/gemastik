@@ -116,19 +116,28 @@ describe("attachment finalization lifecycle", () => {
       `staging/${harness.conversationId}/${harness.attachmentId}`,
     ]);
     expect(harness.encryptedBytes()).not.toEqual(bytes);
-    expect(decryptAttachmentObject({
-      ciphertext: harness.encryptedBytes()!,
-      iv: Buffer.from(harness.attachment.objectIv!, "hex"),
-      authenticationTag: Buffer.from(harness.attachment.objectAuthenticationTag!, "hex"),
-    }, testKey, {
-      conversationId: harness.conversationId,
-      attachmentId: harness.attachmentId,
-      purpose: "original",
-    })).toEqual(bytes);
+    expect(
+      decryptAttachmentObject(
+        {
+          ciphertext: harness.encryptedBytes()!,
+          iv: Buffer.from(harness.attachment.objectIv!, "hex"),
+          authenticationTag: Buffer.from(harness.attachment.objectAuthenticationTag!, "hex"),
+        },
+        testKey,
+        {
+          conversationId: harness.conversationId,
+          attachmentId: harness.attachmentId,
+          purpose: "original",
+        },
+      ),
+    ).toEqual(bytes);
   });
 
   it("keeps repeated finalization idempotent after the original is ready", async () => {
-    const harness = lifecycleHarness({ bytes: new TextEncoder().encode("hello"), mime: "text/plain" });
+    const harness = lifecycleHarness({
+      bytes: new TextEncoder().encode("hello"),
+      mime: "text/plain",
+    });
     const input = {
       conversationId: harness.conversationId,
       attachmentId: harness.attachmentId,
@@ -152,10 +161,12 @@ describe("attachment finalization lifecycle", () => {
     ["text/plain", new TextEncoder().encode("hello"), "text/plain"],
     [
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      new Uint8Array(Buffer.concat([
-        zipEntry("[Content_Types].xml", "<Types />"),
-        zipEntry("word/document.xml", "<w:document />"),
-      ])),
+      new Uint8Array(
+        Buffer.concat([
+          zipEntry("[Content_Types].xml", "<Types />"),
+          zipEntry("word/document.xml", "<w:document />"),
+        ]),
+      ),
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ],
   ])("marks %s transport-ready and queues document parsing", async (mime, bytes, detectedMime) => {
@@ -170,10 +181,12 @@ describe("attachment finalization lifecycle", () => {
 
     expect(harness.attachment).toMatchObject({ state: "ready", detectedMime });
     expect(harness.repo.upsertPendingArtifact).toHaveBeenCalledOnce();
-    expect(harness.repo.enqueueJob).toHaveBeenCalledWith(expect.objectContaining({
-      attachmentId: harness.attachmentId,
-      jobKind: "parse_document",
-    }));
+    expect(harness.repo.enqueueJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachmentId: harness.attachmentId,
+        jobKind: "parse_document",
+      }),
+    );
   });
 
   it("keeps the encrypted original ready when staging cleanup returns an error", async () => {
@@ -181,20 +194,27 @@ describe("attachment finalization lifecycle", () => {
       bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
       mime: "image/png",
     });
-    harness.storage.remove = vi.fn().mockResolvedValue({ error: new Error("temporary storage error") });
+    harness.storage.remove = vi
+      .fn()
+      .mockResolvedValue({ error: new Error("temporary storage error") });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    await expect(harness.service.finalizeUpload({
-      conversationId: harness.conversationId,
-      attachmentId: harness.attachmentId,
-      bindingHash: "binding",
-      idempotencyKey: crypto.randomUUID(),
-    })).resolves.toBeUndefined();
+    await expect(
+      harness.service.finalizeUpload({
+        conversationId: harness.conversationId,
+        attachmentId: harness.attachmentId,
+        bindingHash: "binding",
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    ).resolves.toBeUndefined();
 
     expect(harness.attachment.state).toBe("ready");
-    expect(warn).toHaveBeenCalledWith("attachment staging cleanup failed", expect.objectContaining({
-      code: "STAGING_CLEANUP_FAILED",
-    }));
+    expect(warn).toHaveBeenCalledWith(
+      "attachment staging cleanup failed",
+      expect.objectContaining({
+        code: "STAGING_CLEANUP_FAILED",
+      }),
+    );
     warn.mockRestore();
   });
 });

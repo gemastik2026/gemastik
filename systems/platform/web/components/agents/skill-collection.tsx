@@ -2,21 +2,46 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArchiveIcon, ArrowUpDownIcon, CopyIcon, EyeIcon, MoreHorizontalIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArrowUpDownIcon,
+  CopyIcon,
+  EyeIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { hrefWithQuery } from "@/lib/management/query";
 import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
@@ -83,12 +108,19 @@ export function SkillCollection({
   pathname?: string;
 }) {
   const router = useRouter();
-  const serverDriven = pagination !== undefined || searchValue !== undefined || statusValue !== undefined;
+  const serverDriven =
+    pagination !== undefined || searchValue !== undefined || statusValue !== undefined;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<SkillCollectionFilter>("all");
   const [hardDeleteTarget, setHardDeleteTarget] = useState<SkillCollectionItem | null>(null);
-  const [mutationResult, setMutationResult] = useState<{ skillId: string; status: string; message: string } | null>(null);
-  const [conflictDialog, setConflictDialog] = useState<{ skillId: string; message: string } | null>(null);
+  const [mutationResult, setMutationResult] = useState<{
+    skillId: string;
+    status: string;
+    message: string;
+  } | null>(null);
+  const [conflictDialog, setConflictDialog] = useState<{ skillId: string; message: string } | null>(
+    null,
+  );
   const [pending, startTransition] = useTransition();
 
   const currentFilter = serverDriven ? (statusValue ?? "all") : filter;
@@ -99,21 +131,24 @@ export function SkillCollection({
     return items.filter((item) => {
       if (!skillFilter(item, filter)) return false;
       if (!search) return true;
-      return item.name.toLowerCase().includes(lower) || item.description.toLowerCase().includes(lower);
+      return (
+        item.name.toLowerCase().includes(lower) || item.description.toLowerCase().includes(lower)
+      );
     });
   }, [items, search, filter, serverDriven]);
 
-  const filterHref = (nextFilter: SkillCollectionFilter) => hrefWithQuery(
-    pathname ?? skillsBasePath,
-    {
-      search: searchValue,
-      status: nextFilter === "all" ? undefined : nextFilter,
-      owner: ownerFilter,
-    },
-    {},
-  );
+  const filterHref = (nextFilter: SkillCollectionFilter) =>
+    hrefWithQuery(
+      pathname ?? skillsBasePath,
+      {
+        search: searchValue,
+        status: nextFilter === "all" ? undefined : nextFilter,
+        owner: ownerFilter,
+      },
+      {},
+    );
 
-  const runMutation = async (
+  const runMutation = (
     skillId: string,
     lockVersion: number,
     action: (skillId: string, lockVersion: number) => Promise<unknown>,
@@ -145,27 +180,45 @@ export function SkillCollection({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         {serverDriven ? (
-          <form method="get" action={pathname ?? skillsBasePath} className="flex items-end gap-2" role="search">
+          <form
+            method="get"
+            action={pathname ?? skillsBasePath}
+            className="flex items-end gap-2"
+            role="search"
+          >
             {ownerFilter ? <input type="hidden" name="owner" value={ownerFilter} /> : null}
-            {statusValue && statusValue !== "all" ? <input type="hidden" name="status" value={statusValue} /> : null}
+            {statusValue && statusValue !== "all" ? (
+              <input type="hidden" name="status" value={statusValue} />
+            ) : null}
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Cari Skill
-              <Input name="search" defaultValue={searchValue} placeholder="Cari Skill..." className="max-w-xs" aria-label="Cari Skill" />
+              <Input
+                name="search"
+                defaultValue={searchValue}
+                placeholder="Cari Skill..."
+                className="max-w-xs"
+                aria-label="Cari Skill"
+              />
             </label>
-            <Button type="submit" variant="outline">Terapkan</Button>
+            <Button type="submit" variant="outline">
+              Terapkan
+            </Button>
           </form>
         ) : (
           <Input
             placeholder="Cari Skill..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+            }}
             className="max-w-xs"
             aria-label="Cari Skill"
           />
         )}
         <div className="flex items-center gap-2">
           <Button render={<a href={`${skillsBasePath}/new`} />}>
-            <PlusIcon data-icon="inline-start" />Tambah Skill
+            <PlusIcon data-icon="inline-start" />
+            Tambah Skill
           </Button>
         </div>
       </div>
@@ -173,9 +226,13 @@ export function SkillCollection({
       {ownerOptions?.length ? (
         <form method="get" action={pathname ?? skillsBasePath} className="flex items-end gap-3">
           {searchValue ? <input type="hidden" name="search" value={searchValue} /> : null}
-          {statusValue && statusValue !== "all" ? <input type="hidden" name="status" value={statusValue} /> : null}
+          {statusValue && statusValue !== "all" ? (
+            <input type="hidden" name="status" value={statusValue} />
+          ) : null}
           <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
-          <Button type="submit" variant="outline">Terapkan</Button>
+          <Button type="submit" variant="outline">
+            Terapkan
+          </Button>
         </form>
       ) : null}
 
@@ -205,7 +262,9 @@ export function SkillCollection({
               <TableHead>Deskripsi</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Terakhir diperbarui</TableHead>
-              <TableHead><span className="sr-only">Tindakan</span></TableHead>
+              <TableHead>
+                <span className="sr-only">Tindakan</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -219,49 +278,100 @@ export function SkillCollection({
                     </div>
                   ) : null}
                 </TableCell>
-                <TableCell className="max-w-xs truncate text-muted-foreground">{item.description}</TableCell>
+                <TableCell className="max-w-xs truncate text-muted-foreground">
+                  {item.description}
+                </TableCell>
                 <TableCell>
-                  <StatusBadge publicationStatus={item.publicationStatus} archivedAt={item.archivedAt} />
+                  <StatusBadge
+                    publicationStatus={item.publicationStatus}
+                    archivedAt={item.archivedAt}
+                  />
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {new Date(item.updatedAt).toLocaleDateString("id-ID", {
-                    year: "numeric", month: "short", day: "numeric",
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
                   })}
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Buka tindakan ${item.name}`}>
-                      <MoreHorizontalIcon />
-                    </Button>} />
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Buka tindakan ${item.name}`}
+                        >
+                          <MoreHorizontalIcon />
+                        </Button>
+                      }
+                    />
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => router.push(`${skillsBasePath}/${item.id}`)}>
-                        <EyeIcon />Buka
+                      <DropdownMenuItem
+                        onClick={() => {
+                          router.push(`${skillsBasePath}/${item.id}`);
+                        }}
+                      >
+                        <EyeIcon />
+                        Buka
                       </DropdownMenuItem>
                       {item.archivedAt === null ? (
                         item.publicationStatus === "published" ? (
-                          <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onUnpublish)}>
-                            <ArrowUpDownIcon />Turunkan publikasi
+                          <DropdownMenuItem
+                            onClick={() => {
+                              runMutation(item.id, item.lockVersion, onUnpublish);
+                            }}
+                          >
+                            <ArrowUpDownIcon />
+                            Turunkan publikasi
                           </DropdownMenuItem>
                         ) : (
-                          <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onPublish)}>
-                            <ArrowUpDownIcon />Publikasikan
+                          <DropdownMenuItem
+                            onClick={() => {
+                              runMutation(item.id, item.lockVersion, onPublish);
+                            }}
+                          >
+                            <ArrowUpDownIcon />
+                            Publikasikan
                           </DropdownMenuItem>
                         )
                       ) : (
-                        <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onRestore)}>
-                          <RotateCcwIcon />Pulihkan
+                        <DropdownMenuItem
+                          onClick={() => {
+                            runMutation(item.id, item.lockVersion, onRestore);
+                          }}
+                        >
+                          <RotateCcwIcon />
+                          Pulihkan
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onDuplicate)}>
-                        <CopyIcon />Duplikasi
+                      <DropdownMenuItem
+                        onClick={() => {
+                          runMutation(item.id, item.lockVersion, onDuplicate);
+                        }}
+                      >
+                        <CopyIcon />
+                        Duplikasi
                       </DropdownMenuItem>
                       {item.archivedAt === null ? (
-                        <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onArchive)}>
-                          <ArchiveIcon />Arsipkan
+                        <DropdownMenuItem
+                          onClick={() => {
+                            runMutation(item.id, item.lockVersion, onArchive);
+                          }}
+                        >
+                          <ArchiveIcon />
+                          Arsipkan
                         </DropdownMenuItem>
                       ) : null}
-                      <DropdownMenuItem variant="destructive" onClick={() => setHardDeleteTarget(item)}>
-                        <Trash2Icon />Hapus permanen
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => {
+                          setHardDeleteTarget(item);
+                        }}
+                      >
+                        <Trash2Icon />
+                        Hapus permanen
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -279,22 +389,26 @@ export function SkillCollection({
         </Table>
       </div>
 
-      {pagination ? <NumberedPagination
-        page={pagination.page}
-        pageSize={pagination.pageSize}
-        totalItems={pagination.totalItems}
-        hrefForPage={(page) => paginationHref(
-          pathname ?? skillsBasePath,
-          {
-            search: searchValue,
-            status: statusValue === "all" ? undefined : statusValue,
-            owner: ownerFilter,
-          },
-          "page",
-          page,
-        )}
-        showSinglePage
-      /> : null}
+      {pagination ? (
+        <NumberedPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          hrefForPage={(page) =>
+            paginationHref(
+              pathname ?? skillsBasePath,
+              {
+                search: searchValue,
+                status: statusValue === "all" ? undefined : statusValue,
+                owner: ownerFilter,
+              },
+              "page",
+              page,
+            )
+          }
+          showSinglePage
+        />
+      ) : null}
 
       {mutationResult && mutationResult.status === "cleanup_pending" ? (
         <div role="alert" className="text-sm text-muted-foreground">
@@ -304,7 +418,9 @@ export function SkillCollection({
 
       <AlertDialog
         open={hardDeleteTarget !== null}
-        onOpenChange={(open) => { if (!open) setHardDeleteTarget(null); }}
+        onOpenChange={(open) => {
+          if (!open) setHardDeleteTarget(null);
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -337,14 +453,14 @@ export function SkillCollection({
 
       <AlertDialog
         open={conflictDialog !== null}
-        onOpenChange={(open) => { if (!open) setConflictDialog(null); }}
+        onOpenChange={(open) => {
+          if (!open) setConflictDialog(null);
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Konflik penyimpanan</AlertDialogTitle>
-            <AlertDialogDescription>
-              {conflictDialog?.message}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{conflictDialog?.message}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Tutup</AlertDialogCancel>
@@ -352,7 +468,7 @@ export function SkillCollection({
               <AlertDialogAction
                 onClick={() => {
                   setConflictDialog(null);
-                  onReloadCollection();
+                  void onReloadCollection();
                 }}
               >
                 Muat ulang data
@@ -365,14 +481,19 @@ export function SkillCollection({
   );
 }
 
-function StatusBadge({ publicationStatus, archivedAt }: {
+function StatusBadge({
+  publicationStatus,
+  archivedAt,
+}: {
   publicationStatus: "published" | "unpublished";
   archivedAt: string | null;
 }) {
   if (archivedAt !== null) {
     return <Badge variant="outline">Archived</Badge>;
   }
-  return publicationStatus === "published"
-    ? <Badge>Published</Badge>
-    : <Badge variant="secondary">Unpublished</Badge>;
+  return publicationStatus === "published" ? (
+    <Badge>Published</Badge>
+  ) : (
+    <Badge variant="secondary">Unpublished</Badge>
+  );
 }

@@ -35,7 +35,7 @@ select is(
 );
 
 set local role service_role;
-set local request.jwt.claims = '{"role":"service_role"}';
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select private.set_knowledge_cutover_state('maintenance', 'task-2-checkpoint-maintenance');
 select is((select mode from public.knowledge_cutover_state where id = 'global'), 'maintenance',
   'service_role can move cutover state to maintenance');

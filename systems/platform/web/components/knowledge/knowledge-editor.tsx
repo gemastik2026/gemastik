@@ -8,22 +8,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import { isKnowledgeEditorDirty, type KnowledgeEditorState } from "@/lib/knowledge/editor-state";
-import {
-  MAX_KNOWLEDGE_MARKDOWN_BYTES,
-  normalizeKnowledgeMarkdown,
-} from "@/lib/knowledge/schema";
+import { MAX_KNOWLEDGE_MARKDOWN_BYTES, normalizeKnowledgeMarkdown } from "@/lib/knowledge/schema";
 import type { KnowledgeJobSummary, KnowledgeRevisionSummary } from "@/lib/knowledge/types";
 
 export type KnowledgeEditorProps = {
   state: KnowledgeEditorState;
   latestJob: KnowledgeJobSummary | null;
   latestRevision: KnowledgeRevisionSummary | null;
-  onTitleChange(value: string): void;
-  onMarkdownChange(value: string): void;
-  onReset(): void;
-  onSave(): void;
-  onLoadLatest(): void;
-  onOverwrite(): void;
+  onTitleChange: (value: string) => void;
+  onMarkdownChange: (value: string) => void;
+  onReset: () => void;
+  onSave: () => void;
+  onLoadLatest: () => void;
+  onOverwrite: () => void;
 };
 
 function titleErrorFor(value: string): string | null {
@@ -60,10 +57,10 @@ export function KnowledgeEditor({
   const conflicted = state.conflictEditVersion !== null;
 
   const saveDisabled =
-    state.saveState === "saving"
-    || (!dirty && !mayRetryUnchanged)
-    || titleError !== null
-    || markdownError !== null;
+    state.saveState === "saving" ||
+    (!dirty && !mayRetryUnchanged) ||
+    titleError !== null ||
+    markdownError !== null;
 
   let statusText: string | null = null;
   if (state.saveState === "saving") {
@@ -71,15 +68,15 @@ export function KnowledgeEditor({
   } else if (latestJob?.status === "failed") {
     statusText = "Gagal indeks — simpan lagi untuk mencoba kembali";
   } else if (
-    latestRevision?.status === "indexing"
-    || latestRevision?.status === "processing"
-    || latestRevision?.status === "pending"
+    latestRevision?.status === "indexing" ||
+    latestRevision?.status === "processing" ||
+    latestRevision?.status === "pending"
   ) {
-    statusText = `Mengindeks versi ${latestRevision.revisionNumber}`;
+    statusText = `Mengindeks versi ${String(latestRevision.revisionNumber)}`;
   } else if (
-    latestRevision?.status === "ready"
-    || latestJob?.status === "ready"
-    || latestJob?.status === "completed"
+    latestRevision?.status === "ready" ||
+    latestJob?.status === "ready" ||
+    latestJob?.status === "completed"
   ) {
     statusText = "Siap";
   }
@@ -91,12 +88,16 @@ export function KnowledgeEditor({
         <Input
           id="knowledge-title"
           value={state.draftTitle}
-          onChange={(event) => onTitleChange(event.target.value)}
+          onChange={(event) => {
+            onTitleChange(event.target.value);
+          }}
           aria-invalid={titleError !== null || undefined}
           aria-describedby={titleError !== null ? "knowledge-title-error" : undefined}
         />
         {titleError !== null && (
-          <p id="knowledge-title-error" className="text-sm text-destructive">{titleError}</p>
+          <p id="knowledge-title-error" className="text-sm text-destructive">
+            {titleError}
+          </p>
         )}
       </div>
 
@@ -110,13 +111,17 @@ export function KnowledgeEditor({
           <Textarea
             id="knowledge-markdown"
             value={state.draftMarkdown}
-            onChange={(event) => onMarkdownChange(event.target.value)}
+            onChange={(event) => {
+              onMarkdownChange(event.target.value);
+            }}
             className="min-h-[320px] resize-y font-mono text-sm"
             aria-invalid={markdownError !== null || undefined}
             aria-describedby={markdownError !== null ? "knowledge-markdown-error" : undefined}
           />
           {markdownError !== null && (
-            <p id="knowledge-markdown-error" className="text-sm text-destructive">{markdownError}</p>
+            <p id="knowledge-markdown-error" className="text-sm text-destructive">
+              {markdownError}
+            </p>
           )}
         </TabsContent>
         <TabsContent value="preview" className="overflow-auto">
@@ -129,10 +134,14 @@ export function KnowledgeEditor({
           <span className="text-sm text-muted-foreground">Belum disimpan</span>
         )}
         {statusText !== null && (
-          <span role="status" className="text-sm text-muted-foreground">{statusText}</span>
+          <span role="status" className="text-sm text-muted-foreground">
+            {statusText}
+          </span>
         )}
         {!conflicted && state.saveState === "error" && state.message !== null && (
-          <div role="alert" className="text-sm text-destructive">{state.message}</div>
+          <div role="alert" className="text-sm text-destructive">
+            {state.message}
+          </div>
         )}
         <div className="ml-auto flex items-center gap-2">
           <Button type="button" variant="outline" onClick={onReset} disabled={!dirty}>
@@ -151,8 +160,12 @@ export function KnowledgeEditor({
         >
           <span className="text-destructive">{state.message ?? "Konten berubah di sesi lain"}</span>
           <div className="ml-auto flex items-center gap-2">
-            <Button type="button" variant="outline" onClick={onLoadLatest}>Muat versi terbaru</Button>
-            <Button type="button" onClick={onOverwrite}>Timpa dengan perubahan saya</Button>
+            <Button type="button" variant="outline" onClick={onLoadLatest}>
+              Muat versi terbaru
+            </Button>
+            <Button type="button" onClick={onOverwrite}>
+              Timpa dengan perubahan saya
+            </Button>
           </div>
         </div>
       )}

@@ -20,16 +20,20 @@ type PpidServerOptions = {
 };
 
 function configuredOrigins() {
-  return new Set((process.env.PPID_ALLOWED_ORIGINS ?? "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean));
+  return new Set(
+    (process.env.PPID_ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
 }
 
 export function createPpidServer(options: PpidServerOptions = {}) {
   const app = express();
   const sessions = new Map<string, Session>();
-  const repository = createPpidRepository(options.dataFile ?? path.resolve(".ppid-adapter-data.json"));
+  const repository = createPpidRepository(
+    options.dataFile ?? path.resolve(".ppid-adapter-data.json"),
+  );
   const allowedOrigins = options.allowedOrigins ?? configuredOrigins();
   let httpServer: Server | undefined;
 
@@ -106,27 +110,37 @@ export function createPpidServer(options: PpidServerOptions = {}) {
 
   return {
     app,
-    listen: (port: number) => new Promise<Server>((resolve, reject) => {
-      const server = app.listen(port, "127.0.0.1", () => {
-        httpServer = server;
-        const address = server.address();
-        if (address && typeof address !== "string") console.info(`PPID adapter listening on 127.0.0.1:${address.port}`);
-        resolve(server);
-      });
-      server.once("error", reject);
-    }),
+    listen: (port: number) =>
+      new Promise<Server>((resolve, reject) => {
+        const server = app.listen(port, "127.0.0.1", () => {
+          httpServer = server;
+          const address = server.address();
+          if (address && typeof address !== "string")
+            console.info(`PPID adapter listening on 127.0.0.1:${address.port}`);
+          resolve(server);
+        });
+        server.once("error", reject);
+      }),
     close: async () => {
-      await Promise.all([...sessions.values()].map(async (session) => {
-        await session.server.close();
-      }));
+      await Promise.all(
+        [...sessions.values()].map(async (session) => {
+          await session.server.close();
+        }),
+      );
       sessions.clear();
-      if (httpServer) await new Promise<void>((resolve, reject) => httpServer?.close((error) => error ? reject(error) : resolve()));
+      if (httpServer)
+        await new Promise<void>((resolve, reject) =>
+          httpServer?.close((error) => (error ? reject(error) : resolve())),
+        );
     },
   };
 }
 
 async function startFromCommandLine() {
-  const port = Number.parseInt(process.env.PPID_ADAPTER_PORT ?? process.env.PPID_PORT ?? "3100", 10);
+  const port = Number.parseInt(
+    process.env.PPID_ADAPTER_PORT ?? process.env.PPID_PORT ?? "3100",
+    10,
+  );
   const configuredDataFile = process.env.PPID_ADAPTER_DATA_FILE?.trim();
   const adapter = createPpidServer({
     dataFile: configuredDataFile ? path.resolve(configuredDataFile) : undefined,

@@ -7,10 +7,9 @@ import { ServiceSections } from "@/components/service-sections";
 export default function Home() {
   return (
     <GovAgent>
-      {({ openAgent, submitHeroMessage, openHeroAttachmentPicker, heroEntryRef }) => (
+      {({ submitHeroMessage, openHeroAttachmentPicker, heroEntryRef }) => (
         <main>
           <Hero
-            openAgent={openAgent}
             submitHeroMessage={submitHeroMessage}
             openHeroAttachmentPicker={openHeroAttachmentPicker}
             heroEntryRef={heroEntryRef}

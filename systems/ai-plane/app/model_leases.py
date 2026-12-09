@@ -27,7 +27,9 @@ class PostgresModelLeaseCoordinator:
         async with self._pool.acquire() as conn:
             return await conn.fetchval(
                 "select gemastik_try_claim_model_lease($1, $2, $3)",
-                owner_id, workload, self._ttl,
+                owner_id,
+                workload,
+                self._ttl,
             )
 
     async def register_waiter(self, workload: Workload, owner_id: UUID) -> None:
@@ -40,7 +42,9 @@ class PostgresModelLeaseCoordinator:
                   workload = excluded.workload,
                   expires_at = excluded.expires_at
                 """,
-                owner_id, workload, str(self._waiter_ttl),
+                owner_id,
+                workload,
+                str(self._waiter_ttl),
             )
 
     async def release(self, owner_id: UUID) -> None:
@@ -61,7 +65,8 @@ class PostgresModelLeaseCoordinator:
                 async with self._pool.acquire() as conn:
                     ok = await conn.fetchval(
                         "select gemastik_renew_model_lease($1, $2)",
-                        owner_id, self._ttl,
+                        owner_id,
+                        self._ttl,
                     )
                     if not ok:
                         raise RuntimeError("LEASE_RENEWAL_FAILED")

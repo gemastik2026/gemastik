@@ -12,7 +12,10 @@ import { z } from "zod";
 import { answerInformation } from "@/lib/lightrag/information";
 import { registerGovAgentMcpServer } from "./runtime-cache";
 import type { TurnAttachment } from "./attachments/runtime";
-import { isUnreadableAttachmentContext, UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
+import {
+  isUnreadableAttachmentContext,
+  UNREADABLE_ATTACHMENT_MESSAGE,
+} from "./attachments/routing";
 import {
   compileGovAgentInstructions,
   KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS,
@@ -51,10 +54,7 @@ export type AgentFactoryDeps = {
   dispatch: DispatchMutationFn;
   mcpServerFactory?: (endpoint: McpEndpointConfig, allowedTools: string[]) => MCPServer;
   model?: Model;
-  readAttachments?: (input: {
-    query: string;
-    attachmentIds: string[];
-  }) => Promise<{
+  readAttachments?: (input: { query: string; attachmentIds: string[] }) => Promise<{
     text: string;
     citations: Citation[];
     images?: Array<{
@@ -69,10 +69,13 @@ export type AgentFactoryDeps = {
       attachmentId: string;
       fieldKey: string;
     }>;
-  }) => Promise<string | {
-    message: string;
-    reviewVersion?: number;
-  }>;
+  }) => Promise<
+    | string
+    | {
+        message: string;
+        reviewVersion?: number;
+      }
+  >;
   skillRuntime?: GovSkillRegistry;
   skillResourceReader?: SkillResourceReader;
   skillActivationVersion?: number;
@@ -111,29 +114,37 @@ function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: stri
 
 function isRetrievalEmpty(error: unknown): boolean {
   if (error instanceof Error && error.message === "RETRIEVAL_EMPTY") return true;
-  return error !== null
-    && typeof error === "object"
-    && "code" in error
-    && (error as { code?: unknown }).code === "RETRIEVAL_EMPTY";
+  return (
+    error !== null &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "RETRIEVAL_EMPTY"
+  );
 }
 
-function buildTool<TParams extends z.ZodTypeAny>(opts: {
+function buildTool(opts: {
   name: string;
   description: string;
-  parameters: TParams;
+  parameters: z.ZodType;
   needsApproval?: boolean;
-  execute: (args: Record<string, unknown>) => Promise<
-    string | Array<string | Record<string, unknown>>
-  >;
+  execute: (
+    args: Record<string, unknown>,
+  ) =>
+    | string
+    | Array<string | Record<string, unknown>>
+    | Promise<string | Array<string | Record<string, unknown>>>;
 }) {
-  return Object.assign(sdkTool({
-    name: opts.name,
-    description: opts.description,
-    parameters: opts.parameters,
-    needsApproval: opts.needsApproval ?? false,
-    errorFunction: null,
-    execute: opts.execute,
-  } as never), { execute: opts.execute }) as never;
+  return Object.assign(
+    sdkTool({
+      name: opts.name,
+      description: opts.description,
+      parameters: opts.parameters,
+      needsApproval: opts.needsApproval ?? false,
+      errorFunction: null,
+      execute: opts.execute,
+    } as never),
+    { execute: opts.execute },
+  ) as never;
 }
 
 function attachmentCapabilityInstructions(availableAttachments: TurnAttachment[]): string {
@@ -148,7 +159,7 @@ function attachmentCapabilityInstructions(availableAttachments: TurnAttachment[]
 
   return [
     "## KATALOG LAMPIRAN TURN INI",
-    `Manifest lampiran tersedia untuk turn ini (${availableAttachments.length} berkas).`,
+    `Manifest lampiran tersedia untuk turn ini (${String(availableAttachments.length)} berkas).`,
     "Gunakan manifest server sebagai sumber kebenaran untuk memilih ID lampiran; jangan mengarang ID, nama file, status, atau izin format.",
     "Gunakan prepare_mcp_attachments hanya jika warga meminta lampiran dipakai dan field dokumen pada policy live cocok secara persis.",
   ].join("\n");
@@ -198,8 +209,12 @@ export function buildGovConversationAgent(input: {
         const result = await answerInfo({
           query: query as string,
           signal,
-          onToken: (delta) => sink.emit({ version: 1, type: "token", delta }),
-          onCitation: (citation) => sink.emit({ version: 1, type: "citation", citation } as never),
+          onToken: (delta) => {
+            sink.emit({ version: 1, type: "token", delta });
+          },
+          onCitation: (citation) => {
+            sink.emit({ version: 1, type: "citation", citation } as never);
+          },
         });
         control.knowledgeAnswer = { text: result.text, citations: result.citations };
         if (result.text.trim().length === 0 && result.citations.length === 0) {
@@ -209,7 +224,12 @@ export function buildGovConversationAgent(input: {
       } catch (error) {
         if (isRetrievalEmpty(error)) {
           control.knowledgeAnswer = { text: "", citations: [] };
-          sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
+          sink.emit({
+            version: 1,
+            type: "tool_status",
+            tool: "knowledge_search",
+            status: "succeeded",
+          });
           return KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS;
         }
         sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
@@ -228,27 +248,30 @@ export function buildGovConversationAgent(input: {
     parameters: z.object({
       reason: z.string().min(1).max(500),
     }),
-    execute: async ({ reason }) => {
+    execute: ({ reason }) => {
       control.handoffRequested = { reason: reason as string };
       return "Permintaan alih ke petugas manusia telah dicatat. Sampaikan ke warga bahwa percakapan akan ditindaklanjuti oleh petugas.";
     },
   });
   platformTools.push(requestHandoff);
 
-  const attachmentOperationIds = [...new Set([
-    ...live.documentPolicies.map((policy) => policy.operation),
-    ...live.tools.flatMap((tool) => tool.documentPolicies.map((policy) => policy.operation)),
-  ])].sort();
-  const attachmentOperationGuidance = attachmentOperationIds.length > 0
-    ? ` Nilai operation harus persis salah satu identifier operasi dari policy live berikut: ${attachmentOperationIds.join(", ")}. Gunakan identifier operasi tersebut, bukan nama tool submit_ yang terlihat oleh model.`
-    : " Nilai operation harus persis identifier operasi yang tercantum pada policy live.";
+  const attachmentOperationIds = [
+    ...new Set([
+      ...live.documentPolicies.map((policy) => policy.operation),
+      ...live.tools.flatMap((tool) => tool.documentPolicies.map((policy) => policy.operation)),
+    ]),
+  ].sort();
+  const attachmentOperationGuidance =
+    attachmentOperationIds.length > 0
+      ? ` Nilai operation harus persis salah satu identifier operasi dari policy live berikut: ${attachmentOperationIds.join(", ")}. Gunakan identifier operasi tersebut, bukan nama tool submit_ yang terlihat oleh model.`
+      : " Nilai operation harus persis identifier operasi yang tercantum pada policy live.";
   const readAttachments = buildTool({
     name: "read_turn_attachments",
     description:
       "Baca isi lampiran dengan contextState=ready ketika warga bertanya tentang isinya. Untuk rujukan natural seperti ‘dokumen ini’ atau pertanyaan segera setelah upload, pilih lampiran ready pada turn saat ini; jika tidak ada, pilih default_attachment_id terbaru dari manifest. Jika warga menyebut nama file atau ID, pilih yang cocok. Jangan gunakan untuk lampiran contextState=failed atau unavailable.",
     parameters: z.object({
       query: z.string().min(1).max(2_000),
-      attachmentIds: z.array(z.string().uuid()).min(1).max(10),
+      attachmentIds: z.array(z.uuid()).min(1).max(10),
     }),
     execute: async ({ query, attachmentIds }) => {
       const requestedIds = attachmentIds as string[];
@@ -283,12 +306,11 @@ export function buildGovConversationAgent(input: {
         const answerText = [
           ...(unreadableIds.length > 0 ? [UNREADABLE_ATTACHMENT_MESSAGE] : []),
           result.text,
-        ].filter(Boolean).join("\n\n");
+        ]
+          .filter(Boolean)
+          .join("\n\n");
         if (imageOutputs.length === 0) return answerText;
-        return [
-          ...(answerText ? [{ type: "text", text: answerText }] : []),
-          ...imageOutputs,
-        ];
+        return [...(answerText ? [{ type: "text", text: answerText }] : []), ...imageOutputs];
       }
       return unreadableIds.length > 0
         ? UNREADABLE_ATTACHMENT_MESSAGE
@@ -299,24 +321,35 @@ export function buildGovConversationAgent(input: {
 
   const prepareAttachments = buildTool({
     name: "prepare_mcp_attachments",
-    description:
-      `Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan.${attachmentOperationGuidance} Jika referensi skill menyediakan validator MCP, panggil validator tersebut sebelum atau segera setelah persiapan dan jangan menganggap persiapan sebagai validasi atau keberhasilan pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.`,
-    parameters: z.object({
-      operation: z.string().min(1).max(200).describe(
-        `Identifier operasi canonical dari policy live.${attachmentOperationGuidance}`,
-      ),
-      assignments: z.array(
-        z.object({
-          attachmentId: z.string().uuid(),
-          fieldKey: z.string().min(1).max(200),
-        }).strict(),
-      ).min(1).max(10),
-    }).strict(),
+    description: `Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan.${attachmentOperationGuidance} Jika referensi skill menyediakan validator MCP, panggil validator tersebut sebelum atau segera setelah persiapan dan jangan menganggap persiapan sebagai validasi atau keberhasilan pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.`,
+    parameters: z
+      .object({
+        operation: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe(`Identifier operasi canonical dari policy live.${attachmentOperationGuidance}`),
+        assignments: z
+          .array(
+            z
+              .object({
+                attachmentId: z.uuid(),
+                fieldKey: z.string().min(1).max(200),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(10),
+      })
+      .strict(),
     execute: async ({ operation, assignments }) => {
-      const normalizedAssignments = assignments as Array<{ attachmentId: string; fieldKey: string }>;
+      const normalizedAssignments = assignments as Array<{
+        attachmentId: string;
+        fieldKey: string;
+      }>;
       if (
-        availableAttachments.length === 0
-        || normalizedAssignments.some(({ attachmentId }) => !availableAttachmentById.has(attachmentId))
+        availableAttachments.length === 0 ||
+        normalizedAssignments.some(({ attachmentId }) => !availableAttachmentById.has(attachmentId))
       ) {
         return "[Lampiran belum tersedia untuk disiapkan. Minta warga mengunggah lampiran yang diperlukan terlebih dahulu.]";
       }
@@ -328,9 +361,9 @@ export function buildGovConversationAgent(input: {
         });
         if (typeof result === "string") return result;
         if (
-          typeof result.reviewVersion === "number"
-          && Number.isInteger(result.reviewVersion)
-          && result.reviewVersion >= 0
+          typeof result.reviewVersion === "number" &&
+          Number.isInteger(result.reviewVersion) &&
+          result.reviewVersion >= 0
         ) {
           gate.current.reviewVersion = result.reviewVersion;
         }
@@ -354,9 +387,9 @@ export function buildGovConversationAgent(input: {
     buildTool({
       name: st.name,
       description: st.description,
-      parameters: st.parameters as never,
+      parameters: st.parameters,
       needsApproval: st.needsApproval,
-      execute: st.execute as never,
+      execute: st.execute,
     }),
   );
 
@@ -366,11 +399,17 @@ export function buildGovConversationAgent(input: {
     const availableNames = new Set(skillRuntime.catalog.map((skill) => skill.name));
     const activateSkill = buildTool({
       name: "activate_skill",
-      description: "Aktifkan satu Skill dari katalog berdasarkan nama canonical sebelum memakai instruksinya atau resource-nya.",
-      parameters: z.object({
-        name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).refine((value) => availableNames.has(value), "Skill tidak tersedia pada katalog."),
-      }).strict(),
-      execute: async ({ name }) => {
+      description:
+        "Aktifkan satu Skill dari katalog berdasarkan nama canonical sebelum memakai instruksinya atau resource-nya.",
+      parameters: z
+        .object({
+          name: z
+            .string()
+            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            .refine((value) => availableNames.has(value), "Skill tidak tersedia pada katalog."),
+        })
+        .strict(),
+      execute: ({ name }) => {
         sink.emit({ version: 1, type: "tool_status", tool: "activate_skill", status: "started" });
         const result = skillRuntime.activate(name as string, deps.skillActivationVersion ?? 0);
         if (result.kind === "unavailable") {
@@ -389,43 +428,74 @@ export function buildGovConversationAgent(input: {
       .filter((skill) => skill.resources.length > 0)
       .map((skill) => skill.name);
     if (resourceSkillNames.length > 0 && deps.skillResourceReader) {
-      const createReadSkillResourceTool = (name: string) => buildTool({
-        name,
-        description: "Baca resource terdaftar dari Skill yang sudah aktif. Isi skill dengan nama canonical dari katalog (bukan UUID atau URI), path dengan path manifest relatif secara persis, dan baca bertahap untuk teks panjang.",
-        parameters: z.object({
-          skill: z.enum(resourceSkillNames as [string, ...string[]]),
-          path: z.string().min(1).max(1_024),
-          offset: z.number().int().nonnegative().default(0),
-          limit: z.number().int().positive().max(32_768).default(32_768),
-        }).strict(),
-        execute: async ({ skill, path, offset, limit }) => {
-          sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "started" });
-          try {
-            const entry = skillRuntime.catalog.find((candidate) => candidate.name === skill);
-            if (!entry || entry.resources.length === 0) {
-              throw Object.assign(new Error("Resource Skill tidak tersedia pada katalog."), { code: "SKILL_RESOURCE_NOT_FOUND" });
-            }
-            if (!skillRuntime.isActive(entry.skillId, entry.revisionId)) {
-              throw Object.assign(new Error("Resource Skill belum diaktifkan."), { code: "SKILL_RESOURCE_DENIED" });
-            }
-            const result = await deps.skillResourceReader!({
-              skillId: entry.skillId,
-              revisionId: entry.revisionId,
-              path: path as string,
-              offset: offset as number,
-              limit: limit as number,
+      const readSkillResource = deps.skillResourceReader;
+      const createReadSkillResourceTool = (name: string) =>
+        buildTool({
+          name,
+          description:
+            "Baca resource terdaftar dari Skill yang sudah aktif. Isi skill dengan nama canonical dari katalog (bukan UUID atau URI), path dengan path manifest relatif secara persis, dan baca bertahap untuk teks panjang.",
+          parameters: z
+            .object({
+              skill: z.enum(resourceSkillNames as [string, ...string[]]),
+              path: z.string().min(1).max(1_024),
+              offset: z.number().int().nonnegative().default(0),
+              limit: z.number().int().positive().max(32_768).default(32_768),
+            })
+            .strict(),
+          execute: async ({ skill, path, offset, limit }) => {
+            sink.emit({
+              version: 1,
+              type: "tool_status",
+              tool: "read_skill_resource",
+              status: "started",
             });
-            sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "succeeded" });
-            if (result.kind === "image") {
-              return [JSON.stringify({ kind: result.kind, path: result.path, mimeType: result.mimeType }), { type: "image", image: result.dataUrl, detail: "auto" }];
+            try {
+              const entry = skillRuntime.catalog.find((candidate) => candidate.name === skill);
+              if (!entry || entry.resources.length === 0) {
+                throw Object.assign(new Error("Resource Skill tidak tersedia pada katalog."), {
+                  code: "SKILL_RESOURCE_NOT_FOUND",
+                });
+              }
+              if (!skillRuntime.isActive(entry.skillId, entry.revisionId)) {
+                throw Object.assign(new Error("Resource Skill belum diaktifkan."), {
+                  code: "SKILL_RESOURCE_DENIED",
+                });
+              }
+              const result = await readSkillResource({
+                skillId: entry.skillId,
+                revisionId: entry.revisionId,
+                path: path as string,
+                offset: offset as number,
+                limit: limit as number,
+              });
+              sink.emit({
+                version: 1,
+                type: "tool_status",
+                tool: "read_skill_resource",
+                status: "succeeded",
+              });
+              if (result.kind === "image") {
+                return [
+                  JSON.stringify({
+                    kind: result.kind,
+                    path: result.path,
+                    mimeType: result.mimeType,
+                  }),
+                  { type: "image", image: result.dataUrl, detail: "auto" },
+                ];
+              }
+              return JSON.stringify(result);
+            } catch (error) {
+              sink.emit({
+                version: 1,
+                type: "tool_status",
+                tool: "read_skill_resource",
+                status: "failed",
+              });
+              throw error;
             }
-            return JSON.stringify(result);
-          } catch (error) {
-            sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "failed" });
-            throw error;
-          }
-        },
-      });
+          },
+        });
       skillTools.push(createReadSkillResourceTool("read_skill_resource"));
       // Some locally hosted models emit the descriptive name learned from
       // prior prompts. Keep it as a private compatibility alias while the
@@ -467,7 +537,12 @@ export function buildGovConversationAgent(input: {
       errorFunction: ((context: never, error: Error) => {
         const toolName =
           (context as { tool?: { name?: string } } | null)?.tool?.name ?? "institution-mcp";
-        sink.emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(toolName), status: "failed" });
+        sink.emit({
+          version: 1,
+          type: "tool_status",
+          tool: toGovAgentStreamToolName(toolName),
+          status: "failed",
+        });
         return `Tool ${toolName} gagal dijalankan: ${error instanceof Error ? error.message : "kesalahan tidak dikenal"}. Sampaikan ke warga bahwa layanan pendukung sedang bermasalah.`;
       }) as never,
     },

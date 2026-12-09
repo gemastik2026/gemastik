@@ -1,7 +1,12 @@
 import "server-only";
 
 import { apiServerRequest } from "@/lib/api/server-request";
-import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam, slicePage } from "@/lib/management/pagination";
+import {
+  DEFAULT_PAGE_SIZE,
+  pageMeta,
+  parsePageParam,
+  slicePage,
+} from "@/lib/management/pagination";
 
 export type InstitutionQuery = {
   search?: string;
@@ -72,7 +77,9 @@ function mapItem(item: InstitutionApiRow): CursorPageItem {
   };
 }
 
-export async function queryInstitutions(query: InstitutionQuery): Promise<CursorPage<CursorPageItem>> {
+export async function queryInstitutions(
+  query: InstitutionQuery,
+): Promise<CursorPage<CursorPageItem>> {
   const pageSize = query.limit ?? DEFAULT_PAGE_SIZE;
   const requestedPage = parsePageParam(query.page ?? 1);
   const params = new URLSearchParams();
@@ -92,28 +99,30 @@ export async function queryInstitutions(query: InstitutionQuery): Promise<Cursor
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     const [cursorName, cursorId] = decodeCursor(query.cursor);
-    const filtered = rows.filter((item) => (
-      item.name > cursorName || (item.name === cursorName && item.id > cursorId)
-    ));
+    const filtered = rows.filter(
+      (item) => item.name > cursorName || (item.name === cursorName && item.id > cursorId),
+    );
     const pageRows = filtered.slice(0, pageSize);
     const items = pageRows.map(mapItem);
     const hasMore = filtered.length > pageSize;
     const meta = pageMeta(1, pageSize, rows.length);
     return {
       items,
-      nextCursor: hasMore && items.length > 0
-        ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
-        : null,
+      nextCursor:
+        hasMore && items.length > 0
+          ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
+          : null,
       previousCursor: query.cursor,
       totalCount: rows.length,
       ...meta,
     };
   }
 
-  const hasServerPage = typeof result.data.page === "number" && typeof result.data.totalItems === "number";
-  if (hasServerPage) {
+  const serverPage = result.data.page;
+  const serverTotal = result.data.totalItems;
+  if (typeof serverPage === "number" && typeof serverTotal === "number") {
     const items = (result.data.items ?? result.data.institutions ?? []).map(mapItem);
-    const meta = pageMeta(result.data.page!, result.data.pageSize ?? pageSize, result.data.totalItems!);
+    const meta = pageMeta(serverPage, result.data.pageSize ?? pageSize, serverTotal);
     return {
       items,
       nextCursor: null,
@@ -128,9 +137,12 @@ export async function queryInstitutions(query: InstitutionQuery): Promise<Cursor
   const search = query.search?.trim().toLowerCase() ?? "";
   const rows = (result.data.institutions ?? result.data.items ?? [])
     .filter((item) => !query.status || item.status === query.status)
-    .filter((item) => !search
-      || item.name.toLowerCase().includes(search)
-      || item.slug.toLowerCase().includes(search))
+    .filter(
+      (item) =>
+        !search ||
+        item.name.toLowerCase().includes(search) ||
+        item.slug.toLowerCase().includes(search),
+    )
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   if (query.page === undefined) {
     const pageRows = rows.slice(0, pageSize);
@@ -139,9 +151,10 @@ export async function queryInstitutions(query: InstitutionQuery): Promise<Cursor
     const meta = pageMeta(1, pageSize, rows.length);
     return {
       items,
-      nextCursor: hasMore && items.length > 0
-        ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
-        : null,
+      nextCursor:
+        hasMore && items.length > 0
+          ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
+          : null,
       previousCursor: null,
       totalCount: rows.length,
       ...meta,

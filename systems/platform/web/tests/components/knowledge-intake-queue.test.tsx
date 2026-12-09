@@ -17,23 +17,54 @@ function row(overrides: Partial<KnowledgeIntakeListItem> = {}): KnowledgeIntakeL
 
 describe("KnowledgeIntakeQueue", () => {
   it("renders pre-item rows under a distinct Pending intake heading", () => {
-    render(<KnowledgeIntakeQueue institutionSlug="acme" items={[
-      row(),
-      row({ id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null }),
-    ]} />);
+    render(
+      <KnowledgeIntakeQueue
+        institutionSlug="acme"
+        items={[
+          row(),
+          row({
+            id: "i2",
+            title: "Draft B",
+            kind: "text",
+            processingState: "Mengindeks",
+            reviewHref: null,
+          }),
+        ]}
+      />,
+    );
 
     expect(screen.getByRole("heading", { name: "Pending intake" })).toBeInTheDocument();
     expect(screen.getAllByText("Draft A").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Draft B").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Menunggu review").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Mengindeks").length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Draft A" })[0]).toHaveAttribute("href", "/workspace/acme/knowledge/i1/review");
+    expect(screen.getAllByRole("link", { name: "Draft A" })[0]).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/i1/review",
+    );
     expect(screen.queryByRole("link", { name: "Draft B" })).not.toBeInTheDocument();
   });
 
   it("never exposes Knowledge Item publication controls in the intake queue", () => {
-    render(<KnowledgeIntakeQueue institutionSlug="acme" items={[row(), row({ id: "i2", kind: "url", processingState: "Memparsing", reviewHref: null })]} />);
-    for (const forbidden of ["Publish", "Unpublish", "Retry", "Reindex", "Replace", "Delete", "Cancel", "Fail"]) {
+    render(
+      <KnowledgeIntakeQueue
+        institutionSlug="acme"
+        items={[
+          row(),
+          row({ id: "i2", kind: "url", processingState: "Memparsing", reviewHref: null }),
+        ]}
+      />,
+    );
+    for (const forbidden of [
+      "Publish",
+      "Unpublish",
+      "Retry",
+      "Reindex",
+      "Replace",
+      "Delete",
+      "Cancel",
+      "Fail",
+    ]) {
       expect(screen.queryByRole("button", { name: forbidden })).not.toBeInTheDocument();
     }
     expect(screen.queryByText("Published")).not.toBeInTheDocument();

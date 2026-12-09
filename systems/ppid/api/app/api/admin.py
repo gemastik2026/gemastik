@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -14,7 +13,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from app.api.deps import get_current_user, require_trusted_origin
-from app.core.uploads import RESULT_POLICY, resolve_stored_file, save_upload, validate_upload
+from app.core.uploads import RESULT_POLICY, resolve_stored_file, validate_upload
 from app.db.database import get_db
 from app.models.keberatan import BerkasKeberatan, KeberatanInformasi
 from app.models.permohonan import BerkasDokumen, PermohonanInformasi
@@ -53,7 +52,9 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _get_request_detail(session: Session, request_id: int, *, lock: bool = False) -> PermohonanInformasi:
+def _get_request_detail(
+    session: Session, request_id: int, *, lock: bool = False
+) -> PermohonanInformasi:
     statement = (
         select(PermohonanInformasi)
         .where(PermohonanInformasi.id == request_id)
@@ -69,10 +70,14 @@ def _get_request_detail(session: Session, request_id: int, *, lock: bool = False
 
 def _ensure_pending(request: PermohonanInformasi) -> None:
     if request.status != "pending":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Permohonan sudah diproses")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Permohonan sudah diproses"
+        )
 
 
-def _get_objection_detail(session: Session, objection_id: int, *, lock: bool = False) -> KeberatanInformasi:
+def _get_objection_detail(
+    session: Session, objection_id: int, *, lock: bool = False
+) -> KeberatanInformasi:
     statement = (
         select(KeberatanInformasi)
         .where(KeberatanInformasi.id == objection_id)
@@ -131,7 +136,9 @@ def list_requests(
 
 
 @router.get("/permohonan/{request_id}", response_model=AdminRequestDetail)
-def get_request(request_id: int, session: Annotated[Session, Depends(get_db)]) -> PermohonanInformasi:
+def get_request(
+    request_id: int, session: Annotated[Session, Depends(get_db)]
+) -> PermohonanInformasi:
     return _get_request_detail(session, request_id)
 
 
@@ -144,7 +151,11 @@ async def approve_request(
     result: Annotated[UploadFile | None, File()] = None,
 ) -> PermohonanInformasi:
     response_text = admin_response.strip() if admin_response else None
-    validated_result = await validate_upload(result, RESULT_POLICY, "hasil") if result and result.filename else None
+    validated_result = (
+        await validate_upload(result, RESULT_POLICY, "hasil")
+        if result and result.filename
+        else None
+    )
 
     command = ApproveCommand(
         admin_response=response_text,
@@ -188,7 +199,9 @@ def reject_request(
 
 
 @router.get("/berkas/{berkas_id}/download", response_class=FileResponse)
-def download_private_file(berkas_id: int, session: Annotated[Session, Depends(get_db)]) -> FileResponse:
+def download_private_file(
+    berkas_id: int, session: Annotated[Session, Depends(get_db)]
+) -> FileResponse:
     file = session.get(BerkasDokumen, berkas_id)
     if not file:
         raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
@@ -241,7 +254,9 @@ def list_objections(
 
 
 @router.get("/keberatan/{objection_id}", response_model=AdminObjectionDetail)
-def get_objection(objection_id: int, session: Annotated[Session, Depends(get_db)]) -> KeberatanInformasi:
+def get_objection(
+    objection_id: int, session: Annotated[Session, Depends(get_db)]
+) -> KeberatanInformasi:
     return _get_objection_detail(session, objection_id)
 
 
@@ -254,7 +269,9 @@ def respond_to_objection(
 ) -> KeberatanInformasi:
     objection = _get_objection_detail(session, objection_id, lock=True)
     if objection.status != "pending":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Keberatan sudah ditanggapi")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Keberatan sudah ditanggapi"
+        )
     now = utc_now()
     objection.status = "responded"
     objection.admin_response = payload.admin_response
@@ -304,14 +321,22 @@ def dashboard_activity(
         raise HTTPException(status_code=422, detail="Rentang hari harus antara 1 dan 90")
     today = utc_now().astimezone(JAKARTA_TZ).date()
     first_day = today - timedelta(days=days - 1)
-    first_instant_utc = datetime.combine(first_day, datetime.min.time(), tzinfo=JAKARTA_TZ).astimezone(timezone.utc)
+    first_instant_utc = datetime.combine(
+        first_day, datetime.min.time(), tzinfo=JAKARTA_TZ
+    ).astimezone(timezone.utc)
     request_dates = session.exec(
-        select(PermohonanInformasi.created_at).where(PermohonanInformasi.created_at >= first_instant_utc)
+        select(PermohonanInformasi.created_at).where(
+            PermohonanInformasi.created_at >= first_instant_utc
+        )
     ).all()
     objection_dates = session.exec(
-        select(KeberatanInformasi.created_at).where(KeberatanInformasi.created_at >= first_instant_utc)
+        select(KeberatanInformasi.created_at).where(
+            KeberatanInformasi.created_at >= first_instant_utc
+        )
     ).all()
-    counts = {first_day + timedelta(days=index): {"requests": 0, "objections": 0} for index in range(days)}
+    counts = {
+        first_day + timedelta(days=index): {"requests": 0, "objections": 0} for index in range(days)
+    }
     for key, created_values in (("requests", request_dates), ("objections", objection_dates)):
         for created_at in created_values:
             if created_at.tzinfo is None:
@@ -320,7 +345,9 @@ def dashboard_activity(
             if created_date in counts:
                 counts[created_date][key] += 1
     return [
-        ActivityPoint(date=day.isoformat(), requests=count["requests"], objections=count["objections"])
+        ActivityPoint(
+            date=day.isoformat(), requests=count["requests"], objections=count["objections"]
+        )
         for day, count in counts.items()
     ]
 

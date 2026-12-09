@@ -39,9 +39,7 @@ suite("workspace singleton agent invariant", () => {
       updatedBy: user.data.user.id,
     });
 
-    const rows = await db!.from("agents")
-      .select("id")
-      .eq("institution_id", created.institutionId);
+    const rows = await db!.from("agents").select("id").eq("institution_id", created.institutionId);
     expect(rows.error).toBeNull();
     expect(rows.data).toHaveLength(1);
 

@@ -1,2 +1,3 @@
-import tseslint from "typescript-eslint";
-export default tseslint.config({ ignores: ["dist/**"] }, ...tseslint.configs.recommended);
+import { createNodeConfig } from "../../../eslint.config.mjs";
+
+export default createNodeConfig(import.meta.dirname);

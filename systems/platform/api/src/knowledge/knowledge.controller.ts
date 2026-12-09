@@ -13,7 +13,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
-import { Transform } from "class-transformer";
+import { Transform, type TransformFnParams } from "class-transformer";
 import { IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { Request, Response } from "express";
 import type { RequestActor } from "../common/actor";
@@ -39,7 +39,9 @@ const knowledgeUploadInterceptor = FilesInterceptor("files", MAX_KNOWLEDGE_FILES
 class KnowledgeUploadDto {
   @IsOptional()
   @IsString()
-  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @Transform(({ value }: TransformFnParams): unknown =>
+    typeof value === "string" ? value.trim() : value,
+  )
   @MaxLength(200)
   title?: string;
 
@@ -58,10 +60,7 @@ export class WorkspaceKnowledgeController {
   constructor(private readonly knowledge: KnowledgeService) {}
 
   @Get()
-  async list(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async list(@Param("slug") slug: string, @CurrentActor() actor: RequestActor | undefined) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
     return {
       sources: await this.knowledge.listSources({
@@ -89,7 +88,7 @@ export class WorkspaceKnowledgeController {
         institutionId: membership.institutionId,
         institutionSlug: slug,
       },
-      { title: body.title, text: body.text, files: files ?? [] },
+      { title: body.title, text: body.text, files },
     );
   }
 
@@ -203,10 +202,7 @@ export class WorkspaceKnowledgeController {
       sourceId,
     );
     response.setHeader("Content-Type", result.mimeType);
-    response.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${result.filename}"`,
-    );
+    response.setHeader("Content-Disposition", `attachment; filename="${result.filename}"`);
     response.send(result.bytes);
   }
 
@@ -286,7 +282,7 @@ export class PlatformKnowledgeController {
         institutionId: target.institutionId,
         institutionSlug: target.institutionSlug,
       },
-      { title: body.title, text: body.text, files: files ?? [] },
+      { title: body.title, text: body.text, files },
     );
   }
 
@@ -394,10 +390,7 @@ export class PlatformKnowledgeController {
       sourceId,
     );
     response.setHeader("Content-Type", result.mimeType);
-    response.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${result.filename}"`,
-    );
+    response.setHeader("Content-Disposition", `attachment; filename="${result.filename}"`);
     response.send(result.bytes);
   }
 
@@ -442,9 +435,7 @@ export class PlatformKnowledgeController {
   }
 }
 
-function requirePlatformAdminActor(
-  actor: RequestActor | undefined,
-): string {
+function requirePlatformAdminActor(actor: RequestActor | undefined): string {
   if (!actor || actor.kind !== "user" || actor.globalRole !== "platform_admin") {
     throw new AppError(403, "PLATFORM_ADMIN_REQUIRED");
   }

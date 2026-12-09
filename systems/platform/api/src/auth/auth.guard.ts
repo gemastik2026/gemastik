@@ -1,8 +1,4 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-} from "@nestjs/common";
+import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
@@ -10,11 +6,7 @@ import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
 import type { RequestActor } from "../common/actor";
 import { AuthService } from "./auth.service";
-import {
-  CITIZEN_ALLOWED,
-  INTERNAL_ONLY,
-  IS_PUBLIC,
-} from "./decorators";
+import { CITIZEN_ALLOWED, INTERNAL_ONLY, IS_PUBLIC } from "./decorators";
 
 function readCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
@@ -46,24 +38,17 @@ export class AuthGuard implements CanActivate {
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<
-      Request & { actor?: RequestActor }
-    >();
+    const request = context.switchToHttp().getRequest<Request & { actor?: RequestActor }>();
     const targets = [context.getHandler(), context.getClass()];
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets);
-    const citizenAllowed = this.reflector.getAllAndOverride<boolean>(
-      CITIZEN_ALLOWED,
-      targets,
-    );
-    const internalOnly = this.reflector.getAllAndOverride<boolean>(
-      INTERNAL_ONLY,
-      targets,
-    );
+    const citizenAllowed = this.reflector.getAllAndOverride<boolean>(CITIZEN_ALLOWED, targets);
+    const internalOnly = this.reflector.getAllAndOverride<boolean>(INTERNAL_ONLY, targets);
 
+    const authorization = request.header("authorization");
     const internalToken =
       request.header("x-internal-token") ??
-      (request.header("authorization")?.toLowerCase().startsWith("bearer ")
-        ? request.header("authorization")!.slice(7)
+      (authorization !== undefined && authorization.toLowerCase().startsWith("bearer ")
+        ? authorization.slice(7)
         : undefined);
     if (internalToken) {
       if (!AuthService.constantTimeEqual(internalToken, this.config.INTERNAL_API_TOKEN)) {
@@ -77,10 +62,7 @@ export class AuthGuard implements CanActivate {
     }
     if (internalOnly) throw new AppError(401, "INTERNAL_TOKEN_REQUIRED");
 
-    const sessionToken = readCookie(
-      request.header("cookie"),
-      this.config.SESSION_COOKIE_NAME,
-    );
+    const sessionToken = readCookie(request.header("cookie"), this.config.SESSION_COOKIE_NAME);
     const user = await this.auth.resolveActor(sessionToken);
     if (user) {
       if (user.disabled) throw new AppError(403, "ACCOUNT_DISABLED");
@@ -89,10 +71,7 @@ export class AuthGuard implements CanActivate {
     }
 
     if (citizenAllowed) {
-      const bindingHash = readCookie(
-        request.header("cookie"),
-        this.config.CITIZEN_COOKIE_NAME,
-      );
+      const bindingHash = readCookie(request.header("cookie"), this.config.CITIZEN_COOKIE_NAME);
       if (bindingHash && (await this.auth.resolveCitizenSession(bindingHash))) {
         request.actor = { kind: "citizen", bindingHash };
         return true;

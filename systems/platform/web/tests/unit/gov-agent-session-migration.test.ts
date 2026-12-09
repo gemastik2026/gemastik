@@ -4,8 +4,7 @@ import { SESSION_TTL_MS, sessionExpiry } from "@/lib/gov-agent/session";
 
 it("uses a sliding 24-hour session lifetime", () => {
   expect(SESSION_TTL_MS).toBe(86_400_000);
-  expect(sessionExpiry(new Date("2026-07-25T00:00:00.000Z")))
-    .toBe("2026-07-26T00:00:00.000Z");
+  expect(sessionExpiry(new Date("2026-07-25T00:00:00.000Z"))).toBe("2026-07-26T00:00:00.000Z");
 });
 
 it("atomically resumes one active conversation per binding", () => {

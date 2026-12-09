@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Readable } from "node:stream";
 import yauzl, { type Entry, type ZipFile } from "yauzl";
 import { SKILL_PACKAGE_LIMITS } from "./schema";
 import { validatePackageFilesWithBytes, type RawSkillFile } from "./validator";
@@ -8,17 +9,27 @@ import { stringify } from "yaml";
 
 export type SkillUploadInput = { fileName: string; bytes: Uint8Array };
 
+function asError(value: unknown): Error {
+  if (value instanceof Error) return value;
+  if (typeof value === "string" && value.length > 0) return new Error(value);
+  return new Error("ZIP tidak dapat dibuka.");
+}
+
 function normalizedCollisionKey(path: string) {
   return path.normalize("NFC").toLocaleLowerCase("en-US");
 }
 
 function assertPath(path: string) {
   if (path.includes("\0")) throw new SkillPackageError("NUL_PATH", "Path mengandung NUL.", path);
-  if (path.startsWith("/")) throw new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", path);
-  if (/^[a-zA-Z]:[\\/]/.test(path)) throw new SkillPackageError("DRIVE_PREFIX", "Drive prefix ditolak.", path);
+  if (path.startsWith("/"))
+    throw new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", path);
+  if (/^[a-zA-Z]:[\\/]/.test(path))
+    throw new SkillPackageError("DRIVE_PREFIX", "Drive prefix ditolak.", path);
   const segments = path.replaceAll("\\", "/").split("/");
-  if (segments.includes("..")) throw new SkillPackageError("PATH_TRAVERSAL", "Path traversal ditolak.", path);
-  if (segments.includes("")) throw new SkillPackageError("EMPTY_SEGMENT", "Segmen path kosong ditolak.", path);
+  if (segments.includes(".."))
+    throw new SkillPackageError("PATH_TRAVERSAL", "Path traversal ditolak.", path);
+  if (segments.includes(""))
+    throw new SkillPackageError("EMPTY_SEGMENT", "Segmen path kosong ditolak.", path);
   if (segments.length > SKILL_PACKAGE_LIMITS.pathSegments) {
     throw new SkillPackageError("PATH_DEPTH", "Kedalaman path melebihi 20 segmen.", path);
   }
@@ -33,7 +44,11 @@ function assertRegular(entry: Entry) {
   const type = unixType(entry);
   if (directory) return false;
   if (type !== 0 && type !== 0o100000) {
-    throw new SkillPackageError("NON_REGULAR_ENTRY", "Archive berisi entry non-file.", entry.fileName);
+    throw new SkillPackageError(
+      "NON_REGULAR_ENTRY",
+      "Archive berisi entry non-file.",
+      entry.fileName,
+    );
   }
   return true;
 }
@@ -41,24 +56,28 @@ function assertRegular(entry: Entry) {
 function openArchive(bytes: Uint8Array) {
   return new Promise<ZipFile>((resolve, reject) => {
     try {
-      yauzl.fromBuffer(Buffer.from(bytes), {
-        lazyEntries: true,
-        decodeStrings: true,
-        validateEntrySizes: true,
-      }, (error, file) => {
-        if (error || !file) {
-          const message = error?.message ?? "";
-          if (/invalid relative path/i.test(message)) {
-            reject(new SkillPackageError("PATH_TRAVERSAL", "Path traversal ditolak.", null));
-          } else if (/absolute path/i.test(message)) {
-            reject(new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", null));
+      yauzl.fromBuffer(
+        Buffer.from(bytes),
+        {
+          lazyEntries: true,
+          decodeStrings: true,
+          validateEntrySizes: true,
+        },
+        (error: Error | null, file: ZipFile | undefined) => {
+          if (error || !file) {
+            const message = error?.message ?? "";
+            if (/invalid relative path/i.test(message)) {
+              reject(new SkillPackageError("PATH_TRAVERSAL", "Path traversal ditolak.", null));
+            } else if (/absolute path/i.test(message)) {
+              reject(new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", null));
+            } else {
+              reject(error ?? new Error("ZIP tidak dapat dibuka."));
+            }
           } else {
-            reject(error ?? new Error("ZIP tidak dapat dibuka."));
+            resolve(file);
           }
-        } else {
-          resolve(file);
-        }
-      });
+        },
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (/invalid relative path/i.test(message)) {
@@ -66,7 +85,7 @@ function openArchive(bytes: Uint8Array) {
       } else if (/absolute path/i.test(message)) {
         reject(new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", null));
       } else {
-        reject(error ?? new Error("ZIP tidak dapat dibuka."));
+        reject(error instanceof Error ? error : new Error("ZIP tidak dapat dibuka."));
       }
     }
   });
@@ -74,12 +93,17 @@ function openArchive(bytes: Uint8Array) {
 
 function readEntry(zip: ZipFile, entry: Entry) {
   return new Promise<Buffer>((resolve, reject) => {
-    zip.openReadStream(entry, (error, stream) => {
-      if (error || !stream) return reject(error ?? new Error("Entry ZIP tidak dapat dibaca."));
+    zip.openReadStream(entry, (error: Error | null, stream: Readable | undefined) => {
+      if (error || !stream) {
+        reject(error ?? new Error("Entry ZIP tidak dapat dibaca."));
+        return;
+      }
       const chunks: Buffer[] = [];
-      stream.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+      stream.on("data", (chunk: Buffer) => chunks.push(chunk));
       stream.on("error", reject);
-      stream.on("end", () => resolve(Buffer.concat(chunks)));
+      stream.on("end", () => {
+        resolve(Buffer.concat(chunks));
+      });
     });
   });
 }
@@ -97,34 +121,49 @@ async function readZip(bytes: Uint8Array): Promise<RawSkillFile[]> {
       zip.close();
       const message = error instanceof Error ? error.message : "";
       if (/invalid relative path/i.test(message)) {
-        return reject(new SkillPackageError("PATH_TRAVERSAL", "Path traversal ditolak.", null));
+        reject(new SkillPackageError("PATH_TRAVERSAL", "Path traversal ditolak.", null));
+        return;
       }
       if (/absolute path/i.test(message)) {
         const pathMatch = message.match(/absolute path: (.+)$/);
         const extractedPath = pathMatch?.[1] ?? "";
         if (/^[a-zA-Z]:[\\/]/.test(extractedPath)) {
-          return reject(new SkillPackageError("DRIVE_PREFIX", "Drive prefix ditolak.", null));
+          reject(new SkillPackageError("DRIVE_PREFIX", "Drive prefix ditolak.", null));
+          return;
         }
-        return reject(new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", null));
+        reject(new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", null));
+        return;
       }
-      reject(error);
+      reject(asError(error));
     };
     zip.on("error", fail);
-    zip.on("entry", (entry) => {
+    zip.on("entry", (entry: Entry) => {
       void (async () => {
         try {
           const path = entry.fileName.replaceAll("\\", "/");
-          if (!assertRegular(entry)) return zip.readEntry();
+          if (!assertRegular(entry)) {
+            zip.readEntry();
+            return;
+          }
           assertPath(path);
           const key = normalizedCollisionKey(path);
-          if (seen.has(key)) throw new SkillPackageError("DUPLICATE_PATH", "Path terduplikasi setelah normalisasi.", path);
+          if (seen.has(key))
+            throw new SkillPackageError(
+              "DUPLICATE_PATH",
+              "Path terduplikasi setelah normalisasi.",
+              path,
+            );
           seen.add(key);
-          if (files.length + 1 > SKILL_PACKAGE_LIMITS.files) throw new SkillPackageError("FILE_COUNT", "Paket melebihi 500 file.");
-          if (entry.uncompressedSize > SKILL_PACKAGE_LIMITS.maxFileBytes) throw new SkillPackageError("FILE_SIZE", "Satu file melebihi 25 MB.", path);
+          if (files.length + 1 > SKILL_PACKAGE_LIMITS.files)
+            throw new SkillPackageError("FILE_COUNT", "Paket melebihi 500 file.");
+          if (entry.uncompressedSize > SKILL_PACKAGE_LIMITS.maxFileBytes)
+            throw new SkillPackageError("FILE_SIZE", "Satu file melebihi 25 MB.", path);
           expandedBytes += entry.uncompressedSize;
-          if (expandedBytes > SKILL_PACKAGE_LIMITS.expandedBytes) throw new SkillPackageError("EXPANDED_SIZE", "Hasil ekstraksi melebihi 100 MB.");
+          if (expandedBytes > SKILL_PACKAGE_LIMITS.expandedBytes)
+            throw new SkillPackageError("EXPANDED_SIZE", "Hasil ekstraksi melebihi 100 MB.");
           const body = await readEntry(zip, entry);
-          if (body.byteLength !== entry.uncompressedSize) throw new SkillPackageError("ENTRY_SIZE", "Ukuran entry ZIP tidak cocok.", path);
+          if (body.byteLength !== entry.uncompressedSize)
+            throw new SkillPackageError("ENTRY_SIZE", "Ukuran entry ZIP tidak cocok.", path);
           files.push({ id: randomUUID(), path, bytes: body });
           zip.readEntry();
         } catch (error) {
@@ -132,22 +171,31 @@ async function readZip(bytes: Uint8Array): Promise<RawSkillFile[]> {
         }
       })();
     });
-    zip.on("end", () => resolve(files));
+    zip.on("end", () => {
+      resolve(files);
+    });
     zip.readEntry();
   });
 }
 
 function generatedOpenAiYaml(markdown: Uint8Array): Uint8Array | null {
   try {
-    const projection = parseCompatibleSkillMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(markdown));
+    const projection = parseCompatibleSkillMarkdown(
+      new TextDecoder("utf-8", { fatal: true }).decode(markdown),
+    );
     const name = projection.document.frontmatter.name;
-    return new TextEncoder().encode(stringify({
-      interface: {
-        display_name: name,
-        short_description: `Gunakan Skill ${name} untuk bantuan terarah.`,
-        default_prompt: `Gunakan $${name} untuk menyelesaikan tugas ini.`,
-      },
-    }, { lineWidth: 0 }));
+    return new TextEncoder().encode(
+      stringify(
+        {
+          interface: {
+            display_name: name,
+            short_description: `Gunakan Skill ${name} untuk bantuan terarah.`,
+            default_prompt: `Gunakan $${name} untuk menyelesaikan tugas ini.`,
+          },
+        },
+        { lineWidth: 0 },
+      ),
+    );
   } catch {
     return null;
   }

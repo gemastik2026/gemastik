@@ -74,17 +74,20 @@ function fakeDb(options: { rejectOn?: string[] } = {}) {
     from: () => ({
       select: () => ({
         eq: () => ({
-          in: () => Promise.resolve({
-            data: [{
-              id: IDS.mapping,
-              agent_id: IDS.agent,
-              workspace_key: "a".repeat(64),
-              document_key: "b".repeat(64),
-              content_checksum: contentChecksum,
-              pipeline_hash: "d".repeat(64),
-            }],
-            error: null,
-          }),
+          in: () =>
+            Promise.resolve({
+              data: [
+                {
+                  id: IDS.mapping,
+                  agent_id: IDS.agent,
+                  workspace_key: "a".repeat(64),
+                  document_key: "b".repeat(64),
+                  content_checksum: contentChecksum,
+                  pipeline_hash: "d".repeat(64),
+                },
+              ],
+              error: null,
+            }),
         }),
       }),
     }),
@@ -102,7 +105,10 @@ describe("Knowledge worker publication scheduling", () => {
     } as unknown as SupabaseClient<Database>;
     const job = await claimKnowledgeJob(db, "worker-1");
     expect(job?.id).toBe(IDS.job);
-    expect(db.rpc).toHaveBeenCalledWith("claim_knowledge_job", expect.objectContaining({ worker_id: "worker-1" }));
+    expect(db.rpc).toHaveBeenCalledWith(
+      "claim_knowledge_job",
+      expect.objectContaining({ worker_id: "worker-1" }),
+    );
   });
 
   it("prefers one claimed publication job before fallback ingestion", async () => {
@@ -120,7 +126,11 @@ describe("Knowledge worker publication scheduling", () => {
     });
     await worker.runOne();
     expect(claimPublicationJob).toHaveBeenCalledOnce();
-    expect(processPublication).toHaveBeenCalledWith(publication, expect.anything(), expect.anything());
+    expect(processPublication).toHaveBeenCalledWith(
+      publication,
+      expect.anything(),
+      expect.anything(),
+    );
     expect(claimKnowledgeJob).not.toHaveBeenCalled();
     expect(processIngestion).not.toHaveBeenCalled();
   });
@@ -156,15 +166,17 @@ describe("Knowledge worker publication processing", () => {
   });
 
   it("marks remote mutation started before staging and completes publish only after processing", async () => {
-    vi.mocked(stageRevisionForServingScopes).mockResolvedValue([{
-      id: IDS.mapping,
-      agentId: IDS.agent,
-      workspaceKey: "a".repeat(64),
-      documentKey: "b".repeat(64),
-      contentChecksum,
-      pipelineHash: "d".repeat(64),
-      state: "processed",
-    }]);
+    vi.mocked(stageRevisionForServingScopes).mockResolvedValue([
+      {
+        id: IDS.mapping,
+        agentId: IDS.agent,
+        workspaceKey: "a".repeat(64),
+        documentKey: "b".repeat(64),
+        contentChecksum,
+        pipelineHash: "d".repeat(64),
+        state: "processed",
+      },
+    ]);
     const { db, rpcCalls } = fakeDb();
     const worker = new KnowledgeWorker("worker-1", {
       createDb: () => db,
@@ -173,12 +185,14 @@ describe("Knowledge worker publication processing", () => {
     });
     await worker.processPublication(claimedJob(), db, AbortSignal.timeout(5_000));
 
-    expect(stageRevisionForServingScopes).toHaveBeenCalledWith(expect.objectContaining({
-      sourceId: IDS.source,
-      revisionId: IDS.revision,
-      publicationJobId: IDS.job,
-      mediaType: "text/markdown",
-    }));
+    expect(stageRevisionForServingScopes).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceId: IDS.source,
+        revisionId: IDS.revision,
+        publicationJobId: IDS.job,
+        mediaType: "text/markdown",
+      }),
+    );
     expect(rpcCalls).toEqual([
       "mark_knowledge_publication_remote_started",
       "complete_knowledge_publish",
@@ -201,10 +215,12 @@ describe("Knowledge worker publication processing", () => {
       AbortSignal.timeout(5_000),
     );
 
-    expect(deleteRevisionFromServingScopes).toHaveBeenCalledWith(expect.objectContaining({
-      mappings: [expect.objectContaining({ id: IDS.mapping })],
-      publicationJobId: IDS.job,
-    }));
+    expect(deleteRevisionFromServingScopes).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mappings: [expect.objectContaining({ id: IDS.mapping })],
+        publicationJobId: IDS.job,
+      }),
+    );
     expect(rpcCalls).toEqual([
       "mark_knowledge_publication_remote_started",
       "complete_knowledge_unpublish",
@@ -212,15 +228,17 @@ describe("Knowledge worker publication processing", () => {
   });
 
   it("preserves staged serving mappings and requeues when publish completion response is lost", async () => {
-    vi.mocked(stageRevisionForServingScopes).mockResolvedValue([{
-      id: IDS.mapping,
-      agentId: IDS.agent,
-      workspaceKey: "a".repeat(64),
-      documentKey: "b".repeat(64),
-      contentChecksum,
-      pipelineHash: "d".repeat(64),
-      state: "processed",
-    }]);
+    vi.mocked(stageRevisionForServingScopes).mockResolvedValue([
+      {
+        id: IDS.mapping,
+        agentId: IDS.agent,
+        workspaceKey: "a".repeat(64),
+        documentKey: "b".repeat(64),
+        contentChecksum,
+        pipelineHash: "d".repeat(64),
+        state: "processed",
+      },
+    ]);
     const { db, rpcCalls } = fakeDb({ rejectOn: ["complete_knowledge_publish"] });
     const worker = new KnowledgeWorker("worker-1", {
       createDb: () => db,

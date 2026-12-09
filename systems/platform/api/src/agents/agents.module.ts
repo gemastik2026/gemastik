@@ -7,4 +7,5 @@ import { AgentsService } from "./agents.service";
   providers: [AgentsService],
   exports: [AgentsService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class AgentsModule {}

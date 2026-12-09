@@ -49,9 +49,7 @@ describe("ScriptedModel", () => {
   });
 
   it("captures every model call in the requests array", async () => {
-    const model = new ScriptedModel([
-      { kind: "text", text: "Jawaban pertama." },
-    ]);
+    const model = new ScriptedModel([{ kind: "text", text: "Jawaban pertama." }]);
     const agent = new Agent({ name: "t", instructions: "test", model });
 
     await run(agent, "hai");

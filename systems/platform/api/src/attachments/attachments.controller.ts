@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Req,
-  Res,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import { IsInt, IsString, MaxLength, Min, MinLength } from "class-validator";
@@ -58,10 +48,7 @@ export class AttachmentsController {
   }
 
   private binding(request: Request): string {
-    const token = readCookie(
-      request.header("cookie"),
-      this.config.CITIZEN_COOKIE_NAME,
-    );
+    const token = readCookie(request.header("cookie"), this.config.CITIZEN_COOKIE_NAME);
     if (!token) throw new AppError(401, "UNAUTHORIZED");
     return hmacBinding(token, this.config.GOV_AGENT_COOKIE_HASH_KEY);
   }

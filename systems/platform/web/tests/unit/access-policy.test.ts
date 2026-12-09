@@ -10,15 +10,17 @@ const adminActor: VerifiedActor = {
   displayName: "Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: "00000000-0000-4000-8000-000000000010",
-    institutionSlug: "ppid-bojonegoro",
-    institutionName: "PPID Bojonegoro",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-    institutionLogoUrl: "https://cdn.example.invalid/logo.png",
-  }],
+  memberships: [
+    {
+      institutionId: "00000000-0000-4000-8000-000000000010",
+      institutionSlug: "ppid-bojonegoro",
+      institutionName: "PPID Bojonegoro",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+      institutionLogoUrl: "https://cdn.example.invalid/logo.png",
+    },
+  ],
 };
 
 const validPublic = {
@@ -44,8 +46,9 @@ describe("operationAccessPolicySchema", () => {
   it("rejects duplicate operations across the array", () => {
     const dup = { ...validPublic, operation: "list_ppid_services", lookupKeys: ["nik"] };
     const policies = [validPublic, dup];
-    const result = z.array(operationAccessPolicySchema).superRefine(
-      (items, ctx) => {
+    const result = z
+      .array(operationAccessPolicySchema)
+      .superRefine((items, ctx) => {
         const seen = new Set<string>();
         for (const item of items) {
           if (seen.has(item.operation)) {
@@ -53,8 +56,8 @@ describe("operationAccessPolicySchema", () => {
           }
           seen.add(item.operation);
         }
-      },
-    ).safeParse(policies);
+      })
+      .safeParse(policies);
     expect(result.success).toBe(false);
     expect(result.error?.issues ?? []).toHaveLength(1);
     expect(result.error?.issues[0].message).toMatch(/duplicate/i);
@@ -187,8 +190,9 @@ describe("authorizeInstitutionAdmin", () => {
       ...adminActor,
       memberships: [{ ...adminActor.memberships[0], role: "institution_member" }],
     };
-    expect(() => authorizeInstitutionAdmin(member, "ppid-bojonegoro"))
-      .toThrow("institution_admin required");
+    expect(() => authorizeInstitutionAdmin(member, "ppid-bojonegoro")).toThrow(
+      "institution_admin required",
+    );
   });
 
   it("accepts an active institution_admin in the matching workspace", () => {

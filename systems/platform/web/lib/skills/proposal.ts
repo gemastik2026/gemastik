@@ -3,7 +3,12 @@ import { sha256 } from "./checksum";
 import { normalizedSkillPathSchema } from "./schema";
 import { parseSkillMarkdown } from "./skill-md";
 import { SKILL_ENTRYPOINT } from "./types";
-import type { SkillPackageFile, SkillWorkingFile, SkillProposalOperation, SkillProposal } from "./types";
+import type {
+  SkillPackageFile,
+  SkillWorkingFile,
+  SkillProposalOperation,
+  SkillProposal,
+} from "./types";
 
 export type { SkillProposal, SkillProposalOperation };
 
@@ -12,8 +17,24 @@ export function normalizeSafePath(path: string): string {
 }
 
 const TEXT_EXTENSIONS = new Set([
-  ".md", ".txt", ".json", ".yaml", ".yml", ".ts", ".js", ".tsx", ".jsx",
-  ".py", ".html", ".css", ".csv", ".xml", ".svg", ".toml", ".cfg", ".conf",
+  ".md",
+  ".txt",
+  ".json",
+  ".yaml",
+  ".yml",
+  ".ts",
+  ".js",
+  ".tsx",
+  ".jsx",
+  ".py",
+  ".html",
+  ".css",
+  ".csv",
+  ".xml",
+  ".svg",
+  ".toml",
+  ".cfg",
+  ".conf",
 ]);
 
 export function isTextFilePath(path: string): boolean {
@@ -52,30 +73,26 @@ export function applySkillProposalOperation(
     return [...files, newFile];
   }
 
-  if (operation.kind === "update") {
-    if (!current || !current.isText) {
-      throw new Error(`File ${path} tidak dapat diperbarui.`);
-    }
-    if (current.text !== operation.before) {
-      throw new Error(
-        `Perubahan basi: file ${path} telah diubah sejak proposal dibuat. ` +
+  if (!current || !current.isText) {
+    throw new Error(`File ${path} tidak dapat diperbarui.`);
+  }
+  if (current.text !== operation.before) {
+    throw new Error(
+      `Perubahan basi: file ${path} telah diubah sejak proposal dibuat. ` +
         `Silakan minta AI membuat ulang proposal.`,
-      );
-    }
-    const bytes = Buffer.from(operation.after ?? "", "utf8");
-    return files.map((f) =>
-      f.path === path
-        ? {
-            ...f,
-            text: operation.after ?? "",
-            byteSize: bytes.byteLength,
-            checksum: sha256(bytes),
-          }
-        : f,
     );
   }
-
-  return files;
+  const bytes = Buffer.from(operation.after ?? "", "utf8");
+  return files.map((f) =>
+    f.path === path
+      ? {
+          ...f,
+          text: operation.after ?? "",
+          byteSize: bytes.byteLength,
+          checksum: sha256(bytes),
+        }
+      : f,
+  );
 }
 
 export function validateProposalOperation(
@@ -94,13 +111,17 @@ export function validateProposalOperation(
     if (!file || !file.isText) return false;
     return true;
   }
-  if (operation.kind === "delete") {
-    return operation.path !== SKILL_ENTRYPOINT;
-  }
-  return true;
+  return operation.path !== SKILL_ENTRYPOINT;
 }
 
-type RawAiOperation = { op?: string; kind?: string; path: string; text?: string; before?: string | null; after?: string | null };
+type RawAiOperation = {
+  op?: string;
+  kind?: string;
+  path: string;
+  text?: string;
+  before?: string | null;
+  after?: string | null;
+};
 
 export function normalizeAiProposal(
   raw: { operations: RawAiOperation[] },
@@ -122,7 +143,7 @@ export function normalizeAiProposal(
     const after = kind === "create" || kind === "update" ? (op.text ?? null) : null;
     return {
       id: randomUUID(),
-      kind: kind as "create" | "update" | "delete",
+      kind: kind,
       path: op.path,
       before,
       after,
@@ -132,7 +153,10 @@ export function normalizeAiProposal(
 }
 
 export function assertDescriptionOnlyChange(before: SkillPackageFile[], after: SkillPackageFile[]) {
-  if (before.length !== after.length || before.some((file, index) => file.path !== after[index]?.path)) {
+  if (
+    before.length !== after.length ||
+    before.some((file, index) => file.path !== after[index]?.path)
+  ) {
     throw new Error("Perbaiki deskripsi tidak boleh mengubah daftar file.");
   }
   for (const file of before) {
@@ -142,13 +166,19 @@ export function assertDescriptionOnlyChange(before: SkillPackageFile[], after: S
       throw new Error("Perbaiki deskripsi tidak boleh mengubah file lain.");
     }
   }
-  const oldSkill = parseSkillMarkdown(before.find((file) => file.path === SKILL_ENTRYPOINT)!.text!);
-  const newSkill = parseSkillMarkdown(after.find((file) => file.path === SKILL_ENTRYPOINT)!.text!);
+  const oldEntry = before.find((file) => file.path === SKILL_ENTRYPOINT);
+  const newEntry = after.find((file) => file.path === SKILL_ENTRYPOINT);
+  if (!oldEntry?.text || !newEntry?.text) throw new Error(`${SKILL_ENTRYPOINT} tidak ditemukan.`);
+  const oldSkill = parseSkillMarkdown(oldEntry.text);
+  const newSkill = parseSkillMarkdown(newEntry.text);
   const { description: oldDescription, ...oldFrontmatter } = oldSkill.frontmatter;
   const { description: newDescription, ...newFrontmatter } = newSkill.frontmatter;
   void oldDescription;
   void newDescription;
-  if (JSON.stringify(oldFrontmatter) !== JSON.stringify(newFrontmatter) || oldSkill.body !== newSkill.body) {
+  if (
+    JSON.stringify(oldFrontmatter) !== JSON.stringify(newFrontmatter) ||
+    oldSkill.body !== newSkill.body
+  ) {
     throw new Error("Perbaiki deskripsi hanya boleh mengubah description.");
   }
 }

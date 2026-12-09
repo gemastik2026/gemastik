@@ -38,7 +38,8 @@ async function zipWithUnsafePath(safePath: string, unsafePath: string, body: str
       replacements += 1;
     }
   }
-  if (replacements !== 2) throw new Error(`Expected local and central ZIP path entries, found ${replacements}.`);
+  if (replacements !== 2)
+    throw new Error(`Expected local and central ZIP path entries, found ${replacements}.`);
   return archive;
 }
 
@@ -72,7 +73,9 @@ describe("untrusted Skill package validation", () => {
       ["scripts/read.ts", true],
     ]);
     expect(parsed.validation.status).toBe("warning");
-    expect(parsed.validation.warnings).toContainEqual(expect.objectContaining({ code: "UNKNOWN_FRONTMATTER" }));
+    expect(parsed.validation.warnings).toContainEqual(
+      expect.objectContaining({ code: "UNKNOWN_FRONTMATTER" }),
+    );
     expect(parsed.rootChecksum).toBe(rootChecksum(parsed.files));
   });
 
@@ -83,8 +86,9 @@ describe("untrusted Skill package validation", () => {
     ["aa/SKILL.md", "a//SKILL.md", "EMPTY_SEGMENT"],
   ])("rejects unsafe path %s", async (safePath, path, code) => {
     const bytes = await zipWithUnsafePath(safePath, path, skill);
-    await expect(parseSkillUpload({ fileName: "unsafe.zip", bytes }))
-      .rejects.toMatchObject({ code });
+    await expect(parseSkillUpload({ fileName: "unsafe.zip", bytes })).rejects.toMatchObject({
+      code,
+    });
   });
 
   it("rejects Unicode/case collisions and non-regular entries", async () => {
@@ -93,71 +97,99 @@ describe("untrusted Skill package validation", () => {
       { path: "References/é.txt", body: "satu" },
       { path: "references/e\u0301.txt", body: "dua" },
     ]);
-    await expect(parseSkillUpload({ fileName: "collision.zip", bytes: collision }))
-      .rejects.toMatchObject({ code: "DUPLICATE_PATH" });
+    await expect(
+      parseSkillUpload({ fileName: "collision.zip", bytes: collision }),
+    ).rejects.toMatchObject({ code: "DUPLICATE_PATH" });
 
     const symlink = await zip([
       { path: "SKILL.md", body: skill },
       { path: "scripts/link", body: "../secret", mode: 0o120777 },
     ]);
-    await expect(parseSkillUpload({ fileName: "link.zip", bytes: symlink }))
-      .rejects.toMatchObject({ code: "NON_REGULAR_ENTRY" });
+    await expect(parseSkillUpload({ fileName: "link.zip", bytes: symlink })).rejects.toMatchObject({
+      code: "NON_REGULAR_ENTRY",
+    });
   });
 
   it("rejects missing/duplicate entrypoints and bounded resources", async () => {
     const missing = await zip([{ path: "README.md", body: "bukan entrypoint" }]);
-    await expect(parseSkillUpload({ fileName: "missing.zip", bytes: missing }))
-      .rejects.toMatchObject({ code: "SKILL_MD_COUNT" });
+    await expect(
+      parseSkillUpload({ fileName: "missing.zip", bytes: missing }),
+    ).rejects.toMatchObject({ code: "SKILL_MD_COUNT" });
 
-    const tooDeep = await zip([{
-      path: `${Array.from({ length: 21 }, (_, index) => `d${index}`).join("/")}/SKILL.md`,
-      body: skill,
-    }]);
-    await expect(parseSkillUpload({ fileName: "deep.zip", bytes: tooDeep }))
-      .rejects.toMatchObject({ code: "PATH_DEPTH" });
+    const tooDeep = await zip([
+      {
+        path: `${Array.from({ length: 21 }, (_, index) => `d${index}`).join("/")}/SKILL.md`,
+        body: skill,
+      },
+    ]);
+    await expect(parseSkillUpload({ fileName: "deep.zip", bytes: tooDeep })).rejects.toMatchObject({
+      code: "PATH_DEPTH",
+    });
   });
 
   it("detects specFlavor based on frontmatter keys", async () => {
-    const openaiSkill = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(`---
+    const openaiSkill = await parseSkillUpload({
+      fileName: "SKILL.md",
+      bytes: Buffer.from(`---
 name: test
 description: Test
 metadata:
   owner: test
 ---
 Body
-`) });
+`),
+    });
     expect(openaiSkill.specFlavor).toBe("openai");
 
-    const anthropicSkill = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(`---
+    const anthropicSkill = await parseSkillUpload({
+      fileName: "SKILL.md",
+      bytes: Buffer.from(`---
 name: test
 description: Test
 compatibility:
   anthropic: true
 ---
 Body
-`) });
+`),
+    });
     expect(anthropicSkill.specFlavor).toBe("anthropic");
 
-    const genericSkill = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(`---
+    const genericSkill = await parseSkillUpload({
+      fileName: "SKILL.md",
+      bytes: Buffer.from(`---
 name: test
 description: Test
 ---
 Body
-`) });
+`),
+    });
     expect(genericSkill.specFlavor).toBe("generic");
   });
 
   it("rejects binary SKILL.md", async () => {
-    await expect(parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from([0xff, 0xfe, 0x00, 0x00]) }))
-      .rejects.toMatchObject({ code: "SKILL_MD_BINARY" });
+    await expect(
+      parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from([0xff, 0xfe, 0x00, 0x00]) }),
+    ).rejects.toMatchObject({ code: "SKILL_MD_BINARY" });
   });
 
   it("rejects archives exceeding file count", async () => {
     const archive = new yazl.ZipFile();
-    archive.addBuffer(Buffer.from("---\nname: test\ndescription: test\n---\nbody"), "SKILL.md", { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 });
-    archive.addBuffer(Buffer.from("interface:\n  display_name: Test\n  short_description: A valid test description.\n  default_prompt: Use $test for testing.\n"), "agents/openai.yaml", { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 });
+    archive.addBuffer(Buffer.from("---\nname: test\ndescription: test\n---\nbody"), "SKILL.md", {
+      mtime: new Date("1980-01-01T00:00:00.000Z"),
+      mode: 0o100644,
+    });
+    archive.addBuffer(
+      Buffer.from(
+        "interface:\n  display_name: Test\n  short_description: A valid test description.\n  default_prompt: Use $test for testing.\n",
+      ),
+      "agents/openai.yaml",
+      { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 },
+    );
     for (let i = 0; i < 510; i++) {
-      archive.addBuffer(Buffer.from("x"), `file${i}.txt`, { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 });
+      archive.addBuffer(Buffer.from("x"), `file${i}.txt`, {
+        mtime: new Date("1980-01-01T00:00:00.000Z"),
+        mode: 0o100644,
+      });
     }
     archive.end();
     const output = new PassThrough();
@@ -169,8 +201,9 @@ Body
       output.on("error", reject);
     });
     const bytes = Buffer.concat(chunks);
-    await expect(parseSkillUpload({ fileName: "big.zip", bytes }))
-      .rejects.toMatchObject({ code: "FILE_COUNT" });
+    await expect(parseSkillUpload({ fileName: "big.zip", bytes })).rejects.toMatchObject({
+      code: "FILE_COUNT",
+    });
   });
 
   it("accepts a single SKILL.md without treating its bytes as instructions", async () => {
@@ -188,7 +221,10 @@ Body
   });
 
   it("accepts .skill file as plain UTF-8 text, not ZIP", async () => {
-    const parsed = await parseSkillUpload({ fileName: "my-skill.skill", bytes: Buffer.from(skill) });
+    const parsed = await parseSkillUpload({
+      fileName: "my-skill.skill",
+      bytes: Buffer.from(skill),
+    });
     expect(parsed.files).toHaveLength(2);
     expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
   });
@@ -200,7 +236,8 @@ Body
   });
 
   it("rejects .skill file with binary content", async () => {
-    await expect(parseSkillUpload({ fileName: "binary.skill", bytes: Buffer.from([0xff, 0xfe, 0x00, 0x00]) }))
-      .rejects.toMatchObject({ code: "SKILL_MD_BINARY" });
+    await expect(
+      parseSkillUpload({ fileName: "binary.skill", bytes: Buffer.from([0xff, 0xfe, 0x00, 0x00]) }),
+    ).rejects.toMatchObject({ code: "SKILL_MD_BINARY" });
   });
 });

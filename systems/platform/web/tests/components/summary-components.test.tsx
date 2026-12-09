@@ -6,7 +6,16 @@ import { SummaryMetricCard } from "@/components/admin/summary-metric-card";
 
 describe("summary components", () => {
   it("renders shared metric values and an em dash for unavailable counts", () => {
-    render(<SummaryMetricCard title="MCP" icon={PlugZap} values={[["Sehat", 2], ["Tidak pasti", null]]} />);
+    render(
+      <SummaryMetricCard
+        title="MCP"
+        icon={PlugZap}
+        values={[
+          ["Sehat", 2],
+          ["Tidak pasti", null],
+        ]}
+      />,
+    );
 
     expect(screen.getByText("Sehat")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
@@ -14,17 +23,24 @@ describe("summary components", () => {
   });
 
   it("renders owner labels for Platform activity", () => {
-    render(<RecentActivity showOwner activity={{
-      status: "loaded",
-      items: [{
-        id: 1,
-        action: "knowledge.published",
-        objectType: "knowledge_source",
-        result: "success",
-        createdAt: "2026-08-12T07:13:57.000Z",
-        ownerLabel: "PPID",
-      }],
-    }} />);
+    render(
+      <RecentActivity
+        showOwner
+        activity={{
+          status: "loaded",
+          items: [
+            {
+              id: 1,
+              action: "knowledge.published",
+              objectType: "knowledge_source",
+              result: "success",
+              createdAt: "2026-08-12T07:13:57.000Z",
+              ownerLabel: "PPID",
+            },
+          ],
+        }}
+      />,
+    );
 
     expect(screen.getByText("Pemilik: PPID")).toBeInTheDocument();
     expect(screen.getByText(/12 Agu 2026/)).toBeInTheDocument();
@@ -38,14 +54,23 @@ describe("summary components", () => {
   });
 
   it("does not render an owner label for workspace activity", () => {
-    render(<RecentActivity activity={{ status: "loaded", items: [{
-      id: 2,
-      action: "agent.updated",
-      objectType: "agent",
-      result: "success",
-      createdAt: "2026-08-12T07:13:57.000Z",
-      ownerLabel: "PPID",
-    }] }} />);
+    render(
+      <RecentActivity
+        activity={{
+          status: "loaded",
+          items: [
+            {
+              id: 2,
+              action: "agent.updated",
+              objectType: "agent",
+              result: "success",
+              createdAt: "2026-08-12T07:13:57.000Z",
+              ownerLabel: "PPID",
+            },
+          ],
+        }}
+      />,
+    );
 
     expect(screen.queryByText("Pemilik: PPID")).not.toBeInTheDocument();
   });

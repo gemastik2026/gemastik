@@ -3,7 +3,18 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -80,9 +91,7 @@ class KeberatanInformasi(SQLModel, table=True):
     jenis_keberatan: str = Field(sa_column=Column(String(100), nullable=False))
     alasan_keberatan: str = Field(sa_column=Column(Text, nullable=False))
     kasus_posisi: str = Field(sa_column=Column(Text, nullable=False))
-    pernyataan_disetujui: bool = Field(
-        sa_column=Column(Boolean, nullable=False)
-    )
+    pernyataan_disetujui: bool = Field(sa_column=Column(Boolean, nullable=False))
     status: str = Field(
         default="pending",
         sa_column=Column(String(20), nullable=False, server_default="pending"),

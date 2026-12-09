@@ -53,10 +53,13 @@ const alphaActor: VerifiedActor = {
   disabled: false,
   memberships: [alphaMembership],
 };
-const alphaManagement = createInstitutionManagementContext({
-  actor: alphaActor,
-  membership: alphaMembership,
-}, "alpha");
+const alphaManagement = createInstitutionManagementContext(
+  {
+    actor: alphaActor,
+    membership: alphaMembership,
+  },
+  "alpha",
+);
 
 type ConnectionFixture = ReturnType<typeof connection>;
 type ToolFixture = ReturnType<typeof tool>;
@@ -119,16 +122,18 @@ function queryBuilder(table: string) {
     return rows.filter((row) => {
       for (const [column, value] of equals) {
         const key = column.includes(".") ? column.split(".").at(-1)! : column;
-        const actual = key in row
-          ? row[key]
-          : (row.mcp_connections as Record<string, unknown> | undefined)?.[key];
+        const actual =
+          key in row
+            ? row[key]
+            : (row.mcp_connections as Record<string, unknown> | undefined)?.[key];
         if (actual !== value) return false;
       }
       for (const column of nullColumns) {
         const key = column.includes(".") ? column.split(".").at(-1)! : column;
-        const actual = key in row
-          ? row[key]
-          : (row.mcp_connections as Record<string, unknown> | undefined)?.[key];
+        const actual =
+          key in row
+            ? row[key]
+            : (row.mcp_connections as Record<string, unknown> | undefined)?.[key];
         if (actual !== null) return false;
       }
       for (const [column, values] of inValues) {
@@ -137,16 +142,27 @@ function queryBuilder(table: string) {
       return true;
     });
   };
-  const result = () => Promise.resolve({ data: resolveRows(), error: null, count: resolveRows().length });
+  const result = () =>
+    Promise.resolve({ data: resolveRows(), error: null, count: resolveRows().length });
   const builder = {
     select: vi.fn().mockReturnThis(),
-    eq: vi.fn((column: string, value: unknown) => { equals.set(column, value); return builder; }),
-    is: vi.fn((column: string) => { nullColumns.add(column); return builder; }),
-    in: vi.fn((column: string, values: unknown[]) => { inValues.set(column, values); return builder; }),
+    eq: vi.fn((column: string, value: unknown) => {
+      equals.set(column, value);
+      return builder;
+    }),
+    is: vi.fn((column: string) => {
+      nullColumns.add(column);
+      return builder;
+    }),
+    in: vi.fn((column: string, values: unknown[]) => {
+      inValues.set(column, values);
+      return builder;
+    }),
     order: vi.fn().mockReturnThis(),
     limit: vi.fn().mockImplementation(result),
     maybeSingle: vi.fn(async () => ({ data: resolveRows()[0] ?? null, error: null })),
-    then: (onfulfilled: (value: unknown) => unknown, onrejected?: (reason: unknown) => unknown) => result().then(onfulfilled, onrejected),
+    then: (onfulfilled: (value: unknown) => unknown, onrejected?: (reason: unknown) => unknown) =>
+      result().then(onfulfilled, onrejected),
   };
   return builder;
 }
@@ -193,7 +209,9 @@ describe("owner-aware MCP service", () => {
     vi.clearAllMocks();
     mocks.from.mockImplementation(queryBuilder);
     mocks.rpc.mockResolvedValue({ data: null, error: null });
-    mocks.fromPostgresBytea.mockImplementation((value: string) => Buffer.from(value.slice(2), "hex"));
+    mocks.fromPostgresBytea.mockImplementation((value: string) =>
+      Buffer.from(value.slice(2), "hex"),
+    );
     mocks.validateMcpEndpoint.mockImplementation(async (endpoint: string) => new URL(endpoint));
     mocks.mcpEndpointOptions.mockReturnValue({});
     mocks.checkMcpConnection.mockResolvedValue({
@@ -201,12 +219,14 @@ describe("owner-aware MCP service", () => {
       checkedAt: "2026-08-05T00:00:00.000Z",
       metadata: {},
     });
-    mocks.discoverTools.mockResolvedValue([{
-      name: "beta.search",
-      description: "Cari data beta",
-      inputSchema: { type: "object" },
-      capabilityMetadata: {},
-    }]);
+    mocks.discoverTools.mockResolvedValue([
+      {
+        name: "beta.search",
+        description: "Cari data beta",
+        inputSchema: { type: "object" },
+        capabilityMetadata: {},
+      },
+    ]);
     mocks.callMcpTool.mockResolvedValue({ status: "success", retryable: false });
   });
 
@@ -229,10 +249,12 @@ describe("owner-aware MCP service", () => {
   });
 
   it("returns the same not-found shape for a foreign workspace detail", async () => {
-    await expect(getMcpConnectionDetail({
-      management: alphaManagement,
-      connectionId: betaConnectionId,
-    })).resolves.toBeNull();
+    await expect(
+      getMcpConnectionDetail({
+        management: alphaManagement,
+        connectionId: betaConnectionId,
+      }),
+    ).resolves.toBeNull();
   });
 
   it("derives create ownership from the trusted management create scope", async () => {
@@ -246,13 +268,16 @@ describe("owner-aware MCP service", () => {
       referenceAdapter: false,
     });
 
-    expect(mocks.rpc).toHaveBeenCalledWith("create_mcp_connection", expect.objectContaining({
-      p_actor_id: actorId,
-      p_portal: "platform",
-      p_context_institution_id: null,
-      p_context_institution_slug: null,
-      p_name: "Platform Search",
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "create_mcp_connection",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_portal: "platform",
+        p_context_institution_id: null,
+        p_context_institution_slug: null,
+        p_name: "Platform Search",
+      }),
+    );
     expect(mocks.rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_owner_scope");
     expect(mocks.rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_institution_id");
   });
@@ -268,12 +293,15 @@ describe("owner-aware MCP service", () => {
       referenceAdapter: false,
     });
 
-    expect(mocks.rpc).toHaveBeenCalledWith("create_mcp_connection", expect.objectContaining({
-      p_actor_id: actorId,
-      p_portal: "workspace",
-      p_context_institution_id: alphaId,
-      p_context_institution_slug: "alpha",
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "create_mcp_connection",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_portal: "workspace",
+        p_context_institution_id: alphaId,
+        p_context_institution_slug: "alpha",
+      }),
+    );
   });
 
   it("passes a trusted Platform institution target for a cross-owner create", async () => {
@@ -288,11 +316,14 @@ describe("owner-aware MCP service", () => {
       referenceAdapter: false,
     });
 
-    expect(mocks.rpc).toHaveBeenCalledWith("create_mcp_connection", expect.objectContaining({
-      p_portal: "platform",
-      p_context_institution_id: alphaId,
-      p_context_institution_slug: "alpha",
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "create_mcp_connection",
+      expect.objectContaining({
+        p_portal: "platform",
+        p_context_institution_id: alphaId,
+        p_context_institution_slug: "alpha",
+      }),
+    );
   });
 
   it("resolves the actual owner before a Platform cross-owner update", async () => {
@@ -308,18 +339,23 @@ describe("owner-aware MCP service", () => {
     });
 
     expect(mocks.from).toHaveBeenCalledWith("mcp_connections");
-    expect(mocks.rpc).toHaveBeenCalledWith("update_mcp_connection", expect.objectContaining({
-      p_actor_id: actorId,
-      p_connection_id: betaConnectionId,
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "update_mcp_connection",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_connection_id: betaConnectionId,
+      }),
+    );
     expect(mocks.rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_owner_scope");
   });
 
   it("fails closed before RPC when a workspace targets another owner", async () => {
-    await expect(deleteConnection({
-      management: alphaManagement,
-      connectionId: betaConnectionId,
-    })).rejects.toThrow("Koneksi MCP tidak ditemukan.");
+    await expect(
+      deleteConnection({
+        management: alphaManagement,
+        connectionId: betaConnectionId,
+      }),
+    ).rejects.toThrow("Koneksi MCP tidak ditemukan.");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
@@ -327,30 +363,37 @@ describe("owner-aware MCP service", () => {
     await checkConnection({ management: platformManagement, connectionId: betaConnectionId });
 
     expect(mocks.checkMcpConnection).toHaveBeenCalledTimes(1);
-    expect(mocks.rpc).toHaveBeenCalledWith("record_mcp_health", expect.objectContaining({
-      p_actor_id: actorId,
-      p_connection_id: betaConnectionId,
-      p_status: "healthy",
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "record_mcp_health",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_connection_id: betaConnectionId,
+        p_status: "healthy",
+      }),
+    );
     expect(mocks.rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_owner_scope");
   });
 
   it("throws not-found for a missing connection before health RPC", async () => {
     connections = [];
-    await expect(checkConnection({
-      management: platformManagement,
-      connectionId: betaConnectionId,
-    })).rejects.toThrow("Koneksi MCP tidak ditemukan.");
+    await expect(
+      checkConnection({
+        management: platformManagement,
+        connectionId: betaConnectionId,
+      }),
+    ).rejects.toThrow("Koneksi MCP tidak ditemukan.");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("preserves the last discovery when remote discovery fails", async () => {
     mocks.discoverTools.mockRejectedValueOnce(new Error("remote unavailable"));
 
-    await expect(discoverConnectionTools({
-      management: platformManagement,
-      connectionId: betaConnectionId,
-    })).rejects.toThrow("remote unavailable");
+    await expect(
+      discoverConnectionTools({
+        management: platformManagement,
+        connectionId: betaConnectionId,
+      }),
+    ).rejects.toThrow("remote unavailable");
     expect(mocks.rpc).not.toHaveBeenCalledWith("replace_mcp_discovery", expect.anything());
   });
 
@@ -363,10 +406,13 @@ describe("owner-aware MCP service", () => {
     });
 
     expect(result).toEqual({ revision: 3, toolCount: 1 });
-    expect(mocks.rpc).toHaveBeenCalledWith("replace_mcp_discovery", expect.objectContaining({
-      p_actor_id: actorId,
-      p_connection_id: betaConnectionId,
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "replace_mcp_discovery",
+      expect.objectContaining({
+        p_actor_id: actorId,
+        p_connection_id: betaConnectionId,
+      }),
+    );
     expect(mocks.rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_owner_scope");
   });
 
@@ -380,10 +426,12 @@ describe("owner-aware MCP service", () => {
       })),
     ]);
 
-    await expect(discoverConnectionTools(
-      { management: platformManagement, connectionId: betaConnectionId },
-      { validateTools: assertPpidAdapterToolNames },
-    )).rejects.toThrow("PPID Adapter discovery catalog is not the expected eight-tool catalog.");
+    await expect(
+      discoverConnectionTools(
+        { management: platformManagement, connectionId: betaConnectionId },
+        { validateTools: assertPpidAdapterToolNames },
+      ),
+    ).rejects.toThrow("PPID Adapter discovery catalog is not the expected eight-tool catalog.");
     expect(mocks.rpc).not.toHaveBeenCalledWith("replace_mcp_discovery", expect.anything());
   });
 
@@ -401,10 +449,13 @@ describe("owner-aware MCP service", () => {
     });
     await deleteConnection({ management: platformManagement, connectionId: betaConnectionId });
 
-    expect(mocks.rpc).toHaveBeenCalledWith("set_mcp_tool_active", expect.objectContaining({
-      p_connection_id: betaConnectionId,
-      p_tool_id: betaToolId,
-    }));
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "set_mcp_tool_active",
+      expect.objectContaining({
+        p_connection_id: betaConnectionId,
+        p_tool_id: betaToolId,
+      }),
+    );
     expect(mocks.callMcpTool).toHaveBeenCalledTimes(1);
     expect(mocks.rpc).toHaveBeenCalledWith("delete_mcp_connection", {
       p_actor_id: actorId,
@@ -416,10 +467,12 @@ describe("owner-aware MCP service", () => {
     const ambiguous = connection(betaConnectionId, "institution", null);
     connections = [connection(platformConnectionId, "platform", null), ambiguous];
 
-    await expect(checkConnection({
-      management: platformManagement,
-      connectionId: betaConnectionId,
-    })).rejects.toThrow("Koneksi MCP tidak ditemukan.");
+    await expect(
+      checkConnection({
+        management: platformManagement,
+        connectionId: betaConnectionId,
+      }),
+    ).rejects.toThrow("Koneksi MCP tidak ditemukan.");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

@@ -23,10 +23,12 @@ describe("parseIdempotencyKey", () => {
   });
 
   it("throws a stable invalid error for a non-UUID value", () => {
-    expect(() => parseIdempotencyKey(new Headers({ "Idempotency-Key": "not-a-uuid" })))
-      .toThrow(IdempotencyKeyInvalidError);
-    expect(() => parseIdempotencyKey(new Headers({ "Idempotency-Key": "" })))
-      .toThrow(IdempotencyKeyInvalidError);
+    expect(() => parseIdempotencyKey(new Headers({ "Idempotency-Key": "not-a-uuid" }))).toThrow(
+      IdempotencyKeyInvalidError,
+    );
+    expect(() => parseIdempotencyKey(new Headers({ "Idempotency-Key": "" }))).toThrow(
+      IdempotencyKeyInvalidError,
+    );
   });
 
   it("trims surrounding whitespace before validation", () => {
@@ -48,24 +50,40 @@ describe("toSafeApiError", () => {
   });
 
   it("maps a stable RPC not-found code to 404", () => {
-    expect(toSafeApiError(Object.assign(new Error("WEB_SCRAPE_JOB_NOT_FOUND"), {
-      code: "WEB_SCRAPE_JOB_NOT_FOUND",
-    }))).toMatchObject({ status: 404, code: "WEB_SCRAPE_JOB_NOT_FOUND" });
+    expect(
+      toSafeApiError(
+        Object.assign(new Error("WEB_SCRAPE_JOB_NOT_FOUND"), {
+          code: "WEB_SCRAPE_JOB_NOT_FOUND",
+        }),
+      ),
+    ).toMatchObject({ status: 404, code: "WEB_SCRAPE_JOB_NOT_FOUND" });
   });
 
   it("maps an idempotency conflict to 409", () => {
-    expect(toSafeApiError(Object.assign(new Error("WEB_SCRAPE_IDEMPOTENCY_CONFLICT"), {
-      code: "WEB_SCRAPE_IDEMPOTENCY_CONFLICT",
-    }))).toMatchObject({ status: 409, code: "WEB_SCRAPE_IDEMPOTENCY_CONFLICT" });
+    expect(
+      toSafeApiError(
+        Object.assign(new Error("WEB_SCRAPE_IDEMPOTENCY_CONFLICT"), {
+          code: "WEB_SCRAPE_IDEMPOTENCY_CONFLICT",
+        }),
+      ),
+    ).toMatchObject({ status: 409, code: "WEB_SCRAPE_IDEMPOTENCY_CONFLICT" });
   });
 
   it("maps state-invalid and admin-required codes to 409/403", () => {
-    expect(toSafeApiError(Object.assign(new Error("WEB_SCRAPE_RETRY_STATE_INVALID"), {
-      code: "WEB_SCRAPE_RETRY_STATE_INVALID",
-    }))).toMatchObject({ status: 409 });
-    expect(toSafeApiError(Object.assign(new Error("institution admin required"), {
-      code: "institution admin required",
-    }))).toMatchObject({ status: 403 });
+    expect(
+      toSafeApiError(
+        Object.assign(new Error("WEB_SCRAPE_RETRY_STATE_INVALID"), {
+          code: "WEB_SCRAPE_RETRY_STATE_INVALID",
+        }),
+      ),
+    ).toMatchObject({ status: 409 });
+    expect(
+      toSafeApiError(
+        Object.assign(new Error("institution admin required"), {
+          code: "institution admin required",
+        }),
+      ),
+    ).toMatchObject({ status: 403 });
   });
 
   it("never leaks a raw upstream message for unknown failures", () => {

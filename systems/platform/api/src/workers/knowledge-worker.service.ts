@@ -47,7 +47,10 @@ function sha256(value: string | Uint8Array): string {
 }
 
 function chunkText(text: string, size: number, overlap: number): string[] {
-  const normalized = text.replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+  const normalized = text
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim();
   if (!normalized) return [];
   const chunks: string[] = [];
   let start = 0;
@@ -78,7 +81,7 @@ export class KnowledgeWorkerService {
   ) {
     this.config = configService.getOrThrow<AppConfig>("app");
     this.workerId =
-      this.config.WORKER_ID ?? `knowledge-${process.pid}-${Date.now()}`;
+      this.config.WORKER_ID ?? `knowledge-${String(process.pid)}-${String(Date.now())}`;
   }
 
   async tick(): Promise<boolean> {
@@ -88,7 +91,7 @@ export class KnowledgeWorkerService {
          from public.claim_knowledge_job($1, $2)`,
       [this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
-    const job = rows[0];
+    const job = rows.at(0);
     if (!job) return false;
 
     try {
@@ -113,21 +116,18 @@ export class KnowledgeWorkerService {
           ? Boolean((error as { retryable?: boolean }).retryable)
           : true;
       this.logger.warn(`Knowledge job ${job.id} failed: ${code}`);
-      await this.dataSource.query(
-        `select public.fail_knowledge_job($1, $2, $3::jsonb, $4)`,
-        [
-          job.id,
-          this.workerId,
-          JSON.stringify({
-            code,
-            message:
-              error instanceof Error
-                ? error.message.replace(/[\r\n]+/g, " ").slice(0, 500)
-                : "Pemrosesan sumber pengetahuan gagal.",
-          }),
-          retryable,
-        ],
-      );
+      await this.dataSource.query(`select public.fail_knowledge_job($1, $2, $3::jsonb, $4)`, [
+        job.id,
+        this.workerId,
+        JSON.stringify({
+          code,
+          message:
+            error instanceof Error
+              ? error.message.replace(/[\r\n]+/g, " ").slice(0, 500)
+              : "Pemrosesan sumber pengetahuan gagal.",
+        }),
+        retryable,
+      ]);
     }
     return true;
   }
@@ -155,37 +155,38 @@ export class KnowledgeWorkerService {
   }
 
   private ownerPrefix(space: SpaceRow): string {
-    return space.owner_scope === "platform"
-      ? "platform"
-      : (space.institution_id ?? "platform");
+    return space.owner_scope === "platform" ? "platform" : (space.institution_id ?? "platform");
   }
 
   private async loadBytes(
     job: ClaimedJob,
     source: SourceRow,
   ): Promise<{ bytes: Uint8Array; mime: string }> {
-    if (source.kind === "text") {
-      if (!source.content_text) throw new Error("KNOWLEDGE_SOURCE_EMPTY");
-      return {
-        bytes: new TextEncoder().encode(source.content_text),
-        mime: source.mime_type ?? "text/plain",
-      };
-    }
-    if (source.kind === "file") {
-      if (!source.storage_path) throw new Error("KNOWLEDGE_SOURCE_EMPTY");
-      const bytes = await this.storage.getObjectBytes(
-        this.storage.buckets.knowledge,
-        source.storage_path,
-      );
-      return {
-        bytes,
-        mime: source.mime_type ?? "application/octet-stream",
-      };
-    }
-    if (source.kind === "url" || source.kind === "web") {
-      if (!source.source_url) throw new Error("KNOWLEDGE_SOURCE_EMPTY");
-      const document = await fetchPublicDocument(source.source_url);
-      return { bytes: document.bytes, mime: document.contentType };
+    switch (source.kind) {
+      case "text": {
+        if (!source.content_text) throw new Error("KNOWLEDGE_SOURCE_EMPTY");
+        return {
+          bytes: new TextEncoder().encode(source.content_text),
+          mime: source.mime_type ?? "text/plain",
+        };
+      }
+      case "file": {
+        if (!source.storage_path) throw new Error("KNOWLEDGE_SOURCE_EMPTY");
+        const bytes = await this.storage.getObjectBytes(
+          this.storage.buckets.knowledge,
+          source.storage_path,
+        );
+        return {
+          bytes,
+          mime: source.mime_type ?? "application/octet-stream",
+        };
+      }
+      case "url":
+      case "web": {
+        if (!source.source_url) throw new Error("KNOWLEDGE_SOURCE_EMPTY");
+        const document = await fetchPublicDocument(source.source_url);
+        return { bytes: document.bytes, mime: document.contentType };
+      }
     }
     throw new Error("KNOWLEDGE_SOURCE_KIND_UNSUPPORTED");
   }
@@ -283,10 +284,7 @@ export class KnowledgeWorkerService {
           ],
         );
       }
-      await manager.query(
-        `select public.complete_knowledge_job($1, $2)`,
-        [job.id, this.workerId],
-      );
+      await manager.query(`select public.complete_knowledge_job($1, $2)`, [job.id, this.workerId]);
     });
   }
 
@@ -298,7 +296,7 @@ export class KnowledgeWorkerService {
         where id = $1 and knowledge_space_id = $2`,
       [job.draft_id, job.knowledge_space_id],
     );
-    const draft = drafts[0];
+    const draft = drafts.at(0);
     if (!draft) throw new Error("KNOWLEDGE_DRAFT_NOT_FOUND");
     if (draft.review_status !== "parsing") {
       throw Object.assign(new Error("KNOWLEDGE_DRAFT_NOT_PARSING"), {

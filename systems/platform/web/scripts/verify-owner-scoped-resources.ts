@@ -8,7 +8,9 @@ export async function main(): Promise<void> {
 
 if (process.argv[1]?.endsWith("verify-owner-scoped-resources.ts")) {
   main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : "Owner-scoped resource verification failed");
+    console.error(
+      error instanceof Error ? error.message : "Owner-scoped resource verification failed",
+    );
     process.exitCode = 1;
   });
 }

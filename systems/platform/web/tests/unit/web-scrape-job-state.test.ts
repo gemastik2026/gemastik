@@ -8,13 +8,26 @@ import {
 import type { ScrapeJobState, ScrapeResultState } from "@/lib/web-scraping/job-types";
 
 const jobStates: ScrapeJobState[] = [
-  "queued", "scraping", "needs_review", "failed", "cancelled",
-  "retrying", "indexing", "purging", "completed",
+  "queued",
+  "scraping",
+  "needs_review",
+  "failed",
+  "cancelled",
+  "retrying",
+  "indexing",
+  "purging",
+  "completed",
 ];
 
 const resultStates: ScrapeResultState[] = [
-  "discovered", "processing", "needs_review", "failed",
-  "retrying", "indexing", "indexed", "rejected",
+  "discovered",
+  "processing",
+  "needs_review",
+  "failed",
+  "retrying",
+  "indexing",
+  "indexed",
+  "rejected",
 ];
 
 const EXPECTED_JOB_TRANSITIONS: Record<ScrapeJobState, readonly ScrapeJobState[]> = {
@@ -72,10 +85,12 @@ describe("transition matrices", () => {
 describe("deriveJobState", () => {
   it("prioritizes reviewable results over indexing results", () => {
     expect(deriveJobState([{ kind: "content", state: "needs_review" }])).toBe("needs_review");
-    expect(deriveJobState([
-      { kind: "content", state: "indexing" },
-      { kind: "content", state: "needs_review" },
-    ])).toBe("needs_review");
+    expect(
+      deriveJobState([
+        { kind: "content", state: "indexing" },
+        { kind: "content", state: "needs_review" },
+      ]),
+    ).toBe("needs_review");
   });
 
   it("treats every-content-rejected as failed", () => {
@@ -83,10 +98,12 @@ describe("deriveJobState", () => {
   });
 
   it("derives purging from indexed content and durable discoveries", () => {
-    expect(deriveJobState([
-      { kind: "content", state: "indexed" },
-      { kind: "content", state: "rejected" },
-    ])).toBe("purging");
+    expect(
+      deriveJobState([
+        { kind: "content", state: "indexed" },
+        { kind: "content", state: "rejected" },
+      ]),
+    ).toBe("purging");
     expect(deriveJobState([{ kind: "content", state: "indexed" }])).toBe("purging");
     expect(deriveJobState([{ kind: "discovery", state: "discovered" }])).toBe("purging");
   });
@@ -97,77 +114,101 @@ describe("deriveJobState", () => {
 
   it("derives queued from an empty result set and leaves purge gating to the caller", () => {
     expect(deriveJobState([])).toBe("queued");
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: true,
-      resultStates: [],
-    }).eligible).toBe(true);
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: true,
+        resultStates: [],
+      }).eligible,
+    ).toBe(true);
   });
 });
 
 describe("derivePurgeEligibility", () => {
   it("requires a completed acquisition before any purge", () => {
-    expect(derivePurgeEligibility({
-      operation: "scrape",
-      acquisitionComplete: false,
-      resultStates: ["indexed"],
-    }).eligible).toBe(false);
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: false,
-      resultStates: ["discovered"],
-    }).eligible).toBe(false);
+    expect(
+      derivePurgeEligibility({
+        operation: "scrape",
+        acquisitionComplete: false,
+        resultStates: ["indexed"],
+      }).eligible,
+    ).toBe(false);
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: false,
+        resultStates: ["discovered"],
+      }).eligible,
+    ).toBe(false);
   });
 
   it("requires one indexed content result for scrape/crawl with all others terminal", () => {
-    expect(derivePurgeEligibility({
-      operation: "crawl",
-      acquisitionComplete: true,
-      resultStates: ["rejected"],
-    }).eligible).toBe(false);
-    expect(derivePurgeEligibility({
-      operation: "scrape",
-      acquisitionComplete: true,
-      resultStates: ["indexed"],
-    }).eligible).toBe(true);
-    expect(derivePurgeEligibility({
-      operation: "crawl",
-      acquisitionComplete: true,
-      resultStates: ["indexed", "rejected"],
-    }).eligible).toBe(true);
-    expect(derivePurgeEligibility({
-      operation: "crawl",
-      acquisitionComplete: true,
-      resultStates: ["indexed", "indexing"],
-    }).eligible).toBe(false);
-    expect(derivePurgeEligibility({
-      operation: "scrape",
-      acquisitionComplete: true,
-      resultStates: [],
-    }).eligible).toBe(false);
+    expect(
+      derivePurgeEligibility({
+        operation: "crawl",
+        acquisitionComplete: true,
+        resultStates: ["rejected"],
+      }).eligible,
+    ).toBe(false);
+    expect(
+      derivePurgeEligibility({
+        operation: "scrape",
+        acquisitionComplete: true,
+        resultStates: ["indexed"],
+      }).eligible,
+    ).toBe(true);
+    expect(
+      derivePurgeEligibility({
+        operation: "crawl",
+        acquisitionComplete: true,
+        resultStates: ["indexed", "rejected"],
+      }).eligible,
+    ).toBe(true);
+    expect(
+      derivePurgeEligibility({
+        operation: "crawl",
+        acquisitionComplete: true,
+        resultStates: ["indexed", "indexing"],
+      }).eligible,
+    ).toBe(false);
+    expect(
+      derivePurgeEligibility({
+        operation: "scrape",
+        acquisitionComplete: true,
+        resultStates: [],
+      }).eligible,
+    ).toBe(false);
   });
 
   it("permits a completed map with zero or more durable discoveries", () => {
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: true,
-      resultStates: [],
-    }).eligible).toBe(true);
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: true,
-      resultStates: ["discovered"],
-    }).eligible).toBe(true);
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: true,
-      resultStates: ["discovered", "discovered"],
-    }).eligible).toBe(true);
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: true,
-      resultStates: ["rejected"],
-    }).eligible).toBe(false);
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: true,
+        resultStates: [],
+      }).eligible,
+    ).toBe(true);
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: true,
+        resultStates: ["discovered"],
+      }).eligible,
+    ).toBe(true);
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: true,
+        resultStates: ["discovered", "discovered"],
+      }).eligible,
+    ).toBe(true);
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: true,
+        resultStates: ["rejected"],
+      }).eligible,
+    ).toBe(false);
   });
 
   it("explains ineligibility with a reason and nulls it when eligible", () => {
@@ -178,10 +219,12 @@ describe("derivePurgeEligibility", () => {
     });
     expect(denied.eligible).toBe(false);
     expect(denied.reason).toEqual(expect.any(String));
-    expect(derivePurgeEligibility({
-      operation: "map",
-      acquisitionComplete: true,
-      resultStates: ["discovered"],
-    }).reason).toBeNull();
+    expect(
+      derivePurgeEligibility({
+        operation: "map",
+        acquisitionComplete: true,
+        resultStates: ["discovered"],
+      }).reason,
+    ).toBeNull();
   });
 });

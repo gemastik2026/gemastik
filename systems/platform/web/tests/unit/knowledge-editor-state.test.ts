@@ -22,14 +22,20 @@ describe("canonical knowledge editing", () => {
     const exactLimit = "a".repeat(20 * 1024 * 1024);
     expect(knowledgeEditSchema.safeParse({ title: "OK", markdown: exactLimit }).success).toBe(true);
     const oversized = "a".repeat(20 * 1024 * 1024 + 1);
-    expect(knowledgeEditSchema.safeParse({ title: "Valid", markdown: oversized }).success).toBe(false);
+    expect(knowledgeEditSchema.safeParse({ title: "Valid", markdown: oversized }).success).toBe(
+      false,
+    );
   });
 
   it("trims titles and enforces the 2–200 character boundary", () => {
     expect(knowledgeEditSchema.parse({ title: "  AB  ", markdown: "Isi" }).title).toBe("AB");
     expect(knowledgeEditSchema.safeParse({ title: "A", markdown: "Isi" }).success).toBe(false);
-    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(200), markdown: "Isi" }).success).toBe(true);
-    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(201), markdown: "Isi" }).success).toBe(false);
+    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(200), markdown: "Isi" }).success).toBe(
+      true,
+    );
+    expect(knowledgeEditSchema.safeParse({ title: "A".repeat(201), markdown: "Isi" }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -47,7 +53,12 @@ describe("knowledge editor state", () => {
     state = knowledgeEditorReducer(state, {
       type: "saveSucceeded",
       sent,
-      result: { revisionId: crypto.randomUUID(), editVersion: 5, jobId: crypto.randomUUID(), status: "indexing" },
+      result: {
+        revisionId: crypto.randomUUID(),
+        editVersion: 5,
+        jobId: crypto.randomUUID(),
+        status: "indexing",
+      },
     });
 
     expect(state.serverMarkdown).toBe("Terkirim");

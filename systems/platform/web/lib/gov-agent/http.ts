@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac, randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
+import { type NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 
 function hmacKey(): Buffer {
@@ -88,9 +88,7 @@ export function getClientIp(request: NextRequest): string | null {
   return request.headers.get(header) ?? null;
 }
 
-export async function parseRequestBody<T = unknown>(
-  request: NextRequest,
-): Promise<T> {
+export async function parseRequestBody<T = unknown>(request: NextRequest): Promise<T> {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
     throw new Error("INVALID_CONTENT_TYPE");

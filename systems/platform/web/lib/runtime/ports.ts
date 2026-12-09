@@ -20,7 +20,9 @@ export interface RuntimePorts {
   retrieveScoped(
     query: string,
     scope: ReadonlyArray<{ kind: string; objectId: string }>,
-  ): Promise<Array<{ sourceId: string; title: string; content: string; location: Record<string, unknown> }>>;
+  ): Promise<
+    Array<{ sourceId: string; title: string; content: string; location: Record<string, unknown> }>
+  >;
 
   resolveAccessPolicy(operation: string): Promise<OperationAccessPolicy>;
 
@@ -28,20 +30,25 @@ export interface RuntimePorts {
     toolId: string,
     args: Record<string, unknown>,
     context: { agentId: string; institutionId: string; caseReference: string | null },
-  ): Promise<{ result: unknown; citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }> }>;
+  ): Promise<{
+    result: unknown;
+    citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
+  }>;
 
   readRuntimeStore<T = unknown>(key: string): Promise<T | null>;
 
   writeRuntimeStore(key: string, value: unknown): Promise<void>;
 
-  requestConsent(
-    purpose: string,
-    fields: ReadonlyArray<string>,
-  ): Promise<{ consentId: string }>;
+  requestConsent(purpose: string, fields: ReadonlyArray<string>): Promise<{ consentId: string }>;
 
   requestHandoff(reason: string): Promise<void>;
 
-  appendEvent(event: { caseReference: string; type: string; actor: string; payload: Record<string, unknown> }): Promise<void>;
+  appendEvent(event: {
+    caseReference: string;
+    type: string;
+    actor: string;
+    payload: Record<string, unknown>;
+  }): Promise<void>;
 
   now(): Date;
 

@@ -7,11 +7,7 @@ import { pageMeta, parsePageParam, DEFAULT_PAGE_SIZE } from "@/lib/management/pa
 import { invalidateGovAgentRuntimeCache } from "@/lib/gov-agent/runtime-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { institutionLogoUrl } from "./logo";
-import {
-  institutionInput,
-  institutionStatusInput,
-  memberStatusInput,
-} from "./schema";
+import { institutionInput, institutionStatusInput, memberStatusInput } from "./schema";
 
 export type InstitutionAdminActor = { id: string; email?: string | null };
 
@@ -51,10 +47,7 @@ type ServiceOptions = {
   reportAuditFailure?: (event: AuditFailureReport) => void;
 };
 
-function audit(
-  port: InstitutionAdminPort,
-  event: AuditEventInput,
-) {
+function audit(port: InstitutionAdminPort, event: AuditEventInput) {
   return port.appendAudit(event);
 }
 
@@ -98,26 +91,34 @@ export function createInstitutionService(port: InstitutionAdminPort, options: Se
       try {
         institution = await port.insertInstitution({ ...parsed, createdBy: actor.id });
       } catch (error) {
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId: null,
+        await appendAuditWithoutChangingOutcome(
+          port,
+          {
+            institutionId: null,
+            actorId: actor.id,
+            action: "institution.created",
+            objectType: "institution",
+            objectId: parsed.slug,
+            result: "failure",
+            metadata: { slug: parsed.slug },
+          },
+          reportAuditFailure,
+        );
+        throw new Error(failureMessage(error));
+      }
+      await appendAuditWithoutChangingOutcome(
+        port,
+        {
+          institutionId: institution.id,
           actorId: actor.id,
           action: "institution.created",
           objectType: "institution",
-          objectId: parsed.slug,
-          result: "failure",
-          metadata: { slug: parsed.slug },
-        }, reportAuditFailure);
-        throw new Error(failureMessage(error));
-      }
-      await appendAuditWithoutChangingOutcome(port, {
-        institutionId: institution.id,
-        actorId: actor.id,
-        action: "institution.created",
-        objectType: "institution",
-        objectId: institution.id,
-        result: "success",
-        metadata: { slug: institution.slug, status: institution.status },
-      }, reportAuditFailure);
+          objectId: institution.id,
+          result: "success",
+          metadata: { slug: institution.slug, status: institution.status },
+        },
+        reportAuditFailure,
+      );
       return institution;
     },
 
@@ -125,26 +126,34 @@ export function createInstitutionService(port: InstitutionAdminPort, options: Se
       const status = institutionStatusInput.parse(input);
       try {
         const institution = await port.updateInstitutionStatus(institutionId, status);
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution.status_changed",
-          objectType: "institution",
-          objectId: institutionId,
-          result: "success",
-          metadata: { status: institution.status },
-        }, reportAuditFailure);
+        await appendAuditWithoutChangingOutcome(
+          port,
+          {
+            institutionId,
+            actorId: actor.id,
+            action: "institution.status_changed",
+            objectType: "institution",
+            objectId: institutionId,
+            result: "success",
+            metadata: { status: institution.status },
+          },
+          reportAuditFailure,
+        );
         return institution;
       } catch (error) {
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution.status_changed",
-          objectType: "institution",
-          objectId: institutionId,
-          result: "failure",
-          metadata: { status },
-        }, reportAuditFailure);
+        await appendAuditWithoutChangingOutcome(
+          port,
+          {
+            institutionId,
+            actorId: actor.id,
+            action: "institution.status_changed",
+            objectType: "institution",
+            objectId: institutionId,
+            result: "failure",
+            metadata: { status },
+          },
+          reportAuditFailure,
+        );
         throw new Error(failureMessage(error));
       }
     },
@@ -158,25 +167,33 @@ export function createInstitutionService(port: InstitutionAdminPort, options: Se
       const status = memberStatusInput.parse(input);
       try {
         await port.updateMemberStatus(memberId, status, institutionId);
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution_member.status_changed",
-          objectType: "institution_member",
-          objectId: memberId,
-          result: "success",
-          metadata: { status },
-        }, reportAuditFailure);
+        await appendAuditWithoutChangingOutcome(
+          port,
+          {
+            institutionId,
+            actorId: actor.id,
+            action: "institution_member.status_changed",
+            objectType: "institution_member",
+            objectId: memberId,
+            result: "success",
+            metadata: { status },
+          },
+          reportAuditFailure,
+        );
       } catch (error) {
-        await appendAuditWithoutChangingOutcome(port, {
-          institutionId,
-          actorId: actor.id,
-          action: "institution_member.status_changed",
-          objectType: "institution_member",
-          objectId: memberId,
-          result: "failure",
-          metadata: { status },
-        }, reportAuditFailure);
+        await appendAuditWithoutChangingOutcome(
+          port,
+          {
+            institutionId,
+            actorId: actor.id,
+            action: "institution_member.status_changed",
+            objectType: "institution_member",
+            objectId: memberId,
+            result: "failure",
+            metadata: { status },
+          },
+          reportAuditFailure,
+        );
         throw new Error(failureMessage(error));
       }
     },
@@ -198,7 +215,7 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
         .insert({ name: input.name, slug: input.slug, created_by: input.createdBy })
         .select("id,name,slug,status,deactivated_at,created_by")
         .single();
-      if (error || !data) databaseError(error, "Instansi tidak dapat dibuat.");
+      if (error) databaseError(error, "Instansi tidak dapat dibuat.");
       return {
         id: data.id,
         name: data.name,
@@ -216,7 +233,7 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
         .eq("id", institutionId)
         .select("id,name,slug,status,deactivated_at,created_by")
         .single();
-      if (error || !data) databaseError(error, "Status instansi tidak dapat diperbarui.");
+      if (error) databaseError(error, "Status instansi tidak dapat diperbarui.");
       invalidateGovAgentRuntimeCache();
       return {
         id: data.id,
@@ -243,7 +260,10 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
   };
 }
 
-export type PlatformInstitutionListItem = Pick<ManagedInstitution, "id" | "name" | "slug" | "status" | "createdBy" | "deactivatedAt">;
+export type PlatformInstitutionListItem = Pick<
+  ManagedInstitution,
+  "id" | "name" | "slug" | "status" | "createdBy" | "deactivatedAt"
+>;
 
 type PlatformInstitutionApiRow = {
   id: string;
@@ -272,7 +292,12 @@ export async function listPlatformInstitutions(): Promise<PlatformInstitutionLis
 
 export type PlatformInstitutionDetail = {
   institution: PlatformInstitutionListItem & { logoUrl: string };
-  members: Array<{ id: string; email: string; displayName: string | null; status: "active" | "inactive" }>;
+  members: Array<{
+    id: string;
+    email: string;
+    displayName: string | null;
+    status: "active" | "inactive";
+  }>;
   membersPage: PageMeta;
 };
 
@@ -291,12 +316,18 @@ export async function getPlatformInstitutionDetail(
       status: "active" | "inactive";
     }>;
     membersPage?: { page: number; pageSize: number; totalItems: number; totalPages: number };
-  }>(`/api/platform/institutions/${institutionId}?membersPage=${membersPage}&membersPageSize=${pageSize}`);
+  }>(
+    `/api/platform/institutions/${institutionId}?membersPage=${String(membersPage)}&membersPageSize=${String(pageSize)}`,
+  );
   if (result.status === 404) return null;
   if (!result.ok || !result.data) throw new Error("Detail instansi tidak dapat dimuat.");
   const { institution, members } = result.data;
   const meta = result.data.membersPage
-    ? pageMeta(result.data.membersPage.page, result.data.membersPage.pageSize, result.data.membersPage.totalItems)
+    ? pageMeta(
+        result.data.membersPage.page,
+        result.data.membersPage.pageSize,
+        result.data.membersPage.totalItems,
+      )
     : pageMeta(membersPage, pageSize, members.length);
   return {
     institution: {

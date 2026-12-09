@@ -1,8 +1,4 @@
-import type {
-  Membership,
-  RequestActor,
-  UserActor,
-} from "./actor";
+import type { Membership, RequestActor, UserActor } from "./actor";
 import { AppError } from "./errors";
 
 export function requireUser(actor: RequestActor | undefined): UserActor {
@@ -26,15 +22,11 @@ export function requireWorkspace(
   slug: string,
 ): { user: UserActor; membership: Membership } {
   const user = requireUser(actor);
-  const active = user.memberships.filter(
-    (item) => item.membershipStatus === "active",
-  );
+  const active = user.memberships.filter((item) => item.membershipStatus === "active");
   if (active.length > 1) {
     throw new AppError(409, "SINGLE_ACTIVE_MEMBERSHIP_REQUIRED");
   }
-  const membership = user.memberships.find(
-    (item) => item.institutionSlug === slug,
-  );
+  const membership = user.memberships.find((item) => item.institutionSlug === slug);
   if (!membership) throw new AppError(403, "INSTITUTION_MEMBERSHIP_REQUIRED");
   if (membership.institutionStatus !== "active") {
     throw new AppError(403, "INSTITUTION_INACTIVE");

@@ -2,7 +2,11 @@ import { z } from "zod";
 
 export const institutionInput = z.object({
   name: z.string().trim().min(2).max(160),
-  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
 });
 
 export const institutionStatusInput = z.enum(["active", "inactive"]);

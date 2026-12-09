@@ -18,35 +18,25 @@ export function credentialKeyFromBase64(value: string): Buffer {
   return key;
 }
 
-export function encryptCredential(
-  plaintext: string,
-  key: Buffer,
-): EncryptedCredential {
+export function encryptCredential(plaintext: string, key: Buffer): EncryptedCredential {
   assertKey(key);
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   return {
-    ciphertext: Buffer.concat([
-      cipher.update(plaintext, "utf8"),
-      cipher.final(),
-    ]),
+    ciphertext: Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]),
     iv,
     tag: cipher.getAuthTag(),
   };
 }
 
-export function decryptCredential(
-  encrypted: EncryptedCredential,
-  key: Buffer,
-): string {
+export function decryptCredential(encrypted: EncryptedCredential, key: Buffer): string {
   assertKey(key);
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, encrypted.iv);
     decipher.setAuthTag(encrypted.tag);
-    return Buffer.concat([
-      decipher.update(encrypted.ciphertext),
-      decipher.final(),
-    ]).toString("utf8");
+    return Buffer.concat([decipher.update(encrypted.ciphertext), decipher.final()]).toString(
+      "utf8",
+    );
   } catch {
     throw new Error("credential authentication failed");
   }

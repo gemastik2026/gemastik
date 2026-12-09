@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { type GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 
@@ -43,8 +43,8 @@ export function scopeColumns(scope: ResourceScope): ScopeColumns {
 
 export function scopeBasePath(scope: ResourceScope) {
   return scope.kind === "platform"
-    ? "/platform" as const
-    : `/workspace/${scope.institutionSlug}` as const;
+    ? ("/platform" as const)
+    : (`/workspace/${scope.institutionSlug}` as const);
 }
 
 export function skillStorageKey(

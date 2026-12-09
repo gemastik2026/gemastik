@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SCRAPE_JOB_POLICY } from "@/lib/web-scraping/job-schema";
-import {
-  clampOptionsForExecution,
-  validatePublicJobUrl,
-} from "@/lib/web-scraping/job-policy";
+import { clampOptionsForExecution, validatePublicJobUrl } from "@/lib/web-scraping/job-policy";
 
 const { dnsLookup } = vi.hoisted(() => ({ dnsLookup: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ default: { lookup: dnsLookup }, lookup: dnsLookup }));
@@ -36,85 +33,87 @@ describe("validatePublicJobUrl", () => {
 
   it("honours wildcard allowed hosts", async () => {
     dnsLookup.mockResolvedValue(publicDns);
-    await expect(validatePublicJobUrl(
-      "https://images.cdn.bojonegorokab.go.id/berita/a.png",
-      { allowedHosts: ["*.cdn.bojonegorokab.go.id"] },
-    )).resolves.toBeInstanceOf(URL);
+    await expect(
+      validatePublicJobUrl("https://images.cdn.bojonegorokab.go.id/berita/a.png", {
+        allowedHosts: ["*.cdn.bojonegorokab.go.id"],
+      }),
+    ).resolves.toBeInstanceOf(URL);
   });
 
   it("accepts any public host when the allowlist is empty", async () => {
     dnsLookup.mockResolvedValue(publicDns);
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: [] },
-    )).resolves.toBeInstanceOf(URL);
-    await expect(validatePublicJobUrl(
-      "https://other-public-host.example/berita",
-      { allowedHosts: [] },
-    )).resolves.toBeInstanceOf(URL);
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id/berita", { allowedHosts: [] }),
+    ).resolves.toBeInstanceOf(URL);
+    await expect(
+      validatePublicJobUrl("https://other-public-host.example/berita", { allowedHosts: [] }),
+    ).resolves.toBeInstanceOf(URL);
   });
 
   it("still rejects private addresses when the allowlist is empty", async () => {
     dnsLookup.mockResolvedValue([{ address: "10.0.0.5", family: 4 }]);
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: [] },
-    )).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id/berita", { allowedHosts: [] }),
+    ).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
     dnsLookup.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: [] },
-    )).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id/berita", { allowedHosts: [] }),
+    ).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
   });
 
   it("still rejects unresolvable hosts when the allowlist is empty", async () => {
     dnsLookup.mockResolvedValue([]);
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: [] },
-    )).rejects.toMatchObject({ code: "URL_DNS" });
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id/berita", { allowedHosts: [] }),
+    ).rejects.toMatchObject({ code: "URL_DNS" });
   });
 
   it("rejects non-HTTP protocols before any network lookup", async () => {
     dnsLookup.mockReset();
-    await expect(validatePublicJobUrl(
-      "ftp://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: ["ppid.bojonegorokab.go.id"] },
-    )).rejects.toMatchObject({ code: "URL_PROTOCOL" });
+    await expect(
+      validatePublicJobUrl("ftp://ppid.bojonegorokab.go.id/berita", {
+        allowedHosts: ["ppid.bojonegorokab.go.id"],
+      }),
+    ).rejects.toMatchObject({ code: "URL_PROTOCOL" });
     expect(dnsLookup).not.toHaveBeenCalled();
   });
 
   it("rejects hosts outside the allowlist", async () => {
     dnsLookup.mockResolvedValue(publicDns);
-    await expect(validatePublicJobUrl(
-      "https://evil.example/berita",
-      { allowedHosts: ["ppid.bojonegorokab.go.id"] },
-    )).rejects.toMatchObject({ code: "URL_DOMAIN" });
+    await expect(
+      validatePublicJobUrl("https://evil.example/berita", {
+        allowedHosts: ["ppid.bojonegorokab.go.id"],
+      }),
+    ).rejects.toMatchObject({ code: "URL_DOMAIN" });
   });
 
   it("rejects credentials, custom ports, and non-public addresses", async () => {
     dnsLookup.mockResolvedValue(publicDns);
-    await expect(validatePublicJobUrl(
-      "https://user:pass@ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: ["ppid.bojonegorokab.go.id"] },
-    )).rejects.toMatchObject({ code: "URL_CREDENTIALS" });
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id:8443/berita",
-      { allowedHosts: ["ppid.bojonegorokab.go.id"] },
-    )).rejects.toMatchObject({ code: "URL_PORT" });
+    await expect(
+      validatePublicJobUrl("https://user:pass@ppid.bojonegorokab.go.id/berita", {
+        allowedHosts: ["ppid.bojonegorokab.go.id"],
+      }),
+    ).rejects.toMatchObject({ code: "URL_CREDENTIALS" });
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id:8443/berita", {
+        allowedHosts: ["ppid.bojonegorokab.go.id"],
+      }),
+    ).rejects.toMatchObject({ code: "URL_PORT" });
     dnsLookup.mockResolvedValue([{ address: "10.0.0.5", family: 4 }]);
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: ["ppid.bojonegorokab.go.id"] },
-    )).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id/berita", {
+        allowedHosts: ["ppid.bojonegorokab.go.id"],
+      }),
+    ).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
   });
 
   it("rejects an unresolvable hostname", async () => {
     dnsLookup.mockResolvedValue([]);
-    await expect(validatePublicJobUrl(
-      "https://ppid.bojonegorokab.go.id/berita",
-      { allowedHosts: ["ppid.bojonegorokab.go.id"] },
-    )).rejects.toMatchObject({ code: "URL_DNS" });
+    await expect(
+      validatePublicJobUrl("https://ppid.bojonegorokab.go.id/berita", {
+        allowedHosts: ["ppid.bojonegorokab.go.id"],
+      }),
+    ).rejects.toMatchObject({ code: "URL_DNS" });
   });
 });
 
@@ -124,10 +123,21 @@ describe("clampOptionsForExecution", () => {
       ...validScrapeOptions,
       waitMs: 99_999,
       timeoutMs: 999_999,
-      additionalFormats: ["html", "rawHtml", "links", "images", "screenshot", "attributes", "metadata"],
+      additionalFormats: [
+        "html",
+        "rawHtml",
+        "links",
+        "images",
+        "screenshot",
+        "attributes",
+        "metadata",
+      ],
       includeSelectors: Array.from({ length: 200 }, (_, i) => `.sel-${i}`),
       excludeSelectors: Array.from({ length: 200 }, (_, i) => `.ex-${i}`),
-      attributes: Array.from({ length: 100 }, (_, i) => ({ selector: `.a-${i}`, attribute: "text" })),
+      attributes: Array.from({ length: 100 }, (_, i) => ({
+        selector: `.a-${i}`,
+        attribute: "text",
+      })),
     });
     expect(clamped.waitMs).toBe(SCRAPE_JOB_POLICY.waitMs.max);
     expect(clamped.timeoutMs).toBe(SCRAPE_JOB_POLICY.timeoutMs.max);
@@ -177,31 +187,39 @@ describe("clampOptionsForExecution", () => {
 
   it("never expands values already within policy bounds", () => {
     expect(clampOptionsForExecution(validScrapeOptions).waitMs).toBe(0);
-    expect(clampOptionsForExecution({ ...validScrapeOptions, timeoutMs: 1_000 }).timeoutMs).toBe(1_000);
-    expect(clampOptionsForExecution({
-      ...validScrapeOptions,
-      includeSelectors: [".a", ".b"],
-    }).includeSelectors).toEqual([".a", ".b"]);
+    expect(clampOptionsForExecution({ ...validScrapeOptions, timeoutMs: 1_000 }).timeoutMs).toBe(
+      1_000,
+    );
+    expect(
+      clampOptionsForExecution({
+        ...validScrapeOptions,
+        includeSelectors: [".a", ".b"],
+      }).includeSelectors,
+    ).toEqual([".a", ".b"]);
 
-    expect(clampOptionsForExecution({
-      includePaths: [],
-      excludePaths: [],
-      maxPathDepth: 0,
-      maxDiscoveryDepth: 0,
-      limit: 1,
-      sitemap: "include",
-      ignoreQueryParameters: false,
-      allowedSubdomains: [],
-      scrape: validScrapeOptions,
-    })).toMatchObject({ maxPathDepth: 0, maxDiscoveryDepth: 0, limit: 1 });
+    expect(
+      clampOptionsForExecution({
+        includePaths: [],
+        excludePaths: [],
+        maxPathDepth: 0,
+        maxDiscoveryDepth: 0,
+        limit: 1,
+        sitemap: "include",
+        ignoreQueryParameters: false,
+        allowedSubdomains: [],
+        scrape: validScrapeOptions,
+      }),
+    ).toMatchObject({ maxPathDepth: 0, maxDiscoveryDepth: 0, limit: 1 });
 
-    expect(clampOptionsForExecution({
-      search: "",
-      sitemap: "skip",
-      includeSubdomains: false,
-      limit: 1,
-      timeoutMs: 1_000,
-    })).toMatchObject({ limit: 1, timeoutMs: 1_000 });
+    expect(
+      clampOptionsForExecution({
+        search: "",
+        sitemap: "skip",
+        includeSubdomains: false,
+        limit: 1,
+        timeoutMs: 1_000,
+      }),
+    ).toMatchObject({ limit: 1, timeoutMs: 1_000 });
   });
 
   it("clamps selector strings to the max selector length", () => {

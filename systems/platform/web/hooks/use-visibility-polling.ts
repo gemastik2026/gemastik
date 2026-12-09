@@ -4,14 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SafeApiError } from "@/components/web-scraping/playground-response";
 
 export const POLL_DELAYS_MS = [1_000, 1_500, 2_500, 4_000, 8_000] as const;
-export const ACTIVE_JOB_STATES = new Set([
-  "queued", "scraping", "retrying", "indexing", "purging",
-]);
+export const ACTIVE_JOB_STATES = new Set(["queued", "scraping", "retrying", "indexing", "purging"]);
 
 export type VisibilityPollingResult<T> = {
   data: T | null;
   error: SafeApiError | null;
-  refresh(): void;
+  refresh: () => void;
 };
 
 function isAbortError(error: unknown): boolean {
@@ -19,8 +17,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 function isSafeApiError(value: unknown): value is SafeApiError {
-  return typeof value === "object" && value !== null
-    && "code" in value && "message" in value;
+  return typeof value === "object" && value !== null && "code" in value && "message" in value;
 }
 
 function toSafeError(error: unknown): SafeApiError {
@@ -35,8 +32,8 @@ function toSafeError(error: unknown): SafeApiError {
 
 export function useVisibilityPolling<T>(input: {
   enabled: boolean;
-  fetcher(signal: AbortSignal): Promise<T>;
-  fingerprint(value: T): string;
+  fetcher: (signal: AbortSignal) => Promise<T>;
+  fingerprint: (value: T) => string;
   delaysMs: readonly number[];
 }): VisibilityPollingResult<T> {
   const { enabled, fetcher, fingerprint, delaysMs } = input;
@@ -57,6 +54,7 @@ export function useVisibilityPolling<T>(input: {
     if (!enabled) return;
 
     let cancelled = false;
+    const isCancelled = () => cancelled;
     let controller: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let delayIndex = 0;
@@ -64,7 +62,7 @@ export function useVisibilityPolling<T>(input: {
     let paused = typeof document !== "undefined" ? document.hidden : false;
 
     function schedule() {
-      if (cancelled) return;
+      if (isCancelled()) return;
       const delays = delaysRef.current;
       const cappedIndex = Math.min(delayIndex, Math.max(delays.length - 1, 0));
       timer = setTimeout(() => {
@@ -74,25 +72,26 @@ export function useVisibilityPolling<T>(input: {
     }
 
     async function poll() {
-      if (cancelled || paused) return;
+      if (isCancelled() || paused) return;
       if (controller) controller.abort();
       const current = new AbortController();
       controller = current;
       try {
         const value = await fetcherRef.current(current.signal);
-        if (cancelled || current.signal.aborted) return;
+        if (isCancelled() || current.signal.aborted) return;
         const nextFingerprint = fingerprintRef.current(value);
-        delayIndex = lastFingerprint !== null && nextFingerprint === lastFingerprint
-          ? Math.min(delayIndex + 1, delaysRef.current.length - 1)
-          : 0;
+        delayIndex =
+          lastFingerprint !== null && nextFingerprint === lastFingerprint
+            ? Math.min(delayIndex + 1, delaysRef.current.length - 1)
+            : 0;
         lastFingerprint = nextFingerprint;
         setData(value);
         setError(null);
       } catch (caught) {
-        if (cancelled || current.signal.aborted || isAbortError(caught)) return;
+        if (isCancelled() || current.signal.aborted || isAbortError(caught)) return;
         setError(toSafeError(caught));
       }
-      if (cancelled) return;
+      if (isCancelled()) return;
       schedule();
     }
 

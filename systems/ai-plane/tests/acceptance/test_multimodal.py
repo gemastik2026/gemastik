@@ -55,10 +55,6 @@ async def test_supported_format_is_grounded_and_cited(
     )
     references = events[0].get("references", [])
     returned_keys = {ref.get("documentKey", "") for ref in references}
-    assert doc_key in returned_keys, (
-        f"document key {doc_key} not in references: {returned_keys}"
-    )
+    assert doc_key in returned_keys, f"document key {doc_key} not in references: {returned_keys}"
     text = "".join(e.get("delta", "") for e in events if e.get("type") == "token")
-    assert "GMS-2026-07" in text or "Rp25.000.000" in text, (
-        f"Required facts not found in: {text}"
-    )
+    assert "GMS-2026-07" in text or "Rp25.000.000" in text, f"Required facts not found in: {text}"

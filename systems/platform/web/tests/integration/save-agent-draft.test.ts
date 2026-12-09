@@ -20,18 +20,20 @@ function draftFor(agentId: string, institutionId: string, name: string): AgentDr
     instructions: "Jawab berdasarkan sumber resmi.",
     fallbackMessage: "Informasi belum tersedia.",
     lockVersion: 1,
-    skills: [{
-      id: crypto.randomUUID(),
-      name: "Keahlian pengujian",
-      description: "",
-      instructions: "",
-      active: true,
-      sortOrder: 1,
-      fields: [],
-      knowledge: [],
-      tools: [],
-      packageRevisionId: crypto.randomUUID(),
-    }],
+    skills: [
+      {
+        id: crypto.randomUUID(),
+        name: "Keahlian pengujian",
+        description: "",
+        instructions: "",
+        active: true,
+        sortOrder: 1,
+        fields: [],
+        knowledge: [],
+        tools: [],
+        packageRevisionId: crypto.randomUUID(),
+      },
+    ],
     agentKnowledge: [],
   };
 }
@@ -50,7 +52,11 @@ suite("hosted save_agent_draft compare-and-swap", () => {
 
   beforeAll(async () => {
     for (const email of [emailPlatform, emailAdminA, emailAdminB]) {
-      const { data, error } = await admin!.auth.admin.createUser({ email, password, email_confirm: true });
+      const { data, error } = await admin!.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+      });
       if (error) throw error;
       userIds.push(data.user.id);
     }
@@ -83,8 +89,18 @@ suite("hosted save_agent_draft compare-and-swap", () => {
     [agentAId, agentBId] = [tenantA.agentId, tenantB.agentId];
 
     const { error: membershipError } = await admin!.from("institution_members").insert([
-      { institution_id: institutionAId, user_id: adminAId, role: "institution_admin", status: "active" },
-      { institution_id: institutionBId, user_id: adminBId, role: "institution_admin", status: "active" },
+      {
+        institution_id: institutionAId,
+        user_id: adminAId,
+        role: "institution_admin",
+        status: "active",
+      },
+      {
+        institution_id: institutionBId,
+        user_id: adminBId,
+        role: "institution_admin",
+        status: "active",
+      },
     ]);
     if (membershipError) throw membershipError;
   });
@@ -92,59 +108,73 @@ suite("hosted save_agent_draft compare-and-swap", () => {
   afterAll(async () => {
     if (!admin) return;
     await admin.from("audit_events").delete().in("object_id", agentIds);
-    for (const institutionId of institutionIds) await admin.from("institutions").delete().eq("id", institutionId);
+    for (const institutionId of institutionIds)
+      await admin.from("institutions").delete().eq("id", institutionId);
     for (const userId of userIds) await admin.auth.admin.deleteUser(userId);
   });
 
   it("saves an authorized draft and rejects cross-tenant admin arguments", async () => {
     const savedDraft = draftFor(agentAId, institutionAId, "Agent tersimpan");
-    const { data: newLockVersion, error: saveError } = await admin!.rpc("save_agent_draft", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 1,
-      draft: savedDraft as unknown as Json,
-    }).retry(false);
+    const { data: newLockVersion, error: saveError } = await admin!
+      .rpc("save_agent_draft", {
+        actor_id: adminAId,
+        target_institution_id: institutionAId,
+        expected_lock_version: 1,
+        draft: savedDraft as unknown as Json,
+      })
+      .retry(false);
     expect(saveError).toBeNull();
     expect(newLockVersion).toBe(2);
 
-    const { data: savedAgent, error: readError } = await admin!.from("agents")
+    const { data: savedAgent, error: readError } = await admin!
+      .from("agents")
       .select("name,lock_version")
       .eq("id", agentAId)
       .single();
     expect(readError).toBeNull();
     expect(savedAgent).toEqual({ name: "Agent tersimpan", lock_version: 2 });
 
-    const { error: wrongAdminError } = await admin!.rpc("save_agent_draft", {
-      actor_id: adminBId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 2,
-      draft: { ...savedDraft, lockVersion: 2 } as unknown as Json,
-    }).retry(false);
+    const { error: wrongAdminError } = await admin!
+      .rpc("save_agent_draft", {
+        actor_id: adminBId,
+        target_institution_id: institutionAId,
+        expected_lock_version: 2,
+        draft: { ...savedDraft, lockVersion: 2 } as unknown as Json,
+      })
+      .retry(false);
     expect(wrongAdminError).toMatchObject({ code: "42501", message: "INSTITUTION_ADMIN_REQUIRED" });
 
-    const { error: wrongTenantError } = await admin!.rpc("save_agent_draft", {
-      actor_id: adminAId,
-      target_institution_id: institutionBId,
-      expected_lock_version: 1,
-      draft: draftFor(agentBId, institutionBId, "Tidak boleh tersimpan") as unknown as Json,
-    }).retry(false);
-    expect(wrongTenantError).toMatchObject({ code: "42501", message: "INSTITUTION_ADMIN_REQUIRED" });
+    const { error: wrongTenantError } = await admin!
+      .rpc("save_agent_draft", {
+        actor_id: adminAId,
+        target_institution_id: institutionBId,
+        expected_lock_version: 1,
+        draft: draftFor(agentBId, institutionBId, "Tidak boleh tersimpan") as unknown as Json,
+      })
+      .retry(false);
+    expect(wrongTenantError).toMatchObject({
+      code: "42501",
+      message: "INSTITUTION_ADMIN_REQUIRED",
+    });
   });
 
   it("preserves packageRevisionId projection when saving an agent draft", async () => {
     const revisionId = crypto.randomUUID();
     const packageDraft = draftFor(agentAId, institutionAId, "Agent paket");
     packageDraft.skills[0] = { ...packageDraft.skills[0], packageRevisionId: revisionId };
-    const { data: lockVersion, error: saveError } = await admin!.rpc("save_agent_draft", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 1,
-      draft: { ...packageDraft, lockVersion: 1 } as unknown as Json,
-    }).retry(false);
+    const { data: lockVersion, error: saveError } = await admin!
+      .rpc("save_agent_draft", {
+        actor_id: adminAId,
+        target_institution_id: institutionAId,
+        expected_lock_version: 1,
+        draft: { ...packageDraft, lockVersion: 1 } as unknown as Json,
+      })
+      .retry(false);
     expect(saveError).toBeNull();
     expect(lockVersion).toBeTypeOf("number");
 
-    const { data: packages, error: readError } = await admin!.from("skill_packages")
+    const { data: packages, error: readError } = await admin!
+      .from("skill_packages")
       .select("skill_id,active_revision_id")
       .eq("agent_id", agentAId)
       .eq("institution_id", institutionAId);

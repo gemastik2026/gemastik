@@ -24,6 +24,43 @@ export type AuditQuery = {
   owner?: string;
 };
 
+type InstitutionRow = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  created_by: string | null;
+  deactivated_at: string | null;
+  logo_path: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type MemberRow = {
+  id: string;
+  user_id: string;
+  role: string;
+  status: string;
+  created_at: string;
+  email: string;
+  display_name: string | null;
+};
+
+type AuditEventRow = {
+  id: number;
+  institution_id: string | null;
+  action: string;
+  actor_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  object_type: string;
+  object_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  result: string;
+  institution_name: string | null;
+};
+
 @Injectable()
 export class WorkspacesService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -43,7 +80,7 @@ export class WorkspacesService {
          from public.institutions where id = $1`,
       [institutionId],
     );
-    const [agent] = await this.dataSource.query<
+    const agentRows = await this.dataSource.query<
       Array<{
         id: string;
         name: string;
@@ -60,7 +97,8 @@ export class WorkspacesService {
         limit 1`,
       [institutionId],
     );
-    const [counts] = await this.dataSource.query<
+    const agent = agentRows.at(0);
+    const countsRows = await this.dataSource.query<
       Array<{
         knowledge_sources: string;
         scrape_jobs: string;
@@ -80,6 +118,7 @@ export class WorkspacesService {
          (select count(*) from public.institution_members where institution_id = $1 and status = 'active') as members`,
       [institutionId],
     );
+    const counts = countsRows.at(0);
     return {
       user: {
         id: input.user.userId,
@@ -99,7 +138,7 @@ export class WorkspacesService {
   }
 
   async listInstitutions() {
-    return this.dataSource.query(
+    return this.dataSource.query<InstitutionRow[]>(
       `select id, name, slug::text as slug, status::text as status,
               created_by, deactivated_at, logo_path, created_at, updated_at
          from public.institutions
@@ -117,7 +156,7 @@ export class WorkspacesService {
     const params: unknown[] = [];
     const push = (value: unknown) => {
       params.push(value);
-      return `$${params.length}`;
+      return `$${String(params.length)}`;
     };
     if (input.search) {
       const search = push(`%${input.search.replace(/[\\%_]/g, "\\$&")}%`);
@@ -127,13 +166,15 @@ export class WorkspacesService {
       clauses.push(`status = ${push(input.status)}`);
     }
     const where = clauses.length ? `where ${clauses.join(" and ")}` : "";
-    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
-      `select count(*)::text as count from public.institutions ${where}`,
-      params,
-    );
+    const totalRow = (
+      await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count from public.institutions ${where}`,
+        params,
+      )
+    ).at(0);
     const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
     const page = effectivePage(input.page, totalItems, input.pageSize);
-    const rows = await this.dataSource.query(
+    const rows = await this.dataSource.query<InstitutionRow[]>(
       `select id, name, slug::text as slug, status::text as status,
               created_by, deactivated_at, logo_path, created_at, updated_at
          from public.institutions
@@ -153,11 +194,7 @@ export class WorkspacesService {
     };
   }
 
-  async createInstitution(input: {
-    actorId: string;
-    name: string;
-    slug: string;
-  }) {
+  async createInstitution(input: { actorId: string; name: string; slug: string }) {
     const rows = await this.dataSource.query<
       Array<{ id: string; name: string; slug: string; status: string; logo_path: string | null }>
     >(
@@ -166,7 +203,7 @@ export class WorkspacesService {
        returning id, name, slug::text as slug, status::text as status, logo_path`,
       [input.name.trim(), input.slug.trim(), input.actorId],
     );
-    const institution = rows[0];
+    const institution = rows.at(0);
     if (!institution) throw new AppError(500, "INSTITUTION_CREATE_FAILED");
     await this.appendAudit({
       actorId: input.actorId,
@@ -196,7 +233,7 @@ export class WorkspacesService {
         returning id, name, slug::text as slug, status::text as status, logo_path`,
       [input.institutionId, input.status],
     );
-    const institution = rows[0];
+    const institution = rows.at(0);
     if (!institution) throw new AppError(404, "INSTITUTION_NOT_FOUND");
     await this.appendAudit({
       actorId: input.actorId,
@@ -210,10 +247,7 @@ export class WorkspacesService {
     return institution;
   }
 
-  async institutionDetail(
-    institutionId: string,
-    membersPage?: { page: number; pageSize: number },
-  ) {
+  async institutionDetail(institutionId: string, membersPage?: { page: number; pageSize: number }) {
     const institutions = await this.dataSource.query<
       Array<{
         id: string;
@@ -230,7 +264,7 @@ export class WorkspacesService {
          from public.institutions where id = $1 limit 1`,
       [institutionId],
     );
-    const institution = institutions[0];
+    const institution = institutions.at(0);
     if (!institution) return null;
     if (!membersPage) {
       return { institution, members: await this.listMembers(institutionId) };
@@ -270,7 +304,7 @@ export class WorkspacesService {
       `select logo_path, slug::text as slug from public.institutions where id = $1 limit 1`,
       [institutionId],
     );
-    return rows[0] ?? null;
+    return rows.at(0) ?? null;
   }
 
   private async appendAudit(input: {
@@ -306,7 +340,7 @@ export class WorkspacesService {
       },
       { pageSize: 8, maxPageSize: 100 },
     );
-    const [counts] = await this.dataSource.query<Array<Record<string, string>>>(
+    const countsRows = await this.dataSource.query<Array<Record<string, string>>>(
       `select
          (select count(*) from public.institutions) as institutions_total,
          (select count(*) from public.institutions where status = 'active') as institutions_active,
@@ -319,6 +353,7 @@ export class WorkspacesService {
          (select count(*) from public.mcp_connections where status = 'unknown') as mcp_unknown,
          (select count(*) from public.audit_events) as activity_total`,
     );
+    const counts = countsRows.at(0);
     const totalItems = Number(counts?.activity_total ?? 0);
     const page = effectivePage(window.page, totalItems, window.pageSize);
     const offset = numberedPageOffset(page, window.pageSize);
@@ -347,9 +382,10 @@ export class WorkspacesService {
       objectType: event.object_type,
       result: event.result,
       createdAt: event.created_at,
-      ownerLabel: event.institution_id === null
-        ? "Platform"
-        : event.institution_name ?? "Instansi tidak tersedia",
+      ownerLabel:
+        event.institution_id === null
+          ? "Platform"
+          : (event.institution_name ?? "Instansi tidak tersedia"),
     }));
     return {
       institutions: {
@@ -391,7 +427,7 @@ export class WorkspacesService {
   }
 
   async listMembers(institutionId: string) {
-    return this.dataSource.query(
+    return this.dataSource.query<MemberRow[]>(
       `select m.id,
               m.user_id,
               m.role,
@@ -407,19 +443,18 @@ export class WorkspacesService {
     );
   }
 
-  async listMembersPage(
-    institutionId: string,
-    input: { page: number; pageSize: number },
-  ) {
-    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
-      `select count(*)::text as count
+  async listMembersPage(institutionId: string, input: { page: number; pageSize: number }) {
+    const totalRow = (
+      await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
          from public.institution_members m
         where m.institution_id = $1`,
-      [institutionId],
-    );
+        [institutionId],
+      )
+    ).at(0);
     const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
     const page = effectivePage(input.page, totalItems, input.pageSize);
-    const items = await this.dataSource.query(
+    const items = await this.dataSource.query<MemberRow[]>(
       `select m.id,
               m.user_id,
               m.role,
@@ -462,7 +497,7 @@ export class WorkspacesService {
     const params: unknown[] = [];
     const push = (value: unknown) => {
       params.push(value);
-      return `$${params.length}`;
+      return `$${String(params.length)}`;
     };
     if (institutionId !== null) {
       clauses.push(`e.institution_id = ${push(institutionId)}`);
@@ -486,15 +521,17 @@ export class WorkspacesService {
   private async auditPage(institutionId: string | null, input: AuditQuery) {
     const filter = this.auditWhere(input, institutionId);
     const pageSize = Math.min(Math.max(input.pageSize ?? 50, 1), 200);
-    const [totalRow] = await this.dataSource.query<Array<{ count: string }>>(
-      `select count(*)::text as count
+    const totalRow = (
+      await this.dataSource.query<Array<{ count: string }>>(
+        `select count(*)::text as count
          from public.audit_events e
         ${filter.sql}`,
-      filter.params,
-    );
+        filter.params,
+      )
+    ).at(0);
     const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
     if (!input.numbered) {
-      const events = await this.dataSource.query(
+      const events = await this.dataSource.query<AuditEventRow[]>(
         `select e.id, e.institution_id, e.action, e.actor_id,
                 p.display_name as actor_name, p.email::text as actor_email,
                 e.object_type, e.object_id, e.metadata, e.created_at,
@@ -505,14 +542,14 @@ export class WorkspacesService {
            left join public.institutions i on i.id = e.institution_id
           ${filter.sql}
           order by e.created_at desc, e.id desc
-          limit $${filter.params.length + 1}`,
+          limit $${String(filter.params.length + 1)}`,
         [...filter.params, Math.min(Math.max(input.limit ?? 50, 1), 200)],
       );
       return { events };
     }
 
     const page = effectivePage(input.page ?? 1, totalItems, pageSize);
-    const events = await this.dataSource.query(
+    const events = await this.dataSource.query<AuditEventRow[]>(
       `select e.id, e.institution_id, e.action, e.actor_id,
               p.display_name as actor_name, p.email::text as actor_email,
               e.object_type, e.object_id, e.metadata, e.created_at,
@@ -523,12 +560,8 @@ export class WorkspacesService {
          left join public.institutions i on i.id = e.institution_id
         ${filter.sql}
         order by e.created_at desc, e.id desc
-        limit $${filter.params.length + 1} offset $${filter.params.length + 2}`,
-      [
-        ...filter.params,
-        pageSize,
-        numberedPageOffset(page, pageSize),
-      ],
+        limit $${String(filter.params.length + 1)} offset $${String(filter.params.length + 2)}`,
+      [...filter.params, pageSize, numberedPageOffset(page, pageSize)],
     );
     return {
       events,
@@ -539,14 +572,18 @@ export class WorkspacesService {
   async audit(institutionId: string, input: number | AuditQuery) {
     return this.auditPage(
       institutionId,
-      typeof input === "number" ? { limit: input, numbered: false, page: 1, pageSize: input } : input,
+      typeof input === "number"
+        ? { limit: input, numbered: false, page: 1, pageSize: input }
+        : input,
     );
   }
 
   async platformAudit(input: number | AuditQuery) {
     return this.auditPage(
       null,
-      typeof input === "number" ? { limit: input, numbered: false, page: 1, pageSize: input } : input,
+      typeof input === "number"
+        ? { limit: input, numbered: false, page: 1, pageSize: input }
+        : input,
     );
   }
 }

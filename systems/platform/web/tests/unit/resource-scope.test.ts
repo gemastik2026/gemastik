@@ -31,11 +31,13 @@ describe("ResourceScope", () => {
   });
 
   it("builds exact platform Storage and qualified MCP names", () => {
-    expect(skillStorageKey(platformScope(), {
-      skillId: "skill-id",
-      revisionId: "revision-id",
-      fileChecksum: "abc123",
-    })).toBe("platform/skill-id/revision-id/abc123");
+    expect(
+      skillStorageKey(platformScope(), {
+        skillId: "skill-id",
+        revisionId: "revision-id",
+        fileChecksum: "abc123",
+      }),
+    ).toBe("platform/skill-id/revision-id/abc123");
     expect(qualifiedMcpToolName(platformScope(), "search")).toBe("platform/search");
   });
 
@@ -44,11 +46,13 @@ describe("ResourceScope", () => {
       institutionId: "00000000-0000-4000-8000-000000000002",
       institutionSlug: "dinkes",
     });
-    expect(skillStorageKey(scope, {
-      skillId: "skill-id",
-      revisionId: "revision-id",
-      fileChecksum: "abc123",
-    })).toBe("00000000-0000-4000-8000-000000000002/skill-id/revision-id/abc123");
+    expect(
+      skillStorageKey(scope, {
+        skillId: "skill-id",
+        revisionId: "revision-id",
+        fileChecksum: "abc123",
+      }),
+    ).toBe("00000000-0000-4000-8000-000000000002/skill-id/revision-id/abc123");
     expect(qualifiedMcpToolName(scope, "search")).toBe("dinkes/search");
   });
 });

@@ -31,10 +31,13 @@ export function encodeCursor(cursor: StableCursor) {
 export function parseCursor(value: string | undefined): StableCursor | null {
   if (!value) return null;
   try {
-    const padded = value.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+    const padded = value
+      .replaceAll("-", "+")
+      .replaceAll("_", "/")
+      .padEnd(Math.ceil(value.length / 4) * 4, "=");
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    const decoded = JSON.parse(new TextDecoder().decode(bytes));
+    const decoded: unknown = JSON.parse(new TextDecoder().decode(bytes));
     return cursorSchema.parse(decoded);
   } catch {
     throw new Error("Cursor tidak valid.");
@@ -77,19 +80,20 @@ export function cursorPage<T>({
   const first = items[0];
   const last = items.at(-1);
   const hasPrevious = incoming
-    ? incoming.direction === "previous" ? hasMoreInQueryDirection : true
+    ? incoming.direction === "previous"
+      ? hasMoreInQueryDirection
+      : true
     : false;
   const hasNext = incoming
-    ? incoming.direction === "next" ? hasMoreInQueryDirection : true
+    ? incoming.direction === "next"
+      ? hasMoreInQueryDirection
+      : true
     : hasMoreInQueryDirection;
   return {
     items,
-    previousCursor: hasPrevious && first
-      ? encodeCursor({ ...cursorFor(first), direction: "previous" })
-      : null,
-    nextCursor: hasNext && last
-      ? encodeCursor({ ...cursorFor(last), direction: "next" })
-      : null,
+    previousCursor:
+      hasPrevious && first ? encodeCursor({ ...cursorFor(first), direction: "previous" }) : null,
+    nextCursor: hasNext && last ? encodeCursor({ ...cursorFor(last), direction: "next" }) : null,
   };
 }
 
@@ -99,7 +103,9 @@ export function hrefWithQuery(
   patch: Record<string, string | null | undefined>,
 ) {
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries({ ...current, ...patch }).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [key, value] of Object.entries({ ...current, ...patch }).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     if (value) query.set(key, value);
   }
   const serialized = query.toString();

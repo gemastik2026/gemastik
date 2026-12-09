@@ -15,7 +15,11 @@ export default async function WorkspaceLayout({
     <AdminShell
       scope="workspace"
       actor={{ name: actor.displayName ?? actor.email, email: actor.email }}
-      institution={{ slug: membership.institutionSlug, name: membership.institutionName, logoUrl: membership.institutionLogoUrl }}
+      institution={{
+        slug: membership.institutionSlug,
+        name: membership.institutionName,
+        logoUrl: membership.institutionLogoUrl,
+      }}
     >
       {children}
     </AdminShell>

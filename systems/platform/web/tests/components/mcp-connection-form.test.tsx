@@ -33,10 +33,9 @@ describe("ConnectionForm", () => {
 
     await user.click(screen.getByRole("combobox", { name: "Autentikasi" }));
     const options = await screen.findAllByRole("option");
-    expect(options.map((option) => option.getAttribute("data-value") ?? option.textContent)).toEqual([
-      "none",
-      "bearer_token",
-    ]);
+    expect(
+      options.map((option) => option.getAttribute("data-value") ?? option.textContent),
+    ).toEqual(["none", "bearer_token"]);
   });
 
   it("omits bearerToken when the edit input remains empty", async () => {
@@ -46,7 +45,9 @@ describe("ConnectionForm", () => {
 
     await user.click(screen.getByRole("button", { name: "Simpan koneksi" }));
 
-    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
     expect(onSubmit).toHaveBeenCalledWith({
       id: savedConnection.id,
       name: savedConnection.name,
@@ -64,14 +65,21 @@ describe("ConnectionForm", () => {
     await user.type(screen.getByLabelText("Bearer token"), "token-baru");
     await user.click(screen.getByRole("button", { name: "Simpan koneksi" }));
 
-    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ bearerToken: "token-baru" }));
   });
 
   it("reports success only after an asynchronous save completes", async () => {
     const user = userEvent.setup();
     let finishSave: (() => void) | undefined;
-    const onSubmit = vi.fn(() => new Promise<void>((resolve) => { finishSave = resolve; }));
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSave = resolve;
+        }),
+    );
     render(<ConnectionForm connection={savedConnection} onSubmit={onSubmit} />);
 
     await user.click(screen.getByRole("button", { name: "Simpan koneksi" }));
@@ -79,6 +87,8 @@ describe("ConnectionForm", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
     finishSave?.();
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Koneksi MCP berhasil diperbarui."));
+    await vi.waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Koneksi MCP berhasil diperbarui.");
+    });
   });
 });

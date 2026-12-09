@@ -4,12 +4,24 @@ import { DataSource } from "typeorm";
 import { AppError } from "../common/errors";
 import { GLOBAL_AGENT_ID } from "./global-agent";
 
+type AgentRow = {
+  id: string;
+  institution_id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  fallback_message: string;
+  lock_version: number;
+  created_at: Date;
+  updated_at: Date;
+};
+
 @Injectable()
 export class AgentsService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   async getAgent(institutionId: string) {
-    const rows = await this.dataSource.query(
+    const rows = await this.dataSource.query<AgentRow[]>(
       `select id, institution_id, name, description, instructions,
               fallback_message, lock_version, created_at, updated_at
          from public.agents
@@ -17,9 +29,11 @@ export class AgentsService {
         limit 1`,
       [GLOBAL_AGENT_ID],
     );
-    const agent = rows[0];
-    if (!agent) throw new AppError(404, "AGENT_NOT_FOUND");
-    const [counts] = await this.dataSource.query(
+    if (rows.length === 0) throw new AppError(404, "AGENT_NOT_FOUND");
+    const [agent] = rows;
+    const [counts] = await this.dataSource.query<
+      Array<{ skills: string; mcp_connections: string }>
+    >(
       `select
          (select count(*) from public.skills
            where agent_id = $1 and archived_at is null
@@ -31,8 +45,8 @@ export class AgentsService {
     return {
       agent,
       counts: {
-        skills: Number(counts?.skills ?? 0),
-        mcpConnections: Number(counts?.mcp_connections ?? 0),
+        skills: Number(counts.skills),
+        mcpConnections: Number(counts.mcp_connections),
       },
     };
   }
@@ -48,13 +62,8 @@ export class AgentsService {
     fallbackMessage: string;
   }) {
     const result = await this.dataSource.transaction(async (manager) => {
-      await manager.query(
-        `select set_config('request.jwt.claim.sub', $1, true)`,
-        [input.actorId],
-      );
-      await manager.query(
-        `select set_config('request.jwt.claim.role', 'authenticated', true)`,
-      );
+      await manager.query(`select set_config('request.jwt.claim.sub', $1, true)`, [input.actorId]);
+      await manager.query(`select set_config('request.jwt.claim.role', 'authenticated', true)`);
       const rows = await manager.query<Array<{ save_live_agent_config: unknown }>>(
         `select public.save_live_agent_config(
            $1::uuid,

@@ -8,9 +8,16 @@ export function createAuthMiddleware(tokens: readonly string[]): RequestHandler 
     const provided = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
     const candidate = digest(provided);
     let authenticated = false;
-    for (const value of expected) authenticated = timingSafeEqual(candidate, value) || authenticated;
-    if (!provided || !authenticated) { response.status(401).json({ error: "Unauthorized" }); return; }
-    response.locals.credentialId = createHash("sha256").update(provided, "utf8").digest("hex").slice(0, 16);
+    for (const value of expected)
+      authenticated = timingSafeEqual(candidate, value) || authenticated;
+    if (!provided || !authenticated) {
+      response.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    response.locals.credentialId = createHash("sha256")
+      .update(provided, "utf8")
+      .digest("hex")
+      .slice(0, 16);
     next();
   };
 }

@@ -14,7 +14,13 @@ function OverallBadge({ overall }: { overall: PlatformHealthSummary["overall"] }
     degraded: "Terdegradasi",
     unhealthy: "Tidak sehat",
   };
-  return <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${colors[overall]}`}>{labels[overall]}</span>;
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${colors[overall]}`}
+    >
+      {labels[overall]}
+    </span>
+  );
 }
 
 function SubsystemCard({ subsystem }: { subsystem: SubsystemHealth }) {
@@ -30,7 +36,14 @@ function SubsystemCard({ subsystem }: { subsystem: SubsystemHealth }) {
         <CardDescription>{subsystem.detail}</CardDescription>
       </CardHeader>
       <CardContent>
-        <span className="text-sm font-medium">Status: {subsystem.status === "healthy" ? "Sehat" : subsystem.status === "degraded" ? "Terdegradasi" : "Tidak sehat"}</span>
+        <span className="text-sm font-medium">
+          Status:{" "}
+          {subsystem.status === "healthy"
+            ? "Sehat"
+            : subsystem.status === "degraded"
+              ? "Terdegradasi"
+              : "Tidak sehat"}
+        </span>
       </CardContent>
     </Card>
   );

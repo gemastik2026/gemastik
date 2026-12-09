@@ -8,5 +8,4 @@ export type SummaryActivityItem = {
 };
 
 export type SummaryActivityState =
-  | { status: "loaded"; items: SummaryActivityItem[] }
-  | { status: "unavailable" };
+  { status: "loaded"; items: SummaryActivityItem[] } | { status: "unavailable" };

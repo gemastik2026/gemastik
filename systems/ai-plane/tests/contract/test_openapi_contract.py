@@ -48,34 +48,34 @@ def test_query_model_accepts_bounded_response_instructions() -> None:
 
 
 def test_openapi_media_types_are_the_complete_approved_set() -> None:
-    contract = yaml.safe_load(
-        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
-    )
+    contract = yaml.safe_load((ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text())
     enum = contract["components"]["schemas"]["DocumentMetadata"]["properties"]["mediaType"]["enum"]
-    assert sorted(enum) == sorted([
-        "application/pdf", "text/plain", "text/markdown", "text/x-markdown",
-        "text/html", "image/png", "image/jpeg", "image/webp",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ])
+    assert sorted(enum) == sorted(
+        [
+            "application/pdf",
+            "text/plain",
+            "text/markdown",
+            "text/x-markdown",
+            "text/html",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ]
+    )
 
 
 def test_openapi_derivative_route_is_read_only_pdf() -> None:
-    contract = yaml.safe_load(
-        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
-    )
-    route = contract["paths"][
-        "/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative"
-    ]
+    contract = yaml.safe_load((ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text())
+    route = contract["paths"]["/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative"]
     assert list(route.keys()) == ["get"]
     assert route["get"]["responses"]["200"]["content"]["application/pdf"] is not None
 
 
 def test_openapi_commit_and_embedding_are_immutable() -> None:
-    contract = yaml.safe_load(
-        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
-    )
+    contract = yaml.safe_load((ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text())
     ready = contract["components"]["schemas"]["ReadinessResponse"]["properties"]
     assert ready["lightragCommit"]["const"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
     assert ready["embedding"]["properties"]["dimensions"]["const"] == 1024
@@ -83,9 +83,7 @@ def test_openapi_commit_and_embedding_are_immutable() -> None:
 
 
 def test_openapi_includes_parse_job_paths() -> None:
-    contract = yaml.safe_load(
-        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
-    )
+    contract = yaml.safe_load((ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text())
     parse_paths = [
         "/v1/workspaces/{workspaceKey}/parse-jobs",
         "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}",
@@ -97,16 +95,12 @@ def test_openapi_includes_parse_job_paths() -> None:
 
 
 def test_openapi_parse_models_are_closed() -> None:
-    contract = yaml.safe_load(
-        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
-    )
+    contract = yaml.safe_load((ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text())
     assert contract["components"]["schemas"]["ParseManifest"]["additionalProperties"] is False
 
 
 def test_python_parse_models_accept_fixture() -> None:
-    manifest = ParseManifest.model_validate_json(
-        (FIXTURES / "parse-completed.json").read_text()
-    )
+    manifest = ParseManifest.model_validate_json((FIXTURES / "parse-completed.json").read_text())
     assert manifest.inputChecksum == "a" * 64
     assert manifest.markdownChecksum == "b" * 64
     assert manifest.artifacts.markdown == "markdown"

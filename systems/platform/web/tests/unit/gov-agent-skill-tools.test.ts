@@ -12,16 +12,29 @@ import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 function live(): LiveGovAgent {
   return {
-    institutionId: "inst-1", agentId: "a1", agentLockVersion: 1,
-    name: "Agen", description: "", instructions: "", fallbackMessage: "",
-    accessPolicies: [], documentPolicies: [],
+    institutionId: "inst-1",
+    agentId: "a1",
+    agentLockVersion: 1,
+    name: "Agen",
+    description: "",
+    instructions: "",
+    fallbackMessage: "",
+    accessPolicies: [],
+    documentPolicies: [],
     skills: [
       {
-        id: "s1", name: "Permohonan", description: "Ajukan permohonan", instructions: "",
+        id: "s1",
+        name: "Permohonan",
+        description: "Ajukan permohonan",
+        instructions: "",
         fields: [
           {
-            id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text",
-            required: true, sortOrder: 1,
+            id: "f1",
+            fieldKey: "nik",
+            label: "NIK",
+            fieldType: "text",
+            required: true,
+            sortOrder: 1,
             validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
         ],
@@ -32,8 +45,12 @@ function live(): LiveGovAgent {
     knowledge: [],
     tools: [
       {
-        id: "t1", ownerScope: "institution", connectionId: "c1",
-        name: "Submit PPID", runtimeName: "ppid.submit request", description: "Kirim permohonan",
+        id: "t1",
+        ownerScope: "institution",
+        connectionId: "c1",
+        name: "Submit PPID",
+        runtimeName: "ppid.submit request",
+        description: "Kirim permohonan",
         inputSchema: {
           type: "object",
           properties: {
@@ -45,14 +62,27 @@ function live(): LiveGovAgent {
           },
           required: ["nik", "topik"],
         },
-        mutation: true, requiresConfirmation: true, accessPolicy: null,
-        documentPolicies: [], available: true, unavailableReason: null,
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
       {
-        id: "t2", ownerScope: "institution", connectionId: "c1",
-        name: "Lookup", runtimeName: "ppid_lookup_status", description: "",
-        inputSchema: {}, mutation: false, requiresConfirmation: false,
-        accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
+        id: "t2",
+        ownerScope: "institution",
+        connectionId: "c1",
+        name: "Lookup",
+        runtimeName: "ppid_lookup_status",
+        description: "",
+        inputSchema: {},
+        mutation: false,
+        requiresConfirmation: false,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
     ],
     mcpEndpoints: [],
@@ -80,7 +110,7 @@ describe("compileSubmitParameters", () => {
   it("hides platform-managed idempotency keys from the model-facing schema", () => {
     const base = live();
     const configuredTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       inputSchema: {
         type: "object",
         properties: {
@@ -94,7 +124,9 @@ describe("compileSubmitParameters", () => {
     const schema = compileSubmitParameters(
       {
         ...base,
-        skills: [{ ...base.skills[0]!, runtimeMetadata: { submissionTool: configuredTool.runtimeName } }],
+        skills: [
+          { ...base.skills[0], runtimeMetadata: { submissionTool: configuredTool.runtimeName } },
+        ],
         tools: [configuredTool],
       },
       configuredTool,
@@ -109,7 +141,7 @@ describe("compileSubmitParameters", () => {
   it("hides document fields that the platform injects after attachment review", () => {
     const base = live();
     const configuredTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       runtimeName: "ppid.create_information_request",
       inputSchema: {
         type: "object",
@@ -142,7 +174,9 @@ describe("compileSubmitParameters", () => {
               required: false,
               minFiles: 0,
               maxFiles: 1,
-              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              allowedMimeTypes: [
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ],
               maxBytesPerFile: 100,
               maxTotalBytes: 100,
               uploadMode: "direct" as const,
@@ -156,7 +190,9 @@ describe("compileSubmitParameters", () => {
     const schema = compileSubmitParameters(
       {
         ...base,
-        skills: [{ ...base.skills[0]!, runtimeMetadata: { submissionTool: configuredTool.runtimeName } }],
+        skills: [
+          { ...base.skills[0], runtimeMetadata: { submissionTool: configuredTool.runtimeName } },
+        ],
         tools: [configuredTool],
       },
       configuredTool,
@@ -171,21 +207,31 @@ describe("compileSubmitParameters", () => {
   it("leaves email and enum validation to MCP", () => {
     const base = live();
     const skill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       fields: [
-        ...base.skills[0]!.fields,
+        ...base.skills[0].fields,
         {
-          id: "f-email", fieldKey: "email", label: "Email", fieldType: "email" as const,
-          required: true, sortOrder: 2, validation: {},
+          id: "f-email",
+          fieldKey: "email",
+          label: "Email",
+          fieldType: "email" as const,
+          required: true,
+          sortOrder: 2,
+          validation: {},
         },
         {
-          id: "f-cara", fieldKey: "cara_memperoleh", label: "Cara Memperoleh", fieldType: "select" as const,
-          required: true, sortOrder: 3, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+          id: "f-cara",
+          fieldKey: "cara_memperoleh",
+          label: "Cara Memperoleh",
+          fieldType: "select" as const,
+          required: true,
+          sortOrder: 3,
+          validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
         },
       ],
     };
     const configuredTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       inputSchema: {
         type: "object",
         properties: {
@@ -201,13 +247,23 @@ describe("compileSubmitParameters", () => {
       configuredTool,
     );
 
-    expect(schema.safeParse({
-      nik: "3201234567890001", email: "email", cara_memperoleh: "baca",
-    }).success).toBe(true);
-    expect(schema.parse({
-      nik: "3201234567890001", email: "email", cara_memperoleh: "baca",
-    })).toEqual({
-      nik: "3201234567890001", email: "email", cara_memperoleh: "baca",
+    expect(
+      schema.safeParse({
+        nik: "3201234567890001",
+        email: "email",
+        cara_memperoleh: "baca",
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.parse({
+        nik: "3201234567890001",
+        email: "email",
+        cara_memperoleh: "baca",
+      }),
+    ).toEqual({
+      nik: "3201234567890001",
+      email: "email",
+      cara_memperoleh: "baca",
     });
   });
 
@@ -216,8 +272,12 @@ describe("compileSubmitParameters", () => {
     const schema = compileSubmitParameters(live(), tool);
     expect(schema.safeParse({ nik: "3201234567890001", topik: "a" }).success).toBe(true);
     expect(schema.safeParse({ nik: "123", topik: "zzz" }).success).toBe(true);
-    expect(schema.safeParse({ nik: "3201234567890001", topik: "a", prioritas: 9 }).success).toBe(true);
-    expect(schema.safeParse({ nik: "3201234567890001", topik: "a", setuju: true }).success).toBe(true);
+    expect(schema.safeParse({ nik: "3201234567890001", topik: "a", prioritas: 9 }).success).toBe(
+      true,
+    );
+    expect(schema.safeParse({ nik: "3201234567890001", topik: "a", setuju: true }).success).toBe(
+      true,
+    );
     expect(schema.safeParse({ nik: "3201234567890001", topik: "a" }).success).toBe(true);
   });
 
@@ -230,7 +290,7 @@ describe("compileSubmitParameters", () => {
   it("hides schema-managed document arrays for nested institution contracts", () => {
     const base = live();
     const configuredTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       name: "dukcapil.submit_birth_certificate",
       runtimeName: "dukcapil/dukcapil.submit_birth_certificate",
       inputSchema: {
@@ -256,40 +316,46 @@ describe("compileSubmitParameters", () => {
     };
     const configured = {
       ...base,
-      skills: [{
-        ...base.skills[0]!,
-        runtimeMetadata: { submissionTool: configuredTool.runtimeName },
-      }],
+      skills: [
+        {
+          ...base.skills[0],
+          runtimeMetadata: { submissionTool: configuredTool.runtimeName },
+        },
+      ],
       tools: [configuredTool],
     };
 
     const schema = compileSubmitParameters(configured, configuredTool);
 
-    expect(schema.shape.payload.isOptional()).toBe(true);
-    expect(schema.shape.payload.isNullable()).toBe(true);
-    expect(schema.parse({
-      payload: { nik: "3201234567890001" },
-      documents: [{ field_key: "birth_statement", filename: "fake.pdf" }],
-    })).toEqual({ payload: { nik: "3201234567890001" } });
+    expect(schema.shape.payload.safeParse(undefined).success).toBe(true);
+    expect(schema.shape.payload.safeParse(null).success).toBe(true);
+    expect(
+      schema.parse({
+        payload: { nik: "3201234567890001" },
+        documents: [{ field_key: "birth_statement", filename: "fake.pdf" }],
+      }),
+    ).toEqual({ payload: { nik: "3201234567890001" } });
   });
 
   it("uses the explicit submission binding only to identify the operation", () => {
     const base = live();
-    const baseSkill = base.skills[0]!;
+    const baseSkill = base.skills[0];
     const narrowSkill = {
       ...baseSkill,
       id: "narrow-skill",
-      fields: [{
-        ...baseSkill.fields[0]!,
-        validation: { pattern: "^FIRST$" },
-      }],
+      fields: [
+        {
+          ...baseSkill.fields[0],
+          validation: { pattern: "^FIRST$" },
+        },
+      ],
     };
     const strongestSkill = {
       ...baseSkill,
       id: "strongest-skill",
       fields: [
         {
-          ...baseSkill.fields[0]!,
+          ...baseSkill.fields[0],
           validation: { pattern: "^SECOND$" },
         },
         {
@@ -304,7 +370,7 @@ describe("compileSubmitParameters", () => {
       ],
     };
     const configuredTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       inputSchema: {
         type: "object",
         properties: {
@@ -324,7 +390,7 @@ describe("compileSubmitParameters", () => {
   it("fails closed when a mutation has no matching skill", () => {
     const base = live();
     const unmatchedTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       runtimeName: "ppid_unmatched",
       inputSchema: {
         type: "object",
@@ -334,7 +400,9 @@ describe("compileSubmitParameters", () => {
     };
     const configured = { ...base, tools: [unmatchedTool] };
 
-    expect(() => compileSubmitParameters(configured, unmatchedTool)).toThrow("MUTATION_SKILL_NOT_FOUND");
+    expect(() => compileSubmitParameters(configured, unmatchedTool)).toThrow(
+      "MUTATION_SKILL_NOT_FOUND",
+    );
     expect(buildSubmitTools(configured, deps(initialGateState()))).toEqual([]);
   });
 });
@@ -351,9 +419,9 @@ describe("buildSubmitTools", () => {
 
   it("deduplicates mutation tools that share a runtime name", () => {
     const base = live();
-    const duplicate = { ...base.tools[0]!, id: "duplicate-tool" };
+    const duplicate = { ...base.tools[0], id: "duplicate-tool" };
     const tools = buildSubmitTools(
-      { ...base, tools: [base.tools[0]!, duplicate, base.tools[1]!] },
+      { ...base, tools: [base.tools[0], duplicate, base.tools[1]] },
       deps(initialGateState()),
     );
 
@@ -363,24 +431,34 @@ describe("buildSubmitTools", () => {
   it("execute throws when the gate was not cleared (forgery defense)", async () => {
     const tools = buildSubmitTools(live(), deps(initialGateState()));
     await expect(
-      tools[0].execute({ nik: "3201234567890001", topik: "a" } as never, undefined as never),
+      tools[0].execute({ nik: "3201234567890001", topik: "a" }, undefined as never),
     ).rejects.toThrow("GATE_NOT_CLEARED");
   });
 
   it("execute dispatches and returns the outcome message when the gate is cleared", async () => {
     const gate = initialGateState();
-    gate.checklist = { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true };
+    gate.checklist = {
+      fieldsComplete: true,
+      consentRecorded: true,
+      reviewAcknowledged: true,
+      confirmationAccepted: true,
+    };
     gate.operation = "ppid.submit request";
     gate.pendingArguments = { nik: "3201234567890001", topik: "a" };
     gate.validationFingerprint = fingerprintArguments(gate.pendingArguments);
     const tools = buildSubmitTools(live(), deps(gate));
-    const result = await tools[0].execute({ nik: "3201234567890001", topik: "a" } as never, undefined as never);
+    const result = await tools[0].execute({ nik: "3201234567890001", topik: "a" }, undefined);
     expect(result).toBe("Terkirim. Nomor tiket: T-1");
   });
 
   it("forwards raw business arguments to MCP without normalization", async () => {
     const gate = initialGateState();
-    gate.checklist = { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true };
+    gate.checklist = {
+      fieldsComplete: true,
+      consentRecorded: true,
+      reviewAcknowledged: true,
+      confirmationAccepted: true,
+    };
     gate.operation = "ppid.submit request";
     gate.pendingArguments = { nik: "bukan-NIK", topik: "bahasa warga" };
     gate.validationFingerprint = fingerprintArguments(gate.pendingArguments);
@@ -392,10 +470,12 @@ describe("buildSubmitTools", () => {
       ...deps(gate),
       dispatch,
     });
-    const result = await tools[0].execute({ nik: "bukan-NIK", topik: "bahasa warga" } as never, undefined as never);
+    const result = await tools[0].execute({ nik: "bukan-NIK", topik: "bahasa warga" }, undefined);
     expect(result).toContain("bukan-NIK");
-    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
-      arguments: { nik: "bukan-NIK", topik: "bahasa warga" },
-    }));
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arguments: { nik: "bukan-NIK", topik: "bahasa warga" },
+      }),
+    );
   });
 });

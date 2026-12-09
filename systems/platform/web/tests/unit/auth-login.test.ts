@@ -54,12 +54,14 @@ describe("login", () => {
           email: "admin@ppid.go.id",
           displayName: null,
           globalRole: null,
-          memberships: [{
-            institutionSlug: "ppid",
-            institutionStatus: "active",
-            membershipStatus: "active",
-            role: "institution_admin",
-          }],
+          memberships: [
+            {
+              institutionSlug: "ppid",
+              institutionStatus: "active",
+              membershipStatus: "active",
+              role: "institution_admin",
+            },
+          ],
         },
       },
     });

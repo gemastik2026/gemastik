@@ -19,7 +19,8 @@ export async function GET(
     return new NextResponse(sanitizeKnowledgeHtml(await response.text()), {
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "content-security-policy": "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
+        "content-security-policy":
+          "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
         "x-content-type-options": "nosniff",
         "content-disposition": "inline",
       },

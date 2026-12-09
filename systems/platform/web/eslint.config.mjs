@@ -1,15 +1,3 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import { createNextConfig } from "../../../eslint.config.mjs";
 
-export default defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  globalIgnores([
-    ".next/**",
-    ".worktrees/**",
-    "coverage/**",
-    "playwright-report/**",
-    "test-results/**",
-  ]),
-]);
+export default createNextConfig(import.meta.dirname);

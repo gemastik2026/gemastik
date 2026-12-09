@@ -30,10 +30,7 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
-export function inspectAttachment(
-  bytes: Uint8Array,
-  declaredMime: string,
-): InspectionResult {
+export function inspectAttachment(bytes: Uint8Array, declaredMime: string): InspectionResult {
   if (bytes.byteLength > MAX_ATTACHMENT_FILE_BYTES) {
     throw new AttachmentInspectionError("FILE_TOO_LARGE", "File exceeds maximum size");
   }
@@ -41,7 +38,10 @@ export function inspectAttachment(
   const detectedMime = detectMime(bytes);
 
   if (!safeMimeMatch(declaredMime, detectedMime)) {
-    throw new AttachmentInspectionError("MIME_MISMATCH", `Declared ${declaredMime} does not match detected ${detectedMime}`);
+    throw new AttachmentInspectionError(
+      "MIME_MISMATCH",
+      `Declared ${declaredMime} does not match detected ${detectedMime}`,
+    );
   }
 
   const warnings: string[] = [];
@@ -119,7 +119,10 @@ function validateTextEncoding(bytes: Uint8Array): void {
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    throw new AttachmentInspectionError("INVALID_TEXT_ENCODING", "File contains invalid UTF-8 byte sequences");
+    throw new AttachmentInspectionError(
+      "INVALID_TEXT_ENCODING",
+      "File contains invalid UTF-8 byte sequences",
+    );
   }
 }
 
@@ -135,19 +138,28 @@ function validateImage(bytes: Uint8Array, detectedMime: string): void {
   if (detectedMime === "image/png") {
     const dims = parsePngDimensions(bytes);
     if (dims && (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION)) {
-      throw new AttachmentInspectionError("IMAGE_LIMIT_EXCEEDED", `PNG dimensions ${dims.width}x${dims.height} exceed limit`);
+      throw new AttachmentInspectionError(
+        "IMAGE_LIMIT_EXCEEDED",
+        `PNG dimensions ${String(dims.width)}x${String(dims.height)} exceed limit`,
+      );
     }
   }
   if (detectedMime === "image/jpeg") {
     const dims = parseJpegDimensions(bytes);
     if (dims && (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION)) {
-      throw new AttachmentInspectionError("IMAGE_LIMIT_EXCEEDED", `JPEG dimensions ${dims.width}x${dims.height} exceed limit`);
+      throw new AttachmentInspectionError(
+        "IMAGE_LIMIT_EXCEEDED",
+        `JPEG dimensions ${String(dims.width)}x${String(dims.height)} exceed limit`,
+      );
     }
   }
   if (detectedMime === "image/webp") {
     const dims = parseWebpDimensions(bytes);
     if (dims && (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION)) {
-      throw new AttachmentInspectionError("IMAGE_LIMIT_EXCEEDED", `WebP dimensions ${dims.width}x${dims.height} exceed limit`);
+      throw new AttachmentInspectionError(
+        "IMAGE_LIMIT_EXCEEDED",
+        `WebP dimensions ${String(dims.width)}x${String(dims.height)} exceed limit`,
+      );
     }
   }
 }
@@ -266,9 +278,9 @@ function scanCentralDirectoryEntries(bytes: Uint8Array): ZipEntryInfo[] | null {
   const centralDirectoryOffset = buf.readUInt32LE(endOfCentralDirectoryOffset + 16);
 
   if (
-    centralDirectoryOffset > bytes.length
-    || centralDirectorySize > bytes.length - centralDirectoryOffset
-    || centralDirectoryOffset + centralDirectorySize > endOfCentralDirectoryOffset
+    centralDirectoryOffset > bytes.length ||
+    centralDirectorySize > bytes.length - centralDirectoryOffset ||
+    centralDirectoryOffset + centralDirectorySize > endOfCentralDirectoryOffset
   ) {
     return [];
   }
@@ -367,21 +379,33 @@ function scanZip(bytes: Uint8Array): void {
     const name = entry.name.replace(/\\/g, "/");
 
     if (name.startsWith("/") || name.includes("..")) {
-      throw new AttachmentInspectionError("UNSAFE_OFFICE_ARCHIVE", `Traversal path in archive: ${entry.name}`);
+      throw new AttachmentInspectionError(
+        "UNSAFE_OFFICE_ARCHIVE",
+        `Traversal path in archive: ${entry.name}`,
+      );
     }
 
     if (MACRO_NAMES.test(name)) {
-      throw new AttachmentInspectionError("UNSAFE_OFFICE_ARCHIVE", `Macro content in archive: ${entry.name}`);
+      throw new AttachmentInspectionError(
+        "UNSAFE_OFFICE_ARCHIVE",
+        `Macro content in archive: ${entry.name}`,
+      );
     }
 
     if (entry.uncompressedSize > MAX_SINGLE_ENTRY_BYTES) {
-      throw new AttachmentInspectionError("ARCHIVE_LIMIT_EXCEEDED", `Entry exceeds max size: ${entry.name}`);
+      throw new AttachmentInspectionError(
+        "ARCHIVE_LIMIT_EXCEEDED",
+        `Entry exceeds max size: ${entry.name}`,
+      );
     }
 
     if (entry.compressedSize > 0 && entry.uncompressedSize > 0) {
       const ratio = entry.uncompressedSize / entry.compressedSize;
       if (ratio > MAX_COMPRESSION_RATIO) {
-        throw new AttachmentInspectionError("ARCHIVE_LIMIT_EXCEEDED", `Decompression bomb detected: ${entry.name}`);
+        throw new AttachmentInspectionError(
+          "ARCHIVE_LIMIT_EXCEEDED",
+          `Decompression bomb detected: ${entry.name}`,
+        );
       }
     }
 
@@ -389,7 +413,10 @@ function scanZip(bytes: Uint8Array): void {
   }
 
   if (totalSize > MAX_TOTAL_BYTES) {
-    throw new AttachmentInspectionError("ARCHIVE_LIMIT_EXCEEDED", "Total uncompressed size exceeds limit");
+    throw new AttachmentInspectionError(
+      "ARCHIVE_LIMIT_EXCEEDED",
+      "Total uncompressed size exceeds limit",
+    );
   }
 }
 

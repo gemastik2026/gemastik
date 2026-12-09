@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 function isProtectedPath(pathname: string) {
-  return pathname === "/platform"
-    || pathname.startsWith("/platform/")
-    || pathname === "/workspace"
-    || pathname.startsWith("/workspace/");
+  return (
+    pathname === "/platform" ||
+    pathname.startsWith("/platform/") ||
+    pathname === "/workspace" ||
+    pathname.startsWith("/workspace/")
+  );
 }
 
 function apiInternalUrl() {
@@ -16,10 +18,14 @@ function apiInternalUrl() {
 }
 
 function applySetCookies(response: NextResponse, upstream: Response) {
-  const headers = upstream.headers as Headers & { getSetCookie?: () => string[] };
-  const setCookies = headers.getSetCookie?.() ?? (
-    upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")!] : []
-  );
+  const headers = upstream.headers as { getSetCookie?: () => string[] };
+  const rawSetCookie = upstream.headers.get("set-cookie");
+  const setCookies =
+    typeof headers.getSetCookie === "function"
+      ? headers.getSetCookie()
+      : rawSetCookie
+        ? [rawSetCookie]
+        : [];
   for (const header of setCookies) {
     const [pair] = header.split(";");
     const separator = pair.indexOf("=");

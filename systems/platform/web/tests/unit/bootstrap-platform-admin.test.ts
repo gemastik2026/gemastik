@@ -54,12 +54,14 @@ describe("bootstrap platform admin CLI", () => {
     });
     const upsert = vi.fn();
 
-    await expect(bootstrapPlatformAdmin("missing@example.go.id", {
-      createAdminSupabase: () => ({
-        auth: { admin: { listUsers } },
-        from: () => ({ upsert }),
+    await expect(
+      bootstrapPlatformAdmin("missing@example.go.id", {
+        createAdminSupabase: () => ({
+          auth: { admin: { listUsers } },
+          from: () => ({ upsert }),
+        }),
       }),
-    })).rejects.toThrow("Unable to find user.");
+    ).rejects.toThrow("Unable to find user.");
     expect(upsert).not.toHaveBeenCalled();
   });
 });

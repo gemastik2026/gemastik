@@ -1,30 +1,13 @@
 import { randomUUID } from "node:crypto";
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Param,
-  Patch,
-  Post,
-  Query,
-} from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from "@nestjs/common";
 import { IsIn, IsString, MaxLength, MinLength } from "class-validator";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
-import {
-  requireInstitutionAdmin,
-  requireUser,
-  requireWorkspace,
-} from "../common/access";
+import { requireInstitutionAdmin, requireUser, requireWorkspace } from "../common/access";
 import { AppError } from "../common/errors";
 import { StorageService } from "../storage/storage.service";
 import { WorkspacesService, type AuditQuery } from "./workspaces.service";
-import {
-  isNumberedPageQuery,
-  parsePageWindow,
-  type NumberedPageQuery,
-} from "../common/pagination";
+import { isNumberedPageQuery, parsePageWindow, type NumberedPageQuery } from "../common/pagination";
 
 class UpdateMemberDto {
   @IsString()
@@ -63,16 +46,13 @@ export class WorkspacesController {
   constructor(private readonly workspaces: WorkspacesService) {}
 
   @Get()
-  async list(@CurrentActor() actor: RequestActor | undefined) {
+  list(@CurrentActor() actor: RequestActor | undefined) {
     const user = requireUser(actor);
     return { workspaces: user.memberships };
   }
 
   @Get(":slug")
-  async overview(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async overview(@Param("slug") slug: string, @CurrentActor() actor: RequestActor | undefined) {
     const { user, membership } = requireWorkspace(actor, slug);
     return this.workspaces.overview({
       user,
@@ -81,10 +61,7 @@ export class WorkspacesController {
   }
 
   @Get(":slug/members")
-  async members(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async members(@Param("slug") slug: string, @CurrentActor() actor: RequestActor | undefined) {
     const { membership } = requireInstitutionAdmin(actor, slug);
     return { members: await this.workspaces.listMembers(membership.institutionId) };
   }
@@ -206,14 +183,18 @@ export class PlatformInstitutionsController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     requirePlatformAdminActor(actor);
-    const numbered = isNumberedPageQuery(query)
-      || query.membersPage !== undefined
-      || query.membersPageSize !== undefined;
+    const numbered =
+      isNumberedPageQuery(query) ||
+      query.membersPage !== undefined ||
+      query.membersPageSize !== undefined;
     const window = numbered
       ? parsePageWindow(
-        { page: query.membersPage ?? query.page, pageSize: query.membersPageSize ?? query.pageSize },
-        { pageSize: 25 },
-      )
+          {
+            page: query.membersPage ?? query.page,
+            pageSize: query.membersPageSize ?? query.pageSize,
+          },
+          { pageSize: 25 },
+        )
       : undefined;
     const detail = await this.workspaces.institutionDetail(institutionId, window);
     if (!detail) throw new AppError(404, "INSTITUTION_NOT_FOUND");
@@ -259,9 +240,8 @@ export class PlatformInstitutionsController {
     if (bytes.byteLength === 0 || bytes.byteLength > 2 * 1024 * 1024) {
       throw new AppError(400, "LOGO_INVALID");
     }
-    const extension = body.contentType === "image/png"
-      ? "png"
-      : body.contentType === "image/jpeg" ? "jpg" : "webp";
+    const extension =
+      body.contentType === "image/png" ? "png" : body.contentType === "image/jpeg" ? "jpg" : "webp";
     const path = `${institutionId}/${randomUUID()}.${extension}`;
     await this.storage.putObject({
       bucket: this.storage.buckets.logos,
@@ -281,7 +261,9 @@ export class PlatformInstitutionsController {
       throw error;
     }
     if (current.logo_path && current.logo_path !== path) {
-      await this.storage.deleteObject(this.storage.buckets.logos, current.logo_path).catch(() => undefined);
+      await this.storage
+        .deleteObject(this.storage.buckets.logos, current.logo_path)
+        .catch(() => undefined);
     }
     return { ok: true, path };
   }

@@ -80,7 +80,7 @@ export class ConversationsService {
       [GLOBAL_AGENT_ID],
     );
     const agent =
-      rows[0] ??
+      rows.at(0) ??
       (
         await this.dataSource.query<AgentRow[]>(
           `select id, institution_id, name, instructions, fallback_message
@@ -88,7 +88,7 @@ export class ConversationsService {
             order by created_at
             limit 1`,
         )
-      )[0];
+      ).at(0);
     if (!agent) throw new AppError(503, "AGENT_NOT_CONFIGURED");
     return agent;
   }
@@ -116,47 +116,36 @@ export class ConversationsService {
   async resumeConversation(bindingHash: string): Promise<ConversationView> {
     const agent = await this.resolveAgent();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-    const rows = await this.dataSource.query<
-      Array<{ id: string; version: number }>
-    >(
+    const rows = await this.dataSource.query<Array<{ id: string; version: number }>>(
       `select * from public.resume_or_create_agent_conversation($1, $2, $3, $4, $5)`,
       [bindingHash, agent.institution_id, agent.id, null, expiresAt],
     );
-    const row = rows[0];
+    const row = rows.at(0);
     if (!row) throw new AppError(500, "RESUME_FAILED");
     const view = await this.loadView(row.id, bindingHash);
     if (!view) throw new AppError(404, "CONVERSATION_NOT_FOUND");
-    await this.dataSource.query(
-      `select public.touch_agent_session($1, $2)`,
-      [row.id, bindingHash],
-    );
+    await this.dataSource.query(`select public.touch_agent_session($1, $2)`, [row.id, bindingHash]);
     return view;
   }
 
   async newConversation(bindingHash: string): Promise<ConversationView> {
     const existing = await this.loadOwnedByBinding(bindingHash);
     if (existing) {
-      await this.dataSource.query(
-        `select public.request_agent_conversation_cleanup($1, $2)`,
-        [existing.id, bindingHash],
-      );
+      await this.dataSource.query(`select public.request_agent_conversation_cleanup($1, $2)`, [
+        existing.id,
+        bindingHash,
+      ]);
     }
     return this.resumeConversation(bindingHash);
   }
 
-  async getConversation(
-    conversationId: string,
-    bindingHash: string,
-  ): Promise<ConversationView> {
+  async getConversation(conversationId: string, bindingHash: string): Promise<ConversationView> {
     const view = await this.loadView(conversationId, bindingHash);
     if (!view) throw new AppError(404, "CONVERSATION_NOT_FOUND");
     return view;
   }
 
-  async deleteConversation(
-    conversationId: string,
-    bindingHash: string,
-  ): Promise<void> {
+  async deleteConversation(conversationId: string, bindingHash: string): Promise<void> {
     const rows = await this.dataSource.query<Array<{ deleted: boolean }>>(
       `select public.delete_agent_conversation($1, $2) as deleted`,
       [conversationId, bindingHash],
@@ -164,9 +153,7 @@ export class ConversationsService {
     if (!rows[0]?.deleted) throw new AppError(404, "CONVERSATION_NOT_FOUND");
   }
 
-  private async loadOwnedByBinding(
-    bindingHash: string,
-  ): Promise<ConversationRow | null> {
+  private async loadOwnedByBinding(bindingHash: string): Promise<ConversationRow | null> {
     const rows = await this.dataSource.query<ConversationRow[]>(
       `select id, institution_id, agent_id, public_state, version,
               session_status, expires_at
@@ -193,10 +180,7 @@ export class ConversationsService {
     return rows[0] ?? null;
   }
 
-  async loadView(
-    conversationId: string,
-    bindingHash: string,
-  ): Promise<ConversationView | null> {
+  async loadView(conversationId: string, bindingHash: string): Promise<ConversationView | null> {
     const conversation = await this.loadOwned(conversationId, bindingHash);
     if (!conversation) return null;
 
@@ -218,9 +202,7 @@ export class ConversationsService {
       [conversationId],
     );
 
-    const referencedIds = [
-      ...new Set(messages.flatMap((message) => message.attachment_ids ?? [])),
-    ];
+    const referencedIds = [...new Set(messages.flatMap((message) => message.attachment_ids))];
     const summaries = new Map<
       string,
       ConversationView["messages"][number]["attachments"][number]
@@ -246,11 +228,7 @@ export class ConversationsService {
             : mime.startsWith("text/") || mime === "application/pdf"
               ? "document"
               : "unavailable",
-          contextState: ready
-            ? "ready"
-            : attachment.state === "failed"
-              ? "failed"
-              : "pending",
+          contextState: ready ? "ready" : attachment.state === "failed" ? "failed" : "pending",
         });
       }
     }
@@ -276,12 +254,10 @@ export class ConversationsService {
         citations: Array.isArray(message.citations)
           ? (message.citations as Array<Record<string, unknown>>)
           : [],
-        attachments: (message.attachment_ids ?? [])
+        attachments: message.attachment_ids
           .map((id) => summaries.get(id))
           .filter(
-            (
-              item,
-            ): item is ConversationView["messages"][number]["attachments"][number] =>
+            (item): item is ConversationView["messages"][number]["attachments"][number] =>
               item !== undefined,
           ),
       })),
@@ -308,15 +284,12 @@ export class ConversationsService {
     const requestHash = AuthService.hashToken(JSON.stringify(request));
     const begun = await this.dataSource.query<
       Array<{ kind: string; turn_id: string | null; actual_version: number }>
-    >(
-      `select * from public.begin_agent_turn($1, $2, $3, $4)`,
-      [
-        conversationId,
-        request.expectedVersion,
-        request.idempotencyKey,
-        requestHash,
-      ],
-    );
+    >(`select * from public.begin_agent_turn($1, $2, $3, $4)`, [
+      conversationId,
+      request.expectedVersion,
+      request.idempotencyKey,
+      requestHash,
+    ]);
     const begin = begun[0];
     if (begin.kind === "conflict") {
       this.emit(input, {
@@ -339,7 +312,8 @@ export class ConversationsService {
       return;
     }
 
-    const turnId = begin.turn_id!;
+    const turnId = begin.turn_id;
+    if (!turnId) throw new AppError(500, "TURN_NOT_STARTED");
     this.emit(input, {
       version: 1,
       type: "session",
@@ -403,14 +377,11 @@ export class ConversationsService {
     const finalState: PublicWorkflowState = failed ? "failed" : "active";
     const assistantText =
       answer.trim() ||
-      (failed
-        ? agent.fallback_message
-        : "Maaf, saya belum dapat menjawab pertanyaan tersebut.");
+      (failed ? agent.fallback_message : "Maaf, saya belum dapat menjawab pertanyaan tersebut.");
 
     const userId = randomUUID();
     const assistantId = randomUUID();
-    const attachmentIds =
-      request.input.type === "message" ? request.input.attachmentIds : [];
+    const attachmentIds = request.input.type === "message" ? request.input.attachmentIds : [];
 
     try {
       const committed = await this.dataSource.query<
@@ -475,19 +446,18 @@ export class ConversationsService {
         retryable: code !== "SCOPE_VIOLATION",
       });
       await this.dataSource
-        .query(
-          `select public.finish_agent_turn_v2($1, 'failed', $2, $3, null, $4)`,
-          [turnId, "failed", conversation.version, code],
-        )
+        .query(`select public.finish_agent_turn_v2($1, 'failed', $2, $3, null, $4)`, [
+          turnId,
+          "failed",
+          conversation.version,
+          code,
+        ])
         .catch(() => undefined);
     }
     await input.flush();
   }
 
-  private emit(
-    input: { write: (chunk: string) => void },
-    event: StreamEvent,
-  ): void {
+  private emit(input: { write: (chunk: string) => void }, event: StreamEvent): void {
     input.write(encodeStreamEvent(event));
   }
 }

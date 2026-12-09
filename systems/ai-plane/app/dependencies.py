@@ -13,8 +13,13 @@ from app.config import MODELS_LOCK_PATH, MODELS_LOCK_SHA256, Settings, load_mode
 logger = logging.getLogger("uvicorn.error")
 
 StageName = Literal[
-    "upload", "pipeline_ocr", "lightrag_vlm",
-    "extract", "embedding", "rerank", "query",
+    "upload",
+    "pipeline_ocr",
+    "lightrag_vlm",
+    "extract",
+    "embedding",
+    "rerank",
+    "query",
 ]
 
 
@@ -70,9 +75,7 @@ async def probe_postgres(pool: asyncpg.Pool) -> bool:
 
 async def probe_ollama(client: httpx.AsyncClient, settings: Settings) -> bool:
     try:
-        response = await client.get(
-            str(settings.ollama_url).rstrip("/") + "/api/tags"
-        )
+        response = await client.get(str(settings.ollama_url).rstrip("/") + "/api/tags")
         response.raise_for_status()
         models = response.json().get("models", [])
         available: dict[str, str] = {}
@@ -99,9 +102,7 @@ async def probe_ollama(client: httpx.AsyncClient, settings: Settings) -> bool:
 
 async def probe_mineru_api(client: httpx.AsyncClient, settings: Settings) -> bool:
     try:
-        response = await client.get(
-            str(settings.mineru_url).rstrip("/") + "/health"
-        )
+        response = await client.get(str(settings.mineru_url).rstrip("/") + "/health")
         response.raise_for_status()
         return True
     except Exception:

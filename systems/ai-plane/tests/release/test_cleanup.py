@@ -19,7 +19,13 @@ def test_inventory_excludes_unrelated_and_ollama_artifacts(tmp_path: Path) -> No
 
 def test_apply_requires_exact_inventory_digest(tmp_path: Path) -> None:
     inventory_file = tmp_path / "inventory.json"
-    data = {"images": [], "containers": [], "directories": [], "total_bytes": 0, "active_release": ACTIVE_SHA}
+    data = {
+        "images": [],
+        "containers": [],
+        "directories": [],
+        "total_bytes": 0,
+        "active_release": ACTIVE_SHA,
+    }
     inventory_file.write_text(json.dumps(data))
     with pytest.raises(CleanupRefused, match="confirmation digest"):
         apply_inventory(inventory_file, "0" * 64)

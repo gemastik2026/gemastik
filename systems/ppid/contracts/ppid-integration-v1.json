@@ -48,8 +48,14 @@
       "responseSchema": { "$ref": "#/$defs/createResult" },
       "multipartFields": {
         "draft": { "description": "JSON string of objection draft fields", "required": true },
-        "ktp": { "description": "Optional KTP document (PDF/JPEG/PNG, max 5 MiB)", "required": false },
-        "dokumen_pendukung": { "description": "Optional supporting document (PDF/DOCX, max 10 MiB)", "required": false }
+        "ktp": {
+          "description": "Optional KTP document (PDF/JPEG/PNG, max 5 MiB)",
+          "required": false
+        },
+        "dokumen_pendukung": {
+          "description": "Optional supporting document (PDF/DOCX, max 10 MiB)",
+          "required": false
+        }
       }
     },
     {
@@ -86,7 +92,18 @@
     "draft": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon", "email", "rincian_informasi", "tujuan_penggunaan", "cara_memperoleh", "cara_mendapatkan_salinan"],
+      "required": [
+        "nama_lengkap",
+        "nik",
+        "alamat",
+        "pekerjaan",
+        "no_telpon",
+        "email",
+        "rincian_informasi",
+        "tujuan_penggunaan",
+        "cara_memperoleh",
+        "cara_mendapatkan_salinan"
+      ],
       "properties": {
         "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
         "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
@@ -103,7 +120,16 @@
     "objectionDraft": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["nomor_permohonan", "nama_lengkap", "email", "alamat", "no_telpon", "jenis_keberatan", "alasan_keberatan", "kasus_posisi"],
+      "required": [
+        "nomor_permohonan",
+        "nama_lengkap",
+        "email",
+        "alamat",
+        "no_telpon",
+        "jenis_keberatan",
+        "alasan_keberatan",
+        "kasus_posisi"
+      ],
       "properties": {
         "nomor_permohonan": { "type": "string", "minLength": 1, "maxLength": 50 },
         "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 255 },
@@ -159,8 +185,16 @@
       "required": ["valid", "missing_fields"],
       "properties": {
         "valid": { "type": "boolean" },
-        "missing_fields": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 100 } },
-        "issues": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 240 } }
+        "missing_fields": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "maxLength": 100 }
+        },
+        "issues": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "maxLength": 240 }
+        }
       }
     },
     "createResult": {
@@ -175,7 +209,19 @@
     "safeStatus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["record_type", "ticket_number", "parent_ticket_number", "rincian_informasi", "objection_type", "objection_reason", "status", "created_at", "processed_at", "admin_response", "rejection_reason"],
+      "required": [
+        "record_type",
+        "ticket_number",
+        "parent_ticket_number",
+        "rincian_informasi",
+        "objection_type",
+        "objection_reason",
+        "status",
+        "created_at",
+        "processed_at",
+        "admin_response",
+        "rejection_reason"
+      ],
       "properties": {
         "record_type": { "enum": ["information_request", "objection"] },
         "ticket_number": { "type": "string" },

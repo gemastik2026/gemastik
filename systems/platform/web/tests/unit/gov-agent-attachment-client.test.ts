@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  finalizeUpload,
-  waitUntilContextSettled,
-} from "@/components/gov-agent/attachment-client";
+import { finalizeUpload, waitUntilContextSettled } from "@/components/gov-agent/attachment-client";
 
 const readyStatus = {
   transportState: "ready",
@@ -18,12 +15,17 @@ afterEach(() => {
 describe("attachment client context polling", () => {
   it("waits through pending context until it is ready", async () => {
     vi.useFakeTimers();
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        transportState: "ready",
-        contextState: "pending",
-        failureCode: null,
-      })))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            transportState: "ready",
+            contextState: "pending",
+            failureCode: null,
+          }),
+        ),
+      )
       .mockResolvedValueOnce(new Response(JSON.stringify(readyStatus)));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -35,13 +37,18 @@ describe("attachment client context polling", () => {
   });
 
   it("returns the transport-ready status from finalize without waiting for parser completion", async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        transportState: "ready",
-        contextState: "pending",
-        failureCode: null,
-      })));
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            transportState: "ready",
+            contextState: "pending",
+            failureCode: null,
+          }),
+        ),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(finalizeUpload("conv-1", "att-1", "key-1")).resolves.toMatchObject({

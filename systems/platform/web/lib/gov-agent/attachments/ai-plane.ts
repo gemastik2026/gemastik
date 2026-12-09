@@ -11,7 +11,7 @@ function hexFromBuffer(buffer: ArrayBuffer): string {
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes) as BufferSource);
+  const hash = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return hexFromBuffer(hash);
 }
 
@@ -45,17 +45,19 @@ function failure(code: string, retryable = true): Error & { code: string; retrya
   return Object.assign(new Error(code), { code, retryable });
 }
 
-function boundedLocationSummary(manifest: Awaited<ReturnType<LightRagClient["getParseManifest"]>>): string {
+function boundedLocationSummary(
+  manifest: Awaited<ReturnType<LightRagClient["getParseManifest"]>>,
+): string {
   const { statistics } = manifest;
   // Keep this value suitable for the bounded database summary field and derive
   // it exclusively from parser-provided, non-sensitive aggregate statistics.
   return [
-    `sections=${manifest.sectionCount}`,
-    `textLength=${statistics.textLength}`,
-    `headings=${statistics.headingCount}`,
-    `tables=${statistics.tableCount}`,
-    `formulas=${statistics.formulaCount}`,
-    `visualDescriptions=${statistics.visualDescriptionCount}`,
+    `sections=${String(manifest.sectionCount)}`,
+    `textLength=${String(statistics.textLength)}`,
+    `headings=${String(statistics.headingCount)}`,
+    `tables=${String(statistics.tableCount)}`,
+    `formulas=${String(statistics.formulaCount)}`,
+    `visualDescriptions=${String(statistics.visualDescriptionCount)}`,
   ].join(",");
 }
 
@@ -98,7 +100,10 @@ export async function parseAttachment(input: ParseAttachmentInput): Promise<Pars
     parseJob = await client.getParseJob(workspaceKey, parseJobKey, signal);
   }
   if (parseJob.status === "failed") {
-    throw failure(parseJob.failure?.code ?? "PROCESSING_FAILED", parseJob.failure?.retryable ?? true);
+    throw failure(
+      parseJob.failure?.code ?? "PROCESSING_FAILED",
+      parseJob.failure?.retryable ?? true,
+    );
   }
   if (parseJob.status !== "completed") throw failure("PROCESSING_FAILED");
 
@@ -131,10 +136,10 @@ export async function parseAttachment(input: ParseAttachmentInput): Promise<Pars
 // must use parseAttachment and persist the returned encrypted artifact.
 export type ProcessAttachmentInput = ParseAttachmentInput;
 export type ProcessAttachmentResult = { status: "processing" | "ready" | "failed" };
-export async function processAttachment(input: ParseAttachmentInput): Promise<ProcessAttachmentResult> {
-  const {
-    bytes, mime, filename, conversationId, attachmentId, secret, client, signal,
-  } = input;
+export async function processAttachment(
+  input: ParseAttachmentInput,
+): Promise<ProcessAttachmentResult> {
+  const { bytes, mime, filename, conversationId, attachmentId, secret, client, signal } = input;
   const workspaceKey = deriveWorkspace({ secret, conversationId });
   const documentKey = deriveDoc({ secret, conversationId, attachmentId });
   const readiness = await client.getReadiness(workspaceKey, signal);
