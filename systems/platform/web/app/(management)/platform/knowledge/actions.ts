@@ -102,8 +102,9 @@ export async function saveDraftAction(input: {
 
 export async function resetDraftAction(input: { sourceId: string; draftId: string }) {
   const trusted = await context();
-  await resetKnowledgeDraft({ ...input, context: trusted });
+  const result = await resetKnowledgeDraft({ ...input, context: trusted });
   await refresh(trusted, input.sourceId);
+  return result;
 }
 
 export async function rejectDraftAction(input: { sourceId: string; draftId: string }) {

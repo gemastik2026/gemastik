@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from "@nestjs/common";
-import { IsIn, IsString, MaxLength, MinLength } from "class-validator";
+import { IsEmail, IsIn, IsString, MaxLength, MinLength } from "class-validator";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requireUser, requireWorkspace } from "../common/access";
@@ -25,6 +25,22 @@ class CreateInstitutionDto {
   @MinLength(2)
   @MaxLength(80)
   slug!: string;
+}
+
+class CreateInstitutionMemberDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  displayName!: string;
+
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(200)
+  password!: string;
 }
 
 class InstitutionStatusDto {
@@ -210,6 +226,23 @@ export class PlatformInstitutionsController {
     requirePlatformAdminActor(actor);
     const window = parsePageWindow(query);
     return this.workspaces.listMembersPage(institutionId, window);
+  }
+
+  @Post(":institutionId/members")
+  @HttpCode(201)
+  async createMember(
+    @Param("institutionId") institutionId: string,
+    @Body() body: CreateInstitutionMemberDto,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    requirePlatformAdminActor(actor);
+    const member = await this.workspaces.createInstitutionAdmin({
+      institutionId,
+      displayName: body.displayName,
+      email: body.email,
+      password: body.password,
+    });
+    return { ok: true, member };
   }
 
   @Patch(":institutionId/status")

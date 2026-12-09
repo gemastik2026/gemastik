@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -110,7 +110,7 @@ function AttributeRows({
                 className="flex items-center gap-2"
               >
                 <span className="min-w-0 flex-1 truncate text-sm">
-                  {row.selector} → {row.attribute}
+                  {row.selector} â†’ {row.attribute}
                 </span>
                 <Button
                   type="button"
@@ -288,10 +288,11 @@ export function ScrapeOptionsFields({
 }
 
 export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeRequestFormProps) {
+  const sourceUrlErrors = (errors as Record<string, string[] | undefined>).sourceUrl ?? [];
   return (
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
-        <Field data-invalid={Boolean(errors.sourceUrl.length)}>
+        <Field data-invalid={Boolean(sourceUrlErrors.length)}>
           <FieldLabel htmlFor="scrape-source-url">Public URL</FieldLabel>
           <Input
             id="scrape-source-url"
@@ -304,7 +305,7 @@ export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeR
           <FieldDescription id="scrape-source-url-description">
             Markdown is always included in the stored result.
           </FieldDescription>
-          <FieldError errors={errors.sourceUrl.map((message) => ({ message }))} />
+          <FieldError errors={sourceUrlErrors.map((message) => ({ message }))} />
         </Field>
         <ScrapeOptionsFields
           idPrefix="scrape"

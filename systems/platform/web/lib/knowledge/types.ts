@@ -113,16 +113,30 @@ export type KnowledgeItemListItem = {
   updatedAt: string;
 };
 
-export type KnowledgeItemDetailView = KnowledgeItemListItem & {
-  checksum: string;
-  indexedAt: string;
+export type KnowledgeItemDetailView = Omit<KnowledgeItemListItem, "indexedRevisionId"> & {
+  title: string;
+  status: KnowledgeProcessingStatus;
+  mimeType: string | null;
+  byteSize: number | null;
+  sourceUrl: string | null;
+  isActive: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+  editVersion: number;
+  latestRevisionId: string | null;
+  indexedRevisionId: string | null;
+  checksum: string | null;
+  indexedAt: string | null;
   sourceJob: { id: string; href: string } | null;
   sourceResultId: string | null;
   canonicalUrl: string | null;
   finalUrl: string | null;
   preview: { mediaType: "text/markdown" | "text/plain"; text: string };
-  availableAction: KnowledgePublicationAction;
+  availableAction: KnowledgePublicationAction | null;
   publicationFailure: { code: string; summary: string } | null;
+  reviewAvailable: boolean;
+  reviewStatus: KnowledgeReviewStatus | null;
+  reviewError: { code: string; message: string } | null;
 };
 
 export type KnowledgeIntakeListItem = {
@@ -130,6 +144,7 @@ export type KnowledgeIntakeListItem = {
   title: string;
   kind: "file" | "text" | "url";
   processingState: string;
+  detailHref: string;
   reviewHref: string | null;
   updatedAt: string;
 };

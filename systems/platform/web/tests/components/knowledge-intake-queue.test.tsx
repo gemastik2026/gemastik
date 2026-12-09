@@ -9,6 +9,7 @@ function row(overrides: Partial<KnowledgeIntakeListItem> = {}): KnowledgeIntakeL
     title: "Draft A",
     kind: "file",
     processingState: "Menunggu review",
+    detailHref: "/workspace/acme/knowledge/i1",
     reviewHref: "/workspace/acme/knowledge/i1/review",
     updatedAt: "2026-08-02T00:00:00Z",
     ...overrides,
@@ -27,6 +28,7 @@ describe("KnowledgeIntakeQueue", () => {
             title: "Draft B",
             kind: "text",
             processingState: "Mengindeks",
+            detailHref: "/workspace/acme/knowledge/i2",
             reviewHref: null,
           }),
         ]}
@@ -40,9 +42,17 @@ describe("KnowledgeIntakeQueue", () => {
     expect(screen.getAllByText("Mengindeks").length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Draft A" })[0]).toHaveAttribute(
       "href",
+      "/workspace/acme/knowledge/i1",
+    );
+    expect(screen.getAllByRole("link", { name: "Draft B" })[0]).toHaveAttribute(
+      "href",
+      "/workspace/acme/knowledge/i2",
+    );
+    expect(screen.getAllByRole("link", { name: "Review" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Review" })[0]).toHaveAttribute(
+      "href",
       "/workspace/acme/knowledge/i1/review",
     );
-    expect(screen.queryByRole("link", { name: "Draft B" })).not.toBeInTheDocument();
   });
 
   it("never exposes Knowledge Item publication controls in the intake queue", () => {

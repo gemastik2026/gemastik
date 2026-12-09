@@ -36,7 +36,9 @@ import {
 import type {
   KnowledgeIntakeListItem,
   KnowledgeItemDetailView,
+  KnowledgeProcessingStatus,
   KnowledgePublicationState,
+  KnowledgeReviewStatus,
   KnowledgeSourceDetail,
   KnowledgeSourceListItem,
 } from "./types";
@@ -53,8 +55,6 @@ import { resourceCacheTags } from "@/lib/resources/cache";
 import { cleanupSourceStorageObjects } from "./storage-cleanup";
 
 export { cleanupSourceStorageObjects, cleanupSupersededSourceFiles } from "./storage-cleanup";
-
-const DETAIL_PREVIEW_LIMIT = 1_000;
 
 const reviewableStatuses = new Set([
   "parsing",
@@ -78,40 +78,6 @@ const processingStateLabels: Record<string, string> = {
   processing: "Diproses",
   failed: "Gagal",
 };
-
-function safePreview(mediaType: string | null, text: string): KnowledgeItemDetailView["preview"] {
-  const previewMediaType = mediaType === "text/markdown" ? "text/markdown" : "text/plain";
-  return {
-    mediaType: previewMediaType,
-    text: previewMediaType === "text/markdown" ? text : text.slice(0, DETAIL_PREVIEW_LIMIT),
-  };
-}
-
-async function loadIndexedArtifactText(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  indexedDoc: {
-    artifact_bucket?: string | null;
-    artifact_storage_key?: string | null;
-    artifact_media_type?: string | null;
-  } | null,
-): Promise<string> {
-  const artifactBucket = indexedDoc?.artifact_bucket;
-  if (
-    (artifactBucket !== "knowledge-files" && artifactBucket !== "web-scrape-files") ||
-    !indexedDoc?.artifact_storage_key ||
-    !["text/markdown", "text/plain"].includes(indexedDoc.artifact_media_type ?? "")
-  )
-    return "";
-  try {
-    const { data, error } = await supabase.storage
-      .from(artifactBucket)
-      .download(indexedDoc.artifact_storage_key);
-    if (error) return "";
-    return new TextDecoder().decode(await data.arrayBuffer());
-  } catch {
-    return "";
-  }
-}
 
 const bucket = "knowledge-files";
 const uuid = sourceIdSchema;
@@ -752,158 +718,105 @@ export async function getKnowledgeSourceDetail(
   };
 }
 
-type ItemSourceRow = {
+export class KnowledgeSourceNotFoundError extends Error {
+  constructor() {
+    super("Sumber pengetahuan tidak ditemukan.");
+    this.name = "KnowledgeSourceNotFoundError";
+  }
+}
+
+type KnowledgeDetailApiResponse = {
   id: string;
   title: string;
   kind: KnowledgeSourceListItem["kind"];
-  indexed_revision_id: string;
-  active_revision_id: string | null;
-  publication_action: KnowledgePublicationAction | null;
-  publication_failure_code: string | null;
-  updated_at: string;
-  content_text: string | null;
-};
-
-type ItemProvenance = {
-  sourceJob: { id: string; href: string } | null;
+  status: KnowledgeProcessingStatus;
+  updatedAt: string;
+  mimeType: string | null;
+  byteSize: number | null;
+  sourceUrl: string | null;
+  isActive: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+  editVersion: number;
+  latestRevisionId: string | null;
+  indexedRevisionId: string | null;
+  activeRevisionId: string | null;
+  publicationState: KnowledgePublicationState;
+  pendingAction: KnowledgePublicationAction | null;
+  indexedAt: string | null;
+  checksum: string | null;
+  indexedDocumentAvailable: boolean;
+  sourceJobId: string | null;
   sourceResultId: string | null;
   canonicalUrl: string | null;
   finalUrl: string | null;
-  mediaType: string | null;
-  excerpt: string | null;
+  preview: { mediaType: "text/markdown" | "text/plain"; text: string };
+  availableAction: KnowledgePublicationAction | null;
+  publicationFailure: { code: string; summary: string } | null;
+  reviewAvailable: boolean;
+  reviewStatus: KnowledgeReviewStatus | null;
+  reviewError: { code: string; message: string } | null;
 };
 
-function mapItemProvenance(
-  row: ItemSourceRow,
-  basePath: string,
-  web: Record<string, unknown> | null,
-): ItemProvenance {
-  if (!web || typeof web.job_id !== "string") {
-    return {
-      sourceJob: null,
-      sourceResultId: null,
-      canonicalUrl: null,
-      finalUrl: null,
-      mediaType: null,
-      excerpt: null,
-    };
-  }
-  return {
-    sourceJob: { id: web.job_id, href: `${basePath}/web-scraping/jobs/${web.job_id}` },
-    sourceResultId: (web.id as string | null) ?? null,
-    canonicalUrl: (web.canonical_url as string | null) ?? null,
-    finalUrl: (web.final_url as string | null) ?? null,
-    mediaType: (web.media_type as string | null) ?? null,
-    excerpt: (web.markdown_excerpt as string | null) ?? null,
-  };
+function knowledgeApiBasePath(context: KnowledgeAuthorizationContext): string {
+  if (context.portal === "platform") return "/api/platform/knowledge";
+  if (!context.contextInstitutionSlug) throw new KnowledgeSourceNotFoundError();
+  return `/api/workspaces/${encodeURIComponent(context.contextInstitutionSlug)}/knowledge`;
 }
 
 export async function getKnowledgeItemDetail(
   context: KnowledgeAuthorizationContext,
   sourceId: string,
 ): Promise<KnowledgeItemDetailView> {
-  uuid.parse(sourceId);
-  const { supabase, space } = await assertKnowledgeAdminAccess({ context, sourceId });
-  if (!space) throw new Error("Item pengetahuan tidak ditemukan.");
-  const [{ data: source, error: sourceError }] = await Promise.all([
-    supabase
-      .from("knowledge_sources")
-      .select(
-        "id,title,kind,indexed_revision_id,active_revision_id,publication_action,publication_failure_code,updated_at,content_text",
-      )
-      .eq("id", sourceId)
-      .eq("knowledge_space_id", space.id)
-      .not("indexed_revision_id", "is", null)
-      .maybeSingle(),
-  ]);
-  if (sourceError || !source) throw new Error("Item pengetahuan tidak ditemukan.");
-  const row = source;
+  if (!sourceIdSchema.safeParse(sourceId).success) throw new KnowledgeSourceNotFoundError();
+  const response = await apiServerRequest<KnowledgeDetailApiResponse>(
+    `${knowledgeApiBasePath(context)}/${encodeURIComponent(sourceId)}`,
+  );
+  if (response.status === 404) throw new KnowledgeSourceNotFoundError();
+  if (!response.ok || !response.data) {
+    throw new Error("Detail sumber pengetahuan tidak dapat dimuat.");
+  }
+  const detail = response.data;
   const basePath =
     context.portal === "platform"
       ? "/platform/knowledge"
       : `/workspace/${String(context.contextInstitutionSlug)}/knowledge`;
-
-  const [
-    { data: revision, error: revisionError },
-    { data: indexedDoc },
-    { data: webResult },
-    { data: publicationJob },
-  ] = await Promise.all([
-    supabase
-      .from("knowledge_source_revisions")
-      .select("content_checksum,created_at")
-      .eq("id", row.indexed_revision_id)
-      .eq("knowledge_space_id", space.id)
-      .maybeSingle(),
-    supabase
-      .from("knowledge_indexed_documents")
-      .select("artifact_bucket,artifact_storage_key,artifact_media_type,artifact_checksum")
-      .eq("revision_id", row.indexed_revision_id)
-      .eq("knowledge_space_id", space.id)
-      .maybeSingle(),
-    supabase
-      .from("web_scrape_item_revisions")
-      .select("id,job_id,canonical_url,final_url,markdown_excerpt,media_type")
-      .eq("promoted_revision_id", row.indexed_revision_id)
-      .eq("knowledge_source_id", sourceId)
-      .eq("knowledge_space_id", space.id)
-      .maybeSingle(),
-    supabase
-      .from("knowledge_publication_jobs")
-      .select("status,failure_code,failure_summary")
-      .eq("source_id", sourceId)
-      .eq("knowledge_space_id", space.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ]);
-  if (revisionError) throw new Error("Item pengetahuan tidak dapat dimuat.");
-
-  const provenance = mapItemProvenance(row, basePath, webResult ? webResult : null);
-  const indexedText = await loadIndexedArtifactText(supabase, indexedDoc);
-  const preview = indexedText
-    ? safePreview(indexedDoc?.artifact_media_type ?? null, indexedText)
-    : provenance.excerpt !== null
-      ? safePreview(provenance.mediaType, provenance.excerpt)
-      : safePreview(null, row.content_text ?? "");
-  const checksum =
-    (revision?.content_checksum as string | null) ??
-    (indexedDoc?.artifact_checksum as string | null) ??
-    "";
-  const activeRevisionId = row.active_revision_id ?? null;
-  const publicationJobRecord =
-    publicationJob && typeof publicationJob === "object"
-      ? (publicationJob as Record<string, unknown>)
-      : null;
-  const publicationJobFailed = publicationJobRecord?.status === "failed";
-  const failureCode =
-    row.publication_failure_code ??
-    (publicationJobFailed && typeof publicationJobRecord.failure_code === "string"
-      ? publicationJobRecord.failure_code
-      : null);
-  const failureSummary =
-    publicationJobRecord && typeof publicationJobRecord.failure_summary === "string"
-      ? publicationJobRecord.failure_summary
-      : "";
-
   return {
-    id: row.id,
-    title: row.title,
-    kind: row.kind,
-    publicationState: activeRevisionId ? "published" : "unpublished",
-    pendingAction: publicationJobFailed ? null : (row.publication_action ?? null),
-    indexedRevisionId: row.indexed_revision_id,
-    activeRevisionId,
-    updatedAt: row.updated_at,
-    checksum,
-    indexedAt: (revision?.created_at as string | null) ?? row.updated_at,
-    sourceJob: provenance.sourceJob,
-    sourceResultId: provenance.sourceResultId,
-    canonicalUrl: provenance.canonicalUrl,
-    finalUrl: provenance.finalUrl,
-    preview,
-    availableAction: activeRevisionId ? "unpublish" : "publish",
-    publicationFailure: failureCode ? { code: failureCode, summary: failureSummary } : null,
+    id: detail.id,
+    title: detail.title,
+    kind: detail.kind,
+    status: detail.status,
+    publicationState: detail.activeRevisionId ? "published" : "unpublished",
+    pendingAction: detail.pendingAction,
+    indexedRevisionId: detail.indexedRevisionId,
+    activeRevisionId: detail.activeRevisionId,
+    updatedAt: detail.updatedAt,
+    mimeType: detail.mimeType,
+    byteSize: detail.byteSize,
+    sourceUrl: detail.sourceUrl,
+    isActive: detail.isActive,
+    errorCode: detail.errorCode,
+    errorMessage: detail.errorMessage,
+    editVersion: detail.editVersion,
+    latestRevisionId: detail.latestRevisionId,
+    checksum: detail.checksum,
+    indexedAt: detail.indexedAt,
+    sourceJob:
+      detail.sourceJobId === null
+        ? null
+        : {
+            id: detail.sourceJobId,
+            href: `${basePath}/web-scraping/jobs/${detail.sourceJobId}`,
+          },
+    sourceResultId: detail.sourceResultId,
+    canonicalUrl: detail.canonicalUrl,
+    finalUrl: detail.finalUrl,
+    preview: detail.preview,
+    availableAction: detail.availableAction,
+    publicationFailure: detail.publicationFailure,
+    reviewAvailable: detail.reviewAvailable,
+    reviewStatus: detail.reviewStatus,
+    reviewError: detail.reviewError,
   };
 }
 
@@ -967,6 +880,7 @@ export async function getKnowledgeIntakeQueue(
       title: row.title,
       kind: row.kind,
       processingState: processingStateLabels[status] ?? status,
+      detailHref: `${basePath}/${row.id}`,
       reviewHref,
       updatedAt: row.updated_at,
     };

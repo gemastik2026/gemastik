@@ -52,6 +52,7 @@ const schema = z.object({
   STORAGE_BUCKET_ATTACHMENTS: z.string().min(3).default("attachments"),
   STORAGE_BUCKET_STAGING: z.string().min(3).default("attachments-staging"),
   STORAGE_BUCKET_KNOWLEDGE: z.string().min(3).default("knowledge-files"),
+  STORAGE_BUCKET_WEB_SCRAPE: z.string().min(3).default("web-scrape-files"),
   STORAGE_BUCKET_SKILLS: z.string().min(3).default("skill-packages"),
   STORAGE_BUCKET_LOGOS: z.string().min(3).default("institution-logos"),
   STORAGE_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
@@ -73,6 +74,7 @@ const schema = z.object({
   LIGHTRAG_ADAPTER_URL: optionalUrl,
   LIGHTRAG_SERVICE_TOKEN: z.string().optional(),
   FIRECRAWL_BASE_URL: optionalUrl,
+  SCREENSHOT_FALLBACK_BASE_URL: optionalUrl,
 
   BOOTSTRAP_ADMIN_EMAIL: z.email().default("admin@govagent.local"),
   BOOTSTRAP_ADMIN_PASSWORD: z.string().min(12).default("govagent-admin-2026"),

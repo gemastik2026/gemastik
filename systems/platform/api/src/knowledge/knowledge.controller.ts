@@ -166,6 +166,24 @@ export class WorkspaceKnowledgeController {
     );
   }
 
+  @Get(":sourceId")
+  async detail(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.detail(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      sourceId,
+    );
+  }
+
   @Get(":sourceId/parse")
   async parse(
     @Param("slug") slug: string,
@@ -204,6 +222,168 @@ export class WorkspaceKnowledgeController {
     response.setHeader("Content-Type", result.mimeType);
     response.setHeader("Content-Disposition", `attachment; filename="${result.filename}"`);
     response.send(result.bytes);
+  }
+
+  @Post(":sourceId/draft/save")
+  @HttpCode(200)
+  async saveDraft(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    const input = body as {
+      draftId?: string;
+      markdown?: string;
+      expectedVersion?: number;
+    };
+    if (
+      typeof input.draftId !== "string" ||
+      typeof input.markdown !== "string" ||
+      !Number.isSafeInteger(input.expectedVersion)
+    ) {
+      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    }
+    return this.knowledge.saveDraft(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      {
+        sourceId,
+        draftId: input.draftId,
+        markdown: input.markdown,
+        expectedVersion: input.expectedVersion as number,
+      },
+    );
+  }
+
+  @Post(":sourceId/draft/reset")
+  @HttpCode(200)
+  async resetDraft(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    const { draftId } = body as { draftId?: string };
+    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    const scope = {
+      actorId: user.userId,
+      portal: "workspace" as const,
+      institutionId: membership.institutionId,
+      institutionSlug: slug,
+    };
+    await this.knowledge.resetDraft(scope, { sourceId, draftId });
+    const detail = await this.knowledge.parsePreview(scope, sourceId);
+    return { markdown: detail.markdown, version: detail.version };
+  }
+
+  @Post(":sourceId/draft/reject")
+  @HttpCode(200)
+  async rejectDraft(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    const { draftId } = body as { draftId?: string };
+    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    await this.knowledge.rejectDraft(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      { sourceId, draftId },
+    );
+    return { ok: true };
+  }
+
+  @Post(":sourceId/draft/approve")
+  @HttpCode(200)
+  async approveDraft(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    const input = body as {
+      draftId?: string;
+      markdown?: string;
+      expectedVersion?: number;
+    };
+    if (
+      typeof input.draftId !== "string" ||
+      typeof input.markdown !== "string" ||
+      !Number.isSafeInteger(input.expectedVersion)
+    ) {
+      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    }
+    return this.knowledge.approveDraft(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      {
+        sourceId,
+        draftId: input.draftId,
+        markdown: input.markdown,
+        expectedVersion: input.expectedVersion as number,
+      },
+    );
+  }
+
+  @Post(":sourceId/draft/reparse")
+  @HttpCode(200)
+  async reparseDraft(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    const { contentChecksum } = body as { contentChecksum?: string };
+    if (typeof contentChecksum !== "string") {
+      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    }
+    return this.knowledge.reparseSource(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      { sourceId, contentChecksum },
+    );
+  }
+
+  @Post(":sourceId/draft/retry")
+  @HttpCode(200)
+  async retryDraft(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.retryParse(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      { sourceId },
+    );
   }
 
   @Post(":sourceId/publish")
@@ -356,6 +536,23 @@ export class PlatformKnowledgeController {
     );
   }
 
+  @Get(":sourceId")
+  async detail(
+    @Param("sourceId") sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return this.knowledge.detail(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      sourceId,
+    );
+  }
+
   @Get(":sourceId/parse")
   async parse(
     @Param("sourceId", ParseUUIDPipe) sourceId: string,
@@ -392,6 +589,142 @@ export class PlatformKnowledgeController {
     response.setHeader("Content-Type", result.mimeType);
     response.setHeader("Content-Disposition", `attachment; filename="${result.filename}"`);
     response.send(result.bytes);
+  }
+
+  @Post(":sourceId/draft/save")
+  @HttpCode(200)
+  async saveDraft(
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    const input = body as {
+      draftId?: string;
+      markdown?: string;
+      expectedVersion?: number;
+    };
+    if (
+      typeof input.draftId !== "string" ||
+      typeof input.markdown !== "string" ||
+      !Number.isSafeInteger(input.expectedVersion)
+    ) {
+      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    }
+    return this.knowledge.saveDraft(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      {
+        sourceId,
+        draftId: input.draftId,
+        markdown: input.markdown,
+        expectedVersion: input.expectedVersion as number,
+      },
+    );
+  }
+
+  @Post(":sourceId/draft/reset")
+  @HttpCode(200)
+  async resetDraft(
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    const { draftId } = body as { draftId?: string };
+    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    const scope = {
+      actorId: user,
+      portal: "platform" as const,
+      institutionId: null,
+      institutionSlug: null,
+    };
+    await this.knowledge.resetDraft(scope, { sourceId, draftId });
+    const detail = await this.knowledge.parsePreview(scope, sourceId);
+    return { markdown: detail.markdown, version: detail.version };
+  }
+
+  @Post(":sourceId/draft/reject")
+  @HttpCode(200)
+  async rejectDraft(
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    const { draftId } = body as { draftId?: string };
+    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    await this.knowledge.rejectDraft(
+      { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
+      { sourceId, draftId },
+    );
+    return { ok: true };
+  }
+
+  @Post(":sourceId/draft/approve")
+  @HttpCode(200)
+  async approveDraft(
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    const input = body as {
+      draftId?: string;
+      markdown?: string;
+      expectedVersion?: number;
+    };
+    if (
+      typeof input.draftId !== "string" ||
+      typeof input.markdown !== "string" ||
+      !Number.isSafeInteger(input.expectedVersion)
+    ) {
+      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    }
+    return this.knowledge.approveDraft(
+      { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
+      {
+        sourceId,
+        draftId: input.draftId,
+        markdown: input.markdown,
+        expectedVersion: input.expectedVersion as number,
+      },
+    );
+  }
+
+  @Post(":sourceId/draft/reparse")
+  @HttpCode(200)
+  async reparseDraft(
+    @Param("sourceId") sourceId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    const { contentChecksum } = body as { contentChecksum?: string };
+    if (typeof contentChecksum !== "string") {
+      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    }
+    return this.knowledge.reparseSource(
+      { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
+      { sourceId, contentChecksum },
+    );
+  }
+
+  @Post(":sourceId/draft/retry")
+  @HttpCode(200)
+  async retryDraft(
+    @Param("sourceId") sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return this.knowledge.retryParse(
+      { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
+      { sourceId },
+    );
   }
 
   @Post(":sourceId/publish")
