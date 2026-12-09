@@ -146,7 +146,7 @@ describe("KnowledgeWorker parse upload path", () => {
     serverEnvMock.mockReset();
     ParseClientClassMock.mockReset();
     serverEnvMock.mockReturnValue({
-      LIGHTRAG_ADAPTER_URL: "http://ai-plane-tunnel:11434",
+      LIGHTRAG_ADAPTER_URL: "http://127.0.0.1:19621",
       LIGHTRAG_SERVICE_TOKEN: "x".repeat(32),
       LIGHTRAG_SIGNING_SECRET: Buffer.alloc(32, 3).toString("base64"),
       LIGHTRAG_WORKSPACE_SECRET: Buffer.alloc(32, 4).toString("base64"),

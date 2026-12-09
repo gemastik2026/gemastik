@@ -60,7 +60,7 @@ const schema = z.object({
   GOV_AGENT_COOKIE_HASH_KEY: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
   MCP_CREDENTIAL_KEY_BASE64: base64Key.default("Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU="),
 
-  OLLAMA_BASE_URL: z.url().default("http://127.0.0.1:11434"),
+  OLLAMA_BASE_URL: z.url().default("http://127.0.0.1:21434"),
   OLLAMA_MODEL: z.string().min(1).default("gemma4:26b"),
   OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
   KNOWLEDGE_CHUNK_SIZE: z.coerce.number().int().positive().default(1_200),

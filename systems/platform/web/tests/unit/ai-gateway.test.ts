@@ -58,7 +58,7 @@ describe("AI gateway locked generation model", () => {
       headers: { "Content-Type": "application/json" },
     }));
     const gateway = createAiGateway({
-      baseUrl: "http://127.0.0.1:11434",
+      baseUrl: "http://127.0.0.1:21434",
       fetchImpl,
     });
 
@@ -66,7 +66,7 @@ describe("AI gateway locked generation model", () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("http://127.0.0.1:11434/api/generate");
+    expect(url).toBe("http://127.0.0.1:21434/api/generate");
     expect(JSON.parse(String(init.body))).toMatchObject({
       model: "gemma4:26b",
       prompt: "Jawab berdasarkan sumber resmi.",
@@ -75,9 +75,9 @@ describe("AI gateway locked generation model", () => {
     expect(JSON.parse(String(init.body)).model).toBe(GENERATION_MODEL);
   });
 
-  it("allows the internal AI-plane service name used by Compose", () => {
-    expect(normalizeOllamaBaseUrl("http://ai-plane-tunnel:11434/")).toBe(
-      "http://ai-plane-tunnel:11434",
+  it("allows the host-gateway endpoint used by Compose", () => {
+    expect(normalizeOllamaBaseUrl("http://host.docker.internal:21434/")).toBe(
+      "http://host.docker.internal:21434",
     );
   });
 
@@ -99,23 +99,23 @@ describe("AI gateway locked generation model", () => {
 describe("AI gateway tool turns", () => {
   it("posts to /api/chat, never /api/generate", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     await gateway.toolTurn(toolTurnRequest);
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("http://127.0.0.1:11434/api/chat");
+    expect(url).toBe("http://127.0.0.1:21434/api/chat");
   });
 
   it("sends the configured model, stream false, messages, and OpenAI-shaped function definitions", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     await gateway.toolTurn(toolTurnRequest);
 
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("http://127.0.0.1:11434/api/chat");
+    expect(url).toBe("http://127.0.0.1:21434/api/chat");
     const requestBody = JSON.parse(String(init.body));
     expect(requestBody.model).toBe("gemma4:26b");
     expect(requestBody.model).toBe(GENERATION_MODEL);
@@ -136,7 +136,7 @@ describe("AI gateway tool turns", () => {
 
   it("parses assistant content and message.tool_calls function name and arguments", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(chatResponse(toolTurnFixture.message));
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
 
@@ -160,7 +160,7 @@ describe("AI gateway tool turns", () => {
         },
       }],
     }));
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
 
@@ -178,7 +178,7 @@ describe("AI gateway tool turns", () => {
         { function: { name: "search_knowledge", arguments: { query: "PPID" } } },
       ],
     }));
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
 
@@ -199,7 +199,7 @@ describe("AI gateway tool turns", () => {
         signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       });
     });
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const pending = gateway.toolTurn({ ...toolTurnRequest, signal: controller.signal });
     controller.abort(new DOMException("Aborted", "AbortError"));
@@ -209,7 +209,7 @@ describe("AI gateway tool turns", () => {
 
   it("never returns thinking or places it in assistant content", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(chatResponse(toolTurnFixture.message));
-    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+    const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
 
@@ -228,7 +228,7 @@ describe("AI gateway tool turns", () => {
     ];
     for (const message of malformedArguments) {
       const fetchImpl = vi.fn().mockResolvedValue(chatResponse(message));
-      const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+      const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
       await expect(gateway.toolTurn(toolTurnRequest)).rejects.toMatchObject({
         code: "OLLAMA_RESPONSE",
       });
@@ -248,7 +248,7 @@ describe("AI gateway tool turns", () => {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }));
-      const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:11434", fetchImpl });
+      const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
       await expect(gateway.toolTurn(toolTurnRequest)).rejects.toMatchObject({
         code: "OLLAMA_RESPONSE",
       });

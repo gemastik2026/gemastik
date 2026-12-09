@@ -6,12 +6,12 @@ describe("Firecrawl health", () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
 
     await expect(checkFirecrawlHealth({
-      baseUrl: "http://firecrawl-api:3002",
+      baseUrl: "http://127.0.0.1:13002",
       fetchImpl,
     })).resolves.toMatchObject({ status: "healthy" });
 
     expect(fetchImpl).toHaveBeenCalledWith(
-      "http://firecrawl-api:3002/",
+      "http://127.0.0.1:13002/",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });
@@ -20,7 +20,7 @@ describe("Firecrawl health", () => {
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError("network unavailable"));
 
     await expect(checkFirecrawlHealth({
-      baseUrl: "http://firecrawl-api:3002",
+      baseUrl: "http://127.0.0.1:13002",
       fetchImpl,
     })).resolves.toEqual({ status: "unhealthy" });
   });

@@ -6,12 +6,22 @@ const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20),
 });
 
+const LOCAL_TUNNEL_HOSTS = new Set(["127.0.0.1", "localhost", "host.docker.internal"]);
+
+function usesLocalTunnel(value: string, port: string) {
+  const url = new URL(value);
+  return url.protocol === "http:"
+    && LOCAL_TUNNEL_HOSTS.has(url.hostname)
+    && url.port === port
+    && url.pathname === "/";
+}
+
 const serverSchema = publicSchema.extend({
   SUPABASE_SECRET_KEY: z.string().min(20),
   APP_URL: z.url(),
   OLLAMA_BASE_URL: z.string().url().refine((value) => {
     const host = new URL(value).hostname;
-    return host === "127.0.0.1" || host === "localhost" || host === "ollama" || host === "ai-plane-tunnel";
+    return LOCAL_TUNNEL_HOSTS.has(host) || host === "ollama";
   }, "OLLAMA_BASE_URL must be local"),
   OLLAMA_MODEL: z.literal(GENERATION_MODEL).default(GENERATION_MODEL),
   GOV_AGENT_COOKIE_HASH_KEY: z.string().refine(
@@ -25,8 +35,8 @@ const serverSchema = publicSchema.extend({
     "GOV_AGENT_ATTACHMENT_KEY must decode to 32 bytes",
   ),
   LIGHTRAG_ADAPTER_URL: z.string().url().refine(
-    (value) => new URL(value).hostname === "ai-plane-tunnel",
-    "LIGHTRAG_ADAPTER_URL must use the internal Tailscale egress proxy",
+    (value) => usesLocalTunnel(value, "19621"),
+    "LIGHTRAG_ADAPTER_URL must use the local SSH tunnel (host.docker.internal:19621 or 127.0.0.1:19621)",
   ),
   LIGHTRAG_SERVICE_TOKEN: z.string().min(32),
   LIGHTRAG_SIGNING_SECRET: z.string().refine(
@@ -65,13 +75,10 @@ export function serverEnv() {
 }
 
 const scrapingWorkerSchema = serverSchema.extend({
-  FIRECRAWL_BASE_URL: z.string().url().refine((value) => {
-    const url = new URL(value);
-    return url.protocol === "http:"
-      && url.hostname === "ai-plane-tunnel"
-      && url.port === "3002"
-      && url.pathname === "/";
-  }, "FIRECRAWL_BASE_URL must use the private Tailscale AI-plane egress proxy"),
+  FIRECRAWL_BASE_URL: z.string().url().refine(
+    (value) => usesLocalTunnel(value, "13002"),
+    "FIRECRAWL_BASE_URL must use the local SSH tunnel (host.docker.internal:13002 or 127.0.0.1:13002)",
+  ),
   SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
 });
 

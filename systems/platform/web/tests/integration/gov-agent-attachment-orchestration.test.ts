@@ -5,7 +5,7 @@ vi.mock("@/lib/env", () => ({
     NEXT_PUBLIC_SUPABASE_URL: "https://test.supabase.co",
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-key",
     SUPABASE_SECRET_KEY: "test-secret",
-    OLLAMA_BASE_URL: "http://127.0.0.1:11434",
+    OLLAMA_BASE_URL: "http://127.0.0.1:21434",
     OLLAMA_MODEL: "gemma4:26b",
     GOV_AGENT_ATTACHMENT_KEY: Buffer.from(new Uint8Array(32).fill(7)).toString("base64"),
   }),

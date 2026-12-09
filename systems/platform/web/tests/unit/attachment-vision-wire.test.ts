@@ -12,7 +12,7 @@ describe("Gov-Agent vision provider boundary", () => {
     const client = new OpenAI({
       apiKey: "ollama",
       dangerouslyAllowBrowser: true,
-      baseURL: "http://127.0.0.1:11434/v1",
+      baseURL: "http://127.0.0.1:21434/v1",
       fetch: vi.fn(async (_input, init) => {
         requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         return new Response(JSON.stringify({

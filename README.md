@@ -83,7 +83,7 @@ publik.
 | `dpmptsp-web` | DPMPTSP admin workspace | 8080 | admin ingress only |
 | `dpmptsp-api` | DPMPTSP | 8000 | private network only |
 | `dpmptsp-mcp-server` | DPMPTSP | 8201 | DPMPTSP ingress `/mcp`; host port only in development |
-| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; private Tailscale egress proxy |
+| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; local OpenSSH tunnel (`127.0.0.1:13002`) |
 
 ## Migration Ownership
 
@@ -264,6 +264,15 @@ Prasyarat yang harus disediakan host:
 - Ollama yang berjalan dan dapat dijangkau dari container melalui
   `AI_PLANE_OLLAMA_URL`.
 
+Di host Ollama, siapkan varian MTP yang dikunci AI Plane dengan alias
+`gemma4:26b` yang dipakai aplikasi:
+
+```bash
+ollama pull gemma4:26b-a4b-it-mtp-q4_K_M
+ollama cp gemma4:26b-a4b-it-mtp-q4_K_M gemma4:26b
+ollama pull bge-m3
+```
+
 Salin env contoh, lalu isi nilai khusus host:
 
 ```bash
@@ -317,43 +326,46 @@ docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env 
 
 ## Private AI-plane connectivity
 
-The aggregate platform uses `ai-plane-tunnel` as a private Tailscale egress
-proxy. The application-facing URLs remain unchanged:
-`http://ai-plane-tunnel:19621`, `http://ai-plane-tunnel:3002`, and
-`http://ai-plane-tunnel:11434`.
-
-```text
-platform services -> ai-plane-tunnel (Tailscale egress proxy)
-                 -> shared AI-server Tailscale FQDN
-                 -> private Serve TCP 19621/3002/11434
-                 -> AI-server loopback 9621/3002/11434
-```
-
-The owner prepares the AI server through the existing operator-only SSH
-configuration:
+Compose services reach the AI server through one local OpenSSH session. Start
+the tunnel in its own terminal before Compose and keep that session running:
 
 ```bash
-scripts/ai-plane-tailscale install
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
+npm run ai:tunnel
 ```
 
-Share only this Tailscale node. Grant the collaborator's actual email only
-TCP `19621`, `3002`, and `11434`; exclude `22` and add no tag, subnet route,
-exit-node, SSH, or Funnel capability.
+The command uses the existing `ai-server` SSH alias (including its Cloudflare
+`ProxyCommand`) and binds only to loopback:
 
-On a collaborator checkout, run the commands from the monorepo root:
+| Host tunnel | AI-server loopback | Service |
+| --- | --- | --- |
+| `127.0.0.1:19621` | `127.0.0.1:9621` | LightRAG |
+| `127.0.0.1:13002` | `127.0.0.1:3002` | Firecrawl |
+| `127.0.0.1:21434` | `127.0.0.1:11434` | Ollama |
+
+Containers consume the tunnel through `host.docker.internal` with those local
+ports. Processes that run directly on the host use `127.0.0.1` with the same
+ports.
+
+```text
+platform containers -> host.docker.internal:19621/13002/21434
+                    -> local OpenSSH forward
+                    -> AI-server loopback 9621/3002/11434
+```
+
+The SSH command uses `BatchMode`, `ExitOnForwardFailure`, and keepalive
+options. It runs in the foreground; if the session drops or a forwarded port is
+already in use, the command exits and must be restarted before AI-backed
+features become reachable again.
+
+On a fresh checkout, copy the example environment and start the tunnel before
+the stack:
 
 ```bash
 cd /path/to/gemastik
 cp .env.example .env
-# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
-./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-# Complete the printed browser login and accept the machine share.
-./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+npm run ai:tunnel
 
-# Local development: build the development images before starting the client.
+# In another terminal, local development:
 docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
 
 # Open http://localhost:3000 (use localhost, not 127.0.0.1).
@@ -369,10 +381,8 @@ production HTTPS/origin configuration:
 docker compose -f compose.yml --env-file .env up -d --build --wait
 ```
 
-Missing authentication, a revoked share, or a missing Grant leaves
-`ai-plane-tunnel` unhealthy. There is no public, Cloudflare, or credential
-fallback. Restarts and recreates may reuse the named state volume; rollback
-must stop the Tailscale service without deleting that volume.
+There is no public or credential fallback. If the tunnel is stopped, AI-backed
+features degrade safely until `npm run ai:tunnel` is running again.
 
 ## Documentation
 
@@ -380,7 +390,6 @@ must stop the Tailscale service without deleting that volume.
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
 - [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
 - [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
-- [Tailscale AI-plane Connectivity Acceptance](docs/quality/tailscale-ai-plane-connectivity-acceptance.md)
 - [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
@@ -389,7 +398,7 @@ must stop the Tailscale service without deleting that volume.
 
 - **Platform production** owns `platform-scraping-worker` — the control-plane side that enqueues, leases, and monitors scrape runs. Platform does **not** run Firecrawl itself.
 - **AI plane** owns and operates the five-service Firecrawl module (`systems/ai-plane/compose.firecrawl.yml`): API server, Playwright service, Redis, RabbitMQ, and Postgres. Only the AI-server loopback port 3002 is published.
-- **Aggregate/standalone development** uses the private Tailscale egress proxy (`ai-plane-tunnel`) to reach the AI-server Firecrawl instance.
+- **Aggregate/standalone development** uses the local OpenSSH tunnel (`npm run ai:tunnel`) to reach the AI-server Firecrawl instance.
 - **`systems/platform/scripts/firecrawl-e2e`** is the only local Firecrawl startup script — it starts an isolated Firecrawl stack for E2E tests.
 - **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in PostgreSQL.
 

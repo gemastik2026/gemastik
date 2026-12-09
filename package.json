@@ -22,6 +22,7 @@
     "dev:dpmptsp": "docker compose -f systems/dpmptsp/compose.yml -f systems/dpmptsp/compose.dev.yml --env-file systems/dpmptsp/.env up --build",
     "up": "docker compose -f compose.yml --env-file .env up -d --build",
     "up:platform": "docker compose -f systems/platform/compose.yml --env-file systems/platform/.env up -d --build",
+    "ai:tunnel": "ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:19621:127.0.0.1:9621 -L 127.0.0.1:13002:127.0.0.1:3002 -L 127.0.0.1:21434:127.0.0.1:11434 ai-server",
     "up:ai-plane": "docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env up -d --build",
     "up:ppid": "docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env up -d --build",
     "up:dukcapil": "docker compose -f systems/dukcapil/compose.yml --env-file systems/dukcapil/.env up -d --build",

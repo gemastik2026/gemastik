@@ -430,7 +430,7 @@ describe("Firecrawl AI-server migration runbook", () => {
   it("documents the AI-plane Compose file and tunnel URL", () => {
     for (const token of [
       "systems/ai-plane/compose.firecrawl.yml",
-      "http://ai-plane-tunnel:3002",
+      "http://host.docker.internal:13002",
     ]) {
       expect(allOperationalDocs).toContain(token);
     }

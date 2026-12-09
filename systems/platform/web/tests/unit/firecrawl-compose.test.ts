@@ -25,6 +25,7 @@ function publishedHostPorts(ports: unknown): string[] {
 // Baseline topology snapshot: the only published port is platform-web's host
 // port (default 3000). The worker services and the tunnel publish nothing.
 const BASELINE_PUBLISHED_PORTS: Array<[string, string[]]> = [
+  ["platform-api", ["4000"]],
   ["platform-web", ["3000"]],
 ];
 
@@ -37,22 +38,25 @@ describe("self-hosted Firecrawl deployment", () => {
     expect(compose.networks?.["firecrawl-egress"]).toBeUndefined();
     expect(compose.volumes?.firecrawl_postgres).toBeUndefined();
     expect(compose.services["platform-web"].environment!.FIRECRAWL_BASE_URL)
-      .toBe("http://ai-plane-tunnel:3002");
+      .toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
     expect(compose.services["platform-scraping-worker"].environment!.FIRECRAWL_BASE_URL)
-      .toBe("http://ai-plane-tunnel:3002");
+      .toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
     expect(compose.services["platform-knowledge-worker"].environment!.FIRECRAWL_BASE_URL)
       .toBeUndefined();
   });
 
   it("keeps the platform service set with no Vue/frontend/Nginx service", () => {
     const platformServices = Object.keys(compose.services)
-      .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
+      .filter((name) => name.startsWith("platform-"))
       .sort();
     expect(platformServices).toEqual([
-      "ai-plane-tunnel",
+      "platform-api",
       "platform-attachment-worker",
+      "platform-db",
       "platform-knowledge-worker",
       "platform-scraping-worker",
+      "platform-seaweedfs",
+      "platform-seaweedfs-s3",
       "platform-web",
     ]);
     expect(platformServices.some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);

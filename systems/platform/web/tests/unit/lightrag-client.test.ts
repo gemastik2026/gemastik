@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LightRagClient } from "@/lib/lightrag/client";
 
 const testConfig = () => ({
-  baseUrl: "http://ai-plane-tunnel:19621",
+  baseUrl: "http://127.0.0.1:19621",
   token: "s".repeat(40),
   signingSecret: Buffer.alloc(32, 9).toString("base64"),
   timeoutMs: 20_000,

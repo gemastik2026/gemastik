@@ -10,7 +10,7 @@ type FirecrawlHealthOptions = {
 };
 
 export async function checkFirecrawlHealth({
-  baseUrl = process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl-api:3002",
+  baseUrl = process.env.FIRECRAWL_BASE_URL ?? "http://127.0.0.1:13002",
   fetchImpl = fetch,
 }: FirecrawlHealthOptions = {}): Promise<ScrapingHealth["firecrawl"]> {
   const startedAt = Date.now();

@@ -8,6 +8,8 @@ describe("full-stack Ollama tunnel ownership", () => {
 
     expect(script).toContain('ollama) echo "ssh"');
     expect(script).toContain("127.0.0.1:${OLLAMA_TUNNEL_PORT}:127.0.0.1:11434");
+    expect(script).toContain("127.0.0.1:19621:127.0.0.1:9621");
+    expect(script).toContain("127.0.0.1:13002:127.0.0.1:3002");
     expect(script).toContain('*"ai-server"* ]]');
   });
 });

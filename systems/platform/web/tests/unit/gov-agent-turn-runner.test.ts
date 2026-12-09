@@ -6,7 +6,7 @@ vi.mock("@/lib/env", () => ({
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-publishable-key-12345678901234567890",
     SUPABASE_SECRET_KEY: "test-secret-key-12345678901234567890",
     GOV_AGENT_ATTACHMENT_KEY: Buffer.alloc(32, 7).toString("base64"),
-    OLLAMA_BASE_URL: "http://127.0.0.1:11434",
+    OLLAMA_BASE_URL: "http://127.0.0.1:21434",
     OLLAMA_MODEL: "gemma4:26b",
   }),
 }));
