@@ -8,7 +8,6 @@ import {
   type ManagementActorContext,
 } from "@/lib/resources/management-context";
 import type { ResourceScope } from "@/lib/resources/scope";
-import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sourceIdSchema } from "./schema";
 import type { KnowledgeRouteDescriptor } from "./types";
 
@@ -31,12 +30,6 @@ export type KnowledgeAuthorizationContext = {
   contextInstitutionSlug: string | null;
 };
 
-type SpaceRow = {
-  id: string;
-  owner_scope: "platform" | "institution";
-  institution_id: string | null;
-};
-
 const trustedKnowledgeContexts = new WeakSet<object>();
 
 function trustedKnowledgeContext(
@@ -51,14 +44,6 @@ export function isTrustedKnowledgeAuthorizationContext(
   context: unknown,
 ): context is KnowledgeAuthorizationContext {
   return typeof context === "object" && context !== null && trustedKnowledgeContexts.has(context);
-}
-
-function assertTrustedKnowledgeContext(
-  context: unknown,
-): asserts context is KnowledgeAuthorizationContext {
-  if (!isTrustedKnowledgeAuthorizationContext(context)) {
-    throw new Error("Knowledge authorization context invalid.");
-  }
 }
 
 export function createPlatformKnowledgeContext(
@@ -152,8 +137,8 @@ export function createSystemKnowledgeContext(input: {
 }
 
 /**
- * Bridges the remaining institution-scoped service callers to a context that
- * is derived from the current server session, never from their input claims.
+ * Bridges server actions to the API paths that perform the actual operation.
+ * The context is derived from the verified session, never from input claims.
  */
 export function createKnowledgeRouteDescriptor(
   context: KnowledgeAuthorizationContext,
@@ -206,167 +191,4 @@ export function knowledgeStoragePath(
   suffix: string,
 ): string {
   return knowledgeOwnerPrefix(space) + "/" + sourceId + "/" + suffix;
-}
-
-async function mapSpaceRow(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  row: SpaceRow,
-): Promise<KnowledgeSpace> {
-  if (row.owner_scope === "platform") {
-    return {
-      id: row.id,
-      ownerScope: "platform",
-      institutionId: null,
-      institutionSlug: null,
-      institutionName: null,
-      institutionStatus: null,
-    };
-  }
-  const institutionId = row.institution_id;
-  if (!institutionId) throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
-  const { data, error } = await supabase
-    .from("institutions")
-    .select("id,slug,name,status")
-    .eq("id", institutionId)
-    .maybeSingle();
-  if (error || !data) {
-    throw new Error("Ruang pengetahuan tidak dapat dimuat.");
-  }
-  const institution = data;
-  return {
-    id: row.id,
-    ownerScope: "institution",
-    institutionId,
-    institutionSlug: institution.slug,
-    institutionName: institution.name,
-    institutionStatus: institution.status,
-  };
-}
-
-async function loadSpaceById(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  spaceId: string,
-): Promise<KnowledgeSpace | null> {
-  const { data, error } = await supabase
-    .from("knowledge_spaces")
-    .select("id,owner_scope,institution_id")
-    .eq("id", spaceId)
-    .maybeSingle();
-  if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
-  if (!data) return null;
-  return mapSpaceRow(supabase, data);
-}
-
-/** Loads the Space for the context's scope. Reads may be empty before the
- * first create. Returns null when the Space has not been created yet. */
-export async function findKnowledgeSpaceForScope(
-  context: KnowledgeAuthorizationContext,
-  supabase: ReturnType<typeof createAdminSupabase> = createAdminSupabase(),
-): Promise<KnowledgeSpace | null> {
-  assertTrustedKnowledgeContext(context);
-  if (context.management.kind === "platform_admin") {
-    const query = supabase.from("knowledge_spaces").select("id,owner_scope,institution_id");
-    const scopedQuery = context.contextInstitutionId
-      ? query.eq("owner_scope", "institution").eq("institution_id", context.contextInstitutionId)
-      : query.eq("owner_scope", "platform").is("institution_id", null);
-    const { data, error } = await scopedQuery.maybeSingle();
-    if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
-    if (!data) return null;
-    return mapSpaceRow(supabase, data);
-  }
-  const institutionId = context.management.scope.institutionId;
-  const { data, error } = await supabase
-    .from("knowledge_spaces")
-    .select("id,owner_scope,institution_id")
-    .eq("owner_scope", "institution")
-    .eq("institution_id", institutionId)
-    .maybeSingle();
-  if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
-  if (!data) return null;
-  return mapSpaceRow(supabase, data);
-}
-
-/** Resolves the target Space for a create. Institution creates insert a Space
- * directly and, on the one-institution unique conflict, load the existing
- * Space that a concurrent transaction committed. */
-export async function ensureKnowledgeSpaceForCreate(
-  context: KnowledgeAuthorizationContext,
-  supabase: ReturnType<typeof createAdminSupabase> = createAdminSupabase(),
-): Promise<KnowledgeSpace> {
-  assertTrustedKnowledgeContext(context);
-  if (context.management.kind === "platform_admin") {
-    const existing = await findKnowledgeSpaceForScope(context, supabase);
-    if (existing) return existing;
-
-    if (!context.contextInstitutionId) {
-      throw new Error("PLATFORM_KNOWLEDGE_SPACE_NOT_FOUND");
-    }
-
-    const { data: created, error } = await supabase
-      .from("knowledge_spaces")
-      .insert({ owner_scope: "institution", institution_id: context.contextInstitutionId })
-      .select("id,owner_scope,institution_id")
-      .single();
-    if (error) {
-      if (error.code === "23505") {
-        const loaded = await findKnowledgeSpaceForScope(context, supabase);
-        if (loaded) return loaded;
-      }
-      throw new Error("Ruang pengetahuan tidak dapat dibuat.");
-    }
-    return mapSpaceRow(supabase, created);
-  }
-
-  const existing = await findKnowledgeSpaceForScope(context, supabase);
-  if (existing) return existing;
-
-  const institutionId = context.management.scope.institutionId;
-  const { data: created, error } = await supabase
-    .from("knowledge_spaces")
-    .insert({ owner_scope: "institution", institution_id: institutionId })
-    .select("id,owner_scope,institution_id")
-    .single();
-  if (error) {
-    if (error.code === "23505") {
-      const loaded = await findKnowledgeSpaceForScope(context, supabase);
-      if (loaded) return loaded;
-    }
-    throw new Error("Ruang pengetahuan tidak dapat dibuat.");
-  }
-  return mapSpaceRow(supabase, created);
-}
-
-/** Loads a Space by its id without authorization. Returns null when missing. */
-export async function loadKnowledgeSpaceById(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  spaceId: string,
-): Promise<KnowledgeSpace | null> {
-  return loadSpaceById(supabase, spaceId);
-}
-
-/** Loads the Space for a target source and authorizes the context against it.
- * Missing and foreign targets both return not-found so their identity is not
- * leaked. */
-export async function loadKnowledgeSpaceForResource(
-  input: {
-    context: KnowledgeAuthorizationContext;
-    sourceId: string;
-  },
-  supabase: ReturnType<typeof createAdminSupabase> = createAdminSupabase(),
-): Promise<KnowledgeSpace> {
-  assertTrustedKnowledgeContext(input.context);
-  const sourceId = sourceIdSchema.parse(input.sourceId);
-  const { data: source, error } = await supabase
-    .from("knowledge_sources")
-    .select("id,knowledge_space_id")
-    .eq("id", sourceId)
-    .maybeSingle();
-  if (error || !source || !source.knowledge_space_id) {
-    throw new Error("Sumber tidak ditemukan.");
-  }
-  const space = await loadSpaceById(supabase, source.knowledge_space_id);
-  if (!space || !canManageKnowledgeSpace(input.context, space)) {
-    throw new Error("Sumber tidak ditemukan.");
-  }
-  return space;
 }

@@ -109,7 +109,7 @@ function tests(environment) {
     rules: {
       /*
        * Test doubles are intentionally dynamically shaped: fixtures build
-       * partial Supabase/HTTP clients, `vi.fn()` stubs are untyped on
+       * partial HTTP/API clients, `vi.fn()` stubs are untyped on
        * purpose, and async stubs frequently exist only to satisfy a
        * promise-returning signature. Enforcing the strict type-checked
        * rules here only produces noise, so they are relaxed for tests

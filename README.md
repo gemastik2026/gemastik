@@ -61,7 +61,7 @@ publik.
 | `npm run lint:docker`         | Lint seluruh Dockerfile dengan Hadolint                         |
 | `npm run quality`             | Lint/typecheck JS/TS, format, Python, SQL, dan Docker sekaligus |
 | `npm test`                    | Run all tests                                                   |
-| `npm run test:ppid-setup`      | Install PPID test dependencies                                  |
+| `npm run test:ppid-setup`     | Install PPID test dependencies                                  |
 | `npm run test:ppid-api`       | PPID API tests only                                             |
 | `npm run verify`              | Full verification suite                                         |
 
@@ -241,26 +241,25 @@ Dukcapil and DPMPTSP apply the same boundary: their MCP server receives only
 their institution Integration API token, while the Platform stores only the
 institution MCP bearer credential.
 
-PPID database objects live in the dedicated `ppid` schema of the shared
-Supabase project, separate from Platform tables in `public`. The `ppid_app`
-runtime role holds privileges only inside the `ppid` schema
-(`search_path=ppid`, no GRANTs in `public`), so PPID tables are invisible to
-the Supabase Data API and unreachable through Platform credentials.
+PPID database objects live in the dedicated `ppid` schema of its managed
+PostgreSQL database, while Platform owns a separate standalone PostgreSQL
+database. The `ppid_app` runtime role holds privileges only inside the `ppid`
+schema (`search_path=ppid`, no GRANTs in `public`), so PPID tables are
+unreachable through Platform credentials.
 
 ## Secret Ownership
 
-| Secret                                 | Platform               | PPID                      |
-| -------------------------------------- | ---------------------- | ------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | web                    | —                         |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                    | —                         |
-| `SUPABASE_SECRET_KEY`                  | web, knowledge-worker  | —                         |
-| `APP_URL`                              | web, knowledge-worker  | —                         |
-| `POSTGRES_*`                           | —                      | ppid-api only             |
-| `SECRET_KEY`                           | —                      | ppid-api                  |
-| `PPID_INTEGRATION_TOKEN`               | —                      | ppid-api, ppid-mcp-server |
-| `PPID_MCP_ACCESS_TOKEN`                | web (credential value) | ppid-mcp-server           |
-| `PPID_MCP_ACCESS_TOKEN_NEXT`           | —                      | ppid-mcp-server           |
-| `DATABASE_MIGRATION_URL`               | —                      | ppid-api (one-shot)       |
+| Secret                       | Platform               | PPID                      |
+| ---------------------------- | ---------------------- | ------------------------- |
+| `DATABASE_URL`               | API, workers           | —                         |
+| `STORAGE_*`                  | API, workers           | —                         |
+| `APP_URL`                    | web, API               | —                         |
+| `POSTGRES_*`                 | —                      | ppid-api only             |
+| `SECRET_KEY`                 | —                      | ppid-api                  |
+| `PPID_INTEGRATION_TOKEN`     | —                      | ppid-api, ppid-mcp-server |
+| `PPID_MCP_ACCESS_TOKEN`      | web (credential value) | ppid-mcp-server           |
+| `PPID_MCP_ACCESS_TOKEN_NEXT` | —                      | ppid-mcp-server           |
+| `DATABASE_MIGRATION_URL`     | —                      | ppid-api (one-shot)       |
 
 Database credentials (`POSTGRES_*`, `DATABASE_*`) appear only on `ppid-api`.
 
@@ -285,46 +284,20 @@ Two distinct credentials control PPID MCP access:
 
 ## Bootstrap
 
-### Aggregate development
+Bootstrap is owned by the NestJS platform API. The Compose command
+`platform-api` runs TypeORM migrations and the idempotent bootstrap before
+starting the server. The same steps can be run directly:
 
 ```bash
-docker compose -f compose.yml -f compose.dev.yml --env-file .env exec \
-  -e PPID_MVP_FIXTURE_CONFIRMED=true \
-  -e PPID_ADAPTER_ENDPOINT=http://ppid-mcp-server:8001/mcp \
-  -e PPID_ADAPTER_BEARER_TOKEN \
-  platform-web \
-  npm run bootstrap:ppid-mvp --workspace @gemastik/platform-web -- \
-  ppid /usr/src/app/systems/platform/web/README.md
+npm run migration:run --workspace @gemastik/platform-api
+npm run bootstrap --workspace @gemastik/platform-api
 ```
 
-The command updates an existing `PPID Adapter`, invalidates stale discovery/mappings,
-checks health, discovers all eight tools at a new revision, rebuilds mappings, runs
-required scenarios, and republishes.
-
-### Dukcapil or DPMPTSP bootstrap
-
-The institution bootstrap discovers the nine qualified tools from the selected
-institution MCP, verifies the catalog, and only then publishes three
-institution-scoped Skills. It never accepts database or Integration API
-credentials from the Platform.
-
-```bash
-npm run bootstrap:institution-mvp --workspace @gemastik/platform-web -- \
-  dukcapil systems/dukcapil/README.md
-npm run bootstrap:institution-mvp --workspace @gemastik/platform-web -- \
-  dpmptsp systems/dpmptsp/README.md
-```
-
-Set `DUKCAPIL_ADAPTER_*` or `DPMPTSP_ADAPTER_*` in the Platform environment;
-the bearer token must be at least 32 characters. The service brief path can be
-any approved Markdown source owned by the institution.
-
-### Deployed PPID endpoint
-
-```bash
-npm run bootstrap:ppid-mvp --workspace @gemastik/platform-web -- \
-  ppid https://<host-milik-ppid>/mcp
-```
+Bootstrap creates the configured platform admin, institution, global agent,
+Knowledge spaces, and optional MCP connection from the `BOOTSTRAP_*`
+environment variables. Additional institutions and institution admins are
+created through the Platform management UI or the guarded
+`/api/platform/institutions` endpoints.
 
 ## Failure Behavior
 
