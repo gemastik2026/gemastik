@@ -33,6 +33,7 @@ import {
   validateSkillFromApi,
 } from "@/lib/skills/api-client";
 import { apiServerRequest } from "@/lib/api/server-request";
+import { withComputedIntegrity } from "@/lib/skills/integrity";
 
 function revalidateSkillPortals(scope: ResourceScope, skillId?: string) {
   for (const path of resourceRevalidationPaths({ domain: "skills", scope, resourceId: skillId })) {
@@ -117,7 +118,7 @@ export async function saveSkillAction(
     expectedLockVersion: state.expectedLockVersion,
     source: state.source,
     ownerInstitutionId,
-    files: state.files as SkillWorkingFile[],
+    files: withComputedIntegrity(state.files) as SkillWorkingFile[],
   });
 
   if (result.status === "success") {
@@ -171,7 +172,7 @@ export async function saveSkillStudioAction(state: SkillStudioState): Promise<
     packageId: null,
     packageRevisionId: null,
     stagedUploadId: null,
-    expectedLockVersion: lockVersion ?? 1,
+    expectedLockVersion: skillId ? (lockVersion ?? 1) : 0,
     activePath: "SKILL.md",
     files: files.map(({ origin: _origin, ...rest }) => rest),
     validation: { status: "valid", errors: [], warnings: [] },
@@ -420,6 +421,8 @@ export async function inspectSkillUploadStudioAction(formData: FormData): Promis
 > {
   const result = await inspectSkillUploadAction(formData);
   if (result.status === "success") {
+    const entry = formData.get("package");
+    const fileName = entry instanceof File ? entry.name : "";
     const files: SkillWorkingFile[] = result.data.files.map((f) => ({
       ...f,
       stagedFileToken: null,
@@ -432,7 +435,7 @@ export async function inspectSkillUploadStudioAction(formData: FormData): Promis
     }));
     return managementSuccess(result.message, {
       importId: crypto.randomUUID(),
-      kind: "entrypoint",
+      kind: /\.zip$/i.test(fileName) ? "package" : "entrypoint",
       files,
       rootChecksum: result.data.rootChecksum,
       validation: result.data.validation,
@@ -445,7 +448,7 @@ export async function validateSkillStudioAction(
   files: SkillWorkingFile[],
 ): Promise<ManagementActionResult<SkillValidationResult>> {
   const management = await requirePlatformManagementContext();
-  const validation = await validateSkillFromApi(management, files);
+  const validation = await validateSkillFromApi(management, withComputedIntegrity(files));
   return managementSuccess("Validasi selesai.", validation);
 }
 
