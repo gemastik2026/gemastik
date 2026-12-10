@@ -1,0 +1,593 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "2",
+  "maxRequestBytes": 25165824,
+  "maxResponseBytes": 65536,
+  "tools": [
+    {
+      "name": "ppid.validate_information_request",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": { "$ref": "#/$defs/partialDraft" },
+      "outputSchema": { "$ref": "#/$defs/validationEnvelope" }
+    },
+    {
+      "name": "ppid.create_information_request",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "gov.gemastik/validationTool": "ppid.validate_information_request",
+        "gov.gemastik/documentPolicy": {
+          "ktp": { "required": true, "format": ["pdf", "jpeg", "png"], "maxBytes": 5242880 },
+          "tor": { "required": false, "format": ["pdf", "docx"], "maxBytes": 10485760 }
+        }
+      },
+      "inputSchema": { "$ref": "#/$defs/createInput" },
+      "outputSchema": { "$ref": "#/$defs/createEnvelope" }
+    },
+    {
+      "name": "ppid.validate_objection",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": { "$ref": "#/$defs/partialObjectionDraft" },
+      "outputSchema": { "$ref": "#/$defs/validationEnvelope" }
+    },
+    {
+      "name": "ppid.create_objection",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "gov.gemastik/validationTool": "ppid.validate_objection",
+        "gov.gemastik/documentPolicy": {
+          "ktp": { "required": false, "format": ["pdf", "jpeg", "png"], "maxBytes": 5242880 },
+          "dokumen_pendukung": {
+            "required": false,
+            "format": ["pdf", "docx"],
+            "maxBytes": 10485760
+          }
+        }
+      },
+      "inputSchema": { "$ref": "#/$defs/createObjectionInput" },
+      "outputSchema": { "$ref": "#/$defs/createEnvelope" }
+    },
+    {
+      "name": "ppid.lookup_status",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": { "$ref": "#/$defs/lookup" },
+      "outputSchema": { "$ref": "#/$defs/statusEnvelope" }
+    },
+    {
+      "name": "ppid.search_public_information",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": { "$ref": "#/$defs/publicInformationSearch" },
+      "outputSchema": { "$ref": "#/$defs/publicInformationSearchEnvelope" }
+    },
+    {
+      "name": "ppid.get_service_statistics",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": { "$ref": "#/$defs/emptyInput" },
+      "outputSchema": { "$ref": "#/$defs/serviceStatisticsEnvelope" }
+    },
+    {
+      "name": "ppid.reconcile_information_request",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": { "$ref": "#/$defs/reconcile" },
+      "outputSchema": { "$ref": "#/$defs/statusEnvelope" }
+    }
+  ],
+  "$defs": {
+    "draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nama_lengkap",
+        "nik",
+        "alamat",
+        "pekerjaan",
+        "no_telpon",
+        "email",
+        "rincian_informasi",
+        "tujuan_penggunaan",
+        "cara_memperoleh",
+        "cara_mendapatkan_salinan"
+      ],
+      "properties": {
+        "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "pekerjaan": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "no_telpon": { "type": "string", "pattern": "^[0-9]{8,15}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "rincian_informasi": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
+        "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] }
+      }
+    },
+    "partialDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "pekerjaan": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "no_telpon": { "type": "string", "pattern": "^[0-9]{8,15}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "rincian_informasi": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
+        "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] }
+      }
+    },
+    "lookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true }
+      },
+      "anyOf": [
+        {
+          "required": ["ticket_number"],
+          "properties": { "ticket_number": {} }
+        },
+        {
+          "required": ["nik"],
+          "properties": {
+            "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+            "page": { "type": "integer", "minimum": 1, "default": 1 },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
+          }
+        }
+      ]
+    },
+    "reconcile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idempotency_key"],
+      "properties": { "idempotency_key": { "type": "string", "format": "uuid" } }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valid", "missing_fields"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "missing_fields": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "maxLength": 100 }
+        },
+        "issues": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "maxLength": 240 }
+        }
+      }
+    },
+    "safeStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "ticket_number",
+        "parent_ticket_number",
+        "rincian_informasi",
+        "objection_type",
+        "objection_reason",
+        "status",
+        "created_at",
+        "processed_at",
+        "admin_response",
+        "rejection_reason"
+      ],
+      "properties": {
+        "record_type": { "enum": ["information_request", "objection"] },
+        "ticket_number": { "type": "string" },
+        "parent_ticket_number": { "type": ["string", "null"] },
+        "rincian_informasi": { "type": "string" },
+        "objection_type": { "type": ["string", "null"] },
+        "objection_reason": { "type": ["string", "null"] },
+        "status": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "processed_at": { "type": ["string", "null"], "format": "date-time" },
+        "admin_response": { "type": ["string", "null"] },
+        "rejection_reason": { "type": ["string", "null"] }
+      }
+    },
+    "statusPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "page", "page_size", "total_items", "total_pages"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/safeStatus" }
+        },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "total_items": { "type": "integer", "minimum": 0 },
+        "total_pages": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "documentAttachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "sha256", "filename", "mime_type"],
+      "properties": {
+        "data": { "type": "string", "contentEncoding": "base64" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mime_type": { "type": "string", "minLength": 1, "maxLength": 127 }
+      }
+    },
+    "createInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nama_lengkap",
+        "nik",
+        "alamat",
+        "pekerjaan",
+        "no_telpon",
+        "email",
+        "rincian_informasi",
+        "tujuan_penggunaan",
+        "cara_memperoleh",
+        "cara_mendapatkan_salinan",
+        "idempotency_key",
+        "ktp"
+      ],
+      "properties": {
+        "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "pekerjaan": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "no_telpon": { "type": "string", "pattern": "^[0-9]{8,15}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "rincian_informasi": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
+        "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] },
+        "idempotency_key": { "type": "string", "format": "uuid" },
+        "ktp": { "$ref": "#/$defs/documentAttachment" },
+        "tor": { "$ref": "#/$defs/documentAttachment" }
+      }
+    },
+    "createObjectionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nomor_permohonan",
+        "nama_lengkap",
+        "email",
+        "alamat",
+        "no_telpon",
+        "jenis_keberatan",
+        "alasan_keberatan",
+        "kasus_posisi",
+        "idempotency_key"
+      ],
+      "properties": {
+        "nomor_permohonan": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 255 },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "alamat": { "type": "string", "minLength": 5, "maxLength": 5000 },
+        "no_telpon": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "jenis_keberatan": {
+          "enum": [
+            "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
+            "Tidak disediakannya informasi berkala",
+            "Tidak ditanggapinya permintaan informasi",
+            "Permintaan informasi ditanggapi tidak sebagaimana yang diminta",
+            "Tidak dipenuhinya permintaan informasi",
+            "Pengenaan biaya yang tidak wajar",
+            "Penyampaian informasi yang melebihi waktu yang diatur"
+          ]
+        },
+        "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "idempotency_key": { "type": "string", "format": "uuid" },
+        "ktp": { "$ref": "#/$defs/documentAttachment" },
+        "dokumen_pendukung": { "$ref": "#/$defs/documentAttachment" }
+      }
+    },
+    "partialObjectionDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nomor_permohonan": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 255 },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "alamat": { "type": "string", "minLength": 5, "maxLength": 5000 },
+        "no_telpon": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "jenis_keberatan": {
+          "enum": [
+            "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
+            "Tidak disediakannya informasi berkala",
+            "Tidak ditanggapinya permintaan informasi",
+            "Permintaan informasi ditanggapi tidak sebagaimana yang diminta",
+            "Tidak dipenuhinya permintaan informasi",
+            "Pengenaan biaya yang tidak wajar",
+            "Penyampaian informasi yang melebihi waktu yang diatur"
+          ]
+        },
+        "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 }
+      }
+    },
+    "emptyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "publicInformationSearch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "search": { "type": "string", "maxLength": 500 },
+        "decision": { "enum": ["all", "approved", "rejected"], "default": "all" },
+        "page": { "type": "integer", "minimum": 1, "default": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+        "year": { "type": "string", "pattern": "^[0-9]{4}$" }
+      }
+    },
+    "publicInformationItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_number", "rincian_informasi", "status", "created_at", "processed_at"],
+      "properties": {
+        "ticket_number": { "type": "string" },
+        "rincian_informasi": { "type": "string" },
+        "status": { "enum": ["approved", "rejected"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "processed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "publicInformationSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "total", "page", "page_size", "years"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/publicInformationItem" }
+        },
+        "total": { "type": "integer", "minimum": 0 },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "years": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 2000, "maximum": 2100 }
+        }
+      }
+    },
+    "requestStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "pending", "approved", "rejected"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "approved": { "type": "integer", "minimum": 0 },
+        "rejected": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "objectionStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "pending", "responded"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "responded": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "serviceStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["information_requests", "objections"],
+      "properties": {
+        "information_requests": { "$ref": "#/$defs/requestStatistics" },
+        "objections": { "$ref": "#/$defs/objectionStatistics" }
+      }
+    },
+    "createResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "ticket_number"],
+      "properties": {
+        "status": { "enum": ["submitted", "duplicate", "unknown"] },
+        "ticket_number": { "type": "string" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {
+          "enum": [
+            "INVALID_INPUT",
+            "AUTHENTICATION_FAILED",
+            "RATE_LIMITED",
+            "IDEMPOTENCY_CONFLICT",
+            "NOT_FOUND",
+            "TEMPORARY_FAILURE",
+            "MUTATION_RESULT_UNKNOWN",
+            "RECONCILIATION_INCONSISTENT",
+            "UPSTREAM_CONTRACT_INVALID"
+          ]
+        },
+        "message": { "type": "string", "maxLength": 500 },
+        "retryable": { "type": "boolean" },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fields", "issues"],
+          "properties": {
+            "fields": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "maxLength": 100 }
+            },
+            "issues": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "maxLength": 240 }
+            }
+          }
+        }
+      }
+    },
+    "validationEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/validation" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "createEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/createResult" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "statusEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/statusPage" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "publicInformationSearchEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/publicInformationSearchResult" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "serviceStatisticsEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/serviceStatistics" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    }
+  }
+}

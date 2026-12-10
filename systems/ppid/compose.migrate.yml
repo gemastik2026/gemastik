@@ -1,4 +1,0 @@
-services:
-  ppid-api:
-    environment:
-      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:?Set owner connection URL for Alembic}

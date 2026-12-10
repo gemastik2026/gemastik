@@ -8,7 +8,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 /*
- * Shared flat ESLint configuration for the eight Gemastik workspaces.
+ * Shared flat ESLint configuration for the nine Gemastik workspaces.
  *
  * Each workspace keeps a tiny eslint.config.mjs that calls one of the
  * factories below with its own directory as tsconfigRootDir. Keeping the

@@ -3,8 +3,8 @@ title Permohonan Informasi dan Status Privat
 actor Pemohon
 actor Admin
 participant "React/Nginx" as UI
-participant FastAPI as API
-database "Supabase PostgreSQL" as DB
+participant "NestJS API" as API
+database "PostgreSQL PPID" as DB
 collections "Private Storage" as Files
 Pemohon -> UI : kirim formulir + KTP/ToR
 UI -> API : POST /api/public/permohonan

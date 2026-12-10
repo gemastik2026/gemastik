@@ -599,7 +599,13 @@ function registerPpidTools(
         const safe = data.map(projectSafeStatus);
         return result(contracts, "ppid.reconcile_information_request", {
           success: true,
-          data: toRecord(safe),
+          data: {
+            items: safe,
+            page: 1,
+            page_size: Math.min(Math.max(safe.length, 1), 10),
+            total_items: safe.length,
+            total_pages: safe.length > 0 ? 1 : 0,
+          },
         });
       } catch (err) {
         if (err instanceof PpidError) {
