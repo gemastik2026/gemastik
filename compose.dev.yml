@@ -106,6 +106,10 @@ services:
   ppid-mcp-server:
     build:
       target: development
+    command:
+      - sh
+      - -c
+      - npm run dev --workspace @gemastik/ppid-mcp-server
     ports:
       - "${PPID_MCP_PORT:-8001}:8001"
     environment:
@@ -126,18 +130,34 @@ services:
       - ./contracts:/usr/src/app/contracts
       - ppid_mcp_node_modules:/usr/src/app/node_modules
 
+  ppid-db:
+    ports:
+      - "${PPID_DB_PORT:-5433}:5432"
+
   ppid-api:
     build:
       target: development
+    command:
+      - sh
+      - -c
+      - >-
+        npm run migration:run --workspace @gemastik/ppid-api &&
+        npm run bootstrap --workspace @gemastik/ppid-api &&
+        npm run dev --workspace @gemastik/ppid-api
     environment:
+      NODE_ENV: development
       ENVIRONMENT: development
+      DATABASE_URL: postgres://${PPID_POSTGRES_USER:-ppid}:${PPID_POSTGRES_PASSWORD:?Set PPID_POSTGRES_PASSWORD}@ppid-db:5432/${PPID_POSTGRES_DB:-ppid}
+      DATABASE_SSL: "false"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8000}
       COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: strict
       UPLOAD_DIR: /app/uploads
     ports:
       - "8000:8000"
     volumes:
-      - ./systems/ppid/api:/app
+      - ./systems/ppid/api:/usr/src/app/systems/ppid/api
+      - ppid_api_node_modules:/usr/src/app/node_modules
       - ppid_uploads_dev:/app/uploads
 
   ppid-web:
@@ -256,6 +276,7 @@ volumes:
   platform_api_node_modules:
   platform_web_node_modules:
   platform_web_next:
+  ppid_api_node_modules:
   ppid_mcp_node_modules:
   ppid_uploads_dev:
   ppid_web_node_modules:

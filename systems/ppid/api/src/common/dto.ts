@@ -1,0 +1,251 @@
+import { Transform, Type } from "class-transformer";
+import {
+  IsBoolean,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from "class-validator";
+import { JENIS_KEBERATAN } from "../objections/objection.entity";
+
+export const ACQUISITION_METHODS = ["melihat_membaca", "mendengarkan", "salinan"] as const;
+export const COPY_METHODS = ["ambil_langsung", "email", "pos", "kurir"] as const;
+
+export class InformationRequestDraftDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  nama_lengkap!: string;
+
+  @IsString()
+  @Matches(/^\d{16}$/)
+  nik!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(5000)
+  alamat!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  pekerjaan!: string;
+
+  @IsString()
+  @Matches(/^\d{8,15}$/)
+  no_telpon!: string;
+
+  @IsString()
+  @MaxLength(255)
+  email!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20_000)
+  rincian_informasi!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20_000)
+  tujuan_penggunaan!: string;
+
+  @IsIn(ACQUISITION_METHODS)
+  cara_memperoleh!: (typeof ACQUISITION_METHODS)[number];
+
+  @IsIn(COPY_METHODS)
+  cara_mendapatkan_salinan!: (typeof COPY_METHODS)[number];
+}
+
+export class ObjectionDraftDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim().toUpperCase() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  nomor_permohonan!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(255)
+  nama_lengkap!: string;
+
+  @IsString()
+  @IsEmail()
+  @MaxLength(255)
+  email!: string;
+
+  @IsString()
+  @MinLength(5)
+  @MaxLength(5000)
+  alamat!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(30)
+  @Matches(/^\+?[0-9][0-9\s().-]{7,24}$/)
+  no_telpon!: string;
+
+  @IsIn(JENIS_KEBERATAN)
+  jenis_keberatan!: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(20_000)
+  alasan_keberatan!: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(20_000)
+  kasus_posisi!: string;
+}
+
+export class PublicObjectionSubmissionDto extends ObjectionDraftDto {
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value === "boolean") return value;
+    if (typeof value === "string") return value.trim().toLowerCase() === "true";
+    return value;
+  })
+  @IsBoolean()
+  pernyataan_disetujui!: boolean;
+}
+
+export class StatusLookupDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim().toUpperCase() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  ticket_number!: string;
+
+  @IsString()
+  @Matches(/^\d{16}$/)
+  nik!: string;
+}
+
+export class RejectRequestDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20_000)
+  rejection_reason!: string;
+}
+
+export class RespondObjectionDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20_000)
+  admin_response!: string;
+}
+
+export class AdminRequestListQueryDto {
+  @IsOptional()
+  @IsString()
+  status_filter?: string;
+
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page_size: number = 10;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+}
+
+export class AdminObjectionListQueryDto {
+  @IsOptional()
+  @IsString()
+  status: string = "pending";
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page_size: number = 10;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+}
+
+export class PublicArchiveQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  page_size: number = 10;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  decision: string = "all";
+
+  @IsOptional()
+  @IsString()
+  year?: string;
+}
+
+export class DashboardActivityQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  days: number = 30;
+}
+
+export class RecentQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit: number = 5;
+}
+
+export class LoginDto {
+  @Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  username!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(256)
+  password!: string;
+}

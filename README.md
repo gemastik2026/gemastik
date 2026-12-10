@@ -33,41 +33,42 @@ publik.
 ## Prasyarat
 
 - Node.js 22+ dan npm 10+
-- Python 3.13+
+- Python 3.13+ (hanya untuk Dukcapil, DPMPTSP, dan AI Plane)
 - Docker Compose 2.20+
 
 ## Quick Start
 
-| Perintah                      | Keterangan                                                      |
-| ----------------------------- | --------------------------------------------------------------- |
-| `npm run dev`                 | Aggregate development stack                                     |
-| `npm run dev:platform`        | Platform only                                                   |
-| `npm run dev:ppid`            | PPID only                                                       |
-| `npm run dev:dukcapil`        | Dukcapil only                                                   |
-| `npm run dev:dpmptsp`         | DPMPTSP only                                                    |
-| `npm run up`                  | Aggregate production                                            |
-| `npm run up:platform`         | Platform production                                             |
-| `npm run up:ai-plane`         | AI Plane production (dengan Firecrawl)                          |
-| `npm run up:ppid`             | PPID production                                                 |
-| `npm run build`               | Build all images                                                |
-| `npm run lint`                | Lint all workspaces                                             |
-| `npm run typecheck`           | Typecheck all workspaces                                        |
-| `npm run format`              | Tulis ulang format Prettier                                     |
-| `npm run format:check`        | Periksa format tanpa menulis                                    |
-| `npm run lint:python`         | Lint seluruh berkas Python dengan Ruff                          |
-| `npm run format:python`       | Tulis ulang format Python dengan Ruff                           |
-| `npm run format:check:python` | Periksa format Python tanpa menulis                             |
-| `npm run lint:sql`            | Lint seluruh berkas SQL dengan SQLFluff                         |
-| `npm run lint:docker`         | Lint seluruh Dockerfile dengan Hadolint                         |
-| `npm run quality`             | Lint/typecheck JS/TS, format, Python, SQL, dan Docker sekaligus |
-| `npm test`                    | Run all tests                                                   |
-| `npm run test:ppid-setup`     | Install PPID test dependencies                                  |
-| `npm run test:ppid-api`       | PPID API tests only                                             |
-| `npm run verify`              | Full verification suite                                         |
+| Perintah                        | Keterangan                                                      |
+| ------------------------------- | --------------------------------------------------------------- |
+| `npm run dev`                   | Aggregate development stack                                     |
+| `npm run dev:platform`          | Platform only                                                   |
+| `npm run dev:ppid`              | PPID only                                                       |
+| `npm run dev:dukcapil`          | Dukcapil only                                                   |
+| `npm run dev:dpmptsp`           | DPMPTSP only                                                    |
+| `npm run up`                    | Aggregate production                                            |
+| `npm run up:platform`           | Platform production                                             |
+| `npm run up:ai-plane`           | AI Plane production (dengan Firecrawl)                          |
+| `npm run up:ppid`               | PPID production                                                 |
+| `npm run build`                 | Build all images                                                |
+| `npm run lint`                  | Lint all workspaces                                             |
+| `npm run typecheck`             | Typecheck all workspaces                                        |
+| `npm run format`                | Tulis ulang format Prettier                                     |
+| `npm run format:check`          | Periksa format tanpa menulis                                    |
+| `npm run lint:python`           | Lint seluruh berkas Python dengan Ruff                          |
+| `npm run format:python`         | Tulis ulang format Python dengan Ruff                           |
+| `npm run format:check:python`   | Periksa format Python tanpa menulis                             |
+| `npm run lint:sql`              | Lint seluruh berkas SQL dengan SQLFluff                         |
+| `npm run lint:docker`           | Lint seluruh Dockerfile dengan Hadolint                         |
+| `npm run quality`               | Lint/typecheck JS/TS, format, Python, SQL, dan Docker sekaligus |
+| `npm test`                      | Run all tests                                                   |
+| `npm run test:ppid-api`         | PPID API tests with real PostgreSQL                             |
+| `npm run test:ppid-cross-plane` | MCP client -> MCP -> API -> PostgreSQL verification             |
+| `npm run verify`                | Full verification suite                                         |
 
-Jalankan `npm run test:ppid-setup` di lingkungan Bash dengan Python 3 sebelum
-menjalankan `npm test`, `npm run verify`, atau tes PPID secara terpisah. Ulangi
-setup jika dependensi Python berubah.
+`npm run test:ppid-api` memakai PostgreSQL nyata. Jika
+`PPID_TEST_DATABASE_URL` tidak diisi, Vitest otomatis menjalankan container
+PostgreSQL sementara dan menghapusnya setelah selesai. Tidak ada dependensi
+Python untuk pengujian PPID.
 
 ## Pemeriksaan Kualitas
 
@@ -128,14 +129,13 @@ ruff --version
 ```
 
 Konfigurasi memakai aturan lint bawaan Ruff dengan `line-length = 100` dan
-berada di `ruff.toml` pada root setiap sistem. `systems/ai-plane/ruff.toml` dan
-`systems/ppid/ruff.toml` menargetkan `py313`, sedangkan
-`systems/dukcapil/ruff.toml` menargetkan `py312`, sedangkan DPMPTSP sudah
-memakai runtime NestJS/TypeScript. Ruff menemukan konfigurasi terdekat secara
-hierarkis, sehingga satu
+berada di `ruff.toml` pada root setiap sistem. `systems/ai-plane/ruff.toml`
+menargetkan `py313`, sedangkan `systems/dukcapil/ruff.toml` menargetkan
+`py312`. Ruff menemukan konfigurasi terdekat secara hierarkis, sehingga satu
 pemanggilan `ruff check .` dari root tetap memakai target versi Python yang
-benar untuk setiap sistem. Cakupannya meliputi source, test, skrip, dan migrasi
-Alembic Python.
+benar untuk setiap sistem. Cakupannya meliputi source, test, dan skrip Python
+Dukcapil serta AI Plane. Seluruh backend PPID dan DPMPTSP tidak lagi memakai
+Python.
 
 ### Pemasangan SQLFluff 4.6.0
 
@@ -194,7 +194,7 @@ Linux, termasuk berkas yang belum di-stage.
 | Platform web app | `@gemastik/platform-web` | `systems/platform/web/` |
 | PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
-| PPID API | (Python) | `systems/ppid/api/` |
+| PPID API | `@gemastik/ppid-api` (NestJS) | `systems/ppid/api/` |
 | Dukcapil API/MCP/admin workspace | (Python/Node/React) | `systems/dukcapil/` |
 | DPMPTSP API/MCP/admin workspace | (NestJS/Node/React) | `systems/dpmptsp/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
@@ -219,13 +219,22 @@ Linux, termasuk berkas yang belum di-stage.
 ## Migration Ownership
 
 - **Platform NestJS + PostgreSQL** → `systems/platform/api/src/database/migrations/` (TypeORM migrations)
-- **PPID Alembic** → `systems/ppid/api/alembic/versions/` (dedicated `ppid` schema, including `alembic_version`)
+- **PPID NestJS + PostgreSQL** → `systems/ppid/api/src/database/migrations/` (TypeORM, dedicated `ppid` schema)
 
 PPID migration one-shot:
 
 ```bash
-docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
-  --env-file systems/ppid/.env run ppid-api alembic upgrade head
+docker compose -f systems/ppid/compose.yml \
+  --env-file systems/ppid/.env run --rm ppid-api \
+  node systems/ppid/api/dist/database/run-migrations.js
+```
+
+Bootstrap admin PPID bersifat idempoten dan tidak mengubah akun yang sudah ada:
+
+```bash
+docker compose -f systems/ppid/compose.yml \
+  --env-file systems/ppid/.env run --rm ppid-api \
+  node systems/ppid/api/dist/bootstrap/run-bootstrap.js
 ```
 
 ## Security Boundary
@@ -242,11 +251,11 @@ Dukcapil and DPMPTSP apply the same boundary: their MCP server receives only
 their institution Integration API token, while the Platform stores only the
 institution MCP bearer credential.
 
-PPID database objects live in the dedicated `ppid` schema of its managed
-PostgreSQL database, while Platform owns a separate standalone PostgreSQL
-database. The `ppid_app` runtime role holds privileges only inside the `ppid`
-schema (`search_path=ppid`, no GRANTs in `public`), so PPID tables are
-unreachable through Platform credentials.
+PPID database objects live in the dedicated `ppid` schema of its private
+PostgreSQL container, while Platform owns a separate standalone PostgreSQL
+database. No database port is published in production; only PPID API and MCP
+join the private Compose network. The API is the only service holding database
+credentials, and MCP reaches the API exclusively through `/integration/v1`.
 
 ## Secret Ownership
 
@@ -255,14 +264,15 @@ unreachable through Platform credentials.
 | `DATABASE_URL`               | API, workers           | —                         |
 | `STORAGE_*`                  | API, workers           | —                         |
 | `APP_URL`                    | web, API               | —                         |
-| `POSTGRES_*`                 | —                      | ppid-api only             |
+| `POSTGRES_*`                 | —                      | —                         |
+| `PPID_POSTGRES_*`            | —                      | ppid-db, ppid-api         |
 | `SECRET_KEY`                 | —                      | ppid-api                  |
 | `PPID_INTEGRATION_TOKEN`     | —                      | ppid-api, ppid-mcp-server |
 | `PPID_MCP_ACCESS_TOKEN`      | web (credential value) | ppid-mcp-server           |
 | `PPID_MCP_ACCESS_TOKEN_NEXT` | —                      | ppid-mcp-server           |
-| `DATABASE_MIGRATION_URL`     | —                      | ppid-api (one-shot)       |
 
-Database credentials (`POSTGRES_*`, `DATABASE_*`) appear only on `ppid-api`.
+Database credentials (`PPID_POSTGRES_*`, `DATABASE_*`) appear only on
+`ppid-db`/`ppid-api`.
 
 ## PPID MCP Access Token
 
@@ -490,13 +500,10 @@ features degrade safely until `npm run ai:tunnel` is running again.
 
 ## Documentation
 
-- [Monorepo Compose Operations](docs/operations/monorepo-compose.md)
-- [PPID Integration Guide](docs/operations/ppid-integration.md)
-- [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
-- [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
-- [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
+- [PPID Integration Contract](systems/ppid/contracts/ppid-integration-v1.json)
+- [PPID MCP v2 Contract](contracts/ppid-mcp-v2.json)
 
 ### Firecrawl Architecture
 
@@ -507,5 +514,5 @@ features degrade safely until `npm run ai:tunnel` is running again.
 
 ## Contracts
 
-- `contracts/ppid-integration-v1.json` — PPID Integration API contract (moved to `systems/ppid/contracts/`)
+- `systems/ppid/contracts/ppid-integration-v1.json` — PPID Integration API contract
 - `contracts/ppid-mcp-v2.json` — PPID MCP Tool contract

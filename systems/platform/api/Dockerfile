@@ -21,7 +21,6 @@ ENV NODE_ENV=production
 COPY --from=base /usr/src/app/node_modules ./node_modules
 COPY --from=base /usr/src/app/package.json ./package.json
 COPY --from=base /usr/src/app/systems/platform/api/package.json ./systems/platform/api/package.json
-COPY --from=base /usr/src/app/systems/platform/api/node_modules ./systems/platform/api/node_modules
 COPY --from=base /usr/src/app/systems/platform/api/dist ./systems/platform/api/dist
 
 RUN groupadd --system appgroup \

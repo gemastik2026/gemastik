@@ -11,14 +11,14 @@ node "Frontend Container" {
 }
 
 node "Backend Container" {
-  component "FastAPI REST API" as API
+  component "NestJS REST API" as API
   component "Validasi Upload & Input" as Validation
   component "Autentikasi Cookie Admin" as Security
   component "Proyeksi Arsip Aman" as ArchiveDTO
 }
 
-cloud "Supabase" {
-  database "Managed PostgreSQL" as DB
+node "Database Container" {
+  database "PostgreSQL PPID (schema ppid)" as DB
 }
 
 folder "Private Upload Volume" as Files
@@ -32,7 +32,7 @@ Nginx --> API : /api/*
 API --> Validation
 API --> Security
 API --> ArchiveDTO
-API --> DB : metadata permohonan & keberatan
+API --> DB : metadata permohonan & keberatan (TypeORM)
 API --> Files : KTP / ToR / hasil / pendukung
 
 note right of PublicUI
@@ -48,8 +48,8 @@ note right of ArchiveDTO
 end note
 
 note right of DB
-  SQLAlchemy server-side only.
-  RLS aktif; Data API tidak diberi akses.
+  PostgreSQL mandiri di volume PPID.
+  Akses hanya melalui API NestJS.
 end note
 
 note right of Files
