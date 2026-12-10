@@ -1,1 +1,0 @@
-"""DPMPTSP domain API."""
