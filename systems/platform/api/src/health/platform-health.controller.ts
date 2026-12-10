@@ -47,7 +47,7 @@ export type PlatformHealthMetrics = {
 export class PlatformHealthController {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  @Get("metrics")
+  @Get(["metrics", ""])
   async metrics(@CurrentActor() actor: RequestActor | undefined): Promise<PlatformHealthMetrics> {
     requirePlatformAdmin(actor);
     const [knowledgeWorker, mcp, scraping] = await Promise.all([
