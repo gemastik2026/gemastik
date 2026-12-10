@@ -795,7 +795,7 @@ describe("admin detail workflows", () => {
 
     await waitFor(() => {
       expect(downloadFileMock).toHaveBeenCalledWith(
-        "/api/admin/keberatan/9/berkas/download",
+        "/api/admin/keberatan/9/berkas/download?jenis_berkas=dokumen_pendukung",
         "keberatan.pdf",
       );
     });
