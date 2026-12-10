@@ -130,18 +130,35 @@ export class ScrapingService {
   ) {}
 
   private async spaceId(scope: ScrapeScope): Promise<string> {
-    const rows =
-      scope.portal === "workspace"
-        ? await this.dataSource.query<Array<{ id: string }>>(
-            `select id from public.knowledge_spaces
-              where owner_scope = 'institution' and institution_id = $1`,
-            [scope.institutionId],
-          )
-        : await this.dataSource.query<Array<{ id: string }>>(
-            `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
-          );
+    const rows = scope.institutionId
+      ? await this.dataSource.query<Array<{ id: string }>>(
+          `select id from public.knowledge_spaces
+            where owner_scope = 'institution' and institution_id = $1`,
+          [scope.institutionId],
+        )
+      : await this.dataSource.query<Array<{ id: string }>>(
+          `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
+        );
     if (!rows[0]) throw new AppError(404, "KNOWLEDGE_SPACE_NOT_FOUND");
     return rows[0].id;
+  }
+
+  /** Resolves the Space for a job. A Platform admin without an explicit target
+   * context may read and manage jobs owned by any institution, so the job's
+   * own Space is the authorization target. Workspace and explicit-target
+   * contexts stay constrained to their Space. */
+  private async jobSpaceId(scope: ScrapeScope, jobId: string): Promise<string> {
+    if (scope.portal === "workspace" || scope.institutionId) {
+      return this.spaceId(scope);
+    }
+    const rows = await this.dataSource.query<Array<{ knowledge_space_id: string }>>(
+      `select knowledge_space_id from public.web_scrape_jobs
+        where id = $1 and deleted_at is null`,
+      [jobId],
+    );
+    const job = rows.at(0);
+    if (!job) throw new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
+    return job.knowledge_space_id;
   }
 
   async list(
@@ -351,7 +368,7 @@ export class ScrapingService {
   }
 
   async get(scope: ScrapeScope, jobId: string, pages?: ScrapeDetailPages) {
-    const spaceId = await this.spaceId(scope);
+    const spaceId = await this.jobSpaceId(scope, jobId);
     const jobs = await this.dataSource.query<Array<Record<string, unknown>>>(
       `select j.id, j.operation::text as operation, j.source_url, j.state::text as state,
               j.counts, j.attempt_count, j.last_error_code, j.last_error_summary,
@@ -555,7 +572,7 @@ export class ScrapingService {
     resultId: string;
     artifact: string;
   }): Promise<{ contentType: string; body: Uint8Array | string }> {
-    const spaceId = await this.spaceId(input.scope);
+    const spaceId = await this.jobSpaceId(input.scope, input.jobId);
     const rows = await this.dataSource.query<Array<Record<string, unknown>>>(
       `select id, canonical_url, final_url, media_type, byte_size, title, description,
               state::text as state, result_kind::text as result_kind, failure_code,
@@ -761,7 +778,7 @@ export class ScrapingService {
     if (!Array.isArray(resultIds) || resultIds.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_MAP_SELECTION_INVALID");
     }
-    const spaceId = await this.spaceId(scope);
+    const spaceId = await this.jobSpaceId(scope, jobId);
     const rows = await this.dataSource.query<Array<{ canonical_url: string }>>(
       `select canonical_url from public.web_scrape_item_revisions
         where job_id = $1 and knowledge_space_id = $2 and id = any($3::uuid[])`,
