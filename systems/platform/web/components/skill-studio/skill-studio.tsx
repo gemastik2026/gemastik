@@ -56,6 +56,10 @@ export function SkillStudio({
   ownerOptions?: PlatformOwnerOption[];
 }) {
   const [state, dispatch] = useReducer(skillStudioReducer, initialState);
+  const [mcpReference, setMcpReference] = useState<{
+    connections: McpReferenceConnection[];
+    error: string | null;
+  }>({ connections: initialMcpConnections, error: mcpReferenceError });
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
   const [conflict, setConflict] = useState<SkillStudioConflict | null>(null);
   const [pending, startTransition] = useTransition();
@@ -119,8 +123,21 @@ export function SkillStudio({
   }, [state.files, onValidate]);
 
   const refreshMcpReference = useCallback(() => {
-    void onRefreshMcpReference?.();
-  }, [onRefreshMcpReference]);
+    if (!onRefreshMcpReference) return;
+    startTransition(async () => {
+      try {
+        const connections = await onRefreshMcpReference();
+        if (Array.isArray(connections)) {
+          setMcpReference({ connections, error: null });
+        }
+      } catch (error) {
+        setMcpReference((previous) => ({
+          ...previous,
+          error: error instanceof Error ? error.message : "Gagal memuat referensi MCP.",
+        }));
+      }
+    });
+  }, [onRefreshMcpReference, startTransition]);
 
   const editorContent = (
     <div className="flex flex-col gap-4">
@@ -147,9 +164,10 @@ export function SkillStudio({
         conflict={conflict}
         outcome={outcome}
         mcpReference={{
-          initialConnections: initialMcpConnections,
+          initialConnections: mcpReference.connections,
           onRefresh: refreshMcpReference,
-          error: mcpReferenceError ?? null,
+          error: mcpReference.error,
+          pending,
         }}
       />
     </div>

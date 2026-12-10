@@ -69,7 +69,7 @@ export default async function EditPlatformSkillPage({
         basePath="/platform/skills"
         revisionId={packageRevisionId ?? undefined}
         initialMcpConnections={mcpConnections}
-        onRefreshMcpReference={() => void loadMcpReferenceAction()}
+        onRefreshMcpReference={loadMcpReferenceAction}
         mcpReferenceError={mcpError}
       />
     </div>

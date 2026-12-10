@@ -770,7 +770,7 @@ begin
   perform private.assert_management_target(p_actor_id, skill_row.owner_scope, skill_row.institution_id);
   update public.skills
   set publication_status = 'unpublished', archived_at = now(),
-      lock_version = lock_version + 1, updated_by = p_actor_id
+      lock_version = lock_version + 1
   where id = p_skill_id and lock_version = p_expected_lock_version
   returning lock_version, archived_at into new_lock, archived_at_value;
   if not found then raise exception 'EDIT_CONFLICT'; end if;
@@ -5072,7 +5072,7 @@ begin
   if skill_row.id is null then raise exception 'SKILL_NOT_FOUND_OR_NOT_ARCHIVED'; end if;
   perform private.assert_management_target(p_actor_id, skill_row.owner_scope, skill_row.institution_id);
   update public.skills
-  set archived_at = null, lock_version = lock_version + 1, updated_by = p_actor_id
+  set archived_at = null, lock_version = lock_version + 1
   where id = p_skill_id and lock_version = p_expected_lock_version
   returning lock_version into new_lock;
   if not found then raise exception 'EDIT_CONFLICT'; end if;
