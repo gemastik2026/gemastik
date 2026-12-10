@@ -205,7 +205,7 @@ services:
     build:
       target: development
     environment:
-      DATABASE_URL: sqlite:////app/dpmptsp.db
+      DATABASE_URL: sqlite:////data/dpmptsp.db
       DPMPTSP_INTEGRATION_TOKEN: ${DPMPTSP_INTEGRATION_TOKEN:-local-dpmptsp-integration-token-32-chars}
       DPMPTSP_ADMIN_USERNAME: ${DPMPTSP_ADMIN_USERNAME:-admin}
       DPMPTSP_ADMIN_PASSWORD: ${DPMPTSP_ADMIN_PASSWORD:-local-dpmptsp-admin-password}
@@ -219,7 +219,8 @@ services:
     ports:
       - "8200:8000"
     volumes:
-      - ./systems/dpmptsp/api:/app
+      - ./systems/dpmptsp/api:/usr/src/app/systems/dpmptsp/api
+      - dpmptsp_api_node_modules:/usr/src/app/node_modules
 
   dpmptsp-web:
     build:
@@ -260,5 +261,6 @@ volumes:
   ppid_web_node_modules:
   dukcapil_web_node_modules:
   dukcapil_mcp_node_modules:
+  dpmptsp_api_node_modules:
   dpmptsp_web_node_modules:
   dpmptsp_mcp_node_modules:

@@ -9,6 +9,7 @@
     "systems/ppid/web",
     "systems/dukcapil/mcp-server",
     "systems/dukcapil/web",
+    "systems/dpmptsp/api",
     "systems/dpmptsp/mcp-server",
     "systems/dpmptsp/web"
   ],

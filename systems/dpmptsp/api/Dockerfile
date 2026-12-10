@@ -1,25 +1,55 @@
-FROM python:3.12-slim AS development
+FROM node:22-bookworm AS development
 
-WORKDIR /app
-COPY systems/dpmptsp/api/requirements.txt systems/dpmptsp/api/requirements-dev.txt ./
-RUN pip install --no-cache-dir -r requirements-dev.txt
-COPY systems/dpmptsp/api ./
-ENV PYTHONPATH=/app
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+WORKDIR /usr/src/app
+
+COPY package.json package-lock.json ./
+COPY systems/dpmptsp/api/package.json systems/dpmptsp/api/
+
+RUN npm ci --workspace @gemastik/dpmptsp-api --legacy-peer-deps --include=optional
+
+COPY systems/dpmptsp/api systems/dpmptsp/api
+
+WORKDIR /usr/src/app/systems/dpmptsp/api
+
+ENV NODE_ENV=development
+
 EXPOSE 8000
 
-FROM python:3.12-slim AS production
+CMD ["sh", "-c", "npm run dev --workspace @gemastik/dpmptsp-api"]
 
-WORKDIR /app
-COPY systems/dpmptsp/api/requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt \
-  && addgroup --system appgroup \
-  && adduser --system --uid 10001 --ingroup appgroup appuser
-COPY systems/dpmptsp/api/app ./app
-COPY systems/dpmptsp/api/alembic.ini ./alembic.ini
-COPY systems/dpmptsp/api/alembic ./alembic
-ENV PYTHONPATH=/app
-RUN mkdir -p /data && chown appuser:appgroup /data
+
+FROM node:22-bookworm AS builder
+
+WORKDIR /usr/src/app
+
+COPY package.json package-lock.json ./
+COPY systems/dpmptsp/api/package.json systems/dpmptsp/api/
+
+RUN npm ci --workspace @gemastik/dpmptsp-api --legacy-peer-deps --include=optional
+
+COPY systems/dpmptsp/api systems/dpmptsp/api
+
+RUN npm run build --workspace @gemastik/dpmptsp-api
+
+
+FROM node:22-bookworm-slim AS production
+
+WORKDIR /usr/src/app
+
+ENV NODE_ENV=production
+
+COPY --from=builder /usr/src/app/package.json ./package.json
+COPY --from=builder /usr/src/app/node_modules ./node_modules
+COPY --from=builder /usr/src/app/systems/dpmptsp/api/package.json ./systems/dpmptsp/api/package.json
+COPY --from=builder /usr/src/app/systems/dpmptsp/api/dist ./systems/dpmptsp/api/dist
+
+RUN groupadd --system appgroup \
+  && useradd --system --uid 10001 --gid appgroup --create-home appuser \
+  && mkdir -p /data \
+  && chown -R appuser:appgroup /usr/src/app /data
+
 USER 10001:10001
+
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+CMD ["node", "systems/dpmptsp/api/dist/main.js"]

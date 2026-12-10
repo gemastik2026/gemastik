@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InstitutionApiClient } from "../src/institution/client.js";
+import { InstitutionApiClient } from "../src/institution/client";
 
 const token = "dpmptsp-integration-token";
 const signal = () => new AbortController().signal;

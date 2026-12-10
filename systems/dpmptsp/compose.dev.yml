@@ -2,7 +2,7 @@ services:
   dpmptsp-api:
     build: { target: development }
     environment:
-      DATABASE_URL: sqlite:////app/dpmptsp.db
+      DATABASE_URL: sqlite:////data/dpmptsp.db
       DPMPTSP_INTEGRATION_TOKEN: ${DPMPTSP_INTEGRATION_TOKEN:-local-dpmptsp-integration-token-32-chars}
       DPMPTSP_ADMIN_USERNAME: ${DPMPTSP_ADMIN_USERNAME:-admin}
       DPMPTSP_ADMIN_PASSWORD: ${DPMPTSP_ADMIN_PASSWORD:-local-dpmptsp-admin-password}
@@ -12,11 +12,12 @@ services:
       DPMPTSP_COOKIE_SAMESITE: ${DPMPTSP_COOKIE_SAMESITE:-lax}
       DPMPTSP_COOKIE_DOMAIN: ${DPMPTSP_COOKIE_DOMAIN:-}
       DPMPTSP_ADMIN_ORIGINS: ${DPMPTSP_ADMIN_ORIGINS:-http://localhost:5176}
-      DPMPTSP_DOCUMENT_STORAGE_DIR: /app/documents
+      DPMPTSP_DOCUMENT_STORAGE_DIR: /data/documents
       DPMPTSP_LOGIN_RATE_LIMIT_PER_MINUTE: ${DPMPTSP_LOGIN_RATE_LIMIT_PER_MINUTE:-10}
     ports: ["8200:8000"]
     volumes:
-      - ./api:/app
+      - ./api:/usr/src/app/systems/dpmptsp/api
+      - dpmptsp_api_node_modules:/usr/src/app/node_modules
 
   dpmptsp-web:
     build: { target: development }
@@ -45,5 +46,6 @@ services:
       - dpmptsp_mcp_node_modules:/usr/src/app/node_modules
 
 volumes:
+  dpmptsp_api_node_modules:
   dpmptsp_web_node_modules:
   dpmptsp_mcp_node_modules:

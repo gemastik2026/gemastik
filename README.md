@@ -94,7 +94,7 @@ Versi tooling dikunci di `package.json` dan `package-lock.json`:
 - Prettier `3.10.2`
 
 Konfigurasi ESLint bersama berada di `eslint.config.mjs` dan dipakai oleh
-delapan workspace. Berkas TypeScript/TSX memakai `strictTypeChecked` dengan
+sembilan workspace. Berkas TypeScript/TSX memakai `strictTypeChecked` dengan
 `projectService`; berkas JavaScript/MJS/CJS memakai aturan `recommended`.
 Workspace Next.js memakai aturan Next.js/React, sedangkan workspace Vite memakai
 aturan React, React Hooks, dan React Refresh.
@@ -130,8 +130,9 @@ ruff --version
 Konfigurasi memakai aturan lint bawaan Ruff dengan `line-length = 100` dan
 berada di `ruff.toml` pada root setiap sistem. `systems/ai-plane/ruff.toml` dan
 `systems/ppid/ruff.toml` menargetkan `py313`, sedangkan
-`systems/dukcapil/ruff.toml` dan `systems/dpmptsp/ruff.toml` menargetkan
-`py312`. Ruff menemukan konfigurasi terdekat secara hierarkis, sehingga satu
+`systems/dukcapil/ruff.toml` menargetkan `py312`, sedangkan DPMPTSP sudah
+memakai runtime NestJS/TypeScript. Ruff menemukan konfigurasi terdekat secara
+hierarkis, sehingga satu
 pemanggilan `ruff check .` dari root tetap memakai target versi Python yang
 benar untuk setiap sistem. Cakupannya meliputi source, test, skrip, dan migrasi
 Alembic Python.
@@ -195,7 +196,7 @@ Linux, termasuk berkas yang belum di-stage.
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | (Python) | `systems/ppid/api/` |
 | Dukcapil API/MCP/admin workspace | (Python/Node/React) | `systems/dukcapil/` |
-| DPMPTSP API/MCP/admin workspace | (Python/Node/React) | `systems/dpmptsp/` |
+| DPMPTSP API/MCP/admin workspace | (NestJS/Node/React) | `systems/dpmptsp/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
 ## Service Ownership
