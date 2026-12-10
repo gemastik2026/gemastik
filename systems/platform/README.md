@@ -125,16 +125,17 @@ The legacy LlamaIndex Gov-Agent has been replaced.
 Key operations:
 
 - [Agents SDK Gov-Agent Runbook](../../docs/operations/agents-sdk-gov-agent.md)
-- Retention purge: `npm run retention:gov-agent`
+- Conversation and attachment retention is enforced by the platform API and
+  its attachment worker.
 
 ## Commands
 
-| Perintah                | Keterangan                                                |
-| ----------------------- | --------------------------------------------------------- |
-| `npm run dev`           | Development (dari workspace root `systems/platform/web/`) |
-| `npm run build`         | Build production                                          |
-| `npm run lint`          | Lint                                                      |
-| `npm test`              | Unit & integration tests                                  |
+| Perintah        | Keterangan                                                |
+| --------------- | --------------------------------------------------------- |
+| `npm run dev`   | Development (dari workspace root `systems/platform/web/`) |
+| `npm run build` | Build production                                          |
+| `npm run lint`  | Lint                                                      |
+| `npm test`      | Unit & integration tests                                  |
 
 Related AI-plane commands (run from monorepo root):
 

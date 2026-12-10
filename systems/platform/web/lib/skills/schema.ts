@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 
 export const SKILL_PACKAGE_LIMITS = Object.freeze({

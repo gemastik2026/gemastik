@@ -173,7 +173,9 @@ describe("KnowledgeItemDetail", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Publish tersedia setelah sumber memiliki artefak indeks/)).toBeVisible();
+    expect(
+      screen.getByText(/Publish tersedia setelah sumber memiliki artefak indeks/),
+    ).toBeVisible();
     expect(screen.getByText(/Belum terindeks/)).toBeVisible();
   });
 

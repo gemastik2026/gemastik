@@ -277,47 +277,12 @@ it("locks the complete management semantic token and geometry contract", () => {
   expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce)");
 });
 
-describe("supabase config", () => {
-  it("every seed sql_paths file exists when seed is enabled", () => {
-    const configPath = path.join(process.cwd(), "supabase/config.toml");
-    const config = fs.readFileSync(configPath, "utf8");
-    const lines = config.split("\n");
-
-    let inSeedSection = false;
-    let seedEnabled = false;
-    const sqlPaths: string[] = [];
-
-    for (const line of lines) {
-      if (line.startsWith("[db.seed]")) {
-        inSeedSection = true;
-        continue;
-      }
-      if (inSeedSection && line.startsWith("[") && !line.startsWith("[db.seed]")) {
-        inSeedSection = false;
-      }
-      if (inSeedSection) {
-        const enabledMatch = line.match(/enabled\s*=\s*true/);
-        if (enabledMatch) {
-          seedEnabled = true;
-        }
-        const pathsMatch = line.match(/sql_paths\s*=\s*\[(.*)\]/);
-        if (pathsMatch) {
-          const parsed = pathsMatch[1].split(",").map((p) => p.trim().replace(/['"]/g, ""));
-          sqlPaths.push(...parsed);
-        }
-      }
-    }
-
-    if (!seedEnabled) {
-      return;
-    }
-
-    for (const sqlPath of sqlPaths) {
-      if (sqlPath) {
-        const fullPath = path.join(process.cwd(), "supabase", sqlPath);
-        expect(fs.existsSync(fullPath), `Seed file not found: ${fullPath}`).toBe(true);
-      }
-    }
+describe("platform database migrations", () => {
+  it("keeps the TypeORM SQL baseline as the only executable schema source", () => {
+    const apiRoot = path.join(process.cwd(), "..", "api");
+    expect(fs.existsSync(path.join(apiRoot, "src/database/sql/0001-baseline.sql"))).toBe(true);
+    expect(fs.existsSync(path.join(apiRoot, "src/database/migrations/migrations.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(process.cwd(), "supabase"))).toBe(false);
   });
 });
 
@@ -333,19 +298,12 @@ describe("Agent Skill Studio source contract", () => {
       "lib/skills/proposal.ts",
       "lib/skills/validator.ts",
       "lib/skills/skill-md.ts",
-      "lib/skills/cleanup.ts",
     ]) {
       expect(fs.existsSync(path.join(root, file)), file).toBe(true);
     }
     expect(
       fs.existsSync(path.join(root, "app/(management)/workspace/[institutionSlug]/agent")),
     ).toBe(false);
-  });
-
-  it("has a cleanup:skills npm script", () => {
-    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
-    expect(pkg.scripts).toHaveProperty("cleanup:skills");
-    expect(pkg.scripts["cleanup:skills"]).toContain("cleanup-skill-packages");
   });
 });
 
