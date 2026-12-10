@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../../src/common/errors";
 import { ScrapingService, type ScrapeScope } from "../../src/scraping/scraping.service";
@@ -147,5 +148,149 @@ describe("ScrapingService.get error handling", () => {
     const error = await service.get(platformScope, JOB_ID).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({ status: 404, code: "WEB_SCRAPE_JOB_NOT_FOUND" });
+  });
+});
+
+const RESULT_ID = "20000000-0000-4000-8000-000000000001";
+const ORIGINAL_CHECKSUM = "a".repeat(64);
+
+function createDraftService(overrides: { saveError?: Error } = {}) {
+  const query = vi.fn(async (sql: string, params?: unknown[]) => {
+    if (sql.includes("from public.knowledge_spaces")) {
+      if (params?.[0] === INSTITUTION_ID) return [{ id: INSTITUTION_SPACE_ID }];
+      if (params?.[0] === INSTITUTION_SPACE_ID) {
+        return [{ owner_scope: "institution", institution_id: INSTITUTION_ID }];
+      }
+      return [{ owner_scope: "platform", institution_id: null }];
+    }
+    if (sql.includes("select public.save_web_scrape_markdown_draft(")) {
+      if (overrides.saveError) throw overrides.saveError;
+      return [{ checksum: params?.[7] }];
+    }
+    return [];
+  });
+  const storage = {
+    buckets: { scrape: "web-scrape-files" },
+    putObject: vi.fn().mockResolvedValue(undefined),
+    deleteObject: vi.fn().mockResolvedValue(undefined),
+  };
+  const service = new ScrapingService({ query } as never, storage as never);
+  return { service, query, storage };
+}
+
+describe("ScrapingService Markdown drafts", () => {
+  it("stores Markdown as a draft artifact using the opened version checksum", async () => {
+    const { service, query, storage } = createDraftService();
+    const markdown = "# Draf editorial\n\nIsi yang akan diindeks.";
+    const checksum = createHash("sha256").update(markdown).digest("hex");
+
+    const result = await service.saveMarkdownDraft(workspaceScope, JOB_ID, RESULT_ID, {
+      markdown,
+      expectedChecksum: ORIGINAL_CHECKSUM,
+    });
+
+    expect(result).toEqual({ checksum, markdown });
+    expect(storage.putObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: `${INSTITUTION_ID}/${JOB_ID}/${RESULT_ID}/draft-${checksum}.md`,
+        contentType: "text/markdown",
+      }),
+    );
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("save_web_scrape_markdown_draft"), [
+      ACTOR_ID,
+      "workspace",
+      INSTITUTION_ID,
+      "acme",
+      JOB_ID,
+      RESULT_ID,
+      `${INSTITUTION_ID}/${JOB_ID}/${RESULT_ID}/draft-${checksum}.md`,
+      checksum,
+      Buffer.byteLength(markdown),
+      ORIGINAL_CHECKSUM,
+    ]);
+  });
+
+  it("rejects empty Markdown without writing a draft artifact", async () => {
+    const { service, storage } = createDraftService();
+
+    await expect(
+      service.saveMarkdownDraft(workspaceScope, JOB_ID, RESULT_ID, {
+        markdown: "   \n",
+        expectedChecksum: ORIGINAL_CHECKSUM,
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "WEB_SCRAPE_MARKDOWN_DRAFT_INVALID" });
+    expect(storage.putObject).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when another reviewer already saved a newer version", async () => {
+    const { service } = createDraftService({
+      saveError: new Error("WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT"),
+    });
+
+    await expect(
+      service.saveMarkdownDraft(workspaceScope, JOB_ID, RESULT_ID, {
+        markdown: "# Draf",
+        expectedChecksum: ORIGINAL_CHECKSUM,
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT" });
+  });
+
+  it("does not reveal a foreign Workspace job when saving a draft", async () => {
+    const { service, storage } = createDraftService({
+      saveError: new Error("RESOURCE_SCOPE_FORBIDDEN"),
+    });
+
+    await expect(
+      service.saveMarkdownDraft(workspaceScope, JOB_ID, RESULT_ID, {
+        markdown: "# Draf",
+        expectedChecksum: ORIGINAL_CHECKSUM,
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "WEB_SCRAPE_JOB_NOT_FOUND" });
+    expect(storage.deleteObject).toHaveBeenCalled();
+  });
+
+  it("requires an approve decision to carry the selected version checksum", async () => {
+    const { service } = createDraftService();
+
+    await expect(
+      service.review(
+        workspaceScope,
+        JOB_ID,
+        { decisions: [{ resultId: RESULT_ID, decision: "approve" }] },
+        "90000000-0000-4000-8000-000000000001",
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "WEB_SCRAPE_REVIEW_VERSION_REQUIRED" });
+  });
+
+  it("passes the selected version checksum to the review RPC", async () => {
+    const { service, query } = createDraftService();
+
+    await service.review(
+      workspaceScope,
+      JOB_ID,
+      {
+        decisions: [
+          { resultId: RESULT_ID, decision: "approve", checksum: ORIGINAL_CHECKSUM },
+          { resultId: "20000000-0000-4000-8000-000000000002", decision: "reject" },
+        ],
+      },
+      "90000000-0000-4000-8000-000000000001",
+    );
+
+    const reviewCall = query.mock.calls.find(([sql]) => sql.includes("request_web_scrape_review"));
+    expect(reviewCall).toBeTruthy();
+    const decisions = JSON.parse(String(reviewCall?.[1]?.[5])) as unknown[];
+    expect(decisions).toEqual([
+      {
+        result_id: RESULT_ID,
+        next_state: "indexing",
+        expected_checksum: ORIGINAL_CHECKSUM,
+      },
+      {
+        result_id: "20000000-0000-4000-8000-000000000002",
+        next_state: "rejected",
+        expected_checksum: null,
+      },
+    ]);
   });
 });

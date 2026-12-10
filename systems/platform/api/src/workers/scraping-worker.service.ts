@@ -624,8 +624,8 @@ export class ScrapingWorkerService {
     }
   }
   private async autoPublishCrawl(job: JobRow, space: SpaceRow): Promise<void> {
-    const results = await this.dataSource.query<Array<{ id: string }>>(
-      `select id::text as id
+    const results = await this.dataSource.query<Array<{ id: string; normalized_checksum: string }>>(
+      `select id::text as id, normalized_checksum
          from public.web_scrape_item_revisions
         where job_id = $1 and knowledge_space_id = $2
           and result_kind = 'content' and state = 'needs_review'`,
@@ -643,6 +643,7 @@ export class ScrapingWorkerService {
     const decisions = results.map((result) => ({
       result_id: result.id,
       next_state: "indexing",
+      expected_checksum: result.normalized_checksum,
     }));
     try {
       await this.dataSource.query(
@@ -1202,8 +1203,9 @@ export class ScrapingWorkerService {
       >(
         `select storage_key, checksum
            from public.web_scrape_result_artifacts
-          where result_id = $1 and knowledge_space_id = $2 and format = 'markdown'
-          order by created_at, id
+          where result_id = $1 and knowledge_space_id = $2
+            and format in ('draft', 'markdown')
+          order by (format = 'draft') desc, created_at, id
           limit 1`,
         [index.result_id, index.knowledge_space_id],
       );

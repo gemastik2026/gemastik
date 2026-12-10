@@ -277,6 +277,10 @@ export const reviewScrapeResultsSchema = z
           .object({
             resultId: z.uuid(),
             decision: z.enum(["approve", "reject"]),
+            checksum: z
+              .string()
+              .regex(/^[a-f0-9]{64}$/)
+              .optional(),
           })
           .strict(),
       )

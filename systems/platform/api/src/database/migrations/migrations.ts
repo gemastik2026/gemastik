@@ -79,10 +79,23 @@ export class KnowledgePublicationClaim1700000000005 implements MigrationInterfac
   }
 }
 
+export class WebScrapeMarkdownDraft1700000000006 implements MigrationInterface {
+  name = "WebScrapeMarkdownDraft1700000000006";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0006-web-scrape-markdown-draft.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(new Error("The scrape Markdown draft migration is not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
   RemoveSkillCreator1700000000003,
   RemoveInvitationsAndEmail1700000000004,
   KnowledgePublicationClaim1700000000005,
+  WebScrapeMarkdownDraft1700000000006,
 ];

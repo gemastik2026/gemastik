@@ -261,7 +261,11 @@ export async function reviewScrapeJob(input: {
   const jobId = await repository.requestReview({
     context,
     jobId: uuid.parse(input.jobId),
-    decisions: parsed.decisions.map(({ resultId, decision }) => ({ resultId, decision })),
+    decisions: parsed.decisions.map(({ resultId, decision, checksum }) => ({
+      resultId,
+      decision,
+      checksum,
+    })),
     idempotencyKey: uuid.parse(input.idempotencyKey),
     requestChecksum: requestChecksum(parsed),
   });

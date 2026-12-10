@@ -106,6 +106,174 @@ describe("JobResultReview", () => {
     );
   });
 
+  it("edits a reviewable result and shows the saved Markdown draft in Preview", async () => {
+    const user = userEvent.setup();
+    const original = "# Isi awal\n\nIsi halaman.";
+    const saved = "# Draf baru\n\nIsi hasil edit.";
+    const fetchMock = stubFetch((url) => {
+      if (url.endsWith("/markdown-draft")) {
+        return Promise.resolve(okResponse({ checksum: "b".repeat(64), markdown: saved }));
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => original,
+      } as unknown as Response);
+    });
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[makeResult({ normalizedChecksum: "a".repeat(64) })]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Preview Informasi terkini" }));
+    expect(await screen.findByRole("heading", { name: "Isi awal" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Edit Markdown" }));
+    const editor = screen.getByRole("textbox", { name: "Markdown hasil scrape" });
+    expect(editor).toHaveValue(original);
+
+    fireEvent.change(editor, { target: { value: saved } });
+    await user.click(screen.getByRole("button", { name: "Simpan draf" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    const [url, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/results/result-1/markdown-draft");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body as string)).toEqual({
+      markdown: saved,
+      expectedChecksum: "a".repeat(64),
+    });
+    expect(await screen.findByRole("heading", { name: "Draf baru" })).toBeVisible();
+    expect(
+      screen.queryByRole("textbox", { name: "Markdown hasil scrape" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cancels an edit without saving or replacing the previewed Markdown", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => "# Isi asli",
+      } as unknown as Response),
+    );
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[makeResult({ normalizedChecksum: "a".repeat(64) })]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Preview Informasi terkini" }));
+    expect(await screen.findByRole("heading", { name: "Isi asli" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Edit Markdown" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Markdown hasil scrape" }), {
+      target: { value: "# Perubahan batal" },
+    });
+    await user.click(screen.getByRole("button", { name: "Batal" }));
+
+    expect(
+      screen.queryByRole("textbox", { name: "Markdown hasil scrape" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Isi asli" })).toBeVisible();
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/markdown-draft"))).toBe(false);
+  });
+
+  it("keeps the editor text and holds Approve when saving a draft fails", async () => {
+    const user = userEvent.setup();
+    stubFetch((url) => {
+      if (url.endsWith("/markdown-draft")) {
+        return Promise.resolve({
+          ok: false,
+          status: 409,
+          json: async () => ({ error: "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT" }),
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => "# Isi awal",
+      } as unknown as Response);
+    });
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[makeResult({ normalizedChecksum: "a".repeat(64) })]}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: /select result/i }));
+    await user.click(screen.getByRole("button", { name: "Preview Informasi terkini" }));
+    expect(await screen.findByRole("heading", { name: "Isi awal" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Edit Markdown" }));
+    const editor = screen.getByRole("textbox", { name: "Markdown hasil scrape" });
+    fireEvent.change(editor, { target: { value: "# Draf gagal" } });
+    await user.click(screen.getByRole("button", { name: "Simpan draf" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT",
+    );
+    expect(editor).toHaveValue("# Draf gagal");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  });
+
+  it("opens the editor with the saved draft and version checksum after reload", async () => {
+    const user = userEvent.setup();
+    stubFetch(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => "# Draf tersimpan",
+      } as unknown as Response),
+    );
+    const checksum = "d".repeat(64);
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[makeResult({ normalizedChecksum: checksum })]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Preview Informasi terkini" }));
+    expect(await screen.findByRole("heading", { name: "Draf tersimpan" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Edit Markdown" }));
+    expect(screen.getByRole("textbox", { name: "Markdown hasil scrape" })).toHaveValue(
+      "# Draf tersimpan",
+    );
+  });
+
+  it("includes the opened version checksum when approving a result", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(() => Promise.resolve(okResponse({ id: "job-1" })));
+    const checksum = "c".repeat(64);
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[makeResult({ normalizedChecksum: checksum })]}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: /select result/i }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      decisions: [{ resultId: "result-1", decision: "approve", checksum }],
+    });
+  });
+
   it("submits explicit Approve decisions for the selected results", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch(() => Promise.resolve(okResponse({ id: "job-1" })));
@@ -220,6 +388,31 @@ describe("JobResultReview", () => {
     expect(screen.getByText("Rejected")).toBeVisible();
     const knowledgeLink = screen.getByRole("link", { name: "Panduan layanan" });
     expect(knowledgeLink).toHaveAttribute("href", "/workspace/acme/knowledge/source-1");
+  });
+
+  it("asks the reviewer to reload when Approve detects a newer saved version", async () => {
+    const user = userEvent.setup();
+    stubFetch(() =>
+      Promise.resolve({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: "WEB_SCRAPE_REVIEW_VERSION_CONFLICT" }),
+      } as unknown as Response),
+    );
+    render(
+      <JobResultReview
+        institutionSlug="acme"
+        jobId="job-1"
+        results={[makeResult({ normalizedChecksum: "a".repeat(64) })]}
+      />,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: /select result/i }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("WEB_SCRAPE_REVIEW_VERSION_CONFLICT");
+    expect(alert).toHaveTextContent(/muat ulang/i);
   });
 
   it("shows a safe submission error when the review request fails", async () => {

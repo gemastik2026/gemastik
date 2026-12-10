@@ -9,6 +9,7 @@ import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Textarea } from "@/components/ui/textarea";
 import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import type {
   ScrapeJobDetailView,
@@ -78,6 +79,16 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+function scrapeBasePath(input: {
+  portal: "workspace" | "platform";
+  institutionSlug?: string;
+  jobId: string;
+}): string {
+  return input.portal === "platform"
+    ? `/api/platform/scrape-jobs/${encodeURIComponent(input.jobId)}`
+    : `/api/workspaces/${encodeURIComponent(input.institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(input.jobId)}`;
+}
+
 function artifactHref(input: {
   portal: "workspace" | "platform";
   institutionSlug?: string;
@@ -85,17 +96,31 @@ function artifactHref(input: {
   resultId: string;
   artifact: "preview";
 }): string {
-  const basePath =
-    input.portal === "platform"
-      ? `/api/platform/scrape-jobs/${encodeURIComponent(input.jobId)}`
-      : `/api/workspaces/${encodeURIComponent(input.institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(input.jobId)}`;
-  return `${basePath}/artifacts/${encodeURIComponent(input.resultId)}/${input.artifact}`;
+  return `${scrapeBasePath(input)}/artifacts/${encodeURIComponent(input.resultId)}/${input.artifact}`;
 }
 
-function ResultPreview({ href }: { href: string }) {
+function markdownDraftHref(input: {
+  portal: "workspace" | "platform";
+  institutionSlug?: string;
+  jobId: string;
+  resultId: string;
+}): string {
+  return `${scrapeBasePath(input)}/results/${encodeURIComponent(input.resultId)}/markdown-draft`;
+}
+
+function ResultPreview({
+  href,
+  override,
+  onContent,
+}: {
+  href: string;
+  override: string | null;
+  onContent: (content: string) => void;
+}) {
   const [content, setContent] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (override !== null) return;
     let cancelled = false;
     fetch(href)
       .then(async (response) => {
@@ -104,7 +129,9 @@ function ResultPreview({ href }: { href: string }) {
           setFailed(true);
           return;
         }
-        setContent(await response.text());
+        const text = await response.text();
+        setContent(text);
+        onContent(text);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -112,16 +139,17 @@ function ResultPreview({ href }: { href: string }) {
     return () => {
       cancelled = true;
     };
-  }, [href]);
+  }, [href, override, onContent]);
 
-  if (failed) {
+  const visible = override ?? content;
+  if (failed && override === null) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Pratinjau tidak dapat dimuat.
       </p>
     );
   }
-  if (content === null) {
+  if (visible === null) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
         Memuat pratinjau…
@@ -130,7 +158,7 @@ function ResultPreview({ href }: { href: string }) {
   }
   return (
     <div className="max-h-96 overflow-auto rounded-lg border border-input bg-background p-3">
-      <MarkdownPreview markdown={content} className="text-sm" />
+      <MarkdownPreview markdown={visible} className="text-sm" />
     </div>
   );
 }
@@ -175,6 +203,13 @@ export function JobResultReview({
   const [submitting, setSubmitting] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [error, setError] = useState<SafeApiError | null>(null);
+  const [previewContent, setPreviewContent] = useState<string | null>(null);
+  const [previewOverride, setPreviewOverride] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftText, setDraftText] = useState("");
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState<SafeApiError | null>(null);
+  const [versionById, setVersionById] = useState<Record<string, string>>({});
   const pageKey = `${String(resultPageNumber)}:${String(discoveryPageNumber)}`;
   const [lastPageKey, setLastPageKey] = useState(pageKey);
   if (lastPageKey !== pageKey) {
@@ -182,9 +217,93 @@ export function JobResultReview({
     setSelectedIds([]);
     setDiscoverySelected([]);
     setPreviewId(null);
+    setPreviewContent(null);
+    setPreviewOverride(null);
+    setEditingId(null);
+    setDraftText("");
+    setDraftError(null);
   }
 
   const preview = contentResults.find((result) => result.id === previewId) ?? null;
+  const visiblePreviewContent = previewOverride ?? previewContent;
+  const checksumFor = (result: ScrapeResultSummary): string | null =>
+    versionById[result.id] ?? result.normalizedChecksum;
+
+  function selectPreview(resultId: string) {
+    setEditingId(null);
+    setDraftText("");
+    setDraftError(null);
+    setPreviewContent(null);
+    setPreviewOverride(null);
+    setPreviewId((current) => (current === resultId ? null : resultId));
+  }
+
+  function startEditing() {
+    if (!preview || visiblePreviewContent === null) return;
+    setEditingId(preview.id);
+    setDraftText(visiblePreviewContent);
+    setDraftError(null);
+  }
+
+  function cancelEditing() {
+    setEditingId(null);
+    setDraftText("");
+    setDraftError(null);
+  }
+
+  async function saveDraft() {
+    if (!preview) return;
+    const expectedChecksum = checksumFor(preview);
+    if (!expectedChecksum) {
+      setDraftError({
+        status: 0,
+        code: "CHECKSUM_MISSING",
+        message: "Versi Markdown tidak tersedia. Muat ulang halaman lalu coba lagi.",
+        fieldErrors: {},
+      });
+      return;
+    }
+    setSavingDraft(true);
+    setDraftError(null);
+    try {
+      const response = await fetch(
+        markdownDraftHref({ portal, institutionSlug, jobId, resultId: preview.id }),
+        {
+          method: "PUT",
+          headers: {
+            "content-type": "application/json",
+            origin: window.location.origin,
+          },
+          body: JSON.stringify({ markdown: draftText, expectedChecksum }),
+        },
+      );
+      if (!response.ok) await throwSafeApiError(response);
+      const saved = (await response.json()) as { checksum?: string; markdown?: string };
+      const savedContent = saved.markdown ?? draftText;
+      if (typeof saved.checksum === "string") {
+        const checksum = saved.checksum;
+        setVersionById((current) => ({ ...current, [preview.id]: checksum }));
+      }
+      setPreviewContent(savedContent);
+      setPreviewOverride(savedContent);
+      setEditingId(null);
+      setDraftError(null);
+      setAnnouncement("Draf Markdown tersimpan.");
+    } catch (caught) {
+      const safe = toSafeError(caught);
+      setDraftError(
+        safe.code === "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT"
+          ? {
+              ...safe,
+              message:
+                "Reviewer lain telah menyimpan versi baru. Muat ulang halaman untuk memakai versi terbaru.",
+            }
+          : safe,
+      );
+    } finally {
+      setSavingDraft(false);
+    }
+  }
 
   function toggleContent(resultId: string) {
     setSelectedIds((prev) => {
@@ -212,7 +331,15 @@ export function JobResultReview({
   }
 
   async function submitDecision(decision: "approve" | "reject") {
-    const decisions = selectedIds.map((resultId) => ({ resultId, decision }));
+    const decisions = selectedIds.map((resultId) => {
+      const result = contentResults.find((item) => item.id === resultId);
+      const checksum = result ? checksumFor(result) : null;
+      return {
+        resultId,
+        decision,
+        ...(decision === "approve" && checksum ? { checksum } : {}),
+      };
+    });
     setSubmitting(true);
     setError(null);
     setAnnouncement(null);
@@ -234,6 +361,11 @@ export function JobResultReview({
       if (!response.ok) await throwSafeApiError(response);
       const updated = (await response.json()) as ScrapeJobDetailView | null;
       setSelectedIds([]);
+      setEditingId(null);
+      setDraftText("");
+      setDraftError(null);
+      setPreviewOverride(null);
+      setPreviewContent(null);
       setAnnouncement(
         `${String(decisions.length)} hasil ${decision === "approve" ? "disetujui" : "ditolak"}.`,
       );
@@ -242,7 +374,16 @@ export function JobResultReview({
       }
       onReload?.();
     } catch (caught) {
-      setError(toSafeError(caught));
+      const safe = toSafeError(caught);
+      setError(
+        safe.code === "WEB_SCRAPE_REVIEW_VERSION_CONFLICT"
+          ? {
+              ...safe,
+              message:
+                "Reviewer lain telah menyimpan versi baru. Muat ulang halaman lalu setujui versi terbaru.",
+            }
+          : safe,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -381,7 +522,7 @@ export function JobResultReview({
                       aria-pressed={previewing}
                       aria-label={`Preview ${label(result)}`}
                       onClick={() => {
-                        setPreviewId((current) => (current === result.id ? null : result.id));
+                        selectPreview(result.id);
                       }}
                     >
                       Preview
@@ -418,23 +559,78 @@ export function JobResultReview({
                   Media type: <span>{preview.mediaType}</span>
                 </p>
                 <p className="text-sm">Size: {preview.byteSize ?? 0} bytes</p>
-                <ResultPreview
-                  key={preview.id}
-                  href={artifactHref({
-                    portal,
-                    institutionSlug,
-                    jobId,
-                    resultId: preview.id,
-                    artifact: "preview",
-                  })}
-                />
+                {editingId === preview.id ? (
+                  <div className="flex flex-col gap-2">
+                    <Textarea
+                      aria-label="Markdown hasil scrape"
+                      className="min-h-64 font-mono text-sm"
+                      value={draftText}
+                      onChange={(event) => {
+                        setDraftText(event.target.value);
+                      }}
+                      disabled={savingDraft}
+                    />
+                    {draftError ? (
+                      <p role="alert" className="text-sm text-destructive">
+                        {draftError.code}: {draftError.message}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void saveDraft()}
+                        disabled={savingDraft || draftText.trim().length === 0}
+                      >
+                        Simpan draf
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={cancelEditing}
+                        disabled={savingDraft}
+                      >
+                        Batal
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <ResultPreview
+                      key={preview.id}
+                      href={artifactHref({
+                        portal,
+                        institutionSlug,
+                        jobId,
+                        resultId: preview.id,
+                        artifact: "preview",
+                      })}
+                      override={previewOverride}
+                      onContent={setPreviewContent}
+                    />
+                    {preview.state === "needs_review" ? (
+                      <div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={startEditing}
+                          disabled={visiblePreviewContent === null}
+                        >
+                          Edit Markdown
+                        </Button>
+                      </div>
+                    ) : null}
+                  </>
+                )}
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 onClick={() => void submitDecision("approve")}
-                disabled={submitting || selectedIds.length === 0}
+                disabled={submitting || selectedIds.length === 0 || editingId !== null}
               >
                 Approve
               </Button>

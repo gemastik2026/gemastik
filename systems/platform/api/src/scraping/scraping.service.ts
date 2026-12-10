@@ -400,7 +400,7 @@ export class ScrapingService {
         `select id, canonical_url, final_url, media_type, byte_size, title, description,
                 state::text as state, result_kind::text as result_kind, failure_code,
                 failed_phase, retryable, available_artifacts, knowledge_source_id,
-                created_at, updated_at
+                normalized_checksum, created_at, updated_at
            from public.web_scrape_item_revisions
           where job_id = $1 and knowledge_space_id = $2 and result_kind::text = $3
           order by created_at desc, id desc
@@ -480,7 +480,7 @@ export class ScrapingService {
         description: row.description ?? null,
         mediaType: row.media_type ?? null,
         byteSize: row.byte_size ?? null,
-        normalizedChecksum: null,
+        normalizedChecksum: (row.normalized_checksum as string | null) ?? null,
         availableArtifacts: artifacts,
         retryable: Boolean(row.retryable),
         failure: row.failure_code
@@ -577,7 +577,7 @@ export class ScrapingService {
       `select id, canonical_url, final_url, media_type, byte_size, title, description,
               state::text as state, result_kind::text as result_kind, failure_code,
               failed_phase, retryable, available_artifacts, knowledge_source_id,
-              links, images, attributes, metadata, markdown_excerpt,
+              normalized_checksum, links, images, attributes, metadata, markdown_excerpt,
               created_at, updated_at
          from public.web_scrape_item_revisions
         where id = $1 and job_id = $2 and knowledge_space_id = $3`,
@@ -599,6 +599,7 @@ export class ScrapingService {
           description: result.description,
           mediaType: result.media_type,
           byteSize: result.byte_size,
+          normalizedChecksum: result.normalized_checksum ?? null,
           availableArtifacts: result.available_artifacts,
           retryable: result.retryable,
           failure: result.failure_code
@@ -615,22 +616,26 @@ export class ScrapingService {
       };
     }
 
-    const format =
-      input.artifact === "preview" || input.artifact === "markdown"
-        ? "markdown"
-        : input.artifact === "html"
-          ? "html"
-          : input.artifact === "raw_html"
-            ? "raw_html"
-            : input.artifact === "screenshot"
-              ? "screenshot"
-              : null;
-    if (!format) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+    const formats =
+      input.artifact === "preview"
+        ? ["draft", "markdown"]
+        : input.artifact === "markdown"
+          ? ["markdown"]
+          : input.artifact === "html"
+            ? ["html"]
+            : input.artifact === "raw_html"
+              ? ["raw_html"]
+              : input.artifact === "screenshot"
+                ? ["screenshot"]
+                : [];
+    if (formats.length === 0) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
     const manifests = await this.dataSource.query<Array<Record<string, unknown>>>(
-      `select storage_key, media_type, checksum, byte_size
+      `select storage_key, media_type, checksum, byte_size, format
          from public.web_scrape_result_artifacts
-        where result_id = $1 and knowledge_space_id = $2 and format = $3`,
-      [input.resultId, spaceId, format],
+        where result_id = $1 and knowledge_space_id = $2 and format = any($3::text[])
+        order by array_position($3::text[], format), created_at, id
+        limit 1`,
+      [input.resultId, spaceId, formats],
     );
     const manifest = manifests.at(0);
     if (!manifest) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
@@ -642,9 +647,89 @@ export class ScrapingService {
       throw new AppError(500, "WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH");
     }
     return {
-      contentType: format === "screenshot" ? "image/png" : "text/plain; charset=utf-8",
-      body: format === "screenshot" ? bytes : bytes.toString("utf8"),
+      contentType: manifest.format === "screenshot" ? "image/png" : "text/plain; charset=utf-8",
+      body: manifest.format === "screenshot" ? bytes : bytes.toString("utf8"),
     };
+  }
+
+  async saveMarkdownDraft(
+    scope: ScrapeScope,
+    jobId: string,
+    resultId: string,
+    body: unknown,
+  ): Promise<{ checksum: string; markdown: string }> {
+    const payload = typeof body === "object" && body !== null ? body : {};
+    const record = payload as {
+      markdown?: unknown;
+      expectedChecksum?: unknown;
+      checksum?: unknown;
+    };
+    const markdown = record.markdown;
+    const expectedChecksum = record.expectedChecksum ?? record.checksum;
+    if (
+      typeof markdown !== "string" ||
+      markdown.trim().length === 0 ||
+      typeof expectedChecksum !== "string" ||
+      !/^[a-f0-9]{64}$/.test(expectedChecksum)
+    ) {
+      throw new AppError(400, "WEB_SCRAPE_MARKDOWN_DRAFT_INVALID");
+    }
+
+    const normalized = markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const bytes = Buffer.from(normalized, "utf8");
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const spaceId = await this.jobSpaceId(scope, jobId);
+    const ownerPrefix = await this.ownerPrefix(spaceId);
+    const storageKey = `${ownerPrefix}/${jobId}/${resultId}/draft-${checksum}.md`;
+    await this.storage.putObject({
+      bucket: this.storage.buckets.scrape,
+      key: storageKey,
+      body: bytes,
+      contentType: "text/markdown",
+    });
+
+    try {
+      const rows = await this.dataSource.query<Array<{ checksum: string }>>(
+        `select public.save_web_scrape_markdown_draft(
+           $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid,
+           $7::text, $8::text, $9::bigint, $10::text
+         ) as checksum`,
+        [
+          scope.actorId,
+          scope.portal,
+          scope.institutionId,
+          scope.institutionSlug,
+          jobId,
+          resultId,
+          storageKey,
+          checksum,
+          bytes.byteLength,
+          expectedChecksum,
+        ],
+      );
+      return { checksum: rows.at(0)?.checksum ?? checksum, markdown: normalized };
+    } catch (error) {
+      await this.storage
+        .deleteObject(this.storage.buckets.scrape, storageKey)
+        .catch(() => undefined);
+      throw this.mapError(error);
+    }
+  }
+
+  private async ownerPrefix(spaceId: string): Promise<string> {
+    const rows = await this.dataSource.query<
+      Array<{ owner_scope: string; institution_id: string | null }>
+    >(
+      `select owner_scope::text as owner_scope, institution_id
+         from public.knowledge_spaces
+        where id = $1`,
+      [spaceId],
+    );
+    const space = rows.at(0);
+    if (!space) throw new AppError(404, "KNOWLEDGE_SPACE_NOT_FOUND");
+    if (space.owner_scope === "platform") return "platform";
+    if (!space.institution_id) throw new AppError(500, "KNOWLEDGE_SPACE_OWNER_MISSING");
+    return space.institution_id;
   }
 
   async create(scope: ScrapeScope, body: unknown, key: string) {
@@ -741,15 +826,32 @@ export class ScrapingService {
 
   async review(scope: ScrapeScope, jobId: string, body: unknown, key: string) {
     const payload = typeof body === "object" && body !== null ? body : {};
-    const decisions = (payload as { decisions?: Array<{ resultId: string; decision: string }> })
-      .decisions;
+    const decisions = (
+      payload as {
+        decisions?: Array<{
+          resultId: string;
+          decision: string;
+          checksum?: string;
+          expectedChecksum?: string;
+        }>;
+      }
+    ).decisions;
     if (!Array.isArray(decisions) || decisions.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_REVIEW_BATCH_INVALID");
     }
-    const mapped = decisions.map((decision) => ({
-      result_id: decision.resultId,
-      next_state: decision.decision === "approve" ? "indexing" : "rejected",
-    }));
+    const mapped = decisions.map((decision) => {
+      const checksum = decision.checksum ?? decision.expectedChecksum;
+      if (decision.decision === "approve") {
+        if (typeof checksum !== "string" || !/^[a-f0-9]{64}$/.test(checksum)) {
+          throw new AppError(400, "WEB_SCRAPE_REVIEW_VERSION_REQUIRED");
+        }
+      }
+      return {
+        result_id: decision.resultId,
+        next_state: decision.decision === "approve" ? "indexing" : "rejected",
+        expected_checksum: typeof checksum === "string" ? checksum : null,
+      };
+    });
     try {
       await this.dataSource.query(
         `select public.request_web_scrape_review(
@@ -822,6 +924,24 @@ export class ScrapingService {
 
   private mapError(error: unknown): AppError {
     const message = error instanceof Error ? error.message : "";
+    if (message.includes("WEB_SCRAPE_REVIEW_VERSION_CONFLICT")) {
+      return new AppError(409, "WEB_SCRAPE_REVIEW_VERSION_CONFLICT");
+    }
+    if (message.includes("WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT")) {
+      return new AppError(409, "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT");
+    }
+    if (message.includes("WEB_SCRAPE_MARKDOWN_DRAFT_INVALID")) {
+      return new AppError(400, "WEB_SCRAPE_MARKDOWN_DRAFT_INVALID");
+    }
+    if (message.includes("WEB_SCRAPE_RESULT_NOT_FOUND")) {
+      return new AppError(404, "WEB_SCRAPE_RESULT_NOT_FOUND");
+    }
+    if (message.includes("WEB_SCRAPE_REVIEW_STATE_INVALID")) {
+      return new AppError(409, "WEB_SCRAPE_STATE_INVALID");
+    }
+    if (message.includes("RESOURCE_SCOPE_FORBIDDEN")) {
+      return new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
+    }
     if (message.includes("IDEMPOTENCY_CONFLICT")) {
       return new AppError(409, "WEB_SCRAPE_IDEMPOTENCY_CONFLICT");
     }

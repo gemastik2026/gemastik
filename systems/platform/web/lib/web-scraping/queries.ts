@@ -429,7 +429,7 @@ const SAFE_RESULT_DETAIL_COLUMNS = [
 ].join(",");
 
 const SAFE_ARTIFACT_FORMATS: Record<ResultArtifactKind, readonly string[]> = {
-  preview: ["html", "markdown"],
+  preview: ["draft", "html", "markdown"],
   markdown: ["markdown"],
   html: ["html"],
   raw_html: ["raw_html"],

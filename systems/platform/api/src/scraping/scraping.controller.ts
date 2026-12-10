@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -183,6 +184,18 @@ export class WorkspaceScrapingController {
     return this.scraping.review(this.scope(actor, slug), jobId, body, idempotencyKey(request));
   }
 
+  @Put(":jobId/results/:resultId/markdown-draft")
+  @HttpCode(200)
+  async markdownDraft(
+    @Param("slug") slug: string,
+    @Param("jobId") jobId: string,
+    @Param("resultId") resultId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.scraping.saveMarkdownDraft(this.scope(actor, slug), jobId, resultId, body);
+  }
+
   @Post(":jobId/selections")
   @HttpCode(200)
   async selections(
@@ -348,6 +361,17 @@ export class PlatformScrapingController {
     @Req() request: Request,
   ) {
     return this.scraping.review(this.scope(actor), jobId, body, idempotencyKey(request));
+  }
+
+  @Put(":jobId/results/:resultId/markdown-draft")
+  @HttpCode(200)
+  async markdownDraft(
+    @Param("jobId") jobId: string,
+    @Param("resultId") resultId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.scraping.saveMarkdownDraft(this.scope(actor), jobId, resultId, body);
   }
 
   @Post(":jobId/selections")
