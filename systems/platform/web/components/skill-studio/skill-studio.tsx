@@ -50,7 +50,7 @@ export function SkillStudio({
   basePath: string;
   revisionId?: string;
   initialMcpConnections?: McpReferenceConnection[];
-  onRefreshMcpReference?: () => void;
+  onRefreshMcpReference?: (() => void) | (() => Promise<McpReferenceConnection[]>);
   mcpReferenceError?: string | null;
   previewKey?: PpidSkillPreviewKey | null;
   ownerOptions?: PlatformOwnerOption[];
@@ -118,6 +118,10 @@ export function SkillStudio({
     });
   }, [state.files, onValidate]);
 
+  const refreshMcpReference = useCallback(() => {
+    void onRefreshMcpReference?.();
+  }, [onRefreshMcpReference]);
+
   const editorContent = (
     <div className="flex flex-col gap-4">
       <StudioHeader basePath={basePath} />
@@ -144,7 +148,7 @@ export function SkillStudio({
         outcome={outcome}
         mcpReference={{
           initialConnections: initialMcpConnections,
-          onRefresh: onRefreshMcpReference ?? (() => {}),
+          onRefresh: refreshMcpReference,
           error: mcpReferenceError ?? null,
         }}
       />
