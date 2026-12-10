@@ -192,21 +192,25 @@ describe("Gov-Agent UI", () => {
     }
   });
 
-  it("uses distinct landing chat control treatments", () => {
+  it("uses distinct landing chat control treatments", async () => {
+    const user = userEvent.setup();
+    const openHeroAttachmentPicker = vi.fn();
     render(
       <Hero
         submitHeroMessage={vi.fn()}
-        openHeroAttachmentPicker={vi.fn()}
+        openHeroAttachmentPicker={openHeroAttachmentPicker}
         heroEntryRef={{ current: null }}
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Lampirkan berkas" })).toHaveClass(
-      "agent-entry__attachment--outlined",
-    );
+    const attachmentButton = screen.getByRole("button", { name: "Lampirkan berkas" });
+    expect(attachmentButton).toHaveClass("agent-entry__attachment--outlined");
     expect(screen.getByRole("button", { name: "Kirim pertanyaan" })).toHaveClass(
       "agent-entry__send--primary",
     );
+
+    await user.click(attachmentButton);
+    expect(openHeroAttachmentPicker).toHaveBeenCalledTimes(1);
   });
 
   it("opens from the inline chat and restores focus after Escape", async () => {

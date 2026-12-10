@@ -102,7 +102,8 @@ describe("Pemkab Bojonegoro homepage", () => {
     );
   });
 
-  it("places the Gov-Agent entry inside the hero after the title and shows six services", () => {
+  it("keeps only the hero on the landing page and opens Gov-Agent from the attachment control", async () => {
+    const user = userEvent.setup();
     render(<Home />);
 
     const hero = screen.getByTestId("official-hero");
@@ -116,7 +117,13 @@ describe("Pemkab Bojonegoro homepage", () => {
       title.compareDocumentPosition(chatInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    expect(screen.getAllByTestId("popular-service")).toHaveLength(6);
-    expect(screen.getByText(/prototipe tidak menyimpan data pribadi/i)).toBeInTheDocument();
+    expect(screen.queryByText("Layanan Populer")).not.toBeInTheDocument();
+    expect(screen.queryByText("Layanan publik dalam satu percakapan")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("popular-service")).toHaveLength(0);
+    expect(screen.queryByText(/prototipe tidak menyimpan data pribadi/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Lampirkan berkas" }));
+    expect(await screen.findByRole("dialog", { name: /gov-agent/i })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /ketik pertanyaan/i })).toBeVisible();
   });
 });

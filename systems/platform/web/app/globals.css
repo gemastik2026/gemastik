@@ -180,7 +180,7 @@ textarea:focus-visible {
 /* Hero */
 .official-hero {
   position: relative;
-  min-height: min(820px, 92dvh);
+  min-height: 100dvh;
   overflow: hidden;
   background-color: var(--hero-bg);
   background-image: url("/images/bg-header-original.png");
@@ -1686,10 +1686,6 @@ textarea:focus-visible {
 }
 
 @media (max-width: 900px) {
-  .official-hero {
-    min-height: 690px;
-  }
-
   .official-hero__identity {
     padding-top: 180px;
   }
@@ -1731,10 +1727,6 @@ textarea:focus-visible {
   .site-brand img {
     width: 34px;
     height: 51px;
-  }
-
-  .official-hero {
-    min-height: 600px;
   }
 
   .official-hero__identity {
@@ -1907,10 +1899,6 @@ textarea:focus-visible {
 }
 
 @media (max-width: 420px) {
-  .official-hero {
-    min-height: 560px;
-  }
-
   .official-hero__identity {
     padding-top: 135px;
   }
