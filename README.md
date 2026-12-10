@@ -194,7 +194,9 @@ Linux, termasuk berkas yang belum di-stage.
 | PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | (Python) | `systems/ppid/api/` |
-| Dukcapil API/MCP/admin workspace | (Python/Node/React) | `systems/dukcapil/` |
+| Dukcapil API | `@gemastik/dukcapil-api` | `systems/dukcapil/api/` |
+| Dukcapil MCP server | `@gemastik/dukcapil-mcp-server` | `systems/dukcapil/mcp-server/` |
+| Dukcapil admin workspace | `@gemastik/dukcapil-web` | `systems/dukcapil/web/` |
 | DPMPTSP API/MCP/admin workspace | (Python/Node/React) | `systems/dpmptsp/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
@@ -218,7 +220,16 @@ Linux, termasuk berkas yang belum di-stage.
 ## Migration Ownership
 
 - **Platform NestJS + PostgreSQL** → `systems/platform/api/src/database/migrations/` (TypeORM migrations)
+- **Dukcapil NestJS + SQLite** → `systems/dukcapil/api/src/database/migrations/` (TypeORM migrations, `better-sqlite3`)
 - **PPID Alembic** → `systems/ppid/api/alembic/versions/` (dedicated `ppid` schema, including `alembic_version`)
+
+Dukcapil migrations run automatically when the API starts and are additive so an
+empty SQLite file and a database created by the retired Python runtime both
+upgrade in place. To run them explicitly:
+
+```bash
+npm run migration:run --workspace @gemastik/dukcapil-api
+```
 
 PPID migration one-shot:
 
@@ -239,7 +250,8 @@ credentials.
 
 Dukcapil and DPMPTSP apply the same boundary: their MCP server receives only
 their institution Integration API token, while the Platform stores only the
-institution MCP bearer credential.
+institution MCP bearer credential. The Dukcapil API keeps SQLite and document
+bytes on its own `/data` volume; neither Platform nor the MCP server mounts it.
 
 PPID database objects live in the dedicated `ppid` schema of its managed
 PostgreSQL database, while Platform owns a separate standalone PostgreSQL

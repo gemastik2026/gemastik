@@ -2,7 +2,8 @@ services:
   dukcapil-api:
     build: { target: development }
     environment:
-      DATABASE_URL: sqlite:////app/dukcapil.db
+      API_PORT: 8000
+      DUKCAPIL_DATABASE_URL: sqlite:////usr/src/app/dukcapil.db
       DUKCAPIL_INTEGRATION_TOKEN: ${DUKCAPIL_INTEGRATION_TOKEN:-local-dukcapil-integration-token-32-chars}
       DUKCAPIL_ADMIN_USERNAME: ${DUKCAPIL_ADMIN_USERNAME:-admin}
       DUKCAPIL_ADMIN_PASSWORD: ${DUKCAPIL_ADMIN_PASSWORD:-local-dukcapil-admin-password}
@@ -12,11 +13,11 @@ services:
       DUKCAPIL_COOKIE_SAMESITE: ${DUKCAPIL_COOKIE_SAMESITE:-lax}
       DUKCAPIL_COOKIE_DOMAIN: ${DUKCAPIL_COOKIE_DOMAIN:-}
       DUKCAPIL_ADMIN_ORIGINS: ${DUKCAPIL_ADMIN_ORIGINS:-http://localhost:5175}
-      DUKCAPIL_DOCUMENT_STORAGE_DIR: /app/documents
+      DUKCAPIL_DOCUMENT_STORAGE_DIR: /usr/src/app/documents
       DUKCAPIL_LOGIN_RATE_LIMIT_PER_MINUTE: ${DUKCAPIL_LOGIN_RATE_LIMIT_PER_MINUTE:-10}
     ports: ["8100:8000"]
     volumes:
-      - ./api:/app
+      - ./api:/usr/src/app/systems/dukcapil/api
 
   dukcapil-web:
     build: { target: development }

@@ -2,8 +2,10 @@ FROM node:22-alpine AS development
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY systems/platform/web/package.json systems/platform/web/
+COPY systems/platform/api/package.json systems/platform/api/
 COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY systems/ppid/web/package.json systems/ppid/web/
+COPY systems/dukcapil/api/package.json systems/dukcapil/api/
 COPY systems/dukcapil/mcp-server/package.json systems/dukcapil/mcp-server/
 COPY systems/dukcapil/web/package.json systems/dukcapil/web/
 COPY systems/dpmptsp/mcp-server/package.json systems/dpmptsp/mcp-server/
@@ -19,8 +21,10 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY systems/platform/web/package.json systems/platform/web/
+COPY systems/platform/api/package.json systems/platform/api/
 COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY systems/ppid/web/package.json systems/ppid/web/
+COPY systems/dukcapil/api/package.json systems/dukcapil/api/
 COPY systems/dukcapil/mcp-server/package.json systems/dukcapil/mcp-server/
 COPY systems/dukcapil/web/package.json systems/dukcapil/web/
 COPY systems/dpmptsp/mcp-server/package.json systems/dpmptsp/mcp-server/

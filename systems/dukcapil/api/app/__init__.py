@@ -1,1 +1,0 @@
-"""Dukcapil domain API."""
