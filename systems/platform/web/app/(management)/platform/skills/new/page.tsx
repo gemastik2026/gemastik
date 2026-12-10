@@ -58,7 +58,7 @@ export default async function NewPlatformSkillPage() {
       onValidate={validateSkillStudioAction}
       basePath="/platform/skills"
       initialMcpConnections={mcpConnections}
-      onRefreshMcpReference={() => void loadMcpReferenceAction()}
+      onRefreshMcpReference={loadMcpReferenceAction}
       mcpReferenceError={mcpError}
       ownerOptions={platformOwnerOptions}
     />
