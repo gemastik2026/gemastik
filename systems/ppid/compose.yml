@@ -1,45 +1,66 @@
 name: ppid
 
 services:
+  ppid-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PPID_POSTGRES_USER:-ppid}
+      POSTGRES_PASSWORD: ${PPID_POSTGRES_PASSWORD:?Set PPID_POSTGRES_PASSWORD for the private PPID database}
+      POSTGRES_DB: ${PPID_POSTGRES_DB:-ppid}
+    volumes:
+      - ppid_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    stop_grace_period: 30s
+
   ppid-api:
     build:
       context: ../..
       dockerfile: systems/ppid/api/Dockerfile
       target: production
     restart: unless-stopped
+    depends_on:
+      ppid-db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - >-
+        node systems/ppid/api/dist/database/run-migrations.js &&
+        node systems/ppid/api/dist/bootstrap/run-bootstrap.js &&
+        node systems/ppid/api/dist/main.js
     environment:
-      POSTGRES_HOST: ${POSTGRES_HOST:?Set Supabase database or session-pooler host}
-      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
-      POSTGRES_DB: ${POSTGRES_DB:-postgres}
-      POSTGRES_USER: ${POSTGRES_USER:?Set Supabase database user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set Supabase database password}
-      DATABASE_SSLMODE: ${DATABASE_SSLMODE:-require}
-      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-5}
-      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-5}
-      DATABASE_POOL_TIMEOUT_SECONDS: ${DATABASE_POOL_TIMEOUT_SECONDS:-30}
-      DATABASE_POOL_RECYCLE_SECONDS: ${DATABASE_POOL_RECYCLE_SECONDS:-1800}
-      DATABASE_CONNECT_TIMEOUT_SECONDS: ${DATABASE_CONNECT_TIMEOUT_SECONDS:-10}
+      NODE_ENV: ${NODE_ENV:-production}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      API_PORT: 8000
+      DATABASE_URL: postgres://${PPID_POSTGRES_USER:-ppid}:${PPID_POSTGRES_PASSWORD:?Set PPID_POSTGRES_PASSWORD}@ppid-db:5432/${PPID_POSTGRES_DB:-ppid}
+      DATABASE_SSL: "false"
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (minimum 32 characters)}
-      ENVIRONMENT: production
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS}
-      COOKIE_SECURE: "true"
-      COOKIE_SAMESITE: strict
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-strict}
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
       FIRST_ADMIN_USERNAME: ${FIRST_ADMIN_USERNAME:-}
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
       UPLOAD_DIR: /app/uploads
       PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:?Set PPID_INTEGRATION_TOKEN (minimum 32 characters)}
       PPID_INTEGRATION_RATE_PER_MINUTE: ${PPID_INTEGRATION_RATE_PER_MINUTE:-60}
+      PPID_INTEGRATION_BURST: ${PPID_INTEGRATION_BURST:-10}
     volumes:
       - ppid_uploads:/app/uploads
     healthcheck:
       test:
         [
           "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -102,4 +123,5 @@ services:
       - ALL
 
 volumes:
+  ppid_postgres_data:
   ppid_uploads:

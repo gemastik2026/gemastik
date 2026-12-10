@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
 import fs from "node:fs";
+import AjvModule from "ajv";
+import addFormats from "ajv-formats";
 import type { Ajv as AjvInstance } from "ajv";
 import { PpidError } from "./errors.js";
-
-const require = createRequire(import.meta.url);
-const { Ajv } = require("ajv") as { Ajv: typeof AjvInstance };
-const addFormats = require("ajv-formats") as (ajv: AjvInstance) => AjvInstance;
 
 export type PpidContractValidators = {
   operationIds(): readonly string[];
@@ -16,7 +13,7 @@ export type PpidContractValidators = {
 };
 
 function createAjv(): AjvInstance {
-  const ajv = new Ajv({ strict: true, allErrors: true });
+  const ajv = new AjvModule({ strict: true, allErrors: true });
   addFormats(ajv);
   ajv.addKeyword({ keyword: "transient", schemaType: "boolean" });
   return ajv;

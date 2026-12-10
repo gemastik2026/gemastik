@@ -11,10 +11,10 @@ memproses permohonan dan memberikan tanggapan tertulis atas keberatan. Arsip
 publik dibentuk oleh backend dari field aman dan tidak pernah mengembalikan
 identitas, kontak, atau dokumen pemohon.
 
-Frontend/Nginx hanya berkomunikasi dengan FastAPI. FastAPI menyimpan metadata
-di PostgreSQL terkelola Supabase serta dokumen privat di upload volume.
-Frontend tidak terhubung langsung ke Supabase Data API atau Auth; tabel aplikasi
-memakai RLS dan role Data API tidak diberi hak akses.
+Frontend/Nginx hanya berkomunikasi dengan API NestJS. API NestJS menyimpan
+metadata di PostgreSQL PPID mandiri (schema `ppid`) serta dokumen privat di
+volume upload. Tidak ada Data API atau layanan database terkelola eksternal;
+seluruh akses database melewati TypeORM di dalam proses API.
 
 Tidak ada CMS artikel, chatbot, AI/RAG, vector database, cache sesi, atau
 pengambil konten otomatis dalam arsitektur runtime.

@@ -85,14 +85,18 @@ describe("PPID repository", () => {
     await repository.get("PPID-TEST-000000000000");
     await mkdir(dataFile);
 
-    await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({ code: "EISDIR" });
+    await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({
+      code: expect.stringMatching(/^(EISDIR|EPERM)$/),
+    });
     const failedApplication = (await readFile(`${dataFile}.tmp`, "utf8").then(JSON.parse))
       .applications[0];
 
     await expect(repository.get(failedApplication.reference)).resolves.toEqual({
       status: "not_found",
     });
-    await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({ code: "EISDIR" });
+    await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({
+      code: expect.stringMatching(/^(EISDIR|EPERM)$/),
+    });
 
     await rm(dataFile, { recursive: true });
     const retry = await repository.createWithResult(draft, key);

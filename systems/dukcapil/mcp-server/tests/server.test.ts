@@ -1,11 +1,24 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   DUKCAPIL_CONFIG,
   createInstitutionMcpServer,
   type InstitutionClient,
 } from "../src/institution/server.js";
+
+interface ContractManifest {
+  version: string;
+  institution: string;
+  services: string[];
+  toolNames: string[];
+}
+
+const contract = JSON.parse(
+  readFileSync(join(process.cwd(), "..", "contracts", "contract.json"), "utf8"),
+) as ContractManifest;
 
 function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {
@@ -55,17 +68,11 @@ describe("Dukcapil MCP contract", () => {
     const { server, mcpClient } = await connected(mockClient());
     try {
       const listed = await mcpClient.listTools();
-      expect(listed.tools.map((tool) => tool.name).sort()).toEqual([
-        "dukcapil.get_application_status",
-        "dukcapil.get_requirements",
-        "dukcapil.list_services",
-        "dukcapil.submit_birth_certificate",
-        "dukcapil.submit_e_ktp",
-        "dukcapil.submit_migration",
-        "dukcapil.validate_birth_certificate",
-        "dukcapil.validate_e_ktp",
-        "dukcapil.validate_migration",
-      ]);
+      expect(listed.tools.map((tool) => tool.name).sort()).toEqual(
+        contract.toolNames.slice().sort(),
+      );
+      expect(contract.institution).toBe("dukcapil");
+      expect(contract.services).toEqual(["birth_certificate", "e_ktp", "migration"]);
       expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
       const submit = listed.tools.find((tool) => tool.name === "dukcapil.submit_birth_certificate");
       expect(submit?.annotations?.readOnlyHint).toBe(false);
