@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../../src/common/errors";
-import {
-  KnowledgeService,
-  type KnowledgeScope,
-} from "../../src/knowledge/knowledge.service";
+import { KnowledgeService, type KnowledgeScope } from "../../src/knowledge/knowledge.service";
 
 const SOURCE_ID = "40000000-0000-4000-8000-000000000011";
 const SPACE_ID = "50000000-0000-4000-8000-000000000001";
@@ -156,7 +153,9 @@ describe("KnowledgeService.detail", () => {
 
   it("scopes workspace detail to the institution Space", async () => {
     const { service, query } = createService({
-      "knowledge_sources s": [sourceRow({ owner_scope: "institution", institution_id: INSTITUTION_ID })],
+      "knowledge_sources s": [
+        sourceRow({ owner_scope: "institution", institution_id: INSTITUTION_ID }),
+      ],
       knowledge_parse_drafts: [],
       web_scrape_item_revisions: [],
       knowledge_publication_jobs: [],

@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { z } from "zod";
-import { AppError } from "../common/errors";
+import { AppError, isUniqueViolation } from "../common/errors";
 import {
   effectivePage,
   isNumberedPageQuery,
@@ -285,19 +285,47 @@ export class KnowledgeService {
   ) {}
 
   private async spaceId(scope: KnowledgeScope): Promise<string> {
-    const rows =
-      scope.portal === "workspace"
-        ? await this.dataSource.query<Array<{ id: string }>>(
-            `select id from public.knowledge_spaces
-              where owner_scope = 'institution' and institution_id = $1`,
-            [scope.institutionId],
-          )
-        : await this.dataSource.query<Array<{ id: string }>>(
-            `select id from public.knowledge_spaces
-              where owner_scope = 'platform' limit 1`,
-          );
-    if (!rows[0]) throw new AppError(404, "KNOWLEDGE_SPACE_NOT_FOUND");
-    return rows[0].id;
+    if (scope.portal === "workspace" && !scope.institutionId) {
+      throw new AppError(403, "WORKSPACE_REQUIRED");
+    }
+    if (scope.institutionId) {
+      const existing = await this.dataSource.query<Array<{ id: string }>>(
+        `select id from public.knowledge_spaces
+          where owner_scope = 'institution' and institution_id = $1`,
+        [scope.institutionId],
+      );
+      if (existing[0]) return existing[0].id;
+      try {
+        const inserted = await this.dataSource.query<Array<{ id: string }>>(
+          `insert into public.knowledge_spaces (owner_scope, institution_id)
+           values ('institution', $1)
+           returning id`,
+          [scope.institutionId],
+        );
+        if (inserted[0]) return inserted[0].id;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
+      const loaded = await this.dataSource.query<Array<{ id: string }>>(
+        `select id from public.knowledge_spaces
+          where owner_scope = 'institution' and institution_id = $1`,
+        [scope.institutionId],
+      );
+      if (loaded[0]) return loaded[0].id;
+      throw new AppError(500, "KNOWLEDGE_SPACE_CREATE_FAILED");
+    }
+    const platform = await this.dataSource.query<Array<{ id: string }>>(
+      `select id from public.knowledge_spaces
+        where owner_scope = 'platform' limit 1`,
+    );
+    if (platform[0]) return platform[0].id;
+    const created = await this.dataSource.query<Array<{ id: string }>>(
+      `insert into public.knowledge_spaces (owner_scope, institution_id)
+       values ('platform', null)
+       returning id`,
+    );
+    if (created[0]) return created[0].id;
+    throw new AppError(500, "KNOWLEDGE_SPACE_CREATE_FAILED");
   }
 
   private async readTextPreview(bucket: string, key: string | null, prefix?: string) {

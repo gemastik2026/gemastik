@@ -3,10 +3,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
-import {
-  getKnowledgeItemDetail,
-  KnowledgeSourceNotFoundError,
-} from "@/lib/knowledge/service";
+import { getKnowledgeItemDetail, KnowledgeSourceNotFoundError } from "@/lib/knowledge/service";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

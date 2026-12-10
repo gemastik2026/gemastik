@@ -63,7 +63,7 @@ export async function addSourceAction(input: AddSourceInput) {
     source.kind === "file"
       ? await uploadKnowledgeSource({ context: trusted, title: source.title, files: source.files })
       : await uploadKnowledgeSource({ context: trusted, title: source.title, text: source.text });
-  await refresh(trusted);
+  refresh(trusted);
   return result;
 }
 
@@ -75,21 +75,21 @@ export async function saveDraftAction(input: {
 }) {
   const trusted = await context();
   const result = await saveKnowledgeDraft({ ...input, context: trusted });
-  await refresh(trusted, input.sourceId);
+  refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function resetDraftAction(input: { sourceId: string; draftId: string }) {
   const trusted = await context();
   const result = await resetKnowledgeDraft({ ...input, context: trusted });
-  await refresh(trusted, input.sourceId);
+  refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function rejectDraftAction(input: { sourceId: string; draftId: string }) {
   const trusted = await context();
   await rejectKnowledgeDraft({ ...input, context: trusted });
-  await refresh(trusted, input.sourceId);
+  refresh(trusted, input.sourceId);
 }
 
 export async function approveDraftAction(input: {
@@ -100,21 +100,21 @@ export async function approveDraftAction(input: {
 }) {
   const trusted = await context();
   const result = await approveKnowledgeDraft({ ...input, context: trusted });
-  await refresh(trusted, input.sourceId);
+  refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function reparseSourceAction(input: { sourceId: string; contentChecksum: string }) {
   const trusted = await context();
   const result = await reparseKnowledgeSource({ ...input, context: trusted });
-  await refresh(trusted, input.sourceId);
+  refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function retryParseAction(input: { sourceId: string }) {
   const trusted = await context();
   const result = await retryKnowledgeParse({ ...input, context: trusted });
-  await refresh(trusted, input.sourceId);
+  refresh(trusted, input.sourceId);
   return result;
 }
 

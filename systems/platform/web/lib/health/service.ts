@@ -42,8 +42,6 @@ type ApiHealth = {
   latencyMs?: number;
 };
 
-type HealthCheck = { status: "healthy" | "unavailable"; latencyMs: number; code?: string };
-
 type HealthDependencies = {
   authorize: (actor: VerifiedActor) => unknown;
   now: () => Date;
@@ -102,7 +100,8 @@ function componentHealth(
   fallbackLatencyMs: number,
   code?: string,
 ): ComponentHealth {
-  if (!value) return { status: "unavailable", latencyMs: fallbackLatencyMs, code: code ?? "CHECK_FAILED" };
+  if (!value)
+    return { status: "unavailable", latencyMs: fallbackLatencyMs, code: code ?? "CHECK_FAILED" };
   return value.status === "healthy"
     ? { status: "healthy", latencyMs: value.latencyMs }
     : { status: "unavailable", latencyMs: value.latencyMs };
@@ -176,9 +175,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
     const checkedAt = dependencies.now();
     const apiValue = api.status === "fulfilled" ? api.value : null;
     const diagnosticsValue =
-      diagnostics.status === "fulfilled"
-        ? diagnostics.value
-        : diagnosticsFallback(checkedAt);
+      diagnostics.status === "fulfilled" ? diagnostics.value : diagnosticsFallback(checkedAt);
 
     const knowledgeValue = diagnosticsValue.knowledgeWorker.available
       ? diagnosticsValue.knowledgeWorker
@@ -230,7 +227,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
       mcp: {
         status: !diagnosticsValue.mcp.available
           ? "unknown"
-          : (mcpCounts.unhealthy ?? 0) > 0
+          : mcpCounts.unhealthy > 0
             ? "degraded"
             : Object.keys(mcpCounts).length
               ? "healthy"
@@ -249,7 +246,7 @@ async function defaultApiCheck() {
   }
   const health = result.data;
   const databaseLatencyMs = health.databaseLatencyMs ?? health.latencyMs ?? 0;
-  const storageLatencyMs = health.storageLatencyMs ?? health.latencyMs ?? 0;
+  const storageLatencyMs = health.storageLatencyMs ?? 0;
   return {
     database: {
       status: health.database === "ok" ? ("healthy" as const) : ("unavailable" as const),
@@ -304,8 +301,16 @@ function componentSubsystem(
 
 export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthSummary {
   const subsystems: SubsystemHealth[] = [
-    componentSubsystem("Database", health.database, `Latensi ${String(health.database.latencyMs)} ms`),
-    componentSubsystem("Penyimpanan", health.storage, `Latensi ${String(health.storage.latencyMs)} ms`),
+    componentSubsystem(
+      "Database",
+      health.database,
+      `Latensi ${String(health.database.latencyMs)} ms`,
+    ),
+    componentSubsystem(
+      "Penyimpanan",
+      health.storage,
+      `Latensi ${String(health.storage.latencyMs)} ms`,
+    ),
     {
       name: "AI",
       status: health.ai.status === "healthy" ? "healthy" : "degraded",

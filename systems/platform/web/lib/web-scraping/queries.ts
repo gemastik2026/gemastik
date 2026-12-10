@@ -1,12 +1,7 @@
 ﻿import "server-only";
 
 import { z } from "zod";
-import {
-  parseCursor,
-  readSearchParam,
-  type SearchParamValue,
-  type StableCursor,
-} from "@/lib/management/query";
+import { readSearchParam, type SearchParamValue } from "@/lib/management/query";
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 import { apiServerRequest } from "@/lib/api/server-request";
 import {
@@ -18,7 +13,12 @@ import {
   type ResourceOwnerFilter,
   type ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
-import type { ScrapeJobDetailView, ScrapeJobOperation, ScrapeJobState, ScrapeJobSummary } from "./job-types";
+import type {
+  ScrapeJobDetailView,
+  ScrapeJobOperation,
+  ScrapeJobState,
+  ScrapeJobSummary,
+} from "./job-types";
 import type { ScrapeJobListQuery, ScrapeJobDetailQuery } from "./job-schema";
 import { allowedActionsForJob } from "./job-state";
 

@@ -1,4 +1,4 @@
-import { Controller, Get, Res } from "@nestjs/common";
+import { Controller, Get, Logger, Res } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import type { Response } from "express";
 import { DataSource } from "typeorm";
@@ -7,6 +7,8 @@ import { StorageService } from "../storage/storage.service";
 
 @Controller("health")
 export class HealthController {
+  private readonly logger = new Logger(HealthController.name);
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly storage: StorageService,
@@ -21,7 +23,10 @@ export class HealthController {
     let database: "ok" | "unavailable" = "ok";
     try {
       await this.dataSource.query("select 1");
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        `Database health check failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
       database = "unavailable";
     }
     const databaseLatencyMs = Date.now() - databaseStartedAt;

@@ -152,20 +152,21 @@ export class PlatformHealthController {
         ),
         this.dataSource.query<CountRow[]>(
           `select state::text as status, count(*)::int as count
-             from public.web_scrape_candidates
-            where state in ('discovered', 'ready_for_review')
+             from public.web_scrape_jobs
+            where state in ('queued', 'retrying', 'needs_review')
+              and deleted_at is null
             group by state`,
         ),
       ]);
-      const candidateCounts = new Map(
+      const jobCounts = new Map(
         candidateRows.map((row) => [row.status, Number(row.count)] as const),
       );
       const heartbeat = heartbeatRows.at(0)?.last_heartbeat_at ?? null;
       return {
         available: true,
         lastHeartbeatAt: heartbeat ? heartbeat.toISOString() : null,
-        candidateQueueDepth: candidateCounts.get("discovered") ?? 0,
-        promotionQueueDepth: candidateCounts.get("ready_for_review") ?? 0,
+        candidateQueueDepth: (jobCounts.get("queued") ?? 0) + (jobCounts.get("retrying") ?? 0),
+        promotionQueueDepth: jobCounts.get("needs_review") ?? 0,
       };
     } catch {
       return {
