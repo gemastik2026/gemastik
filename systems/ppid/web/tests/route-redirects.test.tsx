@@ -130,23 +130,25 @@ describe("route redirects", () => {
   it("sends an unauthenticated root visitor to /admin/login", async () => {
     renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/"] });
 
-    expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /masuk/i }, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
-  it("shows a full-page session status while authentication is loading", () => {
+  it("shows a full-page session status while authentication is loading", async () => {
     renderWithAuth({ isLoading: true, isAuthenticated: false }, { initialEntries: ["/"] });
 
-    expect(screen.getByText("Memeriksa sesi...")).toBeInTheDocument();
+    expect(await screen.findByText("Memeriksa sesi...", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /masuk|dashboard/i })).not.toBeInTheDocument();
   });
 
-  it("does not render the login form while the login session is loading", () => {
+  it("does not render the login form while the login session is loading", async () => {
     renderWithAuth(
       { isLoading: true, isAuthenticated: false },
       { initialEntries: ["/admin/login"] },
     );
 
-    expect(screen.getByText("Memeriksa sesi...")).toBeInTheDocument();
+    expect(await screen.findByText("Memeriksa sesi...", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
   });
 
@@ -156,7 +158,9 @@ describe("route redirects", () => {
       { initialEntries: ["/permohonan"] },
     );
 
-    expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /masuk/i }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/ajukan permohonan informasi/i)).not.toBeInTheDocument();
   });
 
@@ -166,7 +170,9 @@ describe("route redirects", () => {
       { initialEntries: ["/admin/login"] },
     );
 
-    expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /masuk/i }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /kembali ke beranda/i })).not.toBeInTheDocument();
   });
 

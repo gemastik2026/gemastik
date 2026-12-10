@@ -11,6 +11,6 @@ npm run lint
 npm run build
 ```
 
-Pada development, Vite meneruskan request `/api` ke FastAPI di
+Pada development, Vite meneruskan request `/api` ke API NestJS di
 `http://localhost:8000`. Image production menggunakan Nginx sebagai static
 server sekaligus gateway API.
