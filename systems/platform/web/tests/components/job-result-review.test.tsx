@@ -86,12 +86,24 @@ describe("JobResultReview", () => {
     expect(screen.getByText("Indexed")).toBeVisible();
   });
 
-  it("previews one selected result with its safe details", async () => {
+  it("previews one selected result with its safe details and stored content", async () => {
     const user = userEvent.setup();
+    const fetchMock = stubFetch(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => "# Isi pratinjau",
+      } as unknown as Response),
+    );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
+    expect(screen.queryByLabelText("Preview")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Preview Hasil satu" }));
     expect(screen.getByText("Deskripsi satu")).toBeVisible();
     expect(screen.getByText("text/html")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Isi pratinjau" })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/workspaces/acme/scrape-jobs/job-1/artifacts/result-1/preview",
+    );
   });
 
   it("submits explicit Approve decisions for the selected results", async () => {

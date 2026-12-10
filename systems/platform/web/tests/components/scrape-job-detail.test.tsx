@@ -313,4 +313,42 @@ describe("ScrapeJobDetail", () => {
       "/workspace/acme/knowledge/source-2",
     );
   });
+
+  it("loads the stored markdown preview when Preview is clicked", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => "# Panduan layanan\n\nIsi halaman.",
+      } as unknown as Response),
+    );
+    render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);
+
+    expect(screen.queryByLabelText("Preview")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Preview Hasil satu" }));
+
+    expect(await screen.findByRole("heading", { name: "Panduan layanan" })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/workspaces/acme/scrape-jobs/job-1/artifacts/result-1/preview",
+    );
+  });
+
+  it("hides the preview again when the same Preview button is clicked", async () => {
+    const user = userEvent.setup();
+    stubFetch(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => "Isi halaman.",
+      } as unknown as Response),
+    );
+    render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);
+
+    const button = screen.getByRole("button", { name: "Preview Hasil satu" });
+    await user.click(button);
+    expect(await screen.findByLabelText("Preview")).toBeInTheDocument();
+    await user.click(button);
+    expect(screen.queryByLabelText("Preview")).not.toBeInTheDocument();
+  });
 });

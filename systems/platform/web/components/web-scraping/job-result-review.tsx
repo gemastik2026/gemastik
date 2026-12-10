@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import type {
   ScrapeJobDetailView,
   ScrapeResultState,
@@ -77,6 +78,63 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+function artifactHref(input: {
+  portal: "workspace" | "platform";
+  institutionSlug?: string;
+  jobId: string;
+  resultId: string;
+  artifact: "preview";
+}): string {
+  const basePath =
+    input.portal === "platform"
+      ? `/api/platform/scrape-jobs/${encodeURIComponent(input.jobId)}`
+      : `/api/workspaces/${encodeURIComponent(input.institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(input.jobId)}`;
+  return `${basePath}/artifacts/${encodeURIComponent(input.resultId)}/${input.artifact}`;
+}
+
+function ResultPreview({ href }: { href: string }) {
+  const [content, setContent] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(href)
+      .then(async (response) => {
+        if (cancelled) return;
+        if (!response.ok) {
+          setFailed(true);
+          return;
+        }
+        setContent(await response.text());
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [href]);
+
+  if (failed) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Pratinjau tidak dapat dimuat.
+      </p>
+    );
+  }
+  if (content === null) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Memuat pratinjau…
+      </p>
+    );
+  }
+  return (
+    <div className="max-h-96 overflow-auto rounded-lg border border-input bg-background p-3">
+      <MarkdownPreview markdown={content} className="text-sm" />
+    </div>
+  );
+}
+
 export function JobResultReview({
   portal = "workspace",
   institutionSlug,
@@ -109,7 +167,7 @@ export function JobResultReview({
   const discoveryPageNumber = discoveriesPage?.page ?? 1;
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [previewId, setPreviewId] = useState<string | null>(contentResults[0]?.id ?? null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [discoverySelected, setDiscoverySelected] = useState<string[]>([]);
   const [createdJobs, setCreatedJobs] = useState<
     Array<{ id: string; sourceUrl: string; href: string }>
@@ -123,7 +181,7 @@ export function JobResultReview({
     setLastPageKey(pageKey);
     setSelectedIds([]);
     setDiscoverySelected([]);
-    setPreviewId(contentResults[0]?.id ?? null);
+    setPreviewId(null);
   }
 
   const preview = contentResults.find((result) => result.id === previewId) ?? null;
@@ -323,7 +381,7 @@ export function JobResultReview({
                       aria-pressed={previewing}
                       aria-label={`Preview ${label(result)}`}
                       onClick={() => {
-                        setPreviewId(result.id);
+                        setPreviewId((current) => (current === result.id ? null : result.id));
                       }}
                     >
                       Preview
@@ -351,7 +409,7 @@ export function JobResultReview({
             {preview ? (
               <div
                 aria-label="Preview"
-                className="flex flex-col gap-1 rounded-lg border border-input bg-muted/40 p-3"
+                className="flex flex-col gap-2 rounded-lg border border-input bg-muted/40 p-3"
               >
                 <p className="font-medium">{preview.title}</p>
                 <p className="truncate text-sm text-muted-foreground">{preview.canonicalUrl}</p>
@@ -360,6 +418,16 @@ export function JobResultReview({
                   Media type: <span>{preview.mediaType}</span>
                 </p>
                 <p className="text-sm">Size: {preview.byteSize ?? 0} bytes</p>
+                <ResultPreview
+                  key={preview.id}
+                  href={artifactHref({
+                    portal,
+                    institutionSlug,
+                    jobId,
+                    resultId: preview.id,
+                    artifact: "preview",
+                  })}
+                />
               </div>
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
