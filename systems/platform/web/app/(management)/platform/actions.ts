@@ -19,6 +19,12 @@ function safeError(error: unknown) {
   return "Operasi tidak dapat diproses. Silakan coba lagi.";
 }
 
+const institutionMemberErrors: Record<string, string> = {
+  ACCOUNT_EXISTS: "Email sudah terdaftar",
+  INSTITUTION_INACTIVE: "Instansi tidak aktif. Aktifkan instansi terlebih dahulu.",
+  INSTITUTION_NOT_FOUND: "Instansi tidak ditemukan.",
+};
+
 const logoTypes = {
   "image/png": {
     extension: "png",
@@ -118,6 +124,32 @@ export async function updateInstitutionLogo(formData: FormData): Promise<ActionR
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : safeError(error) };
+  }
+}
+
+export async function createInstitutionAdmin(formData: FormData): Promise<ActionResult> {
+  await requirePlatformAdmin();
+  try {
+    const institutionId = idInput.parse(formValue(formData, "institutionId"));
+    const result = await apiServerRequest(`/api/platform/institutions/${institutionId}/members`, {
+      method: "POST",
+      body: {
+        displayName: formValue(formData, "displayName"),
+        email: formValue(formData, "email"),
+        password: formValue(formData, "password"),
+      },
+    });
+    if (!result.ok) {
+      const message = result.error ? institutionMemberErrors[result.error] : undefined;
+      if (message) return { ok: false, error: message };
+      throw new Error(result.error ?? "INSTITUTION_MEMBER_CREATE_FAILED");
+    }
+    revalidatePath("/platform");
+    revalidatePath("/platform/institutions");
+    revalidatePath(`/platform/institutions/${institutionId}`);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: safeError(error) };
   }
 }
 

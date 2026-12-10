@@ -3,10 +3,10 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { hash as argonHash, verify as argonVerify } from "argon2";
-import { DataSource, type QueryRunner } from "typeorm";
+import { DataSource, type EntityManager, type QueryRunner } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import type { Membership, UserActor } from "../common/actor";
-import { AppError } from "../common/errors";
+import { AppError, isUniqueViolation } from "../common/errors";
 
 export type SessionResult = {
   token: string;
@@ -238,32 +238,71 @@ export class AuthService {
     password: string;
     displayName?: string;
   }): Promise<string> {
-    const email = input.email.trim().toLowerCase();
     const passwordHash = await this.hashPassword(input.password);
-    const id = await this.dataSource.transaction(async (manager) => {
-      const existing = await manager.query<Array<{ id: string }>>(
-        `select id from auth.users where lower(email::text) = $1 limit 1`,
-        [email],
+    try {
+      return await this.dataSource.transaction((manager) =>
+        this.insertAccount(manager, {
+          email: input.email,
+          passwordHash,
+          displayName: input.displayName,
+        }),
       );
-      if (existing[0]) {
+    } catch (error) {
+      // A case-insensitive unique violation means the email was claimed by a
+      // concurrent request after our pre-check. Roll back and report a conflict.
+      if (isUniqueViolation(error)) {
         throw new AppError(409, "ACCOUNT_EXISTS");
       }
-      const rows = await manager.query<Array<{ id: string }>>(
-        `insert into auth.users (email, password_hash, email_confirmed_at)
-         values ($1, $2, now())
-         returning id`,
-        [email, passwordHash],
-      );
-      const userId = rows[0].id;
-      await manager.query(
-        `insert into public.profiles (id, email, display_name)
-         values ($1, $2, $3)
-         on conflict (id) do update set email = excluded.email, updated_at = now()`,
-        [userId, email, input.displayName ?? null],
-      );
-      return userId;
+      throw error;
+    }
+  }
+
+  /**
+   * Creates the local account and profile using the caller's transaction. The
+   * institution membership insert must share the same transaction so a failed
+   * membership never leaves behind an account or profile.
+   */
+  async createAccountInTransaction(
+    manager: EntityManager,
+    input: { email: string; password: string; displayName?: string },
+  ): Promise<string> {
+    const passwordHash = await this.hashPassword(input.password);
+    return this.insertAccount(manager, {
+      email: input.email,
+      passwordHash,
+      displayName: input.displayName,
     });
-    return id;
+  }
+
+  private async insertAccount(
+    manager: EntityManager,
+    input: { email: string; passwordHash: string; displayName?: string },
+  ): Promise<string> {
+    const email = input.email.trim().toLowerCase();
+    const existing = await manager.query<Array<{ id: string }>>(
+      `select id from auth.users where lower(email::text) = $1 limit 1`,
+      [email],
+    );
+    if (existing[0]) {
+      throw new AppError(409, "ACCOUNT_EXISTS");
+    }
+    const rows = await manager.query<Array<{ id: string }>>(
+      `insert into auth.users (email, password_hash, email_confirmed_at)
+       values ($1, $2, now())
+       returning id`,
+      [email, input.passwordHash],
+    );
+    const userId = rows[0].id;
+    await manager.query(
+      `insert into public.profiles (id, email, display_name)
+       values ($1, $2, $3)
+       on conflict (id) do update
+         set email = excluded.email,
+             display_name = coalesce(public.profiles.display_name, excluded.display_name),
+             updated_at = now()`,
+      [userId, email, input.displayName ?? null],
+    );
+    return userId;
   }
 
   async withActor<T>(
