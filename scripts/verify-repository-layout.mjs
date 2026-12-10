@@ -52,6 +52,7 @@ export function verifyRepositoryLayout(root) {
     for (const workspace of [
       "systems/ppid/api",
       "systems/ppid/mcp-server",
+      "systems/dukcapil/api",
       "systems/dukcapil/mcp-server",
       "systems/dukcapil/web",
       "systems/dpmptsp/mcp-server",

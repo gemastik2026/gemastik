@@ -1,25 +1,52 @@
-FROM python:3.12-slim AS development
+FROM node:22-bookworm-slim AS base
 
-WORKDIR /app
-COPY systems/dukcapil/api/requirements.txt systems/dukcapil/api/requirements-dev.txt ./
-RUN pip install --no-cache-dir -r requirements-dev.txt
-COPY systems/dukcapil/api ./
-ENV PYTHONPATH=/app
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+WORKDIR /usr/src/app
+
+COPY package.json package-lock.json ./
+COPY systems/platform/web/package.json systems/platform/web/
+COPY systems/platform/api/package.json systems/platform/api/
+COPY systems/ppid/api/package.json systems/ppid/api/
+COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
+COPY systems/ppid/web/package.json systems/ppid/web/
+COPY systems/dukcapil/api/package.json systems/dukcapil/api/
+COPY systems/dukcapil/mcp-server/package.json systems/dukcapil/mcp-server/
+COPY systems/dukcapil/web/package.json systems/dukcapil/web/
+COPY systems/dpmptsp/api/package.json systems/dpmptsp/api/
+COPY systems/dpmptsp/mcp-server/package.json systems/dpmptsp/mcp-server/
+COPY systems/dpmptsp/web/package.json systems/dpmptsp/web/
+
+RUN npm ci --workspace @gemastik/dukcapil-api --legacy-peer-deps --include=optional
+
+COPY systems/dukcapil/api systems/dukcapil/api
+
+RUN npm run build --workspace @gemastik/dukcapil-api
+
+
+FROM base AS development
+
+ENV NODE_ENV=development
 EXPOSE 8000
+CMD ["npm", "run", "dev", "--workspace", "@gemastik/dukcapil-api"]
 
-FROM python:3.12-slim AS production
 
-WORKDIR /app
-COPY systems/dukcapil/api/requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt \
-  && addgroup --system appgroup \
-  && adduser --system --uid 10001 --ingroup appgroup appuser
-COPY systems/dukcapil/api/app ./app
-COPY systems/dukcapil/api/alembic.ini ./alembic.ini
-COPY systems/dukcapil/api/alembic ./alembic
-ENV PYTHONPATH=/app
-RUN mkdir -p /data && chown appuser:appgroup /data
+FROM node:22-bookworm-slim AS production
+
+WORKDIR /usr/src/app
+
+ENV NODE_ENV=production
+
+COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY --from=base /usr/src/app/package.json ./package.json
+COPY --from=base /usr/src/app/systems/dukcapil/api/package.json ./systems/dukcapil/api/package.json
+COPY --from=base /usr/src/app/systems/dukcapil/api/dist ./systems/dukcapil/api/dist
+
+RUN groupadd --system appgroup \
+  && useradd --system --uid 10001 --gid appgroup --create-home appuser \
+  && mkdir -p /data \
+  && chown -R appuser:appgroup /usr/src/app /data
+
 USER 10001:10001
+
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+CMD ["node", "systems/dukcapil/api/dist/main.js"]

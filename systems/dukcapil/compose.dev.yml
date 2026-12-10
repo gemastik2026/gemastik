@@ -2,7 +2,8 @@ services:
   dukcapil-api:
     build: { target: development }
     environment:
-      DATABASE_URL: sqlite:////app/dukcapil.db
+      API_PORT: 8000
+      DUKCAPIL_DATABASE_URL: sqlite:////usr/src/app/dukcapil.db
       DUKCAPIL_INTEGRATION_TOKEN: ${DUKCAPIL_INTEGRATION_TOKEN:-local-dukcapil-integration-token-32-chars}
       DUKCAPIL_ADMIN_USERNAME: ${DUKCAPIL_ADMIN_USERNAME:-admin}
       DUKCAPIL_ADMIN_PASSWORD: ${DUKCAPIL_ADMIN_PASSWORD:-local-dukcapil-admin-password}
@@ -12,11 +13,12 @@ services:
       DUKCAPIL_COOKIE_SAMESITE: ${DUKCAPIL_COOKIE_SAMESITE:-lax}
       DUKCAPIL_COOKIE_DOMAIN: ${DUKCAPIL_COOKIE_DOMAIN:-}
       DUKCAPIL_ADMIN_ORIGINS: ${DUKCAPIL_ADMIN_ORIGINS:-http://localhost:5175}
-      DUKCAPIL_DOCUMENT_STORAGE_DIR: /app/documents
+      DUKCAPIL_DOCUMENT_STORAGE_DIR: /usr/src/app/documents
       DUKCAPIL_LOGIN_RATE_LIMIT_PER_MINUTE: ${DUKCAPIL_LOGIN_RATE_LIMIT_PER_MINUTE:-10}
     ports: ["8100:8000"]
     volumes:
-      - ./api:/app
+      - ./api/src:/usr/src/app/systems/dukcapil/api/src
+      - ./api/test:/usr/src/app/systems/dukcapil/api/test
 
   dukcapil-web:
     build: { target: development }
@@ -29,6 +31,7 @@ services:
 
   dukcapil-mcp-server:
     build: { target: development }
+    read_only: false
     ports: ["${DUKCAPIL_MCP_PORT:-8101}:8101"]
     environment:
       DUKCAPIL_MCP_PORT: 8101
@@ -41,9 +44,8 @@ services:
       DUKCAPIL_API_INTERNAL_URL: http://dukcapil-api:8000
       DUKCAPIL_INTEGRATION_TOKEN: ${DUKCAPIL_INTEGRATION_TOKEN:-local-dukcapil-integration-token-32-chars}
     volumes:
-      - ./mcp-server:/usr/src/app/systems/dukcapil/mcp-server
-      - dukcapil_mcp_node_modules:/usr/src/app/node_modules
+      - ./mcp-server/src:/usr/src/app/systems/dukcapil/mcp-server/src
+      - ./mcp-server/tests:/usr/src/app/systems/dukcapil/mcp-server/tests
 
 volumes:
   dukcapil_web_node_modules:
-  dukcapil_mcp_node_modules:

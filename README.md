@@ -33,7 +33,7 @@ publik.
 ## Prasyarat
 
 - Node.js 22+ dan npm 10+
-- Python 3.13+ (hanya untuk Dukcapil, DPMPTSP, dan AI Plane)
+- Python 3.13+ (hanya untuk AI Plane)
 - Docker Compose 2.20+
 
 ## Quick Start
@@ -130,12 +130,11 @@ ruff --version
 
 Konfigurasi memakai aturan lint bawaan Ruff dengan `line-length = 100` dan
 berada di `ruff.toml` pada root setiap sistem. `systems/ai-plane/ruff.toml`
-menargetkan `py313`, sedangkan `systems/dukcapil/ruff.toml` menargetkan
-`py312`. Ruff menemukan konfigurasi terdekat secara hierarkis, sehingga satu
-pemanggilan `ruff check .` dari root tetap memakai target versi Python yang
-benar untuk setiap sistem. Cakupannya meliputi source, test, dan skrip Python
-Dukcapil serta AI Plane. Seluruh backend PPID dan DPMPTSP tidak lagi memakai
-Python.
+menargetkan `py313`. Ruff menemukan konfigurasi terdekat secara hierarkis,
+sehingga satu pemanggilan `ruff check .` dari root tetap memakai target versi
+Python yang benar untuk setiap sistem. Cakupannya meliputi source, test, dan
+skrip Python AI Plane. Seluruh backend PPID, Dukcapil, dan DPMPTSP tidak lagi
+memakai Python.
 
 ### Pemasangan SQLFluff 4.6.0
 
@@ -195,7 +194,9 @@ Linux, termasuk berkas yang belum di-stage.
 | PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | `@gemastik/ppid-api` (NestJS) | `systems/ppid/api/` |
-| Dukcapil API/MCP/admin workspace | (Python/Node/React) | `systems/dukcapil/` |
+| Dukcapil API | `@gemastik/dukcapil-api` (NestJS) | `systems/dukcapil/api/` |
+| Dukcapil MCP server | `@gemastik/dukcapil-mcp-server` | `systems/dukcapil/mcp-server/` |
+| Dukcapil admin workspace | `@gemastik/dukcapil-web` | `systems/dukcapil/web/` |
 | DPMPTSP API/MCP/admin workspace | (NestJS/Node/React) | `systems/dpmptsp/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
@@ -220,6 +221,15 @@ Linux, termasuk berkas yang belum di-stage.
 
 - **Platform NestJS + PostgreSQL** → `systems/platform/api/src/database/migrations/` (TypeORM migrations)
 - **PPID NestJS + PostgreSQL** → `systems/ppid/api/src/database/migrations/` (TypeORM, dedicated `ppid` schema)
+- **Dukcapil NestJS + SQLite** → `systems/dukcapil/api/src/database/migrations/` (TypeORM migrations, `better-sqlite3`)
+
+Dukcapil migrations run automatically when the API starts and are additive so an
+empty SQLite file and a database created by the retired Python runtime both
+upgrade in place. To run them explicitly:
+
+```bash
+npm run migration:run --workspace @gemastik/dukcapil-api
+```
 
 PPID migration one-shot:
 
@@ -249,7 +259,8 @@ credentials.
 
 Dukcapil and DPMPTSP apply the same boundary: their MCP server receives only
 their institution Integration API token, while the Platform stores only the
-institution MCP bearer credential.
+institution MCP bearer credential. The Dukcapil API keeps SQLite and document
+bytes on its own `/data` volume; neither Platform nor the MCP server mounts it.
 
 PPID database objects live in the dedicated `ppid` schema of its private
 PostgreSQL container, while Platform owns a separate standalone PostgreSQL

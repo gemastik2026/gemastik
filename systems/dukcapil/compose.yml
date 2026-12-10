@@ -7,7 +7,8 @@ services:
       target: production
     restart: unless-stopped
     environment:
-      DATABASE_URL: ${DUKCAPIL_DATABASE_URL:-sqlite:////data/dukcapil.db}
+      API_PORT: 8000
+      DUKCAPIL_DATABASE_URL: ${DUKCAPIL_DATABASE_URL:-sqlite:////data/dukcapil.db}
       DUKCAPIL_INTEGRATION_TOKEN: ${DUKCAPIL_INTEGRATION_TOKEN:?Set DUKCAPIL_INTEGRATION_TOKEN (minimum 32 characters)}
       DUKCAPIL_ADMIN_USERNAME: ${DUKCAPIL_ADMIN_USERNAME:?Set DUKCAPIL_ADMIN_USERNAME}
       DUKCAPIL_ADMIN_PASSWORD: ${DUKCAPIL_ADMIN_PASSWORD:?Set DUKCAPIL_ADMIN_PASSWORD}
@@ -26,9 +27,9 @@ services:
       test:
         [
           "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
