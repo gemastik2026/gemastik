@@ -3,7 +3,7 @@ import "server-only";
 import { apiServerRequest } from "@/lib/api/server-request";
 import { authorizePlatform, authorizeWorkspace } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
-import type { Json } from "@/lib/supabase/database.types";
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 import {
   parseResourceOwnerFilter,
   type ResourceOwnerFilter,
@@ -23,13 +23,6 @@ import {
   parsePageParam,
   type PageMeta,
 } from "@/lib/management/pagination";
-
-export {
-  appendAuditEvent,
-  resolveResourceAuditOwner,
-  type AuditEventInput,
-  type ResourceAuditOwner,
-} from "./writer";
 
 const optionalText = z.preprocess(
   (value) => (value === "" ? undefined : value),

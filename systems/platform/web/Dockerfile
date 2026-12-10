@@ -26,14 +26,11 @@ COPY systems/platform/web/app systems/platform/web/app
 COPY systems/platform/web/components systems/platform/web/components
 COPY systems/platform/web/hooks systems/platform/web/hooks
 COPY systems/platform/web/lib systems/platform/web/lib
-COPY systems/platform/web/worker systems/platform/web/worker
 COPY systems/platform/web/tests systems/platform/web/tests
 COPY systems/platform/web/vitest.config.ts systems/platform/web/
 COPY systems/platform/web/vitest.integration.config.ts systems/platform/web/
-COPY systems/platform/web/vitest.acceptance.config.ts systems/platform/web/
 COPY systems/platform/web/vitest.setup.ts systems/platform/web/
 COPY systems/platform/web/scripts systems/platform/web/scripts
-COPY systems/platform/web/supabase systems/platform/web/supabase
 COPY systems/platform/web/proxy.ts systems/platform/web/
 COPY systems/platform/web/atlassian.design.md systems/platform/web/
 
@@ -79,18 +76,3 @@ ENV PORT=3000
 CMD ["node", "systems/platform/web/server.js"]
 
 
-FROM node:22-alpine AS worker
-
-WORKDIR /usr/src/app
-
-COPY --from=base /usr/src/app/node_modules ./node_modules
-COPY systems/platform/web/worker worker
-COPY systems/platform/web/lib lib
-COPY systems/platform/web/supabase supabase
-COPY systems/platform/web/tsconfig.json tsconfig.json
-
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-
-USER 1001
-
-CMD ["./node_modules/.bin/tsx", "--conditions=react-server", "worker/knowledge-worker.ts"]
