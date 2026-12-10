@@ -1,0 +1,54 @@
+{
+  "name": "@gemastik/ppid-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NestJS PPID service API, PostgreSQL schema and private attachment storage",
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "start:prod": "node dist/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "test:integration": "vitest run test",
+    "migration:run": "tsx src/database/run-migrations.ts",
+    "bootstrap": "tsx src/bootstrap/run-bootstrap.ts",
+    "bootstrap:prod": "node dist/bootstrap/run-bootstrap.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.1.12",
+    "@nestjs/config": "4.0.2",
+    "@nestjs/core": "11.1.12",
+    "@nestjs/platform-express": "11.1.12",
+    "@nestjs/typeorm": "11.0.0",
+    "argon2": "0.44.0",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.14.3",
+    "cookie-parser": "1.4.7",
+    "fflate": "0.8.2",
+    "pg": "8.16.3",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "typeorm": "0.3.28",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "11.0.16",
+    "@nestjs/testing": "11.1.12",
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/multer": "2.0.0",
+    "@types/node": "26.1.1",
+    "@types/supertest": "6.0.3",
+    "eslint": "9.39.5",
+    "supertest": "7.2.2",
+    "tsx": "4.23.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.64.0",
+    "vitest": "4.1.10"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

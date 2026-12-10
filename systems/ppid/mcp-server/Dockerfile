@@ -1,62 +1,51 @@
-FROM node:22-alpine AS development
+FROM node:22-bookworm-slim AS base
 
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
-
-COPY systems/platform/web/package.json systems/platform/web/
 COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
-COPY systems/ppid/web/package.json systems/ppid/web/
 
-RUN npm ci --legacy-peer-deps --include=optional
+RUN npm ci --workspace @gemastik/ppid-mcp-server --legacy-peer-deps --include=optional
 
 COPY systems/ppid/mcp-server systems/ppid/mcp-server
 COPY systems/ppid/contracts systems/ppid/contracts
-COPY contracts/ppid-mcp-v2.json contracts/ppid-mcp-v2.json
-
-WORKDIR /usr/src/app/systems/ppid/mcp-server
-
-ENV NODE_ENV=development
-CMD ["sh", "-c", "npm run dev --workspace @gemastik/ppid-mcp-server"]
-
-EXPOSE 8001
-
-
-FROM node:22-alpine AS builder
-
-WORKDIR /usr/src/app
-
-COPY package.json package-lock.json ./
-
-COPY systems/platform/web/package.json systems/platform/web/
-COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
-COPY systems/ppid/web/package.json systems/ppid/web/
-
-RUN npm ci --legacy-peer-deps --include=optional
-
-COPY systems/ppid/mcp-server systems/ppid/mcp-server
-COPY systems/ppid/contracts systems/ppid/contracts
-COPY contracts/ppid-mcp-v2.json contracts/ppid-mcp-v2.json
+COPY contracts contracts
 
 RUN npm run build --workspace @gemastik/ppid-mcp-server
 
 
-FROM node:22-alpine AS production
+FROM base AS development
 
-WORKDIR /usr/src/app/systems/ppid/mcp-server
+ENV NODE_ENV=development
 
-COPY --from=builder /usr/src/app/systems/ppid/mcp-server/dist ./dist
-COPY --from=builder /usr/src/app/systems/ppid/mcp-server/package.json ./
-COPY --from=builder /usr/src/app/contracts /usr/src/app/contracts
-COPY --from=builder /usr/src/app/systems/ppid/contracts /usr/src/app/systems/ppid/contracts
-COPY --from=builder /usr/src/app/node_modules ./node_modules
-
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-
-USER 1001
+WORKDIR /usr/src/app
 
 EXPOSE 8001
 
+CMD ["npm", "run", "dev", "--workspace", "@gemastik/ppid-mcp-server"]
+
+
+FROM node:22-bookworm-slim AS production
+
+WORKDIR /usr/src/app
+
 ENV NODE_ENV=production
 
-CMD ["node", "dist/index.js"]
+COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY --from=base /usr/src/app/package.json ./package.json
+COPY --from=base /usr/src/app/systems/ppid/mcp-server/package.json ./systems/ppid/mcp-server/package.json
+COPY --from=base /usr/src/app/systems/ppid/mcp-server/dist ./systems/ppid/mcp-server/dist
+COPY --from=base /usr/src/app/systems/ppid/contracts ./systems/ppid/contracts
+COPY --from=base /usr/src/app/contracts ./contracts
+
+RUN groupadd --system appgroup \
+ && useradd --system --uid 10001 --gid appgroup --create-home appuser \
+ && chown -R appuser:appgroup /usr/src/app
+
+USER 10001:10001
+
+WORKDIR /usr/src/app
+
+EXPOSE 8001
+
+CMD ["node", "systems/ppid/mcp-server/dist/main.js"]

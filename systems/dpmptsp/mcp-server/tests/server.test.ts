@@ -5,7 +5,7 @@ import {
   DPMPTSP_CONFIG,
   createInstitutionMcpServer,
   type InstitutionClient,
-} from "../src/institution/server.js";
+} from "../src/institution/server";
 
 function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {

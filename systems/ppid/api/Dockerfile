@@ -1,55 +1,48 @@
-FROM python:3.13-slim AS development
+FROM node:22-bookworm-slim AS base
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+WORKDIR /usr/src/app
 
-WORKDIR /app
+COPY package.json package-lock.json ./
+COPY systems/ppid/api/package.json systems/ppid/api/
 
-COPY systems/ppid/api/requirements.txt ./
-COPY systems/ppid/api/requirements-dev.txt ./
+RUN npm ci --workspace @gemastik/ppid-api --legacy-peer-deps --include=optional
 
-RUN python -m pip install --no-cache-dir --upgrade "pip==25.2" \
- && pip install -r requirements-dev.txt
+COPY systems/ppid/api systems/ppid/api
 
-COPY systems/ppid/api/app ./app
-COPY systems/ppid/api/alembic.ini ./
-COPY systems/ppid/api/alembic ./alembic
-COPY systems/ppid/api/scripts ./scripts
-COPY systems/ppid/api/tests ./tests
-COPY systems/ppid/contracts /app/contracts
+RUN npm run build --workspace @gemastik/ppid-api
 
-ENV PPID_INTEGRATION_CONTRACT_PATH=/app/contracts/ppid-integration-v1.json
+
+FROM base AS development
+
+ENV NODE_ENV=development
+
+WORKDIR /usr/src/app
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["npm", "run", "dev", "--workspace", "@gemastik/ppid-api"]
 
 
-FROM python:3.13-slim AS production
+FROM node:22-bookworm-slim AS production
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+WORKDIR /usr/src/app
 
-WORKDIR /app
+ENV NODE_ENV=production
 
-RUN groupadd --system appuser && useradd --system --uid 10001 --gid appuser --create-home appuser
+COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY --from=base /usr/src/app/package.json ./package.json
+COPY --from=base /usr/src/app/systems/ppid/api/package.json ./systems/ppid/api/package.json
+COPY --from=base /usr/src/app/systems/ppid/api/dist ./systems/ppid/api/dist
 
-COPY systems/ppid/api/requirements.txt ./
-
-RUN python -m pip install --no-cache-dir --upgrade "pip==25.2" \
- && pip install -r requirements.txt
-
-COPY systems/ppid/api/app ./app
-COPY systems/ppid/api/alembic.ini ./
-COPY systems/ppid/api/alembic ./alembic
-COPY systems/ppid/api/scripts ./scripts
-
-RUN mkdir -p /app/uploads && chown -R appuser:appuser /app
+RUN groupadd --system appgroup \
+ && useradd --system --uid 10001 --gid appgroup --create-home appuser \
+ && mkdir -p /app/uploads \
+ && chown -R appuser:appgroup /usr/src/app /app/uploads
 
 USER 10001:10001
 
+WORKDIR /usr/src/app
+
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["node", "systems/ppid/api/dist/main.js"]

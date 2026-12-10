@@ -1,4 +1,4 @@
-import { InstitutionMcpError } from "./errors.js";
+import { InstitutionMcpError } from "./errors";
 import type {
   InstitutionClient,
   InstitutionDraft,
@@ -6,7 +6,7 @@ import type {
   InstitutionStatusPage,
   InstitutionSubmission,
   InstitutionValidation,
-} from "./server.js";
+} from "./server";
 const MAX_BODY_BYTES = 24 * 1024 * 1024;
 export class InstitutionApiClient implements InstitutionClient {
   readonly #baseUrl: string;

@@ -7,6 +7,7 @@ export type InstitutionErrorCode =
   | "TEMPORARY_FAILURE"
   | "MUTATION_RESULT_UNKNOWN"
   | "UPSTREAM_CONTRACT_INVALID";
+
 export class InstitutionMcpError extends Error {
   constructor(
     public readonly code: InstitutionErrorCode,

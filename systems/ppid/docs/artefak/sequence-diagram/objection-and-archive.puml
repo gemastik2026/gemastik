@@ -4,8 +4,8 @@ actor Pemohon
 actor Masyarakat
 actor "Admin PPID" as Admin
 participant "React/Nginx" as UI
-participant FastAPI as API
-database "Supabase PostgreSQL" as DB
+participant "NestJS API" as API
+database "PostgreSQL PPID" as DB
 collections "Private Upload Volume" as Files
 
 Pemohon -> UI : isi keberatan + pernyataan + pendukung opsional

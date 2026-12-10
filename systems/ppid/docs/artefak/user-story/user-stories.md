@@ -56,7 +56,7 @@
 ## Aturan privasi dan akses
 
 - Identitas serta dokumen permohonan dan keberatan hanya tersedia bagi admin.
-- Arsip publik dibentuk dari DTO khusus; tabel Supabase tidak diakses langsung
+- Arsip publik dibentuk dari DTO khusus; tabel database tidak diakses langsung
   dari frontend.
 - Permohonan dan keberatan yang telah diproses bersifat terminal melalui UI
   biasa untuk menjaga jejak keputusan.
