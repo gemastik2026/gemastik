@@ -1,12 +1,7 @@
-# Python
-__pycache__/
-*.pyc
-.venv/
-db.sqlite3
-
 # Node.js
 node_modules/
-.next/
+dist/
+coverage/
 npm-debug.log
 yarn-error.log
 
@@ -14,10 +9,10 @@ yarn-error.log
 docker-compose.override.yml
 
 # Uploaded applicant documents (sensitive; never commit)
-backend/uploads/*
-!backend/uploads/.gitkeep
+uploads/*
+!uploads/.gitkeep
 
-# One-off legacy migration staging, reports, and backups
+# Legacy migration staging, reports, and backups
 legacy-migration-*/
 migration-output/
 migration-reports/

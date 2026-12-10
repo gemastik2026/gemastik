@@ -15,6 +15,7 @@
 **/*.pyc
 **/uploads/*
 !**/uploads/.gitkeep
+!systems/ppid/api/src/uploads/**
 .data
 playwright-report
 test-results

@@ -6,17 +6,14 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createPpidMcpServer } from "../src/ppid/server.js";
 import type { PpidClient } from "../src/ppid/client.js";
 import type { PpidContractValidators } from "../src/ppid/contracts.js";
-import { createRequire } from "node:module";
 import { vi } from "vitest";
 import { createHash } from "node:crypto";
+import AjvModule from "ajv";
+import addFormats from "ajv-formats";
 import type { Ajv as AjvInstance } from "ajv";
 
-const require = createRequire(import.meta.url);
-const { Ajv } = require("ajv") as { Ajv: typeof AjvInstance };
-const addFormats = require("ajv-formats") as (ajv: AjvInstance) => AjvInstance;
-
 function loadContract(): Record<string, unknown> {
-  const path = resolve(__dirname, "../../../../contracts/ppid-mcp-v2.json");
+  const path = resolve(process.cwd(), "../../../contracts/ppid-mcp-v2.json");
   return JSON.parse(readFileSync(path, "utf-8"));
 }
 
@@ -257,7 +254,7 @@ describe("server-to-manifest metadata alignment", () => {
   };
 
   function createAjv(): AjvInstance {
-    const ajv = new Ajv({ strict: true, allErrors: true });
+    const ajv = new AjvModule({ strict: true, allErrors: true });
     addFormats(ajv);
     ajv.addKeyword({ keyword: "transient", schemaType: "boolean" });
     return ajv;
