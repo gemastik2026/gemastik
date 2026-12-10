@@ -107,4 +107,33 @@ describe("skillStudioReducer", () => {
     expect(state.dirty).toBe(false);
     expect(state.validation).toBeNull();
   });
+
+  it("keeps generated agents/openai.yaml in sync when the SKILL.md name changes", () => {
+    const state = createInitialSkillStudioState({ agentId: "a1", lockVersion: 1 });
+    const renamed = state.files[0].text!.replace("name: skill-baru", "name: qa-skill-20261210");
+    const next = skillStudioReducer(state, {
+      type: "UPDATE_FILE",
+      path: "SKILL.md",
+      text: renamed,
+    });
+    const yaml = next.files.find((file) => file.path === "agents/openai.yaml");
+    expect(yaml?.text).toContain("$qa-skill-20261210");
+  });
+
+  it("leaves customized agents/openai.yaml untouched", () => {
+    const state = createInitialSkillStudioState({ agentId: "a1", lockVersion: 1 });
+    const customized = "interface:\n  display_name: Custom\n  default_prompt: Gunakan $custom\n";
+    const withCustom = {
+      ...state,
+      files: state.files.map((file) =>
+        file.path === "agents/openai.yaml" ? { ...file, text: customized } : file,
+      ),
+    };
+    const next = skillStudioReducer(withCustom, {
+      type: "UPDATE_FILE",
+      path: "SKILL.md",
+      text: state.files[0].text!.replace("name: skill-baru", "name: qa-lain"),
+    });
+    expect(next.files.find((file) => file.path === "agents/openai.yaml")?.text).toBe(customized);
+  });
 });

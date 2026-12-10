@@ -33,6 +33,7 @@ export type McpReferenceProps = {
   initialConnections: McpReferenceConnection[];
   onRefresh: () => void;
   error: string | null;
+  pending?: boolean;
 };
 
 export type SkillEditorSurfaceProps = {
@@ -242,7 +243,7 @@ export function SkillEditorSurface({
 
   return (
     <>
-      {renderAlerts}
+      {renderAlerts()}
 
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
@@ -250,10 +251,21 @@ export function SkillEditorSurface({
           <UploadSurface
             onInspect={onInspect}
             onApply={(importData) => {
-              dispatch({ type: "SET_FILES", files: importData.files });
+              const imported = importData.files;
+              const importedPaths = new Set(imported.map((f) => f.path.toLowerCase()));
+              const files =
+                importData.kind === "package"
+                  ? imported
+                  : [
+                      ...state.files.filter((f) => !importedPaths.has(f.path.toLowerCase())),
+                      ...imported,
+                    ];
+              dispatch({ type: "SET_FILES", files });
               dispatch({
                 type: "SET_SELECTED_PATH",
-                path: importData.files.length > 0 ? importData.files[0].path : "SKILL.md",
+                path: files.some((f) => f.path === "SKILL.md")
+                  ? "SKILL.md"
+                  : (files[0]?.path ?? "SKILL.md"),
               });
               originalFilesRef.current.forEach((_, key) => originalFilesRef.current.delete(key));
             }}
@@ -277,6 +289,7 @@ export function SkillEditorSurface({
             initialConnections={mcpReference.initialConnections}
             onRefresh={mcpReference.onRefresh}
             error={mcpReference.error}
+            pending={mcpReference.pending ?? false}
           />
         </div>
       </div>

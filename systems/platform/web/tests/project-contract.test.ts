@@ -59,6 +59,15 @@ describe("Next.js project contract", () => {
     expect(stylesheet).toContain('background-image: url("/images/bg-header-original.png");');
   });
 
+  it("keeps the landing hero full viewport height with the artwork pinned to the bottom", () => {
+    const stylesheet = readGlobalStyles();
+    const declarations = getRuleDeclarations(stylesheet, ".official-hero");
+
+    expect(declarations).toContain("min-height: 100dvh;");
+    expect(declarations).toContain("background-position: center bottom;");
+    expect(stylesheet).not.toMatch(/\.official-hero\s*\{[^}]*min-height:\s*\d+px/);
+  });
+
   it("keeps the floating avatar independent from the full-body mascot", () => {
     const stylesheet = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
 
