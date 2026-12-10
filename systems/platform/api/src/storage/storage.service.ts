@@ -2,8 +2,8 @@ import {
   CreateBucketCommand,
   DeleteObjectCommand,
   GetObjectCommand,
-  HeadBucketCommand,
   HeadObjectCommand,
+  ListBucketsCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -62,10 +62,16 @@ export class StorageService implements OnModuleInit {
     } as const;
   }
 
+  private async hasBucket(bucket: string): Promise<boolean> {
+    // SeaweedFS does not consistently implement HeadBucket, so use the
+    // bucket listing that both S3 and SeaweedFS support for readiness.
+    const result = await this.internal.send(new ListBucketsCommand({}));
+    return (result.Buckets ?? []).some((entry) => entry.Name === bucket);
+  }
+
   async ready(): Promise<boolean> {
     try {
-      await this.internal.send(new HeadBucketCommand({ Bucket: this.buckets.attachments }));
-      return true;
+      return await this.hasBucket(this.buckets.attachments);
     } catch {
       return false;
     }
@@ -95,12 +101,7 @@ export class StorageService implements OnModuleInit {
   }
 
   private async ensureBucket(bucket: string): Promise<void> {
-    try {
-      await this.internal.send(new HeadBucketCommand({ Bucket: bucket }));
-      return;
-    } catch {
-      // fall through to create
-    }
+    if (await this.hasBucket(bucket)) return;
     try {
       await this.internal.send(new CreateBucketCommand({ Bucket: bucket }));
       this.logger.log(`Created private bucket ${bucket}`);

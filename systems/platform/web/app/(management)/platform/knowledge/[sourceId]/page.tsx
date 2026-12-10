@@ -4,10 +4,7 @@ import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detai
 import { createPlatformKnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 import { requirePlatformAdmin } from "@/lib/auth/access";
 import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
-import {
-  getKnowledgeItemDetail,
-  KnowledgeSourceNotFoundError,
-} from "@/lib/knowledge/service";
+import { getKnowledgeItemDetail, KnowledgeSourceNotFoundError } from "@/lib/knowledge/service";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
