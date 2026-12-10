@@ -5,9 +5,7 @@ import { requirePlatformAdmin } from "@/lib/auth/access";
 import {
   createPlatformKnowledgeContext,
   createPlatformKnowledgeContextForTarget,
-  loadKnowledgeSpaceForResource,
   type KnowledgeAuthorizationContext,
-  type KnowledgeSpace,
 } from "@/lib/knowledge/context";
 import { uploadKnowledgeSource } from "@/lib/knowledge/upload-client";
 import {
@@ -32,42 +30,23 @@ async function context(owner?: AddSourceInput["owner"]) {
   return createPlatformKnowledgeContextForTarget(actor, target);
 }
 
-function spaceScope(space: KnowledgeSpace): ResourceScope {
-  if (space.ownerScope === "platform") return { kind: "platform" };
-  if (!space.institutionId || !space.institutionSlug) {
-    throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
+function contextScope(trusted: KnowledgeAuthorizationContext): ResourceScope {
+  if (trusted.management.kind !== "platform_admin") return trusted.management.scope;
+  if (trusted.contextInstitutionId && trusted.contextInstitutionSlug) {
+    return {
+      kind: "institution",
+      institutionId: trusted.contextInstitutionId,
+      institutionSlug: trusted.contextInstitutionSlug,
+    };
   }
-  return {
-    kind: "institution",
-    institutionId: space.institutionId,
-    institutionSlug: space.institutionSlug,
-  };
+  return { kind: "platform" };
 }
 
 /** Revalidates the Platform Knowledge collection/detail and, for a source the
- * Platform admin mutated on behalf of an institution, the actual owner's
+ * Platform admin mutated on behalf of an institution, the target owner's
  * workspace collection/detail. */
-async function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string) {
-  let scope: ResourceScope =
-    trusted.management.kind === "platform_admin"
-      ? trusted.contextInstitutionId && trusted.contextInstitutionSlug
-        ? {
-            kind: "institution",
-            institutionId: trusted.contextInstitutionId,
-            institutionSlug: trusted.contextInstitutionSlug,
-          }
-        : { kind: "platform" }
-      : trusted.management.scope;
-  if (sourceId) {
-    try {
-      scope = spaceScope(await loadKnowledgeSpaceForResource({ context: trusted, sourceId }));
-    } catch {
-      scope =
-        trusted.management.kind === "platform_admin"
-          ? { kind: "platform" }
-          : trusted.management.scope;
-    }
-  }
+function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string) {
+  const scope = contextScope(trusted);
   for (const path of resourceRevalidationPaths({
     domain: "knowledge",
     scope,

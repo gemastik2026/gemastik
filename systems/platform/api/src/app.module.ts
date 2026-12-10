@@ -13,6 +13,7 @@ import { KnowledgeModule } from "./knowledge/knowledge.module";
 import { ScrapingModule } from "./scraping/scraping.module";
 import { SkillsModule } from "./skills/skills.module";
 import { HealthController } from "./health/health.controller";
+import { PlatformHealthController } from "./health/platform-health.controller";
 
 @Module({
   imports: [
@@ -33,7 +34,7 @@ import { HealthController } from "./health/health.controller";
     ScrapingModule,
     SkillsModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, PlatformHealthController],
 })
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class AppModule {}

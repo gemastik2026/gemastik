@@ -354,6 +354,17 @@ export class ConversationsService {
 
     let answer = "";
     let failed = false;
+    // Local models can take longer than a proxy's idle timeout to emit the
+    // first token. Keep the NDJSON response active so reverse proxies do not
+    // terminate the stream before the answer starts.
+    const heartbeat = setInterval(() => {
+      try {
+        this.emit(input, { version: 1, type: "state", state: "active" });
+        void input.flush().catch(() => undefined);
+      } catch {
+        // The turn loop will observe a disconnected client on its next write.
+      }
+    }, 10_000);
     try {
       for await (const delta of this.ollama.streamChat(messages, signal)) {
         answer += delta;
@@ -372,6 +383,8 @@ export class ConversationsService {
         code,
         retryable: code === "OLLAMA_UNAVAILABLE",
       });
+    } finally {
+      clearInterval(heartbeat);
     }
 
     const finalState: PublicWorkflowState = failed ? "failed" : "active";

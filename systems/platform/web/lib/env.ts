@@ -1,11 +1,6 @@
 import { z } from "zod";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 
-const publicSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z.url(),
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20),
-});
-
 const LOCAL_TUNNEL_HOSTS = new Set(["127.0.0.1", "localhost", "host.docker.internal"]);
 
 function usesLocalTunnel(value: string, port: string) {
@@ -18,8 +13,7 @@ function usesLocalTunnel(value: string, port: string) {
   );
 }
 
-const serverSchema = publicSchema.extend({
-  SUPABASE_SECRET_KEY: z.string().min(20),
+const serverSchema = z.object({
   APP_URL: z.url(),
   OLLAMA_BASE_URL: z.url().refine((value) => {
     const host = new URL(value).hostname;
@@ -60,17 +54,8 @@ const serverSchema = publicSchema.extend({
     ),
 });
 
-export function publicEnv() {
-  return publicSchema.parse({
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  });
-}
-
 export function serverEnv() {
   return serverSchema.parse({
-    ...publicEnv(),
-    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
     APP_URL: process.env.APP_URL,
     OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL,
     OLLAMA_MODEL: process.env.OLLAMA_MODEL,
@@ -81,23 +66,5 @@ export function serverEnv() {
     LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
     LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
     LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
-  });
-}
-
-const scrapingWorkerSchema = serverSchema.extend({
-  FIRECRAWL_BASE_URL: z
-    .url()
-    .refine(
-      (value) => usesLocalTunnel(value, "13002"),
-      "FIRECRAWL_BASE_URL must use the local SSH tunnel (host.docker.internal:13002 or 127.0.0.1:13002)",
-    ),
-  SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
-});
-
-export function scrapingWorkerEnv() {
-  return scrapingWorkerSchema.parse({
-    ...serverEnv(),
-    FIRECRAWL_BASE_URL: process.env.FIRECRAWL_BASE_URL,
-    SCRAPING_GLOBAL_CONCURRENCY: process.env.SCRAPING_GLOBAL_CONCURRENCY,
   });
 }

@@ -7,9 +7,16 @@ export type ScrapingHealth = {
   promotionQueue: { status: "healthy" | "backlogged" | "unknown"; depth: number };
 };
 
+export type ComponentHealth = {
+  status: "healthy" | "unavailable";
+  latencyMs: number;
+  code?: string;
+};
+
 export type PlatformHealth = {
   checkedAt: string;
-  supabase: { status: "healthy" | "unavailable"; latencyMs: number; code?: string };
+  database: ComponentHealth;
+  storage: ComponentHealth;
   ai: AiHealth;
   knowledgeWorker: {
     status: "healthy" | "stale" | "failing";
