@@ -32,6 +32,9 @@ export function readCookie(header: string | undefined, name: string): string | u
 }
 
 export function cookieAttributes(options: BindingCookieOptions) {
+  if (options.name.startsWith("__Host-") && !options.secure) {
+    throw new Error("__Host- cookies require the Secure attribute");
+  }
   return {
     httpOnly: true,
     sameSite: "lax" as const,

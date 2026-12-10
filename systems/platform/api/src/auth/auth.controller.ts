@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
-import type { AppConfig } from "../config/configuration";
+import { isSecureAppUrl, type AppConfig } from "../config/configuration";
 import type { RequestActor } from "../common/actor";
 import { AppError } from "../common/errors";
 import { CurrentActor } from "../common/current-actor.decorator";
@@ -13,7 +13,7 @@ function sessionCookieOptions(config: AppConfig) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: new URL(config.APP_URL).protocol === "https:",
+    secure: isSecureAppUrl(config.APP_URL),
     path: "/",
     maxAge: config.SESSION_TTL_SECONDS * 1000,
   };
@@ -23,7 +23,7 @@ function citizenCookieOptions(config: AppConfig) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: new URL(config.APP_URL).protocol === "https:",
+    secure: isSecureAppUrl(config.APP_URL),
     path: "/",
     maxAge: config.CITIZEN_SESSION_TTL_SECONDS * 1000,
   };
@@ -74,7 +74,7 @@ export class AuthController {
       path: "/",
       httpOnly: true,
       sameSite: "lax",
-      secure: new URL(this.config.APP_URL).protocol === "https:",
+      secure: isSecureAppUrl(this.config.APP_URL),
     });
     return { ok: true };
   }
