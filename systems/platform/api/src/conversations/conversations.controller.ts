@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
-import type { AppConfig } from "../config/configuration";
+import { isSecureAppUrl, type AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
 import { Public } from "../auth/decorators";
 import { ConversationsService } from "./conversations.service";
@@ -31,7 +31,7 @@ export class ConversationsController {
       token,
       cookieAttributes({
         name: this.config.CITIZEN_COOKIE_NAME,
-        secure: new URL(this.config.APP_URL).protocol === "https:",
+        secure: isSecureAppUrl(this.config.APP_URL),
         maxAgeSeconds: 86_400,
       }),
     );
