@@ -91,6 +91,18 @@ export class WebScrapeMarkdownDraft1700000000006 implements MigrationInterface {
   }
 }
 
+export class SkillLifecycleUpdatedBy1700000000007 implements MigrationInterface {
+  name = "SkillLifecycleUpdatedBy1700000000007";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0007-skill-lifecycle-updated-by.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(new Error("The Skill lifecycle repair is not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -98,4 +110,5 @@ export const migrations = [
   RemoveInvitationsAndEmail1700000000004,
   KnowledgePublicationClaim1700000000005,
   WebScrapeMarkdownDraft1700000000006,
+  SkillLifecycleUpdatedBy1700000000007,
 ];
