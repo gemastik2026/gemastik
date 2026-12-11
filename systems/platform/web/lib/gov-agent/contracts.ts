@@ -246,11 +246,13 @@ export const streamEventSchema = z.discriminatedUnion("type", [
         "VERSION_CONFLICT",
         "OLLAMA_UNAVAILABLE",
         "RETRIEVAL_EMPTY",
+        "RETRIEVAL_UNAVAILABLE",
         "MCP_UNAVAILABLE",
         "MUTATION_UNKNOWN",
         "SCOPE_VIOLATION",
         "SNAPSHOT_INVALID",
         "ATTACHMENT_CONTEXT_NOT_READY",
+        "TOOL_LIMIT_REACHED",
         "INTERNAL_ERROR",
       ]),
       retryable: z.boolean(),
@@ -318,6 +320,7 @@ export const gateStateSchema = z
     confirmationId: z.uuid().nullable(),
     reviewVersion: z.number().int().nonnegative(),
     operation: z.string().max(200).nullable(),
+    operationId: z.uuid().nullable().default(null),
     pendingArguments: z.record(z.string(), z.unknown()).nullable(),
     validationFingerprint: z
       .string()

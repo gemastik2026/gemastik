@@ -39,10 +39,38 @@ endpoint over HTTPS.
 For browser-based QA of Knowledge and Scrape Jobs, see the
 [exploratory testing runbook](./knowledge-exploratory-testing.md).
 
-Knowledge and Web Scraping use one global Knowledge Space. Platform and
-workspace portals see the same jobs and published sources; portal context is
-authorization/provenance only. The irreversible maintenance-window procedure
-is documented in [Global Knowledge Space Cutover](../../docs/operations/global-knowledge-space-cutover.md).
+## Knowledge generations
+
+Every Knowledge Space has one active LightRAG generation and its own workspace.
+Publish and Unpublish never mutate the serving workspace in place:
+
+1. The knowledge worker claims publication jobs in per-space order.
+2. It copies the active generation manifest, adds, replaces, or removes the
+   requested revision, and builds a complete candidate workspace from the
+   immutable reviewed artifacts.
+3. Every candidate document must reach `processed` with the expected checksum;
+   a direct verification query must return only references from the target
+   manifest (or `no_evidence` for the last Unpublish).
+4. The active pointer, source/revision serving state, and job completion are
+   switched in one PostgreSQL transaction that also checks the worker lease and
+   that the job base is still the active generation.
+5. Old workspaces are cleaned asynchronously only after every read lease that
+   selected them has ended.
+
+Citizen retrieval takes read leases for all allowed generations in one short
+transaction, renews them while streaming, and validates each returned
+`documentKey` against that generation's manifest before emitting tokens or
+citations. A stream that crosses a publish finishes against the generation it
+started with; the next query sees the new generation immediately.
+
+Reviewed file, batch, text, and URL artifacts are the publication input. Local
+chunk embeddings are no longer created for new revisions; the artifact and
+`indexed_revision_id` are written together by
+`complete_knowledge_revision_index`.
+
+Required AI-plane settings: `LIGHTRAG_ADAPTER_URL`,
+`LIGHTRAG_SERVICE_TOKEN`, `LIGHTRAG_SIGNING_SECRET`, and optionally
+`LIGHTRAG_WORKSPACE_SECRET` (defaults to the signing secret).
 
 Platform does **not** host Firecrawl services. The five-service Firecrawl module
 (`firecrawl-api`, `firecrawl-playwright`, `firecrawl-redis`, `firecrawl-rabbitmq`,

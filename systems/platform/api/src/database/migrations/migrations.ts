@@ -103,6 +103,18 @@ export class SkillLifecycleUpdatedBy1700000000007 implements MigrationInterface 
   }
 }
 
+export class KnowledgeGenerationsAndAgentOperations1700000000008 implements MigrationInterface {
+  name = "KnowledgeGenerationsAndAgentOperations1700000000008";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0008-knowledge-generations-and-agent-operations.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(new Error("Knowledge generations are not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -111,4 +123,5 @@ export const migrations = [
   KnowledgePublicationClaim1700000000005,
   WebScrapeMarkdownDraft1700000000006,
   SkillLifecycleUpdatedBy1700000000007,
+  KnowledgeGenerationsAndAgentOperations1700000000008,
 ];

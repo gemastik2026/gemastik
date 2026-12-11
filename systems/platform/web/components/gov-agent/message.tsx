@@ -98,10 +98,10 @@ export function Message({ message, error, onRetry }: MessageProps) {
             <button
               className="message__retry"
               type="button"
-              aria-label="Coba Lagi"
+              aria-label="Coba lagi"
               onClick={onRetry}
             >
-              Coba Lagi
+              Coba lagi
             </button>
           )}
         </div>
