@@ -24,6 +24,7 @@ import {
 } from "./attachment-readiness";
 import { ServiceIcon } from "@/components/icons";
 import type { PromptDescriptor } from "@/lib/gov-agent/contracts";
+import { ReviewCard } from "./review-card";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
 
@@ -40,6 +41,9 @@ type GovAgentDialogProps = {
   onCancelAttachment?: (clientId: string) => void;
   onDeleteAttachment?: (clientId: string) => void;
   onRetryAttachment?: (clientId: string) => void;
+  onCancelReview?: (operationId: string) => void;
+  onDecidePrompt?: (prompt: PromptDescriptor, accepted: boolean) => void;
+  onEndService?: () => void;
 };
 
 const FOCUSABLE =
@@ -114,6 +118,10 @@ function promptToChatMessage(prompt: PromptDescriptor): string {
     ].join("\n\n");
   }
 
+  if (prompt.kind === "service_offer") {
+    return `Tawaran layanan ${prompt.serviceName} dari ${prompt.institution} menunggu keputusan Anda.`;
+  }
+
   return `Saya perlu meneruskan percakapan ini ke petugas: ${prompt.reason}`;
 }
 
@@ -130,6 +138,9 @@ export function GovAgentDialog({
   onCancelAttachment,
   onDeleteAttachment,
   onRetryAttachment,
+  onCancelReview,
+  onDecidePrompt,
+  onEndService,
 }: GovAgentDialogProps) {
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -273,8 +284,24 @@ export function GovAgentDialog({
               <MessageSquareText aria-hidden="true" size={22} />
             </span>
             <h2 id="gov-agent-title">Gov-Agent</h2>
+            {conversation?.activeService ? (
+              <span className="gov-agent-brand__service" data-testid="active-service">
+                {conversation.activeService.name} · {conversation.activeService.institution}
+              </span>
+            ) : null}
           </div>
           <div className="gov-agent-dialog__header-actions">
+            {conversation?.activeService ? (
+              <button
+                className="gov-agent-service-end"
+                type="button"
+                aria-label="Akhiri layanan"
+                disabled={isStreaming}
+                onClick={onEndService}
+              >
+                Akhiri layanan
+              </button>
+            ) : null}
             <button
               className="icon-button"
               type="button"
@@ -404,17 +431,39 @@ export function GovAgentDialog({
                 ))}
                 {conversation?.prompt && (
                   <div data-testid="workflow-prompt">
-                    <Message
-                      message={{
-                        id: "workflow-prompt",
-                        role: "assistant",
-                        content: promptToChatMessage(conversation.prompt),
-                        status: "committed",
-                        citations: [],
-                        attachments: [],
-                      }}
-                      error={null}
-                    />
+                    {conversation.prompt.kind === "review_consent" ||
+                    conversation.prompt.kind === "review" ||
+                    conversation.prompt.kind === "confirmation" ||
+                    conversation.prompt.kind === "service_offer" ? (
+                      <ReviewCard
+                        prompt={conversation.prompt}
+                        disabled={isStreaming}
+                        onDecision={(accepted) =>
+                          onDecidePrompt?.(conversation.prompt as PromptDescriptor, accepted)
+                        }
+                        onCancel={() => {
+                          const prompt = conversation.prompt as PromptDescriptor;
+                          if (prompt.kind === "service_offer") {
+                            onDecidePrompt?.(prompt, false);
+                          } else if ("operationId" in prompt && prompt.operationId) {
+                            onCancelReview?.(prompt.operationId);
+                          }
+                        }}
+                        onEdit={() => inputRef.current?.focus()}
+                      />
+                    ) : (
+                      <Message
+                        message={{
+                          id: "workflow-prompt",
+                          role: "assistant",
+                          content: promptToChatMessage(conversation.prompt),
+                          status: "committed",
+                          citations: [],
+                          attachments: [],
+                        }}
+                        error={null}
+                      />
+                    )}
                   </div>
                 )}
                 {draftAssistant && (

@@ -1,58 +1,10 @@
-import { requireInstitutionManagementContext } from "@/lib/auth/access";
-import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { SkillStudio } from "@/components/skill-studio/skill-studio";
-import { queryMcpReference } from "@/lib/skills/mcp-reference";
-import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
-import {
-  saveSkillStudioAction,
-  loadNewSkillStudioAction,
-  inspectSkillUploadStudioAction,
-  validateSkillStudioAction,
-  loadMcpReferenceAction,
-} from "../studio-actions";
+import { redirect } from "next/navigation";
 
-export default async function NewSkillPage({
+export default async function NewWorkspaceSkillPage({
   params,
 }: {
   params: Promise<{ institutionSlug: string }>;
 }) {
   const { institutionSlug } = await params;
-  const management = await requireInstitutionManagementContext(institutionSlug);
-
-  const [initialState, mcpConnections, mcpError] = await Promise.all([
-    Promise.resolve(
-      createInitialSkillStudioState({
-        agentId: GLOBAL_AGENT_ID,
-        // A new Skill has no row yet; commit_skill_revision expects lock 0.
-        // The agent context above is only an existence/scope check.
-        lockVersion: 0,
-      }),
-    ),
-    queryMcpReference(management).then(
-      (c): [McpReferenceConnection[], null] => [c, null],
-      (e: unknown): [McpReferenceConnection[], string] => [
-        [],
-        e instanceof Error ? e.message : "Gagal memuat referensi MCP.",
-      ],
-    ),
-  ]).then(([state, [connections, error]]) => [state, connections, error] as const);
-
-  const basePath = `/workspace/${institutionSlug}/skills`;
-
-  const onSave = saveSkillStudioAction.bind(null, institutionSlug);
-  const onReload = loadNewSkillStudioAction.bind(null, institutionSlug);
-  return (
-    <SkillStudio
-      initialState={initialState}
-      onSave={onSave}
-      onReload={onReload}
-      onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
-      onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
-      basePath={basePath}
-      initialMcpConnections={mcpConnections}
-      onRefreshMcpReference={() => void loadMcpReferenceAction(institutionSlug)}
-      mcpReferenceError={mcpError}
-    />
-  );
+  redirect(`/workspace/${institutionSlug}/skills`);
 }

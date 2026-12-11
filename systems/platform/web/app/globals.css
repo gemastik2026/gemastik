@@ -735,6 +735,41 @@ textarea:focus-visible {
   letter-spacing: -0.025em;
 }
 
+.gov-agent-brand__service {
+  max-width: 220px;
+  overflow: hidden;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #eef4ff;
+}
+
+.gov-agent-service-end {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d8e3f5;
+  border-radius: 999px;
+  color: #1e3a8a;
+  background: #f7faff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gov-agent-service-end:hover:not(:disabled) {
+  background: #eef4ff;
+}
+
+.gov-agent-service-end:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .icon-button {
   width: 42px;
   height: 42px;
@@ -2473,4 +2508,213 @@ body:has(.management-theme)
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+.review-card {
+  display: grid;
+  gap: 16px;
+  margin: 4px 0 12px;
+  padding: 18px;
+  border: 1px solid #d7e3f5;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #f7fbff 0%, #ffffff 100%);
+  box-shadow: 0 12px 30px rgba(24, 104, 219, 0.08);
+}
+
+.review-card__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.review-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  color: #1868db;
+  background: #e6f0ff;
+}
+
+.review-card__title {
+  margin: 0;
+  color: #101214;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.review-card__subtitle {
+  margin: 3px 0 0;
+  color: #505258;
+  font-size: 0.8125rem;
+}
+
+.review-card__expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: #6b6e76;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.review-card__note {
+  margin: 0;
+  color: #3d4046;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.review-card__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f3f7fd;
+  font-size: 0.8125rem;
+}
+
+.review-card__facts dt {
+  color: #6b6e76;
+}
+
+.review-card__facts dd {
+  margin: 0;
+  color: #202329;
+}
+
+.review-card__fields {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid #e7edf6;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.review-card__field {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.45fr) 1fr;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #edf2f9;
+  font-size: 0.8125rem;
+}
+
+.review-card__field:last-child {
+  border-bottom: 0;
+}
+
+.review-card__field dt {
+  color: #6b6e76;
+}
+
+.review-card__field dd {
+  margin: 0;
+  color: #202329;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.review-card__documents h4 {
+  margin: 0 0 8px;
+  color: #3d4046;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.review-card__documents ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-card__documents li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e7edf6;
+  border-radius: 12px;
+  color: #1868db;
+  background: #ffffff;
+}
+
+.review-card__documents li span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: #202329;
+}
+
+.review-card__documents strong {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-card__documents small {
+  color: #6b6e76;
+  font-size: 0.75rem;
+}
+
+.review-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-card__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review-card__primary {
+  color: #ffffff;
+  background: #1868db;
+}
+
+.review-card__primary:hover {
+  background: #1258bd;
+}
+
+.review-card__secondary {
+  color: #202329;
+  background: #eef3fb;
+}
+
+.review-card__danger {
+  color: #a32626;
+  background: #fdeeee;
+}
+
+.review-card__close {
+  margin-left: auto;
+  color: #6b6e76;
+  background: transparent;
+}
+
+.review-card__actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }

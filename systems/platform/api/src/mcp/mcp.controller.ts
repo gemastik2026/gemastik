@@ -25,7 +25,7 @@ import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin, requireWorkspace } from "../common/access";
 import { AppError } from "../common/errors";
-import { McpService, type McpCollectionQuery } from "./mcp.service";
+import { McpService, type McpCatalogQuery, type McpCollectionQuery } from "./mcp.service";
 import { isNumberedPageQuery, parsePageWindow, type NumberedPageQuery } from "../common/pagination";
 
 class CreateConnectionDto {
@@ -67,6 +67,11 @@ class ToolActiveDto {
   @IsOptional()
   @IsUUID()
   connectionId?: string;
+}
+
+class SkillActiveDto {
+  @IsBoolean()
+  isActive!: boolean;
 }
 
 class CallToolDto {
@@ -112,6 +117,24 @@ export class McpManagementController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     return this.mcp.collection(this.scope(actor, slug).institutionId, query);
+  }
+
+  @Get("catalog")
+  catalog(
+    @Param("slug") slug: string | undefined,
+    @Query() query: McpCatalogQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.mcp.catalog(this.scope(actor, slug).institutionId, query);
+  }
+
+  @Get("catalog/:skillId")
+  catalogEntry(
+    @Param("slug") slug: string | undefined,
+    @Param("skillId", ParseUUIDPipe) skillId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.mcp.catalogEntry(this.scope(actor, slug).institutionId, skillId);
   }
 
   @Get("connections/:connectionId")
@@ -212,6 +235,23 @@ export class McpManagementController {
       toolId,
       isActive: body.isActive,
       connectionId: body.connectionId,
+    });
+  }
+
+  @Post("connections/:connectionId/skills/:skillId/active")
+  @HttpCode(200)
+  setSkillActive(
+    @Param("slug") slug: string | undefined,
+    @Param("connectionId", ParseUUIDPipe) connectionId: string,
+    @Param("skillId", ParseUUIDPipe) skillId: string,
+    @Body() body: SkillActiveDto,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.mcp.setSkillActive({
+      ...this.scope(actor, slug),
+      connectionId,
+      skillId,
+      isActive: body.isActive,
     });
   }
 

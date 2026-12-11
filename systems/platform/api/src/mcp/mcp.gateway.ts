@@ -1,7 +1,10 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { createHash } from "node:crypto";
+import { z } from "zod";
 import { mcpEndpointOptions, prepareMcpEndpoint } from "./mcp.endpoint";
 import { decryptCredential } from "./mcp.crypto";
+import { classifyTool, type OperationClass } from "../conversations/agent/service-contract";
 
 export type McpConnectionSecret = {
   id: string;
@@ -18,6 +21,24 @@ export type DiscoveredTool = {
   description: string;
   inputSchema: Record<string, unknown>;
   capabilityMetadata?: Record<string, unknown>;
+  operationClass?: OperationClass;
+};
+
+export type DiscoveredSkillResource = {
+  uri: string;
+  path: string;
+  mimeType: string;
+  byteSize: number;
+  content: string;
+};
+
+export type DiscoveredSkill = {
+  uri: string;
+  name: string;
+  description: string;
+  digest: string;
+  instructions: string;
+  resources: DiscoveredSkillResource[];
 };
 
 export type McpHealth = {
@@ -28,14 +49,60 @@ export type McpHealth = {
   code?: string;
 };
 
+export type DiscoveryResult = {
+  tools: DiscoveredTool[];
+  skills: DiscoveredSkill[];
+  protocolRevision: string | null;
+  serverCapabilities: Record<string, unknown>;
+  serverInfo: { name: string; version: string } | null;
+  health: McpHealth;
+};
+
 const HEALTH_TIMEOUT_MS = 10_000;
 const CALL_TIMEOUT_MS = 30_000;
+const MAX_SKILLS = 50;
+
+const skillListSchema = z.object({
+  skills: z
+    .array(
+      z.looseObject({
+        uri: z.string().min(1),
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        digest: z.string().optional(),
+      }),
+    )
+    .default([]),
+  nextCursor: z.string().optional(),
+});
+
+const skillGetSchema = z.looseObject({
+  skill: z.looseObject({
+    uri: z.string().min(1),
+    name: z.string().min(1).optional(),
+    description: z.string().optional(),
+    digest: z.string().optional(),
+    instructions: z.string().optional(),
+    content: z.string().optional(),
+    resources: z
+      .array(
+        z.looseObject({
+          uri: z.string().min(1),
+          path: z.string().optional(),
+          mimeType: z.string().optional(),
+          byteSize: z.number().optional(),
+          content: z.string().optional(),
+        }),
+      )
+      .optional(),
+  }),
+});
 
 async function withClient<T>(
   connection: McpConnectionSecret,
   key: Buffer,
   timeout: number,
-  work: (client: Client) => Promise<T>,
+  work: (client: Client, transport: StreamableHTTPClientTransport) => Promise<T>,
 ): Promise<T> {
   const prepared = await prepareMcpEndpoint(
     connection.endpoint,
@@ -68,39 +135,232 @@ async function withClient<T>(
   const client = new Client({ name: "govagent-platform-api", version: "0.1.0" });
   try {
     await client.connect(transport, { timeout });
-    return await work(client);
+    return await work(client, transport);
   } finally {
     await client.close().catch(() => undefined);
     await prepared.close().catch(() => undefined);
   }
 }
 
-export async function discoverTools(
+function documentPolicyFromSchema(inputSchema: Record<string, unknown>): Record<string, unknown> {
+  const properties =
+    typeof inputSchema.properties === "object" && inputSchema.properties
+      ? inputSchema.properties
+      : {};
+  const policy: Record<string, unknown> = {};
+  for (const [key, raw] of Object.entries(properties)) {
+    if (!raw || typeof raw !== "object") continue;
+    const file = (raw as Record<string, unknown>)["x-mcp-file"];
+    if (!file || typeof file !== "object") continue;
+    const descriptor = file as Record<string, unknown>;
+    policy[key] = {
+      required: Array.isArray(inputSchema.required)
+        ? (inputSchema.required as unknown[]).includes(key)
+        : false,
+      format: Array.isArray(descriptor.accept)
+        ? descriptor.accept.filter((item): item is string => typeof item === "string")
+        : [],
+      maxBytes:
+        typeof descriptor.maxBytes === "number" && descriptor.maxBytes > 0
+          ? descriptor.maxBytes
+          : 5 * 1024 * 1024,
+    };
+  }
+  return policy;
+}
+
+function metadataWithOperationClass(input: {
+  name: string;
+  metadata: Record<string, unknown>;
+  inputSchema: Record<string, unknown>;
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+}): Record<string, unknown> {
+  const metadata = { ...input.metadata };
+  if (!metadata["gov.gemastik/documentPolicy"]) {
+    const derived = documentPolicyFromSchema(input.inputSchema);
+    if (Object.keys(derived).length > 0) {
+      metadata["gov.gemastik/documentPolicy"] = derived;
+    }
+  }
+  metadata["gov.gemastik/operationClass"] = classifyTool({
+    name: input.name,
+    metadata,
+    readOnlyHint: input.annotations?.readOnlyHint,
+    destructiveHint: input.annotations?.destructiveHint,
+  });
+  return metadata;
+}
+
+function resourceText(contents: Array<{ uri?: string; mimeType?: string; text?: string }>): string {
+  return contents.map((entry) => entry.text ?? "").join("");
+}
+
+async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
+  const skills: DiscoveredSkill[] = [];
+  type SkillListPage = {
+    skills: Array<{ uri: string; name?: string; description?: string; digest?: string }>;
+    nextCursor?: string;
+  };
+  type SkillDetail = {
+    skill: {
+      uri: string;
+      name?: string;
+      description?: string;
+      digest?: string;
+      instructions?: string;
+      content?: string;
+      resources?: Array<{
+        uri: string;
+        path?: string;
+        mimeType?: string;
+        byteSize?: number;
+        content?: string;
+      }>;
+    };
+  };
+  const request = client.request.bind(client) as unknown as (
+    request: unknown,
+    schema: unknown,
+  ) => Promise<unknown>;
+  try {
+    let cursor: string | undefined;
+    do {
+      const page = (await request(
+        { method: "skills/list", params: cursor ? { cursor } : {} },
+        skillListSchema,
+      )) as SkillListPage;
+      for (const entry of page.skills) {
+        const uri = entry.uri;
+        if (!uri || skills.some((skill) => skill.uri === uri)) continue;
+        const detail = (await request(
+          { method: "skills/get", params: { uri } },
+          skillGetSchema,
+        ).catch(() => null)) as SkillDetail | null;
+        const skill = detail?.skill;
+        const instructions =
+          skill?.instructions ?? skill?.content ?? (await readSkillText(client, uri));
+        if (!instructions) continue;
+        const declaredDigest = skill?.digest ?? entry.digest ?? "";
+        if (declaredDigest) {
+          const actual = createHash("sha256").update(instructions).digest("hex");
+          // A catalog entry whose instructions do not match its manifest digest
+          // is not loaded into the model context.
+          if (actual !== declaredDigest) continue;
+        }
+        skills.push({
+          uri,
+          name: skill?.name ?? entry.name ?? uri.split("/").at(-2) ?? uri,
+          description: skill?.description ?? entry.description ?? "",
+          digest: skill?.digest ?? entry.digest ?? "",
+          instructions,
+          resources: (skill?.resources ?? []).flatMap((resource) => {
+            if (typeof resource.content !== "string") return [];
+            return [
+              {
+                uri: resource.uri,
+                path: resource.path ?? resource.uri,
+                mimeType: resource.mimeType ?? "text/markdown",
+                byteSize: resource.byteSize ?? Buffer.byteLength(resource.content, "utf8"),
+                content: resource.content,
+              },
+            ];
+          }),
+        });
+        if (skills.length >= MAX_SKILLS) break;
+      }
+      cursor = page.nextCursor;
+    } while (cursor && skills.length < MAX_SKILLS);
+    return skills;
+  } catch {
+    // The 2026 skills extension is not available in every SDK revision. Fall
+    // back to MCP resources so older servers can still publish SKILL.md.
+    if (skills.length > 0) return skills;
+  }
+
+  try {
+    const listed = await client.listResources();
+    for (const resource of listed.resources) {
+      if (!resource.uri || skills.some((skill) => skill.uri === resource.uri)) continue;
+      if (!resource.mimeType?.includes("markdown")) continue;
+      const contents = await client.readResource({ uri: resource.uri });
+      const text = resourceText(contents.contents);
+      if (!text) continue;
+      skills.push({
+        uri: resource.uri,
+        name: resource.name || resource.uri,
+        description: resource.description ?? "",
+        digest: "",
+        instructions: text,
+        resources: [],
+      });
+      if (skills.length >= MAX_SKILLS) break;
+    }
+  } catch {
+    // Resources are optional. A server without skills simply contributes no
+    // catalog entries and keeps the compatibility path.
+  }
+  return skills;
+}
+
+async function readSkillText(client: Client, uri: string): Promise<string> {
+  try {
+    const contents = await client.readResource({ uri });
+    return resourceText(contents.contents);
+  } catch {
+    return "";
+  }
+}
+
+export async function discoverConnection(
   connection: McpConnectionSecret,
   key: Buffer,
-): Promise<{ tools: DiscoveredTool[]; health: McpHealth }> {
+): Promise<DiscoveryResult> {
   const startedAt = Date.now();
   const tools: DiscoveredTool[] = [];
-  let cursor: string | undefined;
-  await withClient(connection, key, HEALTH_TIMEOUT_MS, async (client) => {
+  let protocolRevision: string | null = null;
+  let serverCapabilities: Record<string, unknown> = {};
+  let serverInfo: { name: string; version: string } | null = null;
+  let skills: DiscoveredSkill[] = [];
+  await withClient(connection, key, HEALTH_TIMEOUT_MS, async (client, transport) => {
+    // The pinned SDK negotiates up to 2025-11-25. Newer revisions are treated
+    // as forward-compatible: capability flags decide whether skills, file
+    // transfer, and elicitation are available, while the host gate remains the
+    // only path to a transaction.
+    protocolRevision = transport.protocolVersion ?? null;
+    serverCapabilities = client.getServerCapabilities() ?? {};
+    const version = client.getServerVersion();
+    serverInfo = version ? { name: version.name, version: version.version } : null;
+    let cursor: string | undefined;
     do {
       const page = await client.listTools(cursor ? { cursor } : undefined);
       for (const tool of page.tools) {
+        const rawMetadata = tool._meta && typeof tool._meta === "object" ? tool._meta : {};
+        const inputSchema = typeof tool.inputSchema === "object" ? tool.inputSchema : {};
+        const metadata = metadataWithOperationClass({
+          name: tool.name,
+          metadata: rawMetadata,
+          inputSchema: inputSchema,
+          annotations: tool.annotations,
+        });
         tools.push({
           name: tool.name,
           description: tool.description ?? "",
-          inputSchema: typeof tool.inputSchema === "object" ? tool.inputSchema : {},
-          ...(tool._meta && typeof tool._meta === "object"
-            ? { capabilityMetadata: tool._meta }
-            : {}),
+          inputSchema: inputSchema,
+          capabilityMetadata: metadata,
+          operationClass: metadata["gov.gemastik/operationClass"] as OperationClass,
         });
         if (tools.length >= 100) break;
       }
       cursor = page.nextCursor;
     } while (cursor && tools.length < 100);
+    skills = await discoverSkills(client);
   });
   return {
     tools,
+    skills,
+    protocolRevision,
+    serverCapabilities,
+    serverInfo,
     health: {
       status: "healthy",
       checkedAt: new Date().toISOString(),
@@ -108,6 +368,14 @@ export async function discoverTools(
       latencyMs: Date.now() - startedAt,
     },
   };
+}
+
+export async function discoverTools(
+  connection: McpConnectionSecret,
+  key: Buffer,
+): Promise<{ tools: DiscoveredTool[]; health: McpHealth }> {
+  const result = await discoverConnection(connection, key);
+  return { tools: result.tools, health: result.health };
 }
 
 export async function checkConnection(

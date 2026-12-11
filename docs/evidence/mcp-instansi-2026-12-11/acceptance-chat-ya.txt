@@ -1,0 +1,7 @@
+﻿Chat message 'ya' while a PPID review card was open
+- conversation: 96c3e442-2131-4555-a642-dbf158bdc47d
+- operation: 6af8f7e9-1bfe-44af-b067-e850d5813e2b
+- operation state after message: drafting (review card invalidated)
+- prompt after reload: null
+- PPID transactions for NIK 3515000000000199: 0
+- turn result: INTERNAL_ERROR because the local model tunnel was intentionally stopped for this check; no institution tool was called.

@@ -10,7 +10,11 @@ import {
   type RefObject,
   type ReactNode,
 } from "react";
-import type { ConversationAttachmentSummary, TurnInput } from "@/lib/gov-agent/contracts";
+import type {
+  ConversationAttachmentSummary,
+  PromptDescriptor,
+  TurnInput,
+} from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
 import { govAgentReducer, INITIAL_STATE, type GovAgentClientState } from "./reducer";
@@ -41,6 +45,9 @@ type GovAgentContextValue = {
   cancelAttachment: (clientId: string) => void;
   removeAttachment: (clientId: string) => void;
   retryAttachment: (clientId: string) => void;
+  cancelReview: (operationId: string) => void;
+  decidePrompt: (prompt: PromptDescriptor, accepted: boolean) => void;
+  endService: () => void;
 };
 
 const GovAgentContext = createContext<GovAgentContextValue | null>(null);
@@ -144,6 +151,12 @@ export function GovAgentProvider({
         dispatch({ type: "consent_sent", accepted: input.accepted });
       } else if (input.type === "review") {
         dispatch({ type: "review_sent", accepted: input.accepted });
+      } else if (input.type === "cancel") {
+        dispatch({ type: "cancel_sent" });
+      } else if (input.type === "service_selection") {
+        dispatch({ type: "confirm_sent", accepted: input.accepted });
+      } else if (input.type === "end_service") {
+        dispatch({ type: "confirm_sent", accepted: true });
       } else {
         dispatch({ type: "confirm_sent", accepted: input.accepted });
       }
@@ -516,6 +529,37 @@ export function GovAgentProvider({
     [state.attachments],
   );
 
+  const cancelReview = useCallback(
+    (operationId: string) => {
+      void doSend({ type: "cancel", operationId });
+    },
+    [doSend],
+  );
+
+  const decidePrompt = useCallback(
+    (prompt: PromptDescriptor, accepted: boolean) => {
+      if (prompt.kind === "service_offer") {
+        void doSend({ type: "service_selection", offerId: prompt.offerId, accepted });
+      } else if (prompt.kind === "review_consent") {
+        void doSend({ type: "consent", consentId: prompt.consentId, accepted });
+      } else if (prompt.kind === "review") {
+        void doSend({
+          type: "review",
+          accepted,
+          reviewVersion: prompt.reviewVersion,
+          operationId: prompt.operationId,
+        });
+      } else if (prompt.kind === "confirmation") {
+        void doSend({ type: "confirmation", confirmationId: prompt.confirmationId, accepted });
+      }
+    },
+    [doSend],
+  );
+
+  const endService = useCallback(() => {
+    void doSend({ type: "end_service" });
+  }, [doSend]);
+
   const ctxValue: GovAgentContextValue = {
     state,
     sendMessage,
@@ -525,6 +569,9 @@ export function GovAgentProvider({
     cancelAttachment,
     removeAttachment: removeAttachmentAction,
     retryAttachment: retryAttachmentAction,
+    cancelReview,
+    decidePrompt,
+    endService,
   };
 
   return (
@@ -544,6 +591,9 @@ export function GovAgentProvider({
           onCancelAttachment={cancelAttachment}
           onDeleteAttachment={removeAttachmentAction}
           onRetryAttachment={retryAttachmentAction}
+          onCancelReview={cancelReview}
+          onDecidePrompt={decidePrompt}
+          onEndService={endService}
         />
       )}
     </GovAgentContext.Provider>

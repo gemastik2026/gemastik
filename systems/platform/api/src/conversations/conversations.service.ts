@@ -10,6 +10,8 @@ import {
 } from "../attachments/attachments.service";
 import type { ConversationView, PublicWorkflowState, TurnRequest } from "./contracts";
 import { AgentRuntimeService } from "./agent/agent-runtime.service";
+import { ServiceRegistryService, serviceOfferPrompt } from "./agent/service-registry.service";
+import { SkillRuntimeLoader } from "./agent/skill-runtime";
 
 type ConversationRow = {
   id: string;
@@ -46,6 +48,8 @@ export class ConversationsService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly runtime: AgentRuntimeService,
+    private readonly services: ServiceRegistryService,
+    private readonly skills: SkillRuntimeLoader,
   ) {}
 
   private async resolveAgent(): Promise<AgentRow> {
@@ -87,6 +91,7 @@ export class ConversationsService {
       state: "active",
       messages: [],
       prompt: null,
+      activeService: null,
     };
   }
 
@@ -229,6 +234,16 @@ export class ConversationsService {
       [conversationId],
     );
     const pendingPrompt = snapshot[0]?.gate_state?.pendingPrompt;
+    const serviceState = await this.services.loadState(conversationId);
+    const savedPrompt =
+      pendingPrompt && typeof pendingPrompt === "object"
+        ? (pendingPrompt as ConversationView["prompt"])
+        : null;
+    const restoredPrompt = serviceState.pendingOffer
+      ? serviceOfferPrompt(serviceState.pendingOffer, serviceState.active)
+      : savedPrompt?.kind === "service_offer"
+        ? null
+        : savedPrompt;
 
     return {
       conversationId: conversation.id,
@@ -249,11 +264,31 @@ export class ConversationsService {
               item !== undefined,
           ),
       })),
-      prompt:
-        pendingPrompt && typeof pendingPrompt === "object"
-          ? (pendingPrompt as ConversationView["prompt"])
-          : null,
+      prompt: restoredPrompt,
+      activeService: serviceState.active
+        ? {
+            skillId: serviceState.active.skillId,
+            name: serviceState.active.name,
+            institution: serviceState.active.institution,
+            activationVersion: serviceState.active.activationVersion,
+          }
+        : null,
     };
+  }
+
+  async searchServices(input: {
+    conversationId: string;
+    bindingHash: string;
+    query: string;
+  }) {
+    const conversation = await this.loadOwned(input.conversationId, input.bindingHash);
+    if (!conversation) throw new AppError(404, "CONVERSATION_NOT_FOUND");
+    return this.skills.search({
+      agentId: conversation.agent_id,
+      institutionId: conversation.institution_id,
+      query: input.query,
+      limit: 10,
+    });
   }
 
   async runTurn(input: {
