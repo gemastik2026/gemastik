@@ -191,17 +191,6 @@ services:
     volumes:
       - ./systems/dukcapil/api:/app
 
-  dukcapil-web:
-    build:
-      target: development
-    ports:
-      - "${DUKCAPIL_WEB_DEV_PORT:-5175}:5173"
-    environment:
-      VITE_API_PROXY_TARGET: http://dukcapil-api:8000
-    volumes:
-      - ./systems/dukcapil/web:/app/systems/dukcapil/web
-      - dukcapil_web_node_modules:/app/node_modules
-
   dukcapil-mcp-server:
     build:
       target: development
@@ -242,17 +231,6 @@ services:
       - ./systems/dpmptsp/api:/usr/src/app/systems/dpmptsp/api
       - dpmptsp_api_node_modules:/usr/src/app/node_modules
 
-  dpmptsp-web:
-    build:
-      target: development
-    ports:
-      - "${DPMPTSP_WEB_DEV_PORT:-5176}:5174"
-    environment:
-      VITE_API_PROXY_TARGET: http://dpmptsp-api:8000
-    volumes:
-      - ./systems/dpmptsp/web:/app/systems/dpmptsp/web
-      - dpmptsp_web_node_modules:/app/node_modules
-
   dpmptsp-mcp-server:
     build:
       target: development
@@ -280,8 +258,6 @@ volumes:
   ppid_mcp_node_modules:
   ppid_uploads_dev:
   ppid_web_node_modules:
-  dukcapil_web_node_modules:
   dukcapil_mcp_node_modules:
   dpmptsp_api_node_modules:
-  dpmptsp_web_node_modules:
   dpmptsp_mcp_node_modules:

@@ -36,18 +36,6 @@ services:
       retries: 6
     stop_grace_period: 30s
 
-  dukcapil-web:
-    build:
-      context: ../..
-      dockerfile: systems/dukcapil/web/Dockerfile
-      target: production
-    restart: unless-stopped
-    ports:
-      - "${DUKCAPIL_WEB_PORT:-8081}:8080"
-    depends_on:
-      dukcapil-api:
-        condition: service_healthy
-
   dukcapil-mcp-server:
     build:
       context: ../..

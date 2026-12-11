@@ -20,15 +20,6 @@ services:
       - ./api/src:/usr/src/app/systems/dukcapil/api/src
       - ./api/test:/usr/src/app/systems/dukcapil/api/test
 
-  dukcapil-web:
-    build: { target: development }
-    ports: ["${DUKCAPIL_WEB_DEV_PORT:-5175}:5173"]
-    environment:
-      VITE_API_PROXY_TARGET: http://dukcapil-api:8000
-    volumes:
-      - ./web:/app/systems/dukcapil/web
-      - dukcapil_web_node_modules:/app/node_modules
-
   dukcapil-mcp-server:
     build: { target: development }
     read_only: false
@@ -46,6 +37,3 @@ services:
     volumes:
       - ./mcp-server/src:/usr/src/app/systems/dukcapil/mcp-server/src
       - ./mcp-server/tests:/usr/src/app/systems/dukcapil/mcp-server/tests
-
-volumes:
-  dukcapil_web_node_modules:

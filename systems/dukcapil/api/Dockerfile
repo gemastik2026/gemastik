@@ -10,10 +10,8 @@ COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY systems/ppid/web/package.json systems/ppid/web/
 COPY systems/dukcapil/api/package.json systems/dukcapil/api/
 COPY systems/dukcapil/mcp-server/package.json systems/dukcapil/mcp-server/
-COPY systems/dukcapil/web/package.json systems/dukcapil/web/
 COPY systems/dpmptsp/api/package.json systems/dpmptsp/api/
 COPY systems/dpmptsp/mcp-server/package.json systems/dpmptsp/mcp-server/
-COPY systems/dpmptsp/web/package.json systems/dpmptsp/web/
 
 RUN npm ci --workspace @gemastik/dukcapil-api --legacy-peer-deps --include=optional
 

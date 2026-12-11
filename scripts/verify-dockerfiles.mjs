@@ -11,10 +11,8 @@ const dockerfiles = [
   "systems/ppid/web/Dockerfile",
   "systems/dukcapil/api/Dockerfile",
   "systems/dukcapil/mcp-server/Dockerfile",
-  "systems/dukcapil/web/Dockerfile",
   "systems/dpmptsp/api/Dockerfile",
   "systems/dpmptsp/mcp-server/Dockerfile",
-  "systems/dpmptsp/web/Dockerfile",
 ];
 
 const failures = [];

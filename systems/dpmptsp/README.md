@@ -5,8 +5,9 @@ dan Izin Tenaga Kesehatan. Tidak ada portal publik atau layar pemohon.
 
 Warga berinteraksi melalui MCP. MCP memanggil API DPMPTSP memakai token
 integrasi server-ke-server; browser tidak pernah menerima token tersebut.
-Petugas memakai workspace admin internal dengan sesi cookie HttpOnly untuk
-meninjau antrean, melihat detail yang terotorisasi, dan mencatat keputusan.
+Petugas memakai endpoint admin internal pada API dengan sesi cookie HttpOnly
+untuk meninjau antrean, melihat detail yang terotorisasi, dan mencatat
+keputusan.
 
 Setiap perubahan status wajib memiliki alasan dan actor admin pada audit event.
 Endpoint API publik lama (`/api/public/*`, `/api/services/*`, dan
@@ -25,7 +26,8 @@ berhasil dan tidak terhubung ke OSS produksi.
 - `systems/dpmptsp/mcp-server` — server MCP NestJS 11. Endpoint `/mcp`,
   `/healthz`, dan `/readyz` berada pada controller; klien API, registrasi tool,
   dan sesi Streamable HTTP berada pada provider terpisah.
-- `systems/dpmptsp/web` — workspace admin React. Kontrak HTTP tetap sama.
+- Endpoint admin tetap tersedia melalui `systems/dpmptsp/api`; kontrak HTTP-nya
+  tidak berubah.
 - Dokumen disimpan pada volume lokal `dpmptsp_data:/data`; metadata dan seluruh
   keputusan disimpan pada SQLite `dpmptsp.db` di volume yang sama.
 
@@ -80,9 +82,6 @@ npm run lint --workspace @gemastik/dpmptsp-mcp-server
 npm run typecheck --workspace @gemastik/dpmptsp-mcp-server
 npm run test --workspace @gemastik/dpmptsp-mcp-server
 npm run build --workspace @gemastik/dpmptsp-mcp-server
-
-npm run test --workspace @gemastik/dpmptsp-web
-npm run build --workspace @gemastik/dpmptsp-web
 ```
 
 Suite API memuat skenario lama: login akun bcrypt yang sudah ada, otorisasi
@@ -123,6 +122,6 @@ npm run dev:dpmptsp
 npm run up:dpmptsp
 ```
 
-Nama layanan, port (`8000`, `8201`, `8080`), variabel konfigurasi, dan volume
+Nama layanan, port (`8000`, `8201`), variabel konfigurasi, dan volume
 `dpmptsp_data:/data` dipertahankan. Healthcheck API memakai `node` untuk
 memanggil `/api/health`; MCP memakai `/readyz`.

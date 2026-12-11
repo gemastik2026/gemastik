@@ -19,15 +19,6 @@ services:
       - ./api:/usr/src/app/systems/dpmptsp/api
       - dpmptsp_api_node_modules:/usr/src/app/node_modules
 
-  dpmptsp-web:
-    build: { target: development }
-    ports: ["${DPMPTSP_WEB_DEV_PORT:-5176}:5174"]
-    environment:
-      VITE_API_PROXY_TARGET: http://dpmptsp-api:8000
-    volumes:
-      - ./web:/app/systems/dpmptsp/web
-      - dpmptsp_web_node_modules:/app/node_modules
-
   dpmptsp-mcp-server:
     build: { target: development }
     ports: ["${DPMPTSP_MCP_PORT:-8201}:8201"]
@@ -47,5 +38,4 @@ services:
 
 volumes:
   dpmptsp_api_node_modules:
-  dpmptsp_web_node_modules:
   dpmptsp_mcp_node_modules:

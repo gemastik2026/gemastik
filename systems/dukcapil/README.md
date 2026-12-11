@@ -5,8 +5,9 @@ KTP Elektronik, dan Pindah Domisili. Tidak ada portal publik atau layar warga.
 
 Warga berinteraksi melalui MCP. MCP memanggil API Dukcapil memakai token
 integrasi server-ke-server; browser tidak pernah menerima token tersebut.
-Petugas memakai workspace admin internal dengan sesi cookie HttpOnly untuk
-meninjau antrean, melihat detail yang terotorisasi, dan mencatat keputusan.
+Petugas memakai endpoint admin internal pada API dengan sesi cookie HttpOnly
+untuk meninjau antrean, melihat detail yang terotorisasi, dan mencatat
+keputusan.
 
 Status layanan yang didukung: `submitted`, `under_review`, `approved`, dan
 `rejected`. Setiap perubahan status wajib memiliki alasan dan actor admin pada
@@ -18,7 +19,6 @@ API dan MCP server adalah aplikasi NestJS 11 di npm workspace yang sama:
 | ----------------------------- | ------------------------------- | --------------- |
 | `systems/dukcapil/api`        | `@gemastik/dukcapil-api`        | 8000 (internal) |
 | `systems/dukcapil/mcp-server` | `@gemastik/dukcapil-mcp-server` | 8101            |
-| `systems/dukcapil/web`        | `@gemastik/dukcapil-web`        | 8080 (nginx)    |
 
 ## Penyimpanan
 

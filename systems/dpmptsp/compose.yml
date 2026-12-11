@@ -35,18 +35,6 @@ services:
       retries: 6
     stop_grace_period: 30s
 
-  dpmptsp-web:
-    build:
-      context: ../..
-      dockerfile: systems/dpmptsp/web/Dockerfile
-      target: production
-    restart: unless-stopped
-    ports:
-      - "${DPMPTSP_WEB_PORT:-8082}:8080"
-    depends_on:
-      dpmptsp-api:
-        condition: service_healthy
-
   dpmptsp-mcp-server:
     build:
       context: ../..

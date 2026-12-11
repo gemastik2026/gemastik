@@ -54,9 +54,8 @@ export function verifyRepositoryLayout(root) {
       "systems/ppid/mcp-server",
       "systems/dukcapil/api",
       "systems/dukcapil/mcp-server",
-      "systems/dukcapil/web",
+      "systems/dpmptsp/api",
       "systems/dpmptsp/mcp-server",
-      "systems/dpmptsp/web",
     ]) {
       if (!manifest.workspaces.includes(workspace)) {
         failures.push(`root manifest must include ${workspace} in workspaces`);
@@ -88,7 +87,7 @@ export function verifyRepositoryLayout(root) {
     }
   }
   for (const system of ["dukcapil", "dpmptsp"]) {
-    for (const part of ["api", "mcp-server", "web", "contracts"]) {
+    for (const part of ["api", "mcp-server", "contracts"]) {
       if (!fs.existsSync(path.join(root, "systems", system, part))) {
         failures.push(`missing ${system}/${part}`);
       }

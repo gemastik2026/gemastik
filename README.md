@@ -1,7 +1,7 @@
 # Gemastik — Platform Pemerintahan & PPID Monorepo
 
 Monorepo yang menyatukan Platform Layanan Publik berbasis AI (Gov-Agent),
-portal layanan PPID, serta workspace admin internal Dukcapil dan DPMPTSP
+portal layanan PPID, serta API dan MCP server internal Dukcapil dan DPMPTSP
 Kabupaten Bojonegoro dalam satu workspace dengan kontrak integrasi yang
 diverifikasi.
 
@@ -26,9 +26,9 @@ Platform web
 
 Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 (aggregate) melalui Compose. Dukcapil dan DPMPTSP mengikuti pola yang sama dan
-memiliki API, database, workspace admin, serta MCP server masing-masing. Kanal
-warga untuk dua instansi tersebut hanya MCP; web instansi tidak memuat portal
-publik.
+memiliki API, database, serta MCP server masing-masing. Kanal warga untuk dua
+instansi tersebut hanya MCP; endpoint admin tetap tersedia melalui API
+masing-masing.
 
 ## Prasyarat
 
@@ -196,26 +196,24 @@ Linux, termasuk berkas yang belum di-stage.
 | PPID API | `@gemastik/ppid-api` (NestJS) | `systems/ppid/api/` |
 | Dukcapil API | `@gemastik/dukcapil-api` (NestJS) | `systems/dukcapil/api/` |
 | Dukcapil MCP server | `@gemastik/dukcapil-mcp-server` | `systems/dukcapil/mcp-server/` |
-| Dukcapil admin workspace | `@gemastik/dukcapil-web` | `systems/dukcapil/web/` |
-| DPMPTSP API/MCP/admin workspace | (NestJS/Node/React) | `systems/dpmptsp/` |
+| DPMPTSP API | `@gemastik/dpmptsp-api` (NestJS) | `systems/dpmptsp/api/` |
+| DPMPTSP MCP server | `@gemastik/dpmptsp-mcp-server` | `systems/dpmptsp/mcp-server/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
 ## Service Ownership
 
-| Service                       | Owner                    |        Container port | Public exposure                                              |
-| ----------------------------- | ------------------------ | --------------------: | ------------------------------------------------------------ |
-| `platform-web`                | Platform                 |                  3000 | Platform ingress                                             |
-| `platform-scraping-worker`    | Platform production      | (host/worker profile) | —                                                            |
-| `ppid-web`                    | PPID                     |                  8080 | PPID TLS ingress                                             |
-| `ppid-api`                    | PPID                     |                  8000 | private network only                                         |
-| `ppid-mcp-server`             | PPID                     |                  8001 | PPID ingress `/mcp`; host port only in development           |
-| `dukcapil-web`                | Dukcapil admin workspace |                  8080 | admin ingress only                                           |
-| `dukcapil-api`                | Dukcapil                 |                  8000 | private network only                                         |
-| `dukcapil-mcp-server`         | Dukcapil                 |                  8101 | Dukcapil ingress `/mcp`; host port only in development       |
-| `dpmptsp-web`                 | DPMPTSP admin workspace  |                  8080 | admin ingress only                                           |
-| `dpmptsp-api`                 | DPMPTSP                  |                  8000 | private network only                                         |
-| `dpmptsp-mcp-server`          | DPMPTSP                  |                  8201 | DPMPTSP ingress `/mcp`; host port only in development        |
-| Firecrawl module (5 services) | AI Plane                 |  3002 (loopback only) | AI-server loopback; local OpenSSH tunnel (`127.0.0.1:13002`) |
+| Service                       | Owner               |        Container port | Public exposure                                              |
+| ----------------------------- | ------------------- | --------------------: | ------------------------------------------------------------ |
+| `platform-web`                | Platform            |                  3000 | Platform ingress                                             |
+| `platform-scraping-worker`    | Platform production | (host/worker profile) | —                                                            |
+| `ppid-web`                    | PPID                |                  8080 | PPID TLS ingress                                             |
+| `ppid-api`                    | PPID                |                  8000 | private network only                                         |
+| `ppid-mcp-server`             | PPID                |                  8001 | PPID ingress `/mcp`; host port only in development           |
+| `dukcapil-api`                | Dukcapil            |                  8000 | private network only                                         |
+| `dukcapil-mcp-server`         | Dukcapil            |                  8101 | Dukcapil ingress `/mcp`; host port only in development       |
+| `dpmptsp-api`                 | DPMPTSP             |                  8000 | private network only                                         |
+| `dpmptsp-mcp-server`          | DPMPTSP             |                  8201 | DPMPTSP ingress `/mcp`; host port only in development        |
+| Firecrawl module (5 services) | AI Plane            |  3002 (loopback only) | AI-server loopback; local OpenSSH tunnel (`127.0.0.1:13002`) |
 
 ## Migration Ownership
 
