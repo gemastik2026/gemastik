@@ -83,10 +83,12 @@ const schema = z
     OLLAMA_BASE_URL: z.url().default("http://127.0.0.1:21434"),
     OLLAMA_MODEL: z.string().min(1).default("gemma4:26b"),
     OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
+    OLLAMA_CONTEXT_LENGTH: z.coerce.number().int().positive().default(262_144),
     KNOWLEDGE_CHUNK_SIZE: z.coerce.number().int().positive().default(1_200),
     KNOWLEDGE_CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(200),
     LIGHTRAG_ADAPTER_URL: optionalUrl,
     LIGHTRAG_SERVICE_TOKEN: z.string().optional(),
+    LIGHTRAG_SIGNING_SECRET: z.string().optional(),
     FIRECRAWL_BASE_URL: optionalUrl,
     SCREENSHOT_FALLBACK_BASE_URL: optionalUrl,
 

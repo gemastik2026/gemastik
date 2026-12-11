@@ -27,7 +27,7 @@ function startsWith(bytes: Uint8Array, magic: number[]): boolean {
   return magic.every((value, index) => bytes[index] === value);
 }
 
-function detectMime(bytes: Uint8Array): string {
+function detectMime(bytes: Uint8Array, declaredMime?: string): string {
   if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) return "application/pdf";
   if (startsWith(bytes, [137, 80, 78, 71, 13, 10, 26, 10])) return "image/png";
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
@@ -38,7 +38,7 @@ function detectMime(bytes: Uint8Array): string {
   }
   if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38])) return "image/gif";
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return detectOfficeFromZip(bytes);
-  return detectTextMime(bytes);
+  return detectTextMime(bytes, declaredMime);
 }
 
 function detectOfficeFromZip(bytes: Uint8Array): string {
@@ -61,11 +61,18 @@ function validateTextEncoding(bytes: Uint8Array): void {
   }
 }
 
-function detectTextMime(bytes: Uint8Array): string {
+function detectTextMime(bytes: Uint8Array, declaredMime?: string): string {
   validateTextEncoding(bytes);
   const text = new TextDecoder("utf-8").decode(bytes.slice(0, Math.min(bytes.length, 4096)));
   if (/^\s*<!DOCTYPE\s+html/i.test(text) || /^\s*<html[\s>]/i.test(text)) {
     return "text/html";
+  }
+  if (
+    declaredMime === "text/csv" ||
+    declaredMime === "application/csv" ||
+    declaredMime === "application/vnd.ms-excel"
+  ) {
+    return "text/csv";
   }
   if (/^\s*#{1,6}\s/.test(text)) return "text/markdown";
   return "text/plain";
@@ -95,6 +102,9 @@ function validateImage(bytes: Uint8Array, mime: string): void {
 function safeMimeMatch(declared: string, detected: string): boolean {
   if (declared === "application/octet-stream") return true;
   if (declared === detected) return true;
+  if (detected === "text/csv" && (declared === "application/csv" || declared === "application/vnd.ms-excel")) {
+    return true;
+  }
   if (detected.startsWith("text/") && declared.startsWith("text/")) return true;
   return false;
 }
@@ -106,7 +116,7 @@ export function inspectAttachment(bytes: Uint8Array, declaredMime: string): Insp
   if (bytes.byteLength === 0) {
     throw new AttachmentInspectionError("EMPTY_FILE", "File is empty");
   }
-  const detectedMime = detectMime(bytes);
+  const detectedMime = detectMime(bytes, declaredMime);
   if (!safeMimeMatch(declaredMime, detectedMime)) {
     throw new AttachmentInspectionError(
       "MIME_MISMATCH",

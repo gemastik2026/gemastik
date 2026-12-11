@@ -5,6 +5,8 @@ import { DataSource } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import { StorageService } from "../storage/storage.service";
 import { decryptAttachmentObject, encryptAttachmentObject } from "../attachments/crypto";
+import { AiPlaneParseError, parseDocumentWithAiPlane } from "./ai-plane-parse";
+import { renderScannedPdfPages } from "./pdf-renderer";
 import { extractText } from "./text-extraction";
 
 type AttachmentJob = {
@@ -17,12 +19,29 @@ type AttachmentJob = {
 type AttachmentRow = {
   id: string;
   conversation_id: string;
+  display_name: string;
   object_ref: string;
   object_iv: string;
   object_authentication_tag: string;
   detected_mime: string | null;
   declared_mime: string;
   expires_at: Date;
+};
+
+export type ParsedAttachmentPageImage = {
+  pageNumber: number;
+  objectRef: string;
+  iv: string;
+  authenticationTag: string;
+};
+
+export type ParsedAttachmentArtifact = {
+  version: 1;
+  filename: string;
+  mime: string;
+  totalPages?: number;
+  text: string;
+  pageImages?: ParsedAttachmentPageImage[];
 };
 
 @Injectable()
@@ -71,9 +90,11 @@ export class AttachmentWorkerService {
       ]);
     } catch (error) {
       const code =
-        error instanceof Error && /^[A-Z_]{3,100}$/.test(error.message)
-          ? error.message
-          : "PROCESSING_FAILED";
+        error instanceof AiPlaneParseError
+          ? error.code
+          : error instanceof Error && /^[A-Z_]{3,100}$/.test(error.message)
+            ? error.message
+            : "PROCESSING_FAILED";
       this.logger.warn(`Attachment job ${job.id} failed: ${code}`);
       await this.dataSource.query(`select public.fail_attachment_job($1, $2, $3)`, [
         job.id,
@@ -84,9 +105,88 @@ export class AttachmentWorkerService {
     return true;
   }
 
+  private async parsePdf(
+    attachment: AttachmentRow,
+    plaintext: Buffer,
+  ): Promise<ParsedAttachmentArtifact> {
+    let text = "";
+    let qualityFloorNotMet = false;
+
+    if (
+      this.config.LIGHTRAG_ADAPTER_URL &&
+      this.config.LIGHTRAG_SERVICE_TOKEN &&
+      this.config.LIGHTRAG_SIGNING_SECRET
+    ) {
+      const parsed = await parseDocumentWithAiPlane(
+        {
+          baseUrl: this.config.LIGHTRAG_ADAPTER_URL,
+          token: this.config.LIGHTRAG_SERVICE_TOKEN,
+          signingSecret: this.config.LIGHTRAG_SIGNING_SECRET,
+        },
+        {
+          conversationId: attachment.conversation_id,
+          attachmentId: attachment.id,
+          filename: attachment.display_name,
+          mediaType: "application/pdf",
+          bytes: plaintext,
+        },
+      );
+      if (parsed.status === "completed") {
+        text = parsed.markdown;
+      } else {
+        qualityFloorNotMet = true;
+      }
+    } else {
+      text = extractText(plaintext, "application/pdf") ?? "";
+    }
+
+    const rendered = await renderScannedPdfPages(plaintext, {
+      forceRender: qualityFloorNotMet,
+    });
+
+    if (qualityFloorNotMet && rendered.renderedPages.length === 0) {
+      throw new Error("QUALITY_FLOOR_NOT_MET");
+    }
+
+    const pageImages: ParsedAttachmentPageImage[] = [];
+    for (const page of rendered.renderedPages) {
+      const encryptedPage = encryptAttachmentObject(page.pngBytes, this.key, {
+        conversationId: attachment.conversation_id,
+        attachmentId: attachment.id,
+        purpose: "artifact",
+      });
+      const pageRef = `artifacts/${attachment.id}/page-${String(page.pageNumber)}.png`;
+      await this.storage.putObject({
+        bucket: this.storage.buckets.attachments,
+        key: pageRef,
+        body: Buffer.from(encryptedPage.ciphertext),
+        contentType: "application/octet-stream",
+      });
+      pageImages.push({
+        pageNumber: page.pageNumber,
+        objectRef: pageRef,
+        iv: Buffer.from(encryptedPage.iv).toString("hex"),
+        authenticationTag: Buffer.from(encryptedPage.authenticationTag).toString("hex"),
+      });
+    }
+
+    if (!text.trim() && pageImages.length === 0) {
+      throw new Error("QUALITY_FLOOR_NOT_MET");
+    }
+
+    return {
+      version: 1,
+      filename: attachment.display_name,
+      mime: "application/pdf",
+      totalPages: rendered.totalPages > 0 ? rendered.totalPages : undefined,
+      text: text.trim(),
+      ...(pageImages.length > 0 ? { pageImages } : {}),
+    };
+  }
+
   private async parseDocument(job: AttachmentJob): Promise<void> {
     const rows = await this.dataSource.query<AttachmentRow[]>(
-      `select id, conversation_id, object_ref, object_iv,
+      `select id, conversation_id, display_name, object_ref, object_iv,
               object_authentication_tag, detected_mime, declared_mime, expires_at
          from public.agent_attachments where id = $1`,
       [job.attachment_id],
@@ -113,17 +213,32 @@ export class AttachmentWorkerService {
     );
 
     const mime = attachment.detected_mime ?? attachment.declared_mime;
-    const text = extractText(plaintext, mime);
-    if (text === null) {
-      throw new Error("PARSER_UNAVAILABLE");
+    let payload: ParsedAttachmentArtifact;
+    if (mime === "application/pdf") {
+      payload = await this.parsePdf(attachment, Buffer.from(plaintext));
+    } else {
+      const text = extractText(plaintext, mime);
+      if (text === null) {
+        throw new Error("PROCESSING_FAILED");
+      }
+      payload = {
+        version: 1,
+        filename: attachment.display_name,
+        mime,
+        text,
+      };
     }
 
-    const artifact = encryptAttachmentObject(new TextEncoder().encode(text), this.key, {
-      conversationId: attachment.conversation_id,
-      attachmentId: attachment.id,
-      purpose: "artifact",
-    });
-    const artifactKey = `artifacts/${attachment.id}/parsed.txt`;
+    const artifact = encryptAttachmentObject(
+      new TextEncoder().encode(JSON.stringify(payload)),
+      this.key,
+      {
+        conversationId: attachment.conversation_id,
+        attachmentId: attachment.id,
+        purpose: "artifact",
+      },
+    );
+    const artifactKey = `artifacts/${attachment.id}/parsed.json`;
     await this.storage.putObject({
       bucket: this.storage.buckets.attachments,
       key: artifactKey,
@@ -131,11 +246,15 @@ export class AttachmentWorkerService {
       contentType: "application/octet-stream",
     });
 
+    const locationSummary = payload.pageImages?.length
+      ? `pages:${payload.pageImages.map((p) => p.pageNumber).join(",")}`
+      : "text";
+
     await this.dataSource.query(
       `insert into public.agent_attachment_artifacts
          (attachment_id, parser_version, encrypted_artifact_ref, artifact_iv,
           artifact_authentication_tag, processing_state, location_summary, expires_at)
-       values ($1, 'govagent-text-v1', $2, $3, $4, 'ready', 'text', $5)
+       values ($1, 'govagent-multimodal-v1', $2, $3, $4, 'ready', $5, $6)
        on conflict (attachment_id) do update
          set parser_version = excluded.parser_version,
              encrypted_artifact_ref = excluded.encrypted_artifact_ref,
@@ -149,6 +268,7 @@ export class AttachmentWorkerService {
         artifactKey,
         Buffer.from(artifact.iv).toString("hex"),
         Buffer.from(artifact.authenticationTag).toString("hex"),
+        locationSummary,
         attachment.expires_at,
       ],
     );

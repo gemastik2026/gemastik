@@ -31,6 +31,9 @@ function formatMime(mime: string): string {
   if (mime.includes("spreadsheet") || mime.includes("excel") || mime.includes("xlsx")) return "XLS";
   if (mime.includes("presentation") || mime.includes("powerpoint") || mime.includes("pptx"))
     return "PPT";
+  if (mime === "text/csv") return "CSV";
+  if (mime === "text/markdown" || mime === "text/x-markdown") return "MD";
+  if (mime === "text/html") return "HTML";
   if (mime.startsWith("image/")) return "IMG";
   if (mime.startsWith("text/")) return "TXT";
   return "FILE";
@@ -47,10 +50,12 @@ function mimeIcon(mime: string) {
 function contextLabel(attachment: ClientAttachment): string {
   if (attachment.uploadStatus !== "ready") return "";
   const fmt = formatMime(attachment.file.type);
-  if (fmt === "IMG") return "Siap dibaca dan dikirim";
+  if (fmt === "IMG" || fmt === "CSV" || fmt === "MD" || fmt === "HTML" || fmt === "TXT") {
+    return "Siap dibaca dan dikirim";
+  }
   if (attachment.contextStatus === "ready") return "Siap dibaca dan dikirim";
-  if (attachment.contextStatus === "pending") return "Siap dikirim; menyiapkan pembacaan";
-  if (attachment.contextStatus === "failed") return "Siap dikirim; tidak dapat dibaca";
+  if (attachment.contextStatus === "pending") return "Memproses dokumen…";
+  if (attachment.contextStatus === "failed") return "Gagal memproses; coba lagi";
   return "Siap dikirim";
 }
 

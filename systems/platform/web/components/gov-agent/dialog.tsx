@@ -146,7 +146,11 @@ export function GovAgentDialog({
   const latestToolStatus = Object.entries(state.toolStatuses).at(-1);
   const readyAttachmentIds = getReadyAttachmentIds(attachments);
   const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
-  const canSend = draft.trim().length > 0 && state.status !== "streaming" && !hasBlockingAttachment;
+  const hasReadyAttachment = readyAttachmentIds.length > 0;
+  const canSend =
+    (draft.trim().length > 0 || hasReadyAttachment) &&
+    state.status !== "streaming" &&
+    !hasBlockingAttachment;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -176,9 +180,38 @@ export function GovAgentDialog({
     event.target.value = "";
   }
 
+  function handleDrop(event: React.DragEvent<HTMLElement>) {
+    event.preventDefault();
+    const files = event.dataTransfer.files;
+    if (files.length > 0 && onAddAttachments) {
+      onAddAttachments(Array.from(files));
+    }
+  }
+
+  function handlePaste(event: React.ClipboardEvent<HTMLElement>) {
+    if (!onAddAttachments) return;
+    const clipboardFiles: File[] = [];
+    if (event.clipboardData.files.length > 0) {
+      clipboardFiles.push(...Array.from(event.clipboardData.files));
+    } else if (event.clipboardData.items.length > 0) {
+      for (const item of Array.from(event.clipboardData.items)) {
+        if (item.kind === "file") {
+          const file = item.getAsFile();
+          if (file) clipboardFiles.push(file);
+        }
+      }
+    }
+    if (clipboardFiles.length > 0) {
+      event.preventDefault();
+      onAddAttachments(clipboardFiles);
+    }
+  }
+
   function submitDraft() {
     if (!canSend) return;
-    const message = draft.trim();
+    const message =
+      draft.trim() ||
+      (hasReadyAttachment ? "Berikan ringkasan singkat dari lampiran yang dikirim." : "");
     if (!message) return;
     onSend(message, readyAttachmentIds);
     setDraft("");
@@ -446,6 +479,11 @@ export function GovAgentDialog({
 
           <form
             className="gov-agent-composer"
+            onDragOver={(event) => {
+              event.preventDefault();
+            }}
+            onDrop={handleDrop}
+            onPaste={handlePaste}
             onSubmit={(event) => {
               event.preventDefault();
               submitDraft();
@@ -455,7 +493,7 @@ export function GovAgentDialog({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.html,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff"
+              accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.html,.png,.jpg,.jpeg"
               className="gov-agent-composer__file-input"
               onChange={handleFilePick}
               aria-hidden="true"

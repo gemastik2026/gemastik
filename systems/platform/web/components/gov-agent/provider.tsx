@@ -77,17 +77,20 @@ export function GovAgentProvider({
   const lastErrorCodeRef = useRef<string | undefined>(undefined);
   const conversationRequestRef = useRef(0);
   const dispatchRef = useRef(dispatch);
+  const attachmentsCountRef = useRef(0);
 
   useEffect(() => {
     dispatchRef.current = dispatch;
     conversationIdRef.current = state.conversation?.conversationId ?? null;
     versionRef.current = state.conversation?.version ?? 0;
     lastErrorCodeRef.current = state.error?.code;
+    attachmentsCountRef.current = state.attachments.length;
   }, [
     dispatch,
     state.conversation?.conversationId,
     state.conversation?.version,
     state.error?.code,
+    state.attachments.length,
   ]);
 
   const doReloadConversation = useCallback(async () => {
@@ -236,7 +239,10 @@ export function GovAgentProvider({
 
   const sendMessage = useCallback(
     (text: string, attachmentIds?: string[]) => {
-      const trimmed = text.trim();
+      const hasAttachments = (attachmentIds?.length ?? 0) > 0;
+      const trimmed =
+        text.trim() ||
+        (hasAttachments ? "Berikan ringkasan singkat dari lampiran yang dikirim." : "");
       if (!trimmed) return;
 
       const optimisticAttachments = (attachmentIds ?? [])
@@ -276,10 +282,17 @@ export function GovAgentProvider({
 
   const addAttachments = useCallback((files: File[]) => {
     const convId = conversationIdRef.current;
-    if (!convId) return;
+    if (!convId || files.length === 0) return;
+
+    const MAX_ATTACHMENTS = 10;
+    const MAX_FILE_BYTES = 50 * 1024 * 1024;
+    const remaining = Math.max(0, MAX_ATTACHMENTS - attachmentsCountRef.current);
+    const acceptedFiles = files.slice(0, remaining);
+    if (acceptedFiles.length === 0) return;
+    attachmentsCountRef.current += acceptedFiles.length;
 
     void (async () => {
-      for (const file of files) {
+      for (const file of acceptedFiles) {
         const clientId = crypto.randomUUID();
         const idempotencyKey = crypto.randomUUID();
 
@@ -296,6 +309,15 @@ export function GovAgentProvider({
         };
 
         dispatch({ type: "attachment_added", attachment });
+
+        if (file.size > MAX_FILE_BYTES) {
+          dispatch({
+            type: "attachment_failed",
+            clientId,
+            error: "Ukuran file melebihi batas 50 MiB",
+          });
+          continue;
+        }
 
         try {
           dispatch({ type: "attachment_upload_progress", clientId, progress: 0 });

@@ -62,6 +62,10 @@ const ERROR_MAP: Record<string, CitizenErrorInfo> = {
     message: "Data percakapan tidak valid. Silakan mulai percakapan baru.",
     retryable: false,
   },
+  ATTACHMENT_CONTEXT_NOT_READY: {
+    message: "Lampiran masih diproses. Silakan tunggu sebentar dan coba lagi.",
+    retryable: true,
+  },
   INTERNAL_ERROR: {
     message: "Terjadi kesalahan sistem. Silakan coba lagi.",
     retryable: true,

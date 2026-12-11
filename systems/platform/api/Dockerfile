@@ -1,5 +1,9 @@
 FROM node:22-bookworm-slim AS base
 
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
@@ -13,6 +17,10 @@ RUN npm run build --workspace @gemastik/platform-api
 
 
 FROM node:22-bookworm-slim AS production
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils \
+ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
 
