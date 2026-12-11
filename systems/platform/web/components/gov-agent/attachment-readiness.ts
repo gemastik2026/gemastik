@@ -13,7 +13,7 @@ export function readyAttachmentIds(attachments: ClientAttachment[]): string[] {
   );
 }
 
-const NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg"]);
 
 export function toConversationAttachmentSummary(
   attachment: ClientAttachment,

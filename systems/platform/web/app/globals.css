@@ -265,9 +265,29 @@ textarea:focus-visible {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  color: var(--blue-600);
+  padding: 0;
+  border: 0;
   border-radius: 11px;
+  color: var(--blue-600);
   background: var(--blue-100);
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.agent-entry__leading:hover {
+  color: var(--blue-700);
+  background: #c9dfff;
+}
+
+.agent-entry__leading:focus-visible {
+  outline: 3px solid rgba(11, 108, 255, 0.2);
+  outline-offset: 2px;
+}
+
+.agent-entry__file-input {
+  display: none;
 }
 
 .agent-entry__textarea {
@@ -1747,9 +1767,14 @@ textarea:focus-visible {
     border-radius: 19px;
   }
 
-  .agent-entry__leading,
+  .agent-entry__leading {
+    width: 30px;
+    height: 30px;
+  }
+
   .agent-entry__attachment {
-    display: none;
+    width: 36px;
+    height: 36px;
   }
 
   .agent-entry__send {

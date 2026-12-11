@@ -2,17 +2,26 @@
 
 import Image from "next/image";
 import { ArrowRight, MessageSquareText, Paperclip } from "lucide-react";
-import { type RefObject, useCallback, useState } from "react";
+import { type RefObject, useCallback, useRef, useState } from "react";
+import { ATTACHMENT_ACCEPT } from "./gov-agent/attachment-accept";
 import { SiteHeader } from "./site-header";
 
 type HeroProps = {
   submitHeroMessage: (text: string, trigger?: HTMLElement | null) => void;
-  openHeroAttachmentPicker: (trigger?: HTMLElement | null) => void;
+  openAgent: (trigger?: HTMLElement | null) => void;
+  submitHeroAttachments: (files: File[], trigger?: HTMLElement | null) => void;
   heroEntryRef: RefObject<HTMLFormElement | null>;
 };
 
-export function Hero({ submitHeroMessage, openHeroAttachmentPicker, heroEntryRef }: HeroProps) {
+export function Hero({
+  submitHeroMessage,
+  openAgent,
+  submitHeroAttachments,
+  heroEntryRef,
+}: HeroProps) {
   const [draft, setDraft] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachmentButtonRef = useRef<HTMLButtonElement>(null);
 
   const submit = useCallback(() => {
     const trimmed = draft.trim();
@@ -20,6 +29,18 @@ export function Hero({ submitHeroMessage, openHeroAttachmentPicker, heroEntryRef
     submitHeroMessage(trimmed, heroEntryRef.current);
     setDraft("");
   }, [draft, submitHeroMessage, heroEntryRef]);
+
+  const handleFilePick = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const files = event.target.files;
+      if (files && files.length > 0) {
+        submitHeroAttachments(Array.from(files), attachmentButtonRef.current);
+      }
+      // Allow the same file to be selected again on a later attempt.
+      event.target.value = "";
+    },
+    [submitHeroAttachments],
+  );
 
   return (
     <section id="beranda" className="official-hero" data-testid="official-hero">
@@ -37,9 +58,16 @@ export function Hero({ submitHeroMessage, openHeroAttachmentPicker, heroEntryRef
               submit();
             }}
           >
-            <span className="agent-entry__leading">
+            <button
+              className="agent-entry__leading"
+              type="button"
+              aria-label="Buka percakapan Gov-Agent"
+              onClick={(event) => {
+                openAgent(event.currentTarget);
+              }}
+            >
               <MessageSquareText aria-hidden="true" size={20} />
-            </span>
+            </button>
             <textarea
               className="agent-entry__textarea"
               aria-label="Tanyakan layanan publik"
@@ -56,12 +84,24 @@ export function Hero({ submitHeroMessage, openHeroAttachmentPicker, heroEntryRef
                 }
               }}
             />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ATTACHMENT_ACCEPT}
+              className="agent-entry__file-input"
+              data-testid="hero-attachment-input"
+              onChange={handleFilePick}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
             <button
+              ref={attachmentButtonRef}
               className="agent-entry__attachment agent-entry__attachment--outlined"
               type="button"
               aria-label="Lampirkan berkas"
               onClick={() => {
-                openHeroAttachmentPicker(heroEntryRef.current);
+                fileInputRef.current?.click();
               }}
             >
               <Paperclip aria-hidden="true" size={20} />

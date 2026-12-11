@@ -7,7 +7,7 @@ import { GovAgentProvider } from "./gov-agent/provider";
 type GovAgentRenderProps = {
   openAgent: (trigger?: HTMLElement | null) => void;
   submitHeroMessage: (text: string, trigger?: HTMLElement | null) => void;
-  openHeroAttachmentPicker: (trigger?: HTMLElement | null) => void;
+  submitHeroAttachments: (files: File[], trigger?: HTMLElement | null) => void;
   heroEntryRef: RefObject<HTMLFormElement | null>;
 };
 
@@ -23,6 +23,7 @@ export function GovAgent({ children }: GovAgentProps) {
   const [hasPassedChat, setHasPassedChat] = useState(false);
   const [isFloatingTooltipVisible, setIsFloatingTooltipVisible] = useState(true);
   const heroQueueRef = useRef<string | null>(null);
+  const heroFilesQueueRef = useRef<File[] | null>(null);
   const heroEntryRef = useRef<HTMLFormElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
 
@@ -46,12 +47,14 @@ export function GovAgent({ children }: GovAgentProps) {
     setIsOpen(true);
   }, []);
 
-  const openHeroAttachmentPicker = useCallback(
-    (trigger?: HTMLElement | null) => {
-      openAgent(trigger);
-    },
-    [openAgent],
-  );
+  const submitHeroAttachments = useCallback((files: File[], trigger?: HTMLElement | null) => {
+    if (files.length === 0) return;
+    heroFilesQueueRef.current = files;
+    lastTriggerRef.current =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setEntryView("conversation");
+    setIsOpen(true);
+  }, []);
 
   const handleHeroMessageSent = useCallback(() => {
     heroQueueRef.current = null;
@@ -102,9 +105,10 @@ export function GovAgent({ children }: GovAgentProps) {
       onClose={closeAgent}
       startInConversation={entryView === "conversation"}
       heroQueueRef={heroQueueRef}
+      heroFilesQueueRef={heroFilesQueueRef}
       onHeroMessageSent={handleHeroMessageSent}
     >
-      {children({ openAgent, submitHeroMessage, openHeroAttachmentPicker, heroEntryRef })}
+      {children({ openAgent, submitHeroMessage, submitHeroAttachments, heroEntryRef })}
       {hasPassedChat && !isOpen ? (
         <FloatingAgent
           onOpen={openAgent}

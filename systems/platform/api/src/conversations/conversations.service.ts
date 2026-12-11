@@ -1,18 +1,15 @@
-import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { AppError } from "../common/errors";
-import { AuthService } from "../auth/auth.service";
 import { GLOBAL_AGENT_ID } from "../agents/global-agent";
 import {
-  encodeStreamEvent,
-  type ConversationView,
-  type PublicWorkflowState,
-  type StreamEvent,
-  type TurnRequest,
-} from "./contracts";
-import { OllamaService, type ChatMessage } from "./ollama.service";
+  DIRECT_TEXT_MIMES,
+  NATIVE_IMAGE_MIMES,
+  PARSEABLE_DOCUMENT_MIMES,
+} from "../attachments/attachments.service";
+import type { ConversationView, PublicWorkflowState, TurnRequest } from "./contracts";
+import { AgentRuntimeService } from "./agent/agent-runtime.service";
 
 type ConversationRow = {
   id: string;
@@ -44,31 +41,11 @@ type AttachmentRow = {
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
-function defaultGateState() {
-  return {
-    schemaVersion: 1 as const,
-    checklist: {
-      fieldsComplete: false,
-      consentRecorded: false,
-      reviewAcknowledged: false,
-      confirmationAccepted: false,
-    },
-    pendingPrompt: null,
-    consentId: null,
-    confirmationId: null,
-    reviewVersion: 0,
-    operation: null,
-    pendingArguments: null,
-    validationFingerprint: null,
-  };
-}
-
 @Injectable()
 export class ConversationsService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly auth: AuthService,
-    private readonly ollama: OllamaService,
+    private readonly runtime: AgentRuntimeService,
   ) {}
 
   private async resolveAgent(): Promise<AgentRow> {
@@ -217,18 +194,29 @@ export class ConversationsService {
       for (const attachment of attachments) {
         if (attachment.expires_at.getTime() <= Date.now()) continue;
         const mime = attachment.detected_mime ?? attachment.declared_mime;
-        const ready = attachment.state === "ready";
+        const ready = attachment.state === "ready" || attachment.state === "attached_to_form";
+        const isNativeImage = NATIVE_IMAGE_MIMES.has(mime);
+        const isDirectText = DIRECT_TEXT_MIMES.has(mime);
+        const isParseableDoc = PARSEABLE_DOCUMENT_MIMES.has(mime);
         summaries.set(attachment.id, {
           id: attachment.id,
           displayName: attachment.display_name,
           detectedMime: mime,
           byteSize: Number(attachment.byte_size),
-          contextKind: mime.startsWith("image/")
+          contextKind: isNativeImage
             ? "native_image"
-            : mime.startsWith("text/") || mime === "application/pdf"
+            : isDirectText || isParseableDoc
               ? "document"
               : "unavailable",
-          contextState: ready ? "ready" : attachment.state === "failed" ? "failed" : "pending",
+          contextState: ready
+            ? isNativeImage || isDirectText
+              ? "ready"
+              : isParseableDoc
+                ? "ready"
+                : "unavailable"
+            : attachment.state === "failed"
+              ? "failed"
+              : "pending",
         });
       }
     }
@@ -252,7 +240,7 @@ export class ConversationsService {
         content: message.content,
         status: message.status,
         citations: Array.isArray(message.citations)
-          ? (message.citations as Array<Record<string, unknown>>)
+          ? (message.citations as ConversationView["messages"][number]["citations"])
           : [],
         attachments: message.attachment_ids
           .map((id) => summaries.get(id))
@@ -263,7 +251,7 @@ export class ConversationsService {
       })),
       prompt:
         pendingPrompt && typeof pendingPrompt === "object"
-          ? (pendingPrompt as Record<string, unknown>)
+          ? (pendingPrompt as ConversationView["prompt"])
           : null,
     };
   }
@@ -277,200 +265,6 @@ export class ConversationsService {
     write: (chunk: string) => void;
     flush: () => Promise<void>;
   }): Promise<void> {
-    const { conversationId, bindingHash, request, correlationId, signal } = input;
-    const conversation = await this.loadOwned(conversationId, bindingHash);
-    if (!conversation) throw new AppError(404, "CONVERSATION_NOT_FOUND");
-
-    const requestHash = AuthService.hashToken(JSON.stringify(request));
-    const begun = await this.dataSource.query<
-      Array<{ kind: string; turn_id: string | null; actual_version: number }>
-    >(`select * from public.begin_agent_turn($1, $2, $3, $4)`, [
-      conversationId,
-      request.expectedVersion,
-      request.idempotencyKey,
-      requestHash,
-    ]);
-    const begin = begun[0];
-    if (begin.kind === "conflict") {
-      this.emit(input, {
-        version: 1,
-        type: "error",
-        code: "VERSION_CONFLICT",
-        retryable: true,
-      });
-      await input.flush();
-      return;
-    }
-    if (begin.kind === "idempotency_conflict") {
-      this.emit(input, {
-        version: 1,
-        type: "error",
-        code: "INVALID_REQUEST",
-        retryable: false,
-      });
-      await input.flush();
-      return;
-    }
-
-    const turnId = begin.turn_id;
-    if (!turnId) throw new AppError(500, "TURN_NOT_STARTED");
-    this.emit(input, {
-      version: 1,
-      type: "session",
-      conversationId,
-      snapshotVersion: conversation.version,
-    });
-    this.emit(input, { version: 1, type: "state", state: "active" });
-    await input.flush();
-
-    const agent = await this.resolveAgent();
-    const history = await this.dataSource.query<
-      Array<{ role: "user" | "assistant"; content: string }>
-    >(
-      `select role::text as role, content from public.agent_messages
-        where conversation_id = $1 order by ordinal desc limit 20`,
-      [conversationId],
-    );
-    const userText =
-      request.input.type === "message"
-        ? request.input.text
-        : request.input.type === "consent"
-          ? `Consent ${request.input.accepted ? "accepted" : "declined"}.`
-          : request.input.type === "review"
-            ? `Review ${request.input.accepted ? "accepted" : "declined"}.`
-            : `Confirmation ${request.input.accepted ? "accepted" : "declined"}.`;
-
-    const messages: ChatMessage[] = [
-      {
-        role: "system",
-        content: `${agent.instructions}\n\nFallback: ${agent.fallback_message}`,
-      },
-      ...history.reverse().map((item) => ({
-        role: item.role,
-        content: item.content,
-      })),
-      { role: "user", content: userText },
-    ];
-
-    let answer = "";
-    let failed = false;
-    // Local models can take longer than a proxy's idle timeout to emit the
-    // first token. Keep the NDJSON response active so reverse proxies do not
-    // terminate the stream before the answer starts.
-    const heartbeat = setInterval(() => {
-      try {
-        this.emit(input, { version: 1, type: "state", state: "active" });
-        void input.flush().catch(() => undefined);
-      } catch {
-        // The turn loop will observe a disconnected client on its next write.
-      }
-    }, 10_000);
-    try {
-      for await (const delta of this.ollama.streamChat(messages, signal)) {
-        answer += delta;
-        this.emit(input, { version: 1, type: "token", delta });
-        await input.flush();
-      }
-    } catch (error) {
-      failed = true;
-      const code =
-        signal.aborted || (error as { name?: string }).name === "AbortError"
-          ? "INTERNAL_ERROR"
-          : "OLLAMA_UNAVAILABLE";
-      this.emit(input, {
-        version: 1,
-        type: "error",
-        code,
-        retryable: code === "OLLAMA_UNAVAILABLE",
-      });
-    } finally {
-      clearInterval(heartbeat);
-    }
-
-    const finalState: PublicWorkflowState = failed ? "failed" : "active";
-    const assistantText =
-      answer.trim() ||
-      (failed ? agent.fallback_message : "Maaf, saya belum dapat menjawab pertanyaan tersebut.");
-
-    const userId = randomUUID();
-    const assistantId = randomUUID();
-    const attachmentIds = request.input.type === "message" ? request.input.attachmentIds : [];
-
-    try {
-      const committed = await this.dataSource.query<
-        Array<{ new_version: number; message_ids: string[] }>
-      >(
-        `select * from public.commit_agent_workflow_boundary_v2(
-           $1::uuid, $2::uuid, $3, $4, $5::jsonb, $6, $7::jsonb,
-           $8, $9, $10::jsonb, $11::uuid, $12, $13, $14::uuid, $15
-         )`,
-        [
-          conversationId,
-          turnId,
-          request.expectedVersion,
-          finalState,
-          JSON.stringify(defaultGateState()),
-          null,
-          JSON.stringify([
-            {
-              id: userId,
-              role: "user",
-              content: userText,
-              citations: [],
-              attachment_ids: attachmentIds,
-            },
-            {
-              id: assistantId,
-              role: "assistant",
-              content: assistantText,
-              citations: [],
-              attachment_ids: [],
-            },
-          ]),
-          failed ? "error" : "routing",
-          failed ? "failure" : "success",
-          JSON.stringify({ source: "platform-api" }),
-          correlationId,
-          failed ? "unknown" : "completed",
-          finalState,
-          assistantId,
-          failed ? "OLLAMA_UNAVAILABLE" : null,
-        ],
-      );
-      const version = committed[0]?.new_version ?? conversation.version + 1;
-      this.emit(input, {
-        version: 1,
-        type: "done",
-        messageId: assistantId,
-        finalState,
-        snapshotVersion: version,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      const code = message.includes("VERSION_CONFLICT")
-        ? "VERSION_CONFLICT"
-        : message.includes("ATTACHMENT_SCOPE_VIOLATION")
-          ? "SCOPE_VIOLATION"
-          : "INTERNAL_ERROR";
-      this.emit(input, {
-        version: 1,
-        type: "error",
-        code,
-        retryable: code !== "SCOPE_VIOLATION",
-      });
-      await this.dataSource
-        .query(`select public.finish_agent_turn_v2($1, 'failed', $2, $3, null, $4)`, [
-          turnId,
-          "failed",
-          conversation.version,
-          code,
-        ])
-        .catch(() => undefined);
-    }
-    await input.flush();
-  }
-
-  private emit(input: { write: (chunk: string) => void }, event: StreamEvent): void {
-    input.write(encodeStreamEvent(event));
+    await this.runtime.runTurn(input);
   }
 }

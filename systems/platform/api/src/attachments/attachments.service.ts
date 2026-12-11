@@ -13,14 +13,18 @@ import {
   MAX_ATTACHMENT_FILE_BYTES,
 } from "./inspection";
 
-export const NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+export const NATIVE_IMAGE_MIMES = new Set(["image/png", "image/jpeg"]);
 
-export const PARSEABLE_DOCUMENT_MIMES = new Set([
-  "application/pdf",
+export const DIRECT_TEXT_MIMES = new Set([
   "text/plain",
   "text/markdown",
   "text/x-markdown",
+  "text/csv",
   "text/html",
+]);
+
+export const PARSEABLE_DOCUMENT_MIMES = new Set([
+  "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -289,7 +293,7 @@ export class AttachmentsService {
     let failureCode: string | null =
       transportState === "ready" ? null : attachment.safe_failure_code;
 
-    if (NATIVE_IMAGE_MIMES.has(mime)) {
+    if (NATIVE_IMAGE_MIMES.has(mime) || DIRECT_TEXT_MIMES.has(mime)) {
       contextState = "ready";
     } else if (PARSEABLE_DOCUMENT_MIMES.has(mime)) {
       const artifact = await this.dataSource.query<
@@ -345,6 +349,33 @@ export class AttachmentsService {
       input.bindingHash,
     );
     if (!attachment) throw new AppError(404, "NOT_FOUND");
+    const mime = attachment.detected_mime ?? attachment.declared_mime;
+
+    if (attachment.state === "ready" && PARSEABLE_DOCUMENT_MIMES.has(mime)) {
+      const artifact = await this.dataSource.query<Array<{ processing_state: string }>>(
+        `select processing_state from public.agent_attachment_artifacts
+          where attachment_id = $1 limit 1`,
+        [attachment.id],
+      );
+      if (artifact[0]?.processing_state !== "failed") {
+        throw new AppError(409, "NOT_RETRYABLE");
+      }
+      await this.dataSource.query(
+        `update public.agent_attachment_artifacts
+            set processing_state = 'pending', safe_failure_code = null
+          where attachment_id = $1`,
+        [attachment.id],
+      );
+      await this.dataSource.query(
+        `insert into public.agent_attachment_jobs
+           (attachment_id, job_kind, idempotency_key)
+         values ($1, 'parse_document', $2)
+         on conflict (idempotency_key) do nothing`,
+        [attachment.id, `parse-retry-${attachment.id}-${randomUUID()}`],
+      );
+      return;
+    }
+
     const retryable = new Set(["TRANSIENT_ERROR", "VIRUS_SCAN_FAILED", "PROCESSING_TIMEOUT"]);
     if (!retryable.has(attachment.safe_failure_code ?? "")) {
       throw new AppError(409, "NOT_RETRYABLE");
