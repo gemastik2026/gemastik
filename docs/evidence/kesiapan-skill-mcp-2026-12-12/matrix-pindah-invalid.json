@@ -1,0 +1,13 @@
+[
+  {
+    "case": "invalid",
+    "conversationId": "0d875785-482f-4092-af9d-07af22d1fa08",
+    "state": "active",
+    "assistant": "Mohon maaf, berkas **Kartu Keluarga** yang Anda kirimkan tidak dapat kami terima karena formatnya tidak sesuai (harus dalam bentuk PDF, JPEG, atau PNG).\n\nSilakan unggah kembali berkas **Kartu Keluarga** Anda dengan format tersebut agar pengajuan dapat segera kami proses ke tahap peninjauan.",
+    "tools": [
+      "prepare_submit_migration:failed"
+    ],
+    "reviewCreated": false,
+    "submitted": 0
+  }
+]

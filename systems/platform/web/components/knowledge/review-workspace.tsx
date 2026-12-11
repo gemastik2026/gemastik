@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
 
 type Props = {
   detail: KnowledgeReviewDetail;
+  backHref?: string;
   onSave: (input: {
     draftId: string;
     markdown: string;
@@ -28,14 +30,15 @@ type Props = {
 
 const STATUS_LABELS: Record<string, string> = {
   parsing: "Memparsing",
-  awaiting_review: "Menunggu Review",
+  awaiting_review: "Menunggu tinjauan",
   rejected: "Ditolak",
   approved: "Disetujui",
-  parse_failed: "Gagal Parse",
+  parse_failed: "Gagal memproses",
 };
 
 export function ReviewWorkspace({
   detail,
+  backHref,
   onSave,
   onReset,
   onReject,
@@ -115,7 +118,12 @@ export function ReviewWorkspace({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 p-3 border-b">
+      <div className="flex flex-wrap items-center gap-3 p-3 border-b">
+        {backHref ? (
+          <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={backHref}>
+            Kembali ke Basis Pengetahuan
+          </Link>
+        ) : null}
         <h1 className="text-lg font-semibold truncate">{detail.title}</h1>
         <Badge variant={detail.reviewStatus === "approved" ? "default" : "secondary"}>
           {STATUS_LABELS[detail.reviewStatus] ?? detail.reviewStatus}
@@ -167,7 +175,7 @@ export function ReviewWorkspace({
       <div className="flex items-center gap-2 p-3 border-t">
         {isEditable && (
           <>
-            <Button onClick={handleSave} disabled={isPending}>
+            <Button variant="outline" onClick={handleSave} disabled={isPending}>
               Simpan
             </Button>
             <Button

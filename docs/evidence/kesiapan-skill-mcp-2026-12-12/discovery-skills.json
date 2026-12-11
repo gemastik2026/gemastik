@@ -1,0 +1,12 @@
+[{"connection":"DPMPTSP","name":"Izin Reklame","uri":"skill://dpmptsp/izin-reklame/SKILL.md","digest":"cc4d8528cc49517607589a61fa79763291eb8bd2da5b71530eb26da3e6d94032","revision":9}, 
+ {"connection":"DPMPTSP","name":"Izin Tenaga Kesehatan","uri":"skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md","digest":"35fe57275384bcf5a915d61531a2d7936637a91304c56060a11de530f7bbcd1a","revision":9}, 
+ {"connection":"DPMPTSP","name":"Rekomendasi Penelitian","uri":"skill://dpmptsp/rekomendasi-penelitian/SKILL.md","digest":"675edf855a053cbd067289e2e29d21845fd1114010a50dc653d1e176c4836a18","revision":9}, 
+ {"connection":"DPMPTSP","name":"Status Pengajuan DPMPTSP","uri":"skill://dpmptsp/status-dpmptsp/SKILL.md","digest":"2c70ee63e89ec811f5d40b8bec51da9bb07e941182953e4e1bcdbe2167f3bf5a","revision":9}, 
+ {"connection":"Dukcapil","name":"Akta Kelahiran","uri":"skill://dukcapil/akta-kelahiran/SKILL.md","digest":"c34e2bacb4fe443889a08f719fc5c6e1b5ea305a847cc6769c6bbd9fed39bc0f","revision":9}, 
+ {"connection":"Dukcapil","name":"KTP Elektronik","uri":"skill://dukcapil/ktp-elektronik/SKILL.md","digest":"0409efcf494caa726be61f1ce7ee8d3c1807068b5494f5cda7c79ddc9726f682","revision":9}, 
+ {"connection":"Dukcapil","name":"Pindah Domisili","uri":"skill://dukcapil/pindah-domisili/SKILL.md","digest":"8513c0c949f1eb01d1d469c84940457835561f0b85099bce22dba5b3ffb20ad5","revision":9}, 
+ {"connection":"Dukcapil","name":"Status Pengajuan Dukcapil","uri":"skill://dukcapil/status-dukcapil/SKILL.md","digest":"8185cd40ccf01db17a0bf20fd56ee41ebbdf3d1d032e5f39962df933feadf662","revision":9}, 
+ {"connection":"PPID","name":"Informasi Publik","uri":"skill://ppid/informasi-publik/SKILL.md","digest":"640d73cd00d3c57b3067d8ba606897b7681d8d09a568f3507755ff6d7b861102","revision":9}, 
+ {"connection":"PPID","name":"Keberatan Informasi","uri":"skill://ppid/keberatan-informasi/SKILL.md","digest":"e4e57d205ead82eceef6d48db69345329ecd6c7f83decc2733bc2eddc3d0c7ab","revision":9}, 
+ {"connection":"PPID","name":"Permohonan Informasi","uri":"skill://ppid/permohonan-informasi/SKILL.md","digest":"937dd5119804ffc3f53b432756b384487dc95818516af4054a696158dd5e896b","revision":9}, 
+ {"connection":"PPID","name":"Status PPID","uri":"skill://ppid/status-ppid/SKILL.md","digest":"1715139810192c93fc2375edd12b52268349c733f7a431c882e5ec45a5721ea9","revision":9}]

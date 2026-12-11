@@ -1,0 +1,11 @@
+[
+  {
+    "case": "invalid",
+    "conversationId": "bf06ca9b-bb7b-4227-ba3d-b5d79ba4319e",
+    "state": "active",
+    "assistant": "Mohon maaf, berkas yang Anda kirimkan bukan merupakan dokumen KTP yang valid (format saat ini adalah .txt).\n\nUntuk melanjutkan permohonan, silakan unggah kembali **KTP** Anda dalam format **PDF, JPEG, atau PNG** dengan ukuran maksimal 5 MiB.",
+    "tools": [],
+    "reviewCreated": false,
+    "submitted": 0
+  }
+]

@@ -66,7 +66,7 @@ describe("ReviewWorkspace", () => {
       />,
     );
     expect(screen.getByText(/Versi 4/)).toBeDefined();
-    expect(screen.getByText("Menunggu Review")).toBeDefined();
+    expect(screen.getByText("Menunggu tinjauan")).toBeDefined();
   });
 
   it("disables editor when review is approved", () => {

@@ -1,0 +1,51 @@
+[
+  {
+    "case": "invalid",
+    "conversationId": "bf06ca9b-bb7b-4227-ba3d-b5d79ba4319e",
+    "state": "active",
+    "assistant": "Mohon maaf, berkas yang Anda kirimkan bukan merupakan dokumen KTP yang valid (format saat ini adalah .txt).\n\nUntuk melanjutkan permohonan, silakan unggah kembali **KTP** Anda dalam format **PDF, JPEG, atau PNG** dengan ukuran maksimal 5 MiB.",
+    "tools": [],
+    "reviewCreated": false,
+    "submitted": 0
+  },
+  {
+    "case": "cancel",
+    "conversationId": "04dc1c15-c155-412e-a1c6-fc30e20f3915",
+    "state": "completed",
+    "assistant": "Kartu review ditutup. Draf tetap tersimpan selama masih berlaku dan dapat ditinjau kembali.",
+    "submitted": 0
+  },
+  {
+    "case": "double",
+    "conversationId": "f8c353bf-7f2d-4d50-abc2-0221f5ee3b7f",
+    "state": "completed",
+    "tickets": [
+      "Pengajuan Anda telah terdaftar dengan nomor 012/PPID/XII/2026. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+      "Pengajuan Anda telah terdaftar dengan nomor 012/PPID/XII/2026. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent."
+    ],
+    "submitted": 1
+  },
+  {
+    "case": "reload",
+    "conversationId": "73be0887-7890-49c9-97ed-3d9adb308765",
+    "state": "completed",
+    "assistant": "Pengajuan Anda telah terdaftar dengan nomor 014/PPID/XII/2026. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+    "reloadState": "awaiting_consent",
+    "submitted": 1
+  },
+  {
+    "case": "interrupted",
+    "conversationId": "222d1ab2-9610-4eba-ad20-5c47e51c97b7",
+    "state": "handoff",
+    "assistant": "Respons layanan instansi terputus. Pengajuan sedang direkonsiliasi; jangan mengirim ulang sebelum statusnya dipastikan.",
+    "operationState": "unknown",
+    "submitted": 0
+  },
+  {
+    "case": "expired",
+    "conversationId": "d62d8f52-cf58-4de5-9fc2-4167577f93c6",
+    "state": "handoff",
+    "assistant": "Review pengajuan sudah kedaluwarsa sehingga tidak ada data yang dikirim. Silakan siapkan pengajuan baru.",
+    "submitted": 0
+  }
+]

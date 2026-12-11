@@ -1,0 +1,13 @@
+[
+  {
+    "case": "invalid",
+    "conversationId": "da025e7c-0aa9-4716-9fba-fe1305d8c496",
+    "state": "active",
+    "assistant": "Mohon maaf, berkas **desain reklame** yang Anda unggah (`dokumen-tidak-valid.txt`) tidak sesuai dengan format yang diminta. \n\nSilakan unggah kembali **desain reklame** dalam format **PDF, JPEG, atau PNG**. Untuk foto lokasi, sudah kami terima dan dapat digunakan.",
+    "tools": [
+      "susun_draf_pengajuan:failed"
+    ],
+    "reviewCreated": false,
+    "submitted": 0
+  }
+]

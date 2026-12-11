@@ -1,0 +1,267 @@
+{
+  "mode": "invalid-doc",
+  "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+  "state": "active",
+  "transcript": [
+    {
+      "step": "intro",
+      "state": "active",
+      "assistant": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan KTP baru tersebut?",
+      "prompts": [],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded"
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+          "snapshotVersion": 0
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan KTP baru tersebut?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "5adef4a0-a4e1-4da0-815d-837fea70b254",
+          "finalState": "active",
+          "snapshotVersion": 1
+        }
+      ]
+    },
+    {
+      "step": "apply",
+      "state": "awaiting_confirmation",
+      "assistant": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan KTP baru tersebut?",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "3c5364b5-0cdb-4973-88ec-d67ce366dd58",
+          "serviceId": "4ec052db-207a-4675-a48a-6dda2ae4bcaa",
+          "serviceName": "KTP Elektronik",
+          "institution": "Dukcapil",
+          "summary": "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T23:41:43.160Z"
+        }
+      ],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "offer_service:started",
+        "offer_service:succeeded"
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+          "snapshotVersion": 1
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_confirmation"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "service_offer",
+            "offerId": "3c5364b5-0cdb-4973-88ec-d67ce366dd58",
+            "serviceId": "4ec052db-207a-4675-a48a-6dda2ae4bcaa",
+            "serviceName": "KTP Elektronik",
+            "institution": "Dukcapil",
+            "summary": "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+            "switchingFrom": null,
+            "expiresAt": "2026-12-11T23:41:43.160Z"
+          }
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Baik, saya akan membantu Anda mengajukan permohonan **KTP Elektronik** melalui instansi **Dukcapil**.\n\nSilakan konfirmasi jika Anda sudah siap untuk memulai proses pengajuan ini."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_confirmation",
+          "snapshotVersion": 2
+        }
+      ]
+    },
+    {
+      "step": "accept",
+      "state": "active",
+      "assistant": "Layanan KTP Elektronik dari Dukcapil aktif.",
+      "prompts": [],
+      "tools": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+          "snapshotVersion": 2
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "a965491d-9764-426d-ba46-5f357d1e494d",
+          "finalState": "active",
+          "snapshotVersion": 3
+        }
+      ]
+    },
+    {
+      "step": "data",
+      "state": "active",
+      "assistant": "Terima kasih, datanya sudah saya terima dan dinyatakan valid.\n\nNamun, untuk melanjutkan pengajuan, Anda perlu melampirkan dokumen wajib berikut:\n- **Kartu keluarga** (format PDF, JPEG, atau PNG, maksimal 5 MiB).\n\nSilakan unggah foto atau file Kartu Keluarga Anda di sini agar dapat saya proses ke tahap berikutnya.",
+      "prompts": [],
+      "tools": [
+        "prepare_submit_e_ktp:succeeded"
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+          "snapshotVersion": 3
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "prepare_submit_e_ktp",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Terima kasih, datanya sudah saya terima dan dinyatakan valid.\n\nNamun, untuk melanjutkan pengajuan, Anda perlu melampirkan dokumen wajib berikut:\n- **Kartu keluarga** (format PDF, JPEG, atau PNG, maksimal 5 MiB).\n\nSilakan unggah foto atau file Kartu Keluarga Anda di sini agar dapat saya proses ke tahap berikutnya."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "9925b4e1-cbb5-4097-9b4b-deba0a465a15",
+          "finalState": "active",
+          "snapshotVersion": 4
+        }
+      ]
+    },
+    {
+      "step": "invalid-document",
+      "state": "active",
+      "assistant": "Mohon maaf, dokumen **Kartu Keluarga** yang Anda unggah tidak dapat diproses karena formatnya (`.txt`) tidak sesuai dengan persyaratan.\n\nSilakan unggah kembali file Kartu Keluarga Anda dalam salah satu format berikut:\n- **PDF**\n- **JPEG**\n- **PNG**\n\nPastikan ukuran file tidak melebihi 5 MiB. Setelah Anda mengunggahnya, saya akan segera memproses pengajuan Anda.",
+      "prompts": [],
+      "tools": [
+        "prepare_submit_e_ktp:failed"
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+          "snapshotVersion": 4
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "prepare_submit_e_ktp",
+          "status": "failed"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Mohon maaf, dokumen **Kartu Keluarga** yang Anda unggah tidak dapat diproses karena formatnya (`.txt`) tidak sesuai dengan persyaratan.\n\nSilakan unggah kembali file Kartu Keluarga Anda dalam salah satu format berikut:\n- **PDF**\n- **JPEG**\n- **PNG**\n\nPastikan ukuran file tidak melebihi 5 MiB. Setelah Anda mengunggahnya, saya akan segera memproses pengajuan Anda."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "75892fef-c3f0-4cd8-9ce6-0e7917759ee4",
+          "finalState": "active",
+          "snapshotVersion": 5
+        }
+      ]
+    },
+    {
+      "summary": {
+        "conversationId": "89873f69-fc0d-465b-ad97-e16586244aa7",
+        "attachment": {
+          "transportState": "ready",
+          "contextState": "ready",
+          "failureCode": null
+        }
+      }
+    }
+  ]
+}

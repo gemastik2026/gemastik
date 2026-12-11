@@ -66,10 +66,21 @@ describe("resource cache invalidation", () => {
       }),
     ).toEqual([
       "/platform/knowledge",
+      "/workspace/dinas",
       "/workspace/dinas/knowledge",
       "/platform/knowledge/" + sourceId,
       "/workspace/dinas/knowledge/" + sourceId,
     ]);
+  });
+
+  it("revalidates the workspace overview so summary counts match the list after a change", () => {
+    const paths = resourceRevalidationPaths({
+      domain: "mcp",
+      scope: { kind: "institution", institutionId, institutionSlug: "dinas" },
+      resourceId: sourceId,
+    });
+    expect(paths).toContain("/workspace/dinas");
+    expect(paths).toContain("/workspace/dinas/mcp");
   });
 
   it("revalidates only Platform paths for a platform scope", () => {
@@ -79,7 +90,7 @@ describe("resource cache invalidation", () => {
         scope: { kind: "platform" },
         resourceId: sourceId,
       }),
-    ).toEqual(["/platform/skills", "/platform/skills/" + sourceId]);
+    ).toEqual(["/platform/skills", "/platform", "/platform/skills/" + sourceId]);
   });
 
   it("maps scraping detail under the jobs sub-path and collection under web-scraping", () => {
@@ -98,6 +109,7 @@ describe("resource cache invalidation", () => {
       }),
     ).toEqual([
       "/platform/knowledge/web-scraping",
+      "/platform",
       "/platform/knowledge/web-scraping/jobs/" + sourceId,
     ]);
   });

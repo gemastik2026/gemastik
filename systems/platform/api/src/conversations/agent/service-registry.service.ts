@@ -33,12 +33,20 @@ export type ServiceState = {
   activationVersion: number;
 };
 
-export type ServiceDecisionOutcome =
-  | "accepted"
-  | "rejected"
-  | "stale"
-  | "expired"
-  | "unavailable";
+export type ServicePlanStatus =
+  "planned" | "offered" | "active" | "completed" | "skipped" | "unavailable";
+
+export type ServicePlanItem = {
+  skillId: string;
+  position: number;
+  serviceName: string;
+  institution: string;
+  status: ServicePlanStatus;
+  draftOperationId: string | null;
+  evidenceOperationId: string | null;
+};
+
+export type ServiceDecisionOutcome = "accepted" | "rejected" | "stale" | "expired" | "unavailable";
 
 export type ServiceDecision = {
   outcome: ServiceDecisionOutcome;
@@ -76,7 +84,34 @@ type DecisionRow = {
   institution_name: string | null;
 };
 
+type PlanRow = {
+  skill_id: string;
+  position: number;
+  service_name: string;
+  institution_name: string;
+  status: ServicePlanStatus;
+  draft_operation_id: string | null;
+  evidence_operation_id: string | null;
+};
+
 const OFFER_TTL_SECONDS = 15 * 60;
+
+/**
+ * Render the persisted plan for the model. Only public service identity and
+ * step status are included; no citizen data or document content is stored in
+ * a plan item.
+ */
+export function servicePlanSummary(items: ServicePlanItem[]): string {
+  if (items.length === 0) return "";
+  return [
+    "## Rencana kebutuhan warga",
+    "Urutan ini disepakati warga dan dapat diubah. Jangan menyatakan urutan sebagai kewajiban instansi.",
+    ...items.map(
+      (item) =>
+        `${String(item.position + 1)}. ${item.serviceName} (${item.institution}) · ${item.status}`,
+    ),
+  ].join("\n");
+}
 
 export function serviceOfferPrompt(
   offer: PendingServiceOffer,
@@ -225,5 +260,69 @@ export class ServiceRegistryService {
       [conversationId],
     );
     return rows.at(0)?.end_agent_service ?? 0;
+  }
+
+  async loadPlan(conversationId: string): Promise<ServicePlanItem[]> {
+    const rows = await this.dataSource.query<PlanRow[]>(
+      `select skill_id, position, service_name, institution_name, status,
+              draft_operation_id, evidence_operation_id
+         from public.agent_service_plan_items
+        where conversation_id = $1
+        order by position, created_at`,
+      [conversationId],
+    );
+    return rows.map((row) => this.planItem(row));
+  }
+
+  async replacePlan(input: {
+    conversationId: string;
+    entries: Array<{ skillId: string; serviceName: string; institution: string }>;
+  }): Promise<ServicePlanItem[]> {
+    const items = input.entries.map((entry, position) => ({
+      skillId: entry.skillId,
+      position,
+      serviceName: entry.serviceName,
+      institutionName: entry.institution,
+    }));
+    const rows = await this.dataSource.query<PlanRow[]>(
+      `select skill_id, position, service_name, institution_name, status,
+              draft_operation_id, evidence_operation_id
+         from public.replace_agent_service_plan($1::uuid, $2::jsonb)`,
+      [input.conversationId, JSON.stringify(items)],
+    );
+    return rows.map((row) => this.planItem(row));
+  }
+
+  async setPlanStatus(input: {
+    conversationId: string;
+    skillId: string;
+    status: ServicePlanStatus;
+    operationId?: string | null;
+    operationKind?: "draft" | "evidence" | null;
+  }): Promise<void> {
+    await this.dataSource.query(
+      `select public.set_agent_service_plan_status(
+         $1::uuid, $2::uuid, $3::text, $4::uuid, $5::text
+       )`,
+      [
+        input.conversationId,
+        input.skillId,
+        input.status,
+        input.operationId ?? null,
+        input.operationKind ?? null,
+      ],
+    );
+  }
+
+  private planItem(row: PlanRow): ServicePlanItem {
+    return {
+      skillId: row.skill_id,
+      position: row.position,
+      serviceName: row.service_name,
+      institution: row.institution_name,
+      status: row.status,
+      draftOperationId: row.draft_operation_id,
+      evidenceOperationId: row.evidence_operation_id,
+    };
   }
 }

@@ -4,59 +4,275 @@ import { z } from "zod";
 
 export const PPID_INFORMATION_SKILL_URI = "skill://ppid/permohonan-informasi/SKILL.md";
 export const PPID_OBJECTION_SKILL_URI = "skill://ppid/keberatan-informasi/SKILL.md";
-const PPID_REFERENCE_URI = "skill://ppid/permohonan-informasi/references/alur-pengajuan.md";
+export const PPID_PUBLIC_INFORMATION_SKILL_URI = "skill://ppid/informasi-publik/SKILL.md";
+export const PPID_STATUS_SKILL_URI = "skill://ppid/status-ppid/SKILL.md";
+const PPID_INFORMATION_REFERENCE_URI =
+  "skill://ppid/permohonan-informasi/references/alur-pengajuan.md";
+const PPID_OBJECTION_REFERENCE_URI =
+  "skill://ppid/keberatan-informasi/references/alur-keberatan.md";
+const PPID_PUBLIC_INFORMATION_REFERENCE_URI =
+  "skill://ppid/informasi-publik/references/pencarian-arsip.md";
+const PPID_STATUS_REFERENCE_URI = "skill://ppid/status-ppid/references/pelacakan.md";
 
-const informationSkill = `# Permohonan informasi PPID
+const informationSkill = `# Permohonan Informasi PPID
 
 ## Peran
 Bantu warga menyiapkan permohonan informasi publik kepada PPID Kabupaten
 Bojonegoro. Panduan ini milik MCP PPID; platform hanya memuat dan menampilkan
 isinya.
 
+## Pemicu
+- Mau minta salinan laporan anggaran atau dokumen resmi
+- Ingin mengajukan permohonan informasi resmi, bukan sekadar mencari arsip
+- Menanyakan syarat permohonan informasi PPID
+
+## Batas layanan
+- Bedakan pencarian arsip publik dari permohonan resmi. Jika warga hanya mencari
+  arsip, gunakan layanan informasi publik yang terpisah.
+- Layanan ini untuk pengajuan permohonan, bukan pengecekan status. Status
+  ditangani layanan status PPID terpisah.
+- Jangan meminta unggahan atau memulai pengajuan hanya karena warga bertanya.
+
 ## Langkah percakapan
 1. Jawab pertanyaan persyaratan lebih dahulu. Jangan memulai unggahan atau
    pengajuan hanya karena warga bertanya.
-2. Kumpulkan nama lengkap, NIK, alamat, pekerjaan, nomor telepon, email,
-   rincian informasi, tujuan penggunaan, cara memperoleh, dan cara mendapatkan
-   salinan.
-3. Panggil ppid.validate_information_request segera setelah isian tersedia.
-   Perbaiki field yang dilaporkan sebelum meminta lampiran.
-4. Minta warga memilih satu lampiran identitas (KTP) dari percakapan. Jangan
+2. Setelah warga menyatakan niat mengajukan, kumpulkan nama lengkap, NIK,
+   alamat, pekerjaan, nomor telepon, email, rincian informasi, tujuan penggunaan,
+   cara memperoleh, dan cara mendapatkan salinan.
+3. Petakan cara memperoleh ke \`melihat_membaca\`, \`mendengarkan\`, atau
+   \`salinan\`; petakan cara mendapatkan salinan ke \`ambil_langsung\`, \`email\`,
+   \`pos\`, atau \`kurir\`.
+4. Panggil tool persiapan permohonan platform (submit_ppid_information_request)
+   segera setelah isian tersedia. Jangan memanggil validator MCP secara langsung.
+   Jika tool melaporkan field kurang atau salah, perbaiki sebelum meminta lampiran.
+   Jika isian valid tetapi KTP belum dipilih, lanjutkan meminta lampiran.
+5. Minta warga memilih satu lampiran identitas (KTP) dari percakapan. Jangan
    mengirim berkas yang tidak dipilih warga.
-5. Platform menampilkan izin berbagi berkas dan kartu review. Tunggu keputusan
+6. Platform menampilkan izin berbagi berkas dan kartu review. Tunggu keputusan
    eksplisit warga; pesan chat "ya" saja bukan transaksi.
-6. Setelah warga menekan tombol kirim pada kartu, platform memanggil
+7. Setelah warga menekan tombol kirim pada kartu, platform memanggil
    ppid.create_information_request dengan idempotency key dan berkas terpilih.
-7. Sampaikan nomor registrasi hanya dari hasil tool. Untuk status, panggil
-   ppid.lookup_status dan jangan mengarang nomor.
+8. Sampaikan nomor registrasi hanya dari hasil tool. Untuk status, layanan status
+   PPID ditawarkan terpisah.
+
+## Isian
+- nama_lengkap · Nama lengkap · wajib
+- nik · NIK · wajib · 16 digit
+- alamat · Alamat · wajib
+- pekerjaan · Pekerjaan · wajib
+- no_telpon · Nomor telepon · wajib · 8-15 digit
+- email · Email · wajib
+- rincian_informasi · Rincian informasi · wajib
+- tujuan_penggunaan · Tujuan penggunaan · wajib
+- cara_memperoleh · Cara memperoleh · wajib · melihat_membaca | mendengarkan | salinan
+- cara_mendapatkan_salinan · Cara mendapatkan salinan · wajib · ambil_langsung | email | pos | kurir
 
 ## Berkas
 - KTP wajib, PDF/JPEG/PNG, maksimum 5 MiB.
-- TOR opsional, PDF/DOCX, maksimum 10 MiB.
+- TOR opsional, PDF/DOCX, maksimum 10 MiB. Tampilkan TOR hanya jika warga memilihnya.
 - Nama dokumen pada kartu harus sama dengan nama berkas yang dipilih warga.
 
-## Keberatan
-Gunakan panduan keberatan pada skill terpisah. Keberatan memerlukan nomor
-permohonan yang sudah terdaftar dan divalidasi melalui
-ppid.validate_objection.
+## Pemulihan
+- Data kurang: sebut label field yang kurang.
+- Format salah: jelaskan format yang benar dan minta koreksi.
+- Berkas belum dipilih: bedakan dari berkas yang formatnya salah.
+- Respons terputus setelah konfirmasi: jangan minta kirim ulang; periksa hasil dengan
+  kunci idempotensi yang sama.
+
+## Rujukan
+Baca \`references/alur-pengajuan.md\` untuk alur, review, dan batas sumber.
 `;
 
-const objectionSkill = `# Keberatan informasi PPID
+const objectionSkill = `# Keberatan Informasi PPID
 
-Kumpulkan nomor permohonan, identitas pemohon, jenis keberatan, alasan, dan
-kasus posisi. Panggil ppid.validate_objection sebelum meminta lampiran.
-Lampiran KTP dan dokumen pendukung bersifat opsional. Platform tetap
-menampilkan izin berbagi berkas dan review sebelum ppid.create_objection
-dipanggil. Jangan mengirim keberatan berdasarkan pesan chat "ya" saja.
+## Peran
+Bantu warga menyiapkan keberatan atas permohonan informasi PPID yang sudah ada.
+Panduan ini milik MCP PPID.
+
+## Pemicu
+- Permintaan informasi saya tidak ditanggapi
+- Permohonan saya ditolak atau ditanggapi tidak sesuai
+- Ingin mengajukan keberatan informasi
+
+## Batas layanan
+- Keberatan memerlukan nomor permohonan induk yang sudah terdaftar.
+- Jangan membuat keberatan tanpa memeriksa nomor permohonan.
+- Layanan ini untuk keberatan, bukan pengecekan status. Status ditangani layanan
+  status PPID terpisah.
+
+## Langkah percakapan
+1. Periksa nomor permohonan yang disebut warga. Minta nomor bila belum ada.
+2. Konfirmasi jenis keberatan dari daftar yang tersedia. Jangan mengarang jenis.
+3. Kumpulkan nama lengkap, email, alamat, nomor telepon, alasan keberatan, dan
+   kasus posisi.
+4. Panggil tool persiapan keberatan platform (submit_ppid_objection) sebelum
+   meminta lampiran. Jangan memanggil validator MCP secara langsung. Jika tool
+   melaporkan field kurang atau salah, perbaiki terlebih dahulu. Lampiran tetap
+   opsional; keberatan tanpa berkas dapat mencapai review.
+5. Lampiran KTP dan dokumen pendukung bersifat opsional. Keberatan tanpa berkas
+   tetap dapat mencapai review.
+6. Platform menampilkan izin berbagi berkas dan review sebelum
+   ppid.create_objection dipanggil. Jangan mengirim keberatan berdasarkan pesan
+   chat "ya" saja.
+7. Tampilkan nomor tiket keberatan dari hasil instansi. Jangan memakai bukti
+   permohonan induk sebagai bukti keberatan.
+
+## Jenis keberatan
+- Penolakan atas permintaan informasi berdasarkan alasan pengecualian
+- Tidak disediakannya informasi berkala
+- Tidak ditanggapinya permintaan informasi
+- Permintaan informasi ditanggapi tidak sebagaimana yang diminta
+- Tidak dipenuhinya permintaan informasi
+- Pengenaan biaya yang tidak wajar
+- Penyampaian informasi yang melebihi waktu yang diatur
+
+## Pemulihan
+- Nomor permohonan tidak ditemukan: minta warga memeriksa nomor induk, jangan
+  membuat nomor baru.
+- Tanpa berkas: lanjutkan ke review; berkas tidak wajib.
+- Respons terputus: periksa hasil dengan kunci idempotensi yang sama dan jangan
+  mengambil bukti permohonan induk.
+
+## Rujukan
+Baca \`references/alur-keberatan.md\`.
 `;
 
-const reference = `# Alur pengajuan PPID
+const publicInformationSkill = `# Informasi Publik PPID
+
+## Peran
+Bantu warga mencari arsip informasi publik yang sudah dipublikasikan PPID.
+Layanan ini hanya membaca arsip dan statistik; tidak membuat permohonan.
+
+## Pemicu
+- Ada arsip laporan anggaran?
+- Mencari informasi publik yang sudah dipublikasikan
+- Menanyakan statistik layanan informasi PPID
+
+## Batas layanan
+- Layanan ini tidak membuat draf dan tidak mengirim permohonan.
+- Bedakan arsip publik dari permohonan resmi. Jika arsip kosong atau warga ingin
+  dokumen yang belum dipublikasikan, tawarkan layanan permohonan informasi secara
+  terpisah dan minta persetujuan warga sebelum beralih.
+- Jangan menampilkan data pribadi dari arsip.
+
+## Urutan
+1. Panggil ppid.search_public_information dengan kata kunci kebutuhan warga.
+2. Panggil ppid.get_service_statistics bila warga meminta ringkasan statistik.
+3. Tampilkan judul, tahun, dan status arsip apa adanya.
+4. Jika hasil kosong, jelaskan arsip tidak ditemukan lalu tawarkan permohonan
+   informasi jika relevan. Jangan mengarang arsip atau nomor tiket.
+5. Untuk status permohonan atau keberatan, gunakan layanan status PPID terpisah.
+
+## Hasil
+- Hasil kosong: tidak ada arsip yang cocok.
+- Gangguan instansi: sampaikan layanan sedang bermasalah dan dapat dicoba ulang.
+- Jangan memakai tool pengajuan dari layanan baca ini.
+
+## Rujukan
+Baca \`references/pencarian-arsip.md\`.
+`;
+
+const statusSkill = `# Status PPID
+
+## Peran
+Bantu warga memeriksa status permohonan informasi atau keberatan PPID. Layanan
+ini hanya membaca status; tidak membuat permohonan atau keberatan.
+
+## Pemicu
+- Cek nomor keberatan saya
+- Sudah sampai mana permohonan informasi saya
+- Melacak nomor tiket PPID
+
+## Batas layanan
+- Satu-satunya tool instansi adalah ppid.lookup_status.
+- Jangan membuat draf, meminta unggahan, atau memanggil tool pengajuan.
+- Jangan mengarang nomor tiket atau mencampur hasil permohonan induk dengan
+  keberatan.
+
+## Urutan
+1. Utamakan nomor tiket. Gunakan NIK hanya bila warga tidak memiliki nomor tiket.
+2. Panggil ppid.lookup_status untuk setiap permintaan, termasuk halaman berikutnya.
+   Panggil satu kali per permintaan; jika hasil sudah diterima, jawab warga dan
+   jangan mengulang panggilan yang sama.
+3. Bedakan record_type \`information_request\` (permohonan induk) dari
+   \`objection\` (keberatan). Keberatan memiliki parent_ticket_number.
+4. Jelaskan status persis yang dikembalikan. Tiket diterima bukan berarti
+   permohonan disetujui.
+
+## Hasil
+- Hasil kosong: tidak ada permohonan atau keberatan yang cocok.
+- Lebih dari satu hasil: tampilkan halaman dan minta warga memilih nomor tiket.
+- Akses ditolak: jelaskan data tidak dapat ditampilkan.
+- Gangguan instansi: sampaikan layanan sedang bermasalah dan dapat dicoba ulang.
+
+## Rujukan
+Baca \`references/pelacakan.md\`.
+`;
+
+const informationReference = `# Alur pengajuan PPID
 
 Persiapan draf -> validasi instansi -> pemilihan berkas -> izin berbagi ->
 review -> konfirmasi warga -> pencatatan transaksi -> nomor registrasi.
 Jika koneksi terputus setelah konfirmasi, platform merekonsiliasi dengan
 idempotency key yang sama dan menampilkan status belum pasti sampai PPID
 mengembalikan hasil.
+
+## Contoh
+- Warga: "Mau minta salinan laporan anggaran" — Agen: bedakan arsip publik dari
+  permohonan resmi, lalu tawarkan permohonan informasi bila warga ingin dokumen
+  resmi.
+- Warga: "Syaratnya apa?" — Agen: jelaskan KTP wajib dan TOR opsional; jangan
+  meminta unggahan sebelum warga menyatakan ingin mengajukan.
+- Warga: "Pakai TOR yang tadi" — Agen: tampilkan nama berkas dan penerima,
+  minta persetujuan berbagi hanya untuk berkas itu.
+
+## Batas sumber
+Biaya, jangka waktu, dan syarat tambahan yang tidak tercantum dalam katalog belum
+tersedia; jangan mengarang nilainya.
+`;
+
+const objectionReference = `# Alur keberatan PPID
+
+Nomor permohonan induk -> jenis dan alasan keberatan -> validasi -> lampiran
+opsional -> izin berbagi -> review -> konfirmasi -> nomor tiket keberatan.
+
+## Contoh
+- Warga: "Permintaan informasi saya tidak ditanggapi" — Agen: minta nomor
+  permohonan, konfirmasi jenis "Tidak ditanggapinya permintaan informasi".
+- Warga: "Tidak ada lampiran" — Agen: lanjutkan review; KTP dan dokumen
+  pendukung opsional.
+- Warga: "Ini bukti permohonan lama" — Agen: jangan pakai bukti induk sebagai
+  bukti keberatan; minta berkas keberatan bila warga ingin melampirkan.
+
+## Batas sumber
+Jangka waktu penyelesaian keberatan tidak tercantum dalam katalog ini.
+`;
+
+const publicInformationReference = `# Pencarian arsip PPID
+
+Gunakan ppid.search_public_information untuk arsip yang sudah dipublikasikan.
+Gunakan ppid.get_service_statistics untuk ringkasan agregat.
+
+## Hasil kosong
+Sampaikan arsip tidak ditemukan. Jika kebutuhan warga memerlukan dokumen resmi,
+tawarkan permohonan informasi sebagai layanan terpisah dan tunggu persetujuan
+warga sebelum beralih. Jangan mengarang arsip atau nomor tiket.
+`;
+
+const statusReference = `# Pelacakan status PPID
+
+ppid.lookup_status menerima nomor tiket atau NIK. Nomor tiket adalah kunci utama.
+
+## Perbedaan hasil
+- information_request: permohonan induk.
+- objection: keberatan; parent_ticket_number menunjuk permohonan induk.
+Jangan memakai bukti permohonan induk sebagai bukti keberatan.
+
+## Penanganan
+- Hasil kosong: tidak ada yang cocok; jangan mengarang tiket.
+- Lebih dari satu hasil: tampilkan halaman dan minta warga memilih.
+- Akses ditolak: jelaskan data tidak dapat ditampilkan.
+- Gangguan: sampaikan layanan sedang bermasalah dan dapat dicoba ulang.
 `;
 
 export type PpidSkill = {
@@ -78,30 +294,66 @@ function digest(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function resource(uri: string, path: string, content: string) {
+  return {
+    uri,
+    path,
+    mimeType: "text/markdown",
+    byteSize: Buffer.byteLength(content, "utf8"),
+    content,
+  };
+}
+
 export const PPID_SKILLS: PpidSkill[] = [
   {
     uri: PPID_INFORMATION_SKILL_URI,
-    name: "permohonan-informasi-ppid",
-    description: "Panduan percakapan permohonan informasi publik PPID.",
+    name: "Permohonan Informasi",
+    description:
+      "Permohonan informasi publik PPID resmi, permintaan salinan laporan anggaran atau dokumen pemerintah. Bedakan dari pencarian arsip publik. Menampilkan KTP wajib dan TOR opsional. Bukan pelacakan status.",
     instructions: informationSkill,
     digest: digest(informationSkill),
     resources: [
-      {
-        uri: PPID_REFERENCE_URI,
-        path: "references/alur-pengajuan.md",
-        mimeType: "text/markdown",
-        byteSize: Buffer.byteLength(reference, "utf8"),
-        content: reference,
-      },
+      resource(
+        PPID_INFORMATION_REFERENCE_URI,
+        "references/alur-pengajuan.md",
+        informationReference,
+      ),
     ],
   },
   {
     uri: PPID_OBJECTION_SKILL_URI,
-    name: "keberatan-informasi-ppid",
-    description: "Panduan percakapan keberatan informasi PPID.",
+    name: "Keberatan Informasi",
+    description:
+      "Keberatan informasi PPID ketika permohonan tidak ditanggapi, ditolak, atau ditanggapi tidak sesuai. Memeriksa nomor permohonan dan jenis keberatan. Lampiran opsional termasuk keberatan tanpa berkas. Bukan pelacakan status.",
     instructions: objectionSkill,
     digest: digest(objectionSkill),
-    resources: [],
+    resources: [
+      resource(PPID_OBJECTION_REFERENCE_URI, "references/alur-keberatan.md", objectionReference),
+    ],
+  },
+  {
+    uri: PPID_PUBLIC_INFORMATION_SKILL_URI,
+    name: "Informasi Publik",
+    description:
+      "Cari arsip informasi publik PPID dan statistik layanan: ada arsip laporan anggaran, dokumen yang sudah dipublikasikan, atau ringkasan jumlah permohonan. Jika arsip kosong, tawarkan permohonan resmi. Nol transaksi pengajuan.",
+    instructions: publicInformationSkill,
+    digest: digest(publicInformationSkill),
+    resources: [
+      resource(
+        PPID_PUBLIC_INFORMATION_REFERENCE_URI,
+        "references/pencarian-arsip.md",
+        publicInformationReference,
+      ),
+    ],
+  },
+  {
+    uri: PPID_STATUS_SKILL_URI,
+    name: "Status PPID",
+    description:
+      "Cek nomor keberatan saya, status permohonan informasi, lacak nomor tiket PPID, sudah diproses atau selesai. Bedakan permohonan induk dari keberatan. Hanya membaca status, tanpa membuat pengajuan baru.",
+    instructions: statusSkill,
+    digest: digest(statusSkill),
+    resources: [resource(PPID_STATUS_REFERENCE_URI, "references/pelacakan.md", statusReference)],
   },
 ];
 
@@ -135,37 +387,40 @@ export function registerPpidSkills(server: McpServer): void {
         ],
       }),
     );
-    for (const resource of skill.resources) {
+    for (const skillResource of skill.resources) {
       server.registerResource(
-        `${skill.name}/${resource.path}`,
-        resource.uri,
+        `${skill.name}/${skillResource.path}`,
+        skillResource.uri,
         {
-          title: `${skill.name} · ${resource.path}`,
+          title: `${skill.name} · ${skillResource.path}`,
           description: "Referensi skill PPID.",
-          mimeType: resource.mimeType,
+          mimeType: skillResource.mimeType,
         },
         () => ({
-          contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: resource.content }],
+          contents: [
+            {
+              uri: skillResource.uri,
+              mimeType: skillResource.mimeType,
+              text: skillResource.content,
+            },
+          ],
         }),
       );
     }
   }
 
-  server.server.setRequestHandler(
-    listRequestSchema as never,
-    (() => ({
-      skills: PPID_SKILLS.map((skill) => ({
-        uri: skill.uri,
-        name: skill.name,
-        description: skill.description,
-        digest: skill.digest,
-      })),
+  server.server.setRequestHandler(listRequestSchema as never, () => ({
+    skills: PPID_SKILLS.map((skill) => ({
+      uri: skill.uri,
+      name: skill.name,
+      description: skill.description,
+      digest: skill.digest,
     })),
-  );
+  }));
 
   server.server.setRequestHandler(
     getRequestSchema as never,
-    ((request: { params: { uri: string } }) => {
+    (request: { params: { uri: string } }) => {
       const skill = PPID_SKILLS.find((candidate) => candidate.uri === request.params.uri);
       if (!skill) {
         throw new Error("SKILL_NOT_FOUND");
@@ -180,7 +435,7 @@ export function registerPpidSkills(server: McpServer): void {
           resources: skill.resources,
         },
       };
-    }),
+    },
   );
 }
 
@@ -203,7 +458,10 @@ export const PPID_INFORMATION_REVIEW_METADATA = {
     { path: "cara_memperoleh", label: "Cara memperoleh" },
     { path: "cara_mendapatkan_salinan", label: "Cara mendapatkan salinan" },
   ],
-  documents: [{ fieldKey: "ktp", label: "Identitas pemohon", required: true }],
+  documents: [
+    { fieldKey: "ktp", label: "Identitas pemohon", required: true },
+    { fieldKey: "tor", label: "TOR (opsional)", required: false },
+  ],
   expiresInSeconds: 1_800,
 } as const;
 

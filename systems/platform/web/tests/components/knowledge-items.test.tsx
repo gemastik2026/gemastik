@@ -57,7 +57,7 @@ describe("KnowledgeItemCollection", () => {
       "/workspace/acme/knowledge/b",
     );
     expect(screen.getAllByText("Siap").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Menunggu Review").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Menunggu tinjauan").length).toBeGreaterThan(0);
     expect(screen.getAllByText("File").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Web").length).toBeGreaterThan(0);
   });

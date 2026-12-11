@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
+import { McpTabs } from "@/components/mcp/mcp-tabs";
 import { SkillCatalog } from "@/components/mcp/skill-catalog";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getMcpCatalogPage } from "@/lib/mcp/catalog";
@@ -45,6 +46,7 @@ export default async function WorkspaceSkillsPage({
         title="Katalog Skill MCP"
         description="Skill aktif dari hasil discovery MCP instansi. Panduan dan referensi dikelola pemilik layanan di server MCP."
       />
+      <McpTabs institutionSlug={institutionSlug} />
       {catalog.items.length ? (
         <SkillCatalog
           items={catalog.items}

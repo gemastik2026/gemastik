@@ -253,7 +253,8 @@ export function draftInputSchema(input: {
   const required = Array.isArray(schema.required)
     ? schema.required.filter((key): key is string => typeof key === "string" && !removed.has(key))
     : [];
-  if (input.draftShape === "payload_documents") required.push("payload");
+  // `payload` stays optional because the model may send the same fields at the
+  // top level. Both shapes are merged by the runtime before validation.
   schema.required = [...new Set(required)];
   schema.additionalProperties = false;
   schema.title = `Draf ${input.toolName}`;

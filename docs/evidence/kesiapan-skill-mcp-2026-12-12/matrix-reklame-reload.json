@@ -1,0 +1,10 @@
+[
+  {
+    "case": "reload",
+    "conversationId": "754a0452-ed60-4593-bc39-56a7abb47cf3",
+    "state": "completed",
+    "assistant": "Pengajuan Anda telah terdaftar dengan nomor DPM-2026-9B702602. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+    "reloadState": "awaiting_consent",
+    "submitted": 1
+  }
+]

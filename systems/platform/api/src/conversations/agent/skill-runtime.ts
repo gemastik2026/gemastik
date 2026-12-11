@@ -82,6 +82,76 @@ type SearchRow = {
   institution_name: string | null;
 };
 
+const SEARCH_STOPWORDS = new Set([
+  "ada",
+  "adalah",
+  "atau",
+  "bagaimana",
+  "bisa",
+  "dan",
+  "dari",
+  "dengan",
+  "di",
+  "ini",
+  "itu",
+  "juga",
+  "ke",
+  "kita",
+  "mau",
+  "saja",
+  "saya",
+  "tidak",
+  "untuk",
+  "yang",
+]);
+
+/**
+ * Split a citizen query into searchable words. Indonesian filler words are
+ * dropped only when other words remain, so a query such as "status" still
+ * produces a usable token.
+ */
+export function searchTokens(query: string): string[] {
+  const normalized = query
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (!normalized) return [];
+  const words = normalized.split(/\s+/).filter((word) => word.length >= 2);
+  const meaningful = words.filter((word) => word.length >= 3 && !SEARCH_STOPWORDS.has(word));
+  return [...new Set(meaningful.length > 0 ? meaningful : words)].slice(0, 12);
+}
+
+function likePattern(word: string): string {
+  return `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/**
+ * Rank a candidate by whole-phrase matches first and individual words second.
+ * Name matches win over description matches so a citizen typing "KTP hilang"
+ * reaches KTP Elektronik, while "cek KTP sudah jadi belum" reaches the status
+ * skill because that description carries more of the intent words.
+ */
+export function relevanceScore(input: {
+  query: string;
+  tokens: string[];
+  name: string;
+  description: string;
+}): number {
+  const phrase = input.query.toLowerCase().trim();
+  const name = input.name.toLowerCase();
+  const description = input.description.toLowerCase();
+  let score = 0;
+  if (phrase && name.includes(phrase)) score += 12;
+  if (phrase && description.includes(phrase)) score += 6;
+  for (const token of input.tokens) {
+    if (name.includes(token)) score += 3;
+    if (description.includes(token)) score += 1;
+  }
+  return score;
+}
+
 @Injectable()
 export class SkillRuntimeLoader {
   constructor(
@@ -92,6 +162,11 @@ export class SkillRuntimeLoader {
   /**
    * Search only public MCP skill metadata. The full instructions, resource
    * URIs, connection identity, and tool grants are never selected here.
+   *
+   * The SQL filter admits any word match without applying the requested limit,
+   * then this method ranks candidates by whole phrase and word relevance. A
+   * limit applied before ranking would hide the status skill behind an
+   * application skill whose name also contains "KTP".
    */
   async search(input: {
     agentId: string;
@@ -99,15 +174,13 @@ export class SkillRuntimeLoader {
     query: string;
     limit?: number;
   }): Promise<SkillSearchResult[]> {
-    const term = `%${input.query
-      .trim()
-      .slice(0, 120)
-      .replace(/[\\%_]/g, "\\$&")}%`;
+    const phrase = input.query.trim().slice(0, 120);
+    const tokens = searchTokens(phrase);
+    const patterns = tokens.length > 0 ? tokens.map(likePattern) : [likePattern(phrase)];
     const limit = Math.min(Math.max(input.limit ?? 10, 1), 25);
     const rows = await this.dataSource.query<SearchRow[]>(
       `select distinct on (s.id) s.id, s.name, s.description,
-              case when c.owner_scope = 'platform' then 'Platform'
-                   else coalesce(i.name, c.name) end as institution_name
+              coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
          join public.mcp_connections c on c.id = s.connection_id
          left join public.institutions i on i.id = c.institution_id
@@ -120,16 +193,36 @@ export class SkillRuntimeLoader {
           )
           and (
             $2::text = '%%'
-            or s.name ilike $2
-            or s.description ilike $2
+            or exists (
+              select 1
+                from unnest($3::text[]) as term(pattern)
+               where s.name ilike term.pattern
+                  or s.description ilike term.pattern
+            )
           )
         order by s.id, s.name
-        limit $3`,
-      [input.institutionId, term, limit],
+        limit 200`,
+      [input.institutionId, `%${phrase.replace(/[\\%_]/g, "\\$&")}%`, patterns],
     );
     return rows
-      .sort((left, right) => left.name.localeCompare(right.name, "id"))
       .map((row) => ({
+        row,
+        score: relevanceScore({
+          query: phrase,
+          tokens,
+          name: row.name,
+          description: row.description,
+        }),
+      }))
+      .filter((candidate) => candidate.score > 0)
+      .sort(
+        (left, right) =>
+          right.score - left.score ||
+          left.row.name.localeCompare(right.row.name, "id") ||
+          left.row.id.localeCompare(right.row.id),
+      )
+      .slice(0, limit)
+      .map(({ row }) => ({
         id: row.id,
         name: row.name,
         institution: row.institution_name ?? "Platform",
@@ -153,8 +246,7 @@ export class SkillRuntimeLoader {
     const remote = await this.dataSource.query<McpSkillRow[]>(
       `select s.id, s.connection_id, s.uri, s.name, s.description, s.instructions,
               s.digest, s.revision, s.resources,
-              case when c.owner_scope = 'platform' then 'Platform'
-                   else coalesce(i.name, c.name) end as institution_name
+              coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
          join public.mcp_connections c on c.id = s.connection_id
          left join public.institutions i on i.id = c.institution_id
@@ -192,8 +284,7 @@ export class SkillRuntimeLoader {
     const remote = await this.dataSource.query<McpSkillRow[]>(
       `select s.id, s.connection_id, s.uri, s.name, s.description, s.instructions,
               s.digest, s.revision, s.resources,
-              case when c.owner_scope = 'platform' then 'Platform'
-                   else coalesce(i.name, c.name) end as institution_name
+              coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
          join public.mcp_connections c on c.id = s.connection_id
          left join public.institutions i on i.id = c.institution_id

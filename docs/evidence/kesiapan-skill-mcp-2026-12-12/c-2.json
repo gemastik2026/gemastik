@@ -1,0 +1,49 @@
+{
+  "mode": "2",
+  "conversationId": "f8d26767-d016-4962-9cd0-fade1fefad88",
+  "state": "active",
+  "transcript": [
+    {
+      "step": "intro",
+      "state": "active",
+      "assistant": "Terdapat dua layanan dari Dukcapil yang relevan dengan kebutuhan Anda:\n\n1. **Pindah Domisili (Dukcapil)**: Digunakan untuk mengurus perpindahan alamat penduduk, termasuk pindah antar kabupaten atau antar provinsi (surat pindah).\n2. **KTP Elektronik (Dukcapil)**: Digunakan untuk mengajukan perubahan data pada KTP-el, termasuk perubahan alamat setelah proses pindah domisili selesai.\n\nKarena Anda pindah kabupaten, biasanya proses dimulai dengan mengurus perpindahan domisili terlebih dahulu sebelum melakukan pembaruan data KTP. \n\nApakah Anda ingin memulai dengan mengajukan **Pindah Domisili** atau langsung ke layanan **KTP Elektronik**?",
+      "prompts": [],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded"
+      ]
+    },
+    {
+      "step": "order",
+      "state": "awaiting_confirmation",
+      "assistant": "Terdapat dua layanan dari Dukcapil yang relevan dengan kebutuhan Anda:\n\n1. **Pindah Domisili (Dukcapil)**: Digunakan untuk mengurus perpindahan alamat penduduk, termasuk pindah antar kabupaten atau antar provinsi (surat pindah).\n2. **KTP Elektronik (Dukcapil)**: Digunakan untuk mengajukan perubahan data pada KTP-el, termasuk perubahan alamat setelah proses pindah domisili selesai.\n\nKarena Anda pindah kabupaten, biasanya proses dimulai dengan mengurus perpindahan domisili terlebih dahulu sebelum melakukan pembaruan data KTP. \n\nApakah Anda ingin memulai dengan mengajukan **Pindah Domisili** atau langsung ke layanan **KTP Elektronik**?",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "787aad79-2532-4c8e-be02-bd84f03bcf69",
+          "serviceId": "1b653665-1ceb-4769-89c2-889ccc9bd16c",
+          "serviceName": "Pindah Domisili",
+          "institution": "Dukcapil",
+          "summary": "Pindah domisili, pindah datang, pindah keluar, surat pindah antarkabupaten atau antarprovinsi. Mengurus perpindahan alamat penduduk. Isian membedakan alamat asal dan alamat tujuan. Layanan pengajuan, bukan pelacakan status.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T22:47:51.005Z"
+        }
+      ],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "plan_services:started",
+        "plan_services:succeeded",
+        "offer_service:started",
+        "offer_service:succeeded"
+      ]
+    },
+    {
+      "step": "accept",
+      "state": "active",
+      "assistant": "Layanan Pindah Domisili dari Dukcapil aktif.",
+      "prompts": [],
+      "tools": []
+    }
+  ]
+}

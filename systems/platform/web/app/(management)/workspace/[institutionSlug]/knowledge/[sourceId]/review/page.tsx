@@ -25,6 +25,7 @@ export default async function ReviewPage({
   return (
     <ReviewWorkspace
       detail={detail}
+      backHref={`/workspace/${institutionSlug}/knowledge/${sourceId}`}
       onSave={saveReviewDraftAction.bind(null, institutionSlug, sourceId)}
       onReset={resetReviewDraftAction.bind(null, institutionSlug, sourceId)}
       onReject={rejectReviewDraftAction.bind(null, institutionSlug, sourceId)}

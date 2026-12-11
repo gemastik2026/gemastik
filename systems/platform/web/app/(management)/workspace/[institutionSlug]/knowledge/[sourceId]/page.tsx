@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
@@ -27,7 +29,15 @@ export default async function KnowledgeDetailPage({
     <div className="flex flex-col gap-6">
       <PageHeader
         title={item.title}
-        description="Status publikasi Knowledge dan riwayat indeksnya."
+        description="Detail Basis Pengetahuan: status publikasi, tinjauan, dan riwayat indeksnya."
+        action={
+          <Link
+            className={buttonVariants({ variant: "outline" })}
+            href={`/workspace/${institutionSlug}/knowledge`}
+          >
+            Kembali ke Basis Pengetahuan
+          </Link>
+        }
       />
       <KnowledgeItemDetail institutionSlug={institutionSlug} item={item} />
     </div>

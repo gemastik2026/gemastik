@@ -42,6 +42,7 @@ export function AddSourceForm({
   allowDelete = false,
   onDelete,
   ownerOptions = [],
+  institutionName,
   batchBasePath,
 }: {
   onSubmit: (input: AddSourceInput) => unknown;
@@ -49,6 +50,7 @@ export function AddSourceForm({
   allowDelete?: boolean;
   onDelete?: () => unknown;
   ownerOptions?: PlatformOwnerOption[];
+  institutionName?: string;
   batchBasePath?: string;
 }) {
   const [kind, setKind] = useState<AddSourceInput["kind"]>("file");
@@ -178,12 +180,27 @@ export function AddSourceForm({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
       {status && (
         <p className="text-sm">
           Status: <StatusBadge status={status} />
         </p>
       )}
+      {institutionName ? (
+        <div className="rounded-lg border border-border bg-muted/40 p-3">
+          <p className="text-xs text-muted-foreground">Instansi</p>
+          <p className="text-sm font-medium">{institutionName}</p>
+          <p className="text-xs text-muted-foreground">
+            Sumber baru dicatat sebagai milik instansi ini secara otomatis.
+          </p>
+        </div>
+      ) : null}
       <Tabs
         value={kind}
         onValueChange={(next) => {
@@ -237,12 +254,14 @@ export function AddSourceForm({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={pending} onClick={submit}>
+        <Button disabled={pending} type="submit">
           {pending ? "Menambahkan…" : "Tambahkan sumber"}
         </Button>
         {allowDelete && (
           <AlertDialog>
-            <AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>
+            <AlertDialogTrigger
+              render={<Button type="button" variant="destructive" disabled={pending} />}
+            >
               Hapus sumber
             </AlertDialogTrigger>
             <AlertDialogContent>
@@ -263,6 +282,6 @@ export function AddSourceForm({
           </AlertDialog>
         )}
       </div>
-    </div>
+    </form>
   );
 }

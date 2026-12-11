@@ -1,0 +1,238 @@
+{
+  "key": "dukcapil:status-dukcapil",
+  "conversationId": "750ba9cc-aa61-4678-a924-215a421c0ec3",
+  "state": "active",
+  "transcript": [
+    {
+      "step": "intro",
+      "assistant": "Terdapat beberapa layanan untuk mengecek status pengajuan, tergantung pada jenis dokumen atau izin yang Anda maksud. Silakan pilih salah satu dari layanan berikut:\n\n1. **Status Pengajuan Dukcapil** (Instansi: Dukcapil): Untuk melacak status KTP, akta kelahiran, pindah domisili, dan dokumen kependudukan lainnya.\n2. **Status Pengajuan DPMPTSP** (Instansi: DPMPTSP): Untuk mengecek status izin reklame, rekomendasi penelitian, izin tenaga kesehatan, atau perizinan lainnya melalui DPMPTSP.\n3. **Status PPID** (Instansi: PPID): Untuk melacak nomor tiket permohonan informasi publik atau keberatan Anda.\n\nMohon informasikan layanan mana yang ingin Anda gunakan.",
+      "prompts": [],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded"
+      ],
+      "state": "active",
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "750ba9cc-aa61-4678-a924-215a421c0ec3",
+          "snapshotVersion": 0
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Terdapat beberapa layanan untuk mengecek status pengajuan, tergantung pada jenis dokumen atau izin yang Anda maksud. Silakan pilih salah satu dari layanan berikut:\n\n1. **Status Pengajuan Dukcapil** (Instansi: Dukcapil): Untuk melacak status KTP, akta kelahiran, pindah domisili, dan dokumen kependudukan lainnya.\n2. **Status Pengajuan DPMPTSP** (Instansi: DPMPTSP): Untuk mengecek status izin reklame, rekomendasi penelitian, izin tenaga kesehatan, atau perizinan lainnya melalui DPMPTSP.\n3. **Status PPID** (Instansi: PPID): Untuk melacak nomor tiket permohonan informasi publik atau keberatan Anda.\n\nMohon informasikan layanan mana yang ingin Anda gunakan."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "ad6301ed-9f33-4021-8c5a-eb8ff96dc44f",
+          "finalState": "active",
+          "snapshotVersion": 1
+        }
+      ]
+    },
+    {
+      "step": "steer-0",
+      "assistant": "Terdapat beberapa layanan untuk mengecek status pengajuan, tergantung pada jenis dokumen atau izin yang Anda maksud. Silakan pilih salah satu dari layanan berikut:\n\n1. **Status Pengajuan Dukcapil** (Instansi: Dukcapil): Untuk melacak status KTP, akta kelahiran, pindah domisili, dan dokumen kependudukan lainnya.\n2. **Status Pengajuan DPMPTSP** (Instansi: DPMPTSP): Untuk mengecek status izin reklame, rekomendasi penelitian, izin tenaga kesehatan, atau perizinan lainnya melalui DPMPTSP.\n3. **Status PPID** (Instansi: PPID): Untuk melacak nomor tiket permohonan informasi publik atau keberatan Anda.\n\nMohon informasikan layanan mana yang ingin Anda gunakan.",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "7da0998e-89ba-43dc-90e1-a409c93135ab",
+          "serviceId": "21042ca2-968a-4da2-83c6-cb9a2eb4e540",
+          "serviceName": "Status Pengajuan Dukcapil",
+          "institution": "Dukcapil",
+          "summary": "Cek status pengajuan Dukcapil: sudah sampai mana, sudah jadi belum, sedang diproses, selesai, atau ditolak. Lacak tiket pengajuan KTP, akta kelahiran, dan pindah domisili. Bukan layanan pengajuan baru.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T22:38:25.862Z"
+        }
+      ],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "offer_service:started",
+        "offer_service:succeeded"
+      ],
+      "state": "awaiting_confirmation",
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "750ba9cc-aa61-4678-a924-215a421c0ec3",
+          "snapshotVersion": 1
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_confirmation"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "service_offer",
+            "offerId": "7da0998e-89ba-43dc-90e1-a409c93135ab",
+            "serviceId": "21042ca2-968a-4da2-83c6-cb9a2eb4e540",
+            "serviceName": "Status Pengajuan Dukcapil",
+            "institution": "Dukcapil",
+            "summary": "Cek status pengajuan Dukcapil: sudah sampai mana, sudah jadi belum, sedang diproses, selesai, atau ditolak. Lacak tiket pengajuan KTP, akta kelahiran, dan pindah domisili. Bukan layanan pengajuan baru.",
+            "switchingFrom": null,
+            "expiresAt": "2026-12-11T22:38:25.862Z"
+          }
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Baik, saya telah menyiapkan layanan **Status Pengajuan Dukcapil** dari instansi **Dukcapil**.\n\nLayanan ini dapat Anda gunakan untuk mengecek status pengajuan KTP, akta kelahiran, pindah domisili, atau dokumen kependudukan lainnya (apakah sedang diproses, sudah selesai, atau ditolak).\n\nApakah Anda ingin melanjutkan dengan layanan ini?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_confirmation",
+          "snapshotVersion": 2
+        }
+      ]
+    },
+    {
+      "step": "accept",
+      "assistant": "Layanan Status Pengajuan Dukcapil dari Dukcapil aktif.",
+      "prompts": [],
+      "tools": [],
+      "state": "active",
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "750ba9cc-aa61-4678-a924-215a421c0ec3",
+          "snapshotVersion": 2
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "2320caed-52ad-4a2f-9c9f-c160c72af2b0",
+          "finalState": "active",
+          "snapshotVersion": 3
+        }
+      ]
+    },
+    {
+      "step": "query",
+      "assistant": "Status pengajuan dengan nomor tiket **DKP-2026-94E0187A** adalah sebagai berikut:\n\n*   **Jenis Layanan:** Akta Kelahiran\n*   **Status:** Terkirim/Diterima (Pengajuan telah diterima oleh sistem)\n*   **Tanggal Pengajuan:** 11 Desember 2026\n\nSaat ini pengajuan Anda baru saja masuk ke dalam sistem dan sedang menunggu untuk diproses lebih lanjut oleh petugas Dukcapil.",
+      "prompts": [],
+      "tools": [
+        "dukcapil_get_application_status:started",
+        "dukcapil_get_application_status:succeeded",
+        "dukcapil_get_application_status:started",
+        "dukcapil_get_application_status:succeeded"
+      ],
+      "state": "active",
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "750ba9cc-aa61-4678-a924-215a421c0ec3",
+          "snapshotVersion": 3
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dukcapil_get_application_status",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dukcapil_get_application_status",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dukcapil_get_application_status",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dukcapil_get_application_status",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Status pengajuan dengan nomor tiket **DKP-2026-94E0187A** adalah sebagai berikut:\n\n*   **Jenis Layanan:** Akta Kelahiran\n*   **Status:** Terkirim/Diterima (Pengajuan telah diterima oleh sistem)\n*   **Tanggal Pengajuan:** 11 Desember 2026\n\nSaat ini pengajuan Anda baru saja masuk ke dalam sistem dan sedang menunggu untuk diproses lebih lanjut oleh petugas Dukcapil."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "4c02ea09-2ed3-4e63-bda0-f444890d4f40",
+          "finalState": "active",
+          "snapshotVersion": 4
+        }
+      ]
+    }
+  ]
+}

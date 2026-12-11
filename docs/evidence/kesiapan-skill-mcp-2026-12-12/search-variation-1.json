@@ -1,0 +1,239 @@
+[
+  {
+    "skill": "dukcapil/ktp-elektronik",
+    "variation": 1,
+    "text": "mau bikin KTP baru",
+    "expected": "KTP Elektronik",
+    "passed": true,
+    "assistant": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan layanan ini?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "65588bac-4c94-4c6b-8be2-8eeac34d3e4b",
+    "error": null
+  },
+  {
+    "skill": "dukcapil/akta-kelahiran",
+    "variation": 1,
+    "text": "urus akta lahir",
+    "expected": "Akta Kelahiran",
+    "passed": true,
+    "assistant": "Saya menemukan dua layanan terkait di Dukcapil:\n\n1. **Akta Kelahiran** (Dukcapil): Untuk mengajukan pembuatan akta kelahiran baru bagi anak yang baru lahir atau belum memiliki akta.\n2. **Status Pengajuan Dukcapil** (Dukcapil): Untuk mengecek status pengajuan akta kelahiran yang sudah Anda ajukan sebelumnya (apakah sedang diproses, selesai, atau ditolak).\n\nApakah Anda ingin mengajukan permohonan baru atau mengecek status pengajuan yang sudah ada?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "83627dcd-7dbc-4c24-be9e-2ee6c16ff205",
+    "error": null
+  },
+  {
+    "skill": "dukcapil/pindah-domisili",
+    "variation": 1,
+    "text": "urus pindah domisili",
+    "expected": "Pindah Domisili",
+    "passed": true,
+    "assistant": "Saya menemukan dua layanan dari Dukcapil yang berkaitan dengan kebutuhan Anda:\n\n1. **Pindah Domisili** (Dukcapil): Digunakan untuk mengajukan permohonan pindah domisili, baik pindah datang, pindah keluar, maupun antarwilayah.\n2. **Status Pengajuan Dukcapil** (Dukcapil): Digunakan untuk mengecek status pengajuan yang sudah Anda ajukan sebelumnya (apakah sedang diproses, selesai, atau ditolak).\n\nApakah Anda ingin mengajukan permohonan baru atau mengecek status pengajuan yang sudah ada?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "decd98e4-0985-4c3a-9492-d27966777e42",
+    "error": null
+  },
+  {
+    "skill": "dukcapil/status-dukcapil",
+    "variation": 1,
+    "text": "cek KTP saya sudah jadi belum",
+    "expected": "Status Pengajuan Dukcapil",
+    "passed": true,
+    "assistant": "",
+    "tools": [
+      "search_services",
+      "search_services",
+      "offer_service",
+      "offer_service"
+    ],
+    "prompts": [
+      {
+        "kind": "service_offer",
+        "offerId": "cf16c9bb-413f-4508-9f47-7a74097c042b",
+        "serviceId": "21042ca2-968a-4da2-83c6-cb9a2eb4e540",
+        "serviceName": "Status Pengajuan Dukcapil",
+        "institution": "Dukcapil",
+        "summary": "Cek status pengajuan Dukcapil: sudah sampai mana, sudah jadi belum, sedang diproses, selesai, atau ditolak. Lacak tiket pengajuan KTP, akta kelahiran, dan pindah domisili. Bukan layanan pengajuan baru.",
+        "switchingFrom": null,
+        "expiresAt": "2026-12-11T22:29:42.354Z"
+      }
+    ],
+    "offered": [
+      "Status Pengajuan Dukcapil"
+    ],
+    "conversationId": "06812fb2-5a25-41ef-9be4-86a2d72ccd1b",
+    "error": null
+  },
+  {
+    "skill": "dpmptsp/rekomendasi-penelitian",
+    "variation": 1,
+    "text": "urus rekomendasi penelitian",
+    "expected": "Rekomendasi Penelitian",
+    "passed": true,
+    "assistant": "Saya menemukan dua layanan terkait di DPMPTSP. Mohon informasikan apakah Anda ingin:\n\n1. **Rekomendasi Penelitian** (DPMPTSP): Untuk mengajukan permohonan baru surat rekomendasi penelitian, KKL, KKN, praktik lapangan, atau pengabdian masyarakat.\n2. **Status Pengajuan DPMPTSP** (DPMPTSP): Untuk mengecek status dari permohonan rekomendasi penelitian yang sudah Anda ajukan sebelumnya.\n\nSilakan tentukan pilihan Anda.",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "128a87df-a59e-497f-8945-991eb524363f",
+    "error": null
+  },
+  {
+    "skill": "dpmptsp/izin-reklame",
+    "variation": 1,
+    "text": "izin reklame",
+    "expected": "Izin Reklame",
+    "passed": true,
+    "assistant": "Saya menemukan dua layanan terkait izin reklame dari DPMPTSP:\n\n1. **Izin Reklame** (DPMPTSP): Digunakan untuk mengajukan pemasangan reklame baru seperti papan iklan, billboard, baliho, spanduk, atau reklame usaha.\n2. **Status Pengajuan DPMPTSP** (DPMPTSP): Digunakan untuk mengecek status pengajuan izin yang sudah Anda ajukan sebelumnya.\n\nApakah Anda ingin **mengajukan permohonan baru** atau **mengecek status pengajuan** yang sudah ada?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "23d79512-dac4-4d27-a482-b751f0033f39",
+    "error": null
+  },
+  {
+    "skill": "dpmptsp/izin-tenaga-kesehatan",
+    "variation": 1,
+    "text": "izin tenaga kesehatan",
+    "expected": "Izin Tenaga Kesehatan",
+    "passed": true,
+    "assistant": "Saya menemukan dua layanan terkait izin tenaga kesehatan dari DPMPTSP. Agar saya dapat membantu dengan tepat, mohon informasikan apakah Anda ingin:\n\n1. **Mengajukan izin baru** (Layanan Izin Tenaga Kesehatan)\n2. **Mengecek status pengajuan yang sudah ada** (Layanan Status Pengajuan DPMPTSP)",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "d5325b90-b7f4-4f2d-a6b8-b9f12a597fe8",
+    "error": null
+  },
+  {
+    "skill": "dpmptsp/status-dpmptsp",
+    "variation": 1,
+    "text": "status pengajuan DPMPTSP",
+    "expected": "Status Pengajuan DPMPTSP",
+    "passed": true,
+    "assistant": "",
+    "tools": [
+      "search_services",
+      "search_services",
+      "offer_service",
+      "offer_service"
+    ],
+    "prompts": [
+      {
+        "kind": "service_offer",
+        "offerId": "aeb5dfa0-2d62-42dc-b58b-8338e2b2b95c",
+        "serviceId": "2ff07399-8715-4576-8b83-a4a98fca3424",
+        "serviceName": "Status Pengajuan DPMPTSP",
+        "institution": "DPMPTSP",
+        "summary": "Cek status izin dan pengajuan DPMPTSP: cek izin reklame saya, status rekomendasi penelitian, izin tenaga kesehatan, sudah diproses atau selesai. Lacak nomor tiket DPMPTSP. Bukan layanan pengajuan baru.",
+        "switchingFrom": null,
+        "expiresAt": "2026-12-11T22:29:57.139Z"
+      }
+    ],
+    "offered": [
+      "Status Pengajuan DPMPTSP"
+    ],
+    "conversationId": "50c4e04d-3f09-405b-8e11-30ec0e72e356",
+    "error": null
+  },
+  {
+    "skill": "ppid/permohonan-informasi",
+    "variation": 1,
+    "text": "permohonan informasi resmi",
+    "expected": "Permohonan Informasi",
+    "passed": true,
+    "assistant": "Saya menemukan beberapa layanan terkait permohonan informasi dari **PPID**. Silakan tentukan kebutuhan Anda:\n\n1. **Informasi Publik (PPID)**: Gunakan ini jika Anda ingin mencari arsip dokumen yang sudah dipublikasikan atau statistik layanan terlebih dahulu.\n2. **Permohonan Informasi (PPID)**: Gunakan ini jika Anda ingin mengajukan permohonan resmi untuk mendapatkan salinan laporan anggaran atau dokumen pemerintah lainnya.\n3. **Status PPID (PPID)**: Gunakan ini jika Anda ingin mengecek status dari permohonan informasi yang sudah diajukan sebelumnya.\n4. **Keberatan Informasi (PPID)**: Gunakan ini jika Anda ingin mengajukan keberatan karena permohonan tidak ditanggapi, ditolak, atau tidak sesuai.\n\nManakah layanan yang ingin Anda gunakan?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "78d7fab0-def2-4f16-8bc0-a2d4d6f8ca4a",
+    "error": null
+  },
+  {
+    "skill": "ppid/keberatan-informasi",
+    "variation": 1,
+    "text": "mau ajukan keberatan informasi",
+    "expected": "Keberatan Informasi",
+    "passed": true,
+    "assistant": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**Keberatan Informasi** (Instansi: **PPID**)\nLayanan ini digunakan untuk mengajukan keberatan informasi ketika permohonan tidak ditanggapi, ditolak, atau ditanggapi tidak sesuai.\n\nApakah Anda ingin mengajukan keberatan baru melalui layanan ini, atau Anda sebenarnya ingin mengecek status keberatan yang sudah ada?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "e9714da7-0a1b-4bc5-810a-05c151df6244",
+    "error": null
+  },
+  {
+    "skill": "ppid/informasi-publik",
+    "variation": 1,
+    "text": "cari informasi publik",
+    "expected": "Informasi Publik",
+    "passed": true,
+    "assistant": "Saya menemukan beberapa layanan terkait informasi publik dari PPID. Agar saya dapat membantu dengan tepat, mohon tentukan kebutuhan Anda:\n\n1. **Informasi Publik** (PPID): Digunakan jika Anda ingin mencari arsip informasi yang sudah tersedia atau melihat statistik layanan.\n2. **Permohonan Informasi** (PPID): Digunakan jika Anda ingin mengajukan permohonan resmi untuk mendapatkan dokumen atau laporan pemerintah tertentu.\n3. **Status PPID** (PPID): Digunakan jika Anda ingin mengecek status dari permohonan atau keberatan yang sudah Anda ajukan sebelumnya.\n\nApakah Anda ingin mencari arsip yang sudah ada, mengajukan permohonan baru, atau mengecek status permohonan?",
+    "tools": [
+      "search_services",
+      "search_services"
+    ],
+    "prompts": [],
+    "offered": [],
+    "conversationId": "f892f55b-b9c2-4e33-9525-83dabc2ede70",
+    "error": null
+  },
+  {
+    "skill": "ppid/status-ppid",
+    "variation": 1,
+    "text": "status permohonan informasi PPID",
+    "expected": "Status PPID",
+    "passed": true,
+    "assistant": "",
+    "tools": [
+      "search_services",
+      "search_services",
+      "offer_service",
+      "offer_service"
+    ],
+    "prompts": [
+      {
+        "kind": "service_offer",
+        "offerId": "3e6bb07b-9f17-4171-b386-1f001c536a2c",
+        "serviceId": "cf73e648-66fe-4dc6-8da4-dcb8f9229dc6",
+        "serviceName": "Status PPID",
+        "institution": "PPID",
+        "summary": "Cek nomor keberatan saya, status permohonan informasi, lacak nomor tiket PPID, sudah diproses atau selesai. Bedakan permohonan induk dari keberatan. Hanya membaca status, tanpa membuat pengajuan baru.",
+        "switchingFrom": null,
+        "expiresAt": "2026-12-11T22:30:18.736Z"
+      }
+    ],
+    "offered": [
+      "Status PPID"
+    ],
+    "conversationId": "f03ea3fa-1bbd-4025-b5ff-87428707dc59",
+    "error": null
+  }
+]

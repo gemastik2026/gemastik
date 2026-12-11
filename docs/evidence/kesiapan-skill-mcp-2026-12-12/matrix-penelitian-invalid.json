@@ -1,0 +1,13 @@
+[
+  {
+    "case": "invalid",
+    "conversationId": "3f40529d-f6a6-4d33-a920-4b6995a67bfc",
+    "state": "active",
+    "assistant": "Mohon maaf, terdapat kendala pada berkas yang Anda unggah. Berkas **Surat Pengantar** harus dalam format **PDF**. \n\nSilakan unggah kembali Surat Pengantar Anda dalam format PDF agar saya dapat melanjutkan penyusunan draf pengajuan.",
+    "tools": [
+      "susun_draf_pengajuan:failed"
+    ],
+    "reviewCreated": false,
+    "submitted": 0
+  }
+]
