@@ -14,6 +14,7 @@ const BASE = {
   confirmationId: null,
   reviewVersion: 0,
   operation: null,
+  operationId: null,
   pendingArguments: null,
   validationFingerprint: null,
 } as const;

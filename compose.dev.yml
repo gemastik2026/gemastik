@@ -100,6 +100,9 @@ services:
       ]
     environment:
       NODE_ENV: development
+      LIGHTRAG_ADAPTER_URL: ${LIGHTRAG_ADAPTER_URL:-http://host.docker.internal:19621}
+      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN:-}
+      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET:-}
     volumes:
       - ./systems/platform/api:/usr/src/app/systems/platform/api
 
