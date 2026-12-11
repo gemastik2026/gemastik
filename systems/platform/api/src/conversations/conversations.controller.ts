@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import { isSecureAppUrl, type AppConfig } from "../config/configuration";
@@ -89,6 +89,22 @@ export class ConversationsController {
     const binding = this.binding(request);
     if (!binding) throw new AppError(401, "UNAUTHORIZED");
     return this.conversations.getConversation(conversationId, binding);
+  }
+
+  @Public()
+  @Get(":conversationId/services")
+  async services(
+    @Param("conversationId") conversationId: string,
+    @Query("query") query: string | undefined,
+    @Req() request: Request,
+  ) {
+    const binding = this.binding(request);
+    if (!binding) throw new AppError(401, "UNAUTHORIZED");
+    return this.conversations.searchServices({
+      conversationId,
+      bindingHash: binding,
+      query: (query ?? "").slice(0, 200),
+    });
   }
 
   @Public()

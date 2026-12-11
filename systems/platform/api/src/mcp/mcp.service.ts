@@ -13,7 +13,12 @@ import {
   parsePageWindow,
 } from "../common/pagination";
 import { resolveActiveInstitution } from "../common/resource-owner";
-import { callTool, checkConnection, discoverTools, type McpConnectionSecret } from "./mcp.gateway";
+import {
+  callTool,
+  checkConnection,
+  discoverConnection,
+  type McpConnectionSecret,
+} from "./mcp.gateway";
 import { credentialKeyFromBase64, encryptCredential } from "./mcp.crypto";
 import { validateMcpEndpoint, mcpEndpointOptions, McpEndpointError } from "./mcp.endpoint";
 
@@ -60,6 +65,7 @@ type McpToolDetailRow = {
   capabilityMetadata: unknown;
   discoveryRevision: number;
   active: boolean;
+  operationClass?: string;
 };
 
 type McpToolListRow = {
@@ -88,6 +94,115 @@ export type McpCollectionQuery = {
   pageSize?: string;
 };
 
+export type McpCatalogQuery = {
+  search?: string;
+  owner?: string;
+  status?: string;
+  mode?: string;
+  page?: string;
+  pageSize?: string;
+};
+
+type McpSkillCatalogRow = {
+  id: string;
+  connection_id: string;
+  connection_name: string;
+  connection_owner_scope: "platform" | "institution";
+  connection_institution_id: string | null;
+  institution_slug: string | null;
+  institution_name: string | null;
+  institution_status: "active" | "inactive" | null;
+  connection_status: string | null;
+  discovery_revision: number;
+  uri: string;
+  name: string;
+  description: string;
+  digest: string;
+  revision: number;
+  is_active: boolean;
+  resource_count: number;
+  updated_at: Date;
+};
+
+type McpSkillCatalogDetailRow = McpSkillCatalogRow & {
+  instructions: string;
+  resources: unknown;
+};
+
+function catalogResourceList(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((resource) => {
+    if (!resource || typeof resource !== "object" || Array.isArray(resource)) return [];
+    const item = resource as Record<string, unknown>;
+    const path = typeof item.path === "string" ? item.path : null;
+    const uri = typeof item.uri === "string" ? item.uri : null;
+    if (!path && !uri) return [];
+    return [
+      {
+        path: path ?? uri ?? "",
+        uri: uri ?? "",
+        mimeType: typeof item.mimeType === "string" ? item.mimeType : "application/octet-stream",
+        byteSize:
+          typeof item.byteSize === "number" && Number.isFinite(item.byteSize)
+            ? Math.max(0, Math.trunc(item.byteSize))
+            : 0,
+        content: typeof item.content === "string" ? item.content : null,
+      },
+    ];
+  });
+}
+
+function catalogItem(row: McpSkillCatalogRow) {
+  return {
+    id: row.id,
+    connectionId: row.connection_id,
+    connectionName: row.connection_name,
+    uri: row.uri,
+    name: row.name,
+    description: row.description,
+    digest: row.digest,
+    revision: row.revision,
+    isActive: row.is_active,
+    resourceCount: row.resource_count,
+    updatedAt: row.updated_at,
+    connection: {
+      id: row.connection_id,
+      name: row.connection_name,
+      status: row.connection_status,
+      discoveryRevision: row.discovery_revision,
+    },
+    owner: {
+      ownerScope: row.connection_owner_scope,
+      institutionId: row.connection_institution_id,
+      institutionSlug: row.institution_slug,
+      institutionName: row.institution_name,
+      institutionStatus: row.institution_status,
+    },
+  };
+}
+
+const catalogQuery = z.object({
+  search: z.string().trim().max(120).optional(),
+  owner: z.union([z.literal("platform"), z.literal("all"), z.uuid()]).optional(),
+  status: z.enum(["active", "all"]).default("active"),
+  mode: z.string().optional(),
+  page: z.string().optional(),
+  pageSize: z.string().optional(),
+});
+
+const catalogSelect = `
+  select s.id, s.connection_id, c.name as connection_name,
+         c.owner_scope::text as connection_owner_scope,
+         c.institution_id as connection_institution_id,
+         i.slug::text as institution_slug, i.name as institution_name,
+         i.status::text as institution_status, c.status::text as connection_status,
+         c.discovery_revision, s.uri, s.name, s.description, s.digest, s.revision,
+         s.is_active, jsonb_array_length(s.resources) as resource_count,
+         s.updated_at
+    from public.mcp_skills s
+    join public.mcp_connections c on c.id = s.connection_id
+    left join public.institutions i on i.id = c.institution_id`;
+
 type ManagedConnectionRow = Omit<
   ConnectionRow,
   "encrypted_credential" | "credential_iv" | "credential_tag"
@@ -96,12 +211,16 @@ type ManagedConnectionRow = Omit<
   institution_slug: string | null;
   institution_name: string | null;
   institution_status: "active" | "inactive" | null;
+  protocol_revision: string | null;
+  server_capabilities: Record<string, unknown>;
+  skills_revision: number;
 };
 
 const managedConnections = `
   select c.id, c.name, c.endpoint, c.reference_adapter, c.auth_type, c.status,
          c.discovery_revision, c.last_checked_at, c.owner_scope, c.institution_id,
          c.created_at, c.updated_at, c.health_metadata,
+         c.protocol_revision, c.server_capabilities, c.skills_revision,
          c.encrypted_credential is not null as credential_stored,
          i.slug::text as institution_slug, i.name as institution_name,
          i.status as institution_status
@@ -116,6 +235,9 @@ function connectionItem(row: ManagedConnectionRow) {
     authType: row.auth_type,
     status: row.status,
     discoveryRevision: row.discovery_revision,
+    protocolRevision: row.protocol_revision,
+    serverCapabilities: row.server_capabilities,
+    skillsRevision: row.skills_revision,
     lastCheckedAt: row.last_checked_at,
     owner: {
       ownerScope: row.owner_scope,
@@ -233,17 +355,126 @@ export class McpService {
     return resolveActiveInstitution(this.dataSource, institutionId);
   }
 
+  /**
+   * Read the stored MCP skill catalogue. Discovery is the only writer; opening
+   * the catalogue never contacts an institution MCP server.
+   */
+  async catalog(institutionId: string | null, input: McpCatalogQuery) {
+    const query = catalogQuery.parse(input);
+    const params: unknown[] = [];
+    const filters: string[] = [];
+    const bind = (value: unknown) => {
+      params.push(value);
+      return `$${String(params.length)}`;
+    };
+
+    if (institutionId !== null) {
+      filters.push(`c.owner_scope = 'institution' and c.institution_id = ${bind(institutionId)}`);
+    } else if (query.owner === "platform") {
+      filters.push("c.owner_scope = 'platform'");
+    } else if (query.owner && query.owner !== "all") {
+      filters.push(`c.owner_scope = 'institution' and c.institution_id = ${bind(query.owner)}`);
+    }
+    if (query.status === "active") filters.push("s.is_active = true");
+    if (query.search) {
+      filters.push(
+        `(s.name ilike ${bind("%" + query.search.replace(/[\\%_]/g, "\\$&") + "%")}
+          or s.description ilike $${String(params.length)})`,
+      );
+    }
+    const where = filters.length ? `where ${filters.join(" and ")}` : "";
+    const window = parsePageWindow(input, { pageSize: 25 });
+    const totals = await this.dataSource.query<Array<{ count: number }>>(
+      `select count(*)::int as count
+         from public.mcp_skills s
+         join public.mcp_connections c on c.id = s.connection_id
+         ${where}`,
+      params,
+    );
+    const totalItems = totals.at(0)?.count ?? 0;
+    const page = effectivePage(window.page, totalItems, window.pageSize);
+    const rows = await this.dataSource.query<McpSkillCatalogRow[]>(
+      `${catalogSelect}
+        ${where}
+        order by s.name asc, c.name asc, s.id asc
+        limit $${String(params.length + 1)} offset $${String(params.length + 2)}`,
+      [...params, window.pageSize, numberedPageOffset(page, window.pageSize)],
+    );
+    return {
+      ...numberedPage({
+        items: rows.map(catalogItem),
+        page,
+        pageSize: window.pageSize,
+        totalItems,
+      }),
+      filtered: Boolean(query.search || query.owner),
+    };
+  }
+
+  async catalogEntry(institutionId: string | null, skillId: string) {
+    const params: unknown[] = [skillId];
+    let scope = "";
+    if (institutionId !== null) {
+      params.push(institutionId);
+      scope = `and c.owner_scope = 'institution' and c.institution_id = $2`;
+    }
+    const rows = await this.dataSource.query<McpSkillCatalogDetailRow[]>(
+      `select s.id, s.connection_id, c.name as connection_name,
+              c.owner_scope::text as connection_owner_scope,
+              c.institution_id as connection_institution_id,
+              i.slug::text as institution_slug, i.name as institution_name,
+              i.status::text as institution_status, c.status::text as connection_status,
+              c.discovery_revision, s.uri, s.name, s.description,
+              s.instructions, s.digest, s.revision, s.is_active, s.resources,
+              jsonb_array_length(s.resources) as resource_count, s.updated_at
+         from public.mcp_skills s
+         join public.mcp_connections c on c.id = s.connection_id
+         left join public.institutions i on i.id = c.institution_id
+        where s.id = $1 ${scope}
+        limit 1`,
+      params,
+    );
+    const row = rows.at(0);
+    if (!row) throw new AppError(404, "MCP_SKILL_NOT_FOUND");
+    return {
+      skill: catalogItem(row),
+      instructions: row.instructions,
+      resources: catalogResourceList(row.resources),
+    };
+  }
+
   async detail(
     institutionId: string | null,
     connectionId: string,
     input?: { page?: number; pageSize?: number },
   ) {
     const row = await this.managedConnection(institutionId, connectionId);
+    const skills = await this.dataSource
+      .query<
+        Array<{
+          id: string;
+          uri: string;
+          name: string;
+          description: string;
+          digest: string;
+          revision: number;
+          is_active: boolean;
+          resources: unknown;
+        }>
+      >(
+        `select id, uri, name, description, digest, revision, is_active, resources
+           from public.mcp_skills
+          where connection_id = $1
+          order by name, uri`,
+        [connectionId],
+      )
+      .catch(() => []);
     if (!input) {
       const tools = await this.dataSource.query<McpToolDetailRow[]>(
         `select id, name, qualified_name as "qualifiedName", description,
                 input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
-                discovery_revision as "discoveryRevision", is_active as active
+                discovery_revision as "discoveryRevision", is_active as active,
+                operation_class as "operationClass"
            from public.mcp_tools
           where connection_id = $1 and discovery_revision = $2
           order by name, id`,
@@ -257,6 +488,7 @@ export class McpService {
           healthMetadata: row.health_metadata,
         },
         tools,
+        skills,
       };
     }
     const pageSize = Math.min(Math.max(input.pageSize ?? 25, 1), 100);
@@ -272,7 +504,8 @@ export class McpService {
     const tools = await this.dataSource.query<McpToolDetailRow[]>(
       `select id, name, qualified_name as "qualifiedName", description,
               input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
-              discovery_revision as "discoveryRevision", is_active as active
+              discovery_revision as "discoveryRevision", is_active as active,
+              operation_class as "operationClass"
          from public.mcp_tools
         where connection_id = $1 and discovery_revision = $2
         order by name, id
@@ -287,6 +520,7 @@ export class McpService {
         healthMetadata: row.health_metadata,
       },
       tools,
+      skills,
       toolsPage: numberedPage({ items: tools, page, pageSize, totalItems }),
     };
   }
@@ -489,19 +723,27 @@ export class McpService {
   async discover(input: { actorId: string; institutionId: string | null; connectionId: string }) {
     const secret = await this.loadSecret(input.institutionId, input.connectionId);
     try {
-      const result = await discoverTools(secret, this.key);
-      const revision = await this.dataSource.query<Array<{ replace_mcp_discovery: number }>>(
-        `select public.replace_mcp_discovery($1::uuid, $2::uuid, $3::jsonb, $4::jsonb)`,
+      const result = await discoverConnection(secret, this.key);
+      const revision = await this.dataSource.query<Array<{ replace_mcp_discovery_v2: number }>>(
+        `select public.replace_mcp_discovery_v2(
+           $1::uuid, $2::uuid, $3::jsonb, $4::jsonb, $5::text, $6::jsonb, $7::jsonb
+         )`,
         [
           input.actorId,
           input.connectionId,
           JSON.stringify(result.tools),
+          JSON.stringify(result.skills),
+          result.protocolRevision,
+          JSON.stringify(result.serverCapabilities),
           JSON.stringify(result.health),
         ],
       );
       return {
-        revision: revision[0]?.replace_mcp_discovery,
+        revision: revision[0]?.replace_mcp_discovery_v2,
         tools: result.tools,
+        skills: result.skills,
+        protocolRevision: result.protocolRevision,
+        serverCapabilities: result.serverCapabilities,
         health: result.health,
       };
     } catch (error) {
@@ -553,6 +795,21 @@ export class McpService {
     await this.dataSource.query(
       `select public.set_mcp_tool_active($1::uuid, $2::uuid, $3::uuid, $4::boolean)`,
       [input.actorId, rows[0].connection_id, input.toolId, input.isActive],
+    );
+    return { ok: true };
+  }
+
+  async setSkillActive(input: {
+    actorId: string;
+    institutionId: string | null;
+    connectionId: string;
+    skillId: string;
+    isActive: boolean;
+  }) {
+    await this.managedConnection(input.institutionId, input.connectionId);
+    await this.dataSource.query(
+      `select public.set_mcp_skill_active($1::uuid, $2::uuid, $3::uuid, $4::boolean)`,
+      [input.actorId, input.connectionId, input.skillId, input.isActive],
     );
     return { ok: true };
   }

@@ -7,8 +7,9 @@ import { ConversationsService } from "./conversations.service";
 import { OllamaService } from "./ollama.service";
 import { AgentRuntimeService } from "./agent/agent-runtime.service";
 import { AgentMcpLoader } from "./agent/agent-mcp";
-import { PpidOperationsService } from "./agent/ppid-operations.service";
+import { AgentOperationsService } from "./agent/ppid-operations.service";
 import { SkillRuntimeLoader } from "./agent/skill-runtime";
+import { ServiceRegistryService } from "./agent/service-registry.service";
 
 @Module({
   imports: [AuthModule, StorageModule, KnowledgeModule],
@@ -18,8 +19,9 @@ import { SkillRuntimeLoader } from "./agent/skill-runtime";
     OllamaService,
     AgentRuntimeService,
     AgentMcpLoader,
-    PpidOperationsService,
+    AgentOperationsService,
     SkillRuntimeLoader,
+    ServiceRegistryService,
   ],
   exports: [ConversationsService],
 })

@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from "vitest";
+import { McpService } from "../../src/mcp/mcp.service";
+
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "00000000-0000-4000-8000-000000000001",
+    connection_id: "00000000-0000-4000-8000-000000000002",
+    connection_name: "MCP PPID",
+    connection_owner_scope: "institution",
+    connection_institution_id: "00000000-0000-4000-8000-000000000003",
+    institution_slug: "ppid",
+    institution_name: "PPID",
+    institution_status: "active",
+    connection_status: "healthy",
+    discovery_revision: 4,
+    uri: "skill://ppid/informasi/SKILL.md",
+    name: "informasi",
+    description: "Panduan informasi",
+    digest: "digest-4",
+    revision: 4,
+    is_active: true,
+    resource_count: 1,
+    updated_at: new Date("2026-12-11T00:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+function serviceFor(rows: unknown[]) {
+  const calls: Array<{ sql: string; params: unknown[] }> = [];
+  const dataSource = {
+    query: vi.fn(async (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params });
+      if (sql.includes("count(*)")) return [{ count: rows.length }];
+      return rows;
+    }),
+  };
+  const configService = {
+    getOrThrow: () => ({ MCP_CREDENTIAL_KEY_BASE64: Buffer.alloc(32).toString("base64") }),
+  };
+  const service = new McpService(dataSource as never, configService as never);
+  return { service, calls };
+}
+
+describe("MCP skill catalogue reads", () => {
+  it("lists brief metadata inside the institution scope without selecting instructions", async () => {
+    const { service, calls } = serviceFor([row()]);
+    const result = await service.catalog("00000000-0000-4000-8000-000000000003", {
+      search: "informasi",
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      id: "00000000-0000-4000-8000-000000000001",
+      connectionName: "MCP PPID",
+      revision: 4,
+      isActive: true,
+    });
+    const listCall = calls.find((call) => call.sql.includes("from public.mcp_skills s"));
+    expect(listCall?.sql).toContain("c.owner_scope = 'institution'");
+    expect(listCall?.sql).not.toContain("s.instructions");
+    expect(listCall?.params[0]).toBe("00000000-0000-4000-8000-000000000003");
+  });
+
+  it("applies the platform owner filter when no institution session is present", async () => {
+    const { service, calls } = serviceFor([row({ connection_owner_scope: "platform" })]);
+    await service.catalog(null, { owner: "platform", status: "all" });
+
+    const listCall = calls.find((call) => call.sql.includes("from public.mcp_skills s"));
+    expect(listCall?.sql).toContain("c.owner_scope = 'platform'");
+    expect(listCall?.sql).not.toContain("s.is_active = true");
+  });
+
+  it("loads instructions and references only on detail", async () => {
+    const { service } = serviceFor([
+      row({
+        instructions: "# Panduan",
+        resources: [
+          {
+            uri: "skill://ppid/informasi/references/alur.md",
+            path: "references/alur.md",
+            mimeType: "text/markdown",
+            byteSize: 12,
+            content: "Isi referensi",
+          },
+        ],
+      }),
+    ]);
+
+    const detail = await service.catalogEntry(
+      "00000000-0000-4000-8000-000000000003",
+      "00000000-0000-4000-8000-000000000001",
+    );
+    expect(detail.instructions).toBe("# Panduan");
+    expect(detail.resources).toEqual([
+      {
+        path: "references/alur.md",
+        uri: "skill://ppid/informasi/references/alur.md",
+        mimeType: "text/markdown",
+        byteSize: 12,
+        content: "Isi referensi",
+      },
+    ]);
+  });
+
+  it("does not reveal a skill outside the institution scope", async () => {
+    const { service } = serviceFor([]);
+    await expect(
+      service.catalogEntry(
+        "00000000-0000-4000-8000-000000000099",
+        "00000000-0000-4000-8000-000000000001",
+      ),
+    ).rejects.toMatchObject({ status: 404, code: "MCP_SKILL_NOT_FOUND" });
+  });
+});

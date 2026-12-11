@@ -3,6 +3,11 @@ import type { InformationRequestDraft, ObjectionDraft, PpidClient } from "./clie
 import { projectSafeStatus, projectSafeStatusPage, assertSafeOutput } from "./projection.js";
 import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
 import type { PpidContractValidators } from "./contracts.js";
+import {
+  PPID_INFORMATION_REVIEW_METADATA,
+  PPID_OBJECTION_REVIEW_METADATA,
+  registerPpidSkills,
+} from "./skill.js";
 import { z } from "zod";
 
 const draftSchema = z.object({
@@ -332,6 +337,10 @@ function registerPpidTools(
         idempotentHint: true,
         openWorldHint: false,
       },
+      _meta: {
+        "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/skillUri": "skill://ppid/permohonan-informasi/SKILL.md",
+      },
     },
     async (input, { signal }) => {
       try {
@@ -374,8 +383,12 @@ function registerPpidTools(
         openWorldHint: false,
       },
       _meta: {
+        "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": "ppid.validate_information_request",
+        "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": informationRequestDocumentPolicy,
+        "gov.gemastik/review": PPID_INFORMATION_REVIEW_METADATA,
+        "gov.gemastik/skillUri": "skill://ppid/permohonan-informasi/SKILL.md",
       },
     },
     async (input, { signal }) => {
@@ -416,6 +429,10 @@ function registerPpidTools(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/skillUri": "skill://ppid/keberatan-informasi/SKILL.md",
       },
     },
     async (input, { signal }) => {
@@ -460,8 +477,12 @@ function registerPpidTools(
         openWorldHint: false,
       },
       _meta: {
+        "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": "ppid.validate_objection",
+        "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": objectionDocumentPolicy,
+        "gov.gemastik/review": PPID_OBJECTION_REVIEW_METADATA,
+        "gov.gemastik/skillUri": "skill://ppid/keberatan-informasi/SKILL.md",
       },
     },
     async (input, { signal }) => {
@@ -623,8 +644,18 @@ export function createPpidMcpServer(
 ): McpServer {
   const server = new McpServer(
     { name: "ppid-mcp-server", version: "2.0.0" },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: {
+        tools: {},
+        resources: { listChanged: false },
+        experimental: {
+          "io.modelcontextprotocol/skills": { revision: "2026-07-28" },
+          "io.modelcontextprotocol/files": { mode: "out-of-band", revision: "draft" },
+        },
+      },
+    },
   );
+  registerPpidSkills(server);
   registerPpidTools(server, client, contracts);
   return server;
 }

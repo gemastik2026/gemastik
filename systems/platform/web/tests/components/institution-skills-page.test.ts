@@ -8,11 +8,11 @@ const pagePath = path.join(
 );
 
 describe("institution Skills page", () => {
-  it("explains how Skills are organized and guided", () => {
+  it("renders the institution-scoped MCP Skill catalogue", () => {
     const source = fs.readFileSync(pagePath, "utf8");
 
-    expect(source).toContain(
-      "Kelola koleksi Skill untuk instansi Anda. Setiap Skill disimpan dalam folder terpisah dan menggunakan file SKILL.md sebagai panduan utama untuk menentukan fungsi serta cara penggunaannya.",
-    );
+    expect(source).toContain('title="Katalog Skill MCP"');
+    expect(source).toContain("getMcpCatalogPage");
+    expect(source).toContain("management.scope.institutionId");
   });
 });

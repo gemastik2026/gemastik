@@ -286,18 +286,17 @@ describe("platform database migrations", () => {
   });
 });
 
-describe("Agent Skill Studio source contract", () => {
-  it("provides the Skill Studio pages", () => {
+describe("MCP Skill catalogue source contract", () => {
+  it("provides the read-only catalogue pages", () => {
     const root = process.cwd();
     for (const file of [
-      "app/(management)/workspace/[institutionSlug]/skills/new/page.tsx",
+      "app/(management)/platform/skills/page.tsx",
+      "app/(management)/platform/skills/[skillId]/page.tsx",
+      "app/(management)/workspace/[institutionSlug]/skills/page.tsx",
       "app/(management)/workspace/[institutionSlug]/skills/[skillId]/page.tsx",
-      "components/skill-studio/skill-studio.tsx",
-      "lib/skills/exporter.ts",
-      "lib/skills/archive.ts",
-      "lib/skills/proposal.ts",
-      "lib/skills/validator.ts",
-      "lib/skills/skill-md.ts",
+      "components/mcp/skill-catalog.tsx",
+      "components/mcp/skill-detail.tsx",
+      "lib/mcp/catalog.ts",
     ]) {
       expect(fs.existsSync(path.join(root, file)), file).toBe(true);
     }
@@ -307,11 +306,21 @@ describe("Agent Skill Studio source contract", () => {
   });
 });
 
-describe("Skill Creator retirement contract", () => {
+describe("Local Skill management retirement contract", () => {
   const root = process.cwd();
 
-  it("removes Creator pages, API routes, UI, and library modules", () => {
+  it("removes the Skill editor, import/export helpers, and write actions", () => {
     for (const relative of [
+      "app/(management)/platform/skills/actions.ts",
+      "app/(management)/platform/skills/[skillId]/download",
+      "app/(management)/platform/skills/[skillId]/files",
+      "app/(management)/workspace/[institutionSlug]/skills/actions.ts",
+      "app/(management)/workspace/[institutionSlug]/skills/studio-actions.ts",
+      "app/(management)/workspace/[institutionSlug]/skills/[skillId]/download",
+      "app/(management)/workspace/[institutionSlug]/skills/[skillId]/files",
+      "components/skill-studio",
+      "components/agents/skill-collection.tsx",
+      "lib/skills",
       "app/(management)/platform/skills/creator",
       "app/(management)/workspace/[institutionSlug]/skills/creator",
       "app/api/skill-creator",
@@ -324,13 +333,12 @@ describe("Skill Creator retirement contract", () => {
     }
   });
 
-  it("keeps the manual Skill editor available", () => {
-    for (const relative of [
-      "app/(management)/platform/skills/new/page.tsx",
-      "app/(management)/platform/skills/[skillId]/page.tsx",
-    ]) {
-      expect(fs.existsSync(path.join(root, relative)), relative).toBe(true);
-    }
+  it("redirects the old create route to the catalogue", () => {
+    const source = fs.readFileSync(
+      path.join(root, "app/(management)/platform/skills/new/page.tsx"),
+      "utf8",
+    );
+    expect(source).toContain('redirect("/platform/skills")');
   });
 });
 

@@ -49,6 +49,7 @@ export type ClientAction =
   | { type: "consent_sent"; accepted: boolean }
   | { type: "review_sent"; accepted: boolean }
   | { type: "confirm_sent"; accepted: boolean }
+  | { type: "cancel_sent" }
   | { type: "pending_turn_stored"; pending: PendingTurn }
   | { type: "pending_turn_cleared" }
   | { type: "reloading" }
@@ -203,6 +204,15 @@ export function govAgentReducer(
     case "review_sent":
     case "confirm_sent":
       return { ...state, status: "streaming" };
+
+    case "cancel_sent":
+      return {
+        ...state,
+        status: "streaming",
+        conversation: state.conversation
+          ? { ...state.conversation, prompt: null }
+          : state.conversation,
+      };
 
     case "pending_turn_stored":
       return { ...state, lastPendingTurn: action.pending };
