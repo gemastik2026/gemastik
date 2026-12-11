@@ -1,0 +1,697 @@
+{
+  "key": "dpmptsp:izin-tenaga-kesehatan",
+  "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+  "state": "completed",
+  "transcript": [
+    {
+      "step": "intro",
+      "assistant": "Saya menemukan layanan yang relevan untuk kebutuhan Anda:\n\n*   **Izin Tenaga Kesehatan** (Instansi: DPMPTSP): Layanan untuk mengurus izin praktik tenaga kesehatan atau medis, termasuk bidan, perawat, apoteker, dan dokter di fasilitas kesehatan.\n*   **Status Pengajuan DPMPTSP** (Instansi: DPMPTSP): Layanan untuk mengecek status pengajuan izin yang sudah berjalan (seperti izin tenaga kesehatan).\n\nApakah Anda ingin **mengajukan izin baru** atau **mengecek status pengajuan** yang sudah ada?",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 0
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Saya menemukan layanan yang relevan untuk kebutuhan Anda:\n\n*   **Izin Tenaga Kesehatan** (Instansi: DPMPTSP): Layanan untuk mengurus izin praktik tenaga kesehatan atau medis, termasuk bidan, perawat, apoteker, dan dokter di fasilitas kesehatan.\n*   **Status Pengajuan DPMPTSP** (Instansi: DPMPTSP): Layanan untuk mengecek status pengajuan izin yang sudah berjalan (seperti izin tenaga kesehatan).\n\nApakah Anda ingin **mengajukan izin baru** atau **mengecek status pengajuan** yang sudah ada?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "1489364b-e16b-4cf5-ba7d-c7ae0890c4f8",
+          "finalState": "active",
+          "snapshotVersion": 1
+        }
+      ]
+    },
+    {
+      "step": "apply",
+      "assistant": "Saya menemukan layanan yang relevan untuk kebutuhan Anda:\n\n*   **Izin Tenaga Kesehatan** (Instansi: DPMPTSP): Layanan untuk mengurus izin praktik tenaga kesehatan atau medis, termasuk bidan, perawat, apoteker, dan dokter di fasilitas kesehatan.\n*   **Status Pengajuan DPMPTSP** (Instansi: DPMPTSP): Layanan untuk mengecek status pengajuan izin yang sudah berjalan (seperti izin tenaga kesehatan).\n\nApakah Anda ingin **mengajukan izin baru** atau **mengecek status pengajuan** yang sudah ada?",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "439b6a5d-d02e-4d3f-87aa-50c600fd69b8",
+          "serviceId": "d1d3fd8b-d905-49b1-a264-abf21caa67ef",
+          "serviceName": "Izin Tenaga Kesehatan",
+          "institution": "DPMPTSP",
+          "summary": "Izin praktik tenaga kesehatan atau tenaga medis: bidan, perawat, apoteker, dokter. Mengurus izin praktik di fasilitas kesehatan. Petakan profesi dan jelaskan tahap eksternal sesuai respons instansi. Tiket hanya bukti penerimaan pengajuan.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T22:36:22.554Z"
+        }
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 1
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_confirmation"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "service_offer",
+            "offerId": "439b6a5d-d02e-4d3f-87aa-50c600fd69b8",
+            "serviceId": "d1d3fd8b-d905-49b1-a264-abf21caa67ef",
+            "serviceName": "Izin Tenaga Kesehatan",
+            "institution": "DPMPTSP",
+            "summary": "Izin praktik tenaga kesehatan atau tenaga medis: bidan, perawat, apoteker, dokter. Mengurus izin praktik di fasilitas kesehatan. Petakan profesi dan jelaskan tahap eksternal sesuai respons instansi. Tiket hanya bukti penerimaan pengajuan.",
+            "switchingFrom": null,
+            "expiresAt": "2026-12-11T22:36:22.554Z"
+          }
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Baik, saya telah menawarkan layanan **Izin Tenaga Kesehatan** dari **DPMPTSP**.\n\nApakah Anda setuju untuk melanjutkan pengajuan layanan ini?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_confirmation",
+          "snapshotVersion": 2
+        }
+      ]
+    },
+    {
+      "step": "accept offer",
+      "assistant": "Layanan Izin Tenaga Kesehatan dari DPMPTSP aktif.",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 2
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "79d7678a-9fdd-4144-a04d-b656b2a6e73f",
+          "finalState": "active",
+          "snapshotVersion": 3
+        }
+      ]
+    },
+    {
+      "step": "data",
+      "assistant": "Data Anda telah kami terima dan dinyatakan valid. Untuk melanjutkan pengajuan Izin Tenaga Kesehatan, silakan unggah dokumen-dokumen berikut:\n\n1. **Identitas pemohon** (format pdf/jpeg/png, maks 5 MiB)\n2. **Ijazah atau sertifikat profesi** (format pdf, maks 10 MiB)\n3. **Rekomendasi praktik** (format pdf, maks 5 MiB)\n\nSilakan kirimkan berkas-berkas tersebut agar dapat kami proses ke tahap berikutnya.",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 3
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "prepare_submit_health_worker_permit",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Data Anda telah kami terima dan dinyatakan valid. Untuk melanjutkan pengajuan Izin Tenaga Kesehatan, silakan unggah dokumen-dokumen berikut:\n\n1. **Identitas pemohon** (format pdf/jpeg/png, maks 5 MiB)\n2. **Ijazah atau sertifikat profesi** (format pdf, maks 10 MiB)\n3. **Rekomendasi praktik** (format pdf, maks 5 MiB)\n\nSilakan kirimkan berkas-berkas tersebut agar dapat kami proses ke tahap berikutnya."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "8e5927c7-a6c2-45a0-9694-69f1a5bcae9a",
+          "finalState": "active",
+          "snapshotVersion": 4
+        }
+      ]
+    },
+    {
+      "step": "documents",
+      "attachments": [
+        {
+          "id": "fc983f3a-ae8c-4413-92e6-c75a070a2b83",
+          "status": {
+            "transportState": "ready",
+            "contextState": "ready",
+            "failureCode": null
+          }
+        },
+        {
+          "id": "f7f6b9ad-14e0-4895-a36e-56c302d0f63b",
+          "status": {
+            "transportState": "ready",
+            "contextState": "ready",
+            "failureCode": null
+          }
+        },
+        {
+          "id": "551cc962-a3c4-470f-9c42-f2ff02210a26",
+          "status": {
+            "transportState": "ready",
+            "contextState": "ready",
+            "failureCode": null
+          }
+        }
+      ],
+      "assistant": "Data Anda telah kami terima dan dinyatakan valid. Untuk melanjutkan pengajuan Izin Tenaga Kesehatan, silakan unggah dokumen-dokumen berikut:\n\n1. **Identitas pemohon** (format pdf/jpeg/png, maks 5 MiB)\n2. **Ijazah atau sertifikat profesi** (format pdf, maks 10 MiB)\n3. **Rekomendasi praktik** (format pdf, maks 5 MiB)\n\nSilakan kirimkan berkas-berkas tersebut agar dapat kami proses ke tahap berikutnya.",
+      "prompts": [
+        {
+          "kind": "review_consent",
+          "consentId": "af2f14f5-66f9-4450-822a-6777cb1f3f75",
+          "operation": "dpmptsp.submit_health_worker_permit",
+          "reviewVersion": 1,
+          "institution": "DPMPTSP",
+          "service": "Izin Tenaga Kesehatan",
+          "action": "Kirim pengajuan Izin Tenaga Kesehatan",
+          "consequence": "Setelah dikirim, DPMPTSP Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada DPMPTSP Bojonegoro.",
+          "operationId": "e7d80e0c-6052-4360-93eb-f6b512455d81",
+          "expiresAt": "2026-12-11T22:51:42.036Z",
+          "documents": [
+            {
+              "fieldKey": "identity",
+              "label": "Identitas pemohon",
+              "required": true
+            },
+            {
+              "fieldKey": "diploma",
+              "label": "Ijazah atau sertifikat profesi",
+              "required": true
+            },
+            {
+              "fieldKey": "practice_recommendation",
+              "label": "Rekomendasi praktik",
+              "required": true
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "applicant_name",
+              "label": "Nama tenaga kesehatan",
+              "value": "Siti Aminah"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3515000000000301"
+            },
+            {
+              "fieldKey": "profession",
+              "label": "Profesi",
+              "value": "midwife"
+            },
+            {
+              "fieldKey": "facility_name",
+              "label": "Nama fasilitas",
+              "value": "Klinik Sehat"
+            },
+            {
+              "fieldKey": "service_address",
+              "label": "Alamat praktik",
+              "value": "Jalan Sehat 3 Bojonegoro"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "fc983f3a-ae8c-4413-92e6-c75a070a2b83",
+              "displayName": "identitas-pemohon.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "identity",
+              "label": "Identitas pemohon",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "f7f6b9ad-14e0-4895-a36e-56c302d0f63b",
+              "displayName": "ijazah-bidan.pdf",
+              "detectedMime": "application/pdf",
+              "byteSize": 589,
+              "fieldKey": "diploma",
+              "label": "Ijazah atau sertifikat profesi",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "551cc962-a3c4-470f-9c42-f2ff02210a26",
+              "displayName": "rekomendasi-praktik.pdf",
+              "detectedMime": "application/pdf",
+              "byteSize": 589,
+              "fieldKey": "practice_recommendation",
+              "label": "Rekomendasi praktik",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 4
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_consent"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "review_consent",
+            "consentId": "af2f14f5-66f9-4450-822a-6777cb1f3f75",
+            "operation": "dpmptsp.submit_health_worker_permit",
+            "reviewVersion": 1,
+            "institution": "DPMPTSP",
+            "service": "Izin Tenaga Kesehatan",
+            "action": "Kirim pengajuan Izin Tenaga Kesehatan",
+            "consequence": "Setelah dikirim, DPMPTSP Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada DPMPTSP Bojonegoro.",
+            "operationId": "e7d80e0c-6052-4360-93eb-f6b512455d81",
+            "expiresAt": "2026-12-11T22:51:42.036Z",
+            "documents": [
+              {
+                "fieldKey": "identity",
+                "label": "Identitas pemohon",
+                "required": true
+              },
+              {
+                "fieldKey": "diploma",
+                "label": "Ijazah atau sertifikat profesi",
+                "required": true
+              },
+              {
+                "fieldKey": "practice_recommendation",
+                "label": "Rekomendasi praktik",
+                "required": true
+              }
+            ],
+            "fields": [
+              {
+                "fieldKey": "applicant_name",
+                "label": "Nama tenaga kesehatan",
+                "value": "Siti Aminah"
+              },
+              {
+                "fieldKey": "nik",
+                "label": "NIK",
+                "value": "3515000000000301"
+              },
+              {
+                "fieldKey": "profession",
+                "label": "Profesi",
+                "value": "midwife"
+              },
+              {
+                "fieldKey": "facility_name",
+                "label": "Nama fasilitas",
+                "value": "Klinik Sehat"
+              },
+              {
+                "fieldKey": "service_address",
+                "label": "Alamat praktik",
+                "value": "Jalan Sehat 3 Bojonegoro"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "fc983f3a-ae8c-4413-92e6-c75a070a2b83",
+                "displayName": "identitas-pemohon.png",
+                "detectedMime": "image/png",
+                "byteSize": 70,
+                "fieldKey": "identity",
+                "label": "Identitas pemohon",
+                "eligible": true,
+                "reasons": []
+              },
+              {
+                "id": "f7f6b9ad-14e0-4895-a36e-56c302d0f63b",
+                "displayName": "ijazah-bidan.pdf",
+                "detectedMime": "application/pdf",
+                "byteSize": 589,
+                "fieldKey": "diploma",
+                "label": "Ijazah atau sertifikat profesi",
+                "eligible": true,
+                "reasons": []
+              },
+              {
+                "id": "551cc962-a3c4-470f-9c42-f2ff02210a26",
+                "displayName": "rekomendasi-praktik.pdf",
+                "detectedMime": "application/pdf",
+                "byteSize": 589,
+                "fieldKey": "practice_recommendation",
+                "label": "Rekomendasi praktik",
+                "eligible": true,
+                "reasons": []
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Terima kasih. Berkas Anda telah kami terima untuk diproses.\n\nSilakan tinjau kembali ringkasan pengajuan Anda pada kartu review yang muncul di layar. Jika semua data dan dokumen sudah benar, silakan klik tombol **Konfirmasi** pada kartu tersebut untuk mengirimkan pengajuan Anda ke DPMPTSP Bojonegoro."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_consent",
+          "snapshotVersion": 5
+        }
+      ]
+    },
+    {
+      "step": "consent",
+      "assistant": "Data Anda telah kami terima dan dinyatakan valid. Untuk melanjutkan pengajuan Izin Tenaga Kesehatan, silakan unggah dokumen-dokumen berikut:\n\n1. **Identitas pemohon** (format pdf/jpeg/png, maks 5 MiB)\n2. **Ijazah atau sertifikat profesi** (format pdf, maks 10 MiB)\n3. **Rekomendasi praktik** (format pdf, maks 5 MiB)\n\nSilakan kirimkan berkas-berkas tersebut agar dapat kami proses ke tahap berikutnya.",
+      "prompts": [
+        {
+          "kind": "review",
+          "operation": "dpmptsp.submit_health_worker_permit",
+          "reviewVersion": 1,
+          "institution": "DPMPTSP",
+          "service": "Izin Tenaga Kesehatan",
+          "action": "Kirim pengajuan Izin Tenaga Kesehatan",
+          "consequence": "Setelah dikirim, DPMPTSP Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada DPMPTSP Bojonegoro.",
+          "operationId": "e7d80e0c-6052-4360-93eb-f6b512455d81",
+          "expiresAt": "2026-12-11T22:51:42.036Z",
+          "documents": [
+            {
+              "fieldKey": "identity",
+              "label": "Identitas pemohon",
+              "required": true
+            },
+            {
+              "fieldKey": "diploma",
+              "label": "Ijazah atau sertifikat profesi",
+              "required": true
+            },
+            {
+              "fieldKey": "practice_recommendation",
+              "label": "Rekomendasi praktik",
+              "required": true
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "applicant_name",
+              "label": "Nama tenaga kesehatan",
+              "value": "Siti Aminah"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3515000000000301"
+            },
+            {
+              "fieldKey": "profession",
+              "label": "Profesi",
+              "value": "midwife"
+            },
+            {
+              "fieldKey": "facility_name",
+              "label": "Nama fasilitas",
+              "value": "Klinik Sehat"
+            },
+            {
+              "fieldKey": "service_address",
+              "label": "Alamat praktik",
+              "value": "Jalan Sehat 3 Bojonegoro"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "fc983f3a-ae8c-4413-92e6-c75a070a2b83",
+              "displayName": "identitas-pemohon.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "identity",
+              "label": "Identitas pemohon",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "f7f6b9ad-14e0-4895-a36e-56c302d0f63b",
+              "displayName": "ijazah-bidan.pdf",
+              "detectedMime": "application/pdf",
+              "byteSize": 589,
+              "fieldKey": "diploma",
+              "label": "Ijazah atau sertifikat profesi",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "551cc962-a3c4-470f-9c42-f2ff02210a26",
+              "displayName": "rekomendasi-praktik.pdf",
+              "detectedMime": "application/pdf",
+              "byteSize": 589,
+              "fieldKey": "practice_recommendation",
+              "label": "Rekomendasi praktik",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 5
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_review"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "review",
+            "operation": "dpmptsp.submit_health_worker_permit",
+            "reviewVersion": 1,
+            "institution": "DPMPTSP",
+            "service": "Izin Tenaga Kesehatan",
+            "action": "Kirim pengajuan Izin Tenaga Kesehatan",
+            "consequence": "Setelah dikirim, DPMPTSP Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada DPMPTSP Bojonegoro.",
+            "operationId": "e7d80e0c-6052-4360-93eb-f6b512455d81",
+            "expiresAt": "2026-12-11T22:51:42.036Z",
+            "documents": [
+              {
+                "fieldKey": "identity",
+                "label": "Identitas pemohon",
+                "required": true
+              },
+              {
+                "fieldKey": "diploma",
+                "label": "Ijazah atau sertifikat profesi",
+                "required": true
+              },
+              {
+                "fieldKey": "practice_recommendation",
+                "label": "Rekomendasi praktik",
+                "required": true
+              }
+            ],
+            "fields": [
+              {
+                "fieldKey": "applicant_name",
+                "label": "Nama tenaga kesehatan",
+                "value": "Siti Aminah"
+              },
+              {
+                "fieldKey": "nik",
+                "label": "NIK",
+                "value": "3515000000000301"
+              },
+              {
+                "fieldKey": "profession",
+                "label": "Profesi",
+                "value": "midwife"
+              },
+              {
+                "fieldKey": "facility_name",
+                "label": "Nama fasilitas",
+                "value": "Klinik Sehat"
+              },
+              {
+                "fieldKey": "service_address",
+                "label": "Alamat praktik",
+                "value": "Jalan Sehat 3 Bojonegoro"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "fc983f3a-ae8c-4413-92e6-c75a070a2b83",
+                "displayName": "identitas-pemohon.png",
+                "detectedMime": "image/png",
+                "byteSize": 70,
+                "fieldKey": "identity",
+                "label": "Identitas pemohon",
+                "eligible": true,
+                "reasons": []
+              },
+              {
+                "id": "f7f6b9ad-14e0-4895-a36e-56c302d0f63b",
+                "displayName": "ijazah-bidan.pdf",
+                "detectedMime": "application/pdf",
+                "byteSize": 589,
+                "fieldKey": "diploma",
+                "label": "Ijazah atau sertifikat profesi",
+                "eligible": true,
+                "reasons": []
+              },
+              {
+                "id": "551cc962-a3c4-470f-9c42-f2ff02210a26",
+                "displayName": "rekomendasi-praktik.pdf",
+                "detectedMime": "application/pdf",
+                "byteSize": 589,
+                "fieldKey": "practice_recommendation",
+                "label": "Rekomendasi praktik",
+                "eligible": true,
+                "reasons": []
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_review",
+          "snapshotVersion": 6
+        }
+      ]
+    },
+    {
+      "step": "review",
+      "assistant": "Pengajuan Anda telah terdaftar dengan nomor DPM-2026-CF649E26. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "2d94d9b2-24ae-4ef9-a03b-dcba2eafefde",
+          "snapshotVersion": 6
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "executing_tool"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dpmptsp_submit_health_worker_permit",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dpmptsp_submit_health_worker_permit",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "completed"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "50a5bbae-4644-44e5-937f-79bbd6fd0c47",
+          "finalState": "completed",
+          "snapshotVersion": 7
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import type { ResourceOwnerScope, ResourceScope } from "./scope";
+import { scopeBasePath, type ResourceOwnerScope, type ResourceScope } from "./scope";
 
 /** Portal domains that carry owner-scoped collections in the management UI. */
 export type ResourcePortalDomain = "skills" | "mcp" | "knowledge" | "scraping";
@@ -80,6 +80,10 @@ export function resourceRevalidationPaths(input: {
 }): string[] {
   const platform = resourcePortalBasePath(input.domain, null);
   const paths = [platform];
+  // The workspace/platform overview summarizes resource status, so a mutation
+  // must invalidate the destination summary as well as the collection/detail.
+  const overview = scopeBasePath(input.scope);
+  if (!paths.includes(overview)) paths.push(overview);
   const workspace =
     input.scope.kind === "institution"
       ? resourcePortalBasePath(input.domain, input.scope.institutionSlug)

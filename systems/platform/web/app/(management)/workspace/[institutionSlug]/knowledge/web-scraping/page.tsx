@@ -29,8 +29,8 @@ export default async function ScrapeJobsPage({ params, searchParams }: PageProps
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Scrape Jobs"
-        description="Acquire public web content, review it, and create indexed Knowledge Items."
+        title="Pengambilan Web"
+        description="Ambil konten publik, tinjau hasilnya, lalu terbitkan sebagai bagian dari Basis Pengetahuan instansi."
       />
       <FirecrawlPlayground institutionSlug={institutionSlug} />
       <ScrapeJobCollection

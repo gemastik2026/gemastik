@@ -18,10 +18,9 @@ export function authorizePlatform(actor: VerifiedActor) {
 
 export function authorizeWorkspace(actor: VerifiedActor, slug: string): VerifiedMembership {
   if (actor.disabled) throw new Error("profile disabled");
-  const activeMemberships = actor.memberships.filter((item) => item.membershipStatus === "active");
-  if (activeMemberships.length > 1) {
-    throw new Error("single active institution membership required");
-  }
+  // A verified actor may belong to several institutions. Each request is
+  // authorized against exactly one slug, so data from other memberships is
+  // never inferred from the browser-provided workspace address.
   const membership = actor.memberships.find((item) => item.institutionSlug === slug);
   if (!membership) throw new Error("institution membership required");
   if (membership.institutionStatus !== "active") {

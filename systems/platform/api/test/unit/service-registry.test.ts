@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { restrictConnectionTools, type AgentMcpConnection } from "../../src/conversations/agent/agent-mcp";
+import { describe, expect, it, vi } from "vitest";
 import {
+  restrictConnectionTools,
+  type AgentMcpConnection,
+} from "../../src/conversations/agent/agent-mcp";
+import {
+  ServiceRegistryService,
   serviceOfferPrompt,
+  servicePlanSummary,
   type ActiveService,
   type PendingServiceOffer,
 } from "../../src/conversations/agent/service-registry.service";
@@ -22,6 +27,8 @@ function connection(): AgentMcpConnection {
         inputSchema: {},
         capabilityMetadata: {},
         operationClass: "read",
+        operationRole: "read",
+        platformOnly: false,
         reviewMetadata: null,
         documentPolicy: {},
         validationTool: null,
@@ -36,6 +43,8 @@ function connection(): AgentMcpConnection {
         inputSchema: {},
         capabilityMetadata: {},
         operationClass: "read",
+        operationRole: "read",
+        platformOnly: false,
         reviewMetadata: null,
         documentPolicy: {},
         validationTool: null,
@@ -50,6 +59,8 @@ function connection(): AgentMcpConnection {
         inputSchema: {},
         capabilityMetadata: {},
         operationClass: "transaction",
+        operationRole: "submission",
+        platformOnly: false,
         reviewMetadata: null,
         documentPolicy: {},
         validationTool: "layanan.validate_b",
@@ -73,21 +84,89 @@ function connection(): AgentMcpConnection {
 
 describe("service tool grants", () => {
   it("keeps only tools granted to the active revision", () => {
-    const restricted = restrictConnectionTools([connection()], [
-      { connectionId: "connection-a", toolName: "layanan.status" },
-      { connectionId: "connection-a", toolName: "layanan.b" },
-    ]);
+    const restricted = restrictConnectionTools(
+      [connection()],
+      [
+        { connectionId: "connection-a", toolName: "layanan.status" },
+        { connectionId: "connection-a", toolName: "layanan.b" },
+      ],
+    );
     expect(restricted).toHaveLength(1);
-    expect(restricted[0]?.tools.map((tool) => tool.name)).toEqual([
-      "layanan.status",
-      "layanan.b",
-    ]);
+    expect(restricted[0]?.tools.map((tool) => tool.name)).toEqual(["layanan.status", "layanan.b"]);
     expect(restricted[0]?.readOnlyTools.map((tool) => tool.name)).toEqual(["layanan.status"]);
     expect(restricted[0]?.transactionTools.map((tool) => tool.name)).toEqual(["layanan.b"]);
   });
 
   it("drops a connection when no tool is granted", () => {
     expect(restrictConnectionTools([connection()], [])).toEqual([]);
+  });
+
+  it("does not open another service's status or submission tools", () => {
+    const base = connection();
+    const withServices: AgentMcpConnection = {
+      ...base,
+      tools: [
+        {
+          ...base.tools[0],
+          id: "tool-list",
+          name: "dukcapil.list_services",
+          capabilityMetadata: {},
+        },
+        {
+          ...base.tools[0],
+          id: "tool-validate-ktp",
+          name: "dukcapil.validate_e_ktp",
+          capabilityMetadata: {
+            "gov.gemastik/skillUri": "skill://dukcapil/ktp-elektronik/SKILL.md",
+          },
+        },
+        {
+          ...base.tools[1],
+          id: "tool-status",
+          name: "dukcapil.get_application_status",
+          capabilityMetadata: {
+            "gov.gemastik/skillUri": "skill://dukcapil/status-dukcapil/SKILL.md",
+          },
+        },
+        {
+          ...base.tools[2],
+          id: "tool-submit-ktp",
+          name: "dukcapil.submit_e_ktp",
+          capabilityMetadata: {
+            "gov.gemastik/skillUri": "skill://dukcapil/ktp-elektronik/SKILL.md",
+          },
+        },
+        {
+          ...base.tools[0],
+          id: "tool-reconcile",
+          name: "ppid.reconcile_information_request",
+          operationRole: "reconciliation",
+          platformOnly: true,
+        },
+      ],
+    };
+    const restricted = restrictConnectionTools(
+      [withServices],
+      [
+        { connectionId: "connection-a", toolName: "dukcapil.list_services" },
+        { connectionId: "connection-a", toolName: "dukcapil.validate_e_ktp" },
+        { connectionId: "connection-a", toolName: "dukcapil.submit_e_ktp" },
+        { connectionId: "connection-a", toolName: "ppid.reconcile_information_request" },
+      ],
+    );
+    expect(restricted[0]?.tools.map((tool) => tool.name)).toEqual([
+      "dukcapil.list_services",
+      "dukcapil.validate_e_ktp",
+      "dukcapil.submit_e_ktp",
+      "ppid.reconcile_information_request",
+    ]);
+    expect(restricted[0]?.readOnlyTools.map((tool) => tool.name)).toEqual([
+      "dukcapil.list_services",
+      "dukcapil.validate_e_ktp",
+    ]);
+    expect(restricted[0]?.transactionTools.map((tool) => tool.name)).toEqual([
+      "dukcapil.submit_e_ktp",
+    ]);
   });
 });
 
@@ -125,5 +204,91 @@ describe("service offer prompt", () => {
       expiresAt: offer.expiresAt,
     });
     expect(JSON.stringify(serviceOfferPrompt(offer, active))).not.toContain("revision-a");
+  });
+});
+describe("service plan", () => {
+  it("renders order and status without citizen data", () => {
+    const summary = servicePlanSummary([
+      {
+        skillId: "skill-a",
+        position: 0,
+        serviceName: "Rekomendasi Penelitian",
+        institution: "DPMPTSP",
+        status: "active",
+        draftOperationId: null,
+        evidenceOperationId: null,
+      },
+      {
+        skillId: "skill-b",
+        position: 1,
+        serviceName: "Informasi Publik",
+        institution: "PPID",
+        status: "planned",
+        draftOperationId: null,
+        evidenceOperationId: null,
+      },
+    ]);
+    expect(summary).toContain("1. Rekomendasi Penelitian (DPMPTSP) · active");
+    expect(summary).toContain("2. Informasi Publik (PPID) · planned");
+    expect(summary).not.toMatch(/\d{16}/);
+    expect(summary).not.toContain("NIK");
+  });
+
+  it("stores public order only and preserves the server positions", async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const dataSource = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        const items = JSON.parse(String(params[1])) as Array<{
+          skillId: string;
+          position: number;
+          serviceName: string;
+          institutionName: string;
+        }>;
+        return items.map((item) => ({
+          skill_id: item.skillId,
+          position: item.position,
+          service_name: item.serviceName,
+          institution_name: item.institutionName,
+          status: "planned",
+          draft_operation_id: null,
+          evidence_operation_id: null,
+        }));
+      }),
+    };
+    const service = new ServiceRegistryService(dataSource as never);
+    const plan = await service.replacePlan({
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      entries: [
+        {
+          skillId: "00000000-0000-4000-8000-000000000011",
+          serviceName: "Rekomendasi Penelitian",
+          institution: "DPMPTSP",
+        },
+        {
+          skillId: "00000000-0000-4000-8000-000000000012",
+          serviceName: "Informasi Publik",
+          institution: "PPID",
+        },
+      ],
+    });
+    expect(plan.map((item) => item.position)).toEqual([0, 1]);
+    expect(calls[0]?.sql).toContain("replace_agent_service_plan");
+    const stored = JSON.parse(String(calls[0]?.params[1]));
+    expect(stored).toEqual([
+      {
+        skillId: "00000000-0000-4000-8000-000000000011",
+        position: 0,
+        serviceName: "Rekomendasi Penelitian",
+        institutionName: "DPMPTSP",
+      },
+      {
+        skillId: "00000000-0000-4000-8000-000000000012",
+        position: 1,
+        serviceName: "Informasi Publik",
+        institutionName: "PPID",
+      },
+    ]);
+    expect(JSON.stringify(stored)).not.toMatch(/\d{16}/);
   });
 });

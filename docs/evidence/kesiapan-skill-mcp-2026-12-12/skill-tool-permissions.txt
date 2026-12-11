@@ -1,0 +1,16 @@
+                       uri                       |                                                            tools                                                            
+-------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------
+ skill://dpmptsp/izin-reklame/SKILL.md           | dpmptsp.get_requirements, dpmptsp.list_services, dpmptsp.submit_advertisement_permit, dpmptsp.validate_advertisement_permit
+ skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md  | dpmptsp.get_requirements, dpmptsp.list_services, dpmptsp.submit_health_worker_permit, dpmptsp.validate_health_worker_permit
+ skill://dpmptsp/rekomendasi-penelitian/SKILL.md | dpmptsp.get_requirements, dpmptsp.list_services, dpmptsp.submit_research_clearance, dpmptsp.validate_research_clearance
+ skill://dpmptsp/status-dpmptsp/SKILL.md         | dpmptsp.get_application_status, dpmptsp.get_requirements, dpmptsp.list_services
+ skill://dukcapil/akta-kelahiran/SKILL.md        | dukcapil.get_requirements, dukcapil.list_services, dukcapil.submit_birth_certificate, dukcapil.validate_birth_certificate
+ skill://dukcapil/ktp-elektronik/SKILL.md        | dukcapil.get_requirements, dukcapil.list_services, dukcapil.submit_e_ktp, dukcapil.validate_e_ktp
+ skill://dukcapil/pindah-domisili/SKILL.md       | dukcapil.get_requirements, dukcapil.list_services, dukcapil.submit_migration, dukcapil.validate_migration
+ skill://dukcapil/status-dukcapil/SKILL.md       | dukcapil.get_application_status, dukcapil.get_requirements, dukcapil.list_services
+ skill://ppid/informasi-publik/SKILL.md          | ppid.get_service_statistics, ppid.search_public_information
+ skill://ppid/keberatan-informasi/SKILL.md       | ppid.create_objection, ppid.reconcile_information_request, ppid.validate_objection
+ skill://ppid/permohonan-informasi/SKILL.md      | ppid.create_information_request, ppid.reconcile_information_request, ppid.validate_information_request
+ skill://ppid/status-ppid/SKILL.md               | ppid.lookup_status
+(12 rows)
+

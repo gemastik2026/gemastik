@@ -2452,6 +2452,396 @@ body:has(.management-theme)
   color: var(--management-brand);
 }
 
+/* Workspace instansi uses the Atlassian light canvas. The token overrides are
+   also applied to the body so dialogs, dropdowns, selects, sheets, and the
+   mobile sidebar inherit the same theme even though they render outside the
+   page container. Platform management keeps its existing light presentation. */
+.management-theme--workspace,
+body:has(.management-theme--workspace) {
+  --background: #ffffff;
+  --foreground: #101214;
+  --card: #ffffff;
+  --card-foreground: #101214;
+  --popover: #ffffff;
+  --popover-foreground: #101214;
+  --primary: #1868db;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f2f4;
+  --secondary-foreground: #101214;
+  --muted: #f1f2f4;
+  --muted-foreground: #505258;
+  --accent: #e9f2fe;
+  --accent-foreground: #101214;
+  --destructive: #ae2e24;
+  --border: #dddee1;
+  --input: #b7b9be;
+  --ring: #1868db;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #101214;
+  --sidebar-primary: #1868db;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9f2fe;
+  --sidebar-accent-foreground: #101214;
+  --sidebar-border: #dddee1;
+  --sidebar-ring: #1868db;
+}
+
+body:has(.management-theme--workspace) {
+  background: #ffffff;
+}
+
+.management-theme--workspace {
+  --management-brand: #1868db;
+  --management-brand-hover: #1558bc;
+  --management-brand-boldest: #101214;
+  --management-ink: #101214;
+  --management-ink-subtle: #505258;
+  --management-ink-subtlest: #63666b;
+  --management-canvas: #ffffff;
+  --management-hairline: #dddee1;
+  --management-input: #b7b9be;
+  --management-selected: #e9f2fe;
+  --management-success: #22a06b;
+  --management-warning: #c75300;
+  --management-danger: #ae2e24;
+  --management-card-radius: 20px;
+  --management-control-radius: 3px;
+  --management-card-gap: 24px;
+  --management-content-padding: 32px;
+  --management-font-display:
+    "Charlie Display", var(--font-inter), Inter, -apple-system, system-ui, "Segoe UI", Roboto,
+    sans-serif;
+  --management-font-text:
+    "Charlie Text", var(--font-inter), Inter, -apple-system, system-ui, "Segoe UI", Roboto,
+    sans-serif;
+  color: var(--management-ink);
+  background: var(--management-canvas);
+  font-family: var(--management-font-text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.management-theme--workspace h1,
+.management-theme--workspace h2,
+.management-theme--workspace h3,
+.management-theme--workspace h4,
+.management-theme--workspace h5,
+.management-theme--workspace h6 {
+  color: var(--management-ink);
+  font-family: var(--management-font-display);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.management-theme--workspace .management-page-header h1 {
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.management-theme--workspace .management-page-header p {
+  color: var(--management-ink-subtle);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.management-theme--workspace .management-topbar {
+  min-height: 72px;
+  background: var(--management-canvas);
+  border-color: var(--management-hairline);
+}
+
+.management-theme--workspace .management-canvas {
+  background: var(--management-canvas);
+}
+
+.management-theme--workspace [data-slot="card"],
+.management-theme--workspace .management-product-card {
+  --card-spacing: var(--management-content-padding);
+  background: var(--management-canvas);
+  border: 1px solid var(--management-hairline);
+  border-radius: var(--management-card-radius);
+  box-shadow: none;
+}
+
+.management-theme--workspace .management-product-card {
+  padding: var(--management-content-padding);
+}
+
+.management-theme--workspace .management-product-card [data-slot="card-header"],
+.management-theme--workspace .management-product-card [data-slot="card-content"] {
+  padding-inline: 0;
+}
+
+.management-theme--workspace [data-slot="card"] [data-slot="card-title"] {
+  font-family: var(--management-font-display);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.management-theme--workspace .management-section-flow {
+  gap: 64px;
+}
+
+.management-theme--workspace .management-card-grid,
+.management-theme--workspace .management-summary-grid {
+  gap: var(--management-card-gap);
+}
+
+.management-theme--workspace .management-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 32px;
+  border-bottom: 1px solid var(--management-hairline);
+}
+
+.management-theme--workspace .management-tab {
+  position: relative;
+  display: inline-flex;
+  height: auto;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  padding: 12px 0;
+  color: var(--management-ink-subtle);
+  background: transparent;
+  font-family: var(--management-font-text);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  transition: color 120ms ease;
+}
+
+.management-theme--workspace .management-tab:hover {
+  color: var(--management-ink);
+  background: transparent;
+}
+
+.management-theme--workspace .management-tab--selected,
+.management-theme--workspace .management-tab[aria-current="page"] {
+  color: var(--management-brand);
+  background: transparent;
+  font-weight: 500;
+}
+
+.management-theme--workspace .management-tab--selected::after,
+.management-theme--workspace .management-tab[aria-current="page"]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--management-brand);
+  content: "";
+}
+
+.management-theme--workspace .management-tab--selected:hover,
+.management-theme--workspace .management-tab[aria-current="page"]:hover {
+  color: var(--management-brand);
+  background: transparent;
+}
+
+.management-theme--workspace [data-slot="tabs-list"] {
+  display: flex;
+  width: 100%;
+  height: auto;
+  gap: 8px 24px;
+  border-bottom: 1px solid var(--management-hairline);
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.management-theme--workspace [data-slot="tabs-trigger"] {
+  position: relative;
+  flex: 0 0 auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  padding: 10px 0;
+  color: var(--management-ink-subtle);
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--management-font-text);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.management-theme--workspace [data-slot="tabs-trigger"]:hover {
+  color: var(--management-ink);
+  background: transparent;
+}
+
+.management-theme--workspace [data-slot="tabs-trigger"][data-active] {
+  color: var(--management-brand);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 500;
+}
+
+.management-theme--workspace [data-slot="tabs-trigger"]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--management-brand);
+  content: "";
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.management-theme--workspace [data-slot="tabs-trigger"][data-active]::after {
+  opacity: 1;
+}
+
+.management-theme--workspace [data-slot="button"] {
+  border-radius: 10000px;
+}
+
+.management-theme--workspace [data-slot="button"][class*="bg-primary"]:hover,
+.management-theme--workspace [data-slot="button"][class*="bg-primary"]:active {
+  background: var(--management-brand-hover);
+}
+
+.management-theme--workspace :where(input, textarea, [data-slot="select-trigger"]),
+.management-theme--workspace [data-slot="input"] {
+  border: 1px solid var(--management-input);
+  border-radius: var(--management-control-radius);
+  background: var(--management-canvas);
+  color: var(--management-ink);
+}
+
+.management-theme--workspace :where(input, textarea)::placeholder {
+  color: var(--management-ink-subtlest);
+}
+
+.management-theme--workspace [data-slot="sidebar-inner"],
+.management-theme--workspace [data-slot="sidebar"] {
+  background: var(--management-canvas);
+  border-color: var(--management-hairline);
+}
+
+.management-theme--workspace [data-slot="sidebar-menu-button"] {
+  border-radius: 3px;
+  font-family: var(--management-font-text);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.management-theme--workspace [data-slot="sidebar-menu-button"][data-active] {
+  color: var(--management-ink);
+  background: var(--management-selected);
+}
+
+.management-theme--workspace [data-slot="table"] th {
+  color: var(--management-ink-subtle);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.management-theme--workspace [data-slot="table"] td {
+  color: var(--management-ink);
+  font-family: var(--management-font-text);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.management-theme--workspace caption,
+.management-theme--workspace .management-metadata {
+  color: var(--management-ink-subtle);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.management-theme--workspace .management-status[data-tone="success"] {
+  color: var(--management-success);
+}
+.management-theme--workspace .management-status[data-tone="warning"] {
+  color: var(--management-warning);
+}
+.management-theme--workspace .management-status[data-tone="danger"] {
+  color: var(--management-danger);
+}
+.management-theme--workspace .management-status[data-tone="information"] {
+  color: var(--management-brand);
+}
+
+.management-theme--workspace :focus-visible,
+body:has(.management-theme--workspace)
+  :where([data-base-ui-portal], [data-sonner-toaster])
+  :focus-visible {
+  outline: 2px solid var(--ring, #1868db);
+  outline-offset: 2px;
+}
+
+body:has(.management-theme--workspace)
+  :where([data-base-ui-portal], [data-sonner-toaster])
+  :where(
+    [data-slot="dialog-content"],
+    [data-slot="sheet-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="select-content"]
+  ) {
+  color: var(--foreground, #101214);
+  background: var(--background, #ffffff);
+  border: 1px solid var(--border, #dddee1);
+  border-radius: 20px;
+}
+
+body:has(.management-theme--workspace)
+  :where([data-base-ui-portal], [data-sonner-toaster])
+  :where([data-slot="button"]) {
+  border-radius: 10000px;
+}
+
+body:has(.management-theme--workspace)
+  :where([data-base-ui-portal], [data-sonner-toaster])
+  :where(input, textarea, [data-slot="select-trigger"]) {
+  border-radius: 3px;
+  border-color: var(--input, #b7b9be);
+  background: var(--background, #ffffff);
+  color: var(--foreground, #101214);
+}
+
+body:has(.management-theme--workspace)
+  :where([data-base-ui-portal], [data-sonner-toaster])
+  [data-slot="button"][class*="bg-primary"]:hover,
+body:has(.management-theme--workspace)
+  :where([data-base-ui-portal], [data-sonner-toaster])
+  [data-slot="button"][class*="bg-primary"]:active {
+  background: #1558bc;
+}
+
+.management-theme--workspace .management-mobile-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--management-ink);
+  font-family: var(--management-font-text);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.management-institution-mark--small {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+}
+
+@media (min-width: 768px) {
+  .management-theme--workspace .management-mobile-identity {
+    display: none;
+  }
+}
+
 .management-responsive-table {
   display: block;
 }

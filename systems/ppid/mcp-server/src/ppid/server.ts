@@ -5,7 +5,11 @@ import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors
 import type { PpidContractValidators } from "./contracts.js";
 import {
   PPID_INFORMATION_REVIEW_METADATA,
+  PPID_INFORMATION_SKILL_URI,
   PPID_OBJECTION_REVIEW_METADATA,
+  PPID_OBJECTION_SKILL_URI,
+  PPID_PUBLIC_INFORMATION_SKILL_URI,
+  PPID_STATUS_SKILL_URI,
   registerPpidSkills,
 } from "./skill.js";
 import { z } from "zod";
@@ -339,7 +343,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "validation",
-        "gov.gemastik/skillUri": "skill://ppid/permohonan-informasi/SKILL.md",
+        "gov.gemastik/skillUri": PPID_INFORMATION_SKILL_URI,
       },
     },
     async (input, { signal }) => {
@@ -388,7 +392,7 @@ function registerPpidTools(
         "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": informationRequestDocumentPolicy,
         "gov.gemastik/review": PPID_INFORMATION_REVIEW_METADATA,
-        "gov.gemastik/skillUri": "skill://ppid/permohonan-informasi/SKILL.md",
+        "gov.gemastik/skillUri": PPID_INFORMATION_SKILL_URI,
       },
     },
     async (input, { signal }) => {
@@ -432,7 +436,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "validation",
-        "gov.gemastik/skillUri": "skill://ppid/keberatan-informasi/SKILL.md",
+        "gov.gemastik/skillUri": PPID_OBJECTION_SKILL_URI,
       },
     },
     async (input, { signal }) => {
@@ -479,10 +483,9 @@ function registerPpidTools(
       _meta: {
         "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": "ppid.validate_objection",
-        "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": objectionDocumentPolicy,
         "gov.gemastik/review": PPID_OBJECTION_REVIEW_METADATA,
-        "gov.gemastik/skillUri": "skill://ppid/keberatan-informasi/SKILL.md",
+        "gov.gemastik/skillUri": PPID_OBJECTION_SKILL_URI,
       },
     },
     async (input, { signal }) => {
@@ -516,7 +519,7 @@ function registerPpidTools(
     {
       title: "Look Up Status",
       description:
-        "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
+        "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
       inputSchema: lookupInputSchema,
       outputSchema: statusOutputSchema,
       annotations: {
@@ -524,6 +527,10 @@ function registerPpidTools(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "status",
+        "gov.gemastik/skillUri": PPID_STATUS_SKILL_URI,
       },
     },
     async (input, { signal }) => {
@@ -552,6 +559,10 @@ function registerPpidTools(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "read",
+        "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
       },
     },
     async (input, { signal }) => {
@@ -583,6 +594,10 @@ function registerPpidTools(
         idempotentHint: true,
         openWorldHint: false,
       },
+      _meta: {
+        "gov.gemastik/operationRole": "read",
+        "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
+      },
     },
     async (_input, { signal }) => {
       try {
@@ -612,6 +627,10 @@ function registerPpidTools(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "reconciliation",
+        "gov.gemastik/skillUri": [PPID_INFORMATION_SKILL_URI, PPID_OBJECTION_SKILL_URI],
       },
     },
     async (input, { signal }) => {

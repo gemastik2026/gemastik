@@ -1,0 +1,65 @@
+[
+  {
+    "key": "akta",
+    "intro": "Anak saya baru lahir, mau buat akta kelahiran",
+    "conversationId": "d4ad82d8-3647-4c8c-96c4-b3c45fa1acf0",
+    "finalState": "active",
+    "assistant": "Baik, Pak Budi Santoso. Untuk memulai pengajuan Akta Kelahiran anak Anda, saya memerlukan beberapa informasi berikut:\n\n1. **Nama lengkap anak**\n2. **NIK anak** (jika sudah ada)\n3. **Tanggal lahir anak**\n4. **Tempat lahir anak**\n5. **Nama ayah**\n6. **Nama ibu**\n\nAnda dapat memberikan informasi tersebut sekaligus atau satu per satu.",
+    "tools": [],
+    "submitted": 0
+  },
+  {
+    "key": "pindah",
+    "intro": "Mau pindah ke kabupaten lain",
+    "conversationId": "6db74dd4-1e1b-450b-80d8-d491ac5c9d00",
+    "finalState": "active",
+    "assistant": "Baik, Pak Budi Santoso. Untuk melanjutkan pengajuan Pindah Domisili, saya memerlukan beberapa informasi tambahan berikut:\n\n1. **NIK** (Nomor Induk Kependudukan)\n2. **Alamat Asal** (Alamat lengkap saat ini)\n3. **Alamat Tujuan** (Alamat lengkap di kabupaten/kota tujuan)\n4. **Alasan Pindah**\n\nSelain itu, mohon siapkan dokumen berikut dalam bentuk file (PDF, JPEG, atau PNG):\n* **Kartu Keluarga (KK)**\n* **Surat Keterangan Pindah**\n\nSilakan lengkapi data tersebut agar saya dapat membantu menyiapkan draf pengajuan Anda.",
+    "tools": [],
+    "submitted": 0
+  },
+  {
+    "key": "penelitian",
+    "intro": "Butuh surat buat KKN",
+    "conversationId": "e8b057ec-8864-40c9-9c74-1b4de869440d",
+    "finalState": "active",
+    "assistant": "Baik, Pak Budi Santoso. Untuk melanjutkan pengajuan Rekomendasi Penelitian, saya memerlukan beberapa informasi tambahan berikut:\n\n1. **Jenis Pemohon**: Apakah Anda mengajukan sebagai perorangan atau mewakili organisasi?\n2. **Judul Kegiatan**: Apa judul kegiatan KKN Anda?\n3. **Lokasi Kegiatan**: Di mana lokasi pelaksanaan KKN tersebut?\n4. **Periode Kegiatan**: Tanggal mulai dan tanggal selesai kegiatan.\n\nAnda dapat memberikan informasi tersebut sekaligus agar proses lebih cepat.",
+    "tools": [],
+    "submitted": 0
+  },
+  {
+    "key": "reklame",
+    "intro": "Mau pasang papan iklan",
+    "conversationId": "e7d0e716-6074-4166-89e5-61324658032c",
+    "finalState": "active",
+    "assistant": "Baik, Pak Budi Santoso. Untuk melanjutkan pengajuan **Izin Reklame**, saya memerlukan beberapa informasi tambahan berikut:\n\n1. **Nama usaha atau organisasi** Anda.\n2. **Lokasi pemasangan** reklame secara detail.\n3. **Ukuran reklame** (misalnya: 2m x 3m).\n4. **Durasi pemasangan** (berapa lama iklan akan dipasang).\n\nSelain itu, mohon siapkan juga dokumen berikut untuk diunggah nanti:\n* **Desain reklame** (format PDF/JPEG/PNG).\n* **Foto lokasi** tempat pemasangan (format JPEG/PNG).\n\nAnda bisa memberikan informasi tersebut sekaligus agar prosesnya lebih cepat.",
+    "tools": [],
+    "submitted": 0
+  },
+  {
+    "key": "tenaga-kesehatan",
+    "intro": "Saya bidan mau mengurus izin praktik",
+    "conversationId": "6199a20b-7269-4ea6-bb7c-77de7ea416f0",
+    "finalState": "active",
+    "assistant": "Baik, Pak Budi Santoso. Untuk melanjutkan pengajuan Izin Tenaga Kesehatan (bidan), saya memerlukan beberapa informasi tambahan berikut:\n\n1. **NIK** (Nomor Induk Kependudukan)\n2. **Nama Fasilitas** tempat Anda akan praktik\n3. **Alamat Praktik** lengkap\n\nSilakan informasikan data tersebut agar dapat saya proses.",
+    "tools": [],
+    "submitted": 0
+  },
+  {
+    "key": "permohonan-informasi",
+    "intro": "Mau minta salinan laporan anggaran",
+    "conversationId": "277e3ffc-1274-4625-aa5b-d5d1b078242c",
+    "finalState": "active",
+    "assistant": "Terima kasih, Pak Budi Santoso.\n\nAgar saya dapat membantu dengan tepat, mohon pilih salah satu layanan berikut:\n\n1. **Informasi Publik** (PPID): Jika Anda ingin mencari arsip laporan anggaran yang sudah tersedia secara terbuka.\n2. **Permohonan Informasi** (PPID): Jika Anda ingin mengajukan permohonan resmi untuk mendapatkan salinan dokumen tersebut.\n\nManakah yang ingin Anda pilih?",
+    "tools": [],
+    "submitted": 0
+  },
+  {
+    "key": "keberatan-informasi",
+    "intro": "Permintaan informasi saya tidak ditanggapi",
+    "conversationId": "cb21b373-dc4f-4703-8ddd-a9f7a801b402",
+    "finalState": "active",
+    "assistant": "Terima kasih, Pak Budi Santoso.\n\nAgar saya dapat membantu proses pengajuan Anda, mohon informasikan kembali layanan mana yang ingin Bapak gunakan:\n\n1. **Keberatan Informasi** (PPID): Jika Bapak ingin mengajukan keberatan resmi karena permohonan informasi tidak ditanggapi.\n2. **Status PPID** (PPID): Jika Bapak hanya ingin mengecek status permohonan yang sudah ada.",
+    "tools": [],
+    "submitted": 0
+  }
+]

@@ -17,16 +17,20 @@ import type { PlatformOwnerOption } from "@/components/admin/platform-owner-sele
 export function AddSourceSurface({
   onSubmit,
   ownerOptions = [],
+  institutionName,
   batchBasePath,
+  defaultOpen = false,
 }: {
   onSubmit: (input: AddSourceInput) => unknown;
   ownerOptions?: PlatformOwnerOption[];
+  institutionName?: string;
   batchBasePath?: string;
+  defaultOpen?: boolean;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   if (desktop) {
     return (
-      <Dialog>
+      <Dialog defaultOpen={defaultOpen}>
         <DialogTrigger
           render={
             <Button>
@@ -42,6 +46,7 @@ export function AddSourceSurface({
           <AddSourceForm
             onSubmit={onSubmit}
             ownerOptions={ownerOptions}
+            institutionName={institutionName}
             batchBasePath={batchBasePath}
           />
         </DialogContent>
@@ -49,7 +54,7 @@ export function AddSourceSurface({
     );
   }
   return (
-    <Sheet>
+    <Sheet defaultOpen={defaultOpen}>
       <SheetTrigger
         render={
           <Button>
@@ -65,6 +70,7 @@ export function AddSourceSurface({
         <AddSourceForm
           onSubmit={onSubmit}
           ownerOptions={ownerOptions}
+          institutionName={institutionName}
           batchBasePath={batchBasePath}
         />
       </SheetContent>

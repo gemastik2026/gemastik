@@ -248,6 +248,55 @@ describe("Next.js project contract", () => {
   });
 });
 
+it("applies the Atlassian workspace tokens without changing the platform console", () => {
+  const stylesheet = readGlobalStyles();
+  const workspacePortalScope = stylesheet.match(
+    /\.management-theme--workspace,\s*body:has\(\.management-theme--workspace\)\s*\{([^}]*)\}/,
+  )?.[1];
+  const workspaceTokens = getRuleDeclarations(stylesheet, ".management-theme--workspace");
+
+  expect(workspacePortalScope).toBeDefined();
+  expect(workspacePortalScope).toContain("--background: #ffffff;");
+  expect(workspacePortalScope).toContain("--foreground: #101214;");
+  expect(workspacePortalScope).toContain("--primary: #1868db;");
+  expect(workspacePortalScope).toContain("--border: #dddee1;");
+  expect(workspacePortalScope).toContain("--input: #b7b9be;");
+  expect(workspacePortalScope).toContain("--muted-foreground: #505258;");
+
+  expect(workspaceTokens).toContain("--management-brand: #1868db;");
+  expect(workspaceTokens).toContain("--management-brand-hover: #1558bc;");
+  expect(workspaceTokens).toContain("--management-canvas: #ffffff;");
+  expect(workspaceTokens).toContain("--management-hairline: #dddee1;");
+  expect(workspaceTokens).toContain("--management-input: #b7b9be;");
+  expect(workspaceTokens).toContain("--management-card-radius: 20px;");
+  expect(workspaceTokens).toContain("--management-control-radius: 3px;");
+  expect(workspaceTokens).toContain("--management-card-gap: 24px;");
+  expect(workspaceTokens).toContain("--management-content-padding: 32px;");
+  expect(workspaceTokens).toContain('"Charlie Display"');
+  expect(workspaceTokens).toContain('"Charlie Text"');
+
+  expect(stylesheet).toContain(".management-theme--workspace .management-tab");
+  expect(stylesheet).toContain(".management-theme--workspace .management-tab--selected");
+  expect(stylesheet).toContain("border-radius: 10000px;");
+  expect(stylesheet).toContain("min-height: 72px;");
+  expect(stylesheet).toContain("font-size: 32px;");
+  expect(stylesheet).not.toContain("#010102");
+  expect(stylesheet).not.toContain("#5e6ad2");
+});
+
+it("uses Atlassian blue underline tabs instead of dark ink pills in the workspace", () => {
+  const stylesheet = readGlobalStyles();
+  const selectedTab = stylesheet.match(
+    /\.management-theme--workspace \.management-tab--selected,\s*\.management-theme--workspace \.management-tab\[aria-current="page"\]\s*\{([^}]*)\}/,
+  )?.[1];
+
+  expect(selectedTab).toBeDefined();
+  expect(selectedTab).toContain("color: var(--management-brand);");
+  expect(selectedTab).toContain("background: transparent;");
+  expect(stylesheet).toContain(".management-theme--workspace .management-tab--selected::after");
+  expect(stylesheet).toContain(".management-theme--workspace [data-slot=\"tabs-trigger\"]::after");
+});
+
 it("locks the complete management semantic token and geometry contract", () => {
   const stylesheet = readGlobalStyles();
   for (const declaration of [

@@ -106,11 +106,11 @@ describe("authorization", () => {
     ).toThrow("membership inactive");
   });
 
-  it("rejects an account with more than one active institution membership", () => {
-    const ambiguous = {
+  it("scopes each request to one verified membership when an account has several", () => {
+    const multi = {
       ...admin,
       memberships: [
-        ...admin.memberships,
+        admin.memberships[0],
         {
           ...admin.memberships[0],
           institutionId: "00000000-0000-4000-8000-000000000011",
@@ -120,8 +120,14 @@ describe("authorization", () => {
       ],
     };
 
-    expect(() => authorizeWorkspace(ambiguous, "ppid-bojonegoro")).toThrow(
-      "single active institution membership required",
+    expect(authorizeWorkspace(multi, "ppid-bojonegoro").institutionId).toBe(
+      "00000000-0000-4000-8000-000000000010",
+    );
+    expect(authorizeWorkspace(multi, "pemkab-bojonegoro").institutionId).toBe(
+      "00000000-0000-4000-8000-000000000011",
+    );
+    expect(() => authorizeWorkspace(multi, "other-workspace")).toThrow(
+      "institution membership required",
     );
   });
 

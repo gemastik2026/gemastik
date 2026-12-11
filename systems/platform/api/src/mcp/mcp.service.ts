@@ -738,6 +738,12 @@ export class McpService {
           JSON.stringify(result.health),
         ],
       );
+      // Per-service skills replace the old combined `layanan-warga` catalog.
+      // Move still-active drafts to the matching service revision; ambiguous
+      // drafts stay invalidated until the citizen chooses a service again.
+      await this.dataSource.query(`select public.remap_legacy_service_drafts($1::uuid)`, [
+        input.connectionId,
+      ]);
       return {
         revision: revision[0]?.replace_mcp_discovery_v2,
         tools: result.tools,

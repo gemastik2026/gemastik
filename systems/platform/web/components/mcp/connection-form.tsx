@@ -46,11 +46,13 @@ export function ConnectionForm({
   onSubmit,
   allowReferenceAdapter = false,
   ownerOptions = [],
+  institutionName,
 }: {
   connection?: EditableConnection;
   onSubmit: (input: ConnectionFormInput) => unknown;
   allowReferenceAdapter?: boolean;
   ownerOptions?: PlatformOwnerOption[];
+  institutionName?: string;
 }) {
   const [owner, setOwner] = useState<PlatformOwnerRequest>({ kind: "platform" });
   const [authType, setAuthType] = useState<ConnectionFormInput["authType"]>(
@@ -98,72 +100,88 @@ export function ConnectionForm({
   }
 
   return (
-    <FieldGroup>
-      {!connection && ownerOptions.length ? (
-        <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} />
-      ) : null}
-      <Field>
-        <FieldLabel htmlFor="mcp-name">Nama koneksi</FieldLabel>
-        <Input id="mcp-name" ref={nameRef} defaultValue={connection?.name} required />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="mcp-endpoint">Endpoint</FieldLabel>
-        <Input
-          id="mcp-endpoint"
-          ref={endpointRef}
-          defaultValue={connection?.endpoint}
-          type="url"
-          required
-          placeholder="https://mcp.example.go.id/mcp"
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="mcp-auth">Autentikasi</FieldLabel>
-        <Select
-          value={authType}
-          onValueChange={(value) => {
-            setAuthType(value as ConnectionFormInput["authType"]);
-          }}
-          items={authItems}
-        >
-          <SelectTrigger id="mcp-auth" aria-label="Autentikasi">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {authItems.map((item) => (
-                <SelectItem key={item.value} value={item.value} data-value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
-      {authType === "bearer_token" ? (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <FieldGroup>
+        {institutionName ? (
+          <div className="rounded-lg border border-border bg-muted/40 p-3">
+            <p className="text-xs text-muted-foreground">Instansi</p>
+            <p className="text-sm font-medium">{institutionName}</p>
+            <FieldDescription>
+              Pemilik koneksi dicatat otomatis dari keanggotaan aktif Anda pada instansi ini.
+            </FieldDescription>
+          </div>
+        ) : null}
+        {!connection && ownerOptions.length ? (
+          <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} />
+        ) : null}
         <Field>
-          <FieldLabel htmlFor="mcp-bearer">Bearer token</FieldLabel>
-          <Input id="mcp-bearer" ref={bearerRef} type="password" autoComplete="new-password" />
-          {connection?.credentialStored ? (
-            <FieldDescription>Token tersimpan. Isi hanya untuk mengganti.</FieldDescription>
-          ) : null}
+          <FieldLabel htmlFor="mcp-name">Nama koneksi</FieldLabel>
+          <Input id="mcp-name" ref={nameRef} defaultValue={connection?.name} required />
         </Field>
-      ) : null}
-      {allowReferenceAdapter ? (
-        <Field orientation="horizontal">
-          <Switch
-            id="mcp-reference"
-            checked={referenceAdapter}
-            onCheckedChange={setReferenceAdapter}
+        <Field>
+          <FieldLabel htmlFor="mcp-endpoint">Endpoint</FieldLabel>
+          <Input
+            id="mcp-endpoint"
+            ref={endpointRef}
+            defaultValue={connection?.endpoint}
+            type="url"
+            required
+            placeholder="https://mcp.example.go.id/mcp"
           />
-          <FieldLabel htmlFor="mcp-reference">Mode adapter referensi loopback</FieldLabel>
         </Field>
-      ) : null}
-      {error ? <FieldError>{error}</FieldError> : null}
-      <Button disabled={pending} onClick={submit} type="button">
-        {pending ? <Spinner data-icon="inline-start" /> : null}
-        {pending ? "Menyimpan…" : "Simpan koneksi"}
-      </Button>
-    </FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="mcp-auth">Autentikasi</FieldLabel>
+          <Select
+            value={authType}
+            onValueChange={(value) => {
+              setAuthType(value as ConnectionFormInput["authType"]);
+            }}
+            items={authItems}
+          >
+            <SelectTrigger id="mcp-auth" aria-label="Autentikasi">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {authItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value} data-value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+        {authType === "bearer_token" ? (
+          <Field>
+            <FieldLabel htmlFor="mcp-bearer">Bearer token</FieldLabel>
+            <Input id="mcp-bearer" ref={bearerRef} type="password" autoComplete="new-password" />
+            {connection?.credentialStored ? (
+              <FieldDescription>Token tersimpan. Isi hanya untuk mengganti.</FieldDescription>
+            ) : null}
+          </Field>
+        ) : null}
+        {allowReferenceAdapter ? (
+          <Field orientation="horizontal">
+            <Switch
+              id="mcp-reference"
+              checked={referenceAdapter}
+              onCheckedChange={setReferenceAdapter}
+            />
+            <FieldLabel htmlFor="mcp-reference">Mode adapter referensi loopback</FieldLabel>
+          </Field>
+        ) : null}
+        {error ? <FieldError>{error}</FieldError> : null}
+        <Button disabled={pending} type="submit" variant={connection ? "outline" : "default"}>
+          {pending ? <Spinner data-icon="inline-start" /> : null}
+          {pending ? "Menyimpan…" : "Simpan koneksi"}
+        </Button>
+      </FieldGroup>
+    </form>
   );
 }

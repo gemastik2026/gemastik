@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
 import { ConnectionForm } from "@/components/mcp/connection-form";
 import { McpCollection } from "@/components/mcp/mcp-collection";
+import { McpTabs } from "@/components/mcp/mcp-tabs";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,7 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { requireInstitutionManagementContext } from "@/lib/auth/access";
+import { requireInstitutionAdmin, requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getMcpConnectionPage, parseMcpCollectionQuery } from "@/lib/mcp/queries";
 import { saveConnectionAction } from "./actions";
 
@@ -25,6 +26,7 @@ export default async function McpConnectionsPage({
   const { institutionSlug } = await params;
   const raw = await searchParams;
   const management = await requireInstitutionManagementContext(institutionSlug);
+  const institution = await requireInstitutionAdmin(institutionSlug);
   const query = parseMcpCollectionQuery(raw);
   const page = await getMcpConnectionPage({
     management,
@@ -32,7 +34,7 @@ export default async function McpConnectionsPage({
     query,
   });
   const addAction = (
-    <Dialog>
+    <Dialog defaultOpen={raw.add === "1"}>
       <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -43,6 +45,7 @@ export default async function McpConnectionsPage({
         </DialogHeader>
         <ConnectionForm
           allowReferenceAdapter={process.env.NODE_ENV === "development"}
+          institutionName={institution.membership.institutionName}
           onSubmit={saveConnectionAction.bind(null, institutionSlug)}
         />
       </DialogContent>
@@ -55,6 +58,7 @@ export default async function McpConnectionsPage({
         description="Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan."
         action={addAction}
       />
+      <McpTabs institutionSlug={institutionSlug} />
       {page.items.length ? (
         <McpCollection
           page={page}

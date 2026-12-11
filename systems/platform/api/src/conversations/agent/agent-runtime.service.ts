@@ -56,7 +56,10 @@ import {
 import {
   ServiceRegistryService,
   serviceOfferPrompt,
+  servicePlanSummary,
   type ActiveService,
+  type ServicePlanItem,
+  type ServicePlanStatus,
 } from "./service-registry.service";
 import {
   documentsFromAttachments,
@@ -143,8 +146,17 @@ const SERVICE_SEARCH_RULES = [
   "## Pencarian layanan",
   "- Percakapan ini belum memiliki layanan aktif.",
   "- Gunakan search_services untuk menemukan layanan yang tersedia berdasarkan nama atau kebutuhan warga.",
+  "- Panggil search_services lebih dahulu untuk setiap permintaan layanan. Jangan menanyakan klarifikasi tanpa mencari kandidat terlebih dahulu.",
+  "- Sebutkan nama layanan dan instansinya persis seperti hasil search_services; jangan mengganti nama dengan istilah umum.",
+  "- Jika layanan pengajuan dan status sama-sama relevan, tanyakan satu pembeda: mengajukan baru atau mengecek status yang sudah ada.",
   "- Hasil pencarian hanya memuat identitas publik layanan. Jangan menebak instruksi, dokumen, atau tool instansi.",
-  "- Jika maksud warga ambigu, tanyakan lebih dahulu sebelum menawarkan satu layanan.",
+  '- Jika maksud warga ambigu, tanyakan satu pembeda sebelum menawarkan satu layanan. Contoh: "urus surat penelitian" dapat berarti permintaan data publik atau rekomendasi kegiatan.',
+  "- Jika tidak ada layanan yang sesuai, jelaskan batas cakupan katalog dan jangan mengarang layanan, syarat, atau nomor tiket.",
+  "- Pertanyaan syarat tidak sama dengan niat mengajukan. Jawab syarat tanpa meminta NIK atau unggahan sampai warga menyatakan ingin mengajukan.",
+  "- Bedakan layanan pengajuan dari layanan status atau arsip; tawarkan layanan yang benar sesuai maksud warga.",
+  "- Jika warga mencari data atau arsip, tawarkan layanan informasi publik atau arsip lebih dahulu. Tawarkan permohonan resmi hanya jika warga memilihnya atau arsip tidak ditemukan, dan minta persetujuan sebelum beralih.",
+  "- Jika warga menyebut beberapa kebutuhan sekaligus, sebutkan setiap layanan kandidat yang relevan beserta instansinya, jelaskan perbedaannya, dan minta warga menentukan urutan. Jangan hanya memilih satu kebutuhan tanpa menjelaskan yang lain.",
+  "- Jangan menyatakan urutan sebagai kewajiban instansi; urutan adalah pilihan warga.",
   "- Gunakan offer_service hanya dengan ID layanan yang berasal dari hasil search_services.",
 ].join("\n");
 
@@ -213,14 +225,21 @@ type TransactionTool = {
   platformToolName: string;
 };
 
+function isPlainConfirmation(text: string): boolean {
+  return /^(ya|iya|yaa|yes|ok|oke|setuju|lanjut|benar|sudah|siap)$/i.test(
+    text
+      .trim()
+      .replace(/[.!?]+$/g, "")
+      .toLowerCase(),
+  );
+}
+
 function platformToolNameFor(tool: AgentMcpTool): string {
   if (tool.name === "ppid.create_information_request") return "submit_ppid_information_request";
   if (tool.name === "ppid.create_objection") return "submit_ppid_objection";
-  return `prepare_${tool.connectionName}_${tool.name}`
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 120);
+  // The service is already the active selection, so one short generic name is
+  // enough and avoids model-invented prefixes such as `dpmptsp.prepare_...`.
+  return "susun_draf_pengajuan";
 }
 
 @Injectable()
@@ -495,9 +514,15 @@ export class AgentRuntimeService {
     return output;
   }
 
-  private modelInput(input: { text: string; attachments: LoadedAttachment[] }): AgentInputItem {
+  private modelInput(input: {
+    text: string;
+    attachments: LoadedAttachment[];
+    includeImages: boolean;
+  }): AgentInputItem {
     const textBlocks = input.attachments.flatMap((attachment) => attachment.textBlocks);
-    const images = input.attachments.flatMap((attachment) => attachment.images);
+    const images = input.includeImages
+      ? input.attachments.flatMap((attachment) => attachment.images)
+      : [];
     const attachmentIndex = input.attachments.map(
       (attachment) =>
         `- ${attachment.displayName} (${attachment.detectedMime}, ${attachment.contextState}, id=${attachment.id})`,
@@ -534,16 +559,17 @@ export class AgentRuntimeService {
     catalog: SkillCatalogEntry[];
     tools: AgentMcpTool[];
     activeService: ActiveService | null;
+    plan: ServicePlanItem[];
   }): string {
     const active = input.catalog.at(0) ?? null;
     const skillInstructions = active?.instructions.trim()
       ? `## Instruksi layanan: ${active.name} (${active.institutionName})\n${active.instructions}`
       : "";
     const transactionTools = input.tools.filter((tool) => tool.operationClass === "transaction");
-    const transactionLines = transactionTools.map(
-      (tool) =>
-        `- ${platformToolNameFor(tool)} untuk ${legacyReviewMetadata(tool)?.serviceName ?? tool.name} di ${tool.connectionName}.`,
-    );
+    const transactionLines = transactionTools.map((tool) => {
+      const serviceName = legacyReviewMetadata(tool)?.serviceName ?? tool.name;
+      return `- ${platformToolNameFor(tool)} untuk ${serviceName} di ${tool.connectionName}. Panggil untuk memeriksa isian; jika berkas wajib belum dipilih, minta berkas lalu panggil lagi dengan attachments.`;
+    });
     return [
       input.agent.instructions,
       `Fallback: ${input.agent.fallback_message}`,
@@ -568,12 +594,15 @@ export class AgentRuntimeService {
         ? [
             "## Pengajuan layanan",
             ...transactionLines,
-            "Gunakan tool persiapan di atas untuk menyusun draf. Jangan memanggil tool transaksi MCP secara langsung.",
+            "Gunakan tool persiapan di atas untuk memeriksa isian dan menyusun draf. Jangan memanggil tool transaksi MCP secara langsung.",
+            "Jika tool melaporkan isian valid tetapi dokumen wajib belum dipilih, minta berkas dari percakapan lalu panggil tool yang sama dengan attachments. Jika isian salah, perbaiki field sebelum meminta berkas.",
+            "Untuk koreksi satu field setelah draf tampil, panggil update_draft_field dengan fieldKey dan value baru; jangan mengirim atau mengulang semua data.",
             "Platform meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan eksplisit warga sebelum mengirim.",
             "Pilih lampiran hanya dari percakapan warga melalui argumen attachments; jangan mengarang berkas.",
             "Untuk status, gunakan tool baca status instansi yang tersedia.",
           ].join("\n")
         : "",
+      servicePlanSummary(input.plan),
       skillInstructions,
     ]
       .filter(Boolean)
@@ -617,6 +646,7 @@ export class AgentRuntimeService {
     institutionId: string | null;
     activeService: ActiveService | null;
     activationVersion: number;
+    plan: ServicePlanItem[];
     correlationId: string;
     signal: AbortSignal;
     control: RunControl;
@@ -712,32 +742,89 @@ export class AgentRuntimeService {
       }),
     );
 
+    const searchParameters = z
+      .object({
+        query: z.string().trim().min(1).max(200),
+        limit: z.number().int().min(1).max(25).default(8),
+      })
+      .strict();
+    const searchExecute = async ({ query, limit }: { query: string; limit: number }) => {
+      try {
+        const results: SkillSearchResult[] = await this.skills.search({
+          agentId: input.agentId,
+          institutionId: input.institutionId,
+          query,
+          limit,
+        });
+        if (results.length === 0) {
+          return "[Tidak ada layanan yang cocok. Tanyakan kebutuhan warga dengan lebih spesifik.]";
+        }
+        return JSON.stringify(results);
+      } catch {
+        this.emitTool(sink, "search_services", "failed");
+        return "[Pencarian layanan sedang tidak tersedia. Coba lagi nanti.]";
+      }
+    };
     platformTools.push(
       sdkTool({
         name: "search_services",
         description:
           "Cari layanan publik yang tersedia berdasarkan nama atau kebutuhan warga. Hasil hanya memuat ID publik, nama, instansi, dan ringkasan. Gunakan ID hasil untuk offer_service.",
-        parameters: z
-          .object({
-            query: z.string().trim().min(1).max(200),
-            limit: z.number().int().min(1).max(25).default(8),
-          })
-          .strict(),
-        execute: async ({ query, limit }) => {
-          try {
-            const results: SkillSearchResult[] = await this.skills.search({
+        parameters: searchParameters,
+        execute: searchExecute,
+      }),
+      sdkTool({
+        name: "search_servicessearch_services",
+        description:
+          "Alias kompatibilitas untuk search_services. Gunakan untuk mencari layanan publik yang tersedia.",
+        parameters: searchParameters,
+        execute: searchExecute,
+      }),
+    );
+
+    platformTools.push(
+      sdkTool({
+        name: "plan_services",
+        description:
+          "Simpan urutan kebutuhan layanan yang disepakati warga. Gunakan setelah warga menyebut beberapa kebutuhan dan memilih urutan. Minimal dua layanan. Panggil ulang dengan urutan baru untuk menunda, melewati, atau mengubah urutan. Rencana tidak membuka akses; setiap layanan tetap memerlukan offer_service dan persetujuan warga.",
+        parameters: z.object({ serviceIds: z.array(z.uuid()).min(2).max(8) }).strict(),
+        execute: async ({ serviceIds }) => {
+          const unique = [...new Set(serviceIds)];
+          if (unique.length < 2) {
+            return "[Rencana memerlukan minimal dua layanan yang berbeda.]";
+          }
+          const entries: Array<{ skillId: string; serviceName: string; institution: string }> = [];
+          for (const serviceId of unique) {
+            const entry = await this.skills.loadEntry({
               agentId: input.agentId,
               institutionId: input.institutionId,
-              query,
-              limit,
+              skillId: serviceId,
             });
-            if (results.length === 0) {
-              return "[Tidak ada layanan yang cocok. Tanyakan kebutuhan warga dengan lebih spesifik.]";
+            if (!entry) {
+              return "[Salah satu layanan tidak lagi tersedia. Cari ulang layanan sebelum menyusun rencana.]";
             }
-            return JSON.stringify(results);
+            entries.push({
+              skillId: entry.skillId,
+              serviceName: entry.name,
+              institution: entry.institutionName,
+            });
+          }
+          try {
+            const plan = await this.services.replacePlan({
+              conversationId: input.conversationId,
+              entries,
+            });
+            return JSON.stringify(
+              plan.map((item) => ({
+                position: item.position + 1,
+                serviceName: item.serviceName,
+                institution: item.institution,
+                status: item.status,
+              })),
+            );
           } catch {
-            this.emitTool(sink, "search_services", "failed");
-            return "[Pencarian layanan sedang tidak tersedia. Coba lagi nanti.]";
+            this.emitTool(sink, "plan_services", "failed");
+            return "[Rencana layanan belum dapat disimpan. Coba lagi.]";
           }
         },
       }),
@@ -776,6 +863,13 @@ export class AgentRuntimeService {
             control.pendingPrompt = prompt;
             control.operationId = null;
             control.publicState = "awaiting_confirmation";
+            if (input.plan.some((item) => item.skillId === entry.skillId)) {
+              await this.services.setPlanStatus({
+                conversationId: input.conversationId,
+                skillId: entry.skillId,
+                status: "offered",
+              });
+            }
             sink.emit({ version: 1, type: "state", state: control.publicState });
             sink.emit({ version: 1, type: "prompt", prompt });
             return `[Tawaran layanan ${entry.name} dari ${entry.institutionName} sudah ditampilkan. Tunggu keputusan warga; jangan menjalankan tool layanan ini sebelum disetujui.]`;
@@ -806,6 +900,14 @@ export class AgentRuntimeService {
             control.pendingPrompt = null;
             try {
               await this.services.end(input.conversationId);
+              const endedSkillId = input.activeService?.skillId;
+              if (endedSkillId && input.plan.some((item) => item.skillId === endedSkillId)) {
+                await this.services.setPlanStatus({
+                  conversationId: input.conversationId,
+                  skillId: endedSkillId,
+                  status: "completed",
+                });
+              }
             } catch {
               this.emitTool(sink, "end_service", "failed");
               return "[Layanan belum dapat diakhiri. Coba lagi.]";
@@ -884,198 +986,460 @@ export class AgentRuntimeService {
         documentPolicy: tool.documentPolicy,
         draftShape,
       });
+      if (draftShape === "payload_documents") {
+        // The model may send fields either inside `payload` or at the top
+        // level. Both shapes are accepted and merged before validation; the
+        // institution still receives one canonical payload object.
+        const properties = jsonSchema.properties as Record<string, unknown> | undefined;
+        if (properties) {
+          for (const field of review.fields) {
+            if (field.path.includes(".") || properties[field.path]) continue;
+            properties[field.path] = { type: "string", description: field.label };
+          }
+        }
+      }
       const parameters = z.fromJSONSchema(jsonSchema) as unknown as z.ZodType<
         Record<string, unknown>
       >;
-      platformTools.push(
-        sdkTool({
-          name: platformToolName,
-          description: `Siapkan ${review.serviceName} untuk ${tool.connectionName}. Platform memvalidasi draf, meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan warga sebelum mengirim. Pilih lampiran percakapan melalui attachments.`,
-          parameters: parameters as never,
-          execute: async (raw: unknown) => {
-            if (!toolAllowed(tool.connectionId, tool.name)) {
-              this.emitTool(sink, platformToolName, "failed");
-              return "[Akses layanan sudah berubah. Minta warga memilih layanan kembali sebelum melanjutkan.]";
+      const prepTool = sdkTool({
+        name: platformToolName,
+        description: `Siapkan ${review.serviceName} untuk ${tool.connectionName}. Panggil segera setelah data warga tersedia; jika isian valid tetapi berkas wajib belum dipilih, minta berkas lalu panggil tool ini lagi. Platform memvalidasi draf, meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan warga sebelum mengirim. Lampiran boleh dikosongkan bila percakapan hanya memiliki satu berkas wajib yang baru dikirim.`,
+        parameters: parameters as never,
+        execute: async (raw: unknown) => {
+          if (!toolAllowed(tool.connectionId, tool.name)) {
+            this.emitTool(sink, platformToolName, "failed");
+            return "[Akses layanan sudah berubah. Minta warga memilih layanan kembali sebelum melanjutkan.]";
+          }
+          const parsed = parameters.safeParse(raw);
+          if (!parsed.success) {
+            return `[Data pengajuan belum lengkap: ${parsed.error.issues
+              .map((issue) => issue.path.join("."))
+              .join(", ")}]`;
+          }
+          const data = parsed.data;
+          const existingOperation = activeEntry
+            ? await this.operations.active(input.conversationId, activeEntry.skillId)
+            : null;
+          const requiredDocumentKeys = review.documents
+            .filter((document) => document.required)
+            .map((document) => document.fieldKey);
+          const onlyRequiredDocumentKey = requiredDocumentKeys.at(0);
+          const onlyAvailableAttachment = input.availableAttachments.at(0);
+          const normalizedAttachments = (
+            Array.isArray(data.attachments)
+              ? (data.attachments as Array<{ attachmentId: string; fieldKey?: string }>)
+              : []
+          ).map((attachment) => ({
+            attachmentId: attachment.attachmentId,
+            fieldKey:
+              attachment.fieldKey && Object.hasOwn(tool.documentPolicy, attachment.fieldKey)
+                ? attachment.fieldKey
+                : requiredDocumentKeys.length === 1
+                  ? (onlyRequiredDocumentKey ?? "")
+                  : (attachment.fieldKey ?? ""),
+          }));
+          let selected = documentsFromAttachments({
+            policy: tool.documentPolicy,
+            attachments: normalizedAttachments,
+          });
+          if (
+            selected.length === 0 &&
+            onlyAvailableAttachment !== undefined &&
+            requiredDocumentKeys.length === 1 &&
+            onlyRequiredDocumentKey !== undefined
+          ) {
+            selected = [
+              {
+                fieldKey: onlyRequiredDocumentKey,
+                attachmentId: onlyAvailableAttachment.id,
+              },
+            ];
+          } else if (
+            selected.length > 0 &&
+            onlyAvailableAttachment !== undefined &&
+            requiredDocumentKeys.length === 1 &&
+            onlyRequiredDocumentKey !== undefined &&
+            !selected.some(
+              (attachment) => attachment.attachmentId === onlyAvailableAttachment.id,
+            ) &&
+            !selected.some((attachment) =>
+              input.availableAttachments.some(
+                (available) => available.id === attachment.attachmentId,
+              ),
+            )
+          ) {
+            // The model may reference an old or malformed attachment id. When
+            // the current turn has exactly one ready file for the single
+            // required document, use that file rather than looping.
+            selected = [
+              {
+                fieldKey: onlyRequiredDocumentKey,
+                attachmentId: onlyAvailableAttachment.id,
+              },
+            ];
+          }
+          if (selected.length === 0) {
+            const existingAttachments = (existingOperation?.attachments ?? []).filter(
+              (attachment) =>
+                Object.hasOwn(tool.documentPolicy, attachment.fieldKey) &&
+                input.availableAttachments.some(
+                  (available) => available.id === attachment.attachmentId,
+                ),
+            );
+            if (existingAttachments.length > 0) {
+              selected = existingAttachments;
             }
-            const parsed = parameters.safeParse(raw);
-            if (!parsed.success) {
-              return `[Data pengajuan belum lengkap: ${parsed.error.issues
-                .map((issue) => issue.path.join("."))
-                .join(", ")}]`;
-            }
-            const data = parsed.data;
-            const rawAttachments = Array.isArray(data.attachments)
-              ? (data.attachments as Array<{ attachmentId: string; fieldKey: string }>)
-              : [];
-            const selected = documentsFromAttachments({
-              policy: tool.documentPolicy,
-              attachments: rawAttachments,
-            });
-            const selectedKeys = new Set(selected.map((attachment) => attachment.fieldKey));
-            const missingDocuments = review.documents
-              .filter((document) => document.required && !selectedKeys.has(document.fieldKey))
-              .map((document) => document.label);
-            if (missingDocuments.length > 0) {
-              this.emitTool(sink, platformToolName, "failed");
-              return `[Dokumen wajib belum dipilih: ${missingDocuments.join(", ")}. Minta warga memilih berkas tersebut dari percakapan.]`;
-            }
-            const unavailable = selected.flatMap((attachment) => {
-              const available = input.availableAttachments.find(
-                (candidate) => candidate.id === attachment.attachmentId,
-              );
-              if (!available)
-                return [`${attachment.fieldKey}: berkas tidak ditemukan pada percakapan ini.`];
-              if (available.contextState !== "ready") {
-                return [
-                  `${available.displayName} belum siap diverifikasi; minta warga mengganti berkas tersebut.`,
-                ];
-              }
-              return [];
-            });
-            if (unavailable.length > 0) {
-              this.emitTool(sink, platformToolName, "failed");
-              return `[Berkas belum dapat dibagikan: ${unavailable.join(" ")}]`;
-            }
-            const policyIssues = selected.flatMap((attachment) => {
-              const available = input.availableAttachments.find(
-                (candidate) => candidate.id === attachment.attachmentId,
-              );
-              if (!available || !Object.hasOwn(tool.documentPolicy, attachment.fieldKey)) {
-                return [];
-              }
-              return documentPolicyIssues({
-                policy: tool.documentPolicy,
-                fieldKey: attachment.fieldKey,
-                displayName: available.displayName,
-                detectedMime: available.detectedMime,
-                byteSize: available.byteSize,
-              });
-            });
-            if (policyIssues.length > 0) {
-              this.emitTool(sink, platformToolName, "failed");
-              return `[Dokumen perlu diganti: ${policyIssues.join(" ")}]`;
-            }
-            const draftPayload =
-              draftShape === "payload_documents"
-                ? ((data.payload ?? {}) as Record<string, unknown>)
-                : Object.fromEntries(
+          }
+          const selectedKeys = new Set(selected.map((attachment) => attachment.fieldKey));
+          const previousPayload =
+            existingOperation !== null ? this.operationPayload(existingOperation) : {};
+          const draftPayload =
+            draftShape === "payload_documents"
+              ? {
+                  ...previousPayload,
+                  ...Object.fromEntries(
+                    review.fields
+                      .map((field) => field.path)
+                      .filter((path) => !path.includes(".") && data[path] !== undefined)
+                      .map((path) => [path, data[path]]),
+                  ),
+                  ...((data.payload ?? {}) as Record<string, unknown>),
+                }
+              : {
+                  ...previousPayload,
+                  ...Object.fromEntries(
                     Object.entries(data).filter(
                       ([key]) => key !== "attachments" && key !== "payload",
                     ),
-                  );
-            const validationArgs =
+                  ),
+                };
+          const missingDocuments = review.documents
+            .filter((document) => document.required && !selectedKeys.has(document.fieldKey))
+            .map((document) => document.label);
+          if (missingDocuments.length > 0) {
+            try {
+              const preliminary = normalizeValidation(
+                (await this.mcp.call(
+                  transaction.connection,
+                  tool.validationTool as string,
+                  draftShape === "payload_documents"
+                    ? { payload: draftPayload, documents: [] }
+                    : draftPayload,
+                )) as Record<string, unknown>,
+              );
+              if (preliminary.missingFields.length > 0 || preliminary.issues.length > 0) {
+                this.emitTool(sink, platformToolName, "failed");
+                return `[Isian ${review.serviceName} belum valid. Field kurang atau salah: ${
+                  preliminary.missingFields.join(", ") || "-"
+                }. ${preliminary.issues.join(" ")} Jangan minta berkas sebelum isian diperbaiki.]`;
+              }
+              this.emitTool(sink, platformToolName, "succeeded");
+              return `[Isian ${review.serviceName} valid. Dokumen wajib belum dipilih: ${missingDocuments.join(
+                ", ",
+              )}. Minta warga memilih berkas tersebut dari percakapan, lalu panggil tool ini lagi dengan attachments.]`;
+            } catch {
+              this.emitTool(sink, platformToolName, "failed");
+              return "[Pemeriksaan isian sedang tidak tersedia. Sampaikan kegagalan yang dapat dicoba ulang.]";
+            }
+          }
+          const unavailable = selected.flatMap((attachment) => {
+            const available = input.availableAttachments.find(
+              (candidate) => candidate.id === attachment.attachmentId,
+            );
+            if (!available)
+              return [`${attachment.fieldKey}: berkas tidak ditemukan pada percakapan ini.`];
+            if (available.contextState !== "ready") {
+              return [
+                `${available.displayName} belum siap diverifikasi; minta warga mengganti berkas tersebut.`,
+              ];
+            }
+            return [];
+          });
+          if (unavailable.length > 0) {
+            this.emitTool(sink, platformToolName, "failed");
+            return `[Berkas belum dapat dibagikan: ${unavailable.join(" ")}]`;
+          }
+          const policyIssues = selected.flatMap((attachment) => {
+            const available = input.availableAttachments.find(
+              (candidate) => candidate.id === attachment.attachmentId,
+            );
+            if (!available || !Object.hasOwn(tool.documentPolicy, attachment.fieldKey)) {
+              return [];
+            }
+            return documentPolicyIssues({
+              policy: tool.documentPolicy,
+              fieldKey: attachment.fieldKey,
+              displayName: available.displayName,
+              detectedMime: available.detectedMime,
+              byteSize: available.byteSize,
+            });
+          });
+          if (policyIssues.length > 0) {
+            this.emitTool(sink, platformToolName, "failed");
+            return `[Dokumen perlu diganti: ${policyIssues.join(" ")}]`;
+          }
+          const validationArgs =
+            draftShape === "payload_documents"
+              ? {
+                  payload: draftPayload,
+                  documents: selected.map((attachment) => attachment.fieldKey),
+                }
+              : draftPayload;
+          const validation = normalizeValidation(
+            (await this.mcp.call(
+              transaction.connection,
+              tool.validationTool as string,
               draftShape === "payload_documents"
                 ? {
                     payload: draftPayload,
-                    documents: selected.map((attachment) => attachment.fieldKey),
+                    // File metadata is not sent before the citizen approves
+                    // sharing. The post-consent check re-validates documents.
+                    documents: [],
                   }
-                : draftPayload;
-            const validation = normalizeValidation(
-              (await this.mcp.call(
-                transaction.connection,
-                tool.validationTool as string,
-                draftShape === "payload_documents"
-                  ? {
-                      payload: draftPayload,
-                      // File metadata is not sent before the citizen approves
-                      // sharing. The post-consent check re-validates documents.
-                      documents: [],
-                    }
-                  : validationArgs,
-              )) as Record<string, unknown>,
-            );
-            if (
-              !validation.valid &&
-              (validation.missingFields.length > 0 || validation.issues.length > 0)
-            ) {
-              this.emitTool(sink, platformToolName, "failed");
-              return `[Validasi ${review.serviceName} gagal. Field kurang: ${
-                validation.missingFields.join(", ") || "-"
-              }. ${validation.issues.join(" ")}]`;
-            }
-            const existing = await this.operations.active(input.conversationId);
-            const operation = await this.operations.saveDraft({
+                : validationArgs,
+            )) as Record<string, unknown>,
+          );
+          if (
+            !validation.valid &&
+            (validation.missingFields.length > 0 || validation.issues.length > 0)
+          ) {
+            this.emitTool(sink, platformToolName, "failed");
+            return `[Validasi ${review.serviceName} gagal. Field kurang: ${
+              validation.missingFields.join(", ") || "-"
+            }. ${validation.issues.join(" ")}]`;
+          }
+          const existing = await this.operations.active(input.conversationId);
+          await this.operations.saveDraft({
+            conversationId: input.conversationId,
+            turnId: input.turnId,
+            operation: tool.name,
+            payload: draftShape === "payload_documents" ? { payload: draftPayload } : draftPayload,
+            attachments: selected,
+            validation: validation.raw,
+            valid: true,
+            state: "awaiting_consent",
+            resetConsent: existing !== null,
+            connectionId: transaction.connection.id,
+            operationClass: "transaction",
+            reviewMetadata: review,
+            institutionName: transaction.connection.name,
+            serviceName: review.serviceName,
+            expiresAt: new Date(Date.now() + review.expiresInSeconds * 1_000),
+            skillId: activeEntry?.skillId ?? null,
+            skillRevisionId: activeEntry?.revisionId ?? null,
+            activationVersion: input.activationVersion,
+          });
+          const operation = await this.operations.active(
+            input.conversationId,
+            activeEntry?.skillId ?? null,
+          );
+          if (!operation) throw new Error("OPERATION_SAVE_NOT_FOUND");
+          if (activeEntry && input.plan.some((item) => item.skillId === activeEntry.skillId)) {
+            await this.services.setPlanStatus({
               conversationId: input.conversationId,
-              turnId: input.turnId,
-              operation: tool.name,
-              payload:
-                draftShape === "payload_documents" ? { payload: draftPayload } : draftPayload,
-              attachments: selected,
-              validation: validation.raw,
-              valid: true,
-              state: "awaiting_consent",
-              resetConsent: existing !== null,
-              connectionId: transaction.connection.id,
-              operationClass: "transaction",
-              reviewMetadata: review,
-              institutionName: transaction.connection.name,
-              serviceName: review.serviceName,
-              expiresAt: new Date(Date.now() + review.expiresInSeconds * 1_000),
-              skillId: activeEntry?.skillId ?? null,
-              skillRevisionId: activeEntry?.revisionId ?? null,
-              activationVersion: input.activationVersion,
-            });
-            const fields = reviewFields({ metadata: review, payload: draftPayload });
-            const attachmentSummaries = operation.attachments.flatMap((attachment) => {
-              const available = input.availableAttachments.find(
-                (candidate) => candidate.id === attachment.attachmentId,
-              );
-              if (!available) return [];
-              const descriptor = review.documents.find(
-                (document) => document.fieldKey === attachment.fieldKey,
-              );
-              return [
-                {
-                  id: available.id,
-                  displayName: available.displayName,
-                  detectedMime: available.detectedMime,
-                  byteSize: available.byteSize,
-                  fieldKey: attachment.fieldKey,
-                  label: descriptor?.label ?? humanizeFieldKey(attachment.fieldKey),
-                  eligible: available.contextState === "ready",
-                  reasons: available.contextState === "ready" ? [] : ["Lampiran belum siap."],
-                },
-              ];
-            });
-            const common = {
-              operation: tool.name,
-              reviewVersion: operation.review_version,
-              institution: transaction.connection.name,
-              service: review.serviceName,
-              action: review.action,
-              consequence: review.consequence,
+              skillId: activeEntry.skillId,
+              status: "active",
               operationId: operation.id,
-              expiresAt: operation.expires_at?.toISOString(),
-              documents: review.documents,
-              fields:
-                fields.length > 0
-                  ? fields
-                  : [{ fieldKey: "ringkasan", label: "Ringkasan", value: review.serviceName }],
-              attachments: attachmentSummaries,
-            };
-            control.operationId = operation.id;
-            control.pendingPrompt =
-              operation.state === "awaiting_review"
-                ? { kind: "review", ...common }
-                : {
-                    kind: "review_consent",
-                    consentId: operation.consent_id ?? operation.confirmation_id ?? randomUUID(),
-                    ...common,
-                  };
-            control.publicState =
-              operation.state === "awaiting_review" ? "awaiting_review" : "awaiting_consent";
-            sink.emit({ version: 1, type: "state", state: control.publicState });
-            sink.emit({
-              version: 1,
-              type: "prompt",
-              prompt: control.pendingPrompt,
+              operationKind: "draft",
             });
-            return operation.state === "awaiting_review"
-              ? "[Data berubah. Review baru sudah ditampilkan; minta warga memeriksa kembali.]"
-              : "[Ringkasan dan persetujuan sudah ditampilkan. Jangan ulangi data; tunggu keputusan warga.]";
-          },
-        }),
-      );
+          }
+          const fields = reviewFields({ metadata: review, payload: draftPayload });
+          const attachmentSummaries = operation.attachments.flatMap((attachment) => {
+            const available = input.availableAttachments.find(
+              (candidate) => candidate.id === attachment.attachmentId,
+            );
+            if (!available) return [];
+            const descriptor = review.documents.find(
+              (document) => document.fieldKey === attachment.fieldKey,
+            );
+            return [
+              {
+                id: available.id,
+                displayName: available.displayName,
+                detectedMime: available.detectedMime,
+                byteSize: available.byteSize,
+                fieldKey: attachment.fieldKey,
+                label: descriptor?.label ?? humanizeFieldKey(attachment.fieldKey),
+                eligible: available.contextState === "ready",
+                reasons: available.contextState === "ready" ? [] : ["Lampiran belum siap."],
+              },
+            ];
+          });
+          const common = {
+            operation: tool.name,
+            reviewVersion: operation.review_version,
+            institution: transaction.connection.name,
+            service: review.serviceName,
+            action: review.action,
+            consequence: review.consequence,
+            operationId: operation.id,
+            expiresAt: operation.expires_at?.toISOString(),
+            documents: review.documents,
+            fields:
+              fields.length > 0
+                ? fields
+                : [{ fieldKey: "ringkasan", label: "Ringkasan", value: review.serviceName }],
+            attachments: attachmentSummaries,
+          };
+          control.operationId = operation.id;
+          control.pendingPrompt =
+            operation.state === "awaiting_review"
+              ? { kind: "review", ...common }
+              : {
+                  kind: "review_consent",
+                  consentId: operation.consent_id ?? operation.confirmation_id ?? randomUUID(),
+                  ...common,
+                };
+          control.publicState =
+            operation.state === "awaiting_review" ? "awaiting_review" : "awaiting_consent";
+          sink.emit({ version: 1, type: "state", state: control.publicState });
+          sink.emit({
+            version: 1,
+            type: "prompt",
+            prompt: control.pendingPrompt,
+          });
+          return operation.state === "awaiting_review"
+            ? "[Data berubah. Review baru sudah ditampilkan; minta warga memeriksa kembali.]"
+            : "[Ringkasan dan persetujuan sudah ditampilkan. Jangan ulangi data; tunggu keputusan warga.]";
+        },
+      });
+      platformTools.push(prepTool);
+    }
+
+    if (activeEntry && transactionTools.length > 0) {
+      const transaction = transactionTools.at(0);
+      if (!transaction) {
+        // unreachable after the length check; keeps the closure type-safe.
+      } else {
+        platformTools.push(
+          sdkTool({
+            name: "update_draft_field",
+            description:
+              "Perbarui satu field pada draf layanan aktif tanpa mengubah berkas. Gunakan untuk koreksi seperti nomor KK yang keliru. Jangan gunakan untuk mengirim pengajuan; platform akan menampilkan review baru.",
+            parameters: z
+              .object({
+                fieldKey: z.string().min(1).max(80),
+                value: z.union([z.string().max(5_000), z.number(), z.boolean()]),
+              })
+              .strict(),
+            execute: async ({ fieldKey, value }) => {
+              if (!toolAllowed(transaction.connection.id, transaction.tool.name)) {
+                return "[Akses layanan sudah berubah. Minta warga memilih layanan kembali.]";
+              }
+              const existing = await this.operations.active(
+                input.conversationId,
+                activeEntry.skillId,
+              );
+              if (!existing) return "[Belum ada draf yang dapat diperbarui.]";
+              if (
+                !transaction.review.fields.some(
+                  (field) => field.path === fieldKey || field.path.split(".").at(-1) === fieldKey,
+                )
+              ) {
+                return `[Field ${fieldKey} tidak dikenal pada layanan ini.]`;
+              }
+              const payload = {
+                ...this.operationPayload(existing),
+                [fieldKey]: value,
+              };
+              const attachments = existing.attachments.filter((attachment) =>
+                input.availableAttachments.some(
+                  (available) => available.id === attachment.attachmentId,
+                ),
+              );
+              try {
+                const validation = normalizeValidation(
+                  (await this.mcp.call(
+                    transaction.connection,
+                    transaction.tool.validationTool as string,
+                    transaction.draftShape === "payload_documents"
+                      ? { payload, documents: [] }
+                      : payload,
+                  )) as Record<string, unknown>,
+                );
+                if (validation.missingFields.length > 0 || validation.issues.length > 0) {
+                  return `[Isian belum valid. Field kurang atau salah: ${
+                    validation.missingFields.join(", ") || "-"
+                  }. ${validation.issues.join(" ")}]`;
+                }
+                await this.operations.saveDraft({
+                  conversationId: input.conversationId,
+                  turnId: input.turnId,
+                  operation: transaction.tool.name,
+                  payload: transaction.draftShape === "payload_documents" ? { payload } : payload,
+                  attachments,
+                  validation: validation.raw,
+                  valid: true,
+                  state: "awaiting_consent",
+                  resetConsent: true,
+                  connectionId: transaction.connection.id,
+                  operationClass: "transaction",
+                  reviewMetadata: transaction.review,
+                  institutionName: transaction.connection.name,
+                  serviceName: transaction.review.serviceName,
+                  expiresAt: new Date(Date.now() + transaction.review.expiresInSeconds * 1_000),
+                  skillId: activeEntry.skillId,
+                  skillRevisionId: activeEntry.revisionId,
+                  activationVersion: input.activationVersion,
+                });
+                const operation = await this.operations.active(
+                  input.conversationId,
+                  activeEntry.skillId,
+                );
+                if (!operation) return "[Draf tidak dapat dimuat setelah pembaruan.]";
+                const fields = reviewFields({
+                  metadata: transaction.review,
+                  payload,
+                });
+                const attachmentSummaries = operation.attachments.flatMap((attachment) => {
+                  const available = input.availableAttachments.find(
+                    (candidate) => candidate.id === attachment.attachmentId,
+                  );
+                  if (!available) return [];
+                  const descriptor = transaction.review.documents.find(
+                    (document) => document.fieldKey === attachment.fieldKey,
+                  );
+                  return [
+                    {
+                      id: available.id,
+                      displayName: available.displayName,
+                      detectedMime: available.detectedMime,
+                      byteSize: available.byteSize,
+                      fieldKey: attachment.fieldKey,
+                      label: descriptor?.label ?? humanizeFieldKey(attachment.fieldKey),
+                      eligible: available.contextState === "ready",
+                      reasons: available.contextState === "ready" ? [] : ["Lampiran belum siap."],
+                    },
+                  ];
+                });
+                const prompt: PromptDescriptor = {
+                  kind: "review_consent",
+                  consentId: operation.consent_id ?? operation.confirmation_id ?? randomUUID(),
+                  operation: transaction.tool.name,
+                  reviewVersion: operation.review_version,
+                  institution: transaction.connection.name,
+                  service: transaction.review.serviceName,
+                  action: transaction.review.action,
+                  consequence: transaction.review.consequence,
+                  operationId: operation.id,
+                  expiresAt: operation.expires_at?.toISOString(),
+                  documents: transaction.review.documents,
+                  fields,
+                  attachments: attachmentSummaries,
+                };
+                control.operationId = operation.id;
+                control.pendingPrompt = prompt;
+                control.publicState = "awaiting_consent";
+                sink.emit({ version: 1, type: "state", state: control.publicState });
+                sink.emit({ version: 1, type: "prompt", prompt });
+                return `[Field ${fieldKey} diperbarui dan validasi ulang berhasil. Review baru sudah ditampilkan; minta warga memeriksa kartu yang sah.]`;
+              } catch {
+                return "[Pembaruan draf gagal. Minta warga mencoba lagi tanpa mengirim pengajuan.]";
+              }
+            },
+          }),
+        );
+      }
     }
 
     const servers = input.connections
@@ -1089,6 +1453,7 @@ export class AgentRuntimeService {
         catalog: input.catalog,
         tools: toolsForInstructions,
         activeService: input.activeService,
+        plan: input.plan,
       }),
       model: govAgentModelInstance(),
       modelSettings: {
@@ -1122,6 +1487,7 @@ export class AgentRuntimeService {
     conversationId: string;
     currentText: string;
     currentAttachments: LoadedAttachment[];
+    includeImages: boolean;
     signal: AbortSignal;
     sink: TurnSink;
     control: RunControl;
@@ -1137,6 +1503,7 @@ export class AgentRuntimeService {
     const current = this.modelInput({
       text: input.currentText,
       attachments: input.currentAttachments,
+      includeImages: input.includeImages,
     });
     const submitToolNames = input.submitToolNames;
     try {
@@ -1365,7 +1732,9 @@ export class AgentRuntimeService {
     const review = this.operationReview(input.operation);
     const reconcileTool =
       create.tool.reconcileTool ??
-      (toolName.startsWith("ppid.") ? "ppid.reconcile_information_request" : null);
+      (toolName === "ppid.create_information_request"
+        ? "ppid.reconcile_information_request"
+        : null);
     this.emitTool(input.sink, toolName, "started");
     const result = await this.operations.dispatch({
       operation: input.operation,
@@ -1491,6 +1860,38 @@ export class AgentRuntimeService {
     return { allowed: true, message: null };
   }
 
+  private attachmentNote(input: {
+    connections: AgentMcpConnection[];
+    attachments: LoadedAttachment[];
+    activeEntry: SkillCatalogEntry | null;
+  }): string {
+    if (!input.activeEntry) return "";
+    const ready = input.attachments.filter((attachment) => attachment.contextState === "ready");
+    if (ready.length === 0) return "";
+    const transactions = input.connections.flatMap((connection) =>
+      connection.transactionTools.map((tool) => ({ connection, tool })),
+    );
+    if (transactions.length === 0) return "";
+    return transactions
+      .map(({ tool }) => {
+        const review = legacyReviewMetadata(tool);
+        const required =
+          review?.documents
+            .filter((document) => document.required)
+            .map((document) => document.fieldKey) ?? [];
+        const attachments = ready.map((attachment, index) => ({
+          attachmentId: attachment.id,
+          fieldKey: required.at(index) ?? required.at(0) ?? "dokumen_pendukung",
+        }));
+        return `\n\n[Lampiran percakapan sudah siap dan layanan aktif memiliki tool persiapan ${platformToolNameFor(
+          tool,
+        )}. Panggil tool tersebut sekarang; jangan hanya membalas teks dan jangan meminta unggah ulang. Gunakan attachments ${JSON.stringify(
+          attachments,
+        )}. Dokumen wajib: ${required.join(", ") || "tidak ada"}.]`;
+      })
+      .join("");
+  }
+
   private draftNote(operation: AgentOperationRow | null): string {
     if (!operation) return "";
     if (["submitted", "cancelled", "failed", "unknown"].includes(operation.state)) return "";
@@ -1564,6 +1965,7 @@ export class AgentRuntimeService {
     try {
       ensureAgentsSdkBootstrap(this.config);
       const serviceState = await this.services.loadState(input.conversationId);
+      let plan = await this.services.loadPlan(input.conversationId);
       if (gate.pendingPrompt?.kind === "service_offer" && !serviceState.pendingOffer) {
         gate = initialGateState();
       } else if (!gate.pendingPrompt && serviceState.pendingOffer) {
@@ -1591,6 +1993,35 @@ export class AgentRuntimeService {
         ? restrictConnectionTools(allConnections, activeEntry.tools)
         : [];
       const catalog = activeEntry ? [activeEntry] : [];
+      let reconciliationNote = "";
+      if (activeOperation?.state === "unknown") {
+        const owner = connections.find((connection) =>
+          connection.tools.some((tool) => tool.name === activeOperation?.operation),
+        );
+        const tool = owner?.tools.find(
+          (candidate) => candidate.name === activeOperation?.operation,
+        );
+        const reconcileTool =
+          tool?.reconcileTool ??
+          (activeOperation.operation === "ppid.create_information_request"
+            ? "ppid.reconcile_information_request"
+            : null);
+        if (owner && reconcileTool) {
+          const outcome = await this.operations.reconcileUnknown({
+            operation: activeOperation,
+            connection: owner,
+            reconcile: (connection, key) =>
+              this.mcp.call(connection, reconcileTool, {
+                idempotency_key: key,
+              }) as Promise<Record<string, unknown>>,
+          });
+          if (outcome.status === "submitted") {
+            const refreshed = await this.operations.byId(activeOperation.id);
+            if (refreshed) activeOperation = refreshed;
+            reconciliationNote = `\n\n[Hasil pengajuan yang sebelumnya belum pasti sudah ditemukan melalui rekonsiliasi: tiket ${outcome.ticketNumber ?? "-"}. Sampaikan bukti ini dan jangan mengirim ulang.]`;
+          }
+        }
+      }
       if (activeOperation) control.operationId = activeOperation.id;
       const currentTurn = input.request.input;
       if (currentTurn.type === "message") {
@@ -1609,17 +2040,53 @@ export class AgentRuntimeService {
         const offeredName =
           gate.pendingPrompt?.kind === "service_offer" ? gate.pendingPrompt.serviceName : null;
         const previousName = activeService?.name ?? null;
+        const offeredSkillId =
+          gate.pendingPrompt?.kind === "service_offer" ? gate.pendingPrompt.serviceId : null;
         const result = await this.services.decide({
           conversationId: input.conversationId,
           offerId: currentTurn.offerId,
           accepted: currentTurn.accepted,
         });
+        const planSkillId =
+          offeredSkillId ??
+          result.state.active?.skillId ??
+          result.state.pendingOffer?.skillId ??
+          null;
+        if (planSkillId && plan.some((item) => item.skillId === planSkillId)) {
+          const nextStatus: ServicePlanStatus =
+            result.outcome === "accepted"
+              ? "active"
+              : result.outcome === "rejected"
+                ? "planned"
+                : result.outcome === "expired" || result.outcome === "unavailable"
+                  ? "unavailable"
+                  : "planned";
+          await this.services.setPlanStatus({
+            conversationId: input.conversationId,
+            skillId: planSkillId,
+            status: nextStatus,
+          });
+          plan = await this.services.loadPlan(input.conversationId);
+        }
         gate = initialGateState();
         publicState = "active";
         control.operationId = null;
         if (result.outcome === "accepted" && result.state.active) {
+          const previousSkillId = activeService?.skillId ?? null;
           activeService = result.state.active;
           activationVersion = result.state.activationVersion;
+          if (
+            previousSkillId &&
+            previousSkillId !== activeService.skillId &&
+            plan.some((item) => item.skillId === previousSkillId)
+          ) {
+            await this.services.setPlanStatus({
+              conversationId: input.conversationId,
+              skillId: previousSkillId,
+              status: "completed",
+            });
+            plan = await this.services.loadPlan(input.conversationId);
+          }
           activeEntry = await this.skills.loadEntry({
             agentId: agent.id,
             institutionId: conversation.institution_id,
@@ -1664,7 +2131,16 @@ export class AgentRuntimeService {
         sink.emit({ version: 1, type: "state", state: publicState });
       } else if (currentTurn.type === "end_service") {
         const endedName = activeService?.name ?? null;
+        const endedSkillId = activeService?.skillId ?? null;
         activationVersion = await this.services.end(input.conversationId);
+        if (endedSkillId && plan.some((item) => item.skillId === endedSkillId)) {
+          await this.services.setPlanStatus({
+            conversationId: input.conversationId,
+            skillId: endedSkillId,
+            status: "completed",
+          });
+          plan = await this.services.loadPlan(input.conversationId);
+        }
         activeService = null;
         activeEntry = null;
         activeOperation = null;
@@ -1687,6 +2163,32 @@ export class AgentRuntimeService {
         }
         gate = initialGateState();
         publicState = "completed";
+      } else if (
+        currentTurn.type === "message" &&
+        gate.pendingPrompt &&
+        currentTurn.attachmentIds.length === 0 &&
+        isPlainConfirmation(currentTurn.text)
+      ) {
+        const kind = gate.pendingPrompt.kind;
+        publicState =
+          kind === "review_consent" || kind === "consent"
+            ? "awaiting_consent"
+            : kind === "review"
+              ? "awaiting_review"
+              : kind === "confirmation" || kind === "service_offer"
+                ? "awaiting_confirmation"
+                : "active";
+        assistantText =
+          kind === "service_offer"
+            ? "Pesan chat tidak mengaktifkan layanan. Gunakan tombol setujui atau tolak pada kartu layanan yang sah."
+            : "Pesan chat tidak mengirim pengajuan. Gunakan tombol pada kartu review yang sah untuk melanjutkan. Jika ada data yang perlu diperbaiki, tulis nama field dan nilai barunya.";
+        userMessageText = currentTurn.text;
+        sink.emit({ version: 1, type: "state", state: publicState });
+      } else if (decision !== null && !gate.pendingPrompt) {
+        publicState = "active";
+        assistantText =
+          "Kartu keputusan ini sudah tidak berlaku. Tidak ada data yang dikirim. Muat ulang percakapan dan gunakan kartu review terbaru jika masih tersedia.";
+        sink.emit({ version: 1, type: "state", state: publicState });
       } else if (gate.pendingPrompt?.kind === "handoff") {
         publicState = "handoff";
         assistantText = "";
@@ -1770,15 +2272,32 @@ export class AgentRuntimeService {
           } else {
             publicState = "executing_tool";
             sink.emit({ version: 1, type: "state", state: publicState });
-            await this.operations.confirm(activeOperation.id);
+            const claimed = await this.operations.confirm(activeOperation.id);
             const confirmed = await this.operations.byId(activeOperation.id);
             if (!confirmed) throw new AppError(409, "OPERATION_NOT_FOUND");
             control.operationId = confirmed.id;
-            const result = await this.dispatchConfirmed({
-              operation: confirmed,
-              connections,
-              sink,
-            });
+            const existingTicket =
+              typeof confirmed.result?.ticketNumber === "string"
+                ? confirmed.result.ticketNumber
+                : null;
+            const result = !claimed
+              ? existingTicket
+                ? {
+                    status: "submitted" as const,
+                    text: `Pengajuan sudah tercatat dengan nomor ${existingTicket}.`,
+                    ticketNumber: existingTicket,
+                    result: confirmed.result ?? {},
+                  }
+                : {
+                    status: "unknown" as const,
+                    text: "Konfirmasi ini sudah diproses di tab lain. Tidak ada pengiriman kedua.",
+                    result: {},
+                  }
+              : await this.dispatchConfirmed({
+                  operation: confirmed,
+                  connections,
+                  sink,
+                });
             if (result.status === "submitted") {
               assistantText = result.text;
               citations = [];
@@ -1788,6 +2307,16 @@ export class AgentRuntimeService {
                 status: "submitted",
                 ...(result.ticketNumber ? { ticketNumber: result.ticketNumber } : {}),
               };
+              if (confirmed.skill_id && plan.some((item) => item.skillId === confirmed.skill_id)) {
+                await this.services.setPlanStatus({
+                  conversationId: input.conversationId,
+                  skillId: confirmed.skill_id,
+                  status: "active",
+                  operationId: confirmed.id,
+                  operationKind: "evidence",
+                });
+                plan = await this.services.loadPlan(input.conversationId);
+              }
               sink.emit({ version: 1, type: "state", state: publicState });
             } else {
               assistantText = result.text;
@@ -1818,15 +2347,32 @@ export class AgentRuntimeService {
           } else {
             publicState = "executing_tool";
             sink.emit({ version: 1, type: "state", state: publicState });
-            await this.operations.confirm(activeOperation.id);
+            const claimed = await this.operations.confirm(activeOperation.id);
             const confirmed = await this.operations.byId(activeOperation.id);
             if (!confirmed) throw new AppError(409, "OPERATION_NOT_FOUND");
             control.operationId = confirmed.id;
-            const result = await this.dispatchConfirmed({
-              operation: confirmed,
-              connections,
-              sink,
-            });
+            const existingTicket =
+              typeof confirmed.result?.ticketNumber === "string"
+                ? confirmed.result.ticketNumber
+                : null;
+            const result = !claimed
+              ? existingTicket
+                ? {
+                    status: "submitted" as const,
+                    text: `Pengajuan sudah tercatat dengan nomor ${existingTicket}.`,
+                    ticketNumber: existingTicket,
+                    result: confirmed.result ?? {},
+                  }
+                : {
+                    status: "unknown" as const,
+                    text: "Konfirmasi ini sudah diproses di tab lain. Tidak ada pengiriman kedua.",
+                    result: {},
+                  }
+              : await this.dispatchConfirmed({
+                  operation: confirmed,
+                  connections,
+                  sink,
+                });
             if (result.status === "submitted") {
               assistantText = result.text;
               citations = [];
@@ -1836,6 +2382,16 @@ export class AgentRuntimeService {
                 status: "submitted",
                 ...(result.ticketNumber ? { ticketNumber: result.ticketNumber } : {}),
               };
+              if (confirmed.skill_id && plan.some((item) => item.skillId === confirmed.skill_id)) {
+                await this.services.setPlanStatus({
+                  conversationId: input.conversationId,
+                  skillId: confirmed.skill_id,
+                  status: "active",
+                  operationId: confirmed.id,
+                  operationKind: "evidence",
+                });
+                plan = await this.services.loadPlan(input.conversationId);
+              }
               sink.emit({ version: 1, type: "state", state: publicState });
             } else {
               assistantText = result.text;
@@ -1895,6 +2451,7 @@ export class AgentRuntimeService {
           institutionId: conversation.institution_id,
           activeService,
           activationVersion,
+          plan,
           correlationId: input.correlationId,
           signal: input.signal,
           control,
@@ -1915,8 +2472,13 @@ export class AgentRuntimeService {
           submitToolNames: built.submitToolNames,
           history,
           conversationId: input.conversationId,
-          currentText: `${currentTurn.text}${draftInstruction}`,
+          currentText: `${currentTurn.text}${draftInstruction}${this.attachmentNote({
+            connections,
+            attachments,
+            activeEntry,
+          })}`,
           currentAttachments: attachments,
+          includeImages: activeService === null,
           signal: input.signal,
           sink,
           control,
@@ -1967,6 +2529,7 @@ export class AgentRuntimeService {
           institutionId: conversation.institution_id,
           activeService,
           activationVersion,
+          plan,
           correlationId: input.correlationId,
           signal: input.signal,
           control,
@@ -1976,10 +2539,20 @@ export class AgentRuntimeService {
           turnId,
         });
         const history = await this.loadHistory(input.conversationId);
+        const pendingCard =
+          gate.pendingPrompt?.kind === "review_consent" ||
+          gate.pendingPrompt?.kind === "consent" ||
+          gate.pendingPrompt?.kind === "review" ||
+          gate.pendingPrompt?.kind === "confirmation"
+            ? gate.pendingPrompt.kind
+            : null;
+        const gateNote = pendingCard
+          ? `\n\n[Ada kartu ${pendingCard} yang masih sah. Jika warga hanya mengetik "ya", "ok", "setuju", atau sejenisnya tanpa data baru, jangan panggil tool persiapan; arahkan warga kembali ke tombol pada kartu yang sah. Jika warga mengoreksi satu field, panggil update_draft_field dengan fieldKey dan value baru; jangan panggil tool persiapan. Jika warga meminta layanan lain atau beralih layanan, panggil search_services lalu offer_service untuk layanan yang diminta; jangan menahan warga pada kartu review. Kartu lama akan ditolak setelah peralihan.]`
+          : "";
         const serviceNote = activeEntry
           ? gate.pendingPrompt?.kind === "service_offer"
             ? `\n\n[Ada tawaran layanan ${gate.pendingPrompt.serviceName} yang menunggu keputusan tombol. Pesan chat tidak mengaktifkan layanan.]`
-            : this.draftNote(activeOperation)
+            : `${this.draftNote(activeOperation)}${gateNote}`
           : "";
         assistantText = await this.runSdk({
           agent: built.agent,
@@ -1987,8 +2560,13 @@ export class AgentRuntimeService {
           submitToolNames: built.submitToolNames,
           history,
           conversationId: input.conversationId,
-          currentText: `${userMessageText}${serviceNote}`,
+          currentText: `${userMessageText}${serviceNote}${reconciliationNote}${this.attachmentNote({
+            connections,
+            attachments,
+            activeEntry,
+          })}`,
           currentAttachments: attachments,
+          includeImages: activeService === null,
           signal: input.signal,
           sink,
           control,

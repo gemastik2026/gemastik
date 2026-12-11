@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { PageHeader } from "@/components/admin/page-header";
@@ -8,6 +9,7 @@ import {
   ConnectionEditSection,
   RemoteSkillSection,
 } from "@/components/mcp/connection-detail-sections";
+import { McpTabs } from "@/components/mcp/mcp-tabs";
 import { ToolTable } from "@/components/mcp/tool-table";
 import {
   AlertDialog,
@@ -20,8 +22,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import { requireInstitutionManagementContext } from "@/lib/auth/access";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { requireInstitutionAdmin, requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getDetail } from "@/lib/mcp/action-service";
 import {
   discoverToolsAction,
@@ -39,6 +41,7 @@ export default async function McpConnectionPage({
 }) {
   const { institutionSlug, connectionId } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
   if (!z.uuid().safeParse(connectionId).success) notFound();
   const detail = await getDetail(management, connectionId);
   if (!detail) notFound();
@@ -49,7 +52,14 @@ export default async function McpConnectionPage({
         title={connection.name}
         description="Periksa kesehatan, discovery, schema, pemetaan, dan hasil uji MCP."
       />
+      <McpTabs institutionSlug={institutionSlug} />
       <div className="flex flex-wrap gap-2">
+        <Link
+          className={buttonVariants({ variant: "ghost" })}
+          href={`/workspace/${institutionSlug}/mcp`}
+        >
+          Kembali ke daftar koneksi
+        </Link>
         <form
           action={async () => {
             "use server";
@@ -105,6 +115,7 @@ export default async function McpConnectionPage({
         <ConnectionForm
           connection={connection}
           allowReferenceAdapter={process.env.NODE_ENV === "development"}
+          institutionName={membership.institutionName}
           onSubmit={saveConnectionAction.bind(null, institutionSlug)}
         />
       </ConnectionEditSection>

@@ -56,7 +56,7 @@ describe("PPID skills over MCP", () => {
     try {
       const contents = await client.readResource({ uri: PPID_SKILLS[0].uri });
       const text = (contents.contents[0] as { text?: string }).text ?? "";
-      expect(text).toContain("Permohonan informasi PPID");
+      expect(text).toContain("Permohonan Informasi PPID");
 
       const tools = await client.listTools();
       const create = tools.tools.find((tool) => tool.name === "ppid.create_information_request");

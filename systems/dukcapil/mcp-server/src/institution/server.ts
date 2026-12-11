@@ -1,6 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { registerInstitutionSkill, reviewMetadata } from "./skill.js";
+import {
+  registerInstitutionSkills,
+  reviewMetadata,
+  serviceSkillUri,
+  statusSkillUri,
+  type InstitutionConfig,
+  type InstitutionService,
+} from "./skill.js";
 
 export type InstitutionDocument = {
   field_key: string;
@@ -77,18 +84,18 @@ type DocumentPolicy = Record<
   }
 >;
 
-type InstitutionService = {
-  code: string;
-  name: string;
-  description: string;
-  documentPolicy: DocumentPolicy;
-};
-
-export type InstitutionConfig = {
-  institution: string;
-  displayName: string;
-  services: readonly InstitutionService[];
-};
+function documentPolicy(service: InstitutionService): DocumentPolicy {
+  return Object.fromEntries(
+    service.documents.map((document) => [
+      document.fieldKey,
+      {
+        required: document.required,
+        format: document.format,
+        maxBytes: document.maxBytes,
+      },
+    ]),
+  );
+}
 
 const base64Schema = z
   .string()
@@ -234,6 +241,7 @@ function registerServiceTools(
       _meta: {
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
     },
     async (input, { signal }) => {
@@ -262,10 +270,10 @@ function registerServiceTools(
       _meta: {
         "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": validateName,
-        "gov.gemastik/documentPolicy": service.documentPolicy,
+        "gov.gemastik/documentPolicy": documentPolicy(service),
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/review": reviewMetadata(config, service),
-        "gov.gemastik/skillUri": `skill://${config.institution}/layanan-warga/SKILL.md`,
+        "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
     },
     async (input, { signal }) => {
@@ -301,8 +309,7 @@ export function createInstitutionMcpServer(
       },
     },
   );
-  registerInstitutionSkill(server, config);
-
+  registerInstitutionSkills(server, config);
   server.registerTool(
     `${config.institution}.list_services`,
     {
@@ -359,7 +366,7 @@ export function createInstitutionMcpServer(
     {
       title: "Status pengajuan",
       description:
-        "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
+        "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
       inputSchema: statusSchema,
       outputSchema: genericOutputSchema,
       annotations: {
@@ -367,6 +374,10 @@ export function createInstitutionMcpServer(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "status",
+        "gov.gemastik/skillUri": statusSkillUri(config),
       },
     },
     async (input, { signal }) => {
@@ -387,32 +398,218 @@ export const DUKCAPIL_CONFIG: InstitutionConfig = {
   displayName: "Dukcapil Bojonegoro",
   services: [
     {
-      code: "birth_certificate",
-      name: "Akta Kelahiran",
-      description: "Penerbitan dokumen akta kelahiran.",
-      documentPolicy: {
-        birth_statement: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-        family_card: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-        parent_id: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-      },
+      code: "e_ktp",
+      slug: "ktp-elektronik",
+      name: "KTP Elektronik",
+      description:
+        "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+      triggers: [
+        "KTP saya hilang, rusak, atau belum punya KTP",
+        "Mau membuat KTP baru, ganti foto, atau mengubah data KTP",
+        "Menanyakan syarat pengajuan KTP elektronik",
+      ],
+      clarifications: [
+        "Bedakan kebutuhan: KTP baru, KTP hilang, atau perubahan data. Petakan ke field reason.",
+        "Minta satu pembeda hanya jika maksud warga belum jelas; jangan menanyakan NIK sebelum niat mengajukan.",
+      ],
+      boundaries: [
+        "Layanan ini untuk pengajuan KTP elektronik; bukan untuk melacak tiket atau mengecek status.",
+        "Jangan menjanjikan KTP selesai pada tanggal tertentu atau biaya tertentu tanpa sumber instansi.",
+      ],
+      fields: [
+        { key: "full_name", label: "Nama lengkap", type: "text", required: true },
+        {
+          key: "nik",
+          label: "NIK",
+          type: "text",
+          required: true,
+          pattern: "^[0-9]{16}$",
+        },
+        {
+          key: "family_card_number",
+          label: "Nomor kartu keluarga",
+          type: "text",
+          required: true,
+          pattern: "^[0-9]{16}$",
+        },
+        { key: "address", label: "Alamat", type: "textarea", required: true },
+        {
+          key: "reason",
+          label: "Keperluan",
+          type: "select",
+          required: true,
+          options: ["new", "lost", "change_data"],
+          optionLabels: {
+            new: "KTP baru",
+            lost: "KTP hilang",
+            change_data: "perubahan data",
+          },
+        },
+      ],
+      documents: [
+        {
+          fieldKey: "family_card",
+          label: "Kartu keluarga",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+        {
+          fieldKey: "supporting_letter",
+          label: "Surat pendukung",
+          required: false,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+      ],
+      sourceLimits: [
+        "Katalog ini tidak memuat biaya atau jangka waktu penyelesaian KTP; jangan mengarang nilainya.",
+        "Surat pendukung bersifat opsional menurut katalog, kecuali diminta petugas pada pemeriksaan berkas.",
+      ],
     },
     {
-      code: "e_ktp",
-      name: "KTP-el",
-      description: "Pengajuan KTP elektronik baru, penggantian, atau perubahan data.",
-      documentPolicy: {
-        family_card: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-        supporting_letter: { required: false, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-      },
+      code: "birth_certificate",
+      slug: "akta-kelahiran",
+      name: "Akta Kelahiran",
+      description:
+        "Akta Kelahiran anak, akta lahir, penerbitan kutipan akta kelahiran. Mengurus akta untuk anak yang baru lahir atau belum memiliki akta. Syarat: surat keterangan lahir, kartu keluarga, dan identitas orang tua. Layanan pengajuan, bukan pelacakan status.",
+      triggers: [
+        "Anak saya baru lahir dan ingin dibuatkan akta",
+        "Mengurus akta kelahiran yang belum ada",
+        "Menanyakan syarat akta kelahiran",
+      ],
+      clarifications: [
+        "Perjelas pemilik identitas: nama anak, NIK anak bila sudah ada, dan nama orang tua.",
+        "Bedakan tiga dokumen wajib: surat keterangan lahir, kartu keluarga, dan identitas orang tua.",
+      ],
+      boundaries: [
+        "Layanan ini untuk penerbitan akta kelahiran, bukan pengajuan kartu keluarga tersendiri.",
+        "Jika warga meminta perubahan kartu keluarga, jelaskan bahwa layanan itu belum tersedia di katalog ini.",
+      ],
+      fields: [
+        { key: "full_name", label: "Nama lengkap", type: "text", required: true },
+        {
+          key: "nik",
+          label: "NIK",
+          type: "text",
+          required: true,
+          pattern: "^[0-9]{16}$",
+        },
+        { key: "birth_date", label: "Tanggal lahir", type: "date", required: true },
+        { key: "birth_place", label: "Tempat lahir", type: "text", required: true },
+        { key: "father_name", label: "Nama ayah", type: "text", required: true },
+        { key: "mother_name", label: "Nama ibu", type: "text", required: true },
+      ],
+      documents: [
+        {
+          fieldKey: "birth_statement",
+          label: "Surat keterangan lahir",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+        {
+          fieldKey: "family_card",
+          label: "Kartu keluarga",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+        {
+          fieldKey: "parent_id",
+          label: "Identitas orang tua",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+      ],
+      sourceLimits: [
+        "Katalog ini tidak memuat biaya atau jangka waktu penerbitan akta; jangan mengarang nilainya.",
+      ],
     },
     {
       code: "migration",
-      name: "Pindah Datang/Keluar",
-      description: "Pengajuan perpindahan domisili antarkabupaten.",
-      documentPolicy: {
-        family_card: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-        moving_letter: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-      },
+      slug: "pindah-domisili",
+      name: "Pindah Domisili",
+      description:
+        "Pindah domisili, pindah datang, pindah keluar, surat pindah antarkabupaten atau antarprovinsi. Mengurus perpindahan alamat penduduk. Isian membedakan alamat asal dan alamat tujuan. Layanan pengajuan, bukan pelacakan status.",
+      triggers: [
+        "Mau pindah ke kabupaten atau kota lain",
+        "Mengurus surat pindah datang atau pindah keluar",
+        "Menanyakan syarat perpindahan domisili",
+      ],
+      clarifications: [
+        "Bedakan alamat asal dan alamat tujuan sebelum mengumpulkan data.",
+        "Periksa cakupan perpindahan: layanan ini untuk perpindahan antarkabupaten/kota, bukan perubahan alamat di dalam satu kabupaten.",
+      ],
+      boundaries: [
+        "Layanan ini untuk pengajuan perpindahan domisili; bukan untuk mengubah alamat KTP tanpa perpindahan.",
+        "Jangan menyatakan perpindahan sudah disetujui sebelum ada bukti dari instansi.",
+      ],
+      fields: [
+        { key: "full_name", label: "Nama lengkap", type: "text", required: true },
+        {
+          key: "nik",
+          label: "NIK",
+          type: "text",
+          required: true,
+          pattern: "^[0-9]{16}$",
+        },
+        {
+          key: "current_address",
+          label: "Alamat asal",
+          type: "textarea",
+          required: true,
+        },
+        {
+          key: "destination_address",
+          label: "Alamat tujuan",
+          type: "textarea",
+          required: true,
+        },
+        { key: "reason", label: "Alasan pindah", type: "textarea", required: true },
+      ],
+      documents: [
+        {
+          fieldKey: "family_card",
+          label: "Kartu keluarga",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+        {
+          fieldKey: "moving_letter",
+          label: "Surat keterangan pindah",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+      ],
+      sourceLimits: [
+        "Katalog ini tidak memuat biaya atau jangka waktu perpindahan; jangan mengarang nilainya.",
+        "Perpindahan dalam satu kabupaten belum tentu tercakup; periksa respons instansi.",
+      ],
     },
   ],
+  statusSkill: {
+    slug: "status-dukcapil",
+    name: "Status Pengajuan Dukcapil",
+    description:
+      "Cek status pengajuan Dukcapil: sudah sampai mana, sudah jadi belum, sedang diproses, selesai, atau ditolak. Lacak tiket pengajuan KTP, akta kelahiran, dan pindah domisili. Bukan layanan pengajuan baru.",
+    toolName: "dukcapil.get_application_status",
+    triggers: [
+      "Cek status KTP saya sudah jadi belum",
+      "Sudah sampai mana pengajuan akta atau pindah saya",
+      "Lacak nomor tiket pengajuan Dukcapil",
+    ],
+    boundaries: [
+      "Jangan membuat draf pengajuan baru dari layanan status.",
+      "Jangan meminta unggahan berkas atau menampilkan data pengajuan orang lain.",
+    ],
+    resultNotes: [
+      "Status yang dikembalikan instansi adalah sumber kebenaran; jangan menaikkan status menjadi disetujui.",
+      "Hasil berdasarkan NIK dapat berisi beberapa pengajuan dan dipaginasi.",
+      "Nomor tiket adalah kunci utama; gunakan NIK hanya bila warga tidak punya nomor tiket.",
+    ],
+  },
 };

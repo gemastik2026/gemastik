@@ -1,6 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { registerInstitutionSkill, reviewMetadata } from "./skill.js";
+import {
+  registerInstitutionSkills,
+  reviewMetadata,
+  serviceSkillUri,
+  statusSkillUri,
+  type InstitutionConfig,
+  type InstitutionService,
+} from "./skill.js";
 
 export type InstitutionDocument = {
   field_key: string;
@@ -64,17 +71,18 @@ type DocumentPolicy = Record<
   string,
   { required: boolean; format: readonly string[]; maxBytes: number }
 >;
-type InstitutionService = {
-  code: string;
-  name: string;
-  description: string;
-  documentPolicy: DocumentPolicy;
-};
-export type InstitutionConfig = {
-  institution: string;
-  displayName: string;
-  services: readonly InstitutionService[];
-};
+function documentPolicy(service: InstitutionService): DocumentPolicy {
+  return Object.fromEntries(
+    service.documents.map((document) => [
+      document.fieldKey,
+      {
+        required: document.required,
+        format: document.format,
+        maxBytes: document.maxBytes,
+      },
+    ]),
+  );
+}
 
 const base64Schema = z
   .string()
@@ -202,6 +210,7 @@ function registerServiceTools(
       _meta: {
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
     },
     async (input, { signal }) => {
@@ -228,10 +237,10 @@ function registerServiceTools(
       _meta: {
         "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": validateName,
-        "gov.gemastik/documentPolicy": service.documentPolicy,
+        "gov.gemastik/documentPolicy": documentPolicy(service),
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/review": reviewMetadata(config, service),
-        "gov.gemastik/skillUri": `skill://${config.institution}/layanan-warga/SKILL.md`,
+        "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
     },
     async (input, { signal }) => {
@@ -268,7 +277,7 @@ export function createInstitutionMcpServer(
       },
     },
   );
-  registerInstitutionSkill(server, config);
+  registerInstitutionSkills(server, config);
   server.registerTool(
     `${config.institution}.list_services`,
     {
@@ -323,7 +332,7 @@ export function createInstitutionMcpServer(
     {
       title: "Status pengajuan",
       description:
-        "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
+        "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
       inputSchema: statusSchema,
       outputSchema: genericOutputSchema,
       annotations: {
@@ -331,6 +340,10 @@ export function createInstitutionMcpServer(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "status",
+        "gov.gemastik/skillUri": statusSkillUri(config),
       },
     },
     async (input, { signal }) => {
@@ -351,31 +364,219 @@ export const DPMPTSP_CONFIG: InstitutionConfig = {
   services: [
     {
       code: "research_clearance",
+      slug: "rekomendasi-penelitian",
       name: "Rekomendasi Penelitian",
-      description: "Surat keterangan penelitian, KKL, atau KKN.",
-      documentPolicy: {
-        research_letter: { required: true, format: ["pdf"], maxBytes: 5_242_880 },
-        proposal: { required: true, format: ["pdf"], maxBytes: 10_485_760 },
-      },
+      description:
+        "Surat rekomendasi penelitian, surat keterangan penelitian, KKL, KKN, praktik lapangan, atau pengabdian masyarakat. Mengurus surat pengantar penelitian untuk kegiatan di Bojonegoro, termasuk kebutuhan data desa untuk KKN. Periksa periode kegiatan, surat pengantar, dan proposal. Layanan pengajuan, bukan pelacakan status.",
+      triggers: [
+        "Butuh surat buat KKN, KKL, atau penelitian",
+        "Mengurus rekomendasi kegiatan penelitian",
+        "Menanyakan syarat surat penelitian",
+      ],
+      clarifications: [
+        "Periksa periode kegiatan: tanggal mulai dan tanggal selesai harus jelas.",
+        "Bedakan jenis pemohon perorangan atau organisasi, lalu lengkapi judul dan lokasi kegiatan.",
+      ],
+      boundaries: [
+        "Layanan ini untuk rekomendasi kegiatan penelitian, bukan permintaan data publik atau arsip.",
+        "Jika warga meminta data atau arsip, arahkan ke layanan informasi publik PPID.",
+      ],
+      fields: [
+        { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },
+        {
+          key: "applicant_type",
+          label: "Jenis pemohon",
+          type: "select",
+          required: true,
+          options: ["individual", "organization"],
+          optionLabels: { individual: "perorangan", organization: "organisasi" },
+        },
+        { key: "project_title", label: "Judul kegiatan", type: "text", required: true },
+        { key: "location", label: "Lokasi kegiatan", type: "textarea", required: true },
+        { key: "start_date", label: "Tanggal mulai", type: "date", required: true },
+        { key: "end_date", label: "Tanggal selesai", type: "date", required: true },
+      ],
+      documents: [
+        {
+          fieldKey: "research_letter",
+          label: "Surat pengantar",
+          required: true,
+          format: ["pdf"],
+          maxBytes: 5_242_880,
+        },
+        {
+          fieldKey: "proposal",
+          label: "Proposal kegiatan",
+          required: true,
+          format: ["pdf"],
+          maxBytes: 10_485_760,
+        },
+      ],
+      sourceLimits: [
+        "Katalog ini tidak memuat biaya atau jangka waktu penerbitan rekomendasi; jangan mengarang nilainya.",
+      ],
     },
     {
       code: "advertisement_permit",
+      slug: "izin-reklame",
       name: "Izin Reklame",
-      description: "Izin pemasangan reklame pada lokasi yang diajukan.",
-      documentPolicy: {
-        design: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 10_485_760 },
-        location_photo: { required: true, format: ["jpeg", "png"], maxBytes: 5_242_880 },
-      },
+      description:
+        "Izin reklame, izin papan iklan, billboard, baliho, spanduk, atau reklame usaha. Mengajukan pemasangan reklame pada lokasi tertentu. Bedakan desain reklame dan foto lokasi. Layanan pengajuan, bukan pelacakan status.",
+      triggers: [
+        "Mau pasang papan iklan, baliho, atau billboard",
+        "Mengurus izin reklame usaha",
+        "Menanyakan syarat izin reklame",
+      ],
+      clarifications: [
+        "Bedakan desain reklame dari foto lokasi pemasangan; keduanya berkas terpisah.",
+        "Pastikan lokasi, ukuran, dan durasi pemasangan diisi sebelum validasi.",
+      ],
+      boundaries: [
+        "Layanan ini untuk pengajuan izin reklame, bukan pengecekan izin yang sudah terbit.",
+        "Jangan menyatakan izin disetujui sebelum ada bukti dari instansi.",
+      ],
+      fields: [
+        { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },
+        {
+          key: "business_name",
+          label: "Nama usaha atau organisasi",
+          type: "text",
+          required: true,
+        },
+        {
+          key: "placement",
+          label: "Lokasi pemasangan",
+          type: "textarea",
+          required: true,
+        },
+        { key: "dimensions", label: "Ukuran reklame", type: "text", required: true },
+        { key: "duration", label: "Durasi pemasangan", type: "text", required: true },
+      ],
+      documents: [
+        {
+          fieldKey: "design",
+          label: "Desain reklame",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 10_485_760,
+        },
+        {
+          fieldKey: "location_photo",
+          label: "Foto lokasi",
+          required: true,
+          format: ["jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+      ],
+      sourceLimits: [
+        "Katalog ini tidak memuat retribusi atau jangka waktu izin reklame; jangan mengarang nilainya.",
+      ],
     },
     {
       code: "health_worker_permit",
+      slug: "izin-tenaga-kesehatan",
       name: "Izin Tenaga Kesehatan",
-      description: "Pengajuan izin praktik dengan pemeriksaan petugas.",
-      documentPolicy: {
-        identity: { required: true, format: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
-        diploma: { required: true, format: ["pdf"], maxBytes: 10_485_760 },
-        practice_recommendation: { required: true, format: ["pdf"], maxBytes: 5_242_880 },
-      },
+      description:
+        "Izin praktik tenaga kesehatan atau tenaga medis: bidan, perawat, apoteker, dokter. Mengurus izin praktik di fasilitas kesehatan. Petakan profesi dan jelaskan tahap eksternal sesuai respons instansi. Tiket hanya bukti penerimaan pengajuan.",
+      triggers: [
+        "Saya bidan mau mengurus izin praktik",
+        "Perawat atau tenaga kesehatan mengajukan izin praktik",
+        "Menanyakan syarat izin tenaga kesehatan",
+      ],
+      clarifications: [
+        "Petakan profesi ke pilihan nurse, midwife, pharmacist, doctor, atau other.",
+        "Perjelas nama fasilitas dan alamat praktik sebelum validasi.",
+      ],
+      boundaries: [
+        "Tiket dari layanan ini hanya membuktikan pengajuan diterima, bukan izin disetujui.",
+        "Jangan mengklaim tahap OSS atau sistem nasional berhasil; jelaskan sesuai respons instansi.",
+      ],
+      fields: [
+        {
+          key: "applicant_name",
+          label: "Nama tenaga kesehatan",
+          type: "text",
+          required: true,
+        },
+        {
+          key: "nik",
+          label: "NIK",
+          type: "text",
+          required: true,
+          pattern: "^[0-9]{16}$",
+        },
+        {
+          key: "profession",
+          label: "Profesi",
+          type: "select",
+          required: true,
+          options: ["nurse", "midwife", "pharmacist", "doctor", "other"],
+          optionLabels: {
+            nurse: "perawat",
+            midwife: "bidan",
+            pharmacist: "apoteker",
+            doctor: "dokter",
+            other: "lainnya",
+          },
+        },
+        { key: "facility_name", label: "Nama fasilitas", type: "text", required: true },
+        {
+          key: "service_address",
+          label: "Alamat praktik",
+          type: "textarea",
+          required: true,
+        },
+      ],
+      documents: [
+        {
+          fieldKey: "identity",
+          label: "Identitas pemohon",
+          required: true,
+          format: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+        {
+          fieldKey: "diploma",
+          label: "Ijazah atau sertifikat profesi",
+          required: true,
+          format: ["pdf"],
+          maxBytes: 10_485_760,
+        },
+        {
+          fieldKey: "practice_recommendation",
+          label: "Rekomendasi praktik",
+          required: true,
+          format: ["pdf"],
+          maxBytes: 5_242_880,
+        },
+      ],
+      externalHandoff:
+        "Instansi dapat menyatakan bahwa tahap lanjutan memerlukan OSS atau sistem nasional terkait. Sistem ini tidak mengklaim tahap eksternal berhasil; sampaikan hanya apa yang dikembalikan instansi.",
+      sourceLimits: [
+        "Katalog ini tidak memuat biaya atau jangka waktu izin praktik; jangan mengarang nilainya.",
+        "Nomor tiket bukan bukti izin disetujui; status akhir tetap berasal dari instansi.",
+      ],
     },
   ],
+  statusSkill: {
+    slug: "status-dpmptsp",
+    name: "Status Pengajuan DPMPTSP",
+    description:
+      "Cek status izin dan pengajuan DPMPTSP: cek izin reklame saya, status rekomendasi penelitian, izin tenaga kesehatan, sudah diproses atau selesai. Lacak nomor tiket DPMPTSP. Bukan layanan pengajuan baru.",
+    toolName: "dpmptsp.get_application_status",
+    triggers: [
+      "Cek izin reklame saya",
+      "Status pengajuan penelitian atau izin praktik",
+      "Lacak nomor tiket DPMPTSP",
+    ],
+    boundaries: [
+      "Jangan membuat draf atau mengirim pengajuan baru dari layanan status.",
+      "Jangan menyimpulkan izin disetujui hanya dari nomor tiket.",
+    ],
+    resultNotes: [
+      "Status yang dikembalikan instansi adalah sumber kebenaran; jelaskan apa adanya.",
+      "Hasil berdasarkan NIK dapat berisi beberapa izin dan dipaginasi.",
+      "Nomor tiket adalah kunci utama; gunakan NIK hanya bila warga tidak punya nomor tiket.",
+    ],
+  },
 };

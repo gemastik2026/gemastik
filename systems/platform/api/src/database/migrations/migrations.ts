@@ -191,6 +191,34 @@ export class McpSkillCatalogCutover1700000000011 implements MigrationInterface {
   }
 }
 
+export class ServiceSkillReadiness1700000000012 implements MigrationInterface {
+  name = "ServiceSkillReadiness1700000000012";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0012-service-skill-readiness.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`drop function if exists public.remap_legacy_service_drafts(uuid);`);
+  }
+}
+
+export class ServicePlan1700000000013 implements MigrationInterface {
+  name = "ServicePlan1700000000013";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0013-service-plan.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop function if exists public.set_agent_service_plan_status(uuid, uuid, text, uuid, text);
+      drop function if exists public.replace_agent_service_plan(uuid, jsonb);
+      drop table if exists public.agent_service_plan_items;
+    `);
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -203,4 +231,6 @@ export const migrations = [
   McpInstitutionIntegration1700000000009,
   ServiceSkillRegistry1700000000010,
   McpSkillCatalogCutover1700000000011,
+  ServiceSkillReadiness1700000000012,
+  ServicePlan1700000000013,
 ];

@@ -22,10 +22,8 @@ export function requireWorkspace(
   slug: string,
 ): { user: UserActor; membership: Membership } {
   const user = requireUser(actor);
-  const active = user.memberships.filter((item) => item.membershipStatus === "active");
-  if (active.length > 1) {
-    throw new AppError(409, "SINGLE_ACTIVE_MEMBERSHIP_REQUIRED");
-  }
+  // Each workspace request is verified against one slug. Additional active
+  // memberships never widen the scope selected by that slug.
   const membership = user.memberships.find((item) => item.institutionSlug === slug);
   if (!membership) throw new AppError(403, "INSTITUTION_MEMBERSHIP_REQUIRED");
   if (membership.institutionStatus !== "active") {

@@ -28,16 +28,16 @@ const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as con
 const statusLabels: Record<KnowledgeProcessingStatus, string> = {
   uploaded: "Terunggah",
   parsing: "Memparsing",
-  awaiting_review: "Menunggu review",
+  awaiting_review: "Menunggu tinjauan",
   rejected: "Ditolak",
   approved: "Disetujui",
   indexing: "Mengindeks",
   ready: "Siap",
-  parse_failed: "Gagal parsing",
-  index_failed: "Gagal mengindeks",
+  parse_failed: "Gagal memproses",
+  index_failed: "Gagal memproses",
   pending: "Menunggu",
   processing: "Diproses",
-  failed: "Gagal",
+  failed: "Gagal memproses",
   superseded: "Tergantikan",
 };
 

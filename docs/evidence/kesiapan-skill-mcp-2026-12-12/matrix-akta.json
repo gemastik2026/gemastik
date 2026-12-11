@@ -1,0 +1,20 @@
+[
+  {
+    "case": "double",
+    "conversationId": "1945d2ba-1b20-4eb9-b8b8-4d4488a7fdda",
+    "state": "completed",
+    "tickets": [
+      "Pengajuan Anda telah terdaftar dengan nomor DKP-2026-F1F07FEC. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+      "Pengajuan Anda telah terdaftar dengan nomor DKP-2026-F1F07FEC. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent."
+    ],
+    "submitted": 1
+  },
+  {
+    "case": "reload",
+    "conversationId": "4df7187b-cc95-497b-be3d-1ac34104f626",
+    "state": "completed",
+    "assistant": "Pengajuan Anda telah terdaftar dengan nomor DKP-2026-D903E23E. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+    "reloadState": "awaiting_consent",
+    "submitted": 1
+  }
+]

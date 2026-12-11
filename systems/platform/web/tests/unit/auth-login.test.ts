@@ -72,6 +72,64 @@ describe("login", () => {
     await expect(login(form)).rejects.toMatchObject({ path: "/workspace/ppid" });
   });
 
+  it("routes Dukcapil's admin to the Dukcapil workspace", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        user: {
+          userId: "dukcapil-user",
+          email: "admin@dukcapil.go.id",
+          displayName: null,
+          globalRole: null,
+          memberships: [
+            {
+              institutionSlug: "dukcapil",
+              institutionStatus: "active",
+              membershipStatus: "active",
+              role: "institution_admin",
+            },
+          ],
+        },
+      },
+    });
+    const form = new FormData();
+    form.set("email", "admin@dukcapil.go.id");
+    form.set("password", "correct-password");
+
+    await expect(login(form)).rejects.toMatchObject({ path: "/workspace/dukcapil" });
+  });
+
+  it("refuses to enter a workspace whose membership or institution is inactive", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        user: {
+          userId: "inactive-user",
+          email: "admin@dukcapil.go.id",
+          displayName: null,
+          globalRole: null,
+          memberships: [
+            {
+              institutionSlug: "dukcapil",
+              institutionStatus: "inactive",
+              membershipStatus: "active",
+              role: "institution_admin",
+            },
+          ],
+        },
+      },
+    });
+    const form = new FormData();
+    form.set("email", "admin@dukcapil.go.id");
+    form.set("password", "correct-password");
+
+    await expect(login(form)).resolves.toEqual({ error: "Workspace belum aktif." });
+  });
+
   it("returns a safe error for invalid credentials", async () => {
     apiServerRequest.mockResolvedValue({
       ok: false,

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import type { McpCatalogDetail } from "@/lib/mcp/catalog";
@@ -23,12 +23,12 @@ export function SkillCatalogDetail({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          render={<Link href={`${connectionsBasePath}/${skill.connectionId}`} />}
+        <Link
+          className={buttonVariants({ variant: "outline" })}
+          href={`${connectionsBasePath}/${skill.connectionId}`}
         >
-          Lihat koneksi MCP
-        </Button>
+          Kembali ke koneksi asal
+        </Link>
       </div>
 
       <Card size="sm">

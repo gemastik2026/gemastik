@@ -1,0 +1,10 @@
+[
+  {
+    "case": "interrupted",
+    "conversationId": "fe37518d-890a-4884-98f4-06448cd7b5aa",
+    "state": "handoff",
+    "assistant": "Respons layanan instansi terputus. Pengajuan sedang direkonsiliasi; jangan mengirim ulang sebelum statusnya dipastikan.",
+    "operationState": "unknown",
+    "submitted": 0
+  }
+]

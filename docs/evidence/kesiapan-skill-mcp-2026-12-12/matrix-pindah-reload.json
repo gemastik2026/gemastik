@@ -1,0 +1,10 @@
+[
+  {
+    "case": "reload",
+    "conversationId": "26d2d79c-9721-4711-8289-7866293a5026",
+    "state": "completed",
+    "assistant": "Pengajuan Anda telah terdaftar dengan nomor DKP-2026-67E3588F. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+    "reloadState": "awaiting_consent",
+    "submitted": 1
+  }
+]
