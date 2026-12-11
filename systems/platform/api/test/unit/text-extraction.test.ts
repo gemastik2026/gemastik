@@ -27,9 +27,7 @@ describe("structured office extraction", () => {
       </w:document>`;
     const bytes = zipSync({ "word/document.xml": strToU8(docXml) });
     const text = extractText(bytes, DOCX_MIME);
-    expect(text).toBe(
-      "Paragraf Pertama\n\n| Nama | Nilai |\n| Budi | 95 |\n\nParagraf Penutup",
-    );
+    expect(text).toBe("Paragraf Pertama\n\n| Nama | Nilai |\n| Budi | 95 |\n\nParagraf Penutup");
   });
 
   it("sorts PPTX slides numerically beyond slide 9", () => {
@@ -41,9 +39,7 @@ describe("structured office extraction", () => {
       "ppt/slides/slide1.xml": strToU8(makeSlide("Judul")),
     });
     const text = extractText(bytes, PPTX_MIME);
-    expect(text).toBe(
-      "## Slide 1\nJudul\n\n## Slide 2\nLatar Belakang\n\n## Slide 10\nKesimpulan",
-    );
+    expect(text).toBe("## Slide 1\nJudul\n\n## Slide 2\nLatar Belakang\n\n## Slide 10\nKesimpulan");
   });
 
   it("preserves XLSX sheet names, headers, and cell alignment", () => {

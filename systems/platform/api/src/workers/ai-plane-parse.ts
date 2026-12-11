@@ -8,8 +8,7 @@ export type AiPlaneParseConfig = {
 };
 
 export type AiPlaneParseResult =
-  | { status: "completed"; markdown: string }
-  | { status: "quality_floor_not_met"; markdown: null };
+  { status: "completed"; markdown: string } | { status: "quality_floor_not_met"; markdown: null };
 
 export class AiPlaneParseError extends Error {
   constructor(
@@ -64,7 +63,10 @@ function signHeaders(input: {
   };
 }
 
-function buildMultipart(metadata: Record<string, unknown>, file: Uint8Array): {
+function buildMultipart(
+  metadata: Record<string, unknown>,
+  file: Uint8Array,
+): {
   body: Uint8Array;
   contentType: string;
 } {

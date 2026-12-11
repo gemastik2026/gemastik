@@ -83,12 +83,29 @@ const schema = z
     OLLAMA_BASE_URL: z.url().default("http://127.0.0.1:21434"),
     OLLAMA_MODEL: z.string().min(1).default("gemma4:26b"),
     OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
-    OLLAMA_CONTEXT_LENGTH: z.coerce.number().int().positive().default(262_144),
+    OLLAMA_CONTEXT_LENGTH: z.coerce.number().int().positive().default(32_768),
+    GOV_AGENT_MAX_TOOL_STEPS: z.coerce.number().int().positive().max(32).default(8),
     KNOWLEDGE_CHUNK_SIZE: z.coerce.number().int().positive().default(1_200),
     KNOWLEDGE_CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(200),
     LIGHTRAG_ADAPTER_URL: optionalUrl,
     LIGHTRAG_SERVICE_TOKEN: z.string().optional(),
     LIGHTRAG_SIGNING_SECRET: z.string().optional(),
+    LIGHTRAG_WORKSPACE_SECRET: base64Key.optional(),
+    LIGHTRAG_RESPONSE_INSTRUCTIONS: z
+      .string()
+      .min(1)
+      .default(
+        "Jawab ringkas dalam bahasa Indonesia. Jangan sertakan bagian referensi, daftar sumber, atau metadata dokumen; platform menampilkan sitasi secara terpisah.",
+      ),
+    LIGHTRAG_QUERY_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+    LIGHTRAG_LEASE_TTL_SECONDS: z.coerce.number().int().min(5).max(900).default(300),
+    LIGHTRAG_READ_LEASE_RENEW_MS: z.coerce.number().int().positive().default(30_000),
+    KNOWLEDGE_GENERATION_POLL_MS: z.coerce.number().int().positive().default(1_000),
+    KNOWLEDGE_GENERATION_BUILD_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
+    KNOWLEDGE_GENERATION_VERIFY_QUERY: z
+      .string()
+      .min(1)
+      .default("Ringkas informasi layanan publik yang tersedia"),
     FIRECRAWL_BASE_URL: optionalUrl,
     SCREENSHOT_FALLBACK_BASE_URL: optionalUrl,
 

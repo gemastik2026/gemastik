@@ -217,36 +217,8 @@ export class ScrapingWorkerService {
       `select id from public.claim_web_scrape_options_purge($1, $2)`,
       [this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
-    const publications = await this.dataSource.query<
-      Array<{ id: string; action: string; expected_mapping_ids: string[] }>
-    >(
-      `select id, action::text as action, expected_mapping_ids
-         from public.claim_knowledge_publication_job($1, $2)`,
-      [this.workerId, this.config.WORKER_LEASE_SECONDS],
-    );
-    const publication = publications.at(0);
-    if (publication) {
-      try {
-        await this.dataSource.query(
-          `select public.${
-            publication.action === "publish"
-              ? "complete_knowledge_publish"
-              : "complete_knowledge_unpublish"
-          }($1::uuid, $2::text, $3::uuid[])`,
-          [publication.id, this.workerId, publication.expected_mapping_ids],
-        );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "PUBLICATION_FAILED";
-        await this.dataSource
-          .query(`select public.fail_knowledge_publication($1::uuid, $2::text, $3::jsonb)`, [
-            publication.id,
-            this.workerId,
-            JSON.stringify({ code: "KNOWLEDGE_PUBLICATION_FAILED", message }),
-          ])
-          .catch(() => undefined);
-      }
-      return true;
-    }
+    // Knowledge publication is owned by the knowledge worker. The scraping
+    // worker only acquires pages and materialises immutable artifacts.
     const purge = purges.at(0);
     if (purge) {
       await this.dataSource.query(`select public.purge_web_scrape_job_options($1, $2)`, [

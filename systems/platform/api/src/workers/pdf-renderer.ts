@@ -43,11 +43,26 @@ async function getPageNativeTextLength(pdfPath: string, pageNumber: number): Pro
   }
 }
 
-async function renderPageToPng(pdfPath: string, outPrefix: string, pageNumber: number): Promise<Buffer | null> {
+async function renderPageToPng(
+  pdfPath: string,
+  outPrefix: string,
+  pageNumber: number,
+): Promise<Buffer | null> {
   try {
     await execFileAsync(
       "pdftoppm",
-      ["-png", "-r", "150", "-singlefile", "-f", String(pageNumber), "-l", String(pageNumber), pdfPath, outPrefix],
+      [
+        "-png",
+        "-r",
+        "150",
+        "-singlefile",
+        "-f",
+        String(pageNumber),
+        "-l",
+        String(pageNumber),
+        pdfPath,
+        outPrefix,
+      ],
       { timeout: 30_000 },
     );
     return await readFile(`${outPrefix}.png`);

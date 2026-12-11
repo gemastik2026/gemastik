@@ -102,7 +102,10 @@ function validateImage(bytes: Uint8Array, mime: string): void {
 function safeMimeMatch(declared: string, detected: string): boolean {
   if (declared === "application/octet-stream") return true;
   if (declared === detected) return true;
-  if (detected === "text/csv" && (declared === "application/csv" || declared === "application/vnd.ms-excel")) {
+  if (
+    detected === "text/csv" &&
+    (declared === "application/csv" || declared === "application/vnd.ms-excel")
+  ) {
     return true;
   }
   if (detected.startsWith("text/") && declared.startsWith("text/")) return true;

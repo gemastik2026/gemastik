@@ -91,7 +91,9 @@ function extractParagraphs(xml: string, paragraphTag: string): string[] {
   const lines: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = re.exec(xml))) {
-    const line = stripXmlText(match[1].replace(/<w:tab[^>]*\/>/g, " ").replace(/<a:br[^>]*\/>/g, "\n"));
+    const line = stripXmlText(
+      match[1].replace(/<w:tab[^>]*\/>/g, " ").replace(/<a:br[^>]*\/>/g, "\n"),
+    );
     if (line) lines.push(line);
   }
   return lines;
@@ -152,7 +154,9 @@ function extractPptxText(entries: Record<string, Uint8Array>): string | null {
   for (const slide of slideEntries) {
     const xml = new TextDecoder("utf-8").decode(entries[slide.name]);
     const lines = extractParagraphs(xml, "a:p");
-    sections.push(`## Slide ${String(slide.number)}\n${lines.length > 0 ? lines.join("\n") : "(kosong)"}`);
+    sections.push(
+      `## Slide ${String(slide.number)}\n${lines.length > 0 ? lines.join("\n") : "(kosong)"}`,
+    );
   }
   return sections.join("\n\n").trim() || null;
 }
@@ -183,11 +187,13 @@ function parseSharedStrings(xml: string): string[] {
 
 function parseAttribute(attrs: string, name: string): string | null {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const m = new RegExp(`(?:^|\\s)${escaped}="([^"]*)"`) .exec(attrs);
+  const m = new RegExp(`(?:^|\\s)${escaped}="([^"]*)"`).exec(attrs);
   return m ? decodeXmlEntities(m[1]) : null;
 }
 
-function resolveWorkbookSheets(entries: Record<string, Uint8Array>): Array<{ name: string; path: string }> {
+function resolveWorkbookSheets(
+  entries: Record<string, Uint8Array>,
+): Array<{ name: string; path: string }> {
   const workbookBytes = entries["xl/workbook.xml"] as Uint8Array | undefined;
   if (!workbookBytes) return [];
   const workbookXml = new TextDecoder("utf-8").decode(workbookBytes);
@@ -202,7 +208,9 @@ function resolveWorkbookSheets(entries: Record<string, Uint8Array>): Array<{ nam
       const id = parseAttribute(relMatch[1], "Id");
       const target = parseAttribute(relMatch[1], "Target");
       if (id && target) {
-        const normalized = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+        const normalized = target.startsWith("/")
+          ? target.slice(1)
+          : `xl/${target.replace(/^\.\//, "")}`;
         relTargets.set(id, normalized);
       }
     }
@@ -215,7 +223,8 @@ function resolveWorkbookSheets(entries: Record<string, Uint8Array>): Array<{ nam
   while ((sheetMatch = sheetRe.exec(workbookXml))) {
     const name = parseAttribute(sheetMatch[1], "name") ?? `Sheet${String(fallbackIndex)}`;
     const rId = parseAttribute(sheetMatch[1], "r:id");
-    const targetPath = (rId ? relTargets.get(rId) : undefined) ?? `xl/worksheets/sheet${String(fallbackIndex)}.xml`;
+    const targetPath =
+      (rId ? relTargets.get(rId) : undefined) ?? `xl/worksheets/sheet${String(fallbackIndex)}.xml`;
     sheets.push({ name, path: targetPath });
     fallbackIndex += 1;
   }
@@ -275,7 +284,10 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
           const raw = vMatch ? decodeXmlEntities(vMatch[1]) : "";
           if (cellType === "s") {
             const idx = Number.parseInt(raw, 10);
-            value = Number.isInteger(idx) && idx >= 0 && idx < sharedStrings.length ? sharedStrings[idx] : raw;
+            value =
+              Number.isInteger(idx) && idx >= 0 && idx < sharedStrings.length
+                ? sharedStrings[idx]
+                : raw;
           } else if (cellType === "b") {
             value = raw === "1" ? "TRUE" : "FALSE";
           } else {
@@ -321,13 +333,22 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
 function extractOfficeText(bytes: Uint8Array, mime?: string): string | null {
   try {
     const entries = unzipSync(bytes);
-    if (mime === DOCX_MIME || (!mime && Boolean(entries["word/document.xml"] as Uint8Array | undefined))) {
+    if (
+      mime === DOCX_MIME ||
+      (!mime && Boolean(entries["word/document.xml"] as Uint8Array | undefined))
+    ) {
       return extractDocxText(entries);
     }
-    if (mime === PPTX_MIME || (!mime && Object.keys(entries).some((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k)))) {
+    if (
+      mime === PPTX_MIME ||
+      (!mime && Object.keys(entries).some((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k)))
+    ) {
       return extractPptxText(entries);
     }
-    if (mime === XLSX_MIME || (!mime && Boolean(entries["xl/workbook.xml"] as Uint8Array | undefined))) {
+    if (
+      mime === XLSX_MIME ||
+      (!mime && Boolean(entries["xl/workbook.xml"] as Uint8Array | undefined))
+    ) {
       return extractXlsxText(entries);
     }
     return null;
