@@ -194,23 +194,32 @@ describe("Gov-Agent UI", () => {
 
   it("uses distinct landing chat control treatments", async () => {
     const user = userEvent.setup();
-    const openHeroAttachmentPicker = vi.fn();
+    const openAgent = vi.fn();
+    const submitHeroAttachments = vi.fn();
     render(
       <Hero
         submitHeroMessage={vi.fn()}
-        openHeroAttachmentPicker={openHeroAttachmentPicker}
+        openAgent={openAgent}
+        submitHeroAttachments={submitHeroAttachments}
         heroEntryRef={{ current: null }}
       />,
     );
 
+    const messageButton = screen.getByRole("button", {
+      name: "Buka percakapan Gov-Agent",
+    });
     const attachmentButton = screen.getByRole("button", { name: "Lampirkan berkas" });
     expect(attachmentButton).toHaveClass("agent-entry__attachment--outlined");
     expect(screen.getByRole("button", { name: "Kirim pertanyaan" })).toHaveClass(
       "agent-entry__send--primary",
     );
+    expect(screen.getByTestId("hero-attachment-input")).toHaveAttribute("multiple");
+
+    await user.click(messageButton);
+    expect(openAgent).toHaveBeenCalledTimes(1);
 
     await user.click(attachmentButton);
-    expect(openHeroAttachmentPicker).toHaveBeenCalledTimes(1);
+    expect(submitHeroAttachments).not.toHaveBeenCalled();
   });
 
   it("opens from the inline chat and restores focus after Escape", async () => {

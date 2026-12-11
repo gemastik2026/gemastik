@@ -57,6 +57,7 @@ type GovAgentProviderProps = {
   onClose: () => void;
   startInConversation?: boolean;
   heroQueueRef?: RefObject<string | null>;
+  heroFilesQueueRef?: RefObject<File[] | null>;
   onHeroMessageSent?: () => void;
 };
 
@@ -66,6 +67,7 @@ export function GovAgentProvider({
   onClose,
   startInConversation = false,
   heroQueueRef,
+  heroFilesQueueRef,
   onHeroMessageSent,
 }: GovAgentProviderProps) {
   const [state, dispatch] = useReducer(govAgentReducer, INITIAL_STATE);
@@ -78,6 +80,7 @@ export function GovAgentProvider({
   const conversationRequestRef = useRef(0);
   const dispatchRef = useRef(dispatch);
   const attachmentsCountRef = useRef(0);
+  const connectionFailedRef = useRef(false);
 
   useEffect(() => {
     dispatchRef.current = dispatch;
@@ -161,124 +164,6 @@ export function GovAgentProvider({
     },
     [doReloadConversation],
   );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const cancellation = { cancelled: false };
-    const requestId = ++conversationRequestRef.current;
-
-    void (async () => {
-      await createConversation((action) => {
-        if (cancellation.cancelled || requestId !== conversationRequestRef.current) return;
-        if (action.type === "connected") {
-          // A hero message is queued while this request is in flight. Keep the
-          // connection details in refs before its follow-up send, rather than
-          // waiting for React to commit the state update.
-          conversationIdRef.current = action.conversation.conversationId;
-          versionRef.current = action.conversation.version;
-        }
-        dispatch(action);
-      });
-
-      if (!cancellation.cancelled && heroQueueRef?.current) {
-        const text = heroQueueRef.current;
-        heroQueueRef.current = null;
-        const trimmed = text.trim();
-        if (trimmed) {
-          void doSend({ type: "message", text: trimmed, attachmentIds: [] });
-        }
-        onHeroMessageSent?.();
-      }
-    })();
-
-    return () => {
-      cancellation.cancelled = true;
-    };
-  }, [isOpen, doSend, heroQueueRef, onHeroMessageSent]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      abortRef.current?.abort();
-      abortRef.current = null;
-    }
-  }, [isOpen]);
-
-  const retryLastTurn = useCallback(async () => {
-    const originalPending = lastPendingTurnRef.current;
-    const convId = conversationIdRef.current;
-    if (!originalPending || !convId) return;
-
-    const pending = buildRetryPendingTurn(
-      originalPending,
-      lastErrorCodeRef.current,
-      versionRef.current,
-    );
-    lastPendingTurnRef.current = pending;
-    if (pending !== originalPending) {
-      dispatch({ type: "pending_turn_stored", pending });
-    }
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    const result = await sendTurn(convId, pending, dispatch, controller.signal);
-
-    if (abortRef.current === controller) {
-      abortRef.current = null;
-    }
-
-    if (result === "done") {
-      lastPendingTurnRef.current = null;
-      dispatch({ type: "pending_turn_cleared" });
-      await doReloadConversation();
-    } else if (result === "reload") {
-      await doReloadConversation();
-    }
-  }, [doReloadConversation]);
-
-  const sendMessage = useCallback(
-    (text: string, attachmentIds?: string[]) => {
-      const hasAttachments = (attachmentIds?.length ?? 0) > 0;
-      const trimmed =
-        text.trim() ||
-        (hasAttachments ? "Berikan ringkasan singkat dari lampiran yang dikirim." : "");
-      if (!trimmed) return;
-
-      const optimisticAttachments = (attachmentIds ?? [])
-        .map((attachmentId) =>
-          state.attachments.find((attachment) => attachment.attachmentId === attachmentId),
-        )
-        .map((attachment) => (attachment ? toConversationAttachmentSummary(attachment) : null))
-        .filter((attachment): attachment is ConversationAttachmentSummary => attachment !== null);
-
-      void doSend(
-        { type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] },
-        undefined,
-        optimisticAttachments,
-      );
-    },
-    [doSend, state.attachments],
-  );
-
-  const newConversation = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    conversationIdRef.current = null;
-    versionRef.current = 0;
-    lastPendingTurnRef.current = null;
-    const requestId = ++conversationRequestRef.current;
-    dispatch({ type: "reset" });
-
-    void startNewConversation((action) => {
-      if (requestId !== conversationRequestRef.current) return;
-      if (action.type === "connected") {
-        conversationIdRef.current = action.conversation.conversationId;
-        versionRef.current = action.conversation.version;
-      }
-      dispatch(action);
-    });
-  }, []);
 
   const addAttachments = useCallback((files: File[]) => {
     const convId = conversationIdRef.current;
@@ -375,6 +260,194 @@ export function GovAgentProvider({
     })();
   }, []);
 
+  const flushHeroAttachments = useCallback(() => {
+    if (!conversationIdRef.current || !heroFilesQueueRef?.current) return;
+    const files = heroFilesQueueRef.current;
+    // Consume the queue before starting uploads so a selection is processed once.
+    heroFilesQueueRef.current = null;
+    addAttachments(files);
+  }, [addAttachments, heroFilesQueueRef]);
+
+  const flushHeroMessage = useCallback(() => {
+    if (!conversationIdRef.current || !heroQueueRef?.current) return;
+    const text = heroQueueRef.current;
+    heroQueueRef.current = null;
+    const trimmed = text.trim();
+    if (trimmed) {
+      void doSend({ type: "message", text: trimmed, attachmentIds: [] });
+    }
+    onHeroMessageSent?.();
+  }, [doSend, heroQueueRef, onHeroMessageSent]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const cancellation = { cancelled: false };
+    const attempt = { connected: false };
+    const requestId = ++conversationRequestRef.current;
+
+    void (async () => {
+      try {
+        await createConversation((action) => {
+          if (cancellation.cancelled || requestId !== conversationRequestRef.current) return;
+          if (action.type === "connected") {
+            attempt.connected = true;
+            connectionFailedRef.current = false;
+            // A hero message is queued while this request is in flight. Keep the
+            // connection details in refs before its follow-up send, rather than
+            // waiting for React to commit the state update.
+            conversationIdRef.current = action.conversation.conversationId;
+            versionRef.current = action.conversation.version;
+          } else if (action.type === "error") {
+            connectionFailedRef.current = true;
+          }
+          dispatch(action);
+        });
+      } catch {
+        if (cancellation.cancelled || requestId !== conversationRequestRef.current) return;
+        connectionFailedRef.current = true;
+        dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
+      }
+
+      if (
+        !attempt.connected ||
+        cancellation.cancelled ||
+        requestId !== conversationRequestRef.current
+      ) {
+        return;
+      }
+      flushHeroAttachments();
+      flushHeroMessage();
+    })();
+
+    return () => {
+      cancellation.cancelled = true;
+    };
+  }, [isOpen, flushHeroAttachments, flushHeroMessage]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    }
+  }, [isOpen]);
+
+  const retryLastTurn = useCallback(async () => {
+    const originalPending = lastPendingTurnRef.current;
+    const convId = conversationIdRef.current;
+    if (!originalPending || !convId) return;
+
+    const pending = buildRetryPendingTurn(
+      originalPending,
+      lastErrorCodeRef.current,
+      versionRef.current,
+    );
+    lastPendingTurnRef.current = pending;
+    if (pending !== originalPending) {
+      dispatch({ type: "pending_turn_stored", pending });
+    }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const result = await sendTurn(convId, pending, dispatch, controller.signal);
+
+    if (abortRef.current === controller) {
+      abortRef.current = null;
+    }
+
+    if (result === "done") {
+      lastPendingTurnRef.current = null;
+      dispatch({ type: "pending_turn_cleared" });
+      await doReloadConversation();
+    } else if (result === "reload") {
+      await doReloadConversation();
+    }
+  }, [doReloadConversation]);
+
+  const retryConnection = useCallback(async () => {
+    const requestId = ++conversationRequestRef.current;
+    const attempt = { connected: false };
+    dispatch({ type: "reloading" });
+
+    try {
+      await createConversation((action) => {
+        if (requestId !== conversationRequestRef.current) return;
+        if (action.type === "connected") {
+          attempt.connected = true;
+          connectionFailedRef.current = false;
+          conversationIdRef.current = action.conversation.conversationId;
+          versionRef.current = action.conversation.version;
+        } else if (action.type === "error") {
+          connectionFailedRef.current = true;
+        }
+        dispatch(action);
+      });
+    } catch {
+      if (requestId !== conversationRequestRef.current) return;
+      connectionFailedRef.current = true;
+      dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
+    }
+
+    if (!attempt.connected || requestId !== conversationRequestRef.current) return;
+    flushHeroAttachments();
+    flushHeroMessage();
+  }, [flushHeroAttachments, flushHeroMessage]);
+
+  const handleRetry = useCallback(() => {
+    if (connectionFailedRef.current || !conversationIdRef.current) {
+      void retryConnection();
+      return;
+    }
+    void retryLastTurn();
+  }, [retryConnection, retryLastTurn]);
+
+  const sendMessage = useCallback(
+    (text: string, attachmentIds?: string[]) => {
+      const hasAttachments = (attachmentIds?.length ?? 0) > 0;
+      const trimmed =
+        text.trim() ||
+        (hasAttachments ? "Berikan ringkasan singkat dari lampiran yang dikirim." : "");
+      if (!trimmed) return;
+
+      const optimisticAttachments = (attachmentIds ?? [])
+        .map((attachmentId) =>
+          state.attachments.find((attachment) => attachment.attachmentId === attachmentId),
+        )
+        .map((attachment) => (attachment ? toConversationAttachmentSummary(attachment) : null))
+        .filter((attachment): attachment is ConversationAttachmentSummary => attachment !== null);
+
+      void doSend(
+        { type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] },
+        undefined,
+        optimisticAttachments,
+      );
+    },
+    [doSend, state.attachments],
+  );
+
+  const newConversation = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    conversationIdRef.current = null;
+    versionRef.current = 0;
+    lastPendingTurnRef.current = null;
+    const requestId = ++conversationRequestRef.current;
+    dispatch({ type: "reset" });
+
+    void startNewConversation((action) => {
+      if (requestId !== conversationRequestRef.current) return;
+      if (action.type === "connected") {
+        connectionFailedRef.current = false;
+        conversationIdRef.current = action.conversation.conversationId;
+        versionRef.current = action.conversation.version;
+      } else if (action.type === "error") {
+        connectionFailedRef.current = true;
+      }
+      dispatch(action);
+    });
+  }, []);
+
   const cancelAttachment = useCallback((clientId: string) => {
     dispatch({ type: "attachment_removed", clientId });
   }, []);
@@ -463,7 +536,7 @@ export function GovAgentProvider({
           startInConversation={startInConversation}
           onClose={onClose}
           onSend={sendMessage}
-          onRetry={() => void retryLastTurn()}
+          onRetry={handleRetry}
           onReload={() => void doReloadConversation()}
           onNewConversation={newConversation}
           attachments={state.attachments}

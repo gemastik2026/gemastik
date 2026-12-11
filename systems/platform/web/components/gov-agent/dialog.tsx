@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ATTACHMENT_ACCEPT } from "./attachment-accept";
 import { Message } from "./message";
 import { AttachmentList } from "./attachment-list";
 import { MessageAttachment } from "./message-attachment";
@@ -493,7 +494,7 @@ export function GovAgentDialog({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.html,.png,.jpg,.jpeg"
+              accept={ATTACHMENT_ACCEPT}
               className="gov-agent-composer__file-input"
               onChange={handleFilePick}
               aria-hidden="true"
