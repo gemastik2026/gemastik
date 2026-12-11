@@ -41,16 +41,16 @@ const statusOrder: KnowledgeProcessingStatus[] = [
 const statusLabels: Record<KnowledgeProcessingStatus, string> = {
   uploaded: "Terunggah",
   parsing: "Memparsing",
-  awaiting_review: "Menunggu review",
+  awaiting_review: "Menunggu tinjauan",
   rejected: "Ditolak",
   approved: "Disetujui",
   indexing: "Mengindeks",
   ready: "Siap",
-  parse_failed: "Gagal parse",
-  index_failed: "Gagal indeks",
+  parse_failed: "Gagal memproses",
+  index_failed: "Gagal memproses",
   pending: "Menunggu",
   processing: "Diproses",
-  failed: "Gagal",
+  failed: "Gagal memproses",
   superseded: "Tergantikan",
 };
 
@@ -83,12 +83,14 @@ export default async function KnowledgePage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Knowledge Items"
-        description="Konten terindeks dan status pemrosesannya. Gunakan Web Scraping untuk sumber dari situs web."
+        title="Basis Pengetahuan"
+        description="Pantau pemrosesan, tinjau dokumen, dan terbitkan sumber untuk instansi ini. Gunakan Pengambilan Web untuk sumber dari situs web."
         action={
           <AddSourceSurface
             onSubmit={addSourceAction.bind(null, institutionSlug)}
+            institutionName={membership.institutionName}
             batchBasePath={`/workspace/${institutionSlug}/knowledge/batches`}
+            defaultOpen={raw.add === "1"}
           />
         }
       />
@@ -156,11 +158,15 @@ export default async function KnowledgePage({
       ) : (
         <PageState
           kind={page.filtered ? "filtered-empty" : "empty"}
-          title={page.filtered ? "Tidak ada Knowledge Items" : "Belum ada Knowledge Items"}
+          title={
+            page.filtered
+              ? "Tidak ada sumber Basis Pengetahuan"
+              : "Belum ada sumber Basis Pengetahuan"
+          }
           description={
             page.filtered
               ? "Ubah filter status untuk melihat item lain."
-              : "Indeks sumber terlebih dahulu untuk melihatnya di sini."
+              : "Tambahkan sumber terlebih dahulu untuk melihatnya di sini."
           }
         />
       )}

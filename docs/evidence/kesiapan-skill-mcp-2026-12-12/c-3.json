@@ -1,0 +1,19 @@
+{
+  "mode": "3",
+  "conversationId": "71a80d64-3de6-4674-a3bd-590f72d05ae1",
+  "state": "active",
+  "transcript": [
+    {
+      "step": "intro",
+      "state": "active",
+      "assistant": "Selamat atas kelahiran buah hati Anda.\n\nBerdasarkan pencarian layanan yang tersedia, saya menemukan layanan berikut untuk kebutuhan Anda:\n\n1. **Akta Kelahiran** (Instansi: **Dukcapil**)\n   Layanan ini digunakan untuk mengurus akta bagi anak yang baru lahir atau belum memiliki akta. Syaratnya meliputi surat keterangan lahir, kartu keluarga, dan identitas orang tua.\n\nUntuk urusan pembaruan **Kartu Keluarga (KK)**, saya tidak menemukan layanan khusus dengan nama tersebut dalam katalog saat ini. Namun, biasanya pengurusan Akta Kelahiran berkaitan erat dengan pembaruan data anggota keluarga di KK.\n\nApakah Anda ingin mengajukan layanan **Akta Kelahiran** terlebih dahulu?",
+      "prompts": [],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "search_services:started",
+        "search_services:succeeded"
+      ]
+    }
+  ]
+}

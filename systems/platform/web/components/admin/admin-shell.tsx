@@ -28,6 +28,7 @@ import {
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -67,12 +68,26 @@ function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationI
     ];
   const base = `/workspace/${String(slug)}`;
   return [
-    { label: "Ringkasan", href: base, icon: Home },
-    { label: "Skills", href: `${base}/skills`, icon: Bot },
-    { label: "Knowledge", href: `${base}/knowledge`, icon: Database },
+    { label: "Beranda", href: base, icon: Home },
     { label: "Integrasi MCP", href: `${base}/mcp`, icon: PlugZap },
-    { label: "Audit", href: `${base}/audit`, icon: ScrollText },
+    { label: "Basis Pengetahuan", href: `${base}/knowledge`, icon: Database },
   ];
+}
+
+function secondaryNavigation(slug?: string): NavigationItem[] {
+  return [{ label: "Audit", href: `/workspace/${String(slug)}/audit`, icon: ScrollText }];
+}
+
+function matchesRoute(pathname: string, item: NavigationItem, scope: AdminShellProps["scope"]) {
+  if (pathname === item.href) return true;
+  if (scope === "platform") return pathname.startsWith(`${item.href}/`);
+  if (item.label === "Beranda") return false;
+  // The legacy skill catalogue and detail routes belong to Integrasi MCP.
+  if (item.label === "Integrasi MCP") {
+    const base = item.href.slice(0, -"/mcp".length);
+    return pathname.startsWith(`${item.href}/`) || pathname.startsWith(`${base}/skills`);
+  }
+  return pathname.startsWith(`${item.href}/`);
 }
 
 function ShellLink({ item, active }: { item: NavigationItem; active: boolean }) {
@@ -107,16 +122,17 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
   const workspaceLogoUrl = institution?.logoUrl ?? null;
   const pathname = usePathname();
   const items = navigation(scope, institution?.slug);
-  const activeHref = items
-    .filter(
-      (item) =>
-        pathname === item.href ||
-        (item.href !== `/workspace/${String(institution?.slug)}` &&
-          pathname.startsWith(`${item.href}/`)),
-    )
+  const secondaryItems = scope === "workspace" ? secondaryNavigation(institution?.slug) : [];
+  const allItems = [...items, ...secondaryItems];
+  const activeHref = allItems
+    .filter((item) => matchesRoute(pathname, item, scope))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return (
-    <div className="management-theme">
+    <div
+      className={
+        scope === "workspace" ? "management-theme management-theme--workspace" : "management-theme"
+      }
+    >
       <a className="management-skip-link" href="#management-content">
         Lewati ke konten utama
       </a>
@@ -138,9 +154,11 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
                 )}
               </span>
               <span className="min-w-0">
-                <strong className="block truncate">Gov-Agent</strong>
+                <strong className="block truncate">
+                  {scope === "platform" ? "Gov-Agent" : workspaceName}
+                </strong>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {scope === "platform" ? "Platform" : workspaceName}
+                  {scope === "platform" ? "Platform" : "Workspace instansi"}
                 </span>
               </span>
             </Link>
@@ -159,11 +177,44 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>
+          {secondaryItems.length ? (
+            <SidebarFooter>
+              <SidebarGroup>
+                <SidebarGroupLabel>Riwayat</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <nav aria-label="Navigasi sekunder workspace">
+                    <SidebarMenu>
+                      {secondaryItems.map((item) => (
+                        <ShellLink key={item.href} item={item} active={item.href === activeHref} />
+                      ))}
+                    </SidebarMenu>
+                  </nav>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </SidebarFooter>
+          ) : null}
         </Sidebar>
         <SidebarInset id="management-content" tabIndex={-1}>
-          <header className="flex min-h-[72px] items-center gap-3 border-b border-border px-4 md:px-8">
+          <header className="management-topbar flex min-h-[72px] items-center gap-3 border-b border-border px-4 md:px-8">
             <SidebarTrigger aria-label="Buka navigasi" />
-            <div className="min-w-0 flex-1">
+            {scope === "workspace" ? (
+              <span className="management-mobile-identity min-w-0 flex-1 items-center gap-2 md:hidden">
+                <span className="management-institution-mark management-institution-mark--small">
+                  {workspaceLogoUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */
+                    <img src={workspaceLogoUrl} alt={`Logo ${workspaceName}`} />
+                  ) : (
+                    <Activity aria-hidden="true" />
+                  )}
+                </span>
+                <strong className="truncate">{workspaceName}</strong>
+              </span>
+            ) : null}
+            <div
+              className={
+                scope === "workspace" ? "hidden min-w-0 flex-1 md:block" : "min-w-0 flex-1"
+              }
+            >
               <ManagementBreadcrumbs institution={institution} />
             </div>
             <Dialog>

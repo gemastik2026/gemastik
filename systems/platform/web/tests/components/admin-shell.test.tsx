@@ -31,6 +31,7 @@ describe("AdminShell", () => {
       "/platform/knowledge",
     );
     expect(document.querySelector(".management-institution-mark--platform")).toBeInTheDocument();
+    expect(document.querySelector(".management-theme--workspace")).not.toBeInTheDocument();
   });
 
   it("exposes Platform audit and preserves the workspace audit destination", () => {
@@ -97,7 +98,7 @@ describe("AdminShell", () => {
     expect(await screen.findByRole("button", { name: "Keluar" })).toBeInTheDocument();
   });
 
-  it("omits Versi from the workspace navigation", () => {
+  it("uses the three workspace areas and a secondary audit link", () => {
     navigation.pathname = "/workspace/ppid/skills";
     render(
       <AdminShell
@@ -105,21 +106,68 @@ describe("AdminShell", () => {
         actor={{ name: "Admin", email: "admin@example.go.id" }}
         institution={{ slug: "ppid", name: "PPID", logoUrl: "https://cdn.example.go.id/ppid.png" }}
       >
-        <h1>Skills</h1>
+        <h1>Katalog Skill</h1>
       </AdminShell>,
     );
+    expect(document.querySelector(".management-theme--workspace")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Beranda" })).toHaveAttribute(
+      "href",
+      "/workspace/ppid",
+    );
+    expect(screen.getByRole("link", { name: "Integrasi MCP" })).toHaveAttribute(
+      "href",
+      "/workspace/ppid/mcp",
+    );
+    expect(screen.getByRole("link", { name: "Basis Pengetahuan" })).toHaveAttribute(
+      "href",
+      "/workspace/ppid/knowledge",
+    );
+    expect(screen.queryByRole("link", { name: "Skills" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Versi" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sandbox" })).not.toBeInTheDocument();
-    const skillsLinks = screen.getAllByRole("link", { name: "Skills" });
-    expect(skillsLinks[0]).toHaveAttribute("href", "/workspace/ppid/skills");
     expect(screen.queryByRole("link", { name: "Agent" })).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute(
-      "src",
-      "https://cdn.example.go.id/ppid.png",
+    expect(
+      screen.getByRole("navigation", { name: "Navigasi sekunder workspace" }),
+    ).toHaveTextContent("Audit");
+  });
+
+  it("marks Integrasi MCP active for the legacy skill catalogue and detail routes", () => {
+    navigation.pathname = "/workspace/ppid/skills/00000000-0000-4000-8000-000000000001";
+    render(
+      <AdminShell
+        scope="workspace"
+        actor={{ name: "Admin", email: "admin@example.go.id" }}
+        institution={{ slug: "ppid", name: "PPID" }}
+      >
+        <h1>Detail Skill</h1>
+      </AdminShell>,
+    );
+    expect(screen.getByRole("link", { name: "Integrasi MCP" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Basis Pengetahuan" })).not.toHaveAttribute(
+      "aria-current",
     );
   });
 
-  it("exposes Web Scraping below the Knowledge area", () => {
+  it("shows the institution name when the sidebar is closed on mobile", () => {
+    navigation.pathname = "/workspace/ppid";
+    render(
+      <AdminShell
+        scope="workspace"
+        actor={{ name: "Admin", email: "admin@example.go.id" }}
+        institution={{ slug: "ppid", name: "PPID Kabupaten Bojonegoro" }}
+      >
+        <h1>Beranda</h1>
+      </AdminShell>,
+    );
+    const identity = document.querySelector(".management-mobile-identity");
+    expect(identity).toHaveTextContent("PPID Kabupaten Bojonegoro");
+    expect(screen.getByText("Workspace instansi")).toBeInTheDocument();
+  });
+
+  it("keeps Basis Pengetahuan active below the Knowledge area", () => {
     navigation.pathname = "/workspace/ppid/knowledge/web-scraping";
     render(
       <AdminShell
@@ -127,14 +175,14 @@ describe("AdminShell", () => {
         actor={{ name: "Admin", email: "admin@example.go.id" }}
         institution={{ slug: "ppid", name: "PPID" }}
       >
-        <h1>Web Scraping</h1>
+        <h1>Pengambilan Web</h1>
       </AdminShell>,
     );
-    const knowledgeLinks = screen.getAllByRole("link", { name: "Knowledge" });
+    const knowledgeLinks = screen.getAllByRole("link", { name: "Basis Pengetahuan" });
     expect(knowledgeLinks[0]).toHaveAttribute("aria-current", "page");
   });
 
-  it("renders Knowledge tabs only once when the shell contains the portal frame", () => {
+  it("renders Basis Pengetahuan tabs only once when the shell contains the portal frame", () => {
     navigation.pathname = "/workspace/ppid/knowledge";
     render(
       <AdminShell
@@ -150,12 +198,14 @@ describe("AdminShell", () => {
             institutionSlug: "ppid",
           }}
         >
-          <h1>Knowledge</h1>
+          <h1>Basis Pengetahuan</h1>
         </KnowledgePortalFrame>
       </AdminShell>,
     );
 
-    expect(screen.getAllByRole("navigation", { name: "Navigasi Knowledge" })).toHaveLength(1);
+    expect(screen.getAllByRole("navigation", { name: "Navigasi Basis Pengetahuan" })).toHaveLength(
+      1,
+    );
   });
 
   it("does not render an institution selector in the workspace shell", () => {
@@ -166,11 +216,11 @@ describe("AdminShell", () => {
         actor={{ name: "Admin", email: "admin@example.go.id" }}
         institution={{ slug: "ppid", name: "PPID Kabupaten Bojonegoro" }}
       >
-        <h1>Knowledge</h1>
+        <h1>Basis Pengetahuan</h1>
       </AdminShell>,
     );
     expect(screen.queryByRole("combobox", { name: "Pilih workspace" })).not.toBeInTheDocument();
-    const navLinks = screen.getAllByRole("link", { name: "Knowledge" });
+    const navLinks = screen.getAllByRole("link", { name: "Basis Pengetahuan" });
     expect(navLinks[0]).toHaveAttribute("aria-current", "page");
   });
 });

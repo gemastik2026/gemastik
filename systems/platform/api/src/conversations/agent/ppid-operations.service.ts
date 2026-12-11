@@ -208,10 +208,7 @@ export class AgentOperationsService {
     this.attachmentKey = Buffer.from(config.GOV_AGENT_ATTACHMENT_KEY, "base64");
   }
 
-  async active(
-    conversationId: string,
-    skillId?: string | null,
-  ): Promise<AgentOperationRow | null> {
+  async active(conversationId: string, skillId?: string | null): Promise<AgentOperationRow | null> {
     const rows = await this.dataSource.query<AgentOperationRow[]>(
       `select ${operationSelect()}
          from public.agent_operations
@@ -432,16 +429,19 @@ export class AgentOperationsService {
     );
   }
 
-  async confirm(operationId: string): Promise<void> {
-    await this.dataSource.query(
+  async confirm(operationId: string): Promise<boolean> {
+    const rows = await this.dataSource.query<Array<{ id: string }>>(
       `update public.agent_operations
           set state = 'submitting',
               confirmation_id = coalesce(confirmation_id, gen_random_uuid()),
               confirmed_at = now(),
               updated_at = now()
-        where id = $1`,
+        where id = $1
+          and state not in ('submitting', 'submitted', 'unknown', 'cancelled')
+        returning id`,
       [operationId],
     );
+    return rows.length > 0;
   }
 
   async cancel(operationId: string): Promise<void> {
@@ -665,10 +665,14 @@ export class AgentOperationsService {
       return { status: "submitted", ticketNumber: ticket, result };
     }
 
-    const reconciled = await input
-      .reconcile(input.connection, operation.idempotency_key)
-      .catch(() => ({}));
-    const reconciledItem = reconciledTicketFrom(reconciled);
+    let reconciledItem: string | null = null;
+    for (let attempt = 0; attempt < 4 && !reconciledItem; attempt += 1) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 300));
+      const reconciled = await input
+        .reconcile(input.connection, operation.idempotency_key)
+        .catch(() => ({}));
+      reconciledItem = reconciledTicketFrom(reconciled);
+    }
     if (reconciledItem) {
       const result = { ticketNumber: reconciledItem, status: "submitted", reconciled: true };
       await this.finish(operation.id, "submitted", result);
@@ -686,6 +690,31 @@ export class AgentOperationsService {
     return { status: "unknown", result: {} };
   }
 
+  /**
+   * Reconcile a previously uncertain submission without ever submitting again.
+   * Used when the institution recovers after the original turn returned unknown.
+   */
+  async reconcileUnknown(input: {
+    operation: AgentOperationRow;
+    connection: AgentMcpConnection;
+    reconcile: (connection: AgentMcpConnection, key: string) => Promise<Record<string, unknown>>;
+  }): Promise<{
+    status: "submitted" | "unknown";
+    ticketNumber?: string;
+    result: Record<string, unknown>;
+  }> {
+    const reconciled = await input
+      .reconcile(input.connection, input.operation.idempotency_key)
+      .catch(() => ({}));
+    const ticket = reconciledTicketFrom(reconciled);
+    if (ticket) {
+      const result = { ticketNumber: ticket, status: "submitted", reconciled: true };
+      await this.finish(input.operation.id, "submitted", result);
+      return { status: "submitted", ticketNumber: ticket, result };
+    }
+    return { status: "unknown", result: {} };
+  }
+
   private async finish(
     operationId: string,
     state: "submitted" | "unknown",
@@ -694,7 +723,8 @@ export class AgentOperationsService {
     await this.dataSource.query(
       `update public.agent_operations
           set state = $2, result = $3::jsonb, updated_at = now()
-        where id = $1`,
+        where id = $1
+          and ($2 = 'submitted' or state <> 'submitted')`,
       [operationId, state, JSON.stringify(result)],
     );
   }
@@ -709,7 +739,7 @@ export class AgentOperationsService {
 export class PpidOperationsService extends AgentOperationsService {}
 
 function reconciledTicket(value: Record<string, unknown>): string | null {
-  const data = responseData(value);
+  const data = responseData(extractMcpEnvelope(value));
   const items = Array.isArray(data.items) ? data.items : [];
   for (const item of items) {
     if (

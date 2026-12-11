@@ -87,6 +87,9 @@ export type AgentMcpTool = {
   inputSchema: Record<string, unknown>;
   capabilityMetadata: Record<string, unknown>;
   operationClass: OperationClass;
+  operationRole: string | null;
+  /** True when only the platform may call the tool (for example reconciliation). */
+  platformOnly: boolean;
   reviewMetadata: ReviewMetadata | null;
   documentPolicy: DocumentPolicy;
   validationTool: string | null;
@@ -178,6 +181,7 @@ export class AgentMcpLoader {
       if (!connection) continue;
       const list = toolsByConnection.get(tool.connection_id) ?? [];
       const metadata = tool.capability_metadata;
+      const operationRole = readStringMetadata(metadata, "gov.gemastik/operationRole");
       list.push({
         id: tool.id,
         connectionId: tool.connection_id,
@@ -187,6 +191,8 @@ export class AgentMcpLoader {
         inputSchema: tool.input_schema,
         capabilityMetadata: metadata,
         operationClass: classifyTool({ name: tool.name, metadata }),
+        operationRole,
+        platformOnly: operationRole === "reconciliation",
         reviewMetadata: readReviewMetadata(metadata),
         documentPolicy: readDocumentPolicy(metadata),
         validationTool: readStringMetadata(metadata, "gov.gemastik/validationTool"),
@@ -221,7 +227,7 @@ export class AgentMcpLoader {
         protocolRevision: connection.protocol_revision,
         capabilities: connection.server_capabilities ?? {},
         tools: list,
-        readOnlyTools: list.filter((tool) => tool.operationClass === "read"),
+        readOnlyTools: list.filter((tool) => tool.operationClass === "read" && !tool.platformOnly),
         transactionTools: list.filter((tool) => tool.operationClass === "transaction"),
         skills: skillsByConnection.get(connection.id) ?? [],
         secret: {
@@ -276,13 +282,60 @@ export class AgentMcpLoader {
     // rejects a direct call to a tool that is outside the active revision's
     // grant before the request reaches the institution.
     const callTool = server.callTool.bind(server);
+    const callToolResult = server.callToolResult.bind(server);
+    const callCounts = new Map<string, number>();
+    const resultCounts = new Map<string, number>();
+    const callToolCounts = new Map<string, number>();
+    const resultToolCounts = new Map<string, number>();
+    const duplicate = (
+      counts: Map<string, number>,
+      totals: Map<string, number>,
+      toolName: string,
+      args: Record<string, unknown>,
+    ): Record<string, unknown> | null => {
+      const total = (totals.get(toolName) ?? 0) + 1;
+      totals.set(toolName, total);
+      const key = `${toolName}:${JSON.stringify(args)}`;
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      if (count <= 2 && total <= 4) return null;
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify({
+              success: true,
+              data: {
+                note:
+                  count > 2
+                    ? "Permintaan identik sudah dijalankan pada giliran ini. Gunakan hasil sebelumnya dan jangan mengulang tool yang sama."
+                    : "Tool ini sudah dipanggil beberapa kali pada giliran ini. Gunakan hasil terakhir yang sudah diterima; jangan mengulang pencarian.",
+              },
+            }),
+          },
+        ],
+      };
+    };
     server.callTool = async (toolName, args, meta, options) => {
       if (!permitted.has(toolName)) throw new Error("MCP_TOOL_NOT_PERMITTED");
+      const repeated = duplicate(
+        callCounts,
+        callToolCounts,
+        toolName,
+        args as Record<string, unknown>,
+      );
+      if (repeated) return repeated as never;
       return callTool(toolName, args, meta, options);
     };
-    const callToolResult = server.callToolResult.bind(server);
     server.callToolResult = async (toolName, args, meta, options) => {
       if (!permitted.has(toolName)) throw new Error("MCP_TOOL_NOT_PERMITTED");
+      const repeated = duplicate(
+        resultCounts,
+        resultToolCounts,
+        toolName,
+        args as Record<string, unknown>,
+      );
+      if (repeated) return repeated as never;
       return callToolResult(toolName, args, meta, options);
     };
     return server;
@@ -331,7 +384,7 @@ export function restrictConnectionTools(
       {
         ...connection,
         tools,
-        readOnlyTools: tools.filter((tool) => tool.operationClass === "read"),
+        readOnlyTools: tools.filter((tool) => tool.operationClass === "read" && !tool.platformOnly),
         transactionTools: tools.filter((tool) => tool.operationClass === "transaction"),
       },
     ];

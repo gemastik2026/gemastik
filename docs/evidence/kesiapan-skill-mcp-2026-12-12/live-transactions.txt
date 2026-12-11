@@ -1,0 +1,19 @@
+           conversation_id            |              operation              |   state   |      ticket       
+--------------------------------------+-------------------------------------+-----------+-------------------
+ 5e7ef7ba-044e-479a-8b3a-2b96bd393638 | dukcapil.submit_birth_certificate   | submitted | DKP-2026-94E0187A
+ f6964f93-c1de-4d71-beae-95ea4085ce30 | dukcapil.submit_migration           | submitted | DKP-2026-577564B9
+ 730b15bb-51b9-4c6b-8a46-23e6e30f5aa8 | dpmptsp.submit_research_clearance   | submitted | DPM-2026-890C5D95
+ f9fa7a79-c8f5-4754-8db9-2d2105529995 | dpmptsp.submit_advertisement_permit | submitted | DPM-2026-80F5EBC1
+ 2d94d9b2-24ae-4ef9-a03b-dcba2eafefde | dpmptsp.submit_health_worker_permit | submitted | DPM-2026-CF649E26
+ edabafda-7be0-49c4-a560-b53c2e8ccc59 | ppid.create_information_request     | submitted | 011/PPID/XII/2026
+ 0b0c58eb-81b8-45fa-961d-9cecab57f8d0 | ppid.create_objection               | submitted | 001/KBR/XII/2026
+ df2e5c2a-ab0a-4c51-8dbe-849b4efa33c1 | dukcapil.submit_e_ktp               | submitted | DKP-2026-A0387979
+ 53bfc197-c28e-4fe7-b0bd-fa808a91dce0 | dukcapil.submit_e_ktp               | submitted | DKP-2026-4ED8B0E5
+ 361acbd5-0763-4d9d-b3c5-1f40fda96225 | dukcapil.submit_e_ktp               | submitted | DKP-2026-B7A691E0
+ f9db992d-dfcc-447a-8455-b007c06a48f6 | dukcapil.submit_e_ktp               | submitted | DKP-2026-30D00CDF
+ a0e54598-635c-4cc1-b909-fd40d15c888a | dukcapil.submit_e_ktp               | submitted | DKP-2026-09C6E744
+ a91647fc-c37a-47ea-acb0-2d0224efe808 | dukcapil.submit_e_ktp               | submitted | DKP-2026-BE22ED91
+ dde9075a-11dd-4f87-839b-c2bb79f3bcda | dukcapil.submit_e_ktp               | submitted | DKP-2026-291EAE55
+ 3cfac36d-9728-4894-a4bd-12845264e9bf | dukcapil.submit_birth_certificate   | submitted | DKP-2026-2917705B
+(15 rows)
+

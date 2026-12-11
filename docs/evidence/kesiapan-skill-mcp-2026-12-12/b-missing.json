@@ -1,0 +1,215 @@
+{
+  "mode": "missing",
+  "conversationId": "e4f7121d-1f4b-4da0-b89a-7590571e7a4e",
+  "state": "active",
+  "transcript": [
+    {
+      "step": "intro",
+      "state": "active",
+      "assistant": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan KTP baru tersebut?",
+      "prompts": [],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded"
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "e4f7121d-1f4b-4da0-b89a-7590571e7a4e",
+          "snapshotVersion": 0
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan KTP baru tersebut?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "5ce2beec-20a1-4fe6-9720-2392cacc8c23",
+          "finalState": "active",
+          "snapshotVersion": 1
+        }
+      ]
+    },
+    {
+      "step": "apply",
+      "state": "awaiting_confirmation",
+      "assistant": "Saya menemukan layanan yang sesuai dengan kebutuhan Anda:\n\n**KTP Elektronik** (Instansi: **Dukcapil**)\nLayanan ini digunakan untuk mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP.\n\nApakah Anda ingin mengajukan permohonan KTP baru tersebut?",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "250e8b3e-cd31-4896-9315-e6398f47db17",
+          "serviceId": "4ec052db-207a-4675-a48a-6dda2ae4bcaa",
+          "serviceName": "KTP Elektronik",
+          "institution": "Dukcapil",
+          "summary": "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T23:41:20.855Z"
+        }
+      ],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "offer_service:started",
+        "offer_service:succeeded"
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "e4f7121d-1f4b-4da0-b89a-7590571e7a4e",
+          "snapshotVersion": 1
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_confirmation"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "service_offer",
+            "offerId": "250e8b3e-cd31-4896-9315-e6398f47db17",
+            "serviceId": "4ec052db-207a-4675-a48a-6dda2ae4bcaa",
+            "serviceName": "KTP Elektronik",
+            "institution": "Dukcapil",
+            "summary": "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+            "switchingFrom": null,
+            "expiresAt": "2026-12-11T23:41:20.855Z"
+          }
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Baik, saya akan membantu Anda mengajukan permohonan **KTP Elektronik** melalui instansi **Dukcapil**.\n\nSilakan konfirmasi jika Anda sudah siap untuk memulai proses pengajuan ini."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_confirmation",
+          "snapshotVersion": 2
+        }
+      ]
+    },
+    {
+      "step": "accept",
+      "state": "active",
+      "assistant": "Layanan KTP Elektronik dari Dukcapil aktif.",
+      "prompts": [],
+      "tools": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "e4f7121d-1f4b-4da0-b89a-7590571e7a4e",
+          "snapshotVersion": 2
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "555b22ac-21a6-4021-8dde-969a75b57a7d",
+          "finalState": "active",
+          "snapshotVersion": 3
+        }
+      ]
+    },
+    {
+      "step": "partial-data",
+      "state": "active",
+      "assistant": "Baik, Pak Budi Santoso. Untuk melanjutkan pengajuan KTP Elektronik karena KTP hilang, saya memerlukan beberapa data tambahan berikut:\n\n1. **NIK** (Nomor Induk Kependudukan)\n2. **Nomor Kartu Keluarga** (KK)\n3. **Alamat Lengkap**\n\nSilakan informasikan data tersebut agar dapat saya siapkan draf pengajuannya.",
+      "prompts": [],
+      "tools": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "e4f7121d-1f4b-4da0-b89a-7590571e7a4e",
+          "snapshotVersion": 3
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Baik, Pak Budi Santoso. Untuk melanjutkan pengajuan KTP Elektronik karena KTP hilang, saya memerlukan beberapa data tambahan berikut:\n\n1. **NIK** (Nomor Induk Kependudukan)\n2. **Nomor Kartu Keluarga** (KK)\n3. **Alamat Lengkap**\n\nSilakan informasikan data tersebut agar dapat saya siapkan draf pengajuannya."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "7f4b0f56-603e-4816-8493-5b8bdc0c94b0",
+          "finalState": "active",
+          "snapshotVersion": 4
+        }
+      ]
+    },
+    {
+      "summary": {
+        "conversationId": "e4f7121d-1f4b-4da0-b89a-7590571e7a4e",
+        "submitted": 0
+      }
+    }
+  ]
+}

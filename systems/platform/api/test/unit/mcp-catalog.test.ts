@@ -38,7 +38,7 @@ function serviceFor(rows: unknown[]) {
     getOrThrow: () => ({ MCP_CREDENTIAL_KEY_BASE64: Buffer.alloc(32).toString("base64") }),
   };
   const service = new McpService(dataSource as never, configService as never);
-  return { service, calls };
+  return { service, calls, dataSource };
 }
 
 describe("MCP skill catalogue reads", () => {
@@ -110,5 +110,51 @@ describe("MCP skill catalogue reads", () => {
         "00000000-0000-4000-8000-000000000001",
       ),
     ).rejects.toMatchObject({ status: 404, code: "MCP_SKILL_NOT_FOUND" });
+  });
+});
+
+describe("MCP connection ownership", () => {
+  const actorId = "00000000-0000-4000-8000-000000000010";
+  const dukcapilId = "00000000-0000-4000-8000-000000000003";
+  const dpmptspId = "00000000-0000-4000-8000-000000000004";
+  const connectionId = "00000000-0000-4000-8000-000000000002";
+
+  it("rejects testing a connection owned by another institution", async () => {
+    const { service, dataSource } = serviceFor([]);
+
+    await expect(
+      service.testConnection({ actorId, institutionId: dukcapilId, connectionId }),
+    ).rejects.toMatchObject({ status: 404, code: "MCP_CONNECTION_NOT_FOUND" });
+    expect(dataSource.query).toHaveBeenCalledWith(expect.any(String), [connectionId, dukcapilId]);
+  });
+
+  it("rejects discovery and skill activation before contacting a foreign connection", async () => {
+    const { service } = serviceFor([]);
+
+    await expect(
+      service.discover({ actorId, institutionId: dukcapilId, connectionId }),
+    ).rejects.toMatchObject({ status: 404, code: "MCP_CONNECTION_NOT_FOUND" });
+    await expect(
+      service.setSkillActive({
+        actorId,
+        institutionId: dpmptspId,
+        connectionId,
+        skillId: "00000000-0000-4000-8000-000000000020",
+        isActive: false,
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "MCP_CONNECTION_NOT_FOUND" });
+  });
+
+  it("keeps the institution filter in the managed connection query", async () => {
+    const { service, dataSource } = serviceFor([]);
+
+    await expect(service.detail(dukcapilId, connectionId)).rejects.toMatchObject({
+      status: 404,
+      code: "MCP_CONNECTION_NOT_FOUND",
+    });
+    const lookup = dataSource.query.mock.calls[0] as [string, unknown[]];
+    expect(lookup[0]).toContain("c.institution_id = $2");
+    expect(lookup[0]).toContain("c.owner_scope = 'institution'");
+    expect(lookup[1]).toEqual([connectionId, dukcapilId]);
   });
 });

@@ -97,7 +97,7 @@ describe("createPpidMcpServer", () => {
           "ppid.validate_objection":
             "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
           "ppid.lookup_status":
-            "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
+            "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
           "ppid.search_public_information":
             "Cari arsip publik permohonan informasi PPID yang telah selesai",
           "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",

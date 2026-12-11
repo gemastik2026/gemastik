@@ -11,7 +11,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-const routeLabels: Record<string, string> = {
+const platformRouteLabels: Record<string, string> = {
   platform: "Ringkasan",
   skills: "Skills",
   health: "Kesehatan",
@@ -25,6 +25,13 @@ const routeLabels: Record<string, string> = {
   new: "Baru",
 };
 
+const workspaceRouteLabels: Record<string, string> = {
+  ...platformRouteLabels,
+  skills: "Katalog Skill",
+  knowledge: "Basis Pengetahuan",
+  "web-scraping": "Pengambilan Web",
+};
+
 export function ManagementBreadcrumbs({
   institution,
 }: {
@@ -32,6 +39,7 @@ export function ManagementBreadcrumbs({
 }) {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);
+  const routeLabels = institution ? workspaceRouteLabels : platformRouteLabels;
   const crumbs =
     segments[0] === "workspace" && institution
       ? [

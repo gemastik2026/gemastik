@@ -1,0 +1,581 @@
+{
+  "key": "dukcapil:ktp-perubahan",
+  "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+  "state": "completed",
+  "transcript": [
+    {
+      "step": "intro",
+      "assistant": "Saya menemukan layanan yang relevan dengan kebutuhan Anda di instansi Dukcapil:\n\n1. **KTP Elektronik** (Dukcapil): Digunakan untuk mengajukan perubahan data KTP, KTP baru, KTP hilang, atau KTP rusak.\n2. **Status Pengajuan Dukcapil** (Dukcapil): Digunakan untuk mengecek status pengajuan yang sudah Anda ajukan sebelumnya (apakah sedang diproses, selesai, atau ditolak).\n\nApakah Anda ingin mengajukan perubahan data baru atau mengecek status pengajuan yang sudah ada?",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 0
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Saya menemukan layanan yang relevan dengan kebutuhan Anda di instansi Dukcapil:\n\n1. **KTP Elektronik** (Dukcapil): Digunakan untuk mengajukan perubahan data KTP, KTP baru, KTP hilang, atau KTP rusak.\n2. **Status Pengajuan Dukcapil** (Dukcapil): Digunakan untuk mengecek status pengajuan yang sudah Anda ajukan sebelumnya (apakah sedang diproses, selesai, atau ditolak).\n\nApakah Anda ingin mengajukan perubahan data baru atau mengecek status pengajuan yang sudah ada?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "07e2954a-ff34-49c5-8faf-2e0ec19738da",
+          "finalState": "active",
+          "snapshotVersion": 1
+        }
+      ]
+    },
+    {
+      "step": "apply",
+      "assistant": "Saya menemukan layanan yang relevan dengan kebutuhan Anda di instansi Dukcapil:\n\n1. **KTP Elektronik** (Dukcapil): Digunakan untuk mengajukan perubahan data KTP, KTP baru, KTP hilang, atau KTP rusak.\n2. **Status Pengajuan Dukcapil** (Dukcapil): Digunakan untuk mengecek status pengajuan yang sudah Anda ajukan sebelumnya (apakah sedang diproses, selesai, atau ditolak).\n\nApakah Anda ingin mengajukan perubahan data baru atau mengecek status pengajuan yang sudah ada?",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "52900666-bbbc-4924-8cbd-969730afc394",
+          "serviceId": "4ec052db-207a-4675-a48a-6dda2ae4bcaa",
+          "serviceName": "KTP Elektronik",
+          "institution": "Dukcapil",
+          "summary": "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T23:26:00.134Z"
+        }
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 1
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_confirmation"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "service_offer",
+            "offerId": "52900666-bbbc-4924-8cbd-969730afc394",
+            "serviceId": "4ec052db-207a-4675-a48a-6dda2ae4bcaa",
+            "serviceName": "KTP Elektronik",
+            "institution": "Dukcapil",
+            "summary": "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status.",
+            "switchingFrom": null,
+            "expiresAt": "2026-12-11T23:26:00.134Z"
+          }
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "offer_service",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Saya telah menyiapkan layanan **KTP Elektronik** dari instansi **Dukcapil** untuk Anda. \n\nApakah Anda setuju untuk melanjutkan pengajuan layanan ini?"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_confirmation",
+          "snapshotVersion": 2
+        }
+      ]
+    },
+    {
+      "step": "accept offer",
+      "assistant": "Layanan KTP Elektronik dari Dukcapil aktif.",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 2
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "493192b0-ea36-4258-b0f8-08fe4166666a",
+          "finalState": "active",
+          "snapshotVersion": 3
+        }
+      ]
+    },
+    {
+      "step": "data",
+      "assistant": "Terima kasih, data Anda sudah kami terima dan dinyatakan valid.\n\nUntuk melanjutkan proses pengajuan perubahan data KTP, silakan unggah atau kirimkan foto/file **Kartu Keluarga (KK)** Anda melalui percakapan ini. \n\nSetelah Anda mengirimkannya, saya akan memproses draf pengajuan Anda.",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 3
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "prepare_submit_e_ktp",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Terima kasih, data Anda sudah kami terima dan dinyatakan valid.\n\nUntuk melanjutkan proses pengajuan perubahan data KTP, silakan unggah atau kirimkan foto/file **Kartu Keluarga (KK)** Anda melalui percakapan ini. \n\nSetelah Anda mengirimkannya, saya akan memproses draf pengajuan Anda."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "2c5c96f3-3ddb-49ee-b8f8-451926143b60",
+          "finalState": "active",
+          "snapshotVersion": 4
+        }
+      ]
+    },
+    {
+      "step": "documents",
+      "attachments": [
+        {
+          "id": "b50979c2-6301-4e16-a99a-64700a11483b",
+          "status": {
+            "transportState": "ready",
+            "contextState": "ready",
+            "failureCode": null
+          }
+        }
+      ],
+      "assistant": "Terima kasih, data Anda sudah kami terima dan dinyatakan valid.\n\nUntuk melanjutkan proses pengajuan perubahan data KTP, silakan unggah atau kirimkan foto/file **Kartu Keluarga (KK)** Anda melalui percakapan ini. \n\nSetelah Anda mengirimkannya, saya akan memproses draf pengajuan Anda.",
+      "prompts": [
+        {
+          "kind": "review_consent",
+          "consentId": "805b4cf8-b0b8-4dde-808b-3868a9a1ea54",
+          "operation": "dukcapil.submit_e_ktp",
+          "reviewVersion": 1,
+          "institution": "Dukcapil",
+          "service": "KTP Elektronik",
+          "action": "Kirim pengajuan KTP Elektronik",
+          "consequence": "Setelah dikirim, Dukcapil Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada Dukcapil Bojonegoro.",
+          "operationId": "a6723fc9-7d30-4e99-b30a-2519565ce56a",
+          "expiresAt": "2026-12-11T23:41:10.150Z",
+          "documents": [
+            {
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "required": true
+            },
+            {
+              "fieldKey": "supporting_letter",
+              "label": "Surat pendukung",
+              "required": false
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "full_name",
+              "label": "Nama lengkap",
+              "value": "Budi Santoso"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3515000000000101"
+            },
+            {
+              "fieldKey": "family_card_number",
+              "label": "Nomor kartu keluarga",
+              "value": "3515000000000102"
+            },
+            {
+              "fieldKey": "address",
+              "label": "Alamat",
+              "value": "Jalan Contoh 11 Bojonegoro"
+            },
+            {
+              "fieldKey": "reason",
+              "label": "Keperluan",
+              "value": "change_data"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "b50979c2-6301-4e16-a99a-64700a11483b",
+              "displayName": "kartu-keluarga.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 4
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_consent"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "review_consent",
+            "consentId": "805b4cf8-b0b8-4dde-808b-3868a9a1ea54",
+            "operation": "dukcapil.submit_e_ktp",
+            "reviewVersion": 1,
+            "institution": "Dukcapil",
+            "service": "KTP Elektronik",
+            "action": "Kirim pengajuan KTP Elektronik",
+            "consequence": "Setelah dikirim, Dukcapil Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada Dukcapil Bojonegoro.",
+            "operationId": "a6723fc9-7d30-4e99-b30a-2519565ce56a",
+            "expiresAt": "2026-12-11T23:41:10.150Z",
+            "documents": [
+              {
+                "fieldKey": "family_card",
+                "label": "Kartu keluarga",
+                "required": true
+              },
+              {
+                "fieldKey": "supporting_letter",
+                "label": "Surat pendukung",
+                "required": false
+              }
+            ],
+            "fields": [
+              {
+                "fieldKey": "full_name",
+                "label": "Nama lengkap",
+                "value": "Budi Santoso"
+              },
+              {
+                "fieldKey": "nik",
+                "label": "NIK",
+                "value": "3515000000000101"
+              },
+              {
+                "fieldKey": "family_card_number",
+                "label": "Nomor kartu keluarga",
+                "value": "3515000000000102"
+              },
+              {
+                "fieldKey": "address",
+                "label": "Alamat",
+                "value": "Jalan Contoh 11 Bojonegoro"
+              },
+              {
+                "fieldKey": "reason",
+                "label": "Keperluan",
+                "value": "change_data"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "b50979c2-6301-4e16-a99a-64700a11483b",
+                "displayName": "kartu-keluarga.png",
+                "detectedMime": "image/png",
+                "byteSize": 70,
+                "fieldKey": "family_card",
+                "label": "Kartu keluarga",
+                "eligible": true,
+                "reasons": []
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "type": "token",
+          "delta": "Data Anda telah kami siapkan untuk pengajuan perubahan data KTP Elektronik. Silakan tinjau kembali ringkasan data dan dokumen yang akan dikirimkan pada kartu review di layar Anda.\n\nJika semua informasi sudah benar, silakan klik tombol **Konfirmasi** pada kartu tersebut untuk mengirimkan pengajuan Anda ke Dukcapil Bojonegoro."
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_consent",
+          "snapshotVersion": 5
+        }
+      ]
+    },
+    {
+      "step": "consent",
+      "assistant": "Terima kasih, data Anda sudah kami terima dan dinyatakan valid.\n\nUntuk melanjutkan proses pengajuan perubahan data KTP, silakan unggah atau kirimkan foto/file **Kartu Keluarga (KK)** Anda melalui percakapan ini. \n\nSetelah Anda mengirimkannya, saya akan memproses draf pengajuan Anda.",
+      "prompts": [
+        {
+          "kind": "review",
+          "operation": "dukcapil.submit_e_ktp",
+          "reviewVersion": 1,
+          "institution": "Dukcapil",
+          "service": "KTP Elektronik",
+          "action": "Kirim pengajuan KTP Elektronik",
+          "consequence": "Setelah dikirim, Dukcapil Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada Dukcapil Bojonegoro.",
+          "operationId": "a6723fc9-7d30-4e99-b30a-2519565ce56a",
+          "expiresAt": "2026-12-11T23:41:10.150Z",
+          "documents": [
+            {
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "required": true
+            },
+            {
+              "fieldKey": "supporting_letter",
+              "label": "Surat pendukung",
+              "required": false
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "full_name",
+              "label": "Nama lengkap",
+              "value": "Budi Santoso"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3515000000000101"
+            },
+            {
+              "fieldKey": "family_card_number",
+              "label": "Nomor kartu keluarga",
+              "value": "3515000000000102"
+            },
+            {
+              "fieldKey": "address",
+              "label": "Alamat",
+              "value": "Jalan Contoh 11 Bojonegoro"
+            },
+            {
+              "fieldKey": "reason",
+              "label": "Keperluan",
+              "value": "change_data"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "b50979c2-6301-4e16-a99a-64700a11483b",
+              "displayName": "kartu-keluarga.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 5
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "awaiting_review"
+        },
+        {
+          "version": 1,
+          "type": "prompt",
+          "prompt": {
+            "kind": "review",
+            "operation": "dukcapil.submit_e_ktp",
+            "reviewVersion": 1,
+            "institution": "Dukcapil",
+            "service": "KTP Elektronik",
+            "action": "Kirim pengajuan KTP Elektronik",
+            "consequence": "Setelah dikirim, Dukcapil Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada Dukcapil Bojonegoro.",
+            "operationId": "a6723fc9-7d30-4e99-b30a-2519565ce56a",
+            "expiresAt": "2026-12-11T23:41:10.150Z",
+            "documents": [
+              {
+                "fieldKey": "family_card",
+                "label": "Kartu keluarga",
+                "required": true
+              },
+              {
+                "fieldKey": "supporting_letter",
+                "label": "Surat pendukung",
+                "required": false
+              }
+            ],
+            "fields": [
+              {
+                "fieldKey": "full_name",
+                "label": "Nama lengkap",
+                "value": "Budi Santoso"
+              },
+              {
+                "fieldKey": "nik",
+                "label": "NIK",
+                "value": "3515000000000101"
+              },
+              {
+                "fieldKey": "family_card_number",
+                "label": "Nomor kartu keluarga",
+                "value": "3515000000000102"
+              },
+              {
+                "fieldKey": "address",
+                "label": "Alamat",
+                "value": "Jalan Contoh 11 Bojonegoro"
+              },
+              {
+                "fieldKey": "reason",
+                "label": "Keperluan",
+                "value": "change_data"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "b50979c2-6301-4e16-a99a-64700a11483b",
+                "displayName": "kartu-keluarga.png",
+                "detectedMime": "image/png",
+                "byteSize": 70,
+                "fieldKey": "family_card",
+                "label": "Kartu keluarga",
+                "eligible": true,
+                "reasons": []
+              }
+            ]
+          }
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": null,
+          "finalState": "awaiting_review",
+          "snapshotVersion": 6
+        }
+      ]
+    },
+    {
+      "step": "review",
+      "assistant": "Pengajuan Anda telah terdaftar dengan nomor DKP-2026-30D00CDF. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+      "prompts": [],
+      "events": [
+        {
+          "version": 1,
+          "type": "session",
+          "conversationId": "f9db992d-dfcc-447a-8455-b007c06a48f6",
+          "snapshotVersion": 6
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "active"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "executing_tool"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dukcapil_submit_e_ktp",
+          "status": "started"
+        },
+        {
+          "version": 1,
+          "type": "tool_status",
+          "tool": "dukcapil_submit_e_ktp",
+          "status": "succeeded"
+        },
+        {
+          "version": 1,
+          "type": "state",
+          "state": "completed"
+        },
+        {
+          "version": 1,
+          "type": "done",
+          "messageId": "25ecc909-75b2-45e6-bb73-193331fac9d7",
+          "finalState": "completed",
+          "snapshotVersion": 7
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "case": "reload",
+    "conversationId": "73be0887-7890-49c9-97ed-3d9adb308765",
+    "state": "completed",
+    "assistant": "Pengajuan Anda telah terdaftar dengan nomor 014/PPID/XII/2026. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+    "reloadState": "awaiting_consent",
+    "submitted": 1
+  }
+]

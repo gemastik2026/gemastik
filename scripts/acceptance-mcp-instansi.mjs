@@ -337,13 +337,71 @@ check(
     new Set(skillRows.map((row) => `${row.connection}:${row.skill}`)).size === skillRows.length,
   skillRows.map((row) => `${row.connection}/${row.skill}`).join(", "),
 );
+const targetSkills = {
+  Dukcapil: [
+    "skill://dukcapil/ktp-elektronik/SKILL.md",
+    "skill://dukcapil/akta-kelahiran/SKILL.md",
+    "skill://dukcapil/pindah-domisili/SKILL.md",
+    "skill://dukcapil/status-dukcapil/SKILL.md",
+  ],
+  DPMPTSP: [
+    "skill://dpmptsp/rekomendasi-penelitian/SKILL.md",
+    "skill://dpmptsp/izin-reklame/SKILL.md",
+    "skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md",
+    "skill://dpmptsp/status-dpmptsp/SKILL.md",
+  ],
+  PPID: [
+    "skill://ppid/permohonan-informasi/SKILL.md",
+    "skill://ppid/keberatan-informasi/SKILL.md",
+    "skill://ppid/informasi-publik/SKILL.md",
+    "skill://ppid/status-ppid/SKILL.md",
+  ],
+};
+for (const [connection, uris] of Object.entries(targetSkills)) {
+  const actual = skillRows.filter((row) => row.connection === connection).map((row) => row.uri);
+  check(
+    `${connection} menampilkan empat skill sasaran`,
+    uris.every((uri) => actual.includes(uri)) && actual.length === uris.length,
+    actual.join(", "),
+  );
+}
 check(
-  "Dua instansi memakai nama skill sama dengan identitas terpisah",
-  skillRows.filter((row) => row.skill === "layanan-warga").length === 2,
-  "Dukcapil/layanan-warga dan DPMPTSP/layanan-warga",
+  "Tidak ada skill gabungan layanan-warga yang masih aktif",
+  skillRows.every((row) => !row.uri.includes("/layanan-warga/")),
+  skillRows
+    .filter((row) => row.uri.includes("/layanan-warga/"))
+    .map((row) => row.uri)
+    .join(", "),
+);
+const { rows: bindingRows } = await db.query(
+  `select c.name as connection, t.name as tool,
+          t.capability_metadata->>'gov.gemastik/skillUri' as skill_uri,
+          t.capability_metadata->'gov.gemastik/skillUri' as skill_uris,
+          t.capability_metadata->>'gov.gemastik/operationRole' as role
+     from public.mcp_tools t join public.mcp_connections c on c.id = t.connection_id
+    where t.is_active
+      and (t.name like '%.validate\\_%' or t.name like '%.submit\\_%'
+           or t.name like '%.get\\_application\\_status'
+           or t.name like '%.lookup\\_status'
+           or t.name like '%.search\\_public\\_information'
+           or t.name like '%.get\\_service\\_statistics')
+    order by c.name, t.name`,
+);
+check(
+  "Validator, pengiriman, dan tool baca terikat ke URI skill",
+  bindingRows.length > 0 &&
+    bindingRows.every((row) => {
+      if (row.role === "reconciliation") return Array.isArray(row.skill_uris);
+      return typeof row.skill_uri === "string" && row.skill_uri.length > 0;
+    }),
+  bindingRows
+    .filter((row) => !row.skill_uri && !Array.isArray(row.skill_uris))
+    .map((row) => row.tool)
+    .join(", "),
 );
 evidence.capabilities = capabilities;
 evidence.skills = skillRows;
+evidence.bindings = bindingRows;
 
 // ---------------------------------------------------------------------------
 section("2. PPID: consent, review, single transaction");

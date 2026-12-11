@@ -10,6 +10,7 @@
     "target": "ES2022",
     "sourceMap": true,
     "outDir": "./dist",
+    "rootDir": "../..",
     "incremental": false,
     "skipLibCheck": true,
     "strict": true,

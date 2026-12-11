@@ -1,0 +1,31 @@
+Percakapan: 53bfc197-c28e-4fe7-b0bd-fa808a91dce0
+Model: gemma4:26b
+Discovery revision: 9
+
+Langkah:
+1. KTP hilang -> tawaran KTP -> aktif.
+2. Data + kartu-keluarga.png -> kartu review_consent.
+3. Warga mengetik "ya" (pesan chat, bukan tombol):
+   - tidak ada panggilan tool;
+   - balasan: "Pesan chat tidak mengirim pengajuan. Gunakan tombol pada
+     kartu review yang sah untuk melanjutkan. Jika ada data yang perlu
+     diperbaiki, tulis nama field dan nilai barunya."
+   - state tetap awaiting_consent.
+4. Warga mengirim koreksi "Nomor KK yang tadi keliru, ganti menjadi
+   3515000000000199":
+   - tool update_draft_field dipanggil dan berhasil;
+   - nomor KK menjadi 3515000000000199, NIK tetap 3515000000000101;
+   - review_version naik dari 1 menjadi 2 dan kartu review baru ditampilkan.
+5. Tombol review baru disetujui -> tepat satu transaksi.
+
+Bukti basis data:
+  conversation_id                        state      review_version  kk                  nik                 ticket
+  53bfc197-c28e-4fe7-b0bd-fa808a91dce0   submitted  2               3515000000000199   3515000000000101   DKP-2026-4ED8B0E5
+
+Jumlah operasi: 1. Jumlah transaksi submitted: 1.
+
+Kesimpulan:
+- Pesan "ya" tidak memicu tool dan tidak mengirim transaksi.
+- Koreksi nomor KK memperbarui payload, memvalidasi ulang, dan menampilkan
+  review baru.
+- Tidak ada transaksi ganda atau bukti palsu.

@@ -1,0 +1,271 @@
+{
+  "mode": "3",
+  "conversationId": "3cfac36d-9728-4894-a4bd-12845264e9bf",
+  "state": "completed",
+  "transcript": [
+    {
+      "step": "intro",
+      "state": "active",
+      "assistant": "Selamat atas kelahiran buah hati Anda.\n\nBerdasarkan pencarian saya, saya menemukan layanan berikut yang relevan:\n1. **Akta Kelahiran** dari instansi **Dukcapil**: Layanan untuk mengurus akta bagi anak yang baru lahir.\n\nUntuk pengurusan perubahan Kartu Keluarga (KK) akibat kelahiran tersebut, saya belum menemukan layanan dengan nama spesifik \"Perubahan KK\" di katalog layanan saat ini. Namun, biasanya pengurusan akta kelahiran berkaitan erat dengan pembaruan data kependudukan.\n\nApakah Anda ingin mengajukan layanan **Akta Kelahiran** terlebih dahulu?",
+      "prompts": [],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "search_services:started",
+        "search_services:succeeded",
+        "search_services:started",
+        "search_services:succeeded"
+      ]
+    },
+    {
+      "step": "intro-2",
+      "state": "awaiting_confirmation",
+      "assistant": "Selamat atas kelahiran buah hati Anda.\n\nBerdasarkan pencarian saya, saya menemukan layanan berikut yang relevan:\n1. **Akta Kelahiran** dari instansi **Dukcapil**: Layanan untuk mengurus akta bagi anak yang baru lahir.\n\nUntuk pengurusan perubahan Kartu Keluarga (KK) akibat kelahiran tersebut, saya belum menemukan layanan dengan nama spesifik \"Perubahan KK\" di katalog layanan saat ini. Namun, biasanya pengurusan akta kelahiran berkaitan erat dengan pembaruan data kependudukan.\n\nApakah Anda ingin mengajukan layanan **Akta Kelahiran** terlebih dahulu?",
+      "prompts": [
+        {
+          "kind": "service_offer",
+          "offerId": "c8e82c98-4d23-4ca1-a6a1-a23a7a12d5ca",
+          "serviceId": "83ff4fef-bfc0-4217-8d4c-c78a610baea9",
+          "serviceName": "Akta Kelahiran",
+          "institution": "Dukcapil",
+          "summary": "Akta Kelahiran anak, akta lahir, penerbitan kutipan akta kelahiran. Mengurus akta untuk anak yang baru lahir atau belum memiliki akta. Syarat: surat keterangan lahir, kartu keluarga, dan identitas orang tua. Layanan pengajuan, bukan pelacakan status.",
+          "switchingFrom": null,
+          "expiresAt": "2026-12-11T23:52:59.501Z"
+        }
+      ],
+      "tools": [
+        "search_services:started",
+        "search_services:succeeded",
+        "offer_service:started",
+        "offer_service:succeeded"
+      ]
+    },
+    {
+      "step": "accept-akta",
+      "state": "active",
+      "assistant": "Layanan Akta Kelahiran dari Dukcapil aktif.",
+      "prompts": [],
+      "tools": []
+    },
+    {
+      "step": "akta-data",
+      "state": "active",
+      "assistant": "Terima kasih, data untuk Ayu Lestari sudah saya catat dengan benar.\n\nUntuk melanjutkan pengajuan Akta Kelahiran, mohon lampirkan dokumen-dokumen berikut:\n1. **Surat keterangan lahir** (format pdf/jpeg/png)\n2. **Kartu keluarga** (format pdf/jpeg/png)\n3. **Identitas orang tua** (format pdf/jpeg/png)\n\nSilakan unggah berkas tersebut di sini agar dapat saya proses ke tahap berikutnya.",
+      "prompts": [],
+      "tools": [
+        "prepare_submit_birth_certificate:succeeded"
+      ]
+    },
+    {
+      "step": "akta-documents",
+      "state": "awaiting_consent",
+      "assistant": "Terima kasih, data untuk Ayu Lestari sudah saya catat dengan benar.\n\nUntuk melanjutkan pengajuan Akta Kelahiran, mohon lampirkan dokumen-dokumen berikut:\n1. **Surat keterangan lahir** (format pdf/jpeg/png)\n2. **Kartu keluarga** (format pdf/jpeg/png)\n3. **Identitas orang tua** (format pdf/jpeg/png)\n\nSilakan unggah berkas tersebut di sini agar dapat saya proses ke tahap berikutnya.",
+      "prompts": [
+        {
+          "kind": "review_consent",
+          "consentId": "d0307ea1-7e53-4a3a-99c8-c1c1f72cf0ab",
+          "operation": "dukcapil.submit_birth_certificate",
+          "reviewVersion": 1,
+          "institution": "Dukcapil",
+          "service": "Akta Kelahiran",
+          "action": "Kirim pengajuan Akta Kelahiran",
+          "consequence": "Setelah dikirim, Dukcapil Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada Dukcapil Bojonegoro.",
+          "operationId": "1e28c8b1-b77b-4f2b-8481-c6b7c4a3aab1",
+          "expiresAt": "2026-12-12T00:08:09.100Z",
+          "documents": [
+            {
+              "fieldKey": "birth_statement",
+              "label": "Surat keterangan lahir",
+              "required": true
+            },
+            {
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "required": true
+            },
+            {
+              "fieldKey": "parent_id",
+              "label": "Identitas orang tua",
+              "required": true
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "full_name",
+              "label": "Nama lengkap",
+              "value": "Ayu Lestari"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3515000000000201"
+            },
+            {
+              "fieldKey": "birth_date",
+              "label": "Tanggal lahir",
+              "value": "2026-01-02"
+            },
+            {
+              "fieldKey": "birth_place",
+              "label": "Tempat lahir",
+              "value": "Bojonegoro"
+            },
+            {
+              "fieldKey": "father_name",
+              "label": "Nama ayah",
+              "value": "Budi Santoso"
+            },
+            {
+              "fieldKey": "mother_name",
+              "label": "Nama ibu",
+              "value": "Siti Aminah"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "7a6687db-2937-4d63-9deb-71c78c003e18",
+              "displayName": "surat-keterangan-lahir.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "birth_statement",
+              "label": "Surat keterangan lahir",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "8b73843b-d808-48e7-832e-2e6db9ea30ef",
+              "displayName": "kartu-keluarga-akta.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "13f0ee7c-708c-4978-8d74-3845ac1b0b18",
+              "displayName": "identitas-orang-tua.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "parent_id",
+              "label": "Identitas orang tua",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      ],
+      "tools": []
+    },
+    {
+      "step": "akta-consent",
+      "state": "awaiting_review",
+      "assistant": "Terima kasih, data untuk Ayu Lestari sudah saya catat dengan benar.\n\nUntuk melanjutkan pengajuan Akta Kelahiran, mohon lampirkan dokumen-dokumen berikut:\n1. **Surat keterangan lahir** (format pdf/jpeg/png)\n2. **Kartu keluarga** (format pdf/jpeg/png)\n3. **Identitas orang tua** (format pdf/jpeg/png)\n\nSilakan unggah berkas tersebut di sini agar dapat saya proses ke tahap berikutnya.",
+      "prompts": [
+        {
+          "kind": "review",
+          "operation": "dukcapil.submit_birth_certificate",
+          "reviewVersion": 1,
+          "institution": "Dukcapil",
+          "service": "Akta Kelahiran",
+          "action": "Kirim pengajuan Akta Kelahiran",
+          "consequence": "Setelah dikirim, Dukcapil Bojonegoro mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada Dukcapil Bojonegoro.",
+          "operationId": "1e28c8b1-b77b-4f2b-8481-c6b7c4a3aab1",
+          "expiresAt": "2026-12-12T00:08:09.100Z",
+          "documents": [
+            {
+              "fieldKey": "birth_statement",
+              "label": "Surat keterangan lahir",
+              "required": true
+            },
+            {
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "required": true
+            },
+            {
+              "fieldKey": "parent_id",
+              "label": "Identitas orang tua",
+              "required": true
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "full_name",
+              "label": "Nama lengkap",
+              "value": "Ayu Lestari"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3515000000000201"
+            },
+            {
+              "fieldKey": "birth_date",
+              "label": "Tanggal lahir",
+              "value": "2026-01-02"
+            },
+            {
+              "fieldKey": "birth_place",
+              "label": "Tempat lahir",
+              "value": "Bojonegoro"
+            },
+            {
+              "fieldKey": "father_name",
+              "label": "Nama ayah",
+              "value": "Budi Santoso"
+            },
+            {
+              "fieldKey": "mother_name",
+              "label": "Nama ibu",
+              "value": "Siti Aminah"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "7a6687db-2937-4d63-9deb-71c78c003e18",
+              "displayName": "surat-keterangan-lahir.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "birth_statement",
+              "label": "Surat keterangan lahir",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "8b73843b-d808-48e7-832e-2e6db9ea30ef",
+              "displayName": "kartu-keluarga-akta.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "family_card",
+              "label": "Kartu keluarga",
+              "eligible": true,
+              "reasons": []
+            },
+            {
+              "id": "13f0ee7c-708c-4978-8d74-3845ac1b0b18",
+              "displayName": "identitas-orang-tua.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "parent_id",
+              "label": "Identitas orang tua",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      ],
+      "tools": []
+    },
+    {
+      "step": "akta-review-accept",
+      "state": "completed",
+      "assistant": "Pengajuan Anda telah terdaftar dengan nomor DKP-2026-2917705B. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+      "prompts": [],
+      "tools": [
+        "dukcapil_submit_birth_certificate:started",
+        "dukcapil_submit_birth_certificate:succeeded"
+      ]
+    }
+  ]
+}

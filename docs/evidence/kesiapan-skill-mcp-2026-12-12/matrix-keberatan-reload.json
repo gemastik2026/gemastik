@@ -1,0 +1,10 @@
+[
+  {
+    "case": "reload",
+    "conversationId": "f8e5e55d-8098-496e-95a8-6ec3dc8753c2",
+    "state": "completed",
+    "assistant": "Pengajuan Anda telah terdaftar dengan nomor 005/KBR/XII/2026. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+    "reloadState": "awaiting_consent",
+    "submitted": 1
+  }
+]

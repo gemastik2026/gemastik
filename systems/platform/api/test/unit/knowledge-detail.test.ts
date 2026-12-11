@@ -169,6 +169,56 @@ describe("KnowledgeService.detail", () => {
     expect(sourceQuery?.[1]).toEqual([SOURCE_ID, SPACE_ID]);
   });
 
+  it("scopes workspace original downloads to the institution Space", async () => {
+    const query = vi.fn(async (sql: string, _params?: unknown[]) => {
+      if (sql.includes("from public.knowledge_sources")) {
+        return [
+          {
+            id: SOURCE_ID,
+            title: "Dokumen",
+            mime_type: "application/pdf",
+            storage_path: `${INSTITUTION_ID}/${SOURCE_ID}/original/dokumen.pdf`,
+          },
+        ];
+      }
+      if (sql.includes("from public.knowledge_spaces")) return [{ id: SPACE_ID }];
+      return [];
+    });
+    const service = new KnowledgeService(
+      { query } as never,
+      {
+        buckets: { knowledge: "knowledge-files" },
+        getObjectBytes: vi.fn(async () => Buffer.from("content", "utf8")),
+      } as never,
+    );
+
+    const original = await service.original(workspaceScope, SOURCE_ID);
+
+    expect(original.bytes.toString("utf8")).toBe("content");
+    const sourceQuery = query.mock.calls.find(([sql]) =>
+      sql.includes("from public.knowledge_sources"),
+    );
+    expect(sourceQuery?.[0]).toContain("owner_scope = 'institution'");
+    expect(sourceQuery?.[0]).toContain("institution_id = $2");
+    expect(sourceQuery?.[1]).toEqual([SOURCE_ID, INSTITUTION_ID]);
+  });
+
+  it("scopes workspace batches to the institution Space", async () => {
+    const { service, query } = createService({
+      knowledge_upload_batches: [],
+    });
+
+    await expect(service.batchDetail(workspaceScope, REVISION_ID)).rejects.toMatchObject({
+      status: 404,
+      code: "KNOWLEDGE_BATCH_NOT_FOUND",
+    });
+    const batchQuery = query.mock.calls.find(([sql]) =>
+      sql.includes("from public.knowledge_upload_batches"),
+    );
+    expect(batchQuery?.[0]).toContain("b.knowledge_space_id = $2");
+    expect(batchQuery?.[1]).toEqual([REVISION_ID, SPACE_ID]);
+  });
+
   it("lets Platform download an original owned by an institution", async () => {
     const { service, query } = createService({
       knowledge_sources: [
