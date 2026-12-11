@@ -1,33 +1,16 @@
+import { PageHeader } from "@/components/admin/page-header";
+import { PageState } from "@/components/admin/page-state";
+import { SkillCatalog } from "@/components/mcp/skill-catalog";
 import { requirePlatformManagementContext } from "@/lib/auth/access";
-import { getSkillCollection, getSkillOwnerFilterOptions } from "@/lib/skills/queries";
-import { parseResourceOwnerFilter } from "@/lib/resources/management-context";
+import { getMcpCatalogPage } from "@/lib/mcp/catalog";
+import { getMcpOwnerFilterOptions } from "@/lib/mcp/queries";
 import { PLATFORM_PAGE_SIZE, parsePageParam } from "@/lib/management/pagination";
 import { readSearchParam } from "@/lib/management/query";
-import { SkillCollection } from "@/components/agents/skill-collection";
-import { PageHeader } from "@/components/admin/page-header";
-import type { SkillCollectionFilter } from "@/lib/skills/types";
-import {
-  loadSkillCollectionAction,
-  publishSkillAction,
-  unpublishSkillAction,
-  archiveSkillAction,
-  restoreSkillAction,
-  hardDeleteSkillAction,
-  duplicateSkillCollectionAction,
-} from "./actions";
+import { parseResourceOwnerFilter } from "@/lib/resources/management-context";
 
-const skillStatuses = new Set<SkillCollectionFilter>([
-  "all",
-  "published",
-  "unpublished",
-  "archived",
-]);
-
-function parseSkillStatus(value: string | string[] | undefined): SkillCollectionFilter {
+function parseCatalogStatus(value: string | string[] | undefined): "active" | "all" {
   const normalized = Array.isArray(value) ? value[0] : value;
-  return normalized && skillStatuses.has(normalized as SkillCollectionFilter)
-    ? (normalized as SkillCollectionFilter)
-    : "all";
+  return normalized === "all" ? "all" : "active";
 }
 
 export default async function PlatformSkillsPage({
@@ -45,54 +28,57 @@ export default async function PlatformSkillsPage({
         ? "platform"
         : ownerFilter.institutionId;
   const search = readSearchParam(raw.search)?.slice(0, 120);
-  const status = parseSkillStatus(raw.status);
+  const status = parseCatalogStatus(raw.status);
   const page = parsePageParam(raw.page);
 
-  const [collection, ownerOptions] = await Promise.all([
-    getSkillCollection({
+  const [catalog, ownerOptions] = await Promise.all([
+    getMcpCatalogPage({
       management,
       ownerFilter,
       search,
       status,
-      cursor: null,
       page,
       pageSize: PLATFORM_PAGE_SIZE,
     }),
-    getSkillOwnerFilterOptions(management),
+    getMcpOwnerFilterOptions(management),
   ]);
 
   return (
     <div className="management-frame--wide flex flex-col gap-6">
       <PageHeader
-        title="Skills Platform"
-        description="Kelola package Skill milik Platform dan institusi sesuai pemilik aktualnya."
+        title="Katalog Skill MCP"
+        description="Skill aktif dari hasil discovery MCP. Isi panduan dan referensi dikelola pemilik layanan di server MCP."
       />
-      <SkillCollection
-        items={collection.skills}
-        skillsBasePath="/platform/skills"
-        pathname="/platform/skills"
-        ownerFilter={ownerFilterValue}
-        ownerOptions={ownerOptions.flatMap((option) =>
-          option.institutionId === null
-            ? []
-            : [
-                {
-                  value: option.institutionId,
-                  label: `${String(option.institutionName ?? option.institutionSlug)} · ${option.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}`,
-                },
-              ],
-        )}
-        searchValue={search}
-        statusValue={status}
-        pagination={collection}
-        onReloadCollection={loadSkillCollectionAction}
-        onPublish={publishSkillAction}
-        onUnpublish={unpublishSkillAction}
-        onArchive={archiveSkillAction}
-        onRestore={restoreSkillAction}
-        onHardDelete={hardDeleteSkillAction}
-        onDuplicate={duplicateSkillCollectionAction}
-      />
+      {catalog.items.length ? (
+        <SkillCatalog
+          items={catalog.items}
+          catalogBasePath="/platform/skills"
+          connectionsBasePath="/platform/mcp"
+          pathname="/platform/skills"
+          ownerFilter={ownerFilterValue}
+          ownerOptions={ownerOptions.map((option) => ({
+            value: option.owner.institutionId ?? "",
+            label: `${String(option.owner.institutionName ?? option.owner.institutionSlug)} · ${
+              option.owner.institutionStatus === "active" ? "Aktif" : "Tidak aktif"
+            }`,
+          }))}
+          searchValue={search}
+          statusValue={status}
+          pagination={catalog}
+        />
+      ) : catalog.filtered ? (
+        <PageState
+          kind="filtered-empty"
+          title="Pencarian tidak cocok"
+          description="Coba ubah kata kunci pencarian atau atur ulang filter pemilik."
+        />
+      ) : (
+        <PageState
+          kind="empty"
+          title="Belum ada Skill MCP"
+          description="Jalankan discovery pada koneksi MCP untuk mengisi katalog Skill."
+        />
+      )}
     </div>
   );
 }

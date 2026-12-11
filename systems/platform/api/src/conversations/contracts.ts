@@ -31,6 +31,8 @@ export const turnInputSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("review"),
       accepted: z.boolean(),
+      reviewVersion: z.number().int().nonnegative().optional(),
+      operationId: z.uuid().optional(),
       editField: z
         .string()
         .regex(/^[a-z][a-z0-9_]*$/)
@@ -42,6 +44,24 @@ export const turnInputSchema = z.discriminatedUnion("type", [
       type: z.literal("confirmation"),
       confirmationId: z.uuid(),
       accepted: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("cancel"),
+      operationId: z.uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("service_selection"),
+      offerId: z.uuid(),
+      accepted: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("end_service"),
     })
     .strict(),
 ]);
@@ -124,8 +144,26 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
               detectedMime: z.string().nullable(),
               byteSize: z.number().int().nonnegative(),
               fieldKey: z.string(),
+              label: z.string().optional(),
               eligible: z.boolean(),
               reasons: z.array(z.string()),
+            })
+            .strict(),
+        )
+        .optional(),
+      institution: z.string().min(1).max(200).optional(),
+      service: z.string().min(1).max(200).optional(),
+      action: z.string().min(1).max(120).optional(),
+      consequence: z.string().min(1).max(1_000).optional(),
+      operationId: z.uuid().optional(),
+      expiresAt: z.iso.datetime().optional(),
+      documents: z
+        .array(
+          z
+            .object({
+              fieldKey: z.string().min(1).max(80),
+              label: z.string().min(1).max(120),
+              required: z.boolean(),
             })
             .strict(),
         )
@@ -163,8 +201,26 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
               detectedMime: z.string().nullable(),
               byteSize: z.number().int().nonnegative(),
               fieldKey: z.string(),
+              label: z.string().optional(),
               eligible: z.boolean(),
               reasons: z.array(z.string()),
+            })
+            .strict(),
+        )
+        .optional(),
+      institution: z.string().min(1).max(200).optional(),
+      service: z.string().min(1).max(200).optional(),
+      action: z.string().min(1).max(120).optional(),
+      consequence: z.string().min(1).max(1_000).optional(),
+      operationId: z.uuid().optional(),
+      expiresAt: z.iso.datetime().optional(),
+      documents: z
+        .array(
+          z
+            .object({
+              fieldKey: z.string().min(1).max(80),
+              label: z.string().min(1).max(120),
+              required: z.boolean(),
             })
             .strict(),
         )
@@ -178,6 +234,24 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
       operation: z.string().min(1).max(200),
       reviewVersion: z.number().int().nonnegative(),
       summary: z.string().min(1).max(1_000),
+      institution: z.string().min(1).max(200).optional(),
+      service: z.string().min(1).max(200).optional(),
+      action: z.string().min(1).max(120).optional(),
+      consequence: z.string().min(1).max(1_000).optional(),
+      operationId: z.uuid().optional(),
+      expiresAt: z.iso.datetime().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("service_offer"),
+      offerId: z.uuid(),
+      serviceId: z.uuid(),
+      serviceName: z.string().min(1).max(200),
+      institution: z.string().min(1).max(200),
+      summary: z.string().max(1_024).default(""),
+      switchingFrom: z.string().min(1).max(200).nullable().default(null),
+      expiresAt: z.iso.datetime().optional(),
     })
     .strict(),
   z
@@ -220,6 +294,16 @@ export const conversationViewSchema = z
         .strict(),
     ),
     prompt: promptDescriptorSchema.nullable(),
+    activeService: z
+      .object({
+        skillId: z.uuid(),
+        name: z.string().min(1).max(200),
+        institution: z.string().min(1).max(200),
+        activationVersion: z.number().int().nonnegative(),
+      })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   PpidOperationsService,
+  normalizeValidation,
   type AgentOperationRow,
   type PpidDraft,
 } from "../../src/conversations/agent/ppid-operations.service";
@@ -59,12 +60,40 @@ function createService() {
 const connection = {
   id: "d0000000-0000-4000-8000-000000000001",
   name: "PPID",
+  protocolRevision: "2025-11-25",
+  capabilities: {},
   tools: [],
   readOnlyTools: [],
+  transactionTools: [],
+  skills: [],
   secret: {} as never,
 } satisfies AgentMcpConnection;
 
 describe("PpidOperationsService", () => {
+  it("unwraps an MCP tool result before normalizing validation", () => {
+    const validation = normalizeValidation({
+      content: [{ type: "text", text: '{"success":true,"data":{"valid":true}}' }],
+      structuredContent: {
+        success: true,
+        data: { valid: true, missing_fields: [], missing_documents: [], issues: [] },
+      },
+      isError: false,
+    });
+    expect(validation.valid).toBe(true);
+    expect(validation.issues).toEqual([]);
+  });
+
+  it("reports an error envelope as a validation issue", () => {
+    const validation = normalizeValidation({
+      structuredContent: {
+        success: false,
+        error: { code: "INVALID_INPUT", message: "Draf belum lengkap" },
+      },
+    });
+    expect(validation.valid).toBe(false);
+    expect(validation.issues).toContain("Draf belum lengkap");
+  });
+
   it("sends one idempotency key and reports the confirmed ticket number", async () => {
     const { service } = createService();
     const call = vi.fn(async () => ({
@@ -136,5 +165,34 @@ describe("PpidOperationsService", () => {
 
     expect(result.status).toBe("unknown");
     expect(result.ticketNumber).toBeUndefined();
+  });
+
+  it("maps a nested payload and chat documents for cross-institution tools", async () => {
+    const { service } = createService();
+    const call = vi.fn(async () => ({
+      structuredContent: {
+        success: true,
+        data: { status: "submitted", ticket_number: "DUK-001" },
+      },
+    }));
+
+    const result = await service.dispatch({
+      operation: {
+        ...operation,
+        operation: "dukcapil.submit_birth_certificate",
+        payload: { payload: { child_name: "Ayu" } },
+      },
+      connection,
+      call,
+      reconcile: vi.fn(async () => ({})),
+      draftShape: "payload_documents",
+    });
+
+    expect(result).toMatchObject({ status: "submitted", ticketNumber: "DUK-001" });
+    expect(call).toHaveBeenCalledWith(connection, "dukcapil.submit_birth_certificate", {
+      payload: { child_name: "Ayu" },
+      documents: [],
+      idempotency_key: IDEMPOTENCY_KEY,
+    });
   });
 });

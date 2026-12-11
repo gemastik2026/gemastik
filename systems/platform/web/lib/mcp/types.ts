@@ -67,13 +67,27 @@ export type McpConnectionTool = {
   active: boolean;
 };
 
+export type McpRemoteSkill = {
+  id: string;
+  uri: string;
+  name: string;
+  description: string;
+  digest: string;
+  revision: number;
+  is_active: boolean;
+  resources?: unknown[];
+};
+
 export type McpConnectionDetail = {
   connection: McpConnectionListItem & {
     referenceAdapter: boolean;
     credentialStored: boolean;
     healthMetadata: unknown;
+    protocolRevision?: string | null;
+    skillsRevision?: number;
   };
   tools: McpConnectionTool[];
+  skills?: McpRemoteSkill[];
   toolsPage?: {
     page: number;
     pageSize: number;

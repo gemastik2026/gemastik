@@ -48,6 +48,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_SSL: "false"
+      PLATFORM_MCP_AGGREGATE_DEV: "true"
     volumes:
       - ./systems/platform/api:/usr/src/app/systems/platform/api
       - platform_api_node_modules:/usr/src/app/node_modules

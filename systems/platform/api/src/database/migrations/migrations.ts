@@ -115,6 +115,82 @@ export class KnowledgeGenerationsAndAgentOperations1700000000008 implements Migr
   }
 }
 
+export class McpInstitutionIntegration1700000000009 implements MigrationInterface {
+  name = "McpInstitutionIntegration1700000000009";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0009-mcp-institution-integration.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop function if exists public.set_mcp_skill_active(uuid, uuid, uuid, boolean);
+      drop function if exists public.replace_mcp_discovery_v2(uuid, uuid, jsonb, jsonb, text, jsonb, jsonb);
+      drop index if exists public.agent_operations_expiry_idx;
+      alter table public.agent_operations
+        drop constraint if exists agent_operations_operation_class_check,
+        drop constraint if exists agent_operations_review_metadata_check,
+        drop constraint if exists agent_operations_request_state_check,
+        drop column if exists connection_id,
+        drop column if exists operation_class,
+        drop column if exists review_metadata,
+        drop column if exists request_state,
+        drop column if exists expires_at,
+        drop column if exists institution_name,
+        drop column if exists service_name;
+      drop table if exists public.mcp_skills;
+      drop index if exists public.mcp_tools_operation_class_idx;
+      alter table public.mcp_tools
+        drop constraint if exists mcp_tools_operation_class_check,
+        drop column if exists operation_class;
+      alter table public.mcp_connections
+        drop constraint if exists mcp_connections_server_capabilities_check,
+        drop constraint if exists mcp_connections_skills_revision_check,
+        drop column if exists protocol_revision,
+        drop column if exists server_capabilities,
+        drop column if exists skills_revision;
+    `);
+  }
+}
+
+export class ServiceSkillRegistry1700000000010 implements MigrationInterface {
+  name = "ServiceSkillRegistry1700000000010";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0010-service-skill-registry.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop index if exists public.agent_operations_service_idx;
+      alter table public.agent_operations
+        drop constraint if exists agent_operations_activation_version_check,
+        drop column if exists activation_version,
+        drop column if exists skill_revision_id,
+        drop column if exists skill_id;
+      drop function if exists public.end_agent_service(uuid);
+      drop function if exists public.decide_agent_service_offer(uuid, uuid, boolean);
+      drop function if exists public.create_agent_service_offer(uuid, uuid, uuid, uuid, integer, text, text, text, text, integer, integer);
+      drop table if exists public.agent_service_offers;
+      drop table if exists public.agent_service_sessions;
+      drop table if exists public.skill_tool_permissions;
+      drop function if exists public.rebuild_mcp_skill_tool_permissions(uuid);
+    `);
+  }
+}
+
+export class McpSkillCatalogCutover1700000000011 implements MigrationInterface {
+  name = "McpSkillCatalogCutover1700000000011";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0011-mcp-skill-catalog-cutover.sql"));
+  }
+
+  async down(): Promise<void> {
+    return Promise.reject(new Error("The MCP-only skill cutover is not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -124,4 +200,7 @@ export const migrations = [
   WebScrapeMarkdownDraft1700000000006,
   SkillLifecycleUpdatedBy1700000000007,
   KnowledgeGenerationsAndAgentOperations1700000000008,
+  McpInstitutionIntegration1700000000009,
+  ServiceSkillRegistry1700000000010,
+  McpSkillCatalogCutover1700000000011,
 ];

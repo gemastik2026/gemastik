@@ -6,6 +6,16 @@ import { DataSource } from "typeorm";
 import type { AppConfig } from "../../config/configuration";
 import { decryptCredential } from "../../mcp/mcp.crypto";
 import { callTool, type McpConnectionSecret } from "../../mcp/mcp.gateway";
+import {
+  classifyTool,
+  isMutationTool,
+  readDocumentPolicy,
+  readReviewMetadata,
+  readStringMetadata,
+  type DocumentPolicy,
+  type OperationClass,
+  type ReviewMetadata,
+} from "./service-contract";
 
 type ConnectionRow = {
   id: string;
@@ -18,7 +28,11 @@ type ConnectionRow = {
   credential_tag: Buffer | null;
   discovery_revision: number;
   institution_id: string | null;
+  institution_name: string | null;
   owner_scope: "platform" | "institution";
+  protocol_revision: string | null;
+  server_capabilities: Record<string, unknown> | null;
+  skills_revision: number;
 };
 
 type ToolRow = {
@@ -30,29 +44,68 @@ type ToolRow = {
   capability_metadata: Record<string, unknown>;
 };
 
+type SkillRow = {
+  id: string;
+  connection_id: string;
+  uri: string;
+  name: string;
+  description: string;
+  instructions: string;
+  digest: string;
+  revision: number;
+  resources: AgentMcpSkillResource[];
+  is_active: boolean;
+};
+
+export type AgentMcpSkillResource = {
+  uri: string;
+  path: string;
+  mimeType: string;
+  byteSize: number;
+  content: string;
+};
+
+export type AgentMcpSkill = {
+  id: string;
+  connectionId: string;
+  connectionName: string;
+  uri: string;
+  name: string;
+  description: string;
+  instructions: string;
+  digest: string;
+  revision: number;
+  resources: AgentMcpSkillResource[];
+};
+
 export type AgentMcpTool = {
   id: string;
   connectionId: string;
+  connectionName: string;
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
   capabilityMetadata: Record<string, unknown>;
+  operationClass: OperationClass;
+  reviewMetadata: ReviewMetadata | null;
+  documentPolicy: DocumentPolicy;
+  validationTool: string | null;
+  reconcileTool: string | null;
 };
 
 export type AgentMcpConnection = {
   id: string;
   name: string;
+  protocolRevision: string | null;
+  capabilities: Record<string, unknown>;
   tools: AgentMcpTool[];
   readOnlyTools: AgentMcpTool[];
+  transactionTools: AgentMcpTool[];
+  skills: AgentMcpSkill[];
   secret: McpConnectionSecret;
 };
 
-const MUTATION_PATTERN =
-  /(^|[._])(create|update|delete|submit|cancel|approve|reject|verify|remove|patch|replace|purge)_/i;
-
-export function isMutationTool(name: string): boolean {
-  return MUTATION_PATTERN.test(name);
-}
+export { isMutationTool };
 
 export function toolName(name: string): string {
   return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
@@ -72,14 +125,26 @@ export class AgentMcpLoader {
   }
 
   async load(institutionId: string | null): Promise<AgentMcpConnection[]> {
+    // A global citizen conversation may discover services from every active
+    // institution. The conversation runtime still exposes no connection until
+    // a service skill is active, and then only through that revision's grants.
     const connections = await this.dataSource.query<ConnectionRow[]>(
-      `select id, name, endpoint, reference_adapter, auth_type,
-              encrypted_credential, credential_iv, credential_tag,
-              discovery_revision, institution_id, owner_scope::text as owner_scope
-         from public.mcp_connections
-        where owner_scope = 'platform'
-           or (owner_scope = 'institution' and institution_id = $1)
-        order by name, id`,
+      `select c.id, c.name, c.endpoint, c.reference_adapter, c.auth_type,
+              c.encrypted_credential, c.credential_iv, c.credential_tag,
+              c.discovery_revision, c.institution_id, i.name as institution_name,
+              c.owner_scope::text as owner_scope,
+              c.protocol_revision, c.server_capabilities, c.skills_revision
+         from public.mcp_connections c
+         left join public.institutions i on i.id = c.institution_id
+        where c.owner_scope = 'platform'
+           or (
+             c.owner_scope = 'institution'
+             and (
+               c.institution_id = $1
+               or ($1::uuid is null and (i.status is null or i.status = 'active'))
+             )
+           )
+        order by c.name, c.id`,
       [institutionId],
     );
     if (connections.length === 0) return [];
@@ -94,26 +159,71 @@ export class AgentMcpLoader {
         order by t.name`,
       [connections.map((connection) => connection.id)],
     );
+    const skills = await this.dataSource
+      .query<SkillRow[]>(
+        `select s.id, s.connection_id, s.uri, s.name, s.description, s.instructions,
+                s.digest, s.revision, s.resources, s.is_active
+           from public.mcp_skills s
+           join public.mcp_connections c on c.id = s.connection_id
+          where s.connection_id = any($1::uuid[])
+            and s.is_active
+            and s.revision = c.discovery_revision
+          order by s.name, s.uri`,
+        [connections.map((connection) => connection.id)],
+      )
+      .catch(() => [] as SkillRow[]);
     const toolsByConnection = new Map<string, AgentMcpTool[]>();
     for (const tool of tools) {
+      const connection = connections.find((candidate) => candidate.id === tool.connection_id);
+      if (!connection) continue;
       const list = toolsByConnection.get(tool.connection_id) ?? [];
+      const metadata = tool.capability_metadata;
       list.push({
         id: tool.id,
         connectionId: tool.connection_id,
+        connectionName: connection.institution_name ?? connection.name,
         name: tool.name,
         description: tool.description,
         inputSchema: tool.input_schema,
-        capabilityMetadata: tool.capability_metadata,
+        capabilityMetadata: metadata,
+        operationClass: classifyTool({ name: tool.name, metadata }),
+        reviewMetadata: readReviewMetadata(metadata),
+        documentPolicy: readDocumentPolicy(metadata),
+        validationTool: readStringMetadata(metadata, "gov.gemastik/validationTool"),
+        reconcileTool: readStringMetadata(metadata, "gov.gemastik/reconcileTool"),
       });
       toolsByConnection.set(tool.connection_id, list);
+    }
+    const skillsByConnection = new Map<string, AgentMcpSkill[]>();
+    for (const skill of skills) {
+      const connection = connections.find((candidate) => candidate.id === skill.connection_id);
+      if (!connection) continue;
+      const list = skillsByConnection.get(skill.connection_id) ?? [];
+      list.push({
+        id: skill.id,
+        connectionId: skill.connection_id,
+        connectionName: connection.institution_name ?? connection.name,
+        uri: skill.uri,
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+        digest: skill.digest,
+        revision: skill.revision,
+        resources: Array.isArray(skill.resources) ? skill.resources : [],
+      });
+      skillsByConnection.set(skill.connection_id, list);
     }
     return connections.map((connection) => {
       const list = toolsByConnection.get(connection.id) ?? [];
       return {
         id: connection.id,
-        name: connection.name,
+        name: connection.institution_name ?? connection.name,
+        protocolRevision: connection.protocol_revision,
+        capabilities: connection.server_capabilities ?? {},
         tools: list,
-        readOnlyTools: list.filter((tool) => !isMutationTool(tool.name)),
+        readOnlyTools: list.filter((tool) => tool.operationClass === "read"),
+        transactionTools: list.filter((tool) => tool.operationClass === "transaction"),
+        skills: skillsByConnection.get(connection.id) ?? [],
         secret: {
           id: connection.id,
           endpoint: connection.endpoint,
@@ -146,16 +256,36 @@ export class AgentMcpLoader {
     );
   }
 
-  mcpServer(connection: AgentMcpConnection): MCPServer {
-    const allowed = connection.readOnlyTools.map((tool) => tool.name);
+  mcpServer(connection: AgentMcpConnection, allowedNames?: string[]): MCPServer {
+    // Only verified read operations are exposed directly. Draft and
+    // transaction operations are always generated platform tools so the model
+    // cannot bypass the review gate.
+    const permitted = new Set(allowedNames ?? connection.readOnlyTools.map((tool) => tool.name));
+    const allowed = connection.readOnlyTools
+      .map((tool) => tool.name)
+      .filter((name) => permitted.has(name));
     const bearer = this.bearer(connection);
-    return new MCPServerStreamableHttp({
+    const server = new MCPServerStreamableHttp({
       url: connection.secret.endpoint,
       name: `institution-mcp-${connection.id}`,
       cacheToolsList: false,
       toolFilter: createMCPToolStaticFilter({ allowed }),
       requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
     });
+    // The static filter controls the advertised tool list; this guard also
+    // rejects a direct call to a tool that is outside the active revision's
+    // grant before the request reaches the institution.
+    const callTool = server.callTool.bind(server);
+    server.callTool = async (toolName, args, meta, options) => {
+      if (!permitted.has(toolName)) throw new Error("MCP_TOOL_NOT_PERMITTED");
+      return callTool(toolName, args, meta, options);
+    };
+    const callToolResult = server.callToolResult.bind(server);
+    server.callToolResult = async (toolName, args, meta, options) => {
+      if (!permitted.has(toolName)) throw new Error("MCP_TOOL_NOT_PERMITTED");
+      return callToolResult(toolName, args, meta, options);
+    };
+    return server;
   }
 
   async call(
@@ -176,4 +306,34 @@ export class AgentMcpLoader {
     }
     return null;
   }
+}
+
+/**
+ * Apply a skill revision's tool grants to the loaded connections. The same
+ * grant map is used for the model-facing MCP servers and for execution guards.
+ */
+export function restrictConnectionTools(
+  connections: AgentMcpConnection[],
+  permissions: Array<{ connectionId: string; toolName: string }>,
+): AgentMcpConnection[] {
+  const allowedByConnection = new Map<string, Set<string>>();
+  for (const permission of permissions) {
+    const allowed = allowedByConnection.get(permission.connectionId) ?? new Set<string>();
+    allowed.add(permission.toolName);
+    allowedByConnection.set(permission.connectionId, allowed);
+  }
+  return connections.flatMap((connection) => {
+    const allowed = allowedByConnection.get(connection.id);
+    if (!allowed) return [];
+    const tools = connection.tools.filter((tool) => allowed.has(tool.name));
+    if (tools.length === 0) return [];
+    return [
+      {
+        ...connection,
+        tools,
+        readOnlyTools: tools.filter((tool) => tool.operationClass === "read"),
+        transactionTools: tools.filter((tool) => tool.operationClass === "transaction"),
+      },
+    ];
+  });
 }

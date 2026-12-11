@@ -122,6 +122,15 @@ export class SkillsService {
     private readonly storage: StorageService,
   ) {}
 
+  /**
+   * Local Skill packages are historical data after the MCP catalogue cutover.
+   * Every write entry point stays reachable for a clear 410 response but can
+   * no longer create, change, publish, archive, duplicate, or delete a package.
+   */
+  private assertLocalWritesRetired(): void {
+    throw new AppError(410, "SKILL_MANAGEMENT_RETIRED");
+  }
+
   private assertScopeAccess(row: SkillRow, scope: SkillScope): void {
     if (scope.portal === "platform") {
       if (scope.institutionId !== null) {
@@ -500,6 +509,7 @@ export class SkillsService {
   }
 
   async save(scope: SkillScope, body: unknown): Promise<SkillCommitResult> {
+    this.assertLocalWritesRetired();
     const parsed = saveSkillSchema.safeParse(body);
     if (!parsed.success) {
       return {
@@ -651,6 +661,7 @@ export class SkillsService {
   }
 
   async duplicate(scope: SkillScope, skillId: string, body: unknown): Promise<SkillCommitResult> {
+    this.assertLocalWritesRetired();
     const parsed = duplicateSkillSchema.safeParse(body);
     if (!parsed.success) return { status: "validation", message: "Nama Skill tidak valid." };
     const source = await this.loadSkill(skillId, scope);
@@ -709,6 +720,7 @@ export class SkillsService {
   }
 
   async hardDelete(scope: SkillScope, skillId: string, expectedLockVersion: number) {
+    this.assertLocalWritesRetired();
     const row = await this.loadSkill(skillId, scope);
     try {
       const rows = await this.dataSource.query<Array<{ result: Record<string, unknown> }>>(
@@ -806,6 +818,7 @@ export class SkillsService {
     expectedLockVersion: number,
     status: "published" | "unpublished",
   ) {
+    this.assertLocalWritesRetired();
     await this.loadSkill(skillId, scope);
     try {
       const rows = await this.dataSource.query<Array<{ result: Record<string, unknown> | null }>>(
@@ -824,6 +837,7 @@ export class SkillsService {
     skillId: string,
     expectedLockVersion: number,
   ) {
+    this.assertLocalWritesRetired();
     await this.loadSkill(skillId, scope);
     try {
       const rows = await this.dataSource.query<Array<{ result: Record<string, unknown> | null }>>(

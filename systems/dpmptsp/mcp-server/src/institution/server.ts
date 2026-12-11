@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { registerInstitutionSkill, reviewMetadata } from "./skill.js";
 
 export type InstitutionDocument = {
   field_key: string;
@@ -225,10 +226,12 @@ function registerServiceTools(
         openWorldHint: false,
       },
       _meta: {
+        "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": validateName,
         "gov.gemastik/documentPolicy": service.documentPolicy,
         "gov.gemastik/serviceCode": service.code,
-        "gov.gemastik/operationRole": "submission",
+        "gov.gemastik/review": reviewMetadata(config, service),
+        "gov.gemastik/skillUri": `skill://${config.institution}/layanan-warga/SKILL.md`,
       },
     },
     async (input, { signal }) => {
@@ -254,8 +257,18 @@ export function createInstitutionMcpServer(
 ): McpServer {
   const server = new McpServer(
     { name: `${config.institution}-mcp-server`, version: "0.1.0" },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: {
+        tools: {},
+        resources: { listChanged: false },
+        experimental: {
+          "io.modelcontextprotocol/skills": { revision: "2026-07-28" },
+          "io.modelcontextprotocol/files": { mode: "out-of-band", revision: "draft" },
+        },
+      },
+    },
   );
+  registerInstitutionSkill(server, config);
   server.registerTool(
     `${config.institution}.list_services`,
     {

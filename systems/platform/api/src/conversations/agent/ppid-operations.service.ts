@@ -27,7 +27,7 @@ export type PpidDraft = {
 
 export type PpidOperationAttachment = {
   attachmentId: string;
-  fieldKey: "ktp" | "tor" | "dokumen_pendukung";
+  fieldKey: string;
 };
 
 export type AgentOperationRow = {
@@ -35,7 +35,7 @@ export type AgentOperationRow = {
   conversation_id: string;
   operation: string;
   review_version: number;
-  payload: PpidDraft;
+  payload: Record<string, unknown>;
   attachments: PpidOperationAttachment[];
   state: string;
   validation: Record<string, unknown> | null;
@@ -49,6 +49,16 @@ export type AgentOperationRow = {
   confirmed_at: Date | null;
   result: Record<string, unknown> | null;
   safe_failure_code: string | null;
+  connection_id?: string | null;
+  operation_class?: "draft" | "transaction";
+  review_metadata?: Record<string, unknown> | null;
+  request_state?: Record<string, unknown> | null;
+  expires_at?: Date | null;
+  institution_name?: string | null;
+  service_name?: string | null;
+  skill_id?: string | null;
+  skill_revision_id?: string | null;
+  activation_version?: number;
 };
 
 export const PPID_FIELD_LABELS: Record<keyof PpidDraft, string> = {
@@ -73,6 +83,16 @@ export function canonicalPayload(payload: PpidDraft): string {
 
 export function checksum(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+    .join(",")}}`;
 }
 
 type CallResult = {
@@ -102,42 +122,112 @@ function resultPayload(value: unknown): Record<string, unknown> {
   }
 }
 
+function responseData(value: Record<string, unknown>): Record<string, unknown> {
+  return value.success === true && value.data && typeof value.data === "object"
+    ? (value.data as Record<string, unknown>)
+    : value;
+}
+
+function extractMcpEnvelope(value: Record<string, unknown>): Record<string, unknown> {
+  const result = value as CallResult & Record<string, unknown>;
+  if (result.structuredContent && typeof result.structuredContent === "object") {
+    return result.structuredContent as Record<string, unknown>;
+  }
+  if (Array.isArray(result.content)) {
+    const text = result.content
+      .flatMap((entry) => (typeof entry.text === "string" ? [entry.text] : []))
+      .join("");
+    if (text) {
+      try {
+        const parsed: unknown = JSON.parse(text);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Fall through to the raw MCP result below.
+      }
+    }
+  }
+  return value;
+}
+
+export function normalizeValidation(value: Record<string, unknown>): {
+  valid: boolean;
+  missingFields: string[];
+  missingDocuments: string[];
+  issues: string[];
+  raw: Record<string, unknown>;
+} {
+  const envelope = extractMcpEnvelope(value);
+  const data = responseData(envelope);
+  const stringArray = (candidate: unknown): string[] =>
+    Array.isArray(candidate)
+      ? candidate.filter((entry): entry is string => typeof entry === "string")
+      : [];
+  const missingFields = [...stringArray(data.missing_fields), ...stringArray(data.missingFields)];
+  const issues = stringArray(data.issues);
+  const error = envelope.error;
+  if (issues.length === 0 && error && typeof error === "object") {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.length > 0) issues.push(message);
+  }
+  return {
+    valid: data.valid === true,
+    missingFields,
+    missingDocuments: [
+      ...stringArray(data.missing_documents),
+      ...stringArray(data.missingDocuments),
+    ],
+    issues,
+    raw: value,
+  };
+}
+
+export type DraftShape = "flat" | "payload_documents";
+
+function operationSelect(): string {
+  return `id, conversation_id, operation, review_version, payload, attachments,
+          state, validation, validation_fingerprint, review_checksum,
+          consent_id, consent_accepted_at, confirmation_id, idempotency_key,
+          dispatch_attempted_at, confirmed_at, result, safe_failure_code,
+          connection_id, operation_class, review_metadata, request_state,
+          expires_at, institution_name, service_name,
+          skill_id, skill_revision_id, activation_version`;
+}
+
 @Injectable()
-export class PpidOperationsService {
+export class AgentOperationsService {
   private readonly attachmentKey: Buffer;
 
   constructor(
-    @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly storage: StorageService,
+    @InjectDataSource() protected readonly dataSource: DataSource,
+    protected readonly storage: StorageService,
     configService: ConfigService,
   ) {
     const config = configService.getOrThrow<AppConfig>("app");
     this.attachmentKey = Buffer.from(config.GOV_AGENT_ATTACHMENT_KEY, "base64");
   }
 
-  async active(conversationId: string): Promise<AgentOperationRow | null> {
+  async active(
+    conversationId: string,
+    skillId?: string | null,
+  ): Promise<AgentOperationRow | null> {
     const rows = await this.dataSource.query<AgentOperationRow[]>(
-      `select id, conversation_id, operation, review_version, payload, attachments,
-              state, validation, validation_fingerprint, review_checksum,
-              consent_id, consent_accepted_at, confirmation_id, idempotency_key,
-              dispatch_attempted_at, confirmed_at, result, safe_failure_code
+      `select ${operationSelect()}
          from public.agent_operations
         where conversation_id = $1
+          and ($2::uuid is null or skill_id = $2)
           and state not in ('submitted', 'cancelled', 'failed')
         order by created_at desc
         limit 1`,
-      [conversationId],
+      [conversationId, skillId ?? null],
     );
     return rows.at(0) ?? null;
   }
 
   async byId(operationId: string): Promise<AgentOperationRow | null> {
     const rows = await this.dataSource.query<AgentOperationRow[]>(
-      `select id, conversation_id, operation, review_version, payload, attachments,
-              state, validation, validation_fingerprint, review_checksum,
-              consent_id, consent_accepted_at, confirmation_id, idempotency_key,
-              dispatch_attempted_at, confirmed_at, result, safe_failure_code
-         from public.agent_operations where id = $1`,
+      `select ${operationSelect()} from public.agent_operations where id = $1`,
       [operationId],
     );
     return rows.at(0) ?? null;
@@ -150,43 +240,39 @@ export class PpidOperationsService {
       name: string,
       args: Record<string, unknown>,
     ) => Promise<unknown>;
-    payload: PpidDraft;
-  }): Promise<{
-    valid: boolean;
-    missingFields: string[];
-    issues: string[];
-    raw: Record<string, unknown>;
-  }> {
+    payload: Record<string, unknown>;
+    toolName?: string;
+    attachmentMode?: "omit" | "metadata";
+    attachments?: PpidOperationAttachment[];
+  }): Promise<ReturnType<typeof normalizeValidation>> {
+    const toolName = input.toolName ?? PPID_VALIDATE_OPERATION;
     const connection = input.connections.find((candidate) =>
-      candidate.tools.some((tool) => tool.name === PPID_VALIDATE_OPERATION),
+      candidate.tools.some((tool) => tool.name === toolName),
     );
     if (!connection) {
       return {
         valid: false,
         missingFields: [],
-        issues: ["Layanan validasi PPID tidak tersedia."],
+        missingDocuments: [],
+        issues: ["Layanan validasi instansi tidak tersedia."],
         raw: {},
       };
     }
-    const result = resultPayload(
-      await input.call(connection, PPID_VALIDATE_OPERATION, input.payload),
+    const args =
+      input.attachmentMode === "metadata"
+        ? {
+            ...input.payload,
+            documents: (input.attachments ?? []).map((attachment) => ({
+              field_key: attachment.fieldKey,
+              filename: "lampiran",
+              mime_type: "application/octet-stream",
+              size_bytes: 1,
+            })),
+          }
+        : input.payload;
+    return normalizeValidation(
+      (await input.call(connection, toolName, args)) as Record<string, unknown>,
     );
-    const envelope = result.success === true && result.data ? result.data : result;
-    const data = envelope as {
-      valid?: unknown;
-      missing_fields?: unknown;
-      issues?: unknown;
-    };
-    return {
-      valid: data.valid === true,
-      missingFields: Array.isArray(data.missing_fields)
-        ? data.missing_fields.filter((value): value is string => typeof value === "string")
-        : [],
-      issues: Array.isArray(data.issues)
-        ? data.issues.filter((value): value is string => typeof value === "string")
-        : [],
-      raw: result,
-    };
   }
 
   async upsertDraft(input: {
@@ -199,43 +285,98 @@ export class PpidOperationsService {
     state: "awaiting_consent" | "awaiting_review";
     resetConsent: boolean;
   }): Promise<AgentOperationRow> {
-    const existing = await this.active(input.conversationId);
+    return this.saveDraft({
+      conversationId: input.conversationId,
+      turnId: input.turnId,
+      operation: PPID_INFORMATION_OPERATION,
+      payload: input.payload,
+      attachments: input.attachments,
+      validation: input.validation,
+      valid: input.valid,
+      state: input.state,
+      resetConsent: input.resetConsent,
+    });
+  }
+
+  async saveDraft(input: {
+    conversationId: string;
+    turnId: string;
+    operation: string;
+    payload: Record<string, unknown>;
+    attachments: PpidOperationAttachment[];
+    validation: Record<string, unknown>;
+    valid: boolean;
+    state: "awaiting_consent" | "awaiting_review" | "drafting";
+    resetConsent: boolean;
+    connectionId?: string | null;
+    operationClass?: "draft" | "transaction";
+    reviewMetadata?: Record<string, unknown> | null;
+    requestState?: Record<string, unknown> | null;
+    expiresAt?: Date | null;
+    institutionName?: string | null;
+    serviceName?: string | null;
+    skillId?: string | null;
+    skillRevisionId?: string | null;
+    activationVersion?: number;
+  }): Promise<AgentOperationRow> {
+    const existing = await this.active(input.conversationId, input.skillId ?? null);
     const fingerprint = checksum(
-      `${canonicalPayload(input.payload)}:${JSON.stringify(
+      `${stableStringify(input.payload)}:${stableStringify(
         input.attachments.map((item) => `${item.attachmentId}:${item.fieldKey}`).sort(),
       )}`,
     );
+    const expiresAt =
+      input.expiresAt ??
+      (input.reviewMetadata && typeof input.reviewMetadata.expiresInSeconds === "number"
+        ? new Date(Date.now() + input.reviewMetadata.expiresInSeconds * 1_000)
+        : new Date(Date.now() + 30 * 60 * 1_000));
+    const params = [
+      input.operation,
+      JSON.stringify(input.payload),
+      JSON.stringify(input.attachments),
+      input.valid ? input.state : "drafting",
+      JSON.stringify(input.validation),
+      fingerprint,
+      expiresAt,
+      input.connectionId ?? null,
+      input.operationClass ?? "transaction",
+      input.reviewMetadata ? JSON.stringify(input.reviewMetadata) : null,
+      input.requestState ? JSON.stringify(input.requestState) : null,
+      input.institutionName ?? null,
+      input.serviceName ?? null,
+      input.skillId ?? null,
+      input.skillRevisionId ?? null,
+      input.activationVersion ?? 0,
+    ];
     if (existing) {
       const rows = await this.dataSource.query<AgentOperationRow[]>(
         `update public.agent_operations
             set turn_id = $2,
                 review_version = case when $3 then review_version + 1 else greatest(review_version, 1) end,
-                payload = $4::jsonb,
-                attachments = $5::jsonb,
-                state = $6,
-                validation = $7::jsonb,
-                validation_fingerprint = $8,
+                operation = $4,
+                payload = $5::jsonb,
+                attachments = $6::jsonb,
+                state = $7,
+                validation = $8::jsonb,
+                validation_fingerprint = $9,
                 review_checksum = $9,
                 consent_id = case when $3 then gen_random_uuid() else coalesce(consent_id, gen_random_uuid()) end,
                 consent_accepted_at = case when $3 then null else consent_accepted_at end,
                 confirmation_id = null,
+                expires_at = $10,
+                connection_id = $11,
+                operation_class = $12,
+                review_metadata = $13::jsonb,
+                request_state = $14::jsonb,
+                institution_name = $15,
+                service_name = $16,
+                skill_id = $17,
+                skill_revision_id = $18,
+                activation_version = $19,
                 updated_at = now()
           where id = $1
-          returning id, conversation_id, operation, review_version, payload, attachments,
-                    state, validation, validation_fingerprint, review_checksum,
-                    consent_id, consent_accepted_at, confirmation_id, idempotency_key,
-                    dispatch_attempted_at, confirmed_at, result, safe_failure_code`,
-        [
-          existing.id,
-          input.turnId,
-          !existing.consent_accepted_at || input.resetConsent,
-          JSON.stringify(input.payload),
-          JSON.stringify(input.attachments),
-          input.valid ? input.state : "drafting",
-          JSON.stringify(input.validation),
-          fingerprint,
-          fingerprint,
-        ],
+          returning ${operationSelect()}`,
+        [existing.id, input.turnId, !existing.consent_accepted_at || input.resetConsent, ...params],
       );
       if (!rows[0]) throw new Error("AGENT_OPERATION_UPDATE_FAILED");
       return rows[0];
@@ -243,24 +384,36 @@ export class PpidOperationsService {
     const rows = await this.dataSource.query<AgentOperationRow[]>(
       `insert into public.agent_operations (
          conversation_id, turn_id, operation, review_version, payload, attachments,
-         state, validation, validation_fingerprint, review_checksum, idempotency_key, consent_id
+         state, validation, validation_fingerprint, review_checksum, idempotency_key,
+         consent_id, expires_at, connection_id, operation_class, review_metadata,
+         request_state, institution_name, service_name,
+         skill_id, skill_revision_id, activation_version
        ) values (
-         $1::uuid, $2::uuid, $3, 1, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8, $8, $9::uuid, gen_random_uuid()
+         $1::uuid, $2::uuid, $3, 1, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8, $8,
+         $9::uuid, gen_random_uuid(), $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16,
+         $17, $18, $19
        )
-       returning id, conversation_id, operation, review_version, payload, attachments,
-                 state, validation, validation_fingerprint, review_checksum,
-                 consent_id, consent_accepted_at, confirmation_id, idempotency_key,
-                 dispatch_attempted_at, confirmed_at, result, safe_failure_code`,
+       returning ${operationSelect()}`,
       [
         input.conversationId,
         input.turnId,
-        PPID_INFORMATION_OPERATION,
+        input.operation,
         JSON.stringify(input.payload),
         JSON.stringify(input.attachments),
         input.valid ? input.state : "drafting",
         JSON.stringify(input.validation),
         fingerprint,
         randomUUID(),
+        expiresAt,
+        input.connectionId ?? null,
+        input.operationClass ?? "transaction",
+        input.reviewMetadata ? JSON.stringify(input.reviewMetadata) : null,
+        input.requestState ? JSON.stringify(input.requestState) : null,
+        input.institutionName ?? null,
+        input.serviceName ?? null,
+        input.skillId ?? null,
+        input.skillRevisionId ?? null,
+        input.activationVersion ?? 0,
       ],
     );
     if (!rows[0]) throw new Error("AGENT_OPERATION_CREATE_FAILED");
@@ -300,16 +453,33 @@ export class PpidOperationsService {
     );
   }
 
+  /** Close a review card without discarding the still-valid draft. */
+  async closeReview(operationId: string): Promise<void> {
+    await this.dataSource.query(
+      `update public.agent_operations
+          set state = 'drafting', updated_at = now()
+        where id = $1 and state not in ('submitted', 'cancelled', 'submitting', 'unknown')`,
+      [operationId],
+    );
+  }
+
   private async attachmentDocument(input: {
     conversationId: string;
     attachmentId: string;
-  }): Promise<{ data: string; sha256: string; filename: string; mime_type: string }> {
+  }): Promise<{
+    data: string;
+    sha256: string;
+    filename: string;
+    mime_type: string;
+    size_bytes: number;
+  }> {
     const rows = await this.dataSource.query<
       Array<{
         id: string;
         display_name: string;
         detected_mime: string | null;
         declared_mime: string;
+        byte_size: string | number;
         checksum: string;
         object_ref: string;
         object_iv: string;
@@ -317,7 +487,7 @@ export class PpidOperationsService {
         expires_at: Date;
       }>
     >(
-      `select id, display_name, detected_mime, declared_mime, checksum,
+      `select id, display_name, detected_mime, declared_mime, byte_size, checksum,
               object_ref, object_iv, object_authentication_tag, expires_at
          from public.agent_attachments
         where id = $1 and conversation_id = $2`,
@@ -351,7 +521,55 @@ export class PpidOperationsService {
       sha256: digest,
       filename: row.display_name,
       mime_type: row.detected_mime ?? row.declared_mime,
+      size_bytes: Number(row.byte_size),
     };
+  }
+
+  buildDispatchArguments(
+    operation: AgentOperationRow,
+    shape: DraftShape,
+    documents: Array<{
+      fieldKey: string;
+      data: string;
+      sha256: string;
+      filename: string;
+      mime_type: string;
+      size_bytes: number;
+    }>,
+  ): Record<string, unknown> {
+    if (shape === "payload_documents") {
+      const payload =
+        operation.payload.payload &&
+        typeof operation.payload.payload === "object" &&
+        !Array.isArray(operation.payload.payload)
+          ? (operation.payload.payload as Record<string, unknown>)
+          : operation.payload;
+      return {
+        payload,
+        documents: documents.map((document) => ({
+          field_key: document.fieldKey,
+          filename: document.filename,
+          mime_type: document.mime_type,
+          size_bytes: document.size_bytes,
+          data: document.data,
+          sha256: document.sha256,
+        })),
+        idempotency_key: operation.idempotency_key,
+      };
+    }
+    const payload: Record<string, unknown> = {
+      ...operation.payload,
+      idempotency_key: operation.idempotency_key,
+    };
+    for (const document of documents) {
+      payload[document.fieldKey] = {
+        data: document.data,
+        sha256: document.sha256,
+        filename: document.filename,
+        mime_type: document.mime_type,
+      };
+    }
+    return payload;
   }
 
   async dispatch(input: {
@@ -363,12 +581,16 @@ export class PpidOperationsService {
       args: Record<string, unknown>,
     ) => Promise<unknown>;
     reconcile: (connection: AgentMcpConnection, key: string) => Promise<Record<string, unknown>>;
+    toolName?: string;
+    draftShape?: DraftShape;
   }): Promise<{
     status: "submitted" | "unknown";
     ticketNumber?: string;
     result: Record<string, unknown>;
   }> {
     const { operation } = input;
+    const toolName = input.toolName ?? operation.operation;
+    const draftShape = input.draftShape ?? "flat";
     if (operation.state === "submitted" && operation.result) {
       const ticket = operation.result.ticketNumber;
       return {
@@ -376,6 +598,9 @@ export class PpidOperationsService {
         ...(typeof ticket === "string" ? { ticketNumber: ticket } : {}),
         result: operation.result,
       };
+    }
+    if (operation.expires_at && operation.expires_at.getTime() <= Date.now()) {
+      return { status: "unknown", result: { failure: "OPERATION_EXPIRED" } };
     }
     if (
       operation.state === "submitting" &&
@@ -398,32 +623,38 @@ export class PpidOperationsService {
       [operation.id],
     );
 
-    const payload: Record<string, unknown> = {
-      ...operation.payload,
-      idempotency_key: operation.idempotency_key,
-    };
+    const documents: Array<{
+      fieldKey: string;
+      data: string;
+      sha256: string;
+      filename: string;
+      mime_type: string;
+      size_bytes: number;
+    }> = [];
     for (const attachment of operation.attachments) {
-      payload[attachment.fieldKey] = await this.attachmentDocument({
+      const document = await this.attachmentDocument({
         conversationId: operation.conversation_id,
         attachmentId: attachment.attachmentId,
       });
+      documents.push({ fieldKey: attachment.fieldKey, ...document });
     }
+    const payload = this.buildDispatchArguments(operation, draftShape, documents);
 
     let response: Record<string, unknown> = {};
     let failure: unknown = null;
     try {
-      response = resultPayload(
-        await input.call(input.connection, PPID_INFORMATION_OPERATION, payload),
-      );
+      response = resultPayload(await input.call(input.connection, toolName, payload));
     } catch (error) {
       failure = error;
     }
 
-    const data =
-      response.success === true && response.data && typeof response.data === "object"
-        ? (response.data as Record<string, unknown>)
-        : response;
-    const ticket = typeof data.ticket_number === "string" ? data.ticket_number : null;
+    const data = responseData(response);
+    const ticket =
+      typeof data.ticket_number === "string"
+        ? data.ticket_number
+        : typeof data.ticketNumber === "string"
+          ? data.ticketNumber
+          : null;
     if (ticket && (data.status === "submitted" || data.status === "duplicate")) {
       const result = {
         ticketNumber: ticket,
@@ -469,11 +700,16 @@ export class PpidOperationsService {
   }
 }
 
+/**
+ * Backwards-compatible service used by existing PPID tests and deployments.
+ * It inherits the generic implementation and only supplies PPID defaults at
+ * call sites.
+ */
+@Injectable()
+export class PpidOperationsService extends AgentOperationsService {}
+
 function reconciledTicket(value: Record<string, unknown>): string | null {
-  const data =
-    value.success === true && value.data && typeof value.data === "object"
-      ? (value.data as Record<string, unknown>)
-      : value;
+  const data = responseData(value);
   const items = Array.isArray(data.items) ? data.items : [];
   for (const item of items) {
     if (

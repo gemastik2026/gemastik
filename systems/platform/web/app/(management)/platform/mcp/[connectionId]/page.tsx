@@ -7,6 +7,7 @@ import { ConnectionForm } from "@/components/mcp/connection-form";
 import {
   ConnectionDetailSections,
   ConnectionEditSection,
+  RemoteSkillSection,
 } from "@/components/mcp/connection-detail-sections";
 import { ToolTable } from "@/components/mcp/tool-table";
 import {
@@ -106,6 +107,7 @@ export default async function PlatformMcpConnectionPage({
         </AlertDialog>
       </div>
       <ConnectionDetailSections connection={connection} />
+      <RemoteSkillSection skills={detail.skills ?? []} catalogBasePath="/platform/skills" />
       <ConnectionEditSection>
         <ConnectionForm
           connection={connection}
