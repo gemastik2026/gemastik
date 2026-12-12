@@ -43,6 +43,12 @@ export class IntegrationController {
     return this.applications.lookupStatus(body);
   }
 
+  @Post(":serviceCode/reconcile")
+  @HttpCode(200)
+  reconcile(@Param("serviceCode") serviceCode: string, @Body() body: { idempotency_key?: string }) {
+    return this.applications.reconcile(serviceCode, body.idempotency_key ?? "");
+  }
+
   @Post(":serviceCode")
   @HttpCode(200)
   submit(

@@ -255,6 +255,22 @@ export class ApplicationsService {
     };
   }
 
+  async reconcile(serviceCode: string, idempotencyKey: string) {
+    const key = idempotencyKey.trim();
+    if (!key) {
+      throw new HttpException({ detail: "idempotency_key wajib diisi" }, HttpStatus.BAD_REQUEST);
+    }
+    const application = await this.applications.findOneBy({ idempotencyKey: key });
+    if (!application || application.serviceCode !== serviceCode) {
+      return { found: false, status: "unknown", ticket_number: null };
+    }
+    return {
+      found: true,
+      status: application.status,
+      ticket_number: application.ticketNumber,
+    };
+  }
+
   async lookupStatus(body: StatusRequestDto) {
     const ticket = body.ticket_number?.trim() ?? "";
     const nik = body.nik?.trim() ?? "";

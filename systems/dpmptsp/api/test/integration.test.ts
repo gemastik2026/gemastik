@@ -56,6 +56,32 @@ describe("DPMPTSP integration API", () => {
     });
   });
 
+  it("reconciles a submitted request by idempotency key", async () => {
+    const headers = { ...INTEGRATION, "Idempotency-Key": "reconcile-key-0001" };
+    const submitted = await context.agent
+      .post("/integration/v1/research_clearance")
+      .set(headers)
+      .send(validResearchRequest());
+    expect(submitted.status).toBe(200);
+
+    const found = await context.agent
+      .post("/integration/v1/research_clearance/reconcile")
+      .set(INTEGRATION)
+      .send({ idempotency_key: "reconcile-key-0001" });
+    expect(found.status).toBe(200);
+    expect(found.body).toMatchObject({
+      found: true,
+      ticket_number: submitted.body.ticket_number,
+    });
+
+    const missing = await context.agent
+      .post("/integration/v1/research_clearance/reconcile")
+      .set(INTEGRATION)
+      .send({ idempotency_key: "reconcile-key-missing" });
+    expect(missing.status).toBe(200);
+    expect(missing.body.found).toBe(false);
+  });
+
   it("persists document bytes and rejects a checksum mismatch", async () => {
     const { requestBody, rawByFilename } = requestWithDocumentContent();
     const submitted = await context.agent

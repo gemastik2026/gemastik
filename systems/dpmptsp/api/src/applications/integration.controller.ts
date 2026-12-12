@@ -30,6 +30,15 @@ export class IntegrationController {
     return this.applications.validate(serviceCode, body);
   }
 
+  @Post(":service_code/reconcile")
+  @HttpCode(200)
+  reconcile(
+    @Param("service_code") serviceCode: string,
+    @Body() body: { idempotency_key?: string },
+  ) {
+    return this.applications.reconcile(serviceCode, body.idempotency_key ?? "");
+  }
+
   @Post(":service_code")
   @HttpCode(200)
   submit(
