@@ -5,6 +5,8 @@ import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { ConversationsController } from "./conversations.controller";
 import { FormDraftsController } from "./form-drafts.controller";
 import { FormMcpController } from "./form-mcp.controller";
+import { ReadAppMcpController } from "./read-app-mcp.controller";
+import { McpAppSessionService } from "./agent/mcp-app-session.service";
 import { ConversationsService } from "./conversations.service";
 import { OllamaService } from "./ollama.service";
 import { AgentRuntimeService } from "./agent/agent-runtime.service";
@@ -16,7 +18,12 @@ import { FormDraftsService } from "./agent/form-drafts.service";
 
 @Module({
   imports: [AuthModule, StorageModule, KnowledgeModule],
-  controllers: [ConversationsController, FormDraftsController, FormMcpController],
+  controllers: [
+    ConversationsController,
+    FormDraftsController,
+    FormMcpController,
+    ReadAppMcpController,
+  ],
   providers: [
     ConversationsService,
     OllamaService,
@@ -26,6 +33,7 @@ import { FormDraftsService } from "./agent/form-drafts.service";
     SkillRuntimeLoader,
     ServiceRegistryService,
     FormDraftsService,
+    McpAppSessionService,
   ],
   exports: [ConversationsService],
 })

@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -357,15 +357,32 @@ export const PPID_SKILLS: PpidSkill[] = [
   },
 ];
 
-const listRequestSchema = z.object({
-  method: z.literal("skills/list"),
-  params: z.object({ cursor: z.string().optional() }).optional(),
+const skillRefSchema = z.looseObject({
+  uri: z.string().min(1),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  digest: z.string().optional(),
 });
-
-const getRequestSchema = z.object({
-  method: z.literal("skills/get"),
-  params: z.object({ uri: z.string().min(1) }),
+const skillListResultSchema = z.looseObject({
+  skills: z.array(skillRefSchema),
+  nextCursor: z.string().optional(),
 });
+const skillResourceSchema = z.looseObject({
+  uri: z.string().min(1),
+  path: z.string().optional(),
+  mimeType: z.string().optional(),
+  byteSize: z.number().optional(),
+  content: z.string().optional(),
+});
+const skillGetResultSchema = z.looseObject({
+  skill: skillRefSchema.extend({
+    instructions: z.string().optional(),
+    content: z.string().optional(),
+    resources: z.array(skillResourceSchema).optional(),
+  }),
+});
+const skillListParamsSchema = z.object({ cursor: z.string().optional() }).optional();
+const skillGetParamsSchema = z.object({ uri: z.string().min(1) });
 
 export function registerPpidSkills(server: McpServer): void {
   for (const skill of PPID_SKILLS) {
@@ -409,19 +426,24 @@ export function registerPpidSkills(server: McpServer): void {
     }
   }
 
-  server.server.setRequestHandler(listRequestSchema as never, () => ({
-    skills: PPID_SKILLS.map((skill) => ({
-      uri: skill.uri,
-      name: skill.name,
-      description: skill.description,
-      digest: skill.digest,
-    })),
-  }));
+  server.server.setRequestHandler(
+    "skills/list",
+    { params: skillListParamsSchema, result: skillListResultSchema },
+    () => ({
+      skills: PPID_SKILLS.map((skill) => ({
+        uri: skill.uri,
+        name: skill.name,
+        description: skill.description,
+        digest: skill.digest,
+      })),
+    }),
+  );
 
   server.server.setRequestHandler(
-    getRequestSchema as never,
-    (request: { params: { uri: string } }) => {
-      const skill = PPID_SKILLS.find((candidate) => candidate.uri === request.params.uri);
+    "skills/get",
+    { params: skillGetParamsSchema, result: skillGetResultSchema },
+    (params) => {
+      const skill = PPID_SKILLS.find((candidate) => candidate.uri === params.uri);
       if (!skill) {
         throw new Error("SKILL_NOT_FOUND");
       }
@@ -517,7 +539,8 @@ export const PPID_INFORMATION_FORM_METADATA = {
     {
       id: "dokumen",
       label: "Dokumen",
-      description: "KTP wajib. Sertakan TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
+      description:
+        "KTP wajib. Sertakan TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
     },
   ],
   fields: [

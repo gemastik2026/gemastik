@@ -1,0 +1,266 @@
+{
+  "startedAt": "2026-12-12T21:55:00.496Z",
+  "rows": 12,
+  "checks": [
+    {
+      "name": "Dua belas tool pembuka tersedia",
+      "ok": true,
+      "detail": {
+        "count": 12
+      },
+      "at": "2026-12-12T21:54:04.691Z"
+    },
+    {
+      "name": "DPMPTSP/Izin Reklame desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Izin Reklame",
+        "tool": "dpmptsp.open_advertisement_permit"
+      },
+      "at": "2026-12-12T21:54:07.067Z"
+    },
+    {
+      "name": "DPMPTSP/Izin Reklame narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Izin Reklame",
+        "tool": "dpmptsp.open_advertisement_permit"
+      },
+      "at": "2026-12-12T21:54:09.400Z"
+    },
+    {
+      "name": "DPMPTSP/Izin Tenaga Kesehatan desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Izin Tenaga Kesehatan",
+        "tool": "dpmptsp.open_health_worker_permit"
+      },
+      "at": "2026-12-12T21:54:11.372Z"
+    },
+    {
+      "name": "DPMPTSP/Izin Tenaga Kesehatan narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Izin Tenaga Kesehatan",
+        "tool": "dpmptsp.open_health_worker_permit"
+      },
+      "at": "2026-12-12T21:54:13.972Z"
+    },
+    {
+      "name": "DPMPTSP/Rekomendasi Penelitian desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Rekomendasi Penelitian",
+        "tool": "dpmptsp.open_research_clearance"
+      },
+      "at": "2026-12-12T21:54:15.968Z"
+    },
+    {
+      "name": "DPMPTSP/Rekomendasi Penelitian narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Rekomendasi Penelitian",
+        "tool": "dpmptsp.open_research_clearance"
+      },
+      "at": "2026-12-12T21:54:18.520Z"
+    },
+    {
+      "name": "DPMPTSP/Status desktop: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "dpmptsp.open_status"
+      },
+      "at": "2026-12-12T21:54:20.722Z"
+    },
+    {
+      "name": "DPMPTSP/Status narrow: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "dpmptsp.open_status"
+      },
+      "at": "2026-12-12T21:54:23.082Z"
+    },
+    {
+      "name": "DPMPTSP/status: tidak membuat draf atau transaksi",
+      "ok": true,
+      "detail": {
+        "operationsBefore": 0,
+        "operationsAfter": 0,
+        "draftsBefore": 0,
+        "draftsAfter": 0
+      },
+      "at": "2026-12-12T21:54:23.151Z"
+    },
+    {
+      "name": "Dukcapil/Akta Kelahiran desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Akta Kelahiran",
+        "tool": "dukcapil.open_birth_certificate"
+      },
+      "at": "2026-12-12T21:54:25.035Z"
+    },
+    {
+      "name": "Dukcapil/Akta Kelahiran narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Akta Kelahiran",
+        "tool": "dukcapil.open_birth_certificate"
+      },
+      "at": "2026-12-12T21:54:27.407Z"
+    },
+    {
+      "name": "Dukcapil/KTP Elektronik desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "KTP Elektronik",
+        "tool": "dukcapil.open_e_ktp"
+      },
+      "at": "2026-12-12T21:54:29.362Z"
+    },
+    {
+      "name": "Dukcapil/KTP Elektronik narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "KTP Elektronik",
+        "tool": "dukcapil.open_e_ktp"
+      },
+      "at": "2026-12-12T21:54:31.717Z"
+    },
+    {
+      "name": "Dukcapil/Pindah Domisili desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Pindah Domisili",
+        "tool": "dukcapil.open_migration"
+      },
+      "at": "2026-12-12T21:54:33.711Z"
+    },
+    {
+      "name": "Dukcapil/Pindah Domisili narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Pindah Domisili",
+        "tool": "dukcapil.open_migration"
+      },
+      "at": "2026-12-12T21:54:36.367Z"
+    },
+    {
+      "name": "Dukcapil/Status desktop: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "dukcapil.open_status"
+      },
+      "at": "2026-12-12T21:54:38.552Z"
+    },
+    {
+      "name": "Dukcapil/Status narrow: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "dukcapil.open_status"
+      },
+      "at": "2026-12-12T21:54:40.947Z"
+    },
+    {
+      "name": "Dukcapil/status: tidak membuat draf atau transaksi",
+      "ok": true,
+      "detail": {
+        "operationsBefore": 0,
+        "operationsAfter": 0,
+        "draftsBefore": 0,
+        "draftsAfter": 0
+      },
+      "at": "2026-12-12T21:54:40.991Z"
+    },
+    {
+      "name": "PPID/Permohonan informasi desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Permohonan informasi",
+        "tool": "ppid.open_information_form"
+      },
+      "at": "2026-12-12T21:54:42.901Z"
+    },
+    {
+      "name": "PPID/Permohonan informasi narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Permohonan informasi",
+        "tool": "ppid.open_information_form"
+      },
+      "at": "2026-12-12T21:54:45.205Z"
+    },
+    {
+      "name": "PPID/Keberatan informasi desktop: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Keberatan informasi",
+        "tool": "ppid.open_objection_form"
+      },
+      "at": "2026-12-12T21:54:47.201Z"
+    },
+    {
+      "name": "PPID/Keberatan informasi narrow: formulir tampil",
+      "ok": true,
+      "detail": {
+        "title": "Keberatan informasi",
+        "tool": "ppid.open_objection_form"
+      },
+      "at": "2026-12-12T21:54:49.612Z"
+    },
+    {
+      "name": "PPID/Informasi Publik desktop: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "ppid.open_public_information"
+      },
+      "at": "2026-12-12T21:54:51.817Z"
+    },
+    {
+      "name": "PPID/Informasi Publik narrow: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "ppid.open_public_information"
+      },
+      "at": "2026-12-12T21:54:54.297Z"
+    },
+    {
+      "name": "PPID/search: tidak membuat draf atau transaksi",
+      "ok": true,
+      "detail": {
+        "operationsBefore": 0,
+        "operationsAfter": 0,
+        "draftsBefore": 0,
+        "draftsAfter": 0
+      },
+      "at": "2026-12-12T21:54:54.390Z"
+    },
+    {
+      "name": "PPID/Status desktop: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "ppid.open_status"
+      },
+      "at": "2026-12-12T21:54:56.629Z"
+    },
+    {
+      "name": "PPID/Status narrow: aplikasi baca tampil",
+      "ok": true,
+      "detail": {
+        "tool": "ppid.open_status"
+      },
+      "at": "2026-12-12T21:54:59.064Z"
+    },
+    {
+      "name": "PPID/status: tidak membuat draf atau transaksi",
+      "ok": true,
+      "detail": {
+        "operationsBefore": 0,
+        "operationsAfter": 0,
+        "draftsBefore": 0,
+        "draftsAfter": 0
+      },
+      "at": "2026-12-12T21:54:59.119Z"
+    }
+  ]
+}

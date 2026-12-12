@@ -1,6 +1,6 @@
 import express from "express";
 import type { Server } from "node:http";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createAuthMiddleware } from "./auth.js";
 import { createOriginGuard } from "./origin.js";
 import { createRateLimitMiddleware } from "./rate-limit.js";

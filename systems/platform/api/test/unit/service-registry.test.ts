@@ -35,6 +35,7 @@ function connection(): AgentMcpConnection {
         reconcileTool: null,
         formContract: null,
         formUiResource: null,
+        mcpApp: null,
       },
       {
         id: "tool-a",
@@ -53,6 +54,7 @@ function connection(): AgentMcpConnection {
         reconcileTool: null,
         formContract: null,
         formUiResource: null,
+        mcpApp: null,
       },
       {
         id: "tool-b",
@@ -71,6 +73,7 @@ function connection(): AgentMcpConnection {
         reconcileTool: null,
         formContract: null,
         formUiResource: null,
+        mcpApp: null,
       },
     ],
     readOnlyTools: [],

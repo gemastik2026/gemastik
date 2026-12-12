@@ -1,0 +1,80 @@
+{
+  "startedAt": "2026-12-12T22:51:48.437Z",
+  "finishedAt": "2026-12-12T22:51:55.631Z",
+  "ticket": "057/PPID/XII/2026",
+  "nikSha256": "50e790bd1476d2fb",
+  "conversations": {
+    "first": "ebb64e7f-84fb-4d69-be51-676e44964f7e",
+    "second": "1f385063-6f79-4ca1-99aa-8ece5a0a78c5",
+    "searchOnly": "9ac2fcda-bd83-4327-9bea-ff618fe180a0"
+  },
+  "checks": [
+    {
+      "name": "Sesi warga lain tidak dapat membuka sesi aplikasi",
+      "ok": true,
+      "detail": {
+        "detail": "SdkHttpError: Error POSTing to endpoint: {\"error\":\"CONVERSATION_NOT_FOUND\"}"
+      },
+      "at": "2026-12-12T22:51:48.589Z"
+    },
+    {
+      "name": "Adaptor hanya mengekspos read_app_state",
+      "ok": true,
+      "detail": {
+        "tools": [
+          "read_app_state"
+        ]
+      },
+      "at": "2026-12-12T22:51:48.641Z"
+    },
+    {
+      "name": "Tool transaksi di luar izin adaptor ditolak",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-12T22:51:48.672Z"
+    },
+    {
+      "name": "Adaptor mengembalikan status untuk tiket yang sah",
+      "ok": true,
+      "detail": {
+        "ticket": "057/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:48.715Z"
+    },
+    {
+      "name": "Tool pembuka di luar skill aktif ditolak",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-12T22:51:48.728Z"
+    },
+    {
+      "name": "Navigasi keyboard: Enter menjalankan pencarian status",
+      "ok": true,
+      "detail": {
+        "ticket": "057/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:51.177Z"
+    },
+    {
+      "name": "Kegagalan resource/koneksi menampilkan fallback dan chat tetap tersedia",
+      "ok": true,
+      "detail": {
+        "fallback": " Aplikasi layanan tidak dapat dimuat. Lanjutkan melalui chat."
+      },
+      "at": "2026-12-12T22:51:55.043Z"
+    },
+    {
+      "name": "NIK dan byte dokumen tidak muncul di log layanan",
+      "ok": true,
+      "detail": {
+        "nikSha256": "50e790bd1476d2fb",
+        "tokenSha256": "83e887d0f2c543a7"
+      },
+      "at": "2026-12-12T22:51:55.631Z"
+    }
+  ],
+  "summary": {
+    "passed": 8,
+    "failed": 0
+  }
+}

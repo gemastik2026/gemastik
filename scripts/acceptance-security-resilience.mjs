@@ -1,0 +1,339 @@
+/**
+ * Stage 6 resilience and isolation acceptance for read apps.
+ *
+ * Verifies session binding isolation, tool denial outside the adapter and the
+ * active skill, keyboard search, resource/connection failure fallback, and that
+ * synthetic NIK/document bytes do not appear in service logs.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import pg from "pg";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { API_BASE, APP_ORIGIN, PLATFORM_DB, PPID_MCP_BASE, env } from "./lib/acceptance-env.mjs";
+
+const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const EVIDENCE = `${ROOT}docs/evidence/mcp-apps-instansi-sdk-2`;
+const PLAYWRIGHT =
+  process.env.PLAYWRIGHT_MODULE ??
+  "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";
+const { chromium } = await import(PLAYWRIGHT);
+
+const checks = [];
+function record(name, ok, detail = null) {
+  checks.push({ name, ok, detail, at: new Date().toISOString() });
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${JSON.stringify(detail)}` : ""}`);
+  if (!ok) throw new Error(`RESILIENCE_CHECK_FAILED: ${name}`);
+}
+
+const NIK = `35150000${String(Date.now()).slice(-8)}`;
+const TOKEN = `SENSITIVE-${randomUUID()}`;
+const PDF = Buffer.from(`%PDF-1.4\n1 0 obj<<>>endobj\n% ${TOKEN}\ntrailer<<>>\n%%EOF\n`);
+
+async function createTicket() {
+  const client = new Client({ name: "resilience-seed", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`${PPID_MCP_BASE}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${env.PPID_MCP_ACCESS_TOKEN}` } },
+  });
+  await client.connect(transport);
+  try {
+    const result = await client.callTool({
+      name: "ppid.create_information_request",
+      arguments: {
+        nama_lengkap: "Siti Rahma",
+        nik: NIK,
+        alamat: "Jalan Diponegoro 12, Bojonegoro",
+        pekerjaan: "Karyawan swasta",
+        no_telpon: "081234567890",
+        email: "siti.rahma@example.com",
+        rincian_informasi: "Arsip untuk uji isolasi sesi",
+        tujuan_penggunaan: "Memeriksa isolasi sesi",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
+        idempotency_key: randomUUID(),
+        ktp: {
+          data: PDF.toString("base64"),
+          sha256: createHash("sha256").update(PDF).digest("hex"),
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
+      },
+    });
+    const ticket = result.structuredContent?.data?.ticket_number;
+    if (!ticket) throw new Error("ticket missing");
+    return ticket;
+  } finally {
+    await client.close().catch(() => undefined);
+    await transport.close().catch(() => undefined);
+  }
+}
+
+async function createConversation() {
+  const response = await fetch(`${API_BASE}/gov-agent/conversations`, {
+    method: "POST",
+    headers: { Origin: APP_ORIGIN },
+  });
+  if (!response.ok) throw new Error(`conversation ${response.status}`);
+  const conversation = await response.json();
+  const setCookie = (response.headers.getSetCookie?.() ?? [])
+    .map((entry) => entry.split(";")[0])
+    .find((entry) => entry.startsWith("gov-agent=") || entry.startsWith("__Host-gov-agent="));
+  if (!setCookie) throw new Error("citizen cookie missing");
+  return {
+    conversation,
+    cookie: setCookie,
+    cookieName: setCookie.slice(0, setCookie.indexOf("=")),
+    cookieValue: setCookie.slice(setCookie.indexOf("=") + 1),
+  };
+}
+
+async function activate(conversationId, db, skillUri) {
+  const connection = (
+    await db.query(
+      `select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`,
+    )
+  ).rows[0];
+  const skill = (
+    await db.query(
+      `select id, revision, digest, name from public.mcp_skills
+        where connection_id = $1 and uri = $2 and is_active
+        order by revision desc limit 1`,
+      [connection.id, skillUri],
+    )
+  ).rows[0];
+  if (!skill) throw new Error(`skill ${skillUri} missing`);
+  await db.query(
+    `insert into public.agent_service_sessions (
+       conversation_id, active_skill_id, active_revision_id, active_connection_id,
+       active_skill_name, active_institution_name, active_skill_revision,
+       active_digest, activation_version
+     ) values ($1, $2, $2, $3, $4, 'PPID', $5, $6, 1)
+     on conflict (conversation_id) do update set
+       active_skill_id = excluded.active_skill_id,
+       active_revision_id = excluded.active_revision_id,
+       active_connection_id = excluded.active_connection_id,
+       active_skill_name = excluded.active_skill_name,
+       active_institution_name = excluded.active_institution_name,
+       active_skill_revision = excluded.active_skill_revision,
+       active_digest = excluded.active_digest,
+       activation_version = 1,
+       updated_at = now()`,
+    [conversationId, skill.id, connection.id, skill.name, skill.revision, skill.digest],
+  );
+}
+
+function adapterUrl(conversationId, openerTool) {
+  return new URL(
+    `${API_BASE}/gov-agent/mcp-app/${encodeURIComponent(conversationId)}/${encodeURIComponent(openerTool)}`,
+  );
+}
+
+async function connectAdapter(url, cookie) {
+  const client = new Client({ name: "resilience-adapter", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(url, {
+    requestInit: { headers: { Cookie: cookie, Origin: APP_ORIGIN } },
+  });
+  await client.connect(transport, { timeout: 20_000 });
+  return { client, transport };
+}
+
+async function openChat(browser, data, viewport = { width: 1280, height: 950 }) {
+  const context = await browser.newContext({ viewport, locale: "id-ID" });
+  await context.addCookies([
+    { name: data.cookieName, value: data.cookieValue, domain: "localhost", path: "/" },
+  ]);
+  const page = await context.newPage();
+  await page.goto(APP_ORIGIN, { waitUntil: "networkidle", timeout: 60_000 });
+  await page.waitForTimeout(1_000);
+  await page
+    .getByRole("button", { name: /buka percakapan gov-agent/i })
+    .first()
+    .click();
+  await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
+  return { context, page };
+}
+
+function dockerLogs(container) {
+  const result = spawnSync("docker", ["logs", "--tail", "800", container], { encoding: "utf8" });
+  return `${result.stdout ?? ""}${result.stderr ?? ""}`;
+}
+
+const db = new pg.Client({
+  connectionString: `postgres://${PLATFORM_DB.user}:${PLATFORM_DB.password}@${PLATFORM_DB.host}:${PLATFORM_DB.port}/${PLATFORM_DB.database}`,
+});
+await db.connect();
+
+const startedAt = new Date().toISOString();
+try {
+  mkdirSync(EVIDENCE, { recursive: true });
+  const ticket = await createTicket();
+  const first = await createConversation();
+  const second = await createConversation();
+  const searchOnly = await createConversation();
+  await activate(first.conversation.conversationId, db, "skill://ppid/status-ppid/SKILL.md");
+  await activate(second.conversation.conversationId, db, "skill://ppid/status-ppid/SKILL.md");
+  await activate(
+    searchOnly.conversation.conversationId,
+    db,
+    "skill://ppid/informasi-publik/SKILL.md",
+  );
+
+  // A different citizen cookie cannot open the first citizen's app session.
+  let crossSessionDenied = false;
+  let crossSessionDetail = null;
+  try {
+    const session = await connectAdapter(
+      adapterUrl(first.conversation.conversationId, "ppid.open_status"),
+      second.cookie,
+    );
+    await session.client.close().catch(() => undefined);
+    await session.transport.close().catch(() => undefined);
+  } catch (error) {
+    crossSessionDenied = true;
+    crossSessionDetail = String(error).slice(0, 200);
+  }
+  record("Sesi warga lain tidak dapat membuka sesi aplikasi", crossSessionDenied, {
+    detail: crossSessionDetail,
+  });
+
+  // The adapter exposes only read_app_state.
+  const own = await connectAdapter(
+    adapterUrl(first.conversation.conversationId, "ppid.open_status"),
+    first.cookie,
+  );
+  try {
+    const tools = (await own.client.listTools()).tools.map((tool) => tool.name);
+    record(
+      "Adaptor hanya mengekspos read_app_state",
+      tools.length === 1 && tools[0] === "read_app_state",
+      {
+        tools,
+      },
+    );
+    let outsideRejected = false;
+    try {
+      const result = await own.client.callTool({
+        name: "ppid.create_information_request",
+        arguments: {},
+      });
+      outsideRejected = result.isError === true;
+    } catch {
+      outsideRejected = true;
+    }
+    record("Tool transaksi di luar izin adaptor ditolak", outsideRejected);
+    const state = await own.client.callTool({
+      name: "read_app_state",
+      arguments: { ticket_number: ticket },
+    });
+    record(
+      "Adaptor mengembalikan status untuk tiket yang sah",
+      state.structuredContent?.state?.items?.some((item) => item.ticket_number === ticket),
+      { ticket },
+    );
+  } finally {
+    await own.client.close().catch(() => undefined);
+    await own.transport.close().catch(() => undefined);
+  }
+
+  // A status opener is not part of the public-search skill grant.
+  let wrongSkillDenied = false;
+  try {
+    const session = await connectAdapter(
+      adapterUrl(searchOnly.conversation.conversationId, "ppid.open_status"),
+      searchOnly.cookie,
+    );
+    await session.client.close().catch(() => undefined);
+    await session.transport.close().catch(() => undefined);
+  } catch {
+    wrongSkillDenied = true;
+  }
+  record("Tool pembuka di luar skill aktif ditolak", wrongSkillDenied);
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    // Keyboard-only search: fill the field and press Enter.
+    const keyboard = await openChat(browser, first);
+    try {
+      const frame = keyboard.page.frameLocator("iframe.mcp-app__frame");
+      await frame.locator("#status-query").waitFor({ timeout: 30_000 });
+      await frame.locator("#status-query").focus();
+      await frame.locator("#status-query").fill(ticket);
+      await keyboard.page.keyboard.press("Enter");
+      await frame.locator(".card").filter({ hasText: ticket }).first().waitFor({ timeout: 20_000 });
+      record("Navigasi keyboard: Enter menjalankan pencarian status", true, { ticket });
+      await keyboard.page.screenshot({
+        path: `${EVIDENCE}/10-keyboard-status.png`,
+        fullPage: true,
+      });
+    } finally {
+      await keyboard.context.close();
+    }
+
+    // Simulate a failed app resource/connection and verify chat still works.
+    const failed = await openChat(browser, second);
+    try {
+      await failed.page.route("**/api/gov-agent/mcp-app/**", (route) => route.abort());
+      await failed.page.reload({ waitUntil: "networkidle", timeout: 60_000 });
+      await failed.page.waitForTimeout(1_000);
+      await failed.page
+        .getByRole("button", { name: /buka percakapan gov-agent/i })
+        .first()
+        .click();
+      await failed.page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
+      const fallback = failed.page.getByText(
+        /Aplikasi layanan tidak dapat dimuat\. Lanjutkan melalui chat\./,
+      );
+      await fallback.waitFor({ timeout: 30_000 });
+      const composer = failed.page.getByLabel("Ketik pertanyaan Anda");
+      record(
+        "Kegagalan resource/koneksi menampilkan fallback dan chat tetap tersedia",
+        await composer.isVisible(),
+        {
+          fallback: await fallback.first().innerText(),
+        },
+      );
+      await failed.page.screenshot({
+        path: `${EVIDENCE}/10-resource-failure.png`,
+        fullPage: true,
+      });
+    } finally {
+      await failed.context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const logs = [
+    dockerLogs("gemastik-mcp-apps-platform-api-1"),
+    dockerLogs("gemastik-mcp-apps-ppid-mcp-server-1"),
+    dockerLogs("gemastik-mcp-apps-ppid-api-1"),
+  ].join("\n");
+  const encoded = PDF.toString("base64");
+  const digest = (value) => createHash("sha256").update(value).digest("hex").slice(0, 16);
+  record(
+    "NIK dan byte dokumen tidak muncul di log layanan",
+    !logs.includes(NIK) && !logs.includes(encoded.slice(0, 48)) && !logs.includes(TOKEN),
+    { nikSha256: digest(NIK), tokenSha256: digest(TOKEN) },
+  );
+
+  const evidence = {
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    ticket,
+    nikSha256: digest(NIK),
+    conversations: {
+      first: first.conversation.conversationId,
+      second: second.conversation.conversationId,
+      searchOnly: searchOnly.conversation.conversationId,
+    },
+    checks,
+    summary: {
+      passed: checks.filter((check) => check.ok).length,
+      failed: checks.filter((check) => !check.ok).length,
+    },
+  };
+  writeFileSync(`${EVIDENCE}/10-resilience.json`, `${JSON.stringify(evidence, null, 2)}\n`);
+  console.log(`SUMMARY ${evidence.summary.passed} passed, ${evidence.summary.failed} failed`);
+} finally {
+  await db.end();
+}

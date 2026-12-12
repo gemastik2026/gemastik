@@ -1,0 +1,112 @@
+﻿
+### npm test --workspace @gemastik/mcp-apps
+
+> @gemastik/mcp-apps@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/packages/mcp-apps
+
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  01:17:03
+   Duration  5.04s (transform 570ms, setup 0ms, import 6.36s, tests 213ms, environment 0ms)
+
+
+
+### npm test --workspace @gemastik/ppid-mcp-server
+
+> @gemastik/ppid-mcp-server@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/systems/ppid/mcp-server
+
+
+ Test Files  18 passed | 1 skipped (19)
+      Tests  138 passed | 3 skipped (141)
+   Start at  01:17:11
+   Duration  8.43s (transform 3.11s, setup 0ms, import 53.11s, tests 6.31s, environment 5ms)
+
+
+
+### npm test --workspace @gemastik/dukcapil-mcp-server
+
+> @gemastik/dukcapil-mcp-server@0.2.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/systems/dukcapil/mcp-server
+
+
+ Test Files  4 passed (4)
+      Tests  18 passed (18)
+   Start at  01:17:20
+   Duration  26.67s (transform 967ms, setup 0ms, import 21.59s, tests 7.39s, environment 1ms)
+
+
+
+### npm test --workspace @gemastik/dpmptsp-mcp-server
+
+> @gemastik/dpmptsp-mcp-server@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/systems/dpmptsp/mcp-server
+
+
+ Test Files  4 passed (4)
+      Tests  16 passed (16)
+   Start at  01:17:48
+   Duration  3.39s (transform 817ms, setup 0ms, import 4.57s, tests 1.07s, environment 2ms)
+
+
+
+### npm test --workspace @gemastik/dukcapil-api
+
+> @gemastik/dukcapil-api@0.2.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/systems/dukcapil/api
+
+
+ Test Files  5 passed (5)
+      Tests  27 passed (27)
+   Start at  01:17:53
+   Duration  50.34s (transform 1.23s, setup 0ms, import 34.12s, tests 14.47s, environment 1ms)
+
+
+
+### npm test --workspace @gemastik/dpmptsp-api
+
+> @gemastik/dpmptsp-api@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/systems/dpmptsp/api
+
+
+ Test Files  5 passed (5)
+      Tests  28 passed (28)
+   Start at  01:18:45
+   Duration  11.24s (transform 2.14s, setup 0ms, import 22.16s, tests 22.70s, environment 1ms)
+
+
+
+### npm test --workspace @gemastik/platform-api
+
+> @gemastik/platform-api@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik-mcp-apps/systems/platform/api
+
+
+ Test Files  22 passed | 4 skipped (26)
+      Tests  105 passed | 18 skipped (123)
+   Start at  01:18:58
+   Duration  22.11s (transform 12.31s, setup 0ms, import 169.06s, tests 1.94s, environment 8ms)
+
+

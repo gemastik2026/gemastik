@@ -287,10 +287,12 @@ export class IntegrationService {
         const items = (await this.requests.lookup({ ticket_number: ticket, nik: request.nik })).map(
           (item) => this.projectInformationStatus(item),
         );
+        const objections = await this.objections.findByParentTicket(ticket);
+        items.push(...objections.map((objection) => this.projectObjectionStatus(objection)));
         return {
           items,
           page: 1,
-          page_size: 1,
+          page_size: Math.max(items.length, 1),
           total_items: items.length,
           total_pages: items.length ? 1 : 0,
         };

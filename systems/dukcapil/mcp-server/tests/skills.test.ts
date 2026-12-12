@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vitest";
 import { SERVICE_CATALOG } from "../../api/src/integration/catalog.js";
 import {
@@ -17,6 +17,7 @@ import {
 function mockClient(): InstitutionClient {
   return {
     ready: vi.fn().mockResolvedValue(true),
+    reconcile: vi.fn().mockResolvedValue({ found: false, status: "unknown", ticket_number: null }),
     listServices: vi.fn().mockResolvedValue([]),
     getRequirements: vi.fn().mockResolvedValue({}),
     validate: vi

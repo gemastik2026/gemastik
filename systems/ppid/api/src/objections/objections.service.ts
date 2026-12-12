@@ -147,6 +147,14 @@ export class ObjectionsService {
     });
   }
 
+  async findByParentTicket(ticketNumber: string): Promise<ObjectionEntity[]> {
+    return this.dataSource.getRepository(ObjectionEntity).find({
+      where: { nomor_permohonan: ticketNumber.trim().toUpperCase() },
+      relations: { berkas_items: true, permohonan: true },
+      order: { created_at: "ASC" },
+    });
+  }
+
   async getDetail(objectionId: number): Promise<ObjectionEntity> {
     const objection = await this.dataSource.getRepository(ObjectionEntity).findOne({
       where: { id: objectionId },

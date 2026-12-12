@@ -10,9 +10,12 @@ COPY systems/dukcapil/api/package.json systems/dukcapil/api/
 COPY systems/dukcapil/mcp-server/package.json systems/dukcapil/mcp-server/
 COPY systems/dpmptsp/api/package.json systems/dpmptsp/api/
 COPY systems/dpmptsp/mcp-server/package.json systems/dpmptsp/mcp-server/
+COPY packages/mcp-apps/package.json packages/mcp-apps/
 RUN npm ci --workspace @gemastik/dukcapil-mcp-server --legacy-peer-deps --include=optional
+COPY packages/mcp-apps packages/mcp-apps
 COPY systems/dukcapil/mcp-server systems/dukcapil/mcp-server
-RUN npm run build --workspace @gemastik/dukcapil-mcp-server
+RUN npm run build --workspace @gemastik/mcp-apps \
+ && npm run build --workspace @gemastik/dukcapil-mcp-server
 
 FROM base AS development
 WORKDIR /usr/src/app
@@ -25,6 +28,8 @@ WORKDIR /usr/src/app/systems/dukcapil/mcp-server
 COPY --from=base /usr/src/app/systems/dukcapil/mcp-server/dist ./dist
 COPY --from=base /usr/src/app/systems/dukcapil/mcp-server/package.json ./
 COPY --from=base /usr/src/app/node_modules /usr/src/app/node_modules
+COPY --from=base /usr/src/app/packages/mcp-apps/dist ./packages/mcp-apps/dist
+COPY --from=base /usr/src/app/packages/mcp-apps/package.json ./packages/mcp-apps/package.json
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER 1001
 EXPOSE 8101

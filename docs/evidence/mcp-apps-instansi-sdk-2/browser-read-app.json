@@ -1,0 +1,43 @@
+{
+  "ticket": "028/PPID/XII/2026",
+  "conversationId": "5543be2b-4e88-4951-9bb2-5c614cd2d9fb",
+  "checks": [
+    {
+      "name": "desktop: panel Status tampil tanpa percabangan instansi",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-12T21:43:46.243Z"
+    },
+    {
+      "name": "desktop: tiket resmi tampil di aplikasi Status",
+      "ok": true,
+      "detail": {
+        "ticket": "028/PPID/XII/2026"
+      },
+      "at": "2026-12-12T21:43:47.302Z"
+    },
+    {
+      "name": "narrow: tab Status tampil tanpa percabangan instansi",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-12T21:43:49.790Z"
+    },
+    {
+      "name": "narrow: tiket resmi tampil di aplikasi Status",
+      "ok": true,
+      "detail": {
+        "ticket": "028/PPID/XII/2026"
+      },
+      "at": "2026-12-12T21:43:50.456Z"
+    },
+    {
+      "name": "Aplikasi baca tidak membuat operasi atau transaksi baru",
+      "ok": true,
+      "detail": {
+        "before": 0,
+        "after": 0
+      },
+      "at": "2026-12-12T21:43:51.931Z"
+    }
+  ]
+}

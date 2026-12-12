@@ -294,7 +294,7 @@ it("uses Atlassian blue underline tabs instead of dark ink pills in the workspac
   expect(selectedTab).toContain("color: var(--management-brand);");
   expect(selectedTab).toContain("background: transparent;");
   expect(stylesheet).toContain(".management-theme--workspace .management-tab--selected::after");
-  expect(stylesheet).toContain(".management-theme--workspace [data-slot=\"tabs-trigger\"]::after");
+  expect(stylesheet).toContain('.management-theme--workspace [data-slot="tabs-trigger"]::after');
 });
 
 it("locks the complete management semantic token and geometry contract", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { type AddressInfo } from "node:net";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
 import { PpidError } from "../../src/ppid/errors.js";

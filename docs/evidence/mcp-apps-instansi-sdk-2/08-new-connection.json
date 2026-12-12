@@ -1,0 +1,63 @@
+{
+  "startedAt": "2026-12-12T21:56:51.167Z",
+  "finishedAt": "2026-12-12T21:56:54.960Z",
+  "connection": {
+    "name": "Kantor Layanan Contoh SDK 2",
+    "id": "c5b78090-dfcd-4669-8488-c901e8634ae3"
+  },
+  "conversationId": "c05aafed-5359-4a65-92d7-ea048611f82e",
+  "checks": [
+    {
+      "name": "Koneksi baru dibuat dan disetujui admin",
+      "ok": true,
+      "detail": {
+        "name": "Kantor Layanan Contoh SDK 2",
+        "id": "c5b78090-dfcd-4669-8488-c901e8634ae3"
+      },
+      "at": "2026-12-12T21:56:51.270Z"
+    },
+    {
+      "name": "Koneksi baru ditemukan dengan tool pembuka MCP App",
+      "ok": true,
+      "detail": {
+        "tools": 12,
+        "skills": 4
+      },
+      "at": "2026-12-12T21:56:51.367Z"
+    },
+    {
+      "name": "Koneksi baru muncul di katalog Gov-Agent",
+      "ok": true,
+      "detail": {
+        "name": "Kantor Layanan Contoh SDK 2"
+      },
+      "at": "2026-12-12T21:56:51.374Z"
+    },
+    {
+      "name": "Skill layanan koneksi baru aktif",
+      "ok": true,
+      "detail": {
+        "skill": "Status PPID"
+      },
+      "at": "2026-12-12T21:56:51.376Z"
+    },
+    {
+      "name": "Gov-Agent membuka layanan dari koneksi baru tanpa cabang nama instansi",
+      "ok": true,
+      "detail": {
+        "active": "Status PPID · Kantor Layanan Contoh SDK 2"
+      },
+      "at": "2026-12-12T21:56:53.386Z"
+    },
+    {
+      "name": "Aplikasi baca koneksi baru tampil di panel MCP App",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-12T21:56:53.669Z"
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0
+  }
+}

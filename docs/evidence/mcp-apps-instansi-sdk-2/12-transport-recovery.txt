@@ -1,0 +1,5 @@
+== Transport recovery: PPID MCP restart ==
+before: OK
+after stop: FAIL fetch failed
+after restart readyz=200
+after restart: OK

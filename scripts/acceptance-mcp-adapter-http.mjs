@@ -7,8 +7,8 @@
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const env = Object.fromEntries(
@@ -20,8 +20,10 @@ const env = Object.fromEntries(
       return [line.slice(0, index), line.slice(index + 1).trim()];
     }),
 );
-const API = "http://localhost:4000/api";
-const ORIGIN = "http://localhost:3000";
+import { API_BASE, APP_ORIGIN } from "./lib/acceptance-env.mjs";
+
+const API = API_BASE;
+const ORIGIN = APP_ORIGIN;
 const EVIDENCE = `${ROOT}docs/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 const checks = [];
 const artifacts = {};
@@ -46,7 +48,9 @@ try {
     .map((entry) => entry.split(";")[0])
     .find((entry) => entry.startsWith("gov-agent=") || entry.startsWith("__Host-gov-agent="));
   const connection = (
-    await db.query(`select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`)
+    await db.query(
+      `select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`,
+    )
   ).rows[0];
   const skill = (
     await db.query(
@@ -62,7 +66,14 @@ try {
        active_skill_name, active_institution_name, active_skill_revision,
        active_digest, activation_version
      ) values ($1, $2, $2, $3, $4, 'PPID', $5, $6, 1)`,
-    [conversation.conversationId, skill.id, connection.id, skill.name, skill.revision, skill.digest],
+    [
+      conversation.conversationId,
+      skill.id,
+      connection.id,
+      skill.name,
+      skill.revision,
+      skill.digest,
+    ],
   );
   const opened = await fetch(
     `${API}/gov-agent/conversations/${conversation.conversationId}/drafts`,
@@ -73,10 +84,7 @@ try {
   artifacts.draftId = draft.draftId;
 
   const transport = new StreamableHTTPClientTransport(
-    new URL(
-      `/api/gov-agent/mcp/${conversation.conversationId}/${draft.draftId}`,
-      ORIGIN,
-    ),
+    new URL(`/api/gov-agent/mcp/${conversation.conversationId}/${draft.draftId}`, ORIGIN),
     { requestInit: { headers: { Cookie: cookie, Origin: ORIGIN } } },
   );
   const client = new Client({ name: "adapter-http-acceptance", version: "1.0.0" });
@@ -112,9 +120,13 @@ try {
 
     const read = await client.callTool({ name: "read_form_draft", arguments: {} });
     const form = read.structuredContent?.form;
-    record("read_form_draft mengembalikan structuredContent draf", form?.draftId === draft.draftId, {
-      revision: form?.revision,
-    });
+    record(
+      "read_form_draft mengembalikan structuredContent draf",
+      form?.draftId === draft.draftId,
+      {
+        revision: form?.revision,
+      },
+    );
     const saved = await client.callTool({
       name: "save_form_draft",
       arguments: {

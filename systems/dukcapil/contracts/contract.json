@@ -6,11 +6,18 @@
     "dukcapil.list_services",
     "dukcapil.get_requirements",
     "dukcapil.get_application_status",
+    "dukcapil.open_birth_certificate",
     "dukcapil.validate_birth_certificate",
     "dukcapil.submit_birth_certificate",
+    "dukcapil.reconcile_birth_certificate",
+    "dukcapil.open_e_ktp",
     "dukcapil.validate_e_ktp",
     "dukcapil.submit_e_ktp",
+    "dukcapil.reconcile_e_ktp",
+    "dukcapil.open_migration",
     "dukcapil.validate_migration",
-    "dukcapil.submit_migration"
+    "dukcapil.submit_migration",
+    "dukcapil.reconcile_migration",
+    "dukcapil.open_status"
   ]
 }

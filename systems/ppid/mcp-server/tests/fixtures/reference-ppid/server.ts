@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import path from "node:path";
 import express, { type Request, type Response } from "express";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 
 import { createPpidRepository } from "./repository.js";
 import { registerPpidTools, type FaultConfig } from "./tools.js";
 
 type Session = {
   server: McpServer;
-  transport: StreamableHTTPServerTransport;
+  transport: NodeStreamableHTTPServerTransport;
 };
 
 type PpidServerOptions = {
@@ -73,7 +73,7 @@ export function createPpidServer(options: PpidServerOptions = {}) {
 
   const createSession = async () => {
     const server = new McpServer({ name: "ppid-reference-adapter", version: "1.0.0" });
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       enableJsonResponse: true,
       onsessionclosed: async (sessionId) => {

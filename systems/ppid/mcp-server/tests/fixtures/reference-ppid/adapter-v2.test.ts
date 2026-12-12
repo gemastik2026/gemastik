@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createPpidServer } from "./server.js";
 
@@ -96,11 +96,14 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
 
     try {
       await client.connect(transport);
-      const result = await client.callTool({
-        name: "ppid.approve_information_request",
-        arguments: { ticket_number: "PPID-001", admin_response: "Approved" },
-      });
-      expect(result.isError).toBe(true);
+      // SDK 2.x rejects an unknown tool at the protocol layer instead of
+      // returning an isError tool result.
+      await expect(
+        client.callTool({
+          name: "ppid.approve_information_request",
+          arguments: { ticket_number: "PPID-001", admin_response: "Approved" },
+        }),
+      ).rejects.toMatchObject({ code: -32602 });
     } finally {
       await client.close();
     }

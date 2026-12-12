@@ -8,8 +8,8 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const env = Object.fromEntries(
@@ -21,15 +21,18 @@ const env = Object.fromEntries(
       return [line.slice(0, index), line.slice(index + 1).trim()];
     }),
 );
-const API = "http://localhost:4000/api";
-const ORIGIN = "http://localhost:3000";
+import { API_BASE, APP_ORIGIN, PPID_MCP_BASE } from "./lib/acceptance-env.mjs";
+
+const API = API_BASE;
+const ORIGIN = APP_ORIGIN;
 const EVIDENCE = `${ROOT}docs/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 const checks = [];
 const artifacts = {};
 
 function record(name, ok, detail = null) {
   checks.push({ name, ok, detail, at: new Date().toISOString() });
-  if (!ok) throw new Error(`RECONCILE_CHECK_FAILED: ${name} ${detail ? JSON.stringify(detail) : ""}`);
+  if (!ok)
+    throw new Error(`RECONCILE_CHECK_FAILED: ${name} ${detail ? JSON.stringify(detail) : ""}`);
 }
 
 const db = new pg.Client({
@@ -67,7 +70,7 @@ try {
   const suffix = randomUUID().slice(0, 8);
   const idempotencyKey = randomUUID();
   const nik = `3520${randomInt(10_000_000, 99_999_999)}${String(randomInt(0, 9_999)).padStart(4, "0")}`;
-  const mcpTransport = new StreamableHTTPClientTransport(new URL("http://localhost:8001/mcp"), {
+  const mcpTransport = new StreamableHTTPClientTransport(new URL(`${PPID_MCP_BASE}/mcp`), {
     requestInit: {
       headers: { Authorization: `Bearer ${env.PPID_MCP_ACCESS_TOKEN}` },
     },
@@ -107,7 +110,9 @@ try {
   artifacts.ticket = ticketNumber;
 
   const connection = (
-    await db.query(`select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`)
+    await db.query(
+      `select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`,
+    )
   ).rows[0];
   const skill = (
     await db.query(

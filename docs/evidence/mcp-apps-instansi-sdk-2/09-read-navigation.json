@@ -1,0 +1,124 @@
+{
+  "startedAt": "2026-12-12T22:51:27.627Z",
+  "finishedAt": "2026-12-12T22:51:47.670Z",
+  "nikSha256": "08c4a0f8b31c9fd2",
+  "keyword": "arsip navigasi 87603",
+  "tickets": [
+    "051/PPID/XII/2026",
+    "052/PPID/XII/2026",
+    "053/PPID/XII/2026",
+    "054/PPID/XII/2026",
+    "055/PPID/XII/2026",
+    "056/PPID/XII/2026"
+  ],
+  "ticket": "051/PPID/XII/2026",
+  "conversations": {
+    "search": "dd35f5c4-50e8-4e27-89db-3d429f3222fd",
+    "status": "970d7c7d-716e-4c86-9764-24745cc3dd09"
+  },
+  "checks": [
+    {
+      "name": "desktop: pencarian Informasi Publik menampilkan arsip",
+      "ok": true,
+      "detail": {
+        "keyword": "arsip navigasi 87603",
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:30.520Z"
+    },
+    {
+      "name": "desktop: pencarian tetap benar setelah muat ulang",
+      "ok": true,
+      "detail": {
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:32.897Z"
+    },
+    {
+      "name": "desktop: status dapat mencari tiket dari percakapan",
+      "ok": true,
+      "detail": {
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:35.409Z"
+    },
+    {
+      "name": "desktop: navigasi halaman hasil status berfungsi",
+      "ok": true,
+      "detail": {
+        "pagerBefore": "Sebelumnya\nHalaman 1 dari 2\nBerikutnya",
+        "pagerAfter": "Sebelumnya\nHalaman 2 dari 2\nBerikutnya"
+      },
+      "at": "2026-12-12T22:51:35.847Z"
+    },
+    {
+      "name": "desktop: status tetap benar setelah muat ulang",
+      "ok": true,
+      "detail": {
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:38.171Z"
+    },
+    {
+      "name": "narrow: pencarian Informasi Publik menampilkan arsip",
+      "ok": true,
+      "detail": {
+        "keyword": "arsip navigasi 87603",
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:40.432Z"
+    },
+    {
+      "name": "narrow: pencarian tetap benar setelah muat ulang",
+      "ok": true,
+      "detail": {
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:42.593Z"
+    },
+    {
+      "name": "narrow: status dapat mencari tiket dari percakapan",
+      "ok": true,
+      "detail": {
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:45.067Z"
+    },
+    {
+      "name": "narrow: navigasi halaman hasil status berfungsi",
+      "ok": true,
+      "detail": {
+        "pagerBefore": "Sebelumnya\nHalaman 1 dari 2\nBerikutnya",
+        "pagerAfter": "Sebelumnya\nHalaman 2 dari 2\nBerikutnya"
+      },
+      "at": "2026-12-12T22:51:45.391Z"
+    },
+    {
+      "name": "narrow: status tetap benar setelah muat ulang",
+      "ok": true,
+      "detail": {
+        "ticket": "051/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:51:47.605Z"
+    },
+    {
+      "name": "Pencarian dan status tidak membuat draf atau transaksi baru",
+      "ok": true,
+      "detail": {
+        "before": {
+          "operations": 0,
+          "drafts": 0
+        },
+        "after": {
+          "operations": 0,
+          "drafts": 0
+        }
+      },
+      "at": "2026-12-12T22:51:47.670Z"
+    }
+  ],
+  "summary": {
+    "passed": 11,
+    "failed": 0
+  }
+}

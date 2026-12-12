@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type AddressInfo } from "node:net";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
 

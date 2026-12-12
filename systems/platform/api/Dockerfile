@@ -1,5 +1,6 @@
 FROM node:22-bookworm-slim AS base
 
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*
@@ -18,6 +19,7 @@ RUN npm run build --workspace @gemastik/platform-api
 
 FROM node:22-bookworm-slim AS production
 
+# hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*

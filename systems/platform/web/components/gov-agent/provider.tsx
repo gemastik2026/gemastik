@@ -497,11 +497,14 @@ export function GovAgentProvider({
     [doSend, form, state.attachments, state.formFocus],
   );
 
-  const appModelContext = useCallback((text: string) => {
-    const fieldKey = text.trim().slice(0, 200);
-    if (!form.view?.definition.fields.some((field) => field.path === fieldKey)) return;
-    appContextRef.current = fieldKey;
-  }, [form.view]);
+  const appModelContext = useCallback(
+    (text: string) => {
+      const fieldKey = text.trim().slice(0, 200);
+      if (!form.view?.definition.fields.some((field) => field.path === fieldKey)) return;
+      appContextRef.current = fieldKey;
+    },
+    [form.view],
+  );
 
   const saveAppField = useCallback(
     async (fieldKey: string, value: string) => {

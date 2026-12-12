@@ -16,11 +16,7 @@ import {
   type OperationClass,
   type ReviewMetadata,
 } from "./service-contract";
-import {
-  readFormContract,
-  readFormUiResource,
-  type FormContract,
-} from "./form-contract";
+import { readFormContract, readFormUiResource, type FormContract } from "./form-contract";
 
 type ConnectionRow = {
   id: string;
@@ -83,6 +79,20 @@ export type AgentMcpSkill = {
   resources: AgentMcpSkillResource[];
 };
 
+export type AgentMcpAppProjection = {
+  schemaVersion: 1;
+  view: "search" | "status";
+  skillUri: string;
+  openerTool: string;
+  resourceUri: string;
+  operations: {
+    status?: string;
+    search?: string;
+    statistics?: string;
+  };
+  appTools: string[];
+};
+
 export type AgentMcpTool = {
   id: string;
   connectionId: string;
@@ -101,6 +111,7 @@ export type AgentMcpTool = {
   reconcileTool: string | null;
   formContract: FormContract | null;
   formUiResource: string | null;
+  mcpApp: AgentMcpAppProjection | null;
 };
 
 export type AgentMcpConnection = {
@@ -119,6 +130,45 @@ export { isMutationTool };
 
 export function toolName(name: string): string {
   return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
+}
+
+/**
+ * Parse the local `gov.gemastik/mcpApp` projection. Only read views are
+ * accepted here; form apps are driven by the draft contract.
+ */
+function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | null {
+  const raw = metadata["gov.gemastik/mcpApp"];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  if (value.schemaVersion !== 1) return null;
+  if (value.view !== "search" && value.view !== "status") return null;
+  for (const key of ["skillUri", "openerTool", "resourceUri"] as const) {
+    if (typeof value[key] !== "string" || value[key].length === 0) return null;
+  }
+  const operations =
+    value.operations && typeof value.operations === "object" && !Array.isArray(value.operations)
+      ? (value.operations as Record<string, unknown>)
+      : {};
+  const operation = (key: string): string | undefined => {
+    const entry = operations[key];
+    return typeof entry === "string" && entry.length > 0 ? entry : undefined;
+  };
+  const appTools = Array.isArray(value.appTools)
+    ? value.appTools.filter((entry): entry is string => typeof entry === "string")
+    : [];
+  return {
+    schemaVersion: 1,
+    view: value.view,
+    skillUri: value.skillUri as string,
+    openerTool: value.openerTool as string,
+    resourceUri: value.resourceUri as string,
+    operations: {
+      ...(operation("status") ? { status: operation("status") } : {}),
+      ...(operation("search") ? { search: operation("search") } : {}),
+      ...(operation("statistics") ? { statistics: operation("statistics") } : {}),
+    },
+    appTools,
+  };
 }
 
 @Injectable()
@@ -206,6 +256,7 @@ export class AgentMcpLoader {
         reconcileTool: readStringMetadata(metadata, "gov.gemastik/reconcileTool"),
         formContract: readFormContract(metadata),
         formUiResource: readFormUiResource(metadata),
+        mcpApp: readMcpApp(metadata),
       });
       toolsByConnection.set(tool.connection_id, list);
     }

@@ -430,6 +430,16 @@ export const conversationViewSchema = z
       .strict()
       .nullable()
       .default(null),
+    mcpApp: z
+      .object({
+        view: z.enum(["search", "status"]),
+        openerTool: z.string().min(1).max(200),
+        resourceUri: z.string().min(1).max(2048),
+        title: z.string().min(1).max(200),
+      })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 export type ConversationView = z.infer<typeof conversationViewSchema>;

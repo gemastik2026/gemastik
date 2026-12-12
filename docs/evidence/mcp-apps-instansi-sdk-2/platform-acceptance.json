@@ -1,0 +1,461 @@
+{
+  "startedAt": "2026-12-12T22:46:37.455Z",
+  "scenarios": [
+    {
+      "name": "ppid-confirm",
+      "conversationId": "38146954-7b36-4efc-a0cc-ab7c55d630c3",
+      "operationId": "c93d1adb-785f-42e2-8666-58233f5e4364",
+      "ticket": "047/PPID/XII/2026",
+      "institutionTotal": 6
+    },
+    {
+      "name": "dukcapil-confirm",
+      "conversationId": "5678c254-b47e-44d0-a9fd-5dd0310bea39",
+      "operationId": "56c846e8-4739-4c63-86da-0283cf40b07d",
+      "ticket": "DKP-2026-A02561FC"
+    },
+    {
+      "name": "dpmptsp-confirm",
+      "conversationId": "8380cbef-2eba-405b-a2c6-de850b1f41d9",
+      "operationId": "eabc0082-1e51-4c46-b500-f74666ce5869",
+      "ticket": "DPM-2026-99A5AE87"
+    },
+    {
+      "name": "ppid-review-open",
+      "conversationId": "7c1831df-ff1d-4f28-a0a4-bb2f8bec6f52",
+      "operationId": "aa04239f-280d-4391-8f3f-09c5c243b6ad"
+    }
+  ],
+  "checks": [
+    {
+      "name": "Tiga koneksi instansi tercatat dengan revisi protokol dan kapabilitas",
+      "passed": true,
+      "detail": "DPMPTSP:2025-11-25, Dukcapil:2025-11-25, PPID:2025-11-25"
+    },
+    {
+      "name": "Skill remote tersedia dan memiliki identitas koneksi + URI",
+      "passed": true,
+      "detail": "DPMPTSP/Izin Reklame, DPMPTSP/Izin Tenaga Kesehatan, DPMPTSP/Rekomendasi Penelitian, DPMPTSP/Status Pengajuan DPMPTSP, Dukcapil/Akta Kelahiran, Dukcapil/KTP Elektronik, Dukcapil/Pindah Domisili, Dukcapil/Status Pengajuan Dukcapil, PPID/Informasi Publik, PPID/Keberatan Informasi, PPID/Permohonan Informasi, PPID/Status PPID"
+    },
+    {
+      "name": "Dukcapil menampilkan empat skill sasaran",
+      "passed": true,
+      "detail": "skill://dukcapil/akta-kelahiran/SKILL.md, skill://dukcapil/ktp-elektronik/SKILL.md, skill://dukcapil/pindah-domisili/SKILL.md, skill://dukcapil/status-dukcapil/SKILL.md"
+    },
+    {
+      "name": "DPMPTSP menampilkan empat skill sasaran",
+      "passed": true,
+      "detail": "skill://dpmptsp/izin-reklame/SKILL.md, skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md, skill://dpmptsp/rekomendasi-penelitian/SKILL.md, skill://dpmptsp/status-dpmptsp/SKILL.md"
+    },
+    {
+      "name": "PPID menampilkan empat skill sasaran",
+      "passed": true,
+      "detail": "skill://ppid/informasi-publik/SKILL.md, skill://ppid/keberatan-informasi/SKILL.md, skill://ppid/permohonan-informasi/SKILL.md, skill://ppid/status-ppid/SKILL.md"
+    },
+    {
+      "name": "Tidak ada skill gabungan layanan-warga yang masih aktif",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Validator, pengiriman, dan tool baca terikat ke URI skill",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Persetujuan berkas membuka review tanpa mengirim transaksi",
+      "passed": true,
+      "detail": "state=awaiting_review, action=Kirim permohonan"
+    },
+    {
+      "name": "Kartu review memuat instansi, isian lengkap, dan hanya berkas terpilih",
+      "passed": true,
+      "detail": "fields=10, attachments=1"
+    },
+    {
+      "name": "Review menyertakan konsekuensi dan masa berlaku",
+      "passed": true,
+      "detail": "Setelah dikirim, PPID mencatat permohonan resmi dan menerbitkan nomor registrasi. Data dan dokumen yang dipilih akan dibagikan kepada PPID."
+    },
+    {
+      "name": "Konfirmasi review menghasilkan tepat satu permohonan PPID",
+      "passed": true,
+      "detail": "ticket=047/PPID/XII/2026"
+    },
+    {
+      "name": "Bukti pengiriman berasal dari nomor registrasi instansi",
+      "passed": true,
+      "detail": "047/PPID/XII/2026"
+    },
+    {
+      "name": "Operasi PPID tersimpan submitted dengan hasil instansi",
+      "passed": true,
+      "detail": "{\"status\":\"submitted\",\"ticketNumber\":\"047/PPID/XII/2026\"}"
+    },
+    {
+      "name": "Hanya berkas yang dipilih warga yang tersimpan di instansi",
+      "passed": true,
+      "detail": "1|identitas-pemohon.png"
+    },
+    {
+      "name": "Menolak berbagi menghasilkan nol transaksi",
+      "passed": true,
+      "detail": "state=completed"
+    },
+    {
+      "name": "Menutup kartu tidak mengirim transaksi dan draft tetap dapat ditinjau",
+      "passed": true,
+      "detail": "state=drafting"
+    },
+    {
+      "name": "Klik ganda menghasilkan maksimal satu transaksi",
+      "passed": true,
+      "detail": "transactions=1, conflicts=1"
+    },
+    {
+      "name": "Dukcapil menampilkan review lintas instansi",
+      "passed": true,
+      "detail": "state=awaiting_review, service=KTP Elektronik"
+    },
+    {
+      "name": "Dukcapil mencatat tepat satu pengajuan dan mengembalikan tiket",
+      "passed": true,
+      "detail": "ticket=DKP-2026-A02561FC"
+    },
+    {
+      "name": "DPMPTSP menampilkan review lintas instansi",
+      "passed": true,
+      "detail": "state=awaiting_review, attachments=2"
+    },
+    {
+      "name": "DPMPTSP mencatat pengajuan dan menampilkan bukti dari instansi",
+      "passed": true,
+      "detail": "ticket=DPM-2026-99A5AE87"
+    },
+    {
+      "name": "Skenario visual izin berbagi berhenti sebelum consent",
+      "passed": true,
+      "detail": "865bb563-a6a2-4d84-8aff-7e51867aa49b"
+    },
+    {
+      "name": "Skenario visual berhenti di review tanpa transaksi",
+      "passed": true,
+      "detail": "7c1831df-ff1d-4f28-a0a4-bb2f8bec6f52"
+    },
+    {
+      "name": "Agent event dapat dilacak melalui operationId tanpa byte dokumen",
+      "passed": true,
+      "detail": "events=7, base64Leak=false"
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "DPMPTSP",
+      "protocol_revision": "2025-11-25",
+      "server_capabilities": {
+        "tools": {
+          "listChanged": true
+        },
+        "resources": {
+          "listChanged": false
+        },
+        "experimental": {
+          "io.modelcontextprotocol/files": {
+            "mode": "out-of-band",
+            "revision": "draft"
+          },
+          "io.modelcontextprotocol/skills": {
+            "revision": "2026-07-28"
+          }
+        }
+      },
+      "skills_revision": 1,
+      "active_skills": "4"
+    },
+    {
+      "name": "Dukcapil",
+      "protocol_revision": "2025-11-25",
+      "server_capabilities": {
+        "tools": {
+          "listChanged": true
+        },
+        "resources": {
+          "listChanged": false
+        },
+        "experimental": {
+          "io.modelcontextprotocol/files": {
+            "mode": "out-of-band",
+            "revision": "draft"
+          },
+          "io.modelcontextprotocol/skills": {
+            "revision": "2026-07-28"
+          }
+        }
+      },
+      "skills_revision": 1,
+      "active_skills": "4"
+    },
+    {
+      "name": "PPID",
+      "protocol_revision": "2025-11-25",
+      "server_capabilities": {
+        "tools": {
+          "listChanged": true
+        },
+        "resources": {
+          "listChanged": false
+        },
+        "experimental": {
+          "io.modelcontextprotocol/files": {
+            "mode": "out-of-band",
+            "revision": "draft"
+          },
+          "io.modelcontextprotocol/skills": {
+            "revision": "2026-07-28"
+          }
+        }
+      },
+      "skills_revision": 1,
+      "active_skills": "4"
+    }
+  ],
+  "skills": [
+    {
+      "connection": "DPMPTSP",
+      "skill": "Izin Reklame",
+      "uri": "skill://dpmptsp/izin-reklame/SKILL.md",
+      "digest": "cc4d8528cc49517607589a61fa79763291eb8bd2da5b71530eb26da3e6d94032",
+      "revision": 1
+    },
+    {
+      "connection": "DPMPTSP",
+      "skill": "Izin Tenaga Kesehatan",
+      "uri": "skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md",
+      "digest": "35fe57275384bcf5a915d61531a2d7936637a91304c56060a11de530f7bbcd1a",
+      "revision": 1
+    },
+    {
+      "connection": "DPMPTSP",
+      "skill": "Rekomendasi Penelitian",
+      "uri": "skill://dpmptsp/rekomendasi-penelitian/SKILL.md",
+      "digest": "675edf855a053cbd067289e2e29d21845fd1114010a50dc653d1e176c4836a18",
+      "revision": 1
+    },
+    {
+      "connection": "DPMPTSP",
+      "skill": "Status Pengajuan DPMPTSP",
+      "uri": "skill://dpmptsp/status-dpmptsp/SKILL.md",
+      "digest": "2c70ee63e89ec811f5d40b8bec51da9bb07e941182953e4e1bcdbe2167f3bf5a",
+      "revision": 1
+    },
+    {
+      "connection": "Dukcapil",
+      "skill": "Akta Kelahiran",
+      "uri": "skill://dukcapil/akta-kelahiran/SKILL.md",
+      "digest": "c34e2bacb4fe443889a08f719fc5c6e1b5ea305a847cc6769c6bbd9fed39bc0f",
+      "revision": 1
+    },
+    {
+      "connection": "Dukcapil",
+      "skill": "KTP Elektronik",
+      "uri": "skill://dukcapil/ktp-elektronik/SKILL.md",
+      "digest": "0409efcf494caa726be61f1ce7ee8d3c1807068b5494f5cda7c79ddc9726f682",
+      "revision": 1
+    },
+    {
+      "connection": "Dukcapil",
+      "skill": "Pindah Domisili",
+      "uri": "skill://dukcapil/pindah-domisili/SKILL.md",
+      "digest": "8513c0c949f1eb01d1d469c84940457835561f0b85099bce22dba5b3ffb20ad5",
+      "revision": 1
+    },
+    {
+      "connection": "Dukcapil",
+      "skill": "Status Pengajuan Dukcapil",
+      "uri": "skill://dukcapil/status-dukcapil/SKILL.md",
+      "digest": "8185cd40ccf01db17a0bf20fd56ee41ebbdf3d1d032e5f39962df933feadf662",
+      "revision": 1
+    },
+    {
+      "connection": "PPID",
+      "skill": "Informasi Publik",
+      "uri": "skill://ppid/informasi-publik/SKILL.md",
+      "digest": "640d73cd00d3c57b3067d8ba606897b7681d8d09a568f3507755ff6d7b861102",
+      "revision": 1
+    },
+    {
+      "connection": "PPID",
+      "skill": "Keberatan Informasi",
+      "uri": "skill://ppid/keberatan-informasi/SKILL.md",
+      "digest": "e4e57d205ead82eceef6d48db69345329ecd6c7f83decc2733bc2eddc3d0c7ab",
+      "revision": 1
+    },
+    {
+      "connection": "PPID",
+      "skill": "Permohonan Informasi",
+      "uri": "skill://ppid/permohonan-informasi/SKILL.md",
+      "digest": "7f0bfb2d940e6b9a545f718c99349950b280db525a6621d686486233a5a4b025",
+      "revision": 1
+    },
+    {
+      "connection": "PPID",
+      "skill": "Status PPID",
+      "uri": "skill://ppid/status-ppid/SKILL.md",
+      "digest": "1715139810192c93fc2375edd12b52268349c733f7a431c882e5ec45a5721ea9",
+      "revision": 1
+    }
+  ],
+  "bindings": [
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.get_application_status",
+      "skill_uri": "skill://dpmptsp/status-dpmptsp/SKILL.md",
+      "skill_uris": "skill://dpmptsp/status-dpmptsp/SKILL.md",
+      "role": "status"
+    },
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.submit_advertisement_permit",
+      "skill_uri": "skill://dpmptsp/izin-reklame/SKILL.md",
+      "skill_uris": "skill://dpmptsp/izin-reklame/SKILL.md",
+      "role": "submission"
+    },
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.submit_health_worker_permit",
+      "skill_uri": "skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md",
+      "skill_uris": "skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md",
+      "role": "submission"
+    },
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.submit_research_clearance",
+      "skill_uri": "skill://dpmptsp/rekomendasi-penelitian/SKILL.md",
+      "skill_uris": "skill://dpmptsp/rekomendasi-penelitian/SKILL.md",
+      "role": "submission"
+    },
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.validate_advertisement_permit",
+      "skill_uri": "skill://dpmptsp/izin-reklame/SKILL.md",
+      "skill_uris": "skill://dpmptsp/izin-reklame/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.validate_health_worker_permit",
+      "skill_uri": "skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md",
+      "skill_uris": "skill://dpmptsp/izin-tenaga-kesehatan/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "DPMPTSP",
+      "tool": "dpmptsp.validate_research_clearance",
+      "skill_uri": "skill://dpmptsp/rekomendasi-penelitian/SKILL.md",
+      "skill_uris": "skill://dpmptsp/rekomendasi-penelitian/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.get_application_status",
+      "skill_uri": "skill://dukcapil/status-dukcapil/SKILL.md",
+      "skill_uris": "skill://dukcapil/status-dukcapil/SKILL.md",
+      "role": "status"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.submit_birth_certificate",
+      "skill_uri": "skill://dukcapil/akta-kelahiran/SKILL.md",
+      "skill_uris": "skill://dukcapil/akta-kelahiran/SKILL.md",
+      "role": "submission"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.submit_e_ktp",
+      "skill_uri": "skill://dukcapil/ktp-elektronik/SKILL.md",
+      "skill_uris": "skill://dukcapil/ktp-elektronik/SKILL.md",
+      "role": "submission"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.submit_migration",
+      "skill_uri": "skill://dukcapil/pindah-domisili/SKILL.md",
+      "skill_uris": "skill://dukcapil/pindah-domisili/SKILL.md",
+      "role": "submission"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.validate_birth_certificate",
+      "skill_uri": "skill://dukcapil/akta-kelahiran/SKILL.md",
+      "skill_uris": "skill://dukcapil/akta-kelahiran/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.validate_e_ktp",
+      "skill_uri": "skill://dukcapil/ktp-elektronik/SKILL.md",
+      "skill_uris": "skill://dukcapil/ktp-elektronik/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "Dukcapil",
+      "tool": "dukcapil.validate_migration",
+      "skill_uri": "skill://dukcapil/pindah-domisili/SKILL.md",
+      "skill_uris": "skill://dukcapil/pindah-domisili/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "PPID",
+      "tool": "ppid.get_service_statistics",
+      "skill_uri": "skill://ppid/informasi-publik/SKILL.md",
+      "skill_uris": "skill://ppid/informasi-publik/SKILL.md",
+      "role": "read"
+    },
+    {
+      "connection": "PPID",
+      "tool": "ppid.lookup_status",
+      "skill_uri": "skill://ppid/status-ppid/SKILL.md",
+      "skill_uris": "skill://ppid/status-ppid/SKILL.md",
+      "role": "status"
+    },
+    {
+      "connection": "PPID",
+      "tool": "ppid.search_public_information",
+      "skill_uri": "skill://ppid/informasi-publik/SKILL.md",
+      "skill_uris": "skill://ppid/informasi-publik/SKILL.md",
+      "role": "read"
+    },
+    {
+      "connection": "PPID",
+      "tool": "ppid.validate_information_request",
+      "skill_uri": "skill://ppid/permohonan-informasi/SKILL.md",
+      "skill_uris": "skill://ppid/permohonan-informasi/SKILL.md",
+      "role": "validation"
+    },
+    {
+      "connection": "PPID",
+      "tool": "ppid.validate_objection",
+      "skill_uri": "skill://ppid/keberatan-informasi/SKILL.md",
+      "skill_uris": "skill://ppid/keberatan-informasi/SKILL.md",
+      "role": "validation"
+    }
+  ],
+  "visual": {
+    "conversationId": "7c1831df-ff1d-4f28-a0a4-bb2f8bec6f52",
+    "cookie": "gov-agent=43c0ff39-a418-48ef-8560-0d88cda40e26",
+    "operationId": "aa04239f-280d-4391-8f3f-09c5c243b6ad",
+    "version": 1,
+    "consent": {
+      "conversationId": "865bb563-a6a2-4d84-8aff-7e51867aa49b",
+      "cookie": "gov-agent=9a284db0-0793-4d23-b205-6c2ef15b1aa8",
+      "operationId": "9cd2f33b-bdda-4069-b9a5-1fbe2bde6537",
+      "version": 0
+    }
+  },
+  "auditEvents": 7,
+  "finishedAt": "2026-12-12T22:46:39.776Z",
+  "summary": {
+    "passed": 24,
+    "failed": 0
+  }
+}

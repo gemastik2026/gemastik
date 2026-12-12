@@ -4,14 +4,17 @@ WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
 COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
+COPY packages/mcp-apps/package.json packages/mcp-apps/
 
 RUN npm ci --workspace @gemastik/ppid-mcp-server --legacy-peer-deps --include=optional
 
+COPY packages/mcp-apps packages/mcp-apps
 COPY systems/ppid/mcp-server systems/ppid/mcp-server
 COPY systems/ppid/contracts systems/ppid/contracts
 COPY contracts contracts
 
-RUN npm run build --workspace @gemastik/ppid-mcp-server
+RUN npm run build --workspace @gemastik/mcp-apps \
+ && npm run build --workspace @gemastik/ppid-mcp-server
 
 
 FROM base AS development
@@ -35,6 +38,8 @@ COPY --from=base /usr/src/app/node_modules ./node_modules
 COPY --from=base /usr/src/app/package.json ./package.json
 COPY --from=base /usr/src/app/systems/ppid/mcp-server/package.json ./systems/ppid/mcp-server/package.json
 COPY --from=base /usr/src/app/systems/ppid/mcp-server/dist ./systems/ppid/mcp-server/dist
+COPY --from=base /usr/src/app/packages/mcp-apps/dist ./packages/mcp-apps/dist
+COPY --from=base /usr/src/app/packages/mcp-apps/package.json ./packages/mcp-apps/package.json
 COPY --from=base /usr/src/app/systems/ppid/contracts ./systems/ppid/contracts
 COPY --from=base /usr/src/app/contracts ./contracts
 
