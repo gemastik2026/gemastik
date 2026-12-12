@@ -1,0 +1,95 @@
+{
+  "conversationId": "4cc5b030-cfe8-45fd-a25a-80dbb2749bfc",
+  "draftId": "1957adaf-f2b8-42ec-8f27-d2509a40240a",
+  "checks": [
+    {
+      "name": "Adaptor HTTP hanya mengekspos tool draf app-only",
+      "ok": true,
+      "detail": {
+        "names": [
+          "read_form_draft",
+          "save_form_draft"
+        ],
+        "tools": [
+          {
+            "name": "read_form_draft",
+            "meta": {
+              "ui": {
+                "visibility": [
+                  "app"
+                ]
+              }
+            }
+          },
+          {
+            "name": "save_form_draft",
+            "meta": {
+              "ui": {
+                "visibility": [
+                  "app"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "at": "2026-12-12T15:02:33.177Z"
+    },
+    {
+      "name": "Adaptor HTTP menemukan resource ui:// instansi",
+      "ok": true,
+      "detail": {
+        "resources": [
+          {
+            "name": "Formulir layanan",
+            "title": "Formulir layanan",
+            "uri": "ui://ppid/permohonan-informasi.html",
+            "description": "Aplikasi formulir yang disajikan oleh instansi.",
+            "mimeType": "text/html;profile=mcp-app"
+          }
+        ]
+      },
+      "at": "2026-12-12T15:02:33.190Z"
+    },
+    {
+      "name": "Resources/read mengembalikan MIME MCP Apps",
+      "ok": true,
+      "detail": {
+        "mimeType": "text/html;profile=mcp-app",
+        "bytes": 399867
+      },
+      "at": "2026-12-12T15:02:33.251Z"
+    },
+    {
+      "name": "read_form_draft mengembalikan structuredContent draf",
+      "ok": true,
+      "detail": {
+        "revision": 1
+      },
+      "at": "2026-12-12T15:02:33.266Z"
+    },
+    {
+      "name": "save_form_draft menyimpan melalui Platform API dan menaikkan revisi",
+      "ok": true,
+      "detail": {
+        "revision": 2
+      },
+      "at": "2026-12-12T15:02:33.285Z"
+    },
+    {
+      "name": "Baca ulang draf app-only memuat revisi tersimpan",
+      "ok": true,
+      "detail": {
+        "revision": 2
+      },
+      "at": "2026-12-12T15:02:33.299Z"
+    },
+    {
+      "name": "Tool lintas koneksi ditolak oleh adaptor",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-12T15:02:33.313Z"
+    }
+  ],
+  "summary": "7/7"
+}

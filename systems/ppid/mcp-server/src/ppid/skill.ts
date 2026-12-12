@@ -69,7 +69,7 @@ isinya.
 
 ## Berkas
 - KTP wajib, PDF/JPEG/PNG, maksimum 5 MiB.
-- TOR opsional, PDF/DOCX, maksimum 10 MiB. Tampilkan TOR hanya jika warga memilihnya.
+- TOR dalam PDF/DOCX maksimum 10 MiB wajib untuk tujuan seperti penelitian, pengumpulan data, dan tugas akhir.
 - Nama dokumen pada kartu harus sama dengan nama berkas yang dipilih warga.
 
 ## Pemulihan
@@ -221,7 +221,7 @@ mengembalikan hasil.
 - Warga: "Mau minta salinan laporan anggaran" — Agen: bedakan arsip publik dari
   permohonan resmi, lalu tawarkan permohonan informasi bila warga ingin dokumen
   resmi.
-- Warga: "Syaratnya apa?" — Agen: jelaskan KTP wajib dan TOR opsional; jangan
+- Warga: "Syaratnya apa?" — Agen: jelaskan KTP wajib dan TOR diperlukan untuk tujuan tertentu; jangan
   meminta unggahan sebelum warga menyatakan ingin mengajukan.
 - Warga: "Pakai TOR yang tadi" — Agen: tampilkan nama berkas dan penerima,
   minta persetujuan berbagi hanya untuk berkas itu.
@@ -460,7 +460,7 @@ export const PPID_INFORMATION_REVIEW_METADATA = {
   ],
   documents: [
     { fieldKey: "ktp", label: "Identitas pemohon", required: true },
-    { fieldKey: "tor", label: "TOR (opsional)", required: false },
+    { fieldKey: "tor", label: "TOR", required: false },
   ],
   expiresInSeconds: 1_800,
 } as const;
@@ -487,4 +487,221 @@ export const PPID_OBJECTION_REVIEW_METADATA = {
     { fieldKey: "dokumen_pendukung", label: "Dokumen pendukung", required: false },
   ],
   expiresInSeconds: 1_800,
+} as const;
+
+/**
+ * Display contract for the PPID information request form. The platform matches
+ * every path below against the transaction tool schema; an unknown path is
+ * ignored, and an unmappable required field disables the form so the chat flow
+ * remains available.
+ */
+export const PPID_INFORMATION_FORM_METADATA = {
+  schemaVersion: 1,
+  aiHelp: true,
+  groups: [
+    {
+      id: "identitas",
+      label: "Identitas pemohon",
+      description: "Data ini hanya dipakai PPID untuk memverifikasi permohonan.",
+    },
+    {
+      id: "informasi",
+      label: "Detail informasi",
+      description: "Jelaskan informasi yang diminta dan tujuan penggunaannya.",
+    },
+    {
+      id: "akses",
+      label: "Cara memperoleh informasi",
+      description: "Pilih cara PPID menyampaikan informasi kepada Anda.",
+    },
+    {
+      id: "dokumen",
+      label: "Dokumen",
+      description: "KTP wajib. Sertakan TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
+    },
+  ],
+  fields: [
+    {
+      path: "nama_lengkap",
+      group: "identitas",
+      label: "Nama lengkap",
+      control: "text",
+      secret: true,
+      aiHelp: ["draft", "explain"],
+    },
+    {
+      path: "nik",
+      group: "identitas",
+      label: "NIK",
+      control: "text",
+      hint: "16 digit angka sesuai KTP.",
+      secret: true,
+      aiHelp: ["explain"],
+    },
+    {
+      path: "alamat",
+      group: "identitas",
+      label: "Alamat",
+      control: "textarea",
+      secret: true,
+      aiHelp: ["formalize", "explain"],
+    },
+    {
+      path: "pekerjaan",
+      group: "identitas",
+      label: "Pekerjaan",
+      control: "text",
+      secret: true,
+      aiHelp: ["draft", "explain"],
+    },
+    {
+      path: "no_telpon",
+      group: "identitas",
+      label: "Nomor telepon",
+      control: "tel",
+      hint: "8-15 digit angka.",
+      secret: true,
+      aiHelp: ["explain"],
+    },
+    {
+      path: "email",
+      group: "identitas",
+      label: "Email",
+      control: "email",
+      secret: true,
+      aiHelp: ["explain"],
+    },
+    {
+      path: "rincian_informasi",
+      group: "informasi",
+      label: "Rincian informasi",
+      control: "textarea",
+      hint: "Sebutkan dokumen, periode, dan instansi yang dimaksud.",
+      aiHelp: ["draft", "formalize", "shorten", "explain"],
+    },
+    {
+      path: "tujuan_penggunaan",
+      group: "informasi",
+      label: "Tujuan penggunaan",
+      control: "textarea",
+      hint: "Jelaskan untuk apa informasi akan digunakan.",
+      aiHelp: ["draft", "formalize", "shorten", "explain"],
+    },
+    {
+      path: "cara_memperoleh",
+      group: "akses",
+      label: "Cara memperoleh",
+      control: "select",
+      aiHelp: ["explain"],
+      options: [
+        { value: "melihat_membaca", label: "Melihat/membaca di tempat" },
+        { value: "mendengarkan", label: "Mendengarkan" },
+        { value: "salinan", label: "Meminta salinan" },
+      ],
+    },
+    {
+      path: "cara_mendapatkan_salinan",
+      group: "akses",
+      label: "Cara mendapatkan salinan",
+      control: "select",
+      hint: "Wajib jika Anda memilih salinan.",
+      aiHelp: ["explain"],
+      options: [
+        { value: "ambil_langsung", label: "Ambil langsung" },
+        { value: "email", label: "Email" },
+        { value: "pos", label: "Pos" },
+        { value: "kurir", label: "Kurir" },
+      ],
+    },
+  ],
+  documents: [
+    {
+      fieldKey: "ktp",
+      group: "dokumen",
+      hint: "KTP wajib untuk memverifikasi identitas pemohon.",
+      aiRead: true,
+    },
+    {
+      fieldKey: "tor",
+      group: "dokumen",
+      hint: "Unggah TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
+      aiRead: false,
+    },
+  ],
+} as const;
+
+export const PPID_OBJECTION_FORM_METADATA = {
+  schemaVersion: 1,
+  aiHelp: true,
+  groups: [
+    { id: "identitas", label: "Identitas pemohon" },
+    { id: "keberatan", label: "Detail keberatan" },
+    { id: "dokumen", label: "Dokumen" },
+  ],
+  fields: [
+    {
+      path: "nomor_permohonan",
+      group: "keberatan",
+      label: "Nomor permohonan",
+      control: "text",
+      aiHelp: ["explain"],
+    },
+    {
+      path: "nama_lengkap",
+      group: "identitas",
+      label: "Nama lengkap",
+      control: "text",
+      secret: true,
+      aiHelp: ["explain"],
+    },
+    {
+      path: "email",
+      group: "identitas",
+      label: "Email",
+      control: "email",
+      secret: true,
+      aiHelp: ["explain"],
+    },
+    {
+      path: "alamat",
+      group: "identitas",
+      label: "Alamat",
+      control: "textarea",
+      secret: true,
+      aiHelp: ["formalize", "explain"],
+    },
+    {
+      path: "no_telpon",
+      group: "identitas",
+      label: "Nomor telepon",
+      control: "tel",
+      secret: true,
+      aiHelp: ["explain"],
+    },
+    {
+      path: "jenis_keberatan",
+      group: "keberatan",
+      label: "Jenis keberatan",
+      control: "select",
+      aiHelp: ["explain"],
+    },
+    {
+      path: "alasan_keberatan",
+      group: "keberatan",
+      label: "Alasan keberatan",
+      control: "textarea",
+      aiHelp: ["draft", "formalize", "shorten", "explain"],
+    },
+    {
+      path: "kasus_posisi",
+      group: "keberatan",
+      label: "Kasus posisi",
+      control: "textarea",
+      aiHelp: ["draft", "formalize", "shorten", "explain"],
+    },
+  ],
+  documents: [
+    { fieldKey: "ktp", group: "dokumen", aiRead: false },
+    { fieldKey: "dokumen_pendukung", group: "dokumen", aiRead: false },
+  ],
 } as const;

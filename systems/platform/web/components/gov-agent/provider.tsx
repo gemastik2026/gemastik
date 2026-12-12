@@ -35,9 +35,11 @@ import {
   waitUntilContextSettled,
 } from "./attachment-client";
 import { toConversationAttachmentSummary } from "./attachment-readiness";
+import { useFormDraft, type FormRuntime } from "./use-form-draft";
 
 type GovAgentContextValue = {
   state: GovAgentClientState;
+  form: FormRuntime;
   sendMessage: (text: string, attachmentIds?: string[]) => void;
   close: () => void;
   newConversation: () => void;
@@ -88,6 +90,17 @@ export function GovAgentProvider({
   const dispatchRef = useRef(dispatch);
   const attachmentsCountRef = useRef(0);
   const connectionFailedRef = useRef(false);
+  const formServiceRef = useRef<string | null>(null);
+  const appContextRef = useRef("");
+
+  const getConversationId = useCallback(() => conversationIdRef.current, []);
+  const form = useFormDraft({
+    getConversationId,
+    onSubmitted: () => {
+      dispatch({ type: "form_focus_clear" });
+      void reloadConversationRef.current();
+    },
+  });
 
   useEffect(() => {
     dispatchRef.current = dispatch;
@@ -108,7 +121,12 @@ export function GovAgentProvider({
     if (!convId) return;
     dispatch({ type: "reloading" });
     await reloadConversation(convId, dispatch);
-  }, []);
+    await form.refresh();
+  }, [form]);
+  const reloadConversationRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    reloadConversationRef.current = doReloadConversation;
+  }, [doReloadConversation]);
 
   const doSend = useCallback(
     async (
@@ -157,6 +175,8 @@ export function GovAgentProvider({
         dispatch({ type: "confirm_sent", accepted: input.accepted });
       } else if (input.type === "end_service") {
         dispatch({ type: "confirm_sent", accepted: true });
+      } else if (input.type === "form_assist") {
+        dispatch({ type: "confirm_sent", accepted: true });
       } else {
         dispatch({ type: "confirm_sent", accepted: input.accepted });
       }
@@ -170,12 +190,12 @@ export function GovAgentProvider({
       if (result === "done") {
         lastPendingTurnRef.current = null;
         dispatch({ type: "pending_turn_cleared" });
-        await doReloadConversation();
+        await reloadConversationRef.current();
       } else if (result === "reload") {
-        await doReloadConversation();
+        await reloadConversationRef.current();
       }
     },
-    [doReloadConversation],
+    [],
   );
 
   const addAttachments = useCallback((files: File[]) => {
@@ -338,6 +358,31 @@ export function GovAgentProvider({
   }, [isOpen, flushHeroAttachments, flushHeroMessage]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const active = state.conversation?.activeService;
+    const serviceId = active
+      ? `${state.conversation?.conversationId ?? ""}:${active.skillId}:${String(active.activationVersion)}`
+      : null;
+    if (!serviceId) {
+      if (formServiceRef.current !== null) {
+        formServiceRef.current = null;
+        form.reset();
+        appContextRef.current = "";
+        dispatch({ type: "form_focus_clear" });
+      }
+      return;
+    }
+    if (formServiceRef.current === serviceId) return;
+    if (formServiceRef.current !== null) {
+      form.reset();
+      appContextRef.current = "";
+      dispatch({ type: "form_focus_clear" });
+    }
+    formServiceRef.current = serviceId;
+    void form.open();
+  }, [isOpen, state.conversation?.conversationId, state.conversation?.activeService, form]);
+
+  useEffect(() => {
     if (!isOpen) {
       abortRef.current?.abort();
       abortRef.current = null;
@@ -429,14 +474,43 @@ export function GovAgentProvider({
         )
         .map((attachment) => (attachment ? toConversationAttachmentSummary(attachment) : null))
         .filter((attachment): attachment is ConversationAttachmentSummary => attachment !== null);
+      const formFocus = state.formFocus?.fieldKey;
 
-      void doSend(
-        { type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] },
-        undefined,
-        optimisticAttachments,
-      );
+      const input = {
+        type: "message" as const,
+        text: trimmed,
+        attachmentIds: attachmentIds ?? [],
+        ...(formFocus ? { formFocus } : {}),
+        ...(appContextRef.current ? { appContext: appContextRef.current } : {}),
+      };
+
+      if (!form.view) {
+        void doSend(input, undefined, optimisticAttachments);
+        return;
+      }
+
+      void (async () => {
+        await form.flush();
+        await doSend(input, undefined, optimisticAttachments);
+      })();
     },
-    [doSend, state.attachments],
+    [doSend, form, state.attachments, state.formFocus],
+  );
+
+  const appModelContext = useCallback((text: string) => {
+    const fieldKey = text.trim().slice(0, 200);
+    if (!form.view?.definition.fields.some((field) => field.path === fieldKey)) return;
+    appContextRef.current = fieldKey;
+  }, [form.view]);
+
+  const saveAppField = useCallback(
+    async (fieldKey: string, value: string) => {
+      const field = form.view?.definition.fields.find((entry) => entry.path === fieldKey);
+      if (!field || field.readOnly) return false;
+      form.setField(fieldKey, value);
+      return form.flush();
+    },
+    [form],
   );
 
   const newConversation = useCallback(() => {
@@ -445,6 +519,8 @@ export function GovAgentProvider({
     conversationIdRef.current = null;
     versionRef.current = 0;
     lastPendingTurnRef.current = null;
+    formServiceRef.current = null;
+    form.reset();
     const requestId = ++conversationRequestRef.current;
     dispatch({ type: "reset" });
 
@@ -459,7 +535,7 @@ export function GovAgentProvider({
       }
       dispatch(action);
     });
-  }, []);
+  }, [form]);
 
   const cancelAttachment = useCallback((clientId: string) => {
     dispatch({ type: "attachment_removed", clientId });
@@ -562,6 +638,7 @@ export function GovAgentProvider({
 
   const ctxValue: GovAgentContextValue = {
     state,
+    form,
     sendMessage,
     close: onClose,
     newConversation,
@@ -580,6 +657,7 @@ export function GovAgentProvider({
       {isOpen && (
         <GovAgentDialog
           state={state}
+          form={form}
           startInConversation={startInConversation}
           onClose={onClose}
           onSend={sendMessage}
@@ -594,6 +672,11 @@ export function GovAgentProvider({
           onCancelReview={cancelReview}
           onDecidePrompt={decidePrompt}
           onEndService={endService}
+          onSaveAppField={saveAppField}
+          onAppContext={appModelContext}
+          onClearFormFocus={() => {
+            dispatch({ type: "form_focus_clear" });
+          }}
         />
       )}
     </GovAgentContext.Provider>

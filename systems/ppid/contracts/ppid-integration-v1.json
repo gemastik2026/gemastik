@@ -185,6 +185,7 @@
       "required": ["valid", "missing_fields"],
       "properties": {
         "valid": { "type": "boolean" },
+        "required_documents": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
         "missing_fields": {
           "type": "array",
           "maxItems": 20,

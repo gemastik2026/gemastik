@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUp, Hand, MessageSquareText, Paperclip, Plus, X } from "lucide-react";
+import { ArrowUp, ClipboardList, Hand, MessageSquareText, Paperclip, Plus, X } from "lucide-react";
 import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,9 +27,12 @@ import type { PromptDescriptor } from "@/lib/gov-agent/contracts";
 import { ReviewCard } from "./review-card";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
+import { FormPanel } from "./form-panel";
+import type { FormRuntime } from "./use-form-draft";
 
 type GovAgentDialogProps = {
   state: GovAgentClientState;
+  form: FormRuntime;
   startInConversation?: boolean;
   onClose: () => void;
   onSend: (text: string, attachmentIds?: string[]) => void;
@@ -44,6 +47,9 @@ type GovAgentDialogProps = {
   onCancelReview?: (operationId: string) => void;
   onDecidePrompt?: (prompt: PromptDescriptor, accepted: boolean) => void;
   onEndService?: () => void;
+  onSaveAppField: (fieldKey: string, value: string) => Promise<boolean>;
+  onAppContext: (text: string) => void;
+  onClearFormFocus: () => void;
 };
 
 const FOCUSABLE =
@@ -127,6 +133,7 @@ function promptToChatMessage(prompt: PromptDescriptor): string {
 
 export function GovAgentDialog({
   state,
+  form,
   startInConversation = false,
   onClose,
   onSend,
@@ -141,9 +148,13 @@ export function GovAgentDialog({
   onCancelReview,
   onDecidePrompt,
   onEndService,
+  onSaveAppField,
+  onAppContext,
 }: GovAgentDialogProps) {
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [view, setView] = useState<"chat" | "form">("chat");
+  const [failedDraftId, setFailedDraftId] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
@@ -183,6 +194,11 @@ export function GovAgentDialog({
   useEffect(() => {
     messageEndRef.current?.scrollIntoView({ block: "nearest" });
   }, [conversation?.messages, draftAssistant, isStreaming]);
+
+  const appFailed = failedDraftId !== null && failedDraftId === form.view?.draftId;
+  const hasForm =
+    form.status === "ready" && Boolean(form.view?.definition.uiResource) && !appFailed;
+  const effectiveView = hasForm ? view : "chat";
 
   function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;
@@ -349,249 +365,348 @@ export function GovAgentDialog({
           </AlertDialogContent>
         </AlertDialog>
 
-        <div
-          className={`gov-agent-dialog__body${
-            hasConversation ? " gov-agent-dialog__body--conversation" : ""
-          }`}
-        >
-          {!hasConversation ? (
-            <div className="gov-agent-dialog__intro">
-              <section className="gov-agent-welcome" aria-labelledby="welcome-title">
-                <div className="gov-agent-welcome__copy">
-                  <h3 id="welcome-title">
-                    Halo! <Hand className="wave-icon" aria-hidden="true" />
-                  </h3>
-                  <p>
-                    Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten Bojonegoro.
-                  </p>
-                  <p>
-                    Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi terbaik
-                    dengan cepat dan mudah.
-                  </p>
-                </div>
-                <div className="gov-agent-welcome__mascot-viewport">
-                  <Image
-                    className="gov-agent-welcome__mascot"
-                    src="/images/gov-agent-mascot.png"
-                    alt="Mascot Gov-Agent melambaikan tangan"
-                    width={1254}
-                    height={1254}
-                    priority
-                  />
-                </div>
-              </section>
-
-              <section className="gov-agent-topics" aria-labelledby="topic-title">
-                <h3 id="topic-title">Coba tanyakan tentang:</h3>
-                <div className="gov-agent-topics__grid">
-                  {SERVICE_TOPICS.map((topic) => (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      className="topic-card"
-                      disabled={isStreaming}
-                      aria-label={`${topic.title}: ${topic.description}`}
-                      onClick={() => {
-                        onSend(topic.prompt);
-                      }}
-                    >
-                      <span className={`topic-card__icon topic-card__icon--${topic.tone}`}>
-                        <ServiceIcon icon={topic.icon} />
-                      </span>
-                      <span className="topic-card__copy">
-                        <strong>{topic.title}</strong>
-                        <small>{topic.description}</small>
-                      </span>
-                      <span aria-hidden="true" className="topic-card__arrow">
-                        ›
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </div>
-          ) : null}
-
-          {hasConversation ? (
-            <section className="conversation" aria-label="Percakapan">
-              <div className="conversation__messages" aria-live="polite">
-                {conversation?.messages.map((msg) => (
-                  <div key={msg.id}>
-                    {msg.role === "user" ? (
-                      <div className="message message--user" data-testid="user-message">
-                        {msg.attachments.map((attachment) => (
-                          <MessageAttachment key={attachment.id} attachment={attachment} />
-                        ))}
-                        <p>{msg.content}</p>
-                      </div>
-                    ) : (
-                      <Message message={msg} error={null} />
-                    )}
-                  </div>
-                ))}
-                {conversation?.prompt && (
-                  <div data-testid="workflow-prompt">
-                    {conversation.prompt.kind === "review_consent" ||
-                    conversation.prompt.kind === "review" ||
-                    conversation.prompt.kind === "confirmation" ||
-                    conversation.prompt.kind === "service_offer" ? (
-                      <ReviewCard
-                        prompt={conversation.prompt}
-                        disabled={isStreaming}
-                        onDecision={(accepted) =>
-                          onDecidePrompt?.(conversation.prompt as PromptDescriptor, accepted)
-                        }
-                        onCancel={() => {
-                          const prompt = conversation.prompt as PromptDescriptor;
-                          if (prompt.kind === "service_offer") {
-                            onDecidePrompt?.(prompt, false);
-                          } else if ("operationId" in prompt && prompt.operationId) {
-                            onCancelReview?.(prompt.operationId);
-                          }
-                        }}
-                        onEdit={() => inputRef.current?.focus()}
-                      />
-                    ) : (
-                      <Message
-                        message={{
-                          id: "workflow-prompt",
-                          role: "assistant",
-                          content: promptToChatMessage(conversation.prompt),
-                          status: "committed",
-                          citations: [],
-                          attachments: [],
-                        }}
-                        error={null}
-                      />
-                    )}
-                  </div>
-                )}
-                {draftAssistant && (
-                  <div key="draft">
-                    <Message
-                      message={{
-                        id: "draft",
-                        role: "assistant",
-                        content: draftAssistant.content,
-                        status: "committed",
-                        citations: draftAssistant.citations,
-                        attachments: [],
-                      }}
-                      error={null}
-                    />
-                  </div>
-                )}
-                {isStreaming && latestToolStatus && (
-                  <p
-                    className={`message message--tool message--tool-${latestToolStatus[1]}`}
-                    data-testid="tool-status"
-                    role="status"
-                  >
-                    <span className="message__tool-dot" aria-hidden="true" />
-                    {toolStatusLabel(latestToolStatus[0], latestToolStatus[1])}
-                  </p>
-                )}
-                {isStreaming && !draftAssistant?.content && (
-                  <p className="message message--typing" data-testid="typing-indicator">
-                    Gov-Agent sedang menyiapkan jawaban…
-                  </p>
-                )}
-                {error && (
-                  <div className="turn-error" data-testid="turn-error">
-                    <Message
-                      message={{
-                        id: "error",
-                        role: "assistant",
-                        content: "",
-                        status: "failed",
-                        citations: [],
-                        attachments: [],
-                      }}
-                      error={error}
-                      onRetry={isVersionConflict ? undefined : onRetry}
-                    />
-                    {isVersionConflict && onReload && (
-                      <button
-                        className="prompt__retry"
-                        type="button"
-                        aria-label="Muat ulang"
-                        onClick={onReload}
-                      >
-                        <span>Muat Ulang</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                <div ref={messageEndRef} />
-              </div>
-            </section>
-          ) : null}
-
-          <form
-            className="gov-agent-composer"
-            onDragOver={(event) => {
-              event.preventDefault();
-            }}
-            onDrop={handleDrop}
-            onPaste={handlePaste}
-            onSubmit={(event) => {
-              event.preventDefault();
-              submitDraft();
-            }}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={ATTACHMENT_ACCEPT}
-              className="gov-agent-composer__file-input"
-              onChange={handleFilePick}
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-            <div className="gov-agent-composer__field">
-              <AttachmentList
-                attachments={attachments}
-                onCancel={onCancelAttachment ?? (() => {})}
-                onDelete={onDeleteAttachment ?? (() => {})}
-                onRetry={onRetryAttachment ?? (() => {})}
-              />
-              <textarea
-                ref={inputRef}
-                value={draft}
-                rows={1}
-                maxLength={500}
-                placeholder="Ketik pertanyaan Anda di sini…"
-                aria-label="Ketik pertanyaan Anda"
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    submitDraft();
-                  }
-                }}
-              />
-              <button
-                className="icon-button gov-agent-composer__attachment"
-                type="button"
-                aria-label="Lampirkan berkas"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Paperclip aria-hidden="true" size={21} />
-              </button>
-              <span className="gov-agent-composer__count">{draft.length}/500</span>
-            </div>
+        {hasForm ? (
+          <nav className="gov-agent-tabs" role="tablist" aria-label="Tampilan Gov-Agent">
             <button
-              className="gov-agent-composer__send"
-              type="submit"
-              aria-label="Kirim pesan"
-              disabled={!canSend}
+              type="button"
+              role="tab"
+              id="gov-agent-tab-chat"
+              aria-selected={effectiveView === "chat"}
+              aria-controls="gov-agent-panel-chat"
+              className={`gov-agent-tabs__button${effectiveView === "chat" ? " is-active" : ""}`}
+              onClick={() => {
+                setView("chat");
+              }}
             >
-              <ArrowUp aria-hidden="true" size={22} />
+              <MessageSquareText size={16} aria-hidden="true" /> Chat
             </button>
-          </form>
+            <button
+              type="button"
+              role="tab"
+              id="gov-agent-tab-form"
+              aria-selected={effectiveView === "form"}
+              aria-controls="gov-agent-panel-form"
+              className={`gov-agent-tabs__button${effectiveView === "form" ? " is-active" : ""}`}
+              disabled={form.status !== "ready"}
+              onClick={() => {
+                setView("form");
+              }}
+            >
+              <ClipboardList size={16} aria-hidden="true" /> Formulir
+            </button>
+          </nav>
+        ) : null}
+
+        <div className="gov-agent-dialog__panels">
+          <div
+            id="gov-agent-panel-chat"
+            role="tabpanel"
+            aria-labelledby="gov-agent-tab-chat"
+            className={`gov-agent-dialog__chat-panel${effectiveView === "chat" ? " is-active" : ""}${
+              hasForm ? "" : " gov-agent-dialog__chat-panel--full"
+            }`}
+          >
+            <div
+              className={`gov-agent-dialog__body${
+                hasConversation ? " gov-agent-dialog__body--conversation" : ""
+              }`}
+            >
+              {!hasConversation ? (
+                <div className="gov-agent-dialog__intro">
+                  <section className="gov-agent-welcome" aria-labelledby="welcome-title">
+                    <div className="gov-agent-welcome__copy">
+                      <h3 id="welcome-title">
+                        Halo! <Hand className="wave-icon" aria-hidden="true" />
+                      </h3>
+                      <p>
+                        Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten
+                        Bojonegoro.
+                      </p>
+                      <p>
+                        Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi terbaik
+                        dengan cepat dan mudah.
+                      </p>
+                    </div>
+                    <div className="gov-agent-welcome__mascot-viewport">
+                      <Image
+                        className="gov-agent-welcome__mascot"
+                        src="/images/gov-agent-mascot.png"
+                        alt="Mascot Gov-Agent melambaikan tangan"
+                        width={1254}
+                        height={1254}
+                        priority
+                      />
+                    </div>
+                  </section>
+
+                  <section className="gov-agent-topics" aria-labelledby="topic-title">
+                    <h3 id="topic-title">Coba tanyakan tentang:</h3>
+                    <div className="gov-agent-topics__grid">
+                      {SERVICE_TOPICS.map((topic) => (
+                        <button
+                          key={topic.id}
+                          type="button"
+                          className="topic-card"
+                          disabled={isStreaming}
+                          aria-label={`${topic.title}: ${topic.description}`}
+                          onClick={() => {
+                            onSend(topic.prompt);
+                          }}
+                        >
+                          <span className={`topic-card__icon topic-card__icon--${topic.tone}`}>
+                            <ServiceIcon icon={topic.icon} />
+                          </span>
+                          <span className="topic-card__copy">
+                            <strong>{topic.title}</strong>
+                            <small>{topic.description}</small>
+                          </span>
+                          <span aria-hidden="true" className="topic-card__arrow">
+                            ›
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+              ) : null}
+
+              {hasConversation ? (
+                <section className="conversation" aria-label="Percakapan">
+                  <div className="conversation__messages" aria-live="polite">
+                    {conversation?.messages.map((msg) => (
+                      <div key={msg.id}>
+                        {msg.role === "user" ? (
+                          <div className="message message--user" data-testid="user-message">
+                            {msg.attachments.map((attachment) => (
+                              <MessageAttachment key={attachment.id} attachment={attachment} />
+                            ))}
+                            <p>{msg.content}</p>
+                          </div>
+                        ) : (
+                          <Message message={msg} error={null} />
+                        )}
+                      </div>
+                    ))}
+                    {conversation?.prompt && (
+                      <div data-testid="workflow-prompt">
+                        {conversation.prompt.kind === "review_consent" ||
+                        conversation.prompt.kind === "review" ||
+                        conversation.prompt.kind === "confirmation" ||
+                        conversation.prompt.kind === "service_offer" ? (
+                          <ReviewCard
+                            prompt={conversation.prompt}
+                            disabled={isStreaming}
+                            onDecision={(accepted) =>
+                              onDecidePrompt?.(conversation.prompt as PromptDescriptor, accepted)
+                            }
+                            onCancel={() => {
+                              const prompt = conversation.prompt as PromptDescriptor;
+                              if (prompt.kind === "service_offer") {
+                                onDecidePrompt?.(prompt, false);
+                              } else if ("operationId" in prompt && prompt.operationId) {
+                                onCancelReview?.(prompt.operationId);
+                              }
+                            }}
+                            onEdit={() => inputRef.current?.focus()}
+                          />
+                        ) : (
+                          <Message
+                            message={{
+                              id: "workflow-prompt",
+                              role: "assistant",
+                              content: promptToChatMessage(conversation.prompt),
+                              status: "committed",
+                              citations: [],
+                              attachments: [],
+                            }}
+                            error={null}
+                          />
+                        )}
+                      </div>
+                    )}
+                    {draftAssistant && (
+                      <div key="draft">
+                        <Message
+                          message={{
+                            id: "draft",
+                            role: "assistant",
+                            content: draftAssistant.content,
+                            status: "committed",
+                            citations: draftAssistant.citations,
+                            attachments: [],
+                          }}
+                          error={null}
+                        />
+                      </div>
+                    )}
+                    {isStreaming && latestToolStatus && (
+                      <p
+                        className={`message message--tool message--tool-${latestToolStatus[1]}`}
+                        data-testid="tool-status"
+                        role="status"
+                      >
+                        <span className="message__tool-dot" aria-hidden="true" />
+                        {toolStatusLabel(latestToolStatus[0], latestToolStatus[1])}
+                      </p>
+                    )}
+                    {isStreaming && !draftAssistant?.content && (
+                      <p className="message message--typing" data-testid="typing-indicator">
+                        Gov-Agent sedang menyiapkan jawaban…
+                      </p>
+                    )}
+                    {error && (
+                      <div className="turn-error" data-testid="turn-error">
+                        <Message
+                          message={{
+                            id: "error",
+                            role: "assistant",
+                            content: "",
+                            status: "failed",
+                            citations: [],
+                            attachments: [],
+                          }}
+                          error={error}
+                          onRetry={isVersionConflict ? undefined : onRetry}
+                        />
+                        {isVersionConflict && onReload && (
+                          <button
+                            className="prompt__retry"
+                            type="button"
+                            aria-label="Muat ulang"
+                            onClick={onReload}
+                          >
+                            <span>Muat Ulang</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div ref={messageEndRef} />
+                  </div>
+                </section>
+              ) : null}
+            </div>
+
+            {appFailed ? (
+              <p className="form-panel__muted" role="status">
+                Formulir sedang tidak tersedia. Anda bisa melanjutkan lewat chat.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFailedDraftId(null);
+                  }}
+                >
+                  Coba lagi
+                </button>
+              </p>
+            ) : null}
+            <form
+              className="gov-agent-composer"
+              onDragOver={(event) => {
+                event.preventDefault();
+              }}
+              onDrop={handleDrop}
+              onPaste={handlePaste}
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitDraft();
+              }}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                className="gov-agent-composer__file-input"
+                onChange={handleFilePick}
+                aria-hidden="true"
+                tabIndex={-1}
+              />
+              <div className="gov-agent-composer__field">
+                <AttachmentList
+                  attachments={attachments}
+                  onCancel={onCancelAttachment ?? (() => {})}
+                  onDelete={onDeleteAttachment ?? (() => {})}
+                  onRetry={onRetryAttachment ?? (() => {})}
+                />
+                <textarea
+                  ref={inputRef}
+                  value={draft}
+                  rows={1}
+                  maxLength={500}
+                  placeholder="Ketik pertanyaan Anda di sini…"
+                  aria-label="Ketik pertanyaan Anda"
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      submitDraft();
+                    }
+                  }}
+                />
+                <button
+                  className="icon-button gov-agent-composer__attachment"
+                  type="button"
+                  aria-label="Lampirkan berkas"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Paperclip aria-hidden="true" size={21} />
+                </button>
+                <span className="gov-agent-composer__count">{draft.length}/500</span>
+              </div>
+              <button
+                className="gov-agent-composer__send"
+                type="submit"
+                aria-label="Kirim pesan"
+                disabled={!canSend}
+              >
+                <ArrowUp aria-hidden="true" size={22} />
+              </button>
+            </form>
+          </div>
+          {hasForm ? (
+            <div
+              id="gov-agent-panel-form"
+              role="tabpanel"
+              aria-labelledby="gov-agent-tab-form"
+              className={`gov-agent-dialog__form-panel${effectiveView === "form" ? " is-active" : ""}`}
+            >
+              {form.status === "ready" ? (
+                <FormPanel
+                  form={form}
+                  conversationId={conversation?.conversationId ?? ""}
+                  active={effectiveView === "form"}
+                  onSaveAppField={onSaveAppField}
+                  onAppContext={onAppContext}
+                  onShowChat={() => {
+                    setView("chat");
+                  }}
+                  onAppUnavailable={() => {
+                    setFailedDraftId(form.view?.draftId ?? null);
+                    setView("chat");
+                  }}
+                />
+              ) : (
+                <section className="form-panel form-panel--state" aria-label="Formulir">
+                  <p>
+                    {form.status === "loading"
+                      ? "Menyiapkan formulir…"
+                      : "Formulir belum tersedia untuk layanan ini. Lanjutkan melalui chat."}
+                  </p>
+                  <button
+                    type="button"
+                    className="form-panel__link"
+                    onClick={() => {
+                      setView("chat");
+                    }}
+                  >
+                    Kembali ke chat
+                  </button>
+                </section>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

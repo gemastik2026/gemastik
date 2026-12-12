@@ -61,6 +61,7 @@ import {
   type ServicePlanItem,
   type ServicePlanStatus,
 } from "./service-registry.service";
+import { FormDraftsService } from "./form-drafts.service";
 import {
   documentsFromAttachments,
   documentPolicyIssues,
@@ -99,6 +100,7 @@ type AttachmentRow = {
   object_iv: string;
   object_authentication_tag: string;
   expires_at: Date;
+  upload_purpose: "chat" | "form_requirement";
 };
 
 type AttachmentArtifactRow = {
@@ -137,6 +139,36 @@ type RunControl = {
   publicState: PublicWorkflowState | null;
   mutationResult: { status: "submitted" | "unknown"; ticketNumber?: string } | null;
   serviceEnded: boolean;
+};
+
+type FormFieldState = {
+  path: string;
+  label: string;
+  group: string;
+  control: string;
+  required: boolean;
+  options: Array<{ value: string; label: string }>;
+  hint: string | null;
+  maxLength: number | null;
+  aiHelp: string[];
+  aiWritable: boolean;
+  readOnly: boolean;
+  secret: boolean;
+  writeAllowed: boolean;
+};
+
+type FormState = {
+  draftId: string;
+  revision: number;
+  operation: string;
+  frozen: boolean;
+  fields: FormFieldState[];
+  values: Record<string, unknown>;
+  documents: Record<
+    string,
+    { displayName: string; detectedMime: string | null; byteSize: number; eligible: boolean }
+  >;
+  aiHelp: boolean;
 };
 
 const NO_EVIDENCE_TEXT =
@@ -256,6 +288,7 @@ export class AgentRuntimeService {
     private readonly operations: AgentOperationsService,
     private readonly skills: SkillRuntimeLoader,
     private readonly services: ServiceRegistryService,
+    private readonly forms: FormDraftsService,
     configService: ConfigService,
   ) {
     this.config = configService.getOrThrow<AppConfig>("app");
@@ -371,7 +404,8 @@ export class AgentRuntimeService {
     if (uniqueIds.length === 0) return [];
     const rows = await this.dataSource.query<AttachmentRow[]>(
       `select id, display_name, detected_mime, declared_mime, byte_size, state,
-              object_ref, object_iv, object_authentication_tag, expires_at
+              object_ref, object_iv, object_authentication_tag, expires_at,
+              upload_purpose
          from public.agent_attachments
         where conversation_id = $1 and id = any($2::uuid[])`,
       [conversationId, uniqueIds],
@@ -395,6 +429,13 @@ export class AgentRuntimeService {
       }
       if (row.expires_at.getTime() <= Date.now()) {
         if (strict) throw new AppError(400, "INVALID_REQUEST");
+        continue;
+      }
+      if (row.upload_purpose === "form_requirement") {
+        // Requirement documents stay outside model context, chat history, and
+        // automatic attachment selection. A separate, consented read action is
+        // the only path that may expose their text.
+        if (strict) throw new AppError(403, "SCOPE_VIOLATION");
         continue;
       }
       if (row.state !== "ready" && row.state !== "attached_to_form") {
@@ -560,6 +601,7 @@ export class AgentRuntimeService {
     tools: AgentMcpTool[];
     activeService: ActiveService | null;
     plan: ServicePlanItem[];
+    form: FormState | null;
   }): string {
     const active = input.catalog.at(0) ?? null;
     const skillInstructions = active?.instructions.trim()
@@ -587,6 +629,7 @@ export class AgentRuntimeService {
             `- Instansi: ${active.institutionName}`,
             "- Instruksi dan tool di bawah hanya berlaku untuk layanan aktif ini.",
             "- Gunakan search_services bila warga ingin mencari layanan lain; gunakan offer_service untuk menawarkan layanan tersebut.",
+            "- Jika warga meminta cek status sementara layanan pengajuan masih aktif, jangan hanya menjelaskan atau bertanya apakah ingin beralih. Pada giliran yang sama panggil search_services untuk menemukan layanan status lalu offer_service agar kartu tawaran muncul. Jangan menjalankan tool status lintas layanan sebelum warga menyetujui kartu; klik kartu hanya mengaktifkan layanan.",
             "- Gunakan end_service hanya setelah warga menyatakan selesai dengan layanan ini.",
           ].join("\n")
         : SERVICE_SEARCH_RULES,
@@ -596,17 +639,80 @@ export class AgentRuntimeService {
             ...transactionLines,
             "Gunakan tool persiapan di atas untuk memeriksa isian dan menyusun draf. Jangan memanggil tool transaksi MCP secara langsung.",
             "Jika tool melaporkan isian valid tetapi dokumen wajib belum dipilih, minta berkas dari percakapan lalu panggil tool yang sama dengan attachments. Jika isian salah, perbaiki field sebelum meminta berkas.",
-            "Untuk koreksi satu field setelah draf tampil, panggil update_draft_field dengan fieldKey dan value baru; jangan mengirim atau mengulang semua data.",
+            input.form
+              ? "Untuk koreksi satu field saat formulir aktif, gunakan edit_form_fields dengan fieldKey dan value baru; jangan mengirim atau mengulang semua data."
+              : "Untuk koreksi satu field setelah draf tampil, panggil update_draft_field dengan fieldKey dan value baru; jangan mengirim atau mengulang semua data.",
             "Platform meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan eksplisit warga sebelum mengirim.",
             "Pilih lampiran hanya dari percakapan warga melalui argumen attachments; jangan mengarang berkas.",
             "Untuk status, gunakan tool baca status instansi yang tersedia.",
           ].join("\n")
         : "",
       servicePlanSummary(input.plan),
+      input.form
+        ? [
+            "## Formulir aktif",
+            `- Warga sedang mengisi formulir ${input.form.operation}. Gunakan get_form_state untuk membaca nilai yang diizinkan. Gunakan edit_form_fields hanya ketika warga meminta pengisian atau koreksi. Arahkan pengiriman ke tombol Kirim pada formulir.`,
+            "- Gunakan satu draf formulir untuk seluruh pengisian dan koreksi selama formulir aktif.",
+            "- Jangan menampilkan ulang NIK, email, nomor telepon, alamat, atau isi dokumen di jawaban chat. Data identitas dan dokumen persyaratan dibatasi dari konteks umum.",
+            "- Gunakan edit_form_fields sebagai satu-satunya jalur perubahan formulir. Untuk permintaan mengisi/merapikan seluruh draf, isi semua kolom yang diizinkan dan didukung fakta, termasuk kolom opsional yang relevan. Untuk permintaan terbatas, ubah hanya kolom yang diminta.",
+            "- Nilai tersimpan pada kolom sensitif tidak tersedia untukmu. Kamu boleh menuliskan nilai sensitif hanya bila warga memberikannya pada pesan atau berasal dari dokumen yang izin bacanya sudah diberikan.",
+            "- Jika fakta yang dibutuhkan belum ada, tanyakan kepada warga. Jangan mengarang isian.",
+            `- Skema kolom: ${input.form.fields
+              .map((field) => {
+                const options =
+                  field.options.length > 0
+                    ? ` opsi=${field.options.map((option) => option.value).join("|")}`
+                    : "";
+                const max = field.maxLength !== null ? ` maks=${String(field.maxLength)}` : "";
+                const flags = [
+                  field.writeAllowed ? "ai-writable" : "ai-terkunci",
+                  field.secret ? "sensitif" : "",
+                  field.readOnly ? "read-only" : "",
+                ]
+                  .filter(Boolean)
+                  .join(",");
+                return `${field.path} (${field.label}; ${field.control}; ${flags}${options}${max}${field.hint ? `; petunjuk=${field.hint}` : ""})`;
+              })
+              .join(", ")}.`,
+            "- Jika kolom diblokir atau invalid, jelaskan kolom itu saja; kolom lain yang berhasil tetap tersimpan.",
+            "- Rujukan seperti \"bagian ini\" hanya memakai fokus formulir; jangan menganggap fokus sebagai izin mengubah kolom lain.",
+            Object.keys(input.form.documents).length > 0
+              ? `- Dokumen persyaratan tersimpan: ${Object.entries(input.form.documents)
+                  .map(([key, document]) => `${key} (${document.displayName})`)
+                  .join(", ")}. Isi dokumen tidak tersedia tanpa izin baca terpisah.`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : "",
       skillInstructions,
     ]
       .filter(Boolean)
       .join("\n\n");
+  }
+
+  private async liveForm(conversationId: string, bindingHash: string): Promise<FormState | null> {
+    const state = await this.forms
+      .formState({ conversationId, bindingHash, includeSecrets: false })
+      .catch(() => null);
+    return state as FormState | null;
+  }
+
+  private formAssistInstruction(input: {
+    action: "draft" | "formalize" | "shorten" | "explain" | "read_document";
+    fieldKey: string;
+    text?: string;
+  }): string {
+    if (input.action === "read_document") {
+      return `\n\n[Warga memberi izin membaca dokumen persyaratan ${input.fieldKey} untuk membantu mengisi formulir. Panggil read_form_document untuk field tersebut, gunakan hanya data yang benar-benar terbaca, lalu edit_form_fields untuk kolom yang diizinkan. Jangan menyalin isi dokumen ke balasan chat; minta warga memeriksa isian. Jika dokumen belum siap atau tidak dapat dibaca, jelaskan bahwa pengisian manual tetap tersedia.]`;
+    }
+    const actionLabel: Record<"draft" | "formalize" | "shorten" | "explain", string> = {
+      draft: "Bantu tulis",
+      formalize: "Perbaiki bahasa menjadi lebih formal",
+      shorten: "Persingkat",
+      explain: "Jelaskan kolom",
+    };
+    return `\n\n[Permintaan bantuan formulir: ${actionLabel[input.action]} untuk field ${input.fieldKey}. Panggil get_form_state, gunakan informasi yang diberikan warga, lalu edit_form_fields. Jika fakta kurang, tanyakan; jangan mengarang. Nyatakan perubahan tersimpan hanya bila tool mengonfirmasinya.${input.text ? ` Catatan warga: ${input.text}` : ""}]`;
   }
 
   private initialControl(): RunControl {
@@ -642,6 +748,7 @@ export class AgentRuntimeService {
     connections: AgentMcpConnection[];
     spaces: string[];
     conversationId: string;
+    bindingHash: string;
     agentId: string;
     institutionId: string | null;
     activeService: ActiveService | null;
@@ -654,6 +761,7 @@ export class AgentRuntimeService {
     gate: GateState;
     availableAttachments: LoadedAttachment[];
     turnId: string;
+    form: FormState | null;
   }): {
     agent: Agent;
     servers: ReturnType<AgentMcpLoader["mcpServer"]>[];
@@ -920,6 +1028,126 @@ export class AgentRuntimeService {
       );
     }
 
+    if (input.form?.aiHelp) {
+      platformTools.push(
+        sdkTool({
+          name: "get_form_state",
+          description:
+            "Baca skema formulir layanan aktif: path, label, tipe kontrol, opsi sah, petunjuk, batas panjang, izin tulis AI efektif, nilai non-sensitif, dan status dokumen. Nilai sensitif yang tersimpan tidak disertakan.",
+          parameters: z
+            .object({
+              includeSecrets: z.boolean().default(false),
+            })
+            .strict(),
+          execute: async () => {
+            const state = await this.forms
+              .formState({
+                conversationId: input.conversationId,
+                bindingHash: input.bindingHash,
+                draftId: input.form?.draftId ?? null,
+                includeSecrets: false,
+              })
+              .catch(() => null);
+            return state
+              ? JSON.stringify(state)
+              : "[Tidak ada formulir aktif. Minta warga membuka formulir layanan.]";
+          },
+        }),
+        sdkTool({
+          name: "read_form_document",
+          description:
+            "Baca dokumen persyaratan formulir hanya setelah warga memberi izin spesifik. Kembalikan teks yang terbaca bila tersedia. Jangan menyalin isi dokumen ke jawaban chat.",
+          parameters: z
+            .object({
+              fieldKey: z.string().min(1).max(80),
+            })
+            .strict(),
+          execute: async ({ fieldKey }) => {
+            try {
+              const result = await this.forms.readDocument({
+                conversationId: input.conversationId,
+                bindingHash: input.bindingHash,
+                draftId: input.form?.draftId ?? "",
+                fieldKey,
+              });
+              return JSON.stringify(result);
+            } catch (error) {
+              const code = error instanceof AppError ? error.code : "FORM_DOCUMENT_READ_FAILED";
+              return JSON.stringify({
+                status: "blocked",
+                code,
+                message:
+                  "Dokumen tidak dapat dibaca. Minta izin warga atau lanjutkan pengisian manual.",
+              });
+            }
+          },
+        }),
+        sdkTool({
+          name: "edit_form_fields",
+          description:
+            "Satu jalur pengisian formulir. Simpan semua kolom yang diizinkan untuk draf penuh, atau hanya kolom yang diminta untuk revisi terbatas. Gunakan fakta dari warga atau dokumen yang izin bacanya sudah diberikan. Setiap kolom divalidasi terpisah; kolom yang berhasil tetap tersimpan walau kolom lain diblokir.",
+          parameters: z
+            .object({
+              changes: z
+                .array(
+                  z
+                    .object({
+                      fieldKey: z.string().min(1).max(200),
+                      value: z.union([
+                        z.string().max(20_000),
+                        z.number(),
+                        z.boolean(),
+                        z.null(),
+                      ]),
+                    })
+                    .strict(),
+                )
+                .min(1)
+                .max(200),
+            })
+            .strict(),
+          execute: async ({ changes }) => {
+            const form = input.form;
+            if (!form || !form.aiHelp || form.frozen) {
+              return JSON.stringify({
+                savedFields: [],
+                rejected: changes.map(({ fieldKey }) => ({
+                  fieldKey,
+                  code: form?.frozen ? "FORM_DRAFT_FROZEN" : "FORM_AI_DISABLED",
+                  message: "Bantuan AI untuk formulir ini tidak dapat menyimpan perubahan.",
+                })),
+              });
+            }
+            try {
+              const result = await this.forms.patchAi({
+                conversationId: input.conversationId,
+                bindingHash: input.bindingHash,
+                draftId: form.draftId,
+                baseRevision: form.revision,
+                changes,
+              });
+              form.revision = result.revision;
+              return JSON.stringify(result);
+            } catch (error) {
+              const code = error instanceof AppError ? error.code : "FORM_FIELD_SAVE_FAILED";
+              return JSON.stringify({
+                revision: form.revision,
+                savedFields: [],
+                rejected: changes.map(({ fieldKey }) => ({
+                  fieldKey,
+                  code,
+                  message:
+                    code === "FORM_DRAFT_REVISION_CONFLICT"
+                      ? "Isian berubah di tab lain. Muat ulang formulir lalu coba lagi."
+                      : "Isian belum tersimpan. Minta warga memeriksa formulir.",
+                })),
+              });
+            }
+          },
+        }),
+      );
+    }
+
     if (input.catalog.some((skill) => skill.resources.length > 0)) {
       platformTools.push(
         sdkTool({
@@ -1006,6 +1234,7 @@ export class AgentRuntimeService {
         description: `Siapkan ${review.serviceName} untuk ${tool.connectionName}. Panggil segera setelah data warga tersedia; jika isian valid tetapi berkas wajib belum dipilih, minta berkas lalu panggil tool ini lagi. Platform memvalidasi draf, meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan warga sebelum mengirim. Lampiran boleh dikosongkan bila percakapan hanya memiliki satu berkas wajib yang baru dikirim.`,
         parameters: parameters as never,
         execute: async (raw: unknown) => {
+          if (input.form) return "[Arahkan warga menggunakan tombol pengiriman di formulir.]";
           if (!toolAllowed(tool.connectionId, tool.name)) {
             this.emitTool(sink, platformToolName, "failed");
             return "[Akses layanan sudah berubah. Minta warga memilih layanan kembali sebelum melanjutkan.]";
@@ -1326,6 +1555,16 @@ export class AgentRuntimeService {
               if (!toolAllowed(transaction.connection.id, transaction.tool.name)) {
                 return "[Akses layanan sudah berubah. Minta warga memilih layanan kembali.]";
               }
+              if (
+                !transaction.review.fields.some(
+                  (field) => field.path === fieldKey || field.path.split(".").at(-1) === fieldKey,
+                )
+              ) {
+                return `[Field ${fieldKey} tidak dikenal pada layanan ini.]`;
+              }
+              if (input.form) {
+                return "[Gunakan edit_form_fields untuk kolom formulir yang diizinkan.]";
+              }
               const existing = await this.operations.active(
                 input.conversationId,
                 activeEntry.skillId,
@@ -1454,6 +1693,7 @@ export class AgentRuntimeService {
         tools: toolsForInstructions,
         activeService: input.activeService,
         plan: input.plan,
+        form: input.form,
       }),
       model: govAgentModelInstance(),
       modelSettings: {
@@ -1530,6 +1770,33 @@ export class AgentRuntimeService {
     } finally {
       await Promise.allSettled(input.servers.map((server) => server.close()));
     }
+  }
+
+  private async explainSelectedService(entry: SkillCatalogEntry, signal: AbortSignal): Promise<string> {
+    try {
+      const agent = new Agent({
+        name: "gov-service-introduction",
+        model: govAgentModelInstance(),
+        instructions:
+          "Jelaskan layanan dalam bahasa Indonesia yang ramah dan singkat. Sebutkan tujuan layanan, persyaratan utama yang tercantum, dan langkah pertama warga. Gunakan data layanan sebagai sumber fakta. Jangan mengklaim sudah membuka formulir, mendaftarkan permohonan, atau mengirim data. Hindari istilah internal dan jangan mengarang persyaratan.",
+      });
+      const result = await run(
+        agent,
+        JSON.stringify({
+          layanan: entry.name,
+          instansi: entry.institutionName,
+          ringkasan: entry.description,
+          panduan: entry.instructions,
+        }),
+        { maxTurns: 1, signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]) },
+      );
+      if (typeof result.finalOutput === "string" && result.finalOutput.trim()) {
+        return result.finalOutput.trim();
+      }
+    } catch {
+      // Service activation remains usable when the model cannot provide a summary.
+    }
+    return entry.description;
   }
 
   private promptState(
@@ -1892,13 +2159,59 @@ export class AgentRuntimeService {
       .join("");
   }
 
-  private draftNote(operation: AgentOperationRow | null): string {
+  private redactFormPayload(
+    payload: Record<string, unknown>,
+    form: FormState | null,
+  ): Record<string, unknown> {
+    if (!form) return payload;
+    const secret = new Set(form.fields.filter((field) => field.secret).map((field) => field.path));
+    const redact = (value: unknown, prefix = ""): unknown => {
+      if (Array.isArray(value)) return value.map((entry) => redact(entry, prefix));
+      if (!value || typeof value !== "object") return value;
+      const output: Record<string, unknown> = {};
+      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+        const path = prefix ? `${prefix}.${key}` : key;
+        if (secret.has(path) || secret.has(key)) continue;
+        output[key] = redact(entry, path);
+      }
+      return output;
+    };
+    return redact(payload) as Record<string, unknown>;
+  }
+
+  /**
+   * The confirmation message may be outside the short history window, so the
+   * latest official ticket is read directly from stored operations. No new
+   * database table is needed and the public conversation contract is kept.
+   */
+  private async latestTicketNote(conversationId: string): Promise<string> {
+    const rows = await this.dataSource.query<
+      Array<{ service_name: string | null; operation: string; result: Record<string, unknown> | null }>
+    >(
+      `select service_name, operation, result
+         from public.agent_operations
+        where conversation_id = $1
+          and state = 'submitted'
+          and result->>'ticketNumber' is not null
+        order by updated_at desc
+        limit 1`,
+      [conversationId],
+    );
+    const row = rows.at(0);
+    const ticket = row?.result?.ticketNumber;
+    if (!row || typeof ticket !== "string" || ticket.length === 0) return "";
+    const service = row.service_name ?? row.operation;
+    return `\n\n[Tiket resmi terakhir pada percakapan ini: layanan ${service}, nomor ${ticket}. Jika warga menyebut nomor tiket lain, gunakan tiket yang disebutnya. Jangan mengarang nomor tiket.]`;
+  }
+
+  private draftNote(operation: AgentOperationRow | null, form: FormState | null): string {
     if (!operation) return "";
     if (["submitted", "cancelled", "failed", "unknown"].includes(operation.state)) return "";
     if (operation.expires_at && operation.expires_at.getTime() <= Date.now()) return "";
+    const payload = form ? this.redactFormPayload(operation.payload, form) : operation.payload;
     return `\n\n[Draf layanan {${operation.service_name ?? operation.operation}} masih tersimpan di server. Operasi: ${
       operation.operation
-    }. Payload: ${JSON.stringify(operation.payload)}. Lampiran: ${JSON.stringify(
+    }. Payload: ${JSON.stringify(payload)}. Lampiran: ${JSON.stringify(
       operation.attachments,
     )}. Jika warga ingin melanjutkan, validasi ulang data lalu tampilkan review baru; jangan mengirim tanpa keputusan warga.]`;
   }
@@ -1961,6 +2274,7 @@ export class AgentRuntimeService {
     let userMessageText: string | null = null;
     let currentAttachmentIds: string[] = [];
     const control = this.initialControl();
+    const ticketNote = await this.latestTicketNote(input.conversationId).catch(() => "");
 
     try {
       ensureAgentsSdkBootstrap(this.config);
@@ -2024,9 +2338,32 @@ export class AgentRuntimeService {
       }
       if (activeOperation) control.operationId = activeOperation.id;
       const currentTurn = input.request.input;
+      const turnText =
+        currentTurn.type === "message"
+          ? currentTurn.text
+          : currentTurn.type === "form_assist"
+            ? `${currentTurn.action} ${currentTurn.fieldKey}`
+            : null;
+      const turnAttachmentIds = currentTurn.type === "message" ? currentTurn.attachmentIds : [];
+      const formAssist = currentTurn.type === "form_assist" ? currentTurn : null;
+      const formContextNote =
+        currentTurn.type === "message"
+          ? [
+              currentTurn.formFocus
+                ? `[Fokus formulir: ${currentTurn.formFocus}. Gunakan hanya sebagai rujukan bagian; jangan mengubah kolom tanpa permintaan warga.]`
+                : "",
+              currentTurn.appContext
+                ? `[Konteks aplikasi formulir dari warga: ${currentTurn.appContext}]`
+                : "",
+            ]
+              .filter(Boolean)
+              .join("\n")
+          : "";
       if (currentTurn.type === "message") {
         userMessageText = currentTurn.text;
         currentAttachmentIds = currentTurn.attachmentIds;
+      } else if (formAssist) {
+        userMessageText = `${formAssist.action === "explain" ? "Jelaskan kolom" : "Bantu tulis"} ${formAssist.fieldKey}.`;
       }
 
       const decision =
@@ -2099,7 +2436,9 @@ export class AgentRuntimeService {
           assistantText = previousName
             ? `Layanan ${activeService.name} dari ${activeService.institution} aktif menggantikan ${previousName}.`
             : `Layanan ${activeService.name} dari ${activeService.institution} aktif.`;
-          if (!activeEntry) {
+          if (activeEntry) {
+            assistantText += ` ${await this.explainSelectedService(activeEntry, input.signal)}`;
+          } else {
             assistantText +=
               " Namun revisi layanan aktif tidak dapat dimuat saat ini; cari ulang layanan sebelum melanjutkan.";
           }
@@ -2411,7 +2750,7 @@ export class AgentRuntimeService {
       } else if (
         gate.pendingPrompt &&
         gate.pendingPrompt.kind !== "service_offer" &&
-        currentTurn.type === "message" &&
+        (currentTurn.type === "message" || currentTurn.type === "form_assist") &&
         activeOperation
       ) {
         // Editing a draft: give the model the current server-side payload and
@@ -2422,19 +2761,21 @@ export class AgentRuntimeService {
         gate = initialGateState();
         publicState = "active";
         sink.emit({ version: 1, type: "state", state: publicState });
-        userMessageText = currentTurn.text;
-        currentAttachmentIds = currentTurn.attachmentIds;
+        userMessageText = turnText;
+        currentAttachmentIds = turnAttachmentIds;
         const attachments = await this.loadAttachments(
           input.conversationId,
-          currentTurn.attachmentIds,
+          turnAttachmentIds,
           true,
         );
+        const liveForm = await this.liveForm(input.conversationId, input.bindingHash);
         const available = await this.loadAttachments(
           input.conversationId,
           (
             await this.dataSource.query<Array<{ id: string }>>(
               `select id from public.agent_attachments
                 where conversation_id = $1 and state in ('ready', 'attached_to_form')
+                  and upload_purpose = 'chat'
                 order by created_at desc limit 20`,
               [input.conversationId],
             )
@@ -2447,6 +2788,7 @@ export class AgentRuntimeService {
           connections,
           spaces,
           conversationId: input.conversationId,
+          bindingHash: input.bindingHash,
           agentId: agent.id,
           institutionId: conversation.institution_id,
           activeService,
@@ -2459,10 +2801,13 @@ export class AgentRuntimeService {
           gate,
           availableAttachments: available,
           turnId,
+          form: liveForm,
         });
         const history = await this.loadHistory(input.conversationId);
         const draftInstruction = `\n\n[Draft pengajuan saat ini (server): ${JSON.stringify(
-          activeOperation.payload,
+          liveForm
+            ? this.redactFormPayload(activeOperation.payload, liveForm)
+            : activeOperation.payload,
         )}. Operasi: ${activeOperation.operation}. Lampiran: ${JSON.stringify(
           activeOperation.attachments,
         )}. Jika warga mengubah data, panggil tool persiapan ${activeOperation.operation} dengan payload lengkap yang sudah diperbarui.]`;
@@ -2472,11 +2817,13 @@ export class AgentRuntimeService {
           submitToolNames: built.submitToolNames,
           history,
           conversationId: input.conversationId,
-          currentText: `${currentTurn.text}${draftInstruction}${this.attachmentNote({
-            connections,
-            attachments,
-            activeEntry,
-          })}`,
+          currentText: `${turnText ?? ""}${formContextNote}${formAssist ? this.formAssistInstruction(formAssist) : ""}${draftInstruction}${ticketNote}${this.attachmentNote(
+            {
+              connections,
+              attachments,
+              activeEntry,
+            },
+          )}`,
           currentAttachments: attachments,
           includeImages: activeService === null,
           signal: input.signal,
@@ -2495,24 +2842,30 @@ export class AgentRuntimeService {
         if (currentTurn.type === "message") {
           userMessageText = currentTurn.text;
           currentAttachmentIds = currentTurn.attachmentIds;
+        } else if (formAssist) {
+          userMessageText = `${formAssist.action} ${formAssist.fieldKey}`;
         } else {
           userMessageText =
             currentTurn.type === "consent"
               ? `Consent ${currentTurn.accepted ? "accepted" : "declined"}.`
               : currentTurn.type === "review"
                 ? `Review ${currentTurn.accepted ? "accepted" : "declined"}.`
-                : `Confirmation ${currentTurn.accepted ? "accepted" : "declined"}.`;
+                : currentTurn.type === "confirmation"
+                  ? `Confirmation ${currentTurn.accepted ? "accepted" : "declined"}.`
+                  : `Aksi ${currentTurn.type}.`;
         }
         const attachments =
           currentTurn.type === "message"
             ? await this.loadAttachments(input.conversationId, currentTurn.attachmentIds, true)
             : [];
+        const liveForm = await this.liveForm(input.conversationId, input.bindingHash);
         const available = await this.loadAttachments(
           input.conversationId,
           (
             await this.dataSource.query<Array<{ id: string }>>(
               `select id from public.agent_attachments
                 where conversation_id = $1 and state in ('ready', 'attached_to_form')
+                  and upload_purpose = 'chat'
                 order by created_at desc limit 20`,
               [input.conversationId],
             )
@@ -2525,6 +2878,7 @@ export class AgentRuntimeService {
           connections,
           spaces,
           conversationId: input.conversationId,
+          bindingHash: input.bindingHash,
           agentId: agent.id,
           institutionId: conversation.institution_id,
           activeService,
@@ -2537,6 +2891,7 @@ export class AgentRuntimeService {
           gate,
           availableAttachments: available,
           turnId,
+          form: liveForm,
         });
         const history = await this.loadHistory(input.conversationId);
         const pendingCard =
@@ -2547,24 +2902,37 @@ export class AgentRuntimeService {
             ? gate.pendingPrompt.kind
             : null;
         const gateNote = pendingCard
-          ? `\n\n[Ada kartu ${pendingCard} yang masih sah. Jika warga hanya mengetik "ya", "ok", "setuju", atau sejenisnya tanpa data baru, jangan panggil tool persiapan; arahkan warga kembali ke tombol pada kartu yang sah. Jika warga mengoreksi satu field, panggil update_draft_field dengan fieldKey dan value baru; jangan panggil tool persiapan. Jika warga meminta layanan lain atau beralih layanan, panggil search_services lalu offer_service untuk layanan yang diminta; jangan menahan warga pada kartu review. Kartu lama akan ditolak setelah peralihan.]`
+          ? `\n\n[Ada kartu ${pendingCard} yang masih sah. Jika warga hanya mengetik "ya", "ok", "setuju", atau sejenisnya tanpa data baru, jangan panggil tool persiapan; arahkan warga kembali ke tombol pada kartu yang sah. ${
+              liveForm
+                ? "Jika warga mengoreksi satu field, panggil edit_form_fields dengan fieldKey dan value baru"
+                : "Jika warga mengoreksi satu field, panggil update_draft_field dengan fieldKey dan value baru"
+            }; jangan panggil tool persiapan. Jika warga meminta layanan lain atau beralih layanan, panggil search_services lalu offer_service untuk layanan yang diminta; jangan menahan warga pada kartu review. Kartu lama akan ditolak setelah peralihan.]`
           : "";
         const serviceNote = activeEntry
           ? gate.pendingPrompt?.kind === "service_offer"
             ? `\n\n[Ada tawaran layanan ${gate.pendingPrompt.serviceName} yang menunggu keputusan tombol. Pesan chat tidak mengaktifkan layanan.]`
-            : `${this.draftNote(activeOperation)}${gateNote}`
+            : `${this.draftNote(activeOperation, liveForm)}${gateNote}`
           : "";
+        const statusIntent =
+          currentTurn.type === "message" &&
+          /cek status|status (nomor )?tiket|status permohonan|cek tiket/i.test(currentTurn.text);
+        const statusOfferNote =
+          statusIntent && activeService && !/status/i.test(activeService.name)
+            ? `\n\n[Warga meminta status. Pada giliran ini panggil search_services untuk layanan status PPID lalu offer_service dengan serviceId hasilnya. Jangan hanya bertanya; kartu tawaran adalah konfirmasi peralihan. Jangan panggil tool status sebelum kartu diterima.]`
+            : "";
         assistantText = await this.runSdk({
           agent: built.agent,
           servers: built.servers,
           submitToolNames: built.submitToolNames,
           history,
           conversationId: input.conversationId,
-          currentText: `${userMessageText}${serviceNote}${reconciliationNote}${this.attachmentNote({
-            connections,
-            attachments,
-            activeEntry,
-          })}`,
+          currentText: `${userMessageText}${formContextNote}${formAssist ? this.formAssistInstruction(formAssist) : ""}${serviceNote}${reconciliationNote}${ticketNote}${statusOfferNote}${this.attachmentNote(
+            {
+              connections,
+              attachments,
+              activeEntry,
+            },
+          )}`,
           currentAttachments: attachments,
           includeImages: activeService === null,
           signal: input.signal,

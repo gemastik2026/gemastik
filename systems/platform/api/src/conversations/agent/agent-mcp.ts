@@ -16,6 +16,11 @@ import {
   type OperationClass,
   type ReviewMetadata,
 } from "./service-contract";
+import {
+  readFormContract,
+  readFormUiResource,
+  type FormContract,
+} from "./form-contract";
 
 type ConnectionRow = {
   id: string;
@@ -94,6 +99,8 @@ export type AgentMcpTool = {
   documentPolicy: DocumentPolicy;
   validationTool: string | null;
   reconcileTool: string | null;
+  formContract: FormContract | null;
+  formUiResource: string | null;
 };
 
 export type AgentMcpConnection = {
@@ -197,6 +204,8 @@ export class AgentMcpLoader {
         documentPolicy: readDocumentPolicy(metadata),
         validationTool: readStringMetadata(metadata, "gov.gemastik/validationTool"),
         reconcileTool: readStringMetadata(metadata, "gov.gemastik/reconcileTool"),
+        formContract: readFormContract(metadata),
+        formUiResource: readFormUiResource(metadata),
       });
       toolsByConnection.set(tool.connection_id, list);
     }
@@ -347,6 +356,10 @@ export class AgentMcpLoader {
     args: Record<string, unknown>,
   ): Promise<unknown> {
     return callTool(connection.secret, this.key, name, args);
+  }
+
+  credentialKey(): Buffer {
+    return this.key;
   }
 
   findTool(

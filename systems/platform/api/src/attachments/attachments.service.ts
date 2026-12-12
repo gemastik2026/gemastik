@@ -46,6 +46,9 @@ type AttachmentRow = {
   safe_failure_code: string | null;
   created_at: Date;
   updated_at: Date;
+  upload_purpose: "chat" | "form_requirement";
+  form_field_key: string | null;
+  upload_intent_request_hash: string | null;
 };
 
 function sha256(value: string | Uint8Array): string {
@@ -99,9 +102,19 @@ export class AttachmentsService {
     declaredMime: string;
     declaredBytes: number;
     idempotencyKey: string;
+    purpose?: "chat" | "form_requirement";
+    formFieldKey?: string | null;
   }): Promise<{ attachmentId: string; uploadUrl: string; expiresAt: string }> {
     if (input.declaredBytes > MAX_ATTACHMENT_FILE_BYTES) {
       throw new AppError(413, "FILE_TOO_LARGE");
+    }
+    const purpose = input.purpose ?? "chat";
+    const formFieldKey = purpose === "form_requirement" ? (input.formFieldKey ?? null) : null;
+    if (
+      purpose === "form_requirement" &&
+      (!formFieldKey || !/^[a-z][a-z0-9_]{0,79}$/.test(formFieldKey))
+    ) {
+      throw new AppError(400, "INVALID_REQUEST");
     }
     await this.assertConversation(input.conversationId, input.bindingHash);
 
@@ -110,6 +123,8 @@ export class AttachmentsService {
         displayName: input.displayName,
         declaredMime: input.declaredMime,
         declaredBytes: input.declaredBytes,
+        purpose,
+        formFieldKey,
       }),
     );
     const existing = await this.dataSource.query<AttachmentRow[]>(
@@ -119,7 +134,10 @@ export class AttachmentsService {
       [input.conversationId, input.idempotencyKey],
     );
     if (existing[0]) {
-      if (existing[0].state !== "uploading") {
+      if (
+        existing[0].state !== "uploading" ||
+        existing[0].upload_intent_request_hash !== requestHash
+      ) {
         throw new AppError(409, "UPLOAD_INTENT_CONFLICT");
       }
       const presigned = await this.storage.presignUpload({
@@ -146,8 +164,8 @@ export class AttachmentsService {
       `insert into public.agent_attachments
          (id, conversation_id, display_name, declared_mime, byte_size, checksum,
           state, object_ref, object_iv, object_authentication_tag, expires_at,
-          upload_intent_key, upload_intent_request_hash)
-       values ($1, $2, $3, $4, $5, $6, 'uploading', $7, $8, $9, $10, $11, $12)`,
+          upload_intent_key, upload_intent_request_hash, upload_purpose, form_field_key)
+       values ($1, $2, $3, $4, $5, $6, 'uploading', $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         id,
         input.conversationId,
@@ -161,6 +179,8 @@ export class AttachmentsService {
         expiresAt,
         input.idempotencyKey,
         requestHash,
+        purpose,
+        formFieldKey,
       ],
     );
 
@@ -251,7 +271,10 @@ export class AttachmentsService {
       ],
     );
 
-    if (PARSEABLE_DOCUMENT_MIMES.has(inspection.detectedMime)) {
+    if (
+      PARSEABLE_DOCUMENT_MIMES.has(inspection.detectedMime) &&
+      attachment.upload_purpose === "chat"
+    ) {
       await this.dataSource.query(
         `insert into public.agent_attachment_artifacts
            (attachment_id, processing_state, expires_at, location_summary)
@@ -285,6 +308,23 @@ export class AttachmentsService {
     );
     if (!attachment) throw new AppError(404, "NOT_FOUND");
     const mime = attachment.detected_mime ?? attachment.declared_mime;
+    if (attachment.upload_purpose === "form_requirement") {
+      // A requirement document is not model context. Its transport state is
+      // all the form needs; reading it for AI requires a separate consent.
+      return {
+        transportState:
+          attachment.state === "ready" || attachment.state === "attached_to_form"
+            ? "ready"
+            : attachment.state,
+        contextState: "unavailable" as const,
+        failureCode:
+          attachment.state === "ready" || attachment.state === "attached_to_form"
+            ? null
+            : attachment.safe_failure_code,
+        purpose: attachment.upload_purpose,
+        fieldKey: attachment.form_field_key,
+      };
+    }
     const transportState =
       attachment.state === "ready" || attachment.state === "attached_to_form"
         ? "ready"

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Formulir PPID</title>
+<style>
+  :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; color: #18233a; background: #f8fbff; font-size: 14px; }
+  header { margin-bottom: 14px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 0; color: #5d687b; font-size: 12px; line-height: 1.45; }
+  fieldset { border: 1px solid #dde7f5; border-radius: 12px; background: #fff; margin: 0 0 12px; padding: 12px; }
+  legend { padding: 0 6px; font-weight: 700; font-size: 12px; }
+  label { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; }
+  label:first-of-type { margin-top: 0; }
+  input, textarea, select { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 9px; border: 1px solid #c9d6e8; border-radius: 8px; font: inherit; font-size: 13px; background: #fff; }
+  textarea { min-height: 72px; resize: vertical; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button { border: 1px solid #1868db; border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button.primary { background: #1868db; color: #fff; }
+  button.ghost { background: #fff; color: #26364f; border-color: #c9d6e8; }
+  .status { min-height: 18px; margin-top: 8px; color: #5b2aa8; font-size: 12px; }
+  .docs { margin: 4px 0 0; padding-left: 18px; color: #536078; font-size: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="service">Formulir layanan</h1>
+  <p>Semua perubahan dari aplikasi ini berupa usulan. Terapkan dan kirim hanya dari halaman utama Gov-Agent.</p>
+</header>
+<main id="app" aria-live="polite">Menunggu data formulir…</main>
+<div class="status" id="status" role="status"></div>
+<script>
+(function () {
+  var groups = [];
+  var fields = [];
+  var values = {};
+  var root = document.getElementById("app");
+  var status = document.getElementById("status");
+
+  function post(message) {
+    parent.postMessage(message, "*");
+  }
+
+  function fieldValue(field) {
+    return values[field.path] == null ? "" : String(values[field.path]);
+  }
+
+  function render() {
+    root.textContent = "";
+    groups.forEach(function (group) {
+      var groupFields = fields.filter(function (field) { return field.group === group.id; });
+      if (groupFields.length === 0) return;
+      var set = document.createElement("fieldset");
+      var legend = document.createElement("legend");
+      legend.textContent = group.label;
+      set.appendChild(legend);
+      groupFields.forEach(function (field) {
+        var label = document.createElement("label");
+        label.textContent = field.label + (field.required ? " *" : "");
+        label.setAttribute("for", "f-" + field.path);
+        set.appendChild(label);
+        var control;
+        if (field.control === "textarea") {
+          control = document.createElement("textarea");
+        } else if (field.control === "select") {
+          control = document.createElement("select");
+          var empty = document.createElement("option");
+          empty.value = "";
+          empty.textContent = "Pilih…";
+          control.appendChild(empty);
+          (field.options || []).forEach(function (option) {
+            var item = document.createElement("option");
+            item.value = option.value;
+            item.textContent = option.label;
+            control.appendChild(item);
+          });
+        } else {
+          control = document.createElement("input");
+          control.type = field.control === "email" ? "email" : field.control === "tel" ? "tel" : "text";
+        }
+        control.id = "f-" + field.path;
+        control.value = fieldValue(field);
+        control.addEventListener("focus", function () {
+          post({ type: "gemastik/model-context", payload: { text: "Warga membahas kolom " + field.label + " (" + field.path + ") di aplikasi formulir PPID." } });
+        });
+        control.addEventListener("change", function () {
+          post({ type: "gemastik/form/propose", payload: { changes: [{ fieldKey: field.path, value: control.value }], reason: "Perubahan dari aplikasi formulir" } });
+          status.textContent = "Usulan dikirim ke Gov-Agent untuk diterapkan.";
+        });
+        set.appendChild(control);
+        if (field.hint) {
+          var hint = document.createElement("p");
+          hint.textContent = field.hint;
+          set.appendChild(hint);
+        }
+      });
+      root.appendChild(set);
+    });
+    var actions = document.createElement("div");
+    actions.className = "actions";
+    var refresh = document.createElement("button");
+    refresh.className = "ghost";
+    refresh.textContent = "Muat ulang state";
+    refresh.addEventListener("click", function () { post({ type: "gemastik/form/refresh" }); });
+    actions.appendChild(refresh);
+    root.appendChild(actions);
+    var notes = document.createElement("p");
+    notes.textContent = "Dokumen dan konfirmasi tetap dikelola Gov-Agent. Aplikasi ini tidak dapat mengirim transaksi.";
+    root.appendChild(notes);
+  }
+
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.type === "gemastik/app/init" || data.type === "gemastik/form/state") {
+      var payload = data.payload || {};
+      groups = Array.isArray(payload.groups) ? payload.groups : [];
+      fields = Array.isArray(payload.fields) ? payload.fields : [];
+      values = payload.values || {};
+      document.getElementById("service").textContent = payload.serviceName || "Formulir layanan";
+      render();
+    }
+  });
+  post({ type: "gemastik/app/ready" });
+})();
+</script>
+</body>
+</html>

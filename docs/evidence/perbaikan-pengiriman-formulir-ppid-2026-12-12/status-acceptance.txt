@@ -1,0 +1,10 @@
+PPID ticket to Status PPID acceptance
+Conversation: 45bc8db8-68a2-4217-846d-5ed8dac4955a
+
+[PASS] Permintaan status menampilkan kartu tawaran Status PPID
+[PASS] Menerima kartu hanya mengaktifkan layanan Status PPID
+[PASS] Status berikutnya memakai tiket dari percakapan
+[PASS] Tiket yang disebut eksplisit dipakai
+[PASS] Menolak kartu tidak mengaktifkan layanan atau menjalankan lookup
+
+SUMMARY 5/5

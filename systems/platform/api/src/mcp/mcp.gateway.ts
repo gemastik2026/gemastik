@@ -416,3 +416,30 @@ export async function callTool(
     client.callTool({ name, arguments: args }),
   );
 }
+
+/**
+ * Read a UI resource from the institution MCP server. Only `ui://` resources
+ * are accepted, and the caller decides whether the active service published
+ * this URI. Returned HTML is served in a sandboxed iframe; it never executes
+ * on the platform origin.
+ */
+export async function readUiResource(
+  connection: McpConnectionSecret,
+  key: Buffer,
+  uri: string,
+): Promise<{ uri: string; mimeType: string; text: string } | null> {
+  if (!uri.startsWith("ui://") || uri.length > 2_048) return null;
+  return withClient(connection, key, CALL_TIMEOUT_MS, async (client) => {
+    const result = await client.readResource({ uri });
+    const content = result.contents.find(
+      (entry): entry is { uri: string; text: string; mimeType?: string } =>
+        "text" in entry && typeof entry.text === "string" && entry.text.length > 0,
+    );
+    if (!content) return null;
+    return {
+      uri,
+      mimeType: content.mimeType ?? "text/html",
+      text: content.text,
+    };
+  });
+}

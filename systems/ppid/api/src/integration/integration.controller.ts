@@ -17,6 +17,7 @@ import type { Request, Response } from "express";
 import { memoryStorage } from "multer";
 import { InformationRequestDraftDto, ObjectionDraftDto } from "../common/dto";
 import { PpidHttpError } from "../common/errors";
+import { torRequiredForPurpose } from "../information-requests/information-request-policy";
 import {
   OBJECTION_KTP_POLICY,
   OBJECTION_SUPPORTING_POLICY,
@@ -78,7 +79,10 @@ export class IntegrationController {
   @Post("information-requests/validate")
   @HttpCode(200)
   validateInformationRequest(@Body() draft: InformationRequestDraftDto) {
-    return this.integration.validateInformationRequest(draft);
+    return {
+      ...this.integration.validateInformationRequest(draft),
+      required_documents: torRequiredForPurpose(draft.tujuan_penggunaan ?? "") ? ["tor"] : [],
+    };
   }
 
   @Post("objections/validate")
