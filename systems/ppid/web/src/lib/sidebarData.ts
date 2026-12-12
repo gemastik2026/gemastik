@@ -1,44 +1,39 @@
-export interface SidebarGroupData {
+export type SidebarLinkIcon = "home" | "clipboard" | "warning";
+
+export interface SidebarLink {
   title: string;
-  icon: "Clipboard" | "MessageSquareWarning";
-  items: Array<{ title: string; url: string; isActive: boolean }>;
+  url: string;
+  icon: SidebarLinkIcon;
+  /** Prefix used to highlight the module while browsing its queue, history, or detail pages. */
+  matchPath: string;
+  /** Dashboard summary field used for the queue counter badge. */
+  queueKey?: "pending" | "objections_pending";
 }
 
-export function getSidebarData(pathname: string): { navMain: SidebarGroupData[] } {
-  return {
-    navMain: [
-      {
-        title: "Kelola Permohonan",
-        icon: "Clipboard",
-        items: [
-          {
-            title: "Antrian Permohonan",
-            url: "/admin/permohonan/antrian",
-            isActive: pathname === "/admin/permohonan/antrian",
-          },
-          {
-            title: "Riwayat Permohonan",
-            url: "/admin/permohonan/riwayat",
-            isActive: pathname === "/admin/permohonan/riwayat",
-          },
-        ],
-      },
-      {
-        title: "Kelola Keberatan",
-        icon: "MessageSquareWarning",
-        items: [
-          {
-            title: "Antrian Keberatan",
-            url: "/admin/keberatan/antrian",
-            isActive: pathname === "/admin/keberatan/antrian",
-          },
-          {
-            title: "Riwayat Keberatan",
-            url: "/admin/keberatan/riwayat",
-            isActive: pathname === "/admin/keberatan/riwayat",
-          },
-        ],
-      },
-    ],
-  };
+export const sidebarLinks: SidebarLink[] = [
+  {
+    title: "Beranda",
+    url: "/admin",
+    icon: "home",
+    matchPath: "/admin",
+  },
+  {
+    title: "Permohonan",
+    url: "/admin/permohonan/antrian",
+    icon: "clipboard",
+    matchPath: "/admin/permohonan",
+    queueKey: "pending",
+  },
+  {
+    title: "Keberatan",
+    url: "/admin/keberatan/antrian",
+    icon: "warning",
+    matchPath: "/admin/keberatan",
+    queueKey: "objections_pending",
+  },
+];
+
+export function isSidebarLinkActive(link: SidebarLink, pathname: string): boolean {
+  if (link.url === "/admin") return pathname === "/admin";
+  return pathname === link.matchPath || pathname.startsWith(`${link.matchPath}/`);
 }

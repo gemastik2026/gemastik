@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Download, FileText } from "lucide-react";
 import { MetadataCard } from "@/components/admin/metadata-card";
 import { PageHeader } from "@/components/admin/page-header";
@@ -18,6 +18,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api";
 import type { ObjectionDetail, ObjectionFile } from "@/types/api";
 import { toast } from "sonner";
@@ -51,6 +52,9 @@ function DetailItem({
 
 export default function AdminObjectionDetailPage() {
   const { id = "" } = useParams();
+  const location = useLocation();
+  const queueSummary = useQueueSummaryOptional();
+  const returnTo = (location.state as { from?: string } | null)?.from;
   const [objection, setObjection] = useState<ObjectionDetail | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +144,7 @@ export default function AdminObjectionDetailPage() {
       setDialogOpen(false);
       setAdminResponse("");
       setResponseAttempted(false);
+      queueSummary?.refresh();
       toast.success("Tanggapan keberatan tersimpan.");
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Tanggapan gagal disimpan.");
@@ -180,10 +185,11 @@ export default function AdminObjectionDetailPage() {
   }
 
   const backTo =
-    objection.status === "pending" ? "/admin/keberatan/antrian" : "/admin/keberatan/riwayat";
+    returnTo ??
+    (objection.status === "pending" ? "/admin/keberatan/antrian" : "/admin/keberatan/riwayat");
 
   return (
-    <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
+    <div className="flex min-w-0 flex-col gap-5 py-1 md:py-2">
       <div>
         <Button asChild variant="ghost" className="-ml-3">
           <Link to={backTo}>
@@ -193,7 +199,7 @@ export default function AdminObjectionDetailPage() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-3">
         <PageHeader title="Detail Keberatan" />
         <div className="flex flex-wrap items-center gap-3">
           <AdminStatusBadge kind="objection" status={objection.status} />
@@ -213,8 +219,8 @@ export default function AdminObjectionDetailPage() {
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-6">
+      <div className="grid min-w-0 gap-5 @min-[1000px]:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-5">
           <MetadataCard title="Data Pengaju Keberatan">
             <dl className="grid gap-5 sm:grid-cols-2">
               <DetailItem label="Nama lengkap" value={objection.nama_lengkap} />
@@ -242,7 +248,7 @@ export default function AdminObjectionDetailPage() {
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5 @min-[1000px]:sticky @min-[1000px]:top-20 @min-[1000px]:self-start">
           <MetadataCard title="Tindakan">
             {objection.status === "pending" ? (
               <Button

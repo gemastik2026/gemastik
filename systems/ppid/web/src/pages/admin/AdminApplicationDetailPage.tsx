@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Download, FileText } from "lucide-react";
 import { MetadataCard } from "@/components/admin/metadata-card";
 import { PageHeader } from "@/components/admin/page-header";
@@ -19,6 +19,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api";
 import type { ApplicationDetail, ApplicationFile } from "@/types/api";
 import { toast } from "sonner";
@@ -109,6 +110,9 @@ function FileRow({
 
 export default function AdminApplicationDetailPage() {
   const { id = "" } = useParams();
+  const location = useLocation();
+  const queueSummary = useQueueSummaryOptional();
+  const returnTo = (location.state as { from?: string } | null)?.from;
   const [application, setApplication] = useState<ApplicationDetail | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -221,6 +225,7 @@ export default function AdminApplicationDetailPage() {
       setAdminResponse("");
       setResultFile(null);
       setApproveAttempted(false);
+      queueSummary?.refresh();
       toast.success("Permohonan disetujui.");
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Permohonan gagal disetujui.");
@@ -249,6 +254,7 @@ export default function AdminApplicationDetailPage() {
       setRejectOpen(false);
       setRejectionReason("");
       setRejectAttempted(false);
+      queueSummary?.refresh();
       toast.success("Permohonan ditolak.");
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Permohonan gagal ditolak.");
@@ -289,10 +295,11 @@ export default function AdminApplicationDetailPage() {
   }
 
   const backTo =
-    application.status === "pending" ? "/admin/permohonan/antrian" : "/admin/permohonan/riwayat";
+    returnTo ??
+    (application.status === "pending" ? "/admin/permohonan/antrian" : "/admin/permohonan/riwayat");
 
   return (
-    <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
+    <div className="flex min-w-0 flex-col gap-5 py-1 md:py-2">
       <div>
         <Button asChild variant="ghost" className="-ml-3">
           <Link to={backTo}>
@@ -302,7 +309,7 @@ export default function AdminApplicationDetailPage() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-3">
         <PageHeader title="Detail Permohonan" />
         <div className="flex flex-wrap items-center gap-3">
           <AdminStatusBadge kind="application" status={application.status} />
@@ -322,8 +329,8 @@ export default function AdminApplicationDetailPage() {
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-6">
+      <div className="grid min-w-0 gap-5 @min-[1000px]:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-5">
           <MetadataCard title="Data Pemohon">
             <dl className="grid gap-5 sm:grid-cols-2">
               <DetailItem label="Nama lengkap" value={application.nama_lengkap} />
@@ -393,7 +400,7 @@ export default function AdminApplicationDetailPage() {
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5 @min-[1000px]:sticky @min-[1000px]:top-20 @min-[1000px]:self-start">
           <MetadataCard title="Tindakan">
             {application.status === "pending" ? (
               <div className="flex flex-col gap-3">
