@@ -50,7 +50,7 @@ export function sqlitePathFromUrl(raw: string): string {
   if (url === "sqlite://" || url === "sqlite:") return ":memory:";
   if (url.startsWith("sqlite:///")) {
     const path = url.slice("sqlite:///".length);
-    return path.startsWith("/") ? path : `./${path}`;
+    return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) ? path : `./${path}`;
   }
   if (url.startsWith("sqlite://")) return url.slice("sqlite://".length);
   return url;

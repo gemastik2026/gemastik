@@ -51,6 +51,33 @@ describe("Dukcapil integration submissions", () => {
     expect(second.body.ticket_number).toBe(first.body.ticket_number);
   });
 
+  it("reconciles a submitted request by idempotency key", async () => {
+    const body = validBirthRequest();
+    const key = "11111111-1111-4111-8111-111111111199";
+    const submitted = await request(context.app.getHttpServer())
+      .post("/integration/v1/birth_certificate")
+      .set(integrationHeaders({ "Idempotency-Key": key }))
+      .send(body);
+    expect(submitted.status).toBe(200);
+
+    const found = await request(context.app.getHttpServer())
+      .post("/integration/v1/birth_certificate/reconcile")
+      .set(integrationHeaders())
+      .send({ idempotency_key: key });
+    expect(found.status).toBe(200);
+    expect(found.body).toMatchObject({
+      found: true,
+      ticket_number: submitted.body.ticket_number,
+    });
+
+    const missing = await request(context.app.getHttpServer())
+      .post("/integration/v1/birth_certificate/reconcile")
+      .set(integrationHeaders())
+      .send({ idempotency_key: "22222222-2222-4222-8222-222222222222" });
+    expect(missing.status).toBe(200);
+    expect(missing.body.found).toBe(false);
+  });
+
   it("persists document bytes and rejects a checksum mismatch", async () => {
     const { body, rawByFilename } = requestWithDocumentContent();
     const submitted = await request(context.app.getHttpServer())
