@@ -1,71 +1,75 @@
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import { AppHeader } from "@/components/app-header";
 import { AppSidebar } from "@/components/app-sidebar";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
+import { QueueSummaryProvider } from "@/contexts/QueueSummaryContext";
 
-function getBreadcrumb(pathname: string): {
-  parent?: { label: string; to: string };
-  current: string;
-} {
-  if (pathname === "/admin") return { current: "Beranda" };
-  if (pathname === "/admin/permohonan/antrian")
-    return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Antrian" };
-  if (pathname === "/admin/permohonan/riwayat")
-    return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Riwayat" };
-  if (/^\/admin\/permohonan\/\d+$/.test(pathname))
-    return { parent: { label: "Permohonan", to: "/admin/permohonan/antrian" }, current: "Detail" };
-  if (pathname === "/admin/keberatan/antrian")
-    return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Antrian" };
-  if (pathname === "/admin/keberatan/riwayat")
-    return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Riwayat" };
-  if (/^\/admin\/keberatan\/\d+$/.test(pathname))
-    return { parent: { label: "Keberatan", to: "/admin/keberatan/antrian" }, current: "Detail" };
-  return { current: "Admin PPID" };
+function focusPageHeading() {
+  const heading = document.querySelector<HTMLElement>('[data-slot="page-heading"]');
+  if (!heading) return false;
+  heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
+  return true;
+}
+
+function AdminShell() {
+  const { pathname } = useLocation();
+  const { setOpenMobile } = useSidebar();
+  const firstRender = useRef(true);
+
+  useEffect(() => {
+    // A route change always dismisses the mobile drawer, even when triggered by history or keys.
+    setOpenMobile(false);
+
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (focusPageHeading() || attempts >= 20) {
+        window.clearInterval(timer);
+      }
+    }, 100);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [pathname, setOpenMobile]);
+
+  return (
+    <>
+      <AppHeader />
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <AppSidebar />
+        <SidebarInset className="min-w-0 bg-background">
+          <div className="flex min-h-0 min-w-0 flex-1 justify-center">
+            <div className="@container min-w-0 flex-1 px-4 py-4 md:px-6 md:py-6">
+              <Outlet />
+            </div>
+          </div>
+        </SidebarInset>
+      </div>
+    </>
+  );
 }
 
 export default function LayoutSidebar() {
-  const { pathname } = useLocation();
-  const breadcrumb = getBreadcrumb(pathname);
+  const layoutStyle = {
+    "--ppid-header-height": "4rem",
+    "--sidebar-width": "14rem",
+    "--sidebar-width-icon": "4rem",
+  } as CSSProperties;
 
   return (
-    <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset className="min-w-0 bg-background">
-        <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90">
-          <div className="flex h-14 w-full items-center gap-2 px-4 md:px-6">
-            <SidebarTrigger className="-ml-1" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                {breadcrumb.parent && (
-                  <>
-                    <BreadcrumbItem className="hidden sm:block">
-                      <BreadcrumbLink asChild>
-                        <Link to={breadcrumb.parent.to}>{breadcrumb.parent.label}</Link>
-                      </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator className="hidden sm:block" />
-                  </>
-                )}
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{breadcrumb.current}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          </div>
-        </header>
-        <div className="flex min-w-0 flex-1 justify-center">
-          <div className="min-w-0 flex-1 px-4 md:px-6">
-            <Outlet />
-          </div>
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+    <QueueSummaryProvider>
+      <SidebarProvider className="flex min-h-svh w-full flex-col" style={layoutStyle}>
+        <AdminShell />
+      </SidebarProvider>
+    </QueueSummaryProvider>
   );
 }

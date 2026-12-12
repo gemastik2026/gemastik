@@ -66,7 +66,18 @@ function SidebarProvider({
   onOpenChange?: (open: boolean) => void;
 }) {
   const isMobile = useIsMobile();
-  const [openMobile, setOpenMobile] = React.useState(false);
+  const [openMobile, _setOpenMobile] = React.useState(false);
+  const setOpenMobile = React.useCallback((next: boolean) => {
+    _setOpenMobile((previous) => {
+      if (previous && !next) {
+        // Radix restores focus to its own trigger; ours lives in the page header.
+        window.requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]')?.focus();
+        });
+      }
+      return next;
+    });
+  }, []);
 
   // Ini adalah state internal sidebar.
   // Kita menggunakan openProp dan setOpenProp untuk kontrol dari luar komponen.
@@ -98,11 +109,11 @@ function SidebarProvider({
   // Helper untuk toggle sidebar.
   const toggleSidebar = React.useCallback(() => {
     if (isMobile) {
-      setOpenMobile((open) => !open);
+      setOpenMobile(!openMobile);
     } else {
       setOpen((open) => !open);
     }
-  }, [isMobile, setOpen, setOpenMobile]);
+  }, [isMobile, openMobile, setOpen, setOpenMobile]);
 
   // Menambahkan shortcut keyboard untuk toggle sidebar.
   React.useEffect(() => {
@@ -118,6 +129,15 @@ function SidebarProvider({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [toggleSidebar]);
+
+  // Tutup panel ponsel saat melewati batas lebar layar; pilihan desktop tetap dari cookie.
+  const wasMobile = React.useRef(isMobile);
+  React.useEffect(() => {
+    if (wasMobile.current !== isMobile) {
+      wasMobile.current = isMobile;
+      setOpenMobile(false);
+    }
+  }, [isMobile, setOpenMobile]);
 
   // Kita menambahkan state agar bisa melakukan data-state="expanded" atau "collapsed".
   // Ini memudahkan styling sidebar dengan class Tailwind.
@@ -206,8 +226,8 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Menampilkan sidebar mobile.</SheetDescription>
+            <SheetTitle>Menu navigasi</SheetTitle>
+            <SheetDescription>Tautan navigasi utama PPID.</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
@@ -239,7 +259,7 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
+          "fixed top-[var(--ppid-header-height,0px)] z-10 hidden h-[calc(100svh-var(--ppid-header-height,0px))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
@@ -264,7 +284,9 @@ function Sidebar({
 }
 
 function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, isMobile, openMobile, state } = useSidebar();
+  const expanded = isMobile ? openMobile : state === "expanded";
+  const label = expanded ? "Ciutkan sidebar" : "Perluas sidebar";
 
   return (
     <Button
@@ -272,6 +294,8 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon"
+      aria-label={label}
+      aria-expanded={expanded}
       className={cn("size-7", className)}
       onClick={(event) => {
         onClick?.(event);
@@ -279,8 +303,8 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       }}
       {...props}
     >
-      <PanelLeftIcon />
-      <span className="sr-only">Toggle Sidebar</span>
+      <PanelLeftIcon aria-hidden="true" />
+      <span className="sr-only">{label}</span>
     </Button>
   );
 }
