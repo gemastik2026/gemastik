@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { AlertCircle, Eye, EyeOff, LogIn, ShieldCheck } from "lucide-react";
 import { z } from "zod";
-import logoPPID from "@/assets/logo-PPID-bojonegoro.png";
+import { AppHeader } from "@/components/app-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -64,110 +64,104 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 md:px-6">
-      <Card className="w-full max-w-lg border-border shadow-none">
-        <CardHeader className="gap-6 border-b">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="flex size-20 shrink-0 items-center justify-center rounded-lg border bg-muted/40 p-3">
-              <img
-                src={logoPPID}
-                alt="PPID Kabupaten Bojonegoro"
-                className="h-auto max-h-full w-full object-contain"
-              />
+    <div className="flex min-h-svh flex-col bg-background">
+      <AppHeader variant="login" />
+
+      <div className="flex flex-1 items-center justify-center px-4 py-10 md:px-6">
+        <Card className="w-full max-w-lg border-border shadow-none">
+          <CardHeader className="gap-3 border-b">
+            <div className="flex items-center gap-2 text-sm font-medium text-primary">
+              <ShieldCheck data-icon="inline-start" />
+              Area Administrator
             </div>
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-primary sm:text-3xl">
+              Masuk ke dashboard PPID
+            </h1>
+            <CardDescription className="text-sm leading-6">
+              Gunakan akun admin yang telah disiapkan oleh pengelola sistem.
+            </CardDescription>
+          </CardHeader>
 
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium text-primary">
-                <ShieldCheck data-icon="inline-start" />
-                Area Administrator
-              </div>
-              <h1 className="text-3xl font-semibold leading-tight">Masuk ke dashboard PPID</h1>
-              <CardDescription className="text-sm leading-6">
-                Gunakan akun admin yang telah disiapkan oleh pengelola sistem.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
+          <CardContent className="pt-6">
+            <form
+              onSubmit={(event) => {
+                void handleSubmit(onSubmit)(event);
+              }}
+              noValidate
+            >
+              <FieldGroup>
+                {error ? (
+                  <Alert variant="destructive">
+                    <AlertCircle />
+                    <AlertTitle>Login gagal</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                ) : null}
 
-        <CardContent className="pt-6">
-          <form
-            onSubmit={(event) => {
-              void handleSubmit(onSubmit)(event);
-            }}
-            noValidate
-          >
-            <FieldGroup>
-              {error ? (
-                <Alert variant="destructive">
-                  <AlertCircle />
-                  <AlertTitle>Login gagal</AlertTitle>
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              ) : null}
-
-              <Field data-invalid={Boolean(errors.username)} data-disabled={isBusy}>
-                <FieldLabel htmlFor="admin-username">Username</FieldLabel>
-                <Input
-                  id="admin-username"
-                  autoComplete="username"
-                  aria-invalid={Boolean(errors.username)}
-                  disabled={isBusy}
-                  autoFocus
-                  {...register("username")}
-                />
-                <FieldDescription>
-                  Gunakan username administrator yang terdaftar pada sistem.
-                </FieldDescription>
-                <FieldError>{errors.username?.message}</FieldError>
-              </Field>
-
-              <Field data-invalid={Boolean(errors.password)} data-disabled={isBusy}>
-                <FieldLabel htmlFor="admin-password">Password</FieldLabel>
-                <div className="relative">
+                <Field data-invalid={Boolean(errors.username)} data-disabled={isBusy}>
+                  <FieldLabel htmlFor="admin-username">Username</FieldLabel>
                   <Input
-                    id="admin-password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    aria-invalid={Boolean(errors.password)}
-                    className="pr-11"
+                    id="admin-username"
+                    autoComplete="username"
+                    aria-invalid={Boolean(errors.username)}
                     disabled={isBusy}
-                    {...register("password")}
+                    autoFocus
+                    {...register("username")}
                   />
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 absolute top-1/2 right-1 -translate-y-1/2 rounded-md p-2 outline-none focus-visible:ring-[3px]"
-                    onClick={() => {
-                      setShowPassword((value) => !value);
-                    }}
-                    aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
-                    disabled={isBusy}
-                  >
-                    {showPassword ? <EyeOff /> : <Eye />}
-                  </button>
-                </div>
-                <FieldDescription>
-                  Pastikan password dimasukkan sesuai akun administrator Anda.
-                </FieldDescription>
-                <FieldError>{errors.password?.message}</FieldError>
-              </Field>
+                  <FieldDescription>
+                    Gunakan username administrator yang terdaftar pada sistem.
+                  </FieldDescription>
+                  <FieldError>{errors.username?.message}</FieldError>
+                </Field>
 
-              <Button type="submit" size="lg" className="w-full" disabled={isBusy}>
-                {isSubmitting ? (
-                  <>
-                    <Spinner data-icon="inline-start" />
-                    Memproses...
-                  </>
-                ) : (
-                  <>
-                    <LogIn data-icon="inline-start" />
-                    Masuk
-                  </>
-                )}
-              </Button>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
+                <Field data-invalid={Boolean(errors.password)} data-disabled={isBusy}>
+                  <FieldLabel htmlFor="admin-password">Password</FieldLabel>
+                  <div className="relative">
+                    <Input
+                      id="admin-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      aria-invalid={Boolean(errors.password)}
+                      className="pr-11"
+                      disabled={isBusy}
+                      {...register("password")}
+                    />
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 absolute top-1/2 right-1 -translate-y-1/2 rounded-md p-2 outline-none focus-visible:ring-[3px]"
+                      onClick={() => {
+                        setShowPassword((value) => !value);
+                      }}
+                      aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                      disabled={isBusy}
+                    >
+                      {showPassword ? <EyeOff /> : <Eye />}
+                    </button>
+                  </div>
+                  <FieldDescription>
+                    Pastikan password dimasukkan sesuai akun administrator Anda.
+                  </FieldDescription>
+                  <FieldError>{errors.password?.message}</FieldError>
+                </Field>
+
+                <Button type="submit" size="lg" className="w-full" disabled={isBusy}>
+                  {isSubmitting ? (
+                    <>
+                      <Spinner data-icon="inline-start" />
+                      Memproses...
+                    </>
+                  ) : (
+                    <>
+                      <LogIn data-icon="inline-start" />
+                      Masuk
+                    </>
+                  )}
+                </Button>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

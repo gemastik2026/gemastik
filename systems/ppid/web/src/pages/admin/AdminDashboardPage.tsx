@@ -16,6 +16,7 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ClipboardList,
   Clock3,
   Eye,
   FileText,
@@ -26,6 +27,8 @@ import {
 import { apiFetch, formatDate } from "@/lib/api";
 import type { ApplicationSummary, DashboardActivityPoint, DashboardStats } from "@/types/api";
 import { PageHeader } from "@/components/admin/page-header";
+import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -142,6 +145,67 @@ const distributionMeta = [
   color: string;
   badgeClassName: string;
 }>;
+
+function PriorityQueueLinks({
+  loading,
+  stats,
+}: {
+  loading: boolean;
+  stats: DashboardStats | null;
+}) {
+  const items = [
+    {
+      label: "Permohonan menunggu",
+      description: "Buka antrean permohonan",
+      value: stats?.pending,
+      to: "/admin/permohonan/antrian",
+      icon: ClipboardList,
+    },
+    {
+      label: "Keberatan menunggu",
+      description: "Buka antrean keberatan",
+      value: stats?.objections_pending,
+      to: "/admin/keberatan/antrian",
+      icon: MessageSquareWarning,
+    },
+  ] as const;
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2" aria-busy={loading}>
+      {items.map(({ label, description, value, to, icon: Icon }) => (
+        <Link
+          key={to}
+          to={to}
+          className="group flex items-center gap-4 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:p-5"
+          aria-label={
+            value === undefined
+              ? `${label}. ${description}`
+              : `${String(value)} ${label}. ${description}`
+          }
+        >
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
+            <Icon aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            {loading || value === undefined ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <span className="text-3xl leading-none font-semibold tracking-tight text-foreground">
+                {value}
+              </span>
+            )}
+            <span className="mt-1 text-sm font-medium text-foreground">{label}</span>
+            <span className="text-xs text-muted-foreground">{description}</span>
+          </span>
+          <ArrowRight
+            aria-hidden="true"
+            className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+          />
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 function DashboardMetricGrid({ loading, stats }: { loading: boolean; stats: DashboardStats }) {
   return (
@@ -316,20 +380,54 @@ function DashboardRecentRequests({
 }
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState(emptyStats);
+  const queueSummary = useQueueSummaryOptional();
+  const [ownStats, setOwnStats] = useState<DashboardStats | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryLoadedKey, setSummaryLoadedKey] = useState<number | null>(null);
   const [activity, setActivity] = useState<DashboardActivityPoint[]>([]);
   const [recent, setRecent] = useState<ApplicationSummary[]>([]);
   const [loadedKey, setLoadedKey] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [contentError, setContentError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const loading = loadedKey !== refreshKey;
+
+  const stats = queueSummary ? queueSummary.summary : ownStats;
+  const summaryLoading = queueSummary
+    ? queueSummary.summary === null && queueSummary.loading
+    : ownStats === null && summaryLoadedKey !== refreshKey;
+  const contentLoading = loadedKey !== refreshKey;
+  const loading = summaryLoading || contentLoading;
+  const error = queueSummary?.error ?? summaryError ?? contentError;
+
+  useEffect(() => {
+    if (queueSummary) return;
+    const controller = new AbortController();
+    const key = refreshKey;
+
+    apiFetch<DashboardStats>("/api/admin/dashboard/summary", { signal: controller.signal })
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        setOwnStats(next);
+        setSummaryError(null);
+      })
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) return;
+        setOwnStats(null);
+        setSummaryError(caught instanceof Error ? caught.message : "Dashboard gagal dimuat.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSummaryLoadedKey(key);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [queueSummary, refreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();
     const key = refreshKey;
 
     Promise.all([
-      apiFetch<DashboardStats>("/api/admin/dashboard/summary", { signal: controller.signal }),
       apiFetch<DashboardActivityPoint[]>("/api/admin/dashboard/activity?days=30", {
         signal: controller.signal,
       }),
@@ -337,15 +435,15 @@ export default function AdminDashboardPage() {
         signal: controller.signal,
       }),
     ])
-      .then(([summary, points, applications]) => {
-        setStats(summary);
-        setActivity(points);
-        setRecent(applications);
-        setError(null);
+      .then(([points, applications]) => {
+        if (controller.signal.aborted) return;
+        setActivity(Array.isArray(points) ? points : []);
+        setRecent(Array.isArray(applications) ? applications : []);
+        setContentError(null);
       })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === "AbortError") return;
-        setError(caught instanceof Error ? caught.message : "Dashboard gagal dimuat.");
+        setContentError(caught instanceof Error ? caught.message : "Dashboard gagal dimuat.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadedKey(key);
@@ -356,19 +454,25 @@ export default function AdminDashboardPage() {
     };
   }, [refreshKey]);
 
+  const retry = () => {
+    setSummaryError(null);
+    setContentError(null);
+    queueSummary?.refresh();
+    setRefreshKey((value) => value + 1);
+  };
+
   const distribution = distributionMeta.map((item) => ({
     name: item.name,
-    value: stats[item.key],
+    value: stats ? stats[item.key] : 0,
     color: item.color,
     badgeClassName: item.badgeClassName,
   }));
 
   return (
-    <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
+    <div className="flex flex-col gap-5 py-1 md:gap-6 md:py-2">
       <PageHeader
-        eyebrow="PPID Admin"
         title="Dashboard PPID"
-        description="Ringkasan statistik dan aktivitas layanan permohonan serta keberatan informasi."
+        description="Ringkasan antrean, statistik, dan aktivitas layanan permohonan serta keberatan informasi."
       />
 
       {error ? (
@@ -378,14 +482,7 @@ export default function AdminDashboardPage() {
           <AlertDescription>
             <p>{error}</p>
             <div className="mt-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setError(null);
-                  setRefreshKey((value) => value + 1);
-                }}
-              >
+              <Button type="button" variant="outline" onClick={retry}>
                 <RefreshCcw data-icon="inline-start" />
                 Coba Lagi
               </Button>
@@ -396,7 +493,9 @@ export default function AdminDashboardPage() {
 
       {!error ? (
         <>
-          <DashboardMetricGrid loading={loading} stats={stats} />
+          <PriorityQueueLinks loading={summaryLoading} stats={stats} />
+
+          <DashboardMetricGrid loading={loading} stats={stats ?? emptyStats} />
 
           <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
             <Card className="shadow-none">

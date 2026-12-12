@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "@/lib/api";
 import type {
@@ -16,6 +16,7 @@ import AdminObjectionsPage from "@/pages/admin/AdminObjectionsPage";
 import LoginPage from "@/pages/loginPage";
 import { CollectionShell } from "@/components/admin/collection-shell";
 import LayoutSidebar from "@/layouts/LayoutSidebar";
+import { QueueSummaryProvider } from "@/contexts/QueueSummaryContext";
 import { MetadataCard } from "@/components/admin/metadata-card";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminStatusBadge } from "@/components/admin/status-badge";
@@ -93,6 +94,19 @@ beforeEach(() => {
   apiFetchMock.mockReset();
   downloadFileMock.mockReset();
   toastSuccessMock.mockReset();
+  apiFetchMock.mockImplementation((path: string) =>
+    path.startsWith("/api/admin/dashboard/summary")
+      ? Promise.resolve({
+          total: 0,
+          pending: 0,
+          approved: 0,
+          rejected: 0,
+          objections_total: 0,
+          objections_pending: 0,
+          objections_responded: 0,
+        })
+      : Promise.resolve([]),
+  );
   authState.isAuthenticated = true;
   authState.isLoading = false;
 });
@@ -322,7 +336,10 @@ describe("admin shell components", () => {
     renderAdminLayout();
 
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
-    expect(document.querySelector('[data-slot="sidebar-header"]')).not.toHaveClass("border-b");
+    expect(screen.getByText("PPID Kabupaten Bojonegoro")).toBeInTheDocument();
+    expect(screen.getByText("Sistem internal")).toBeInTheDocument();
+    const sidebarHeader = document.querySelector('[data-slot="sidebar-header"]');
+    if (sidebarHeader) expect(sidebarHeader).not.toHaveClass("border-b");
   });
 
   it("uses the full available shell width with responsive gutters", () => {
@@ -346,8 +363,8 @@ describe("admin shell components", () => {
 
     expect(berandaLink).toHaveClass("rounded-md");
     expect(berandaLink).not.toHaveClass("rounded-lg");
-    expect(screen.getByText("Administrator PPID").closest("button")).toHaveClass("rounded-md");
-    expect(screen.getByText("Administrator PPID").closest("button")).not.toHaveClass("rounded-xl");
+    expect(screen.getByRole("button", { name: "Menu akun" })).toHaveClass("rounded-md");
+    expect(screen.getByRole("button", { name: "Menu akun" })).not.toHaveClass("rounded-xl");
   });
 
   it("keeps the redesigned login shell at 16px mobile and 24px desktop gutters", async () => {
@@ -361,8 +378,12 @@ describe("admin shell components", () => {
 
     await screen.findByRole("heading", { name: /masuk ke dashboard ppid/i });
 
-    expect(container.firstElementChild).toHaveClass("px-4", "md:px-6");
-    expect(container.firstElementChild).not.toHaveClass("lg:px-8");
+    expect(container.querySelector('[data-slot="app-header"]')).toBeInTheDocument();
+    const contentWrapper = screen
+      .getByRole("heading", { name: /masuk ke dashboard ppid/i })
+      .closest("div.flex-1");
+    expect(contentWrapper).toHaveClass("px-4", "md:px-6");
+    expect(contentWrapper).not.toHaveClass("lg:px-8");
   });
 
   it("avoids duplicating horizontal gutters inside the dashboard page surface", async () => {
@@ -376,7 +397,7 @@ describe("admin shell components", () => {
 
     await screen.findByRole("heading", { name: "Dashboard PPID" });
 
-    expect(container.firstElementChild).toHaveClass("py-4", "md:py-6", "lg:py-8");
+    expect(container.firstElementChild).toHaveClass("py-1", "md:py-2");
     expect(container.firstElementChild).not.toHaveClass("p-4");
     expect(container.firstElementChild).not.toHaveClass("sm:p-6");
     expect(container.firstElementChild).not.toHaveClass("lg:p-8");
@@ -647,6 +668,152 @@ describe("admin request workflows", () => {
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
+  });
+
+  it("returns from a detail page to the previous list page, tab, and keyword", async () => {
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path.startsWith("/api/admin/permohonan?")) {
+        return Promise.resolve({ items: [applicationSummaryFixture], total: 21 });
+      }
+      if (path === "/api/admin/permohonan/7") {
+        return Promise.resolve(applicationDetailFixture);
+      }
+      return Promise.resolve([]);
+    });
+
+    function LocationProbe() {
+      const location = useLocation();
+      return (
+        <output data-testid="location-probe">{`${location.pathname}${location.search}`}</output>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={["/admin/permohonan/antrian?page=2&search=Siti"]}>
+        <LocationProbe />
+        <Routes>
+          <Route
+            path="/admin/permohonan/antrian"
+            element={<AdminApplicationsPage mode="queue" />}
+          />
+          <Route path="/admin/permohonan/:id" element={<AdminApplicationDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Antrian Permohonan" });
+    const detailLinks = await screen.findAllByRole("link", { name: /detail/i });
+    fireEvent.click(detailLinks[0]);
+
+    await screen.findByRole("heading", { name: "Detail Permohonan" });
+    fireEvent.click(screen.getByRole("link", { name: /kembali/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location-probe")).toHaveTextContent(
+        "/admin/permohonan/antrian?page=2&search=Siti",
+      );
+    });
+    expect(await screen.findByRole("heading", { name: "Antrian Permohonan" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Cari permohonan")).toHaveValue("Siti");
+    expect(screen.getByRole("link", { name: "Antrean" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("states waiting once in the queue summary and shows statuses only in history", async () => {
+    apiFetchMock.mockResolvedValue({ items: [applicationSummaryFixture], total: 1 });
+
+    const queue = renderApplicationsPage("/admin/permohonan/antrian", "queue");
+
+    await screen.findByRole("heading", { name: "Antrian Permohonan" });
+    expect(screen.getByText("Permohonan yang sedang menunggu tindakan admin.")).toBeInTheDocument();
+    expect(screen.getAllByText(/menunggu/i)).toHaveLength(1);
+    expect(screen.queryByText("Menunggu")).not.toBeInTheDocument();
+    queue.unmount();
+
+    apiFetchMock.mockResolvedValue({
+      items: [{ ...applicationSummaryFixture, status: "approved" }],
+      total: 1,
+    });
+
+    renderApplicationsPage("/admin/permohonan/riwayat", "history");
+
+    expect(await screen.findAllByText("Disetujui")).toHaveLength(2);
+    expect(screen.queryByText("Menunggu")).not.toBeInTheDocument();
+  });
+
+  it("shows the shared queue counter in tabs and separates search results from the total", async () => {
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/dashboard/summary") {
+        return Promise.resolve({
+          total: 30,
+          pending: 21,
+          approved: 5,
+          rejected: 4,
+          objections_total: 3,
+          objections_pending: 2,
+          objections_responded: 1,
+        });
+      }
+      if (path.startsWith("/api/admin/permohonan?")) {
+        return Promise.resolve({ items: [applicationSummaryFixture], total: 4 });
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <QueueSummaryProvider>
+        <MemoryRouter initialEntries={["/admin/permohonan/antrian?search=Siti&page=1"]}>
+          <Routes>
+            <Route
+              path="/admin/permohonan/:view"
+              element={<AdminApplicationsPage mode="queue" />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueueSummaryProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Antrian Permohonan" });
+    expect(await screen.findByText("21")).toBeInTheDocument();
+    expect(await screen.findByText("4 hasil pencarian dari 21 permohonan")).toBeInTheDocument();
+  });
+
+  it("reuses the layout summary for dashboard statistics without refetching it", async () => {
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/dashboard/summary") {
+        return Promise.resolve({
+          total: 9,
+          pending: 5,
+          approved: 2,
+          rejected: 2,
+          objections_total: 3,
+          objections_pending: 2,
+          objections_responded: 1,
+        });
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <QueueSummaryProvider>
+        <MemoryRouter>
+          <AdminDashboardPage />
+        </MemoryRouter>
+      </QueueSummaryProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Dashboard PPID" });
+    expect(await screen.findByText("9")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /5 Permohonan menunggu/i }),
+    ).toHaveAttribute("href", "/admin/permohonan/antrian");
+    expect(
+      screen.getByRole("link", { name: /2 Keberatan menunggu/i }),
+    ).toHaveAttribute("href", "/admin/keberatan/antrian");
+
+    const summaryCalls = apiFetchMock.mock.calls.filter(
+      (call) => call[0] === "/api/admin/dashboard/summary",
+    );
+    expect(summaryCalls).toHaveLength(1);
   });
 });
 
