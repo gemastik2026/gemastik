@@ -5,6 +5,12 @@ const bool = z
   .optional()
   .transform((value) => value === "true" || value === "1");
 
+const boolFlag = (fallback: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined ? fallback : value === "true" || value === "1"));
+
 const base64Key = z.string().refine(
   (value) => {
     try {
@@ -85,6 +91,9 @@ const schema = z
     OLLAMA_EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
     OLLAMA_CONTEXT_LENGTH: z.coerce.number().int().positive().default(32_768),
     GOV_AGENT_MAX_TOOL_STEPS: z.coerce.number().int().positive().max(32).default(8),
+    GOV_AGENT_FORM_ENABLED: boolFlag(true),
+    GOV_AGENT_FORM_AI_ENABLED: boolFlag(true),
+    GOV_AGENT_MCP_APPS_ENABLED: boolFlag(false),
     KNOWLEDGE_CHUNK_SIZE: z.coerce.number().int().positive().default(1_200),
     KNOWLEDGE_CHUNK_OVERLAP: z.coerce.number().int().nonnegative().default(200),
     LIGHTRAG_ADAPTER_URL: optionalUrl,

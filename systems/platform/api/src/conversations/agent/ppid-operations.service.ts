@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { DataSource } from "typeorm";
+import { DataSource, type EntityManager } from "typeorm";
 import type { AppConfig } from "../../config/configuration";
 import { StorageService } from "../../storage/storage.service";
 import { decryptAttachmentObject } from "../../attachments/crypto";
@@ -28,6 +28,11 @@ export type PpidDraft = {
 export type PpidOperationAttachment = {
   attachmentId: string;
   fieldKey: string;
+  /** SHA-256 of the encrypted-at-rest object, bound into the review checksum. */
+  checksum?: string | null;
+  displayName?: string | null;
+  detectedMime?: string | null;
+  byteSize?: number | null;
 };
 
 export type AgentOperationRow = {
@@ -208,8 +213,8 @@ export class AgentOperationsService {
     this.attachmentKey = Buffer.from(config.GOV_AGENT_ATTACHMENT_KEY, "base64");
   }
 
-  async active(conversationId: string, skillId?: string | null): Promise<AgentOperationRow | null> {
-    const rows = await this.dataSource.query<AgentOperationRow[]>(
+  async active(conversationId: string, skillId?: string | null, db: DataSource | EntityManager = this.dataSource): Promise<AgentOperationRow | null> {
+    const rows = await db.query<AgentOperationRow[]>(
       `select ${operationSelect()}
          from public.agent_operations
         where conversation_id = $1
@@ -315,11 +320,13 @@ export class AgentOperationsService {
     skillId?: string | null;
     skillRevisionId?: string | null;
     activationVersion?: number;
-  }): Promise<AgentOperationRow> {
-    const existing = await this.active(input.conversationId, input.skillId ?? null);
+  }, db: DataSource | EntityManager = this.dataSource): Promise<AgentOperationRow> {
+    const existing = await this.active(input.conversationId, input.skillId ?? null, db);
     const fingerprint = checksum(
       `${stableStringify(input.payload)}:${stableStringify(
-        input.attachments.map((item) => `${item.attachmentId}:${item.fieldKey}`).sort(),
+        input.attachments
+          .map((item) => `${item.attachmentId}:${item.fieldKey}:${item.checksum ?? ""}`)
+          .sort(),
       )}`,
     );
     const expiresAt =
@@ -346,7 +353,7 @@ export class AgentOperationsService {
       input.activationVersion ?? 0,
     ];
     if (existing) {
-      const rows = await this.dataSource.query<AgentOperationRow[]>(
+      const result = await db.query<[AgentOperationRow[] | undefined, number]>(
         `update public.agent_operations
             set turn_id = $2,
                 review_version = case when $3 then review_version + 1 else greatest(review_version, 1) end,
@@ -371,14 +378,15 @@ export class AgentOperationsService {
                 skill_revision_id = $18,
                 activation_version = $19,
                 updated_at = now()
-          where id = $1
+          where id = $1 and state not in ('submitting', 'submitted', 'unknown', 'cancelled')
           returning ${operationSelect()}`,
         [existing.id, input.turnId, !existing.consent_accepted_at || input.resetConsent, ...params],
       );
-      if (!rows[0]) throw new Error("AGENT_OPERATION_UPDATE_FAILED");
-      return rows[0];
+      const updated = result[0]?.[0];
+      if (!updated) throw new Error("AGENT_OPERATION_UPDATE_FAILED");
+      return updated;
     }
-    const rows = await this.dataSource.query<AgentOperationRow[]>(
+    const rows = await db.query<AgentOperationRow[]>(
       `insert into public.agent_operations (
          conversation_id, turn_id, operation, review_version, payload, attachments,
          state, validation, validation_fingerprint, review_checksum, idempotency_key,
@@ -430,7 +438,7 @@ export class AgentOperationsService {
   }
 
   async confirm(operationId: string): Promise<boolean> {
-    const rows = await this.dataSource.query<Array<{ id: string }>>(
+    const result = await this.dataSource.query<[Array<{ id: string }> | undefined, number]>(
       `update public.agent_operations
           set state = 'submitting',
               confirmation_id = coalesce(confirmation_id, gen_random_uuid()),
@@ -441,7 +449,7 @@ export class AgentOperationsService {
         returning id`,
       [operationId],
     );
-    return rows.length > 0;
+    return result[1] > 0;
   }
 
   async cancel(operationId: string): Promise<void> {
@@ -636,6 +644,10 @@ export class AgentOperationsService {
         conversationId: operation.conversation_id,
         attachmentId: attachment.attachmentId,
       });
+      if (attachment.checksum && document.sha256 !== attachment.checksum) {
+        await this.finish(operation.id, "failed", { failure: "ATTACHMENT_CHANGED" });
+        return { status: "unknown", result: { failure: "ATTACHMENT_CHANGED" } };
+      }
       documents.push({ fieldKey: attachment.fieldKey, ...document });
     }
     const payload = this.buildDispatchArguments(operation, draftShape, documents);
@@ -717,7 +729,7 @@ export class AgentOperationsService {
 
   private async finish(
     operationId: string,
-    state: "submitted" | "unknown",
+    state: "submitted" | "unknown" | "failed",
     result: Record<string, unknown>,
   ): Promise<void> {
     await this.dataSource.query(

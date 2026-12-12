@@ -1,0 +1,13 @@
+Gov-Agent MCP adapter HTTP acceptance
+Conversation: 4cc5b030-cfe8-45fd-a25a-80dbb2749bfc
+Draft: 1957adaf-f2b8-42ec-8f27-d2509a40240a
+
+[PASS] Adaptor HTTP hanya mengekspos tool draf app-only
+[PASS] Adaptor HTTP menemukan resource ui:// instansi
+[PASS] Resources/read mengembalikan MIME MCP Apps
+[PASS] read_form_draft mengembalikan structuredContent draf
+[PASS] save_form_draft menyimpan melalui Platform API dan menaikkan revisi
+[PASS] Baca ulang draf app-only memuat revisi tersimpan
+[PASS] Tool lintas koneksi ditolak oleh adaptor
+
+SUMMARY 7/7

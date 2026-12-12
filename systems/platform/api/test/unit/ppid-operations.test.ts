@@ -70,6 +70,24 @@ const connection = {
 } satisfies AgentMcpConnection;
 
 describe("PpidOperationsService", () => {
+  it("claims a confirmation exactly once from an UPDATE RETURNING result", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce([[{ id: operation.id }], 1])
+      .mockResolvedValueOnce([[], 0]);
+    const service = new PpidOperationsService(
+      { query } as never,
+      {} as never,
+      {
+        getOrThrow: () => ({
+          GOV_AGENT_ATTACHMENT_KEY: Buffer.alloc(32, 1).toString("base64"),
+        }),
+      } as never,
+    );
+    await expect(service.confirm(operation.id)).resolves.toBe(true);
+    await expect(service.confirm(operation.id)).resolves.toBe(false);
+  });
+
   it("unwraps an MCP tool result before normalizing validation", () => {
     const validation = normalizeValidation({
       content: [{ type: "text", text: '{"success":true,"data":{"valid":true}}' }],

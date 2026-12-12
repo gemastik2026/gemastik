@@ -1,0 +1,11 @@
+
+ RUN  v4.1.10 C:/Users/faishal/Documents/gemastik/systems/platform/web
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+
+ Test Files  112 passed | 1 skipped (113)
+      Tests  822 passed | 2 skipped (824)
+   Start at  14:28:12
+   Duration  60.64s (transform 3.76s, setup 12.52s, import 33.37s, tests 48.66s, environment 121.40s)
+

@@ -64,6 +64,21 @@ describe("govAgentReducer message attachment transitions", () => {
   });
 });
 
+describe("govAgentReducer form focus transitions", () => {
+  it("keeps a removable discussion marker for the focused field", () => {
+    const focused = govAgentReducer(INITIAL_STATE, {
+      type: "form_focus",
+      fieldKey: "tujuan_penggunaan",
+      label: "Tujuan penggunaan",
+    });
+    expect(focused.formFocus).toEqual({
+      fieldKey: "tujuan_penggunaan",
+      label: "Tujuan penggunaan",
+    });
+    expect(govAgentReducer(focused, { type: "form_focus_clear" }).formFocus).toBeNull();
+  });
+});
+
 describe("govAgentReducer citation transitions", () => {
   it("preserves complete citation metadata from a streamed citation event", () => {
     const next = govAgentReducer(

@@ -561,7 +561,16 @@ describe("PPID API with real PostgreSQL", () => {
       .expect(401);
 
     const valid = await integration("/information-requests/validate").send(DRAFT).expect(200);
-    expect(valid.body).toEqual({ valid: true, missing_fields: [], issues: [] });
+    expect(valid.body).toEqual({
+      valid: true,
+      missing_fields: [],
+      issues: [],
+      required_documents: [],
+    });
+    const research = await integration("/information-requests/validate")
+      .send({ ...DRAFT, tujuan_penggunaan: "Untuk menyusun skripsi." })
+      .expect(200);
+    expect(research.body).toMatchObject({ valid: true, required_documents: ["tor"] });
     const invalid = await integration("/information-requests/validate")
       .send({ ...DRAFT, email: "bukan-email" })
       .expect(200);

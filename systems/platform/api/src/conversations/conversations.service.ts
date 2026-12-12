@@ -39,6 +39,7 @@ type AttachmentRow = {
   byte_size: string | number;
   state: string;
   expires_at: Date;
+  upload_purpose: "chat" | "form_requirement";
 };
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
@@ -191,13 +192,15 @@ export class ConversationsService {
     >();
     if (referencedIds.length > 0) {
       const attachments = await this.dataSource.query<AttachmentRow[]>(
-        `select id, display_name, detected_mime, declared_mime, byte_size, state, expires_at
+        `select id, display_name, detected_mime, declared_mime, byte_size, state,
+                expires_at, upload_purpose
            from public.agent_attachments
           where conversation_id = $1 and id = any($2::uuid[])`,
         [conversationId, referencedIds],
       );
       for (const attachment of attachments) {
         if (attachment.expires_at.getTime() <= Date.now()) continue;
+        if (attachment.upload_purpose === "form_requirement") continue;
         const mime = attachment.detected_mime ?? attachment.declared_mime;
         const ready = attachment.state === "ready" || attachment.state === "attached_to_form";
         const isNativeImage = NATIVE_IMAGE_MIMES.has(mime);
@@ -276,11 +279,7 @@ export class ConversationsService {
     };
   }
 
-  async searchServices(input: {
-    conversationId: string;
-    bindingHash: string;
-    query: string;
-  }) {
+  async searchServices(input: { conversationId: string; bindingHash: string; query: string }) {
     const conversation = await this.loadOwned(input.conversationId, input.bindingHash);
     if (!conversation) throw new AppError(404, "CONVERSATION_NOT_FOUND");
     return this.skills.search({

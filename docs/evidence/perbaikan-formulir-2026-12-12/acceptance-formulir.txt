@@ -1,0 +1,20 @@
+Interactive form acceptance
+API: http://localhost:4000/api
+Connection: PPID (33970125-631c-4bea-94b2-06191dbb57a2)
+Conversation: 919e5a0f-5844-4d6b-8c72-92f3f505ea18
+Draft: 058451e3-2de9-4e40-84a4-7fa7387496ad
+Ticket: 043/PPID/XII/2026
+
+[PASS] Kontrak form PPID tersedia pada revisi aktif
+[PASS] Usulan perubahan dihapus dari state dan API
+[PASS] Kontrak formulir PPID cocok dengan schema MCP
+[PASS] Simpan parsial, replay, konflik dua tab, dan kepemilikan
+[PASS] Bantuan dokumen menyimpan langsung ke draf
+[PASS] Dokumen persyaratan, izin baca terpisah, ganti KTP membatalkan izin lama
+[PASS] Tujuan penelitian tanpa TOR ditolak sebelum transaksi
+[PASS] Validasi dan persetujuan berada di satu tombol Kirim
+[PASS] Klik Kirim bersamaan dan pengulangan menghasilkan satu transaksi PPID
+[PASS] Host MCP Apps menyajikan resource ui:// dalam sandbox
+[PASS] Sakelar formulir dan bantuan AI terpisah per layanan
+
+SUMMARY 11/11 checks passed

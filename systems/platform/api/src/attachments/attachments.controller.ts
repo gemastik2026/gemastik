@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
-import { IsInt, IsString, MaxLength, Min, MinLength } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from "class-validator";
 import { Type } from "class-transformer";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
@@ -28,6 +28,16 @@ class CreateUploadIntentDto {
   @IsString()
   @MinLength(1)
   idempotencyKey!: string;
+
+  @IsOptional()
+  @IsIn(["chat", "form_requirement"])
+  purpose?: "chat" | "form_requirement";
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  formFieldKey?: string;
 }
 
 class FinalizeUploadDto {
@@ -69,6 +79,8 @@ export class AttachmentsController {
       declaredMime: body.declaredMime,
       declaredBytes: body.declaredBytes,
       idempotencyKey: body.idempotencyKey,
+      purpose: body.purpose,
+      formFieldKey: body.formFieldKey ?? null,
     });
     response.setHeader("Cache-Control", "private, no-store");
     return result;

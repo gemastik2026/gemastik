@@ -1,0 +1,11 @@
+PPID reconciliation acceptance
+Conversation: c7baed9d-b5f5-4e2e-b205-7a9254ce196b
+Draft: 174740a9-61d7-486e-add4-77b6c0bb9fcf
+Ticket: 040/PPID/XII/2026
+
+[PASS] Draf unknown direkonsiliasi menjadi submitted dengan tiket resmi
+[PASS] Rekonsiliasi menyimpan satu pesan asisten memakai ID operasi
+[PASS] Pengulangan respons memakai tiket yang sama tanpa menambah pesan
+[PASS] Tidak ada operasi transaksi kedua setelah rekonsiliasi
+
+SUMMARY 4/4

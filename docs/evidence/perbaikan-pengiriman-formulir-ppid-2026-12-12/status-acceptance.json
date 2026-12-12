@@ -1,0 +1,50 @@
+{
+  "conversationId": "45bc8db8-68a2-4217-846d-5ed8dac4955a",
+  "firstConversation": "45bc8db8-68a2-4217-846d-5ed8dac4955a",
+  "checks": [
+    {
+      "name": "Permintaan status menampilkan kartu tawaran Status PPID",
+      "ok": true,
+      "detail": {
+        "lookupBeforeAccept": 0
+      },
+      "at": "2026-12-12T15:09:04.780Z"
+    },
+    {
+      "name": "Menerima kartu hanya mengaktifkan layanan Status PPID",
+      "ok": true,
+      "detail": {
+        "session": {
+          "active_skill_name": "Status PPID"
+        }
+      },
+      "at": "2026-12-12T15:09:11.632Z"
+    },
+    {
+      "name": "Status berikutnya memakai tiket dari percakapan",
+      "ok": true,
+      "detail": {
+        "answer": "Status untuk nomor tiket 039/PPID/XII/2026 adalah sebagai berikut:\n\nJenis Permohonan: Permohonan Informasi (Induk)\nRincian Informasi: Data anggaran pembangunan jalan tahun 2025 untuk skripsi.\nStatus: Pending (Sedang diproses)\nTanggal Pengajuan: 12 Desember 2026\n\nMohon menunggu proses lebih lanjut dari pihak PPID. Apakah ada hal lain yang bisa saya bantu?"
+      },
+      "at": "2026-12-12T15:09:20.687Z"
+    },
+    {
+      "name": "Tiket yang disebut eksplisit dipakai",
+      "ok": true,
+      "detail": {
+        "answer": "Status untuk nomor tiket 037/PPID/XII/2026 adalah sebagai berikut:\n\nJenis Permohonan: Permohonan Informasi (Induk)\nRincian Informasi: Data statistik jumlah sekolah menengah (SD/SMP/SMA) serta tingkat kelulusan siswa di Kabupaten Bojonegoro dalam kurun waktu 3 tahun terakhir (misalnya tahun 2021-2023).\nStatus: Pending (Sedang diproses)\nTanggal Pengajuan: 12 Desember 2026\n\nMohon menunggu proses lebi"
+      },
+      "at": "2026-12-12T15:09:26.389Z"
+    },
+    {
+      "name": "Menolak kartu tidak mengaktifkan layanan atau menjalankan lookup",
+      "ok": true,
+      "detail": {
+        "activeAfterReject": "Permohonan Informasi · PPID",
+        "lookups": 0
+      },
+      "at": "2026-12-12T15:09:35.502Z"
+    }
+  ],
+  "summary": "5/5"
+}

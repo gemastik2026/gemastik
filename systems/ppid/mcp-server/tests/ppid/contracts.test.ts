@@ -9,7 +9,7 @@ const contracts = createContractValidators({
 
 describe("PpidContractValidators", () => {
   it("loads cross-plane MCP and private Integration contracts from separate owners", () => {
-    expect(contracts.toolNames()).toHaveLength(8);
+    expect(contracts.toolNames()).toHaveLength(9);
     expect(contracts.operationIds()).toHaveLength(8);
   });
 

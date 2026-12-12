@@ -64,6 +64,11 @@ services:
 
   platform-web:
     user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
+    environment:
+      # Bind mounts on Docker Desktop for Windows do not always emit inotify
+      # events. Polling keeps the running dev server in sync after a pull so a
+      # fix cannot be masked by an old webpack module.
+      WATCHPACK_POLLING: "true"
     volumes:
       - ./web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules

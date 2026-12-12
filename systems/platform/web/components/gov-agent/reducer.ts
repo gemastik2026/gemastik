@@ -15,6 +15,7 @@ export const INITIAL_STATE: GovAgentClientState = {
   error: null,
   lastPendingTurn: null,
   attachments: [],
+  formFocus: null,
 };
 
 export type GovAgentClientState = {
@@ -28,6 +29,7 @@ export type GovAgentClientState = {
   error: { code: string; retryable: boolean } | null;
   lastPendingTurn: PendingTurn | null;
   attachments: ClientAttachment[];
+  formFocus: { fieldKey: string; label: string } | null;
 };
 
 export type ClientAction =
@@ -61,7 +63,9 @@ export type ClientAction =
   | { type: "attachment_failed"; clientId: string; error: string }
   | { type: "attachment_removed"; clientId: string }
   | { type: "attachment_retrying"; clientId: string }
-  | { type: "attachment_context_updated"; clientId: string; contextStatus: string };
+  | { type: "attachment_context_updated"; clientId: string; contextStatus: string }
+  | { type: "form_focus"; fieldKey: string; label: string }
+  | { type: "form_focus_clear" };
 
 export function govAgentReducer(
   state: GovAgentClientState,
@@ -296,6 +300,15 @@ export function govAgentReducer(
             : a,
         ),
       };
+
+    case "form_focus":
+      return {
+        ...state,
+        formFocus: { fieldKey: action.fieldKey, label: action.label },
+      };
+
+    case "form_focus_clear":
+      return { ...state, formFocus: null };
 
     default:
       return state;

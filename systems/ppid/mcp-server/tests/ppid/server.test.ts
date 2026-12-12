@@ -67,7 +67,7 @@ function mockContracts(): PpidContractValidators {
 }
 
 describe("createPpidMcpServer", () => {
-  it("creates a server with all eight PPID v2 tools", async () => {
+  it("creates a server with all nine PPID v2 tools", async () => {
     const client = mockClient();
     const contracts = mockContracts();
     const server = createPpidMcpServer(client, contracts);
@@ -83,6 +83,7 @@ describe("createPpidMcpServer", () => {
         "ppid.create_objection",
         "ppid.get_service_statistics",
         "ppid.lookup_status",
+        "ppid.open_information_form",
         "ppid.reconcile_information_request",
         "ppid.search_public_information",
         "ppid.validate_information_request",
@@ -98,6 +99,8 @@ describe("createPpidMcpServer", () => {
             "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
           "ppid.lookup_status":
             "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
+          "ppid.open_information_form":
+            "Tampilkan formulir Permohonan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim permohonan.",
           "ppid.search_public_information":
             "Cari arsip publik permohonan informasi PPID yang telah selesai",
           "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",

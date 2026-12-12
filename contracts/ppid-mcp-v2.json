@@ -5,6 +5,25 @@
   "maxResponseBytes": 65536,
   "tools": [
     {
+      "name": "ppid.open_information_form",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true
+      }
+    },
+    {
       "name": "ppid.validate_information_request",
       "annotations": {
         "readOnlyHint": true,
@@ -190,6 +209,7 @@
       "required": ["valid", "missing_fields"],
       "properties": {
         "valid": { "type": "boolean" },
+        "required_documents": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
         "missing_fields": {
           "type": "array",
           "maxItems": 20,
