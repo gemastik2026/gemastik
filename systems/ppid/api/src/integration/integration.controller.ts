@@ -81,7 +81,7 @@ export class IntegrationController {
   validateInformationRequest(@Body() draft: InformationRequestDraftDto) {
     return {
       ...this.integration.validateInformationRequest(draft),
-      required_documents: torRequiredForPurpose(draft.tujuan_penggunaan ?? "") ? ["tor"] : [],
+      required_documents: torRequiredForPurpose(draft.tujuan_penggunaan) ? ["tor"] : [],
     };
   }
 

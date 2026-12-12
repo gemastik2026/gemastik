@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { createPpidMcpServer } from "../../src/ppid/server.js";
 import type { PpidClient } from "../../src/ppid/client.js";
 import type { PpidContractValidators } from "../../src/ppid/contracts.js";
@@ -67,7 +67,7 @@ function mockContracts(): PpidContractValidators {
 }
 
 describe("createPpidMcpServer", () => {
-  it("creates a server with all nine PPID v2 tools", async () => {
+  it("creates a server with all ten PPID v2 tools", async () => {
     const client = mockClient();
     const contracts = mockContracts();
     const server = createPpidMcpServer(client, contracts);
@@ -84,6 +84,9 @@ describe("createPpidMcpServer", () => {
         "ppid.get_service_statistics",
         "ppid.lookup_status",
         "ppid.open_information_form",
+        "ppid.open_objection_form",
+        "ppid.open_public_information",
+        "ppid.open_status",
         "ppid.reconcile_information_request",
         "ppid.search_public_information",
         "ppid.validate_information_request",
@@ -101,6 +104,12 @@ describe("createPpidMcpServer", () => {
             "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket. Satu panggilan cukup untuk satu nomor tiket; ulangi hanya jika warga meminta halaman berikutnya.",
           "ppid.open_information_form":
             "Tampilkan formulir Permohonan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim permohonan.",
+          "ppid.open_objection_form":
+            "Tampilkan formulir Keberatan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim keberatan.",
+          "ppid.open_public_information":
+            "Buka pencarian arsip informasi publik PPID pada host MCP Apps. Tool ini hanya membaca arsip yang tersedia.",
+          "ppid.open_status":
+            "Buka pelacakan status permohonan dan keberatan PPID. Tool ini hanya membaca status dari instansi.",
           "ppid.search_public_information":
             "Cari arsip publik permohonan informasi PPID yang telah selesai",
           "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",

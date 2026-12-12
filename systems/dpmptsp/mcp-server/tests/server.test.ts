@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vitest";
 import {
   DPMPTSP_CONFIG,
@@ -10,6 +10,7 @@ import {
 function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {
     ready: vi.fn().mockResolvedValue(true),
+    reconcile: vi.fn().mockResolvedValue({ found: false, status: "unknown", ticket_number: null }),
     listServices: vi.fn().mockResolvedValue([
       { code: "research_clearance", name: "Rekomendasi Penelitian" },
       { code: "advertisement_permit", name: "Izin Reklame" },
@@ -59,6 +60,13 @@ describe("DPMPTSP MCP contract", () => {
         "dpmptsp.get_application_status",
         "dpmptsp.get_requirements",
         "dpmptsp.list_services",
+        "dpmptsp.open_advertisement_permit",
+        "dpmptsp.open_health_worker_permit",
+        "dpmptsp.open_research_clearance",
+        "dpmptsp.open_status",
+        "dpmptsp.reconcile_advertisement_permit",
+        "dpmptsp.reconcile_health_worker_permit",
+        "dpmptsp.reconcile_research_clearance",
         "dpmptsp.submit_advertisement_permit",
         "dpmptsp.submit_health_worker_permit",
         "dpmptsp.submit_research_clearance",
@@ -127,16 +135,21 @@ describe("DPMPTSP MCP contract", () => {
     });
     const { server, mcpClient } = await connected(client);
     try {
+      const partial = await mcpClient.callTool({
+        name: "dpmptsp.validate_advertisement_permit",
+        arguments: { payload: { applicant_name: "Budi" }, documents: [] },
+      });
+      expect(partial.isError).not.toBe(true);
+      expect(client.validate).toHaveBeenCalledTimes(1);
       const result = await mcpClient.callTool({
         name: "dpmptsp.submit_advertisement_permit",
         arguments: {
-          payload: { lokasi: "Jl. Pemuda" },
+          payload: { applicant_name: "Budi" },
           documents: [],
           idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.validate).toHaveBeenCalledTimes(1);
       expect(client.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
@@ -151,8 +164,23 @@ describe("DPMPTSP MCP contract", () => {
       const result = await mcpClient.callTool({
         name: "dpmptsp.submit_research_clearance",
         arguments: {
-          payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
+          payload: {
+            applicant_name: "Budi Santoso",
+            applicant_type: "individual",
+            project_title: "Pelayanan publik",
+            location: "Bojonegoro",
+            start_date: "2026-01-10",
+            end_date: "2026-02-10",
+          },
           documents: [
+            {
+              field_key: "research_letter",
+              filename: "surat.pdf",
+              mime_type: "application/pdf",
+              size_bytes: 2,
+              data: "AQI=",
+              sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222",
+            },
             {
               field_key: "proposal",
               filename: "proposal.pdf",
@@ -180,7 +208,9 @@ describe("DPMPTSP MCP contract", () => {
         "research_clearance",
         expect.objectContaining({
           payload: expect.any(Object),
-          documents: [expect.objectContaining({ data: "AQI=", sha256: expect.any(String) })],
+          documents: expect.arrayContaining([
+            expect.objectContaining({ data: "AQI=", sha256: expect.any(String) }),
+          ]),
         }),
         "123e4567-e89b-12d3-a456-426614174000",
         expect.any(AbortSignal),
@@ -207,8 +237,23 @@ describe("DPMPTSP MCP contract", () => {
       const result = await mcpClient.callTool({
         name: "dpmptsp.submit_research_clearance",
         arguments: {
-          payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
+          payload: {
+            applicant_name: "Budi Santoso",
+            applicant_type: "individual",
+            project_title: "Pelayanan publik",
+            location: "Bojonegoro",
+            start_date: "2026-01-10",
+            end_date: "2026-02-10",
+          },
           documents: [
+            {
+              field_key: "research_letter",
+              filename: "surat.pdf",
+              mime_type: "application/pdf",
+              size_bytes: 2,
+              data: "AQI=",
+              sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222",
+            },
             {
               field_key: "proposal",
               filename: "proposal.pdf",

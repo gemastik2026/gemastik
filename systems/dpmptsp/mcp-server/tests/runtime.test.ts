@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -18,6 +18,7 @@ const ORIGIN = "https://allowed.example";
 function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {
     ready: vi.fn().mockResolvedValue(true),
+    reconcile: vi.fn().mockResolvedValue({ found: false, status: "unknown", ticket_number: null }),
     listServices: vi.fn().mockResolvedValue([
       { code: "research_clearance", name: "Rekomendasi Penelitian" },
       { code: "advertisement_permit", name: "Iklan" },
@@ -169,7 +170,7 @@ describe("DPMPTSP MCP NestJS runtime", () => {
     try {
       await mcpClient.connect(transport);
       const listed = await mcpClient.listTools();
-      expect(listed.tools).toHaveLength(9);
+      expect(listed.tools).toHaveLength(16);
       const result = await mcpClient.callTool({
         name: "dpmptsp.list_services",
         arguments: {},

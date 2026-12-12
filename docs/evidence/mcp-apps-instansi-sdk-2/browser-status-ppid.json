@@ -1,0 +1,50 @@
+{
+  "conversationId": "89c339f9-4a6b-468d-af59-9747b914de82",
+  "firstConversation": "89c339f9-4a6b-468d-af59-9747b914de82",
+  "checks": [
+    {
+      "name": "Permintaan status menampilkan kartu tawaran Status PPID",
+      "ok": true,
+      "detail": {
+        "lookupBeforeAccept": 0
+      },
+      "at": "2026-12-12T20:19:08.464Z"
+    },
+    {
+      "name": "Menerima kartu hanya mengaktifkan layanan Status PPID",
+      "ok": true,
+      "detail": {
+        "session": {
+          "active_skill_name": "Status PPID"
+        }
+      },
+      "at": "2026-12-12T20:19:14.740Z"
+    },
+    {
+      "name": "Status berikutnya memakai tiket dari percakapan",
+      "ok": true,
+      "detail": {
+        "answer": "Mohon maaf, saat ini layanan sedang mengalami kendala teknis sehingga saya tidak dapat menampilkan status untuk nomor tiket 039/PPID/XII/2026. Silakan coba kembali beberapa saat lagi atau hubungi saluran bantuan resmi PPID."
+      },
+      "at": "2026-12-12T20:19:33.443Z"
+    },
+    {
+      "name": "Tiket yang disebut eksplisit dipakai",
+      "ok": true,
+      "detail": {
+        "answer": "Mohon maaf, saat ini layanan sedang mengalami kendala teknis sehingga saya tidak dapat menampilkan status untuk nomor tiket 037/PPID/XII/2026. Silakan coba kembali beberapa saat lagi atau hubungi saluran bantuan resmi PPID."
+      },
+      "at": "2026-12-12T20:19:49.256Z"
+    },
+    {
+      "name": "Menolak kartu tidak mengaktifkan layanan atau menjalankan lookup",
+      "ok": true,
+      "detail": {
+        "activeAfterReject": "Permohonan Informasi · PPID",
+        "lookups": 0
+      },
+      "at": "2026-12-12T20:19:58.120Z"
+    }
+  ],
+  "summary": "5/5"
+}

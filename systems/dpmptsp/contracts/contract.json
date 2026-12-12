@@ -6,11 +6,18 @@
     "dpmptsp.list_services",
     "dpmptsp.get_requirements",
     "dpmptsp.get_application_status",
+    "dpmptsp.open_research_clearance",
     "dpmptsp.validate_research_clearance",
     "dpmptsp.submit_research_clearance",
+    "dpmptsp.reconcile_research_clearance",
+    "dpmptsp.open_advertisement_permit",
     "dpmptsp.validate_advertisement_permit",
     "dpmptsp.submit_advertisement_permit",
+    "dpmptsp.reconcile_advertisement_permit",
+    "dpmptsp.open_health_worker_permit",
     "dpmptsp.validate_health_worker_permit",
-    "dpmptsp.submit_health_worker_permit"
+    "dpmptsp.submit_health_worker_permit",
+    "dpmptsp.reconcile_health_worker_permit",
+    "dpmptsp.open_status"
   ]
 }

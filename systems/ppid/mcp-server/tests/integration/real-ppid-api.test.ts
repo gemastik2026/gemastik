@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash } from "node:crypto";
 import { Client as PgClient } from "pg";
 
@@ -67,15 +67,19 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     await pg?.end();
   });
 
-  it("discovers the eight MCP v2 tools over HTTP with bearer auth", async () => {
+  it("discovers the twelve MCP v2 tools over HTTP with bearer auth", async () => {
     await client.ping();
     const tools = (await client.listTools()).tools;
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(12);
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "ppid.create_information_request",
       "ppid.create_objection",
       "ppid.get_service_statistics",
       "ppid.lookup_status",
+      "ppid.open_information_form",
+      "ppid.open_objection_form",
+      "ppid.open_public_information",
+      "ppid.open_status",
       "ppid.reconcile_information_request",
       "ppid.search_public_information",
       "ppid.validate_information_request",

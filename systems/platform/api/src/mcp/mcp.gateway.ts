@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { mcpEndpointOptions, prepareMcpEndpoint } from "./mcp.endpoint";
@@ -132,7 +132,11 @@ async function withClient<T>(
       reconnectionDelayGrowFactor: 1,
     },
   });
-  const client = new Client({ name: "govagent-platform-api", version: "0.1.0" });
+  const client = new Client(
+    { name: "govagent-platform-api", version: "0.1.0" },
+    // Negotiate the 2026-07-28 revision when the institution server offers it.
+    { versionNegotiation: { mode: "auto" } },
+  );
   try {
     await client.connect(transport, { timeout });
     return await work(client, transport);

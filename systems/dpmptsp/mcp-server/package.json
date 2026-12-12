@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "@gemastik/dpmptsp-mcp-server",
   "version": "0.1.0",
   "private": true,
@@ -12,7 +12,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@gemastik/mcp-apps": "0.1.0",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/core": "2.5.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.5.0",
     "@nestjs/common": "11.1.12",
     "@nestjs/config": "4.0.2",
     "@nestjs/core": "11.1.12",
@@ -36,6 +41,6 @@
     "vitest": "4.1.10"
   },
   "engines": {
-    "node": ">=22"
+    "node": "\u003e=22"
   }
 }

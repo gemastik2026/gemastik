@@ -1,5 +1,12 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { formOpenMetadata, registerAppAwareTool, registerUiApp } from "@gemastik/mcp-apps/server";
+import {
+  buildAppMetadata,
+  buildFormMetadata,
+  buildPayloadSchema,
+} from "@gemastik/mcp-apps/contract";
+import { FORM_APP_HTML, STATUS_APP_HTML } from "@gemastik/mcp-apps/ui";
 import {
   registerInstitutionSkills,
   reviewMetadata,
@@ -73,6 +80,11 @@ export interface InstitutionClient {
     signal: AbortSignal,
   ): Promise<InstitutionSubmission>;
   status(input: InstitutionStatusInput, signal: AbortSignal): Promise<InstitutionStatusPage>;
+  reconcile(
+    serviceCode: string,
+    idempotencyKey: string,
+    signal: AbortSignal,
+  ): Promise<{ found: boolean; status: string; ticket_number: string | null }>;
 }
 
 type DocumentPolicy = Record<
@@ -119,15 +131,7 @@ const documentSchema = z.object({
   sha256: checksumSchema.optional(),
 });
 
-const draftSchema = z.object({
-  payload: z.record(z.string(), z.unknown()).default({}),
-  documents: z.array(documentSchema).max(12).default([]),
-});
-
-const submitSchema = draftSchema.extend({
-  documents: z.array(documentSchema.extend({ data: base64Schema, sha256: checksumSchema })).max(12),
-  idempotency_key: z.uuid(),
-});
+const reconcileInputSchema = z.object({ idempotency_key: z.uuid() });
 const statusSchema = z.union([
   z.object({ ticket_number: z.string().min(1).max(40) }).strict(),
   z
@@ -139,7 +143,7 @@ const statusSchema = z.union([
     .strict(),
 ]);
 
-const validationOutputSchema = {
+const validationOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     valid: z.boolean(),
@@ -147,12 +151,12 @@ const validationOutputSchema = {
     missing_documents: z.array(z.string()).max(20),
     issues: z.array(z.string()).max(20),
   }),
-};
+});
 
-const genericOutputSchema = {
+const genericOutputSchema = z.object({
   success: z.literal(true),
   data: z.unknown(),
-};
+});
 
 function signalOrNew(signal: AbortSignal | undefined): AbortSignal {
   return signal ?? new AbortController().signal;
@@ -224,13 +228,83 @@ function registerServiceTools(
 ) {
   const validateName = `${config.institution}.validate_${service.code}`;
   const submitName = `${config.institution}.submit_${service.code}`;
+  const reconcileName = `${config.institution}.reconcile_${service.code}`;
+  const resourceUri = `ui://${config.institution}/${service.slug}.html`;
+
+  // The submission schema lists every citizen field as a named property so the
+  // platform can build a complete form. Partial drafts use `.partial()` on the
+  // validation tool, which still reports missing fields.
+  const payloadSchema = buildPayloadSchema(service.fields);
+  const validateInputSchema = z.object({
+    payload: payloadSchema.partial().default({}),
+    documents: z.array(documentSchema).max(12).default([]),
+  });
+  const submitInputSchema = z.object({
+    payload: payloadSchema,
+    documents: z
+      .array(documentSchema.extend({ data: base64Schema, sha256: checksumSchema }))
+      .max(12),
+    idempotency_key: z.uuid(),
+  });
+
+  const form = buildFormMetadata({
+    serviceName: service.name,
+    action: `Kirim pengajuan ${service.name}`,
+    fields: service.fields.map((field) => ({
+      key: field.key,
+      label: field.label,
+      type: field.type,
+      required: field.required,
+      ...(field.pattern ? { pattern: field.pattern } : {}),
+      ...(field.options ? { options: field.options } : {}),
+      ...(field.optionLabels ? { optionLabels: field.optionLabels } : {}),
+      group: "detail",
+    })),
+    documents: service.documents.map((document) => ({
+      fieldKey: document.fieldKey,
+      label: document.label,
+      required: document.required,
+      format: document.format,
+      maxBytes: document.maxBytes,
+      group: "dokumen",
+    })),
+  });
+  const app = buildAppMetadata({
+    view: "form",
+    skillUri: serviceSkillUri(config, service),
+    openerTool: `${config.institution}.open_${service.code}`,
+    resourceUri,
+    operations: {
+      validate: validateName,
+      submit: submitName,
+      reconcile: reconcileName,
+    },
+    appTools: ["read_form_draft", "save_form_draft"],
+  });
+
+  registerUiApp({
+    server,
+    toolName: `${config.institution}.open_${service.code}`,
+    title: `Buka formulir ${service.name}`,
+    description: `Tampilkan formulir ${service.name} pada host MCP Apps tanpa mengirim pengajuan.`,
+    resourceUri,
+    resourceTitle: `Formulir ${service.name}`,
+    html: FORM_APP_HTML,
+    app,
+    summary: `Formulir ${service.name} siap diisi. Pengiriman tetap melalui tombol Kirim setelah data dan berkas diperiksa.`,
+    metadata: formOpenMetadata({
+      form,
+      policy: documentPolicy(service),
+      app,
+    }),
+  });
 
   server.registerTool(
     validateName,
     {
       title: `Validasi ${service.name}`,
       description: `Validasi draf ${service.name} tanpa mengirim pengajuan. Panggil segera ketika data warga tersedia.`,
-      inputSchema: draftSchema.shape,
+      inputSchema: validateInputSchema,
       outputSchema: validationOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -244,7 +318,8 @@ function registerServiceTools(
         "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const data = await client.validate(service.code, input, signalOrNew(signal));
         return envelope(data);
@@ -254,12 +329,13 @@ function registerServiceTools(
     },
   );
 
-  server.registerTool(
+  registerAppAwareTool(
+    server,
     submitName,
     {
       title: `Ajukan ${service.name}`,
       description: `Kirim pengajuan ${service.name} setelah validasi berhasil.`,
-      inputSchema: submitSchema.shape,
+      inputSchema: submitInputSchema,
       outputSchema: genericOutputSchema,
       annotations: {
         readOnlyHint: false,
@@ -270,21 +346,75 @@ function registerServiceTools(
       _meta: {
         "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": validateName,
+        "gov.gemastik/reconcileTool": reconcileName,
         "gov.gemastik/documentPolicy": documentPolicy(service),
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/review": reviewMetadata(config, service),
+        "gov.gemastik/form": form,
+        "gov.gemastik/formUiResource": resourceUri,
+        "gov.gemastik/mcpApp": app,
         "gov.gemastik/skillUri": serviceSkillUri(config, service),
+        ui: { resourceUri },
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
-        const { idempotency_key, ...draft } = input as InstitutionDraft & {
-          idempotency_key: string;
-        };
+        const { idempotency_key, ...draft } = input;
         const validation = await client.validate(service.code, draft, signalOrNew(signal));
         if (!validation.valid) throw invalidValidation(validation);
         const data = await client.submit(service.code, draft, idempotency_key, signalOrNew(signal));
         return envelope(data);
+      } catch (error) {
+        return errorEnvelope(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    reconcileName,
+    {
+      title: `Rekonsiliasi ${service.name}`,
+      description: `Periksa pengajuan ${service.name} yang sudah dikirim menggunakan kunci idempotensi.`,
+      inputSchema: reconcileInputSchema,
+      outputSchema: genericOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "reconciliation",
+        "gov.gemastik/serviceCode": service.code,
+        "gov.gemastik/skillUri": serviceSkillUri(config, service),
+      },
+    },
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
+      try {
+        const data = await client.reconcile(
+          service.code,
+          input.idempotency_key,
+          signalOrNew(signal),
+        );
+        const items = data.found
+          ? [
+              {
+                ticket_number: data.ticket_number,
+                record_type: "information_request",
+                service_code: service.code,
+                status: data.status,
+              },
+            ]
+          : [];
+        return envelope({
+          items,
+          page: 1,
+          page_size: 1,
+          total_items: items.length,
+          total_pages: items.length > 0 ? 1 : 0,
+        });
       } catch (error) {
         return errorEnvelope(error);
       }
@@ -315,7 +445,7 @@ export function createInstitutionMcpServer(
     {
       title: `Daftar layanan ${config.displayName}`,
       description: `Tampilkan katalog layanan ${config.displayName} yang tersedia melalui kanal digital.`,
-      inputSchema: {},
+      inputSchema: z.object({}),
       outputSchema: genericOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -324,7 +454,8 @@ export function createInstitutionMcpServer(
         openWorldHint: false,
       },
     },
-    async (_input, { signal }) => {
+    async (_input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         return envelope(await client.listServices(signalOrNew(signal)));
       } catch (error) {
@@ -338,7 +469,7 @@ export function createInstitutionMcpServer(
     {
       title: "Persyaratan layanan",
       description: "Ambil field dan dokumen persyaratan untuk satu layanan instansi.",
-      inputSchema: { service_code: z.string().min(1).max(80) },
+      inputSchema: z.object({ service_code: z.string().min(1).max(80) }),
       outputSchema: genericOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -347,14 +478,10 @@ export function createInstitutionMcpServer(
         openWorldHint: false,
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
-        return envelope(
-          await client.getRequirements(
-            (input as { service_code: string }).service_code,
-            signalOrNew(signal),
-          ),
-        );
+        return envelope(await client.getRequirements(input.service_code, signalOrNew(signal)));
       } catch (error) {
         return errorEnvelope(error);
       }
@@ -380,7 +507,8 @@ export function createInstitutionMcpServer(
         "gov.gemastik/skillUri": statusSkillUri(config),
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         return envelope(await client.status(input, signalOrNew(signal)));
       } catch (error) {
@@ -388,6 +516,26 @@ export function createInstitutionMcpServer(
       }
     },
   );
+
+  const statusApp = buildAppMetadata({
+    view: "status",
+    skillUri: statusSkillUri(config),
+    openerTool: `${config.institution}.open_status`,
+    resourceUri: `ui://${config.institution}/status.html`,
+    operations: { status: `${config.institution}.get_application_status` },
+    appTools: ["read_app_state"],
+  });
+  registerUiApp({
+    server,
+    toolName: `${config.institution}.open_status`,
+    title: `Buka status ${config.displayName}`,
+    description: `Tampilkan pelacakan status ${config.displayName} pada host MCP Apps. Tool ini hanya membaca status.`,
+    resourceUri: `ui://${config.institution}/status.html`,
+    resourceTitle: `Status ${config.displayName}`,
+    html: STATUS_APP_HTML,
+    app: statusApp,
+    summary: `Pelacakan status ${config.displayName} siap digunakan.`,
+  });
 
   for (const service of config.services) registerServiceTools(server, client, config, service);
   return server;

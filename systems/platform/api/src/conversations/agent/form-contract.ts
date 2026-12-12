@@ -203,8 +203,7 @@ export function readFormContract(metadata: Record<string, unknown>): FormContrac
           control: control(item?.control),
           options: optionList(item?.options),
           aiHelp: aiActions(item?.aiHelp),
-          aiWritable:
-            typeof item?.aiWritable === "boolean" ? item.aiWritable : null,
+          aiWritable: typeof item?.aiWritable === "boolean" ? item.aiWritable : null,
           secret: typeof item?.secret === "boolean" ? item.secret : null,
           readOnly: typeof item?.readOnly === "boolean" ? item.readOnly : null,
         },

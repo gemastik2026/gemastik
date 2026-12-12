@@ -1,0 +1,290 @@
+:root {
+  color-scheme: light;
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  color: #18233a;
+  background: #f8fbff;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+h1 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+
+h2 {
+  font-size: 14px;
+  margin: 16px 0 8px;
+}
+
+p {
+  margin: 0;
+}
+
+header p,
+.hint {
+  color: #5d687b;
+  font-size: 12px;
+}
+
+fieldset {
+  border: 1px solid #dde7f5;
+  border-radius: 12px;
+  background: #fff;
+  margin: 0 0 12px;
+  padding: 12px;
+}
+
+legend {
+  padding: 0 6px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+label {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+label:first-of-type {
+  margin-top: 0;
+}
+
+input,
+textarea,
+select {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 9px;
+  border: 1px solid #c9d6e8;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  background: #fff;
+}
+
+input[type="checkbox"] {
+  width: auto;
+  margin-right: 6px;
+}
+
+textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.invalid,
+[aria-invalid="true"] {
+  border-color: #b42318 !important;
+  background: #fff4f2 !important;
+}
+
+.error {
+  margin-top: 4px;
+  color: #8a1c12;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status {
+  min-height: 18px;
+  margin-top: 8px;
+  color: #5b2aa8;
+  font-size: 12px;
+}
+
+.app-header {
+  margin-bottom: 12px;
+}
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-bottom: 12px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #dde7f5;
+  border-radius: 12px;
+}
+
+.toolbar label {
+  margin: 0;
+  flex: 1 1 120px;
+}
+
+.toolbar input,
+.toolbar select {
+  flex: 1 1 160px;
+  margin: 0;
+}
+
+.toolbar--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+button {
+  padding: 8px 12px;
+  border: 1px solid #b9c9e0;
+  border-radius: 8px;
+  background: #fff;
+  color: #18233a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.primary,
+.toolbar button[type="submit"] {
+  background: #1f5fbf;
+  border-color: #1f5fbf;
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.notice {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.notice button {
+  margin-left: 8px;
+}
+
+.notice--empty {
+  background: #f1f6ff;
+  border: 1px solid #cfdff7;
+}
+
+.notice--denied {
+  background: #fff4f2;
+  border: 1px solid #f3c9c2;
+}
+
+.notice--failed {
+  background: #fff8e6;
+  border: 1px solid #f0dc9a;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stats div {
+  padding: 10px;
+  background: #fff;
+  border: 1px solid #dde7f5;
+  border-radius: 10px;
+}
+
+.stats strong {
+  display: block;
+  font-size: 18px;
+}
+
+.stats span {
+  color: #5d687b;
+  font-size: 12px;
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.card {
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #dde7f5;
+  border-radius: 12px;
+}
+
+.card__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1f5fbf;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.badge--rejected {
+  background: #fff1ef;
+  color: #a12b1e;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px 12px;
+  margin: 8px 0 0;
+}
+
+dt {
+  color: #5d687b;
+  font-size: 11px;
+}
+
+dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.response {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #eef2f8;
+  font-size: 12px;
+}
+
+.response--rejected {
+  color: #8a1c12;
+}
+
+.pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 12px;
+}

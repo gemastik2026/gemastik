@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vitest";
 import { createPpidMcpServer } from "../../src/ppid/server.js";
 import {
@@ -107,9 +107,9 @@ describe("PPID readiness skills", () => {
       expect(byName.get("ppid.validate_objection")?._meta?.["gov.gemastik/skillUri"]).toBe(
         PPID_OBJECTION_SKILL_URI,
       );
-      expect(
-        byName.get("ppid.create_objection")?._meta?.["gov.gemastik/reconcileTool"],
-      ).toBeUndefined();
+      expect(byName.get("ppid.create_objection")?._meta?.["gov.gemastik/reconcileTool"]).toBe(
+        "ppid.reconcile_information_request",
+      );
       expect(byName.get("ppid.lookup_status")?._meta?.["gov.gemastik/skillUri"]).toBe(
         PPID_STATUS_SKILL_URI,
       );

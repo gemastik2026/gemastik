@@ -1,5 +1,5 @@
 import { ConfigService } from "@nestjs/config";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { PpidMcpConfig } from "../core/config.js";
 import { PpidClient } from "../ppid/client.js";
 import { createContractValidators, type PpidContractValidators } from "../ppid/contracts.js";

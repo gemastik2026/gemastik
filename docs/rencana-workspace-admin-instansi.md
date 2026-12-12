@@ -4,11 +4,11 @@ Admin instansi masuk melalui login platform dan langsung melihat nama instansiny
 
 ## Alur dan navigasi
 
-| Area | Pengalaman admin instansi |
-| --- | --- |
-| Beranda | Header menampilkan nama dan logo instansi, dengan nama tetap terbaca jika logo belum tersedia. Dua bagian merangkum Integrasi MCP dan Basis Pengetahuan. Status yang perlu tindakan membuka daftar terfilter atau objek terkait. |
-| Integrasi MCP | Tab **Koneksi** memuat koneksi milik instansi, status, dan aksi **Tambah koneksi**. Dari detail, admin bisa menguji koneksi dan menjalankan discovery. Tab **Katalog Skill** menampilkan hasil discovery serta tautan kembali ke koneksi asal. |
-| Basis Pengetahuan | Aksi **Tambah sumber** membuka alur input yang sudah ada. Admin dapat memantau pemrosesan, meninjau dokumen, dan menerbitkan hasil untuk instansinya. Antrean tinjauan serta hasil pengambilan sumber web tetap berada di area ini. |
+| Area              | Pengalaman admin instansi                                                                                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beranda           | Header menampilkan nama dan logo instansi, dengan nama tetap terbaca jika logo belum tersedia. Dua bagian merangkum Integrasi MCP dan Basis Pengetahuan. Status yang perlu tindakan membuka daftar terfilter atau objek terkait.               |
+| Integrasi MCP     | Tab **Koneksi** memuat koneksi milik instansi, status, dan aksi **Tambah koneksi**. Dari detail, admin bisa menguji koneksi dan menjalankan discovery. Tab **Katalog Skill** menampilkan hasil discovery serta tautan kembali ke koneksi asal. |
+| Basis Pengetahuan | Aksi **Tambah sumber** membuka alur input yang sudah ada. Admin dapat memantau pemrosesan, meninjau dokumen, dan menerbitkan hasil untuk instansinya. Antrean tinjauan serta hasil pengambilan sumber web tetap berada di area ini.            |
 
 Navigasi utama berisi **Beranda**, **Integrasi MCP**, dan **Basis Pengetahuan**. Pertahankan alamat katalog dan detail `/workspace/[institutionSlug]/skills` agar tautan lama tetap bekerja. Saat dibuka, navigasi menandai Integrasi MCP sebagai area aktif. Untuk Audit, gunakan tautan sekunder ke riwayat baca-saja yang sudah dibatasi per instansi. Pengelolaan instansi, audit global, dan kesehatan platform berada di konsol platform.
 
@@ -16,13 +16,13 @@ Navigasi utama berisi **Beranda**, **Integrasi MCP**, dan **Basis Pengetahuan**.
 
 Gunakan token dan spesifikasi komponen dari [panduan desain Atlassian](../systems/platform/web/atlassian.design.md) untuk workspace, termasuk menu seluler, dialog, dan dropdown yang dirender di luar kontainer halaman.
 
-| Elemen | Penerapan pada workspace |
-| --- | --- |
-| Beranda | Gunakan kanvas putih (`#ffffff`). Terapkan `product-card` pada ringkasan MCP dan Basis Pengetahuan, dengan garis 1 px `#dddee1`, radius 20 px, dan padding 32 px. Beri jarak 24 px antarkartu di desktop dan susun vertikal di ponsel. |
-| Tipografi | Gunakan Charlie Display untuk judul halaman (`display-sm`, 32 px/500) dan Charlie Text untuk navigasi serta isi tabel (`body-sm`, 16 px/400). Metadata memakai `caption` 12 px. Gunakan Inter bila Charlie tidak tersedia. Pakai `ink` (`#101214`) untuk teks utama dan `ink-subtle` (`#505258`) untuk keterangan. |
-| Navigasi | Gunakan `top-nav` setinggi 72 px. Nama instansi tetap terlihat saat sidebar seluler tertutup. Untuk tab **Koneksi** dan **Katalog Skill**, gunakan `tab-selected` dengan latar `ink` dan teks putih pada tab aktif, serta `tab-default` dengan latar putih dan teks sekunder pada tab lainnya. |
-| Aksi | Tampilkan paling banyak satu tombol utama biru dalam satu tampilan, misalnya **Tambah sumber** pada halaman Basis Pengetahuan. Terapkan `button-primary` berbentuk pil dengan teks putih, latar `#1868db`, serta `#1558bc` saat disorot atau ditekan. Gunakan `button-secondary` atau tautan untuk aksi pendamping. |
-| Formulir dan status | Gunakan bidang input putih dengan radius 3 px dan garis `#b7b9be`. Tampilkan indikator fokus biru saat navigasi keyboard. Tulis status seperti **Menunggu tinjauan** atau **Gagal memproses** agar maknanya terbaca tanpa mengandalkan warna. |
+| Elemen              | Penerapan pada workspace                                                                                                                                                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Beranda             | Gunakan kanvas putih (`#ffffff`). Terapkan `product-card` pada ringkasan MCP dan Basis Pengetahuan, dengan garis 1 px `#dddee1`, radius 20 px, dan padding 32 px. Beri jarak 24 px antarkartu di desktop dan susun vertikal di ponsel.                                                                              |
+| Tipografi           | Gunakan Charlie Display untuk judul halaman (`display-sm`, 32 px/500) dan Charlie Text untuk navigasi serta isi tabel (`body-sm`, 16 px/400). Metadata memakai `caption` 12 px. Gunakan Inter bila Charlie tidak tersedia. Pakai `ink` (`#101214`) untuk teks utama dan `ink-subtle` (`#505258`) untuk keterangan.  |
+| Navigasi            | Gunakan `top-nav` setinggi 72 px. Nama instansi tetap terlihat saat sidebar seluler tertutup. Untuk tab **Koneksi** dan **Katalog Skill**, gunakan `tab-selected` dengan latar `ink` dan teks putih pada tab aktif, serta `tab-default` dengan latar putih dan teks sekunder pada tab lainnya.                      |
+| Aksi                | Tampilkan paling banyak satu tombol utama biru dalam satu tampilan, misalnya **Tambah sumber** pada halaman Basis Pengetahuan. Terapkan `button-primary` berbentuk pil dengan teks putih, latar `#1868db`, serta `#1558bc` saat disorot atau ditekan. Gunakan `button-secondary` atau tautan untuk aksi pendamping. |
+| Formulir dan status | Gunakan bidang input putih dengan radius 3 px dan garis `#b7b9be`. Tampilkan indikator fokus biru saat navigasi keyboard. Tulis status seperti **Menunggu tinjauan** atau **Gagal memproses** agar maknanya terbaca tanpa mengandalkan warna.                                                                       |
 
 ## Urutan implementasi
 

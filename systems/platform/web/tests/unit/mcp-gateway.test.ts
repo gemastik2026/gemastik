@@ -3,15 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 const connect = vi.fn();
 const close = vi.fn().mockResolvedValue(undefined);
 
-vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
+vi.mock("@modelcontextprotocol/client", () => ({
   Client: class {
     connect = connect;
     close = close;
   },
-}));
-
-vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
   StreamableHTTPClientTransport: vi.fn(),
+  ProtocolError: class ProtocolError extends Error {
+    code: number;
+    constructor(code: number, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
 }));
 
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
@@ -66,9 +70,8 @@ describe("callMcpTool", () => {
           "upstream body: authorization=Bearer credential-value password=hunter2 token=abc123 raw-payload",
         ),
       );
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).listTools = listTools;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).listTools =
+      listTools;
 
     await expect(discoverTools(connection())).rejects.toThrow("MCP discovery failed");
   });
@@ -110,9 +113,8 @@ describe("callMcpTool", () => {
         },
       ],
     });
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).listTools = listTools;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).listTools =
+      listTools;
 
     const tools = await discoverTools(connection());
 
@@ -137,9 +139,7 @@ describe("callMcpTool", () => {
       isError: true,
       content: [{ type: "text", text: "IDEMPOTENCY_CONFLICT secret-payload" }],
     });
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = callTool;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = callTool;
 
     const result = await callMcpTool(
       connection({ referenceAdapter: true }),
@@ -167,9 +167,7 @@ describe("callMcpTool", () => {
         },
       ],
     });
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = callTool;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = callTool;
 
     const result = await callMcpToolForServerParsing(
       connection({ referenceAdapter: true }),
@@ -209,9 +207,7 @@ describe("callMcpTool", () => {
         },
       ],
     });
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = callTool;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = callTool;
 
     const result = await callMcpToolForServerParsing(
       connection(),
@@ -236,9 +232,9 @@ describe("callMcpTool", () => {
       content: [{ type: "text", text: "sensitive content" }],
       structuredContent: { ok: true, data: [{ nik: "1234567890123456", ticket_number: "PPID-1" }] },
     };
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = vi.fn().mockResolvedValue(rawResponse);
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = vi
+      .fn()
+      .mockResolvedValue(rawResponse);
 
     const internal = await callMcpToolForServerParsing(
       connection(),
@@ -285,9 +281,7 @@ describe("callMcpTool", () => {
           });
         }),
     );
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = callTool;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = callTool;
 
     const promise = callMcpTool(connection(), "lookup", {}, false, undefined, controller.signal);
     await vi.waitFor(() => {
@@ -316,9 +310,7 @@ describe("callMcpTool", () => {
           });
         }),
     );
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = callTool;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = callTool;
 
     const promise = callMcpTool(connection(), "lookup", {}, false, undefined, controller.signal);
     await vi.waitFor(() => {

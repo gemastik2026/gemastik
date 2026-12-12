@@ -170,4 +170,13 @@ export class InstitutionApiClient implements InstitutionClient {
       signal,
     });
   }
+
+  reconcile(serviceCode: string, idempotencyKey: string, signal: AbortSignal) {
+    return this.#request<{ found: boolean; status: string; ticket_number: string | null }>({
+      method: "POST",
+      path: `/integration/v1/${encodeURIComponent(serviceCode)}/reconcile`,
+      body: { idempotency_key: idempotencyKey },
+      signal,
+    });
+  }
 }

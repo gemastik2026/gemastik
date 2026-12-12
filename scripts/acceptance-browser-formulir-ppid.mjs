@@ -22,8 +22,10 @@ const PLAYWRIGHT =
   process.env.PLAYWRIGHT_MODULE ??
   "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";
 const { chromium } = await import(PLAYWRIGHT);
-const API = "http://localhost:4000/api";
-const ORIGIN = "http://localhost:3000";
+import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.mjs";
+
+const API = API_BASE;
+const ORIGIN = APP_ORIGIN;
 const EVIDENCE = `${ROOT}docs/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 const checks = [];
 const artifacts = {};
@@ -43,7 +45,7 @@ const png = Buffer.from(
 );
 
 const db = new pg.Client({
-  connectionString: `postgres://${env.POSTGRES_USER}:${env.POSTGRES_PASSWORD}@127.0.0.1:5432/${env.POSTGRES_DB}`,
+  connectionString: `postgres://${PLATFORM_DB.user}:${PLATFORM_DB.password}@${PLATFORM_DB.host}:${PLATFORM_DB.port}/${PLATFORM_DB.database}`,
 });
 await db.connect();
 
@@ -87,7 +89,14 @@ async function createConversation() {
        active_digest = excluded.active_digest,
        activation_version = 1,
        updated_at = now()`,
-    [conversation.conversationId, skill.id, connection.id, skill.name, skill.revision, skill.digest],
+    [
+      conversation.conversationId,
+      skill.id,
+      connection.id,
+      skill.name,
+      skill.revision,
+      skill.digest,
+    ],
   );
   return {
     conversation,
@@ -104,7 +113,10 @@ async function openGovAgent(context) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(ORIGIN, { waitUntil: "networkidle", timeout: 60_000 });
   await page.waitForTimeout(2_000);
-  await page.getByRole("button", { name: /buka percakapan gov-agent/i }).first().click();
+  await page
+    .getByRole("button", { name: /buka percakapan gov-agent/i })
+    .first()
+    .click();
   await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
   const frame = page.frameLocator('iframe[title="Aplikasi formulir layanan"]');
   await frame.getByLabel(/Nama lengkap/).waitFor({ timeout: 30_000 });
@@ -112,11 +124,13 @@ async function openGovAgent(context) {
 }
 
 function appFrame(page) {
-  const frame = page.frames().find(
-    (entry) =>
-      entry !== page.mainFrame() &&
-      (entry.url() === "about:srcdoc" || /\/drafts\/[^/]+\/app$/.test(entry.url())),
-  );
+  const frame = page
+    .frames()
+    .find(
+      (entry) =>
+        entry !== page.mainFrame() &&
+        (entry.url() === "about:srcdoc" || /\/drafts\/[^/]+\/app$/.test(entry.url())),
+    );
   if (!frame) throw new Error("form app frame not found");
   return frame;
 }
@@ -134,7 +148,9 @@ async function fillValidForm(page, frame) {
   await frame.getByLabel(/Pekerjaan/).fill("Peneliti");
   await frame.getByLabel(/Nomor telepon/).fill(`08${String(randomInt(10_000_000, 99_999_999))}`);
   await frame.getByLabel(/Email/).fill(`warga-${suffix}@example.test`);
-  await frame.getByLabel(/Rincian informasi/).fill("Data anggaran pembangunan jalan tahun 2025 untuk skripsi.");
+  await frame
+    .getByLabel(/Rincian informasi/)
+    .fill("Data anggaran pembangunan jalan tahun 2025 untuk skripsi.");
   await frame.getByLabel(/Tujuan penggunaan/).fill("Untuk keperluan administrasi internal.");
   await frame.getByLabel(/Cara memperoleh/).selectOption("salinan");
   await frame.getByLabel(/Cara mendapatkan salinan/).selectOption("email");
@@ -210,7 +226,10 @@ try {
     } catch (error) {
       await page.screenshot({ path: `${EVIDENCE}/desktop-submit-failed.png` });
       const alerts = await page.locator(".form-panel__alert").allInnerTexts();
-      const frameText = await appFrame(page).locator("body").innerText().catch(() => "");
+      const frameText = await appFrame(page)
+        .locator("body")
+        .innerText()
+        .catch(() => "");
       console.error("SUBMIT_FAILED alerts=", alerts);
       console.error("SUBMIT_FAILED frame=", frameText.slice(0, 3000));
       throw error;
@@ -254,7 +273,10 @@ try {
 
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(2_000);
-    await page.getByRole("button", { name: /buka percakapan gov-agent/i }).first().click();
+    await page
+      .getByRole("button", { name: /buka percakapan gov-agent/i })
+      .first()
+      .click();
     await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
     await page.waitForTimeout(2_000);
     const afterReload = await page.getByText(ticket, { exact: false }).count();
@@ -275,12 +297,20 @@ try {
       locale: "id-ID",
     });
     await mobileContext.addCookies([
-      { name: mobileData.cookie.name, value: mobileData.cookie.value, domain: "localhost", path: "/" },
+      {
+        name: mobileData.cookie.name,
+        value: mobileData.cookie.value,
+        domain: "localhost",
+        path: "/",
+      },
     ]);
     const mobilePage = await mobileContext.newPage();
     await mobilePage.goto(ORIGIN, { waitUntil: "networkidle", timeout: 60_000 });
     await mobilePage.waitForTimeout(2_000);
-    await mobilePage.getByRole("button", { name: /buka percakapan gov-agent/i }).first().click();
+    await mobilePage
+      .getByRole("button", { name: /buka percakapan gov-agent/i })
+      .first()
+      .click();
     await mobilePage.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
     await mobilePage.getByRole("tab", { name: /Formulir/ }).click();
     const mobileFrame = mobilePage.frameLocator('iframe[title="Aplikasi formulir layanan"]');

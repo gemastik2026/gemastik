@@ -39,9 +39,9 @@ describe("per-field form validation", () => {
 
   it("keeps an institution aiWritable:false field writable manually", () => {
     const blocked = field({ aiWritable: false });
-    expect(rejection(validateFormChange(blocked, "contoh", "Budi", { checkAiWritable: true })).code).toBe(
-      "FORM_FIELD_AI_NOT_WRITABLE",
-    );
+    expect(
+      rejection(validateFormChange(blocked, "contoh", "Budi", { checkAiWritable: true })).code,
+    ).toBe("FORM_FIELD_AI_NOT_WRITABLE");
     expect(validateFormChange(blocked, "contoh", "Budi", { checkAiWritable: false })).toEqual({
       ok: true,
       change: { fieldKey: "contoh", value: "Budi" },
@@ -71,12 +71,13 @@ describe("per-field form validation", () => {
 
   it("rejects read-only, unknown, invalid options, and over-length fields", () => {
     expect(
-      rejection(validateFormChange(field({ readOnly: true }), "contoh", "x", { checkAiWritable: true }))
-        .code,
+      rejection(
+        validateFormChange(field({ readOnly: true }), "contoh", "x", { checkAiWritable: true }),
+      ).code,
     ).toBe("FORM_FIELD_READ_ONLY");
-    expect(rejection(validateFormChange(undefined, "hilang", "x", { checkAiWritable: true })).code).toBe(
-      "FORM_FIELD_UNKNOWN",
-    );
+    expect(
+      rejection(validateFormChange(undefined, "hilang", "x", { checkAiWritable: true })).code,
+    ).toBe("FORM_FIELD_UNKNOWN");
     expect(
       rejection(
         validateFormChange(

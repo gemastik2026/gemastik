@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnApplicationShutdown } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import type { InstitutionMcpConfig } from "../core/config";
@@ -10,7 +10,7 @@ import { MCP_LOGGER, type McpLogger } from "./tokens";
 
 type Session = {
   server: McpServer;
-  transport: StreamableHTTPServerTransport;
+  transport: NodeStreamableHTTPServerTransport;
   inFlight: number;
 };
 
@@ -56,7 +56,7 @@ export class McpSessionService implements OnApplicationShutdown {
       this.send(response, 500, { error: "Failed to create server" });
       return;
     }
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
     });
     try {

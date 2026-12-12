@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { createPpidMcpServer } from "../src/ppid/server.js";
 import type { PpidClient } from "../src/ppid/client.js";
 import type { PpidContractValidators } from "../src/ppid/contracts.js";
 import { vi } from "vitest";
 import { createHash } from "node:crypto";
-import AjvModule from "ajv";
+import Ajv2020Module from "ajv/dist/2020";
 import addFormats from "ajv-formats";
 import type { Ajv as AjvInstance } from "ajv";
 
@@ -68,9 +68,9 @@ function mockContracts(): PpidContractValidators {
 describe("ppid-mcp-v2 contract manifest", () => {
   const contract = loadContract();
 
-  it("has exactly 9 tool names", () => {
+  it("has exactly 12 tool names", () => {
     const tools = contract.tools as Array<{ name: string }>;
-    expect(tools).toHaveLength(9);
+    expect(tools).toHaveLength(12);
     const names = tools.map((t) => t.name);
     expect(names).toContain("ppid.open_information_form");
     expect(names).toContain("ppid.validate_information_request");
@@ -187,6 +187,9 @@ describe("server-to-manifest metadata alignment", () => {
 
   const validInputs: Record<string, Record<string, unknown>> = {
     "ppid.open_information_form": {},
+    "ppid.open_objection_form": {},
+    "ppid.open_public_information": {},
+    "ppid.open_status": {},
     "ppid.validate_information_request": {
       nama_lengkap: "John Doe",
       nik: "1234567890123456",
@@ -246,6 +249,9 @@ describe("server-to-manifest metadata alignment", () => {
 
   const invalidInputs: Record<string, Record<string, unknown>> = {
     "ppid.open_information_form": { unexpected: true },
+    "ppid.open_objection_form": { unexpected: true },
+    "ppid.open_public_information": { unexpected: true },
+    "ppid.open_status": { unexpected: true },
     "ppid.validate_information_request": { nik: "123" },
     "ppid.create_information_request": { nik: "123" },
     "ppid.create_objection": { nomor_permohonan: "" },
@@ -257,7 +263,8 @@ describe("server-to-manifest metadata alignment", () => {
   };
 
   function createAjv(): AjvInstance {
-    const ajv = new AjvModule({ strict: true, allErrors: true });
+    // SDK 2.x emits draft 2020-12 schemas, so use the Ajv 2020 build.
+    const ajv = new Ajv2020Module({ strict: true, allErrors: true });
     addFormats(ajv);
     ajv.addKeyword({ keyword: "transient", schemaType: "boolean" });
     return ajv;

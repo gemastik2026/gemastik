@@ -107,6 +107,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
         typeof input.metadata["gov.gemastik/formUiResource"] === "string"
           ? input.metadata["gov.gemastik/formUiResource"]
           : null,
+      mcpApp: null,
     };
   }
 
@@ -269,7 +270,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     );
     if (!agents[0]) throw new Error("AI form tests need an agent row");
     agentId = agents[0].id;
-    const ppid = await dataSource.query<typeof ppidRow[]>(
+    const ppid = await dataSource.query<(typeof ppidRow)[]>(
       `select t.name, t.input_schema, t.capability_metadata
          from public.mcp_tools t
         where t.name = 'ppid.create_information_request' and t.is_active
@@ -322,11 +323,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
         { fieldKey: "cara_memperoleh", value: "bukan_pilihan" },
       ],
     });
-    expect(result.savedFields.sort()).toEqual([
-      "nik",
-      "rincian_informasi",
-      "tujuan_penggunaan",
-    ]);
+    expect(result.savedFields.sort()).toEqual(["nik", "rincian_informasi", "tujuan_penggunaan"]);
     expect(result.rejected).toEqual([
       expect.objectContaining({ fieldKey: "cara_memperoleh", code: "FORM_FIELD_INVALID" }),
     ]);
@@ -343,9 +340,9 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     });
     expect(state?.values).not.toHaveProperty("nik");
     expect(JSON.stringify(state?.values)).not.toContain("3520010101010001");
-    const nik = (state?.fields as Array<{ path: string; secret: boolean; writeAllowed: boolean }>).find(
-      (field) => field.path === "nik",
-    );
+    const nik = (
+      state?.fields as Array<{ path: string; secret: boolean; writeAllowed: boolean }>
+    ).find((field) => field.path === "nik");
     expect(nik).toMatchObject({ secret: true, writeAllowed: true });
   });
 
@@ -421,9 +418,9 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       "kode",
       "tanggal_invalid",
     ]);
-    expect(
-      result.rejected.find((entry) => entry.fieldKey === "email")?.code,
-    ).toBe("FORM_FIELD_AI_NOT_WRITABLE");
+    expect(result.rejected.find((entry) => entry.fieldKey === "email")?.code).toBe(
+      "FORM_FIELD_AI_NOT_WRITABLE",
+    );
     expect(result.rejected.find((entry) => entry.fieldKey === "kode")?.code).toBe(
       "FORM_FIELD_READ_ONLY",
     );

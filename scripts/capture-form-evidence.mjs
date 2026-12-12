@@ -20,8 +20,10 @@ const PLAYWRIGHT =
   process.env.PLAYWRIGHT_MODULE ??
   "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";
 const { chromium } = await import(PLAYWRIGHT);
-const API = "http://localhost:4000/api";
-const ORIGIN = "http://localhost:3000";
+import { API_BASE, APP_ORIGIN } from "./lib/acceptance-env.mjs";
+
+const API = API_BASE;
+const ORIGIN = APP_ORIGIN;
 const EVIDENCE = `${ROOT}docs/evidence/formulir-interaktif-2026-12-12`;
 
 const db = new pg.Client({
@@ -95,7 +97,7 @@ try {
     errors.push(error.message);
     console.error("PAGEERROR", error.message);
   });
-  await page.goto("http://localhost:3000", { waitUntil: "networkidle", timeout: 60_000 });
+  await page.goto(APP_ORIGIN, { waitUntil: "networkidle", timeout: 60_000 });
   await page.waitForTimeout(4_000);
   await page.getByRole("button", { name: /buka percakapan gov-agent/i }).click();
   await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });

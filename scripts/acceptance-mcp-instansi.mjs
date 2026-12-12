@@ -12,6 +12,15 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import pg from "pg";
+import {
+  API_BASE,
+  APP_ORIGIN,
+  DUKCAPIL_API_BASE,
+  DPMPTSP_API_BASE,
+  PLATFORM_DB,
+  PPID_API_BASE,
+  PPID_DB_CONTAINER,
+} from "./lib/acceptance-env.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const env = Object.fromEntries(
@@ -23,15 +32,15 @@ const env = Object.fromEntries(
       return [line.slice(0, index), line.slice(index + 1).trim()];
     }),
 );
-const API = process.env.API_BASE ?? "http://localhost:4000/api";
-const ORIGIN = "http://localhost:3000";
+const API = API_BASE;
+const ORIGIN = APP_ORIGIN;
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
 
 const db = new pg.Client({
-  connectionString: `postgres://${env.POSTGRES_USER}:${env.POSTGRES_PASSWORD}@127.0.0.1:${env.PLATFORM_DB_PORT ?? "5432"}/${env.POSTGRES_DB}`,
+  connectionString: `postgres://${PLATFORM_DB.user}:${PLATFORM_DB.password}@${PLATFORM_DB.host}:${PLATFORM_DB.port}/${PLATFORM_DB.database}`,
 });
 await db.connect();
 
@@ -69,7 +78,7 @@ function putBytes(url, bytes, mime) {
 function citizenClient() {
   let cookie = "";
   async function request(path, init = {}) {
-    const headers = { Origin: ORIGIN, ...(init.headers ?? {}) };
+    const headers = { Origin: ORIGIN, Connection: "close", ...(init.headers ?? {}) };
     if (cookie) headers.Cookie = cookie;
     const response = await fetch(API + path, { ...init, headers });
     for (const entry of response.headers.getSetCookie?.() ?? []) {
@@ -176,6 +185,43 @@ async function seedDraft(input) {
   const metadata = await toolMetadata(input.tool);
   const review = metadata["gov.gemastik/review"];
   if (!review) throw new Error(`Review metadata missing for ${input.tool}`);
+  const skillUriRaw = metadata["gov.gemastik/skillUri"];
+  const skillUri = Array.isArray(skillUriRaw) ? skillUriRaw[0] : skillUriRaw;
+  if (typeof skillUri !== "string") throw new Error(`Skill URI missing for ${input.tool}`);
+  const skillRows = await db.query(
+    `select id, revision, digest, name from public.mcp_skills
+      where connection_id = $1 and uri = $2 and is_active
+      order by revision desc limit 1`,
+    [connection.id, skillUri],
+  );
+  const skill = skillRows.rows[0];
+  if (!skill) throw new Error(`Skill ${skillUri} not found for ${input.connection}`);
+  await db.query(
+    `insert into public.agent_service_sessions (
+       conversation_id, active_skill_id, active_revision_id, active_connection_id,
+       active_skill_name, active_institution_name, active_skill_revision,
+       active_digest, activation_version
+     ) values ($1, $2, $2, $3, $4, $5, $6, $7, 1)
+     on conflict (conversation_id) do update set
+       active_skill_id = excluded.active_skill_id,
+       active_revision_id = excluded.active_revision_id,
+       active_connection_id = excluded.active_connection_id,
+       active_skill_name = excluded.active_skill_name,
+       active_institution_name = excluded.active_institution_name,
+       active_skill_revision = excluded.active_skill_revision,
+       active_digest = excluded.active_digest,
+       activation_version = 1,
+       updated_at = now()`,
+    [
+      input.conversationId,
+      skill.id,
+      connection.id,
+      skill.name,
+      connection.name,
+      skill.revision,
+      skill.digest,
+    ],
+  );
   const operationId = randomUUID();
   const consentId = randomUUID();
   const idempotencyKey = randomUUID();
@@ -191,12 +237,12 @@ async function seedDraft(input) {
        id, conversation_id, operation, review_version, payload, attachments,
        state, validation, validation_fingerprint, review_checksum, idempotency_key,
        consent_id, connection_id, operation_class, review_metadata, expires_at,
-       institution_name, service_name
+       institution_name, service_name, skill_id, skill_revision_id, activation_version
      ) values (
        $1::uuid, $2::uuid, $3, 1, $4::jsonb, $5::jsonb,
        'awaiting_consent', $6::jsonb, $7, $7, $8::uuid,
        $9::uuid, $10::uuid, 'transaction', $11::jsonb, $12,
-       $13, $14
+       $13, $14, $15::uuid, $15::uuid, 1
      )`,
     [
       operationId,
@@ -213,6 +259,7 @@ async function seedDraft(input) {
       expiresAt,
       connection.name,
       review.serviceName,
+      skill.id,
     ],
   );
 
@@ -285,7 +332,7 @@ async function integrationStatus(baseUrl, token, body) {
 }
 
 async function ppidStatus(nik) {
-  const response = await fetch("http://localhost:8000/integration/v1/information-requests/lookup", {
+  const response = await fetch(`${PPID_API_BASE}/integration/v1/information-requests/lookup`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -492,7 +539,7 @@ check(
 );
 const storedPpidDocuments = execFileSync("docker", [
   "exec",
-  "gemastik-ppid-db-1",
+  PPID_DB_CONTAINER,
   "psql",
   "-U",
   "ppid",
@@ -651,23 +698,19 @@ check(
   "Dukcapil menampilkan review lintas instansi",
   dukcapilConsent.view.state === "awaiting_review" &&
     dukcapilConsent.view.prompt?.institution === "Dukcapil" &&
-    dukcapilConsent.view.prompt?.service === "KTP-el",
+    dukcapilConsent.view.prompt?.service === "KTP Elektronik",
   `state=${dukcapilConsent.view.state}, service=${dukcapilConsent.view.prompt?.service}`,
 );
-const beforeDukcapil = await integrationStatus(
-  "http://localhost:8100",
-  env.DUKCAPIL_INTEGRATION_TOKEN,
-  { nik: dukcapilNik },
-);
+const beforeDukcapil = await integrationStatus(DUKCAPIL_API_BASE, env.DUKCAPIL_INTEGRATION_TOKEN, {
+  nik: dukcapilNik,
+});
 const dukcapilReview = await dukcapil.turn(
   { ...dukcapilConversation, version: dukcapilConsent.view.version },
   { type: "review", accepted: true },
 );
-const afterDukcapil = await integrationStatus(
-  "http://localhost:8100",
-  env.DUKCAPIL_INTEGRATION_TOKEN,
-  { nik: dukcapilNik },
-);
+const afterDukcapil = await integrationStatus(DUKCAPIL_API_BASE, env.DUKCAPIL_INTEGRATION_TOKEN, {
+  nik: dukcapilNik,
+});
 const dukcapilTicket = afterDukcapil.items?.[0]?.ticket_number;
 check(
   "Dukcapil mencatat tepat satu pengajuan dan mengembalikan tiket",

@@ -93,6 +93,7 @@ export class ConversationsService {
       messages: [],
       prompt: null,
       activeService: null,
+      mcpApp: null,
     };
   }
 
@@ -161,6 +162,42 @@ export class ConversationsService {
       [conversationId, bindingHash],
     );
     return rows[0] ?? null;
+  }
+
+  private async activeMcpApp(skillId: string, title: string): Promise<ConversationView["mcpApp"]> {
+    const rows = await this.dataSource
+      .query<
+        Array<{
+          app: {
+            view?: unknown;
+            openerTool?: unknown;
+            resourceUri?: unknown;
+          };
+        }>
+      >(
+        `select t.capability_metadata->'gov.gemastik/mcpApp' as app
+           from public.mcp_skills s
+           join public.mcp_tools t on t.connection_id = s.connection_id
+          where s.id = $1 and s.is_active and t.is_active
+            and t.capability_metadata->'gov.gemastik/mcpApp' is not null
+            and t.capability_metadata->'gov.gemastik/mcpApp'->>'skillUri' = s.uri
+            and t.capability_metadata->'gov.gemastik/mcpApp'->>'openerTool' = t.name
+            and t.capability_metadata->'gov.gemastik/mcpApp'->>'view' in ('search', 'status')
+          limit 1`,
+        [skillId],
+      )
+      .catch(() => []);
+    const app = rows.at(0)?.app;
+    if (!app) return null;
+    const view = app.view;
+    if (view !== "search" && view !== "status") return null;
+    if (typeof app.openerTool !== "string" || typeof app.resourceUri !== "string") return null;
+    return {
+      view,
+      openerTool: app.openerTool,
+      resourceUri: app.resourceUri,
+      title,
+    };
   }
 
   async loadView(conversationId: string, bindingHash: string): Promise<ConversationView | null> {
@@ -247,6 +284,9 @@ export class ConversationsService {
       : savedPrompt?.kind === "service_offer"
         ? null
         : savedPrompt;
+    const mcpApp = serviceState.active
+      ? await this.activeMcpApp(serviceState.active.skillId, serviceState.active.name)
+      : null;
 
     return {
       conversationId: conversation.id,
@@ -276,6 +316,7 @@ export class ConversationsService {
             activationVersion: serviceState.active.activationVersion,
           }
         : null,
+      mcpApp,
     };
   }
 

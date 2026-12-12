@@ -1,0 +1,82 @@
+﻿node=v22.24.0 npm=10.9.9
+
+## npm ls direct MCP packages
+gemastik@0.1.0 C:\Users\faishal\Documents\gemastik-mcp-apps
++-- @gemastik/dpmptsp-mcp-server@0.1.0 -> .\systems\dpmptsp\mcp-server
+| +-- @modelcontextprotocol/client@2.5.0
+| +-- @modelcontextprotocol/core@2.5.0
+| +-- @modelcontextprotocol/ext-apps@2.0.4
+| +-- @modelcontextprotocol/node@2.1.2
+| `-- @modelcontextprotocol/server@2.5.0
++-- @gemastik/dukcapil-mcp-server@0.2.0 -> .\systems\dukcapil\mcp-server
+| +-- @modelcontextprotocol/client@2.5.0 deduped
+| +-- @modelcontextprotocol/core@2.5.0 deduped
+| +-- @modelcontextprotocol/ext-apps@2.0.4 deduped
+| +-- @modelcontextprotocol/node@2.1.2 deduped
+| `-- @modelcontextprotocol/server@2.5.0 deduped
++-- @gemastik/platform-api@0.1.0 -> .\systems\platform\api
+| +-- @modelcontextprotocol/client@2.5.0 deduped
+| +-- @modelcontextprotocol/core@2.5.0 deduped
+| +-- @modelcontextprotocol/node@2.1.2 deduped
+| `-- @modelcontextprotocol/server@2.5.0 deduped
++-- @gemastik/platform-web@0.1.0 -> .\systems\platform\web
+| +-- @modelcontextprotocol/client@2.5.0 deduped
+| +-- @modelcontextprotocol/core@2.5.0 deduped
+| `-- @modelcontextprotocol/ext-apps@2.0.4 deduped
+`-- @gemastik/ppid-mcp-server@0.1.0 -> .\systems\ppid\mcp-server
+  +-- @modelcontextprotocol/client@2.5.0 deduped
+  +-- @modelcontextprotocol/core@2.5.0 deduped
+  +-- @modelcontextprotocol/ext-apps@2.0.4 deduped
+  +-- @modelcontextprotocol/node@2.1.2 deduped
+  `-- @modelcontextprotocol/server@2.5.0 deduped
+
+
+
+## transitive v1 sdk
+gemastik@0.1.0 C:\Users\faishal\Documents\gemastik-mcp-apps
++-- @gemastik/platform-api@0.1.0 -> .\systems\platform\api
+| `-- @openai/agents@0.14.0
+|   `-- @openai/agents-core@0.14.0
+|     `-- @modelcontextprotocol/sdk@1.29.0 deduped
+`-- @gemastik/platform-web@0.1.0 -> .\systems\platform\web
+  `-- shadcn@4.14.0
+    `-- @modelcontextprotocol/sdk@1.29.0
+
+
+
+## typecheck
+
+### @gemastik/ppid-mcp-server
+
+> @gemastik/ppid-mcp-server@0.1.0 typecheck
+> tsc --noEmit
+
+
+
+### @gemastik/dukcapil-mcp-server
+
+> @gemastik/dukcapil-mcp-server@0.2.0 typecheck
+> tsc --noEmit
+
+
+
+### @gemastik/dpmptsp-mcp-server
+
+> @gemastik/dpmptsp-mcp-server@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+
+### @gemastik/platform-api
+
+> @gemastik/platform-api@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+
+### @gemastik/platform-web
+
+> @gemastik/platform-web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.build.json
+
+

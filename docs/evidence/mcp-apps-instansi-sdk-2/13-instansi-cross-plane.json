@@ -1,0 +1,37 @@
+{
+  "startedAt": "2026-12-12T22:03:41.225Z",
+  "finishedAt": "2026-12-12T22:04:01.374Z",
+  "checks": [
+    {
+      "name": "Dukcapil lintas proses: satu tiket per kunci idempotensi",
+      "ok": true,
+      "detail": {
+        "ticket": "DKP-2026-AB900AC8",
+        "total": 1
+      },
+      "at": "2026-12-12T22:04:01.296Z"
+    },
+    {
+      "name": "DPMPTSP lintas proses: satu tiket per kunci idempotensi",
+      "ok": true,
+      "detail": {
+        "ticket": "DPM-2026-BB80E865",
+        "total": 1
+      },
+      "at": "2026-12-12T22:04:01.369Z"
+    },
+    {
+      "name": "Database SQLite terpisah benar-benar ditulis",
+      "ok": true,
+      "detail": {
+        "dukcapilBytes": 4096,
+        "dpmptspBytes": 69632
+      },
+      "at": "2026-12-12T22:04:01.369Z"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0
+  }
+}
