@@ -28,6 +28,7 @@ import { ReviewCard } from "./review-card";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
 import { FormPanel } from "./form-panel";
+import { ReadAppFrame } from "./read-app-frame";
 import type { FormRuntime } from "./use-form-draft";
 
 type GovAgentDialogProps = {
@@ -198,7 +199,10 @@ export function GovAgentDialog({
   const appFailed = failedDraftId !== null && failedDraftId === form.view?.draftId;
   const hasForm =
     form.status === "ready" && Boolean(form.view?.definition.uiResource) && !appFailed;
-  const effectiveView = hasForm ? view : "chat";
+  const readApp = conversation?.mcpApp ?? null;
+  const hasPanel = hasForm || Boolean(readApp);
+  const effectiveView = hasPanel ? view : "chat";
+  const panelLabel = hasForm ? "Formulir" : readApp?.view === "search" ? "Informasi" : "Status";
 
   function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;
@@ -365,7 +369,7 @@ export function GovAgentDialog({
           </AlertDialogContent>
         </AlertDialog>
 
-        {hasForm ? (
+        {hasPanel ? (
           <nav className="gov-agent-tabs" role="tablist" aria-label="Tampilan Gov-Agent">
             <button
               type="button"
@@ -387,12 +391,12 @@ export function GovAgentDialog({
               aria-selected={effectiveView === "form"}
               aria-controls="gov-agent-panel-form"
               className={`gov-agent-tabs__button${effectiveView === "form" ? " is-active" : ""}`}
-              disabled={form.status !== "ready"}
+              disabled={hasForm ? form.status !== "ready" : !readApp}
               onClick={() => {
                 setView("form");
               }}
             >
-              <ClipboardList size={16} aria-hidden="true" /> Formulir
+              <ClipboardList size={16} aria-hidden="true" /> {panelLabel}
             </button>
           </nav>
         ) : null}
@@ -403,7 +407,7 @@ export function GovAgentDialog({
             role="tabpanel"
             aria-labelledby="gov-agent-tab-chat"
             className={`gov-agent-dialog__chat-panel${effectiveView === "chat" ? " is-active" : ""}${
-              hasForm ? "" : " gov-agent-dialog__chat-panel--full"
+              hasPanel ? "" : " gov-agent-dialog__chat-panel--full"
             }`}
           >
             <div
@@ -665,14 +669,14 @@ export function GovAgentDialog({
               </button>
             </form>
           </div>
-          {hasForm ? (
+          {hasPanel ? (
             <div
               id="gov-agent-panel-form"
               role="tabpanel"
               aria-labelledby="gov-agent-tab-form"
               className={`gov-agent-dialog__form-panel${effectiveView === "form" ? " is-active" : ""}`}
             >
-              {form.status === "ready" ? (
+              {hasForm && form.status === "ready" ? (
                 <FormPanel
                   form={form}
                   conversationId={conversation?.conversationId ?? ""}
@@ -687,6 +691,16 @@ export function GovAgentDialog({
                     setView("chat");
                   }}
                 />
+              ) : readApp ? (
+                <section className="form-panel form-panel--read-app" aria-label={readApp.title}>
+                  <ReadAppFrame
+                    conversationId={conversation?.conversationId ?? ""}
+                    app={readApp}
+                    onFallback={() => {
+                      setView("chat");
+                    }}
+                  />
+                </section>
               ) : (
                 <section className="form-panel form-panel--state" aria-label="Formulir">
                   <p>

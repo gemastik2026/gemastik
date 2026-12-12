@@ -1,0 +1,40 @@
+{
+  "startedAt": "2026-12-12T22:49:14.149Z",
+  "finishedAt": "2026-12-12T22:49:17.425Z",
+  "ticket": "039/PPID/XII/2026",
+  "conversationId": "05621cd9-9b2a-46db-8df5-fba0b2a0202e",
+  "checks": [
+    {
+      "name": "Kartu tawaran Status PPID tampil dari pengajuan",
+      "ok": true,
+      "detail": {
+        "ticket": "039/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:49:16.305Z"
+    },
+    {
+      "name": "Menerima tawaran hanya mengaktifkan Status PPID tanpa lookup baru",
+      "ok": true,
+      "detail": {
+        "session": {
+          "active_skill_name": "Status PPID"
+        },
+        "lookupsBefore": 0,
+        "lookupsAfter": 0
+      },
+      "at": "2026-12-12T22:49:16.699Z"
+    },
+    {
+      "name": "Perpindahan ke status membaca tiket pengajuan yang sama",
+      "ok": true,
+      "detail": {
+        "ticket": "039/PPID/XII/2026"
+      },
+      "at": "2026-12-12T22:49:17.167Z"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 0
+  }
+}

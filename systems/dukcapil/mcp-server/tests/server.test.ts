@@ -1,5 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ const contract = JSON.parse(
 function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {
     ready: vi.fn().mockResolvedValue(true),
+    reconcile: vi.fn().mockResolvedValue({ found: false, status: "unknown", ticket_number: null }),
     listServices: vi.fn().mockResolvedValue([
       { code: "birth_certificate", name: "Akta Kelahiran" },
       { code: "e_ktp", name: "KTP-el" },
@@ -133,6 +134,15 @@ describe("Dukcapil MCP contract", () => {
     });
     const { server, mcpClient } = await connected(client);
     try {
+      const partial = await mcpClient.callTool({
+        name: "dukcapil.validate_birth_certificate",
+        arguments: {
+          payload: { nik: "1234567890123456" },
+          documents: [],
+        },
+      });
+      expect(partial.isError).not.toBe(true);
+      expect(client.validate).toHaveBeenCalledTimes(1);
       const result = await mcpClient.callTool({
         name: "dukcapil.submit_birth_certificate",
         arguments: {
@@ -142,7 +152,6 @@ describe("Dukcapil MCP contract", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.validate).toHaveBeenCalledTimes(1);
       expect(client.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
@@ -157,10 +166,16 @@ describe("Dukcapil MCP contract", () => {
       const result = await mcpClient.callTool({
         name: "dukcapil.submit_e_ktp",
         arguments: {
-          payload: { nik: "1234567890123456", nama_lengkap: "Budi Santoso" },
+          payload: {
+            full_name: "Budi Santoso",
+            nik: "1234567890123456",
+            family_card_number: "1234567890123457",
+            address: "Jalan Veteran 8, Bojonegoro",
+            reason: "new",
+          },
           documents: [
             {
-              field_key: "kk",
+              field_key: "family_card",
               filename: "kk.pdf",
               mime_type: "application/pdf",
               size_bytes: 2,

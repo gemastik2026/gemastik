@@ -69,9 +69,7 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
   const action = "action" in prompt ? prompt.action : undefined;
   const consequence = "consequence" in prompt ? prompt.consequence : undefined;
   const summary =
-    prompt.kind === "confirmation" || prompt.kind === "service_offer"
-      ? prompt.summary
-      : undefined;
+    prompt.kind === "confirmation" || prompt.kind === "service_offer" ? prompt.summary : undefined;
   const serviceOffer = prompt.kind === "service_offer" ? prompt : null;
 
   return (
@@ -180,7 +178,9 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
           type="button"
           className="review-card__primary"
           disabled={disabled}
-          onClick={() => { onDecision(true); }}
+          onClick={() => {
+            onDecision(true);
+          }}
         >
           {prompt.kind === "review_consent"
             ? "Setujui dan lanjutkan"
@@ -204,7 +204,9 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
           type="button"
           className="review-card__danger"
           disabled={disabled}
-          onClick={() => { onDecision(false); }}
+          onClick={() => {
+            onDecision(false);
+          }}
         >
           Tolak
         </button>

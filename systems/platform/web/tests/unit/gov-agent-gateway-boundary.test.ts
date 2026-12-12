@@ -2,15 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 
 const connect = vi.fn();
 
-vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
+vi.mock("@modelcontextprotocol/client", () => ({
   Client: class {
     connect = connect;
     close = vi.fn().mockResolvedValue(undefined);
   },
-}));
-
-vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
   StreamableHTTPClientTransport: vi.fn(),
+  ProtocolError: class ProtocolError extends Error {
+    code: number;
+    constructor(code: number, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
 }));
 
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
@@ -44,9 +48,7 @@ describe("MCP gateway resilience", () => {
   it("returns mutation after dispatch as unknown and non-retryable", async () => {
     const callTool = vi.fn().mockRejectedValue(new Error("timeout"));
     vi.mocked(connect).mockResolvedValue(undefined);
-    vi.mocked(
-      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
-    ).callTool = callTool;
+    vi.mocked((await import("@modelcontextprotocol/client")).Client.prototype).callTool = callTool;
 
     const result = await callMcpTool(
       {

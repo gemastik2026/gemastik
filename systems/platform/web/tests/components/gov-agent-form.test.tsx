@@ -33,7 +33,7 @@ vi.mock("@modelcontextprotocol/ext-apps/app-bridge", () => ({
   },
 }));
 
-vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
+vi.mock("@modelcontextprotocol/client", () => ({
   Client: class {
     connect() {
       return Promise.resolve();
@@ -63,9 +63,6 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
       });
     }
   },
-}));
-
-vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
   StreamableHTTPClientTransport: class {
     readonly kind = "transport";
     close() {

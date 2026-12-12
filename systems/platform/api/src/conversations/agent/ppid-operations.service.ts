@@ -213,7 +213,11 @@ export class AgentOperationsService {
     this.attachmentKey = Buffer.from(config.GOV_AGENT_ATTACHMENT_KEY, "base64");
   }
 
-  async active(conversationId: string, skillId?: string | null, db: DataSource | EntityManager = this.dataSource): Promise<AgentOperationRow | null> {
+  async active(
+    conversationId: string,
+    skillId?: string | null,
+    db: DataSource | EntityManager = this.dataSource,
+  ): Promise<AgentOperationRow | null> {
     const rows = await db.query<AgentOperationRow[]>(
       `select ${operationSelect()}
          from public.agent_operations
@@ -300,27 +304,30 @@ export class AgentOperationsService {
     });
   }
 
-  async saveDraft(input: {
-    conversationId: string;
-    turnId: string;
-    operation: string;
-    payload: Record<string, unknown>;
-    attachments: PpidOperationAttachment[];
-    validation: Record<string, unknown>;
-    valid: boolean;
-    state: "awaiting_consent" | "awaiting_review" | "drafting";
-    resetConsent: boolean;
-    connectionId?: string | null;
-    operationClass?: "draft" | "transaction";
-    reviewMetadata?: Record<string, unknown> | null;
-    requestState?: Record<string, unknown> | null;
-    expiresAt?: Date | null;
-    institutionName?: string | null;
-    serviceName?: string | null;
-    skillId?: string | null;
-    skillRevisionId?: string | null;
-    activationVersion?: number;
-  }, db: DataSource | EntityManager = this.dataSource): Promise<AgentOperationRow> {
+  async saveDraft(
+    input: {
+      conversationId: string;
+      turnId: string;
+      operation: string;
+      payload: Record<string, unknown>;
+      attachments: PpidOperationAttachment[];
+      validation: Record<string, unknown>;
+      valid: boolean;
+      state: "awaiting_consent" | "awaiting_review" | "drafting";
+      resetConsent: boolean;
+      connectionId?: string | null;
+      operationClass?: "draft" | "transaction";
+      reviewMetadata?: Record<string, unknown> | null;
+      requestState?: Record<string, unknown> | null;
+      expiresAt?: Date | null;
+      institutionName?: string | null;
+      serviceName?: string | null;
+      skillId?: string | null;
+      skillRevisionId?: string | null;
+      activationVersion?: number;
+    },
+    db: DataSource | EntityManager = this.dataSource,
+  ): Promise<AgentOperationRow> {
     const existing = await this.active(input.conversationId, input.skillId ?? null, db);
     const fingerprint = checksum(
       `${stableStringify(input.payload)}:${stableStringify(

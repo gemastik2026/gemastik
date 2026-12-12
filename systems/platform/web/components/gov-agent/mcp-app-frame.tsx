@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
 import type { FormDraftView } from "./form-types";
 
@@ -77,17 +77,18 @@ export function MCPAppFrame({
     let closed = false;
     const client = new Client({ name: "Gov-Agent", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(
-      new URL(
-        `/api/gov-agent/mcp/${conversationId}/${view.draftId}`,
-        window.location.origin,
-      ),
+      new URL(`/api/gov-agent/mcp/${conversationId}/${view.draftId}`, window.location.origin),
       { requestInit: { credentials: "same-origin" } },
     );
-    const bridge = new AppBridge(null, { name: "Gov-Agent", version: "1.0.0" }, {
-      serverTools: {},
-      serverResources: {},
-      updateModelContext: { structuredContent: {} },
-    });
+    const bridge = new AppBridge(
+      null,
+      { name: "Gov-Agent", version: "1.0.0" },
+      {
+        serverTools: {},
+        serverResources: {},
+        updateModelContext: { structuredContent: {} },
+      },
+    );
     const fail = () => {
       if (closed) return;
       setStatus("failed");
@@ -134,7 +135,7 @@ export function MCPAppFrame({
       const form = record(structured.form) ?? current.view;
       await bridge.sendToolResult({
         content: Array.isArray(read.content)
-          ? (read.content as Array<{ type: "text"; text: string }>)
+          ? read.content
           : [{ type: "text", text: "Formulir dimuat." }],
         structuredContent: {
           ...structured,
@@ -175,7 +176,7 @@ export function MCPAppFrame({
       }
       try {
         const result = await client.callTool({ name, arguments: args ?? {} });
-        return result as never;
+        return result;
       } catch {
         return toolError("Perubahan belum tersimpan.");
       }
@@ -246,7 +247,11 @@ export function MCPAppFrame({
         title="Aplikasi formulir layanan"
         className="mcp-app__frame"
         data-draft-id={view.draftId}
-        srcDoc={resource?.draftId === view.draftId ? resource.html : "<!doctype html><title>Formulir</title>"}
+        srcDoc={
+          resource?.draftId === view.draftId
+            ? resource.html
+            : "<!doctype html><title>Formulir</title>"
+        }
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         onError={() => {

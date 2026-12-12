@@ -844,7 +844,8 @@ export class McpService {
     if (!tool) throw new AppError(404, "MCP_TOOL_NOT_FOUND");
     if (!tool.is_active) throw new AppError(409, "TOOL_INACTIVE");
     try {
-      const { AjvJsonSchemaValidator } = await import("@modelcontextprotocol/sdk/validation/ajv");
+      const { AjvJsonSchemaValidator } =
+        await import("@modelcontextprotocol/server/validators/ajv");
       const validate = new AjvJsonSchemaValidator().getValidator(tool.input_schema);
       if (!validate(input.args).valid) throw new Error("Invalid arguments");
     } catch {

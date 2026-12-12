@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { Request, Response } from "express";
 import type { InstitutionMcpConfig } from "../config/configuration";
 import { InstitutionApiClient } from "../institution/client";
@@ -11,7 +11,7 @@ import { McpLogger } from "../logging/mcp-logger";
 
 interface Session {
   server: McpServer;
-  transport: StreamableHTTPServerTransport;
+  transport: NodeStreamableHTTPServerTransport;
   abortController: AbortController;
   inFlight: number;
 }
@@ -72,7 +72,7 @@ export class McpService implements OnModuleDestroy {
       return;
     }
 
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
     });
     try {

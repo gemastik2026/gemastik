@@ -1,5 +1,5 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ProtocolErrorCode, ProtocolError } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import {
@@ -144,9 +144,9 @@ export function registerPpidTools(
         });
       } catch (error) {
         if (error instanceof PpidIdempotencyConflictError) {
-          throw new McpError(ErrorCode.InvalidParams, "IDEMPOTENCY_CONFLICT");
+          throw new ProtocolError(ProtocolErrorCode.InvalidParams, "IDEMPOTENCY_CONFLICT");
         }
-        throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
+        throw new ProtocolError(ProtocolErrorCode.InternalError, "PPID adapter operation failed");
       }
     },
   );
@@ -169,7 +169,7 @@ export function registerPpidTools(
           updatedAt: application.updatedAt,
         });
       } catch {
-        throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
+        throw new ProtocolError(ProtocolErrorCode.InternalError, "PPID adapter operation failed");
       }
     },
   );

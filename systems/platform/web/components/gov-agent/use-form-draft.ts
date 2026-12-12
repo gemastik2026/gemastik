@@ -728,7 +728,8 @@ export function useFormDraft(input: {
         viewRef.current = { ...viewRef.current, frozen: true };
         update({
           view: viewRef.current,
-          submitMessage: "Status pengajuan belum dapat dipastikan. Draf dibekukan sampai status resmi diterima.",
+          submitMessage:
+            "Status pengajuan belum dapat dipastikan. Draf dibekukan sampai status resmi diterima.",
         });
       }
       return;

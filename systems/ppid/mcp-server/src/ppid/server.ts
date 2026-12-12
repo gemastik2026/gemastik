@@ -1,5 +1,4 @@
-import { createRequire } from "node:module";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+﻿import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import type { InformationRequestDraft, ObjectionDraft, PpidClient } from "./client.js";
 import { projectSafeStatus, projectSafeStatusPage, assertSafeOutput } from "./projection.js";
 import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
@@ -16,13 +15,15 @@ import {
   registerPpidSkills,
 } from "./skill.js";
 import { z } from "zod";
-import { PPID_INFORMATION_FORM_APP_HTML, PPID_INFORMATION_FORM_APP_URI } from "./form-app.js";
+import {
+  PPID_INFORMATION_FORM_APP_HTML,
+  PPID_INFORMATION_FORM_APP_URI,
+  PPID_OBJECTION_FORM_APP_URI,
+} from "./form-app.js";
 
-const extApps = createRequire(__filename)("@modelcontextprotocol/ext-apps/server") as {
-  registerAppResource: (...args: unknown[]) => unknown;
-  registerAppTool: (...args: unknown[]) => unknown;
-  RESOURCE_MIME_TYPE: string;
-};
+import { formOpenMetadata, registerAppAwareTool, registerUiApp } from "@gemastik/mcp-apps/server";
+import { buildAppMetadata, type FormMetadata } from "@gemastik/mcp-apps/contract";
+import { SEARCH_APP_HTML, STATUS_APP_HTML } from "@gemastik/mcp-apps/ui";
 
 const draftSchema = z.object({
   nama_lengkap: z.string().min(1).max(255),
@@ -178,7 +179,7 @@ function invalidValidationError(output: {
   );
 }
 
-const validationOutputSchema = {
+const validationOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     valid: z.boolean(),
@@ -186,15 +187,15 @@ const validationOutputSchema = {
     required_documents: z.array(z.string()).max(20).optional(),
     issues: z.array(z.string()).max(20).optional(),
   }),
-};
+});
 
-const createOutputSchema = {
+const createOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     status: z.enum(["submitted", "duplicate", "unknown"]),
     ticket_number: z.string().min(1).max(50),
   }),
-};
+});
 
 const safeStatusOutputItemSchema = z.object({
   record_type: z.enum(["information_request", "objection"]),
@@ -210,7 +211,7 @@ const safeStatusOutputItemSchema = z.object({
   rejection_reason: z.string().nullable(),
 });
 
-const statusOutputSchema = {
+const statusOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     items: z.array(safeStatusOutputItemSchema).max(10),
@@ -219,9 +220,9 @@ const statusOutputSchema = {
     total_items: z.number().int().nonnegative(),
     total_pages: z.number().int().nonnegative(),
   }),
-};
+});
 
-const publicInformationOutputSchema = {
+const publicInformationOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     items: z.array(
@@ -238,9 +239,9 @@ const publicInformationOutputSchema = {
     page_size: z.number().int().positive(),
     years: z.array(z.number().int()),
   }),
-};
+});
 
-const statisticsOutputSchema = {
+const statisticsOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     information_requests: z.object({
@@ -255,7 +256,7 @@ const statisticsOutputSchema = {
       responded: z.number().int().nonnegative(),
     }),
   }),
-};
+});
 
 const publicInformationSearchSchema = z.object({
   search: z.string().max(500).optional(),
@@ -339,44 +340,12 @@ function registerPpidTools(
   contracts: PpidContractValidators,
 ) {
   server.registerTool(
-    "ppid.open_information_form",
-    {
-      title: "Open Information Request Form",
-      description:
-        "Tampilkan formulir Permohonan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim permohonan.",
-      inputSchema: z.object({}).strict().shape,
-      outputSchema: {},
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      _meta: {
-        "gov.gemastik/operationRole": "read",
-        "gov.gemastik/skillUri": PPID_INFORMATION_SKILL_URI,
-        ui: { resourceUri: PPID_INFORMATION_FORM_APP_URI },
-      },
-    },
-    () => ({
-      content: [
-        {
-          type: "text" as const,
-          text:
-            "Formulir Permohonan Informasi siap diisi. Pengiriman tetap dilakukan warga melalui tombol Kirim setelah data dan berkas diperiksa.",
-        },
-      ],
-      structuredContent: {},
-    }),
-  );
-
-  server.registerTool(
     "ppid.validate_information_request",
     {
       title: "Validate Information Request",
       description:
         "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
-      inputSchema: partialDraftSchema.shape,
+      inputSchema: partialDraftSchema,
       outputSchema: validationOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -389,7 +358,8 @@ function registerPpidTools(
         "gov.gemastik/skillUri": PPID_INFORMATION_SKILL_URI,
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const local = localPartialValidation(input, partialDraftSchema, draftFields);
         if (!local.valid) {
@@ -412,7 +382,7 @@ function registerPpidTools(
     },
   );
 
-  extApps.registerAppTool(
+  registerAppAwareTool(
     server,
     "ppid.create_information_request",
     {
@@ -422,7 +392,7 @@ function registerPpidTools(
         idempotency_key: z.uuid(),
         ktp: documentAttachmentSchema,
         tor: documentAttachmentSchema.optional(),
-      }).shape,
+      }),
       outputSchema: createOutputSchema,
       annotations: {
         readOnlyHint: false,
@@ -448,8 +418,9 @@ function registerPpidTools(
         ktp: z.infer<typeof documentAttachmentSchema>;
         tor?: z.infer<typeof documentAttachmentSchema>;
       },
-      { signal }: { signal: AbortSignal },
+      ctx: ServerContext,
     ) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const validation = await client.validate(
           Object.fromEntries(
@@ -480,7 +451,7 @@ function registerPpidTools(
       title: "Validate Information Objection",
       description:
         "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
-      inputSchema: partialObjectionDraftSchema.shape,
+      inputSchema: partialObjectionDraftSchema,
       outputSchema: validationOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -493,7 +464,8 @@ function registerPpidTools(
         "gov.gemastik/skillUri": PPID_OBJECTION_SKILL_URI,
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const local = localPartialValidation(
           input,
@@ -517,7 +489,8 @@ function registerPpidTools(
     },
   );
 
-  server.registerTool(
+  registerAppAwareTool(
+    server,
     "ppid.create_objection",
     {
       title: "Create Information Objection",
@@ -526,7 +499,7 @@ function registerPpidTools(
         idempotency_key: z.uuid(),
         ktp: documentAttachmentSchema.optional(),
         dokumen_pendukung: documentAttachmentSchema.optional(),
-      }).shape,
+      }),
       outputSchema: createOutputSchema,
       annotations: {
         readOnlyHint: false,
@@ -537,13 +510,29 @@ function registerPpidTools(
       _meta: {
         "gov.gemastik/operationRole": "submission",
         "gov.gemastik/validationTool": "ppid.validate_objection",
+        "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": objectionDocumentPolicy,
         "gov.gemastik/review": PPID_OBJECTION_REVIEW_METADATA,
         "gov.gemastik/form": PPID_OBJECTION_FORM_METADATA,
+        "gov.gemastik/formUiResource": PPID_OBJECTION_FORM_APP_URI,
+        "gov.gemastik/mcpApp": buildAppMetadata({
+          view: "form",
+          skillUri: PPID_OBJECTION_SKILL_URI,
+          openerTool: "ppid.open_objection_form",
+          resourceUri: PPID_OBJECTION_FORM_APP_URI,
+          operations: {
+            validate: "ppid.validate_objection",
+            submit: "ppid.create_objection",
+            reconcile: "ppid.reconcile_information_request",
+          },
+          appTools: ["read_form_draft", "save_form_draft"],
+        }),
         "gov.gemastik/skillUri": PPID_OBJECTION_SKILL_URI,
+        ui: { resourceUri: PPID_OBJECTION_FORM_APP_URI },
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const validation = await client.validateObjection(
           Object.fromEntries(
@@ -588,7 +577,8 @@ function registerPpidTools(
         "gov.gemastik/skillUri": PPID_STATUS_SKILL_URI,
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const data = await client.lookup(input, signal);
         const safe = projectSafeStatusPage(data);
@@ -607,7 +597,7 @@ function registerPpidTools(
     {
       title: "Search Public Information",
       description: "Cari arsip publik permohonan informasi PPID yang telah selesai",
-      inputSchema: publicInformationSearchSchema.shape,
+      inputSchema: publicInformationSearchSchema,
       outputSchema: publicInformationOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -620,7 +610,8 @@ function registerPpidTools(
         "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const data = await client.searchPublicInformation(input, signal);
         return result(contracts, "ppid.search_public_information", {
@@ -641,7 +632,7 @@ function registerPpidTools(
     {
       title: "Get PPID Service Statistics",
       description: "Tampilkan statistik agregat permohonan dan keberatan",
-      inputSchema: {},
+      inputSchema: z.object({}),
       outputSchema: statisticsOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -654,7 +645,8 @@ function registerPpidTools(
         "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
       },
     },
-    async (_input, { signal }) => {
+    async (_input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const data = await client.getServiceStatistics(signal);
         return result(contracts, "ppid.get_service_statistics", {
@@ -675,7 +667,7 @@ function registerPpidTools(
     {
       title: "Reconcile Information Request",
       description: "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
-      inputSchema: reconcileInputSchema.shape,
+      inputSchema: reconcileInputSchema,
       outputSchema: statusOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -688,7 +680,8 @@ function registerPpidTools(
         "gov.gemastik/skillUri": [PPID_INFORMATION_SKILL_URI, PPID_OBJECTION_SKILL_URI],
       },
     },
-    async (input, { signal }) => {
+    async (input, ctx) => {
+      const signal = ctx.mcpReq.signal;
       try {
         const data = await client.reconcile(input, signal);
         const safe = data.map(projectSafeStatus);
@@ -730,27 +723,110 @@ export function createPpidMcpServer(
     },
   );
   registerPpidSkills(server);
-  extApps.registerAppResource(
-    server,
-    "PPID Form App",
-    PPID_INFORMATION_FORM_APP_URI,
-    {
-      title: "Formulir Permohonan Informasi",
-      description:
-        "Aplikasi formulir PPID untuk host MCP Apps. Membaca state draf yang diizinkan dan mengirim perubahan kolom kepada host.",
-      mimeType: extApps.RESOURCE_MIME_TYPE,
+  const informationApp = buildAppMetadata({
+    view: "form",
+    skillUri: PPID_INFORMATION_SKILL_URI,
+    openerTool: "ppid.open_information_form",
+    resourceUri: PPID_INFORMATION_FORM_APP_URI,
+    operations: {
+      validate: "ppid.validate_information_request",
+      submit: "ppid.create_information_request",
+      reconcile: "ppid.reconcile_information_request",
     },
-    () => ({
-      contents: [
-        {
-          uri: PPID_INFORMATION_FORM_APP_URI,
-          mimeType: extApps.RESOURCE_MIME_TYPE,
-          text: PPID_INFORMATION_FORM_APP_HTML,
-        },
-      ],
+    appTools: ["read_form_draft", "save_form_draft"],
+  });
+  registerUiApp({
+    server,
+    toolName: "ppid.open_information_form",
+    title: "Open Information Request Form",
+    description:
+      "Tampilkan formulir Permohonan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim permohonan.",
+    resourceUri: PPID_INFORMATION_FORM_APP_URI,
+    resourceTitle: "Formulir Permohonan Informasi",
+    html: PPID_INFORMATION_FORM_APP_HTML,
+    app: informationApp,
+    summary:
+      "Formulir Permohonan Informasi siap diisi. Pengiriman tetap dilakukan warga melalui tombol Kirim setelah data dan berkas diperiksa.",
+    metadata: formOpenMetadata({
+      form: PPID_INFORMATION_FORM_METADATA as unknown as FormMetadata,
+      policy: informationRequestDocumentPolicy,
+      app: informationApp,
     }),
-  );
+  });
+  const objectionApp = buildAppMetadata({
+    view: "form",
+    skillUri: PPID_OBJECTION_SKILL_URI,
+    openerTool: "ppid.open_objection_form",
+    resourceUri: PPID_OBJECTION_FORM_APP_URI,
+    operations: {
+      validate: "ppid.validate_objection",
+      submit: "ppid.create_objection",
+      reconcile: "ppid.reconcile_information_request",
+    },
+    appTools: ["read_form_draft", "save_form_draft"],
+  });
+  registerUiApp({
+    server,
+    toolName: "ppid.open_objection_form",
+    title: "Open Information Objection Form",
+    description:
+      "Tampilkan formulir Keberatan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim keberatan.",
+    resourceUri: PPID_OBJECTION_FORM_APP_URI,
+    resourceTitle: "Formulir Keberatan Informasi",
+    html: PPID_INFORMATION_FORM_APP_HTML,
+    app: objectionApp,
+    summary:
+      "Formulir Keberatan Informasi siap diisi. Nomor permohonan induk dan jenis keberatan diperiksa sebelum pengiriman.",
+    metadata: formOpenMetadata({
+      form: PPID_OBJECTION_FORM_METADATA as unknown as FormMetadata,
+      policy: objectionDocumentPolicy,
+      app: objectionApp,
+    }),
+  });
   registerPpidTools(server, client, contracts);
+  const publicInformationApp = buildAppMetadata({
+    view: "search",
+    skillUri: PPID_PUBLIC_INFORMATION_SKILL_URI,
+    openerTool: "ppid.open_public_information",
+    resourceUri: "ui://ppid/informasi-publik.html",
+    operations: {
+      search: "ppid.search_public_information",
+      statistics: "ppid.get_service_statistics",
+    },
+    appTools: ["read_app_state"],
+  });
+  registerUiApp({
+    server,
+    toolName: "ppid.open_public_information",
+    title: "Open Public Information",
+    description:
+      "Buka pencarian arsip informasi publik PPID pada host MCP Apps. Tool ini hanya membaca arsip yang tersedia.",
+    resourceUri: "ui://ppid/informasi-publik.html",
+    resourceTitle: "Informasi Publik PPID",
+    html: SEARCH_APP_HTML,
+    app: publicInformationApp,
+    summary: "Pencarian arsip informasi publik PPID siap digunakan.",
+  });
+  const statusApp = buildAppMetadata({
+    view: "status",
+    skillUri: PPID_STATUS_SKILL_URI,
+    openerTool: "ppid.open_status",
+    resourceUri: "ui://ppid/status.html",
+    operations: { status: "ppid.lookup_status" },
+    appTools: ["read_app_state"],
+  });
+  registerUiApp({
+    server,
+    toolName: "ppid.open_status",
+    title: "Open PPID Status",
+    description:
+      "Buka pelacakan status permohonan dan keberatan PPID. Tool ini hanya membaca status dari instansi.",
+    resourceUri: "ui://ppid/status.html",
+    resourceTitle: "Status PPID",
+    html: STATUS_APP_HTML,
+    app: statusApp,
+    summary: "Pelacakan status PPID siap digunakan.",
+  });
   return server;
 }
 

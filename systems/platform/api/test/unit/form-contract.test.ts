@@ -144,7 +144,7 @@ describe("gov.gemastik/form contract", () => {
       contract: optOut,
       uiResource: null,
     });
-    expect(opted?.fields.find((field) => field.path === "nama_lengkap")?.aiWritable).toBe(false);    // A missing attribute still defaults to writable for old drafts/metadata.
+    expect(opted?.fields.find((field) => field.path === "nama_lengkap")?.aiWritable).toBe(false); // A missing attribute still defaults to writable for old drafts/metadata.
     expect(opted?.fields.find((field) => field.path === "nik")?.aiWritable).toBe(true);
     expect(opted?.fields.find((field) => field.path === "nik")?.readOnly).toBe(false);
   });

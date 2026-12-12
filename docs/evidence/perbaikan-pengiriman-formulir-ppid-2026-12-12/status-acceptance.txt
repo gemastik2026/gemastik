@@ -1,5 +1,5 @@
 PPID ticket to Status PPID acceptance
-Conversation: 45bc8db8-68a2-4217-846d-5ed8dac4955a
+Conversation: 89c339f9-4a6b-468d-af59-9747b914de82
 
 [PASS] Permintaan status menampilkan kartu tawaran Status PPID
 [PASS] Menerima kartu hanya mengaktifkan layanan Status PPID

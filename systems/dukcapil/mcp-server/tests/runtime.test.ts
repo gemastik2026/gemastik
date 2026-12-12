@@ -1,7 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
@@ -38,6 +38,7 @@ function mockClient(ready: boolean, overrides: Partial<InstitutionClient> = {}):
     getRequirements: async () => ({ code: "birth_certificate", fields: [], documents: [] }),
     validate: async () => ({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
     submit: async () => ({ status: "submitted", ticket_number: "DKP-2026-0001" }),
+    reconcile: async () => ({ found: false, status: "unknown", ticket_number: null }),
     status: async () => ({
       items: [],
       page: 1,
@@ -182,6 +183,13 @@ describe("Dukcapil MCP HTTP runtime", () => {
         "dukcapil.get_application_status",
         "dukcapil.get_requirements",
         "dukcapil.list_services",
+        "dukcapil.open_birth_certificate",
+        "dukcapil.open_e_ktp",
+        "dukcapil.open_migration",
+        "dukcapil.open_status",
+        "dukcapil.reconcile_birth_certificate",
+        "dukcapil.reconcile_e_ktp",
+        "dukcapil.reconcile_migration",
         "dukcapil.submit_birth_certificate",
         "dukcapil.submit_e_ktp",
         "dukcapil.submit_migration",

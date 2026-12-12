@@ -1,8 +1,8 @@
 import "server-only";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { McpError } from "@modelcontextprotocol/sdk/types.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { ProtocolError } from "@modelcontextprotocol/client";
 import { decryptCredential, credentialKeyFromEnv } from "./crypto";
 import { mcpEndpointOptions, prepareMcpEndpoint } from "./endpoint-policy";
 import { validateToolSchema } from "./policy";
@@ -171,7 +171,7 @@ function validationFeedbackFromToolResult(result: unknown): string | undefined {
 }
 
 function validationFeedbackFromError(error: unknown): string | undefined {
-  if (!(error instanceof McpError) || error.code !== MCP_INVALID_PARAMS) return undefined;
+  if (!(error instanceof ProtocolError) || error.code !== MCP_INVALID_PARAMS) return undefined;
   return boundedValidationFeedback(error.message);
 }
 async function withClient<T>(
@@ -211,7 +211,11 @@ async function withClient<T>(
       reconnectionDelayGrowFactor: 1,
     },
   });
-  const client = new Client({ name: "gov-agent-platform", version: "0.1.0" });
+  const client = new Client(
+    { name: "gov-agent-platform", version: "0.1.0" },
+    // Negotiate the 2026-07-28 revision when the institution server offers it.
+    { versionNegotiation: { mode: "auto" } },
+  );
   const onAbort = () => {
     // Fire-and-forget close on abort; the finally block below closes again.
     // The SDK close() is idempotent, so the intentional double-close is safe
@@ -321,7 +325,6 @@ async function invokeMcpTool(
             : {}) as Record<string, unknown>,
           _meta: idempotencyKey ? { idempotencyKey } : undefined,
         },
-        undefined,
         {
           timeout: CALL_TIMEOUT_MS,
           maxTotalTimeout: CALL_TIMEOUT_MS,
@@ -352,7 +355,7 @@ async function invokeMcpTool(
         retryable: true,
       };
     }
-    if (error instanceof McpError)
+    if (error instanceof ProtocolError)
       return { status: "error", error: "MCP tool rejected the request", retryable: false };
     if (mutation && dispatchState.dispatched)
       return {

@@ -109,12 +109,7 @@ function SubmissionReceipt({
             OK
           </button>
         </div>
-        <button
-          type="button"
-          className="form-receipt__close"
-          aria-label="Tutup"
-          onClick={onClose}
-        >
+        <button type="button" className="form-receipt__close" aria-label="Tutup" onClick={onClose}>
           <X size={16} aria-hidden="true" />
         </button>
       </div>
@@ -151,9 +146,7 @@ export function FormPanel({
 
   useEffect(() => {
     if (form.submitStatus !== "invalid") return;
-    const firstKey = Object.keys(form.fieldErrors).find(
-      (key) => form.fieldErrors[key].length > 0,
-    );
+    const firstKey = Object.keys(form.fieldErrors).find((key) => form.fieldErrors[key].length > 0);
     if (!firstKey) return;
     const element =
       document.getElementById(`form-doc-button-${firstKey}`) ??

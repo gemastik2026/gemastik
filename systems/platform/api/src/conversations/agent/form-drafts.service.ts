@@ -199,11 +199,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * including nested `payload` wrappers. The key alone is enough because the
  * model never needs the value to help with a different field.
  */
-export function redactSecrets(
-  value: unknown,
-  secretPaths: Set<string>,
-  prefix = "",
-): unknown {
+export function redactSecrets(value: unknown, secretPaths: Set<string>, prefix = ""): unknown {
   if (Array.isArray(value)) {
     return value.map((entry) => redactSecrets(entry, secretPaths, prefix));
   }
@@ -695,7 +691,8 @@ export class FormDraftsService {
     } catch (error) {
       if (error instanceof AppError && error.status === 409) {
         return {
-          revision: (await this.draftRow(input.conversationId, input.bindingHash, draft.id)).revision,
+          revision: (await this.draftRow(input.conversationId, input.bindingHash, draft.id))
+            .revision,
           savedFields: [],
           rejected: [
             ...rejected,
@@ -1088,11 +1085,17 @@ export class FormDraftsService {
       });
       const result = await run(
         agent,
-        JSON.stringify({ layanan: serviceName, status: "berhasil dikirim", nomor_tiket: ticketNumber }),
+        JSON.stringify({
+          layanan: serviceName,
+          status: "berhasil dikirim",
+          nomor_tiket: ticketNumber,
+        }),
         { signal: controller.signal, maxTurns: 1 },
       );
       const text =
-        typeof result.finalOutput === "string" ? result.finalOutput.trim().replace(/\s+/g, " ") : "";
+        typeof result.finalOutput === "string"
+          ? result.finalOutput.trim().replace(/\s+/g, " ")
+          : "";
       if (text.length > 0 && text.length <= 500 && text.includes(ticketNumber)) return text;
       return fallback;
     } catch {
@@ -1174,9 +1177,7 @@ export class FormDraftsService {
           draft.frozen_at === null,
       };
     });
-    const secretPaths = new Set(
-      fields.filter((field) => field.secret).map((field) => field.path),
-    );
+    const secretPaths = new Set(fields.filter((field) => field.secret).map((field) => field.path));
     return {
       draftId: draft.id,
       revision: draft.revision,

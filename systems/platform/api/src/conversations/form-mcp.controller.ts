@@ -2,8 +2,8 @@ import { Controller, Delete, Get, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
 import { Public } from "../auth/decorators";
@@ -100,8 +100,8 @@ export function createFormMcpServer(input: {
       title: "Baca draf formulir",
       description:
         "Baca state draf yang menjadi milik sesi warga ini. Hanya tersedia untuk aplikasi formulir.",
-      inputSchema: z.object({}).strict().shape,
-      outputSchema: { form: z.record(z.string(), z.unknown()) },
+      inputSchema: z.object({}).strict(),
+      outputSchema: z.object({ form: z.record(z.string(), z.unknown()) }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       _meta: FORM_APP_VISIBILITY_META,
     },
@@ -120,8 +120,8 @@ export function createFormMcpServer(input: {
       title: "Simpan draf formulir",
       description:
         "Simpan perubahan kolom formulir warga melalui validasi Platform API. Hanya tersedia untuk aplikasi formulir.",
-      inputSchema: saveSchema.shape,
-      outputSchema: { form: z.record(z.string(), z.unknown()) },
+      inputSchema: saveSchema,
+      outputSchema: z.object({ form: z.record(z.string(), z.unknown()) }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       _meta: FORM_APP_VISIBILITY_META,
     },
@@ -203,7 +203,7 @@ export class FormMcpController {
       bindingHash,
       initial,
     });
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });

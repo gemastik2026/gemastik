@@ -6,14 +6,14 @@ Warga dapat mencari, memilih, dan berganti pelayanan dalam satu percakapan. Seti
 
 ## Alur percakapan
 
-| Peristiwa | Respons AI Plane | Akses agent setelah peristiwa |
-| --- | --- | --- |
-| Percakapan dimulai | Sediakan aksi pencarian bawaan platform. | Hanya pencarian untuk menemukan layanan. Daftar MCP dan instruksi skill instansi kosong. |
-| Agent mencari layanan | Kembalikan ID publik, nama, instansi, dan ringkasan kandidat yang relevan. Jika maksud warga ambigu, agent bertanya sebelum menawarkan satu layanan. | Akses tetap mengikuti skill aktif, jika ada. |
-| Agent menawarkan layanan B | Sebutkan nama layanan dan instansinya. Jika A sedang aktif, tanyakan apakah warga ingin beralih dari A ke B. Simpan satu tawaran tertunda. | B masih berupa ringkasan publik. Warga tetap dapat melanjutkan A. |
-| Warga menolak B | Tutup tawaran. | Pilihan sebelumnya tetap berlaku. |
-| Warga menyetujui B | Validasi tawaran dan aktifkan revisi B yang ditawarkan. Pergantian dari A ke B berlaku dalam satu transaksi. | Pada giliran berikutnya, sertakan instruksi B serta tool yang diizinkan B. Pencarian tetap tersedia. |
-| Warga selesai atau mengakhiri layanan | Kosongkan skill aktif dan batalkan tawaran yang masih tertunda. | Akses MCP instansi kembali kosong. Warga dapat mencari layanan berikutnya. |
+| Peristiwa                             | Respons AI Plane                                                                                                                                     | Akses agent setelah peristiwa                                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Percakapan dimulai                    | Sediakan aksi pencarian bawaan platform.                                                                                                             | Hanya pencarian untuk menemukan layanan. Daftar MCP dan instruksi skill instansi kosong.             |
+| Agent mencari layanan                 | Kembalikan ID publik, nama, instansi, dan ringkasan kandidat yang relevan. Jika maksud warga ambigu, agent bertanya sebelum menawarkan satu layanan. | Akses tetap mengikuti skill aktif, jika ada.                                                         |
+| Agent menawarkan layanan B            | Sebutkan nama layanan dan instansinya. Jika A sedang aktif, tanyakan apakah warga ingin beralih dari A ke B. Simpan satu tawaran tertunda.           | B masih berupa ringkasan publik. Warga tetap dapat melanjutkan A.                                    |
+| Warga menolak B                       | Tutup tawaran.                                                                                                                                       | Pilihan sebelumnya tetap berlaku.                                                                    |
+| Warga menyetujui B                    | Validasi tawaran dan aktifkan revisi B yang ditawarkan. Pergantian dari A ke B berlaku dalam satu transaksi.                                         | Pada giliran berikutnya, sertakan instruksi B serta tool yang diizinkan B. Pencarian tetap tersedia. |
+| Warga selesai atau mengakhiri layanan | Kosongkan skill aktif dan batalkan tawaran yang masih tertunda.                                                                                      | Akses MCP instansi kembali kosong. Warga dapat mencari layanan berikutnya.                           |
 
 ## Tahapan implementasi
 

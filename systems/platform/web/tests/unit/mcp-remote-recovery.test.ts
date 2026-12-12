@@ -3,8 +3,8 @@ import type { Server } from "node:http";
 import { describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 import { z } from "zod";
 import express from "express";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { checkMcpConnection, callMcpTool } from "@/lib/mcp/gateway";
 import type { McpConnectionSecret } from "@/lib/mcp/types";
 
@@ -20,7 +20,7 @@ async function startMcpServer(port?: number) {
   app.use(express.json());
   const sessions = new Map<
     string,
-    { server: McpServer; transport: StreamableHTTPServerTransport }
+    { server: McpServer; transport: NodeStreamableHTTPServerTransport }
   >();
 
   app.all("/mcp", async (req, res) => {
@@ -48,7 +48,7 @@ async function startMcpServer(port?: number) {
       },
       async () => ({ content: [{ type: "text", text: "OK" }] }),
     );
-    const transport = new StreamableHTTPServerTransport({
+    const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       enableJsonResponse: true,
       onsessionclosed: async (id) => {

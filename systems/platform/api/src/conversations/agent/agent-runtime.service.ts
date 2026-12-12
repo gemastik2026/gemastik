@@ -675,7 +675,7 @@ export class AgentRuntimeService {
               })
               .join(", ")}.`,
             "- Jika kolom diblokir atau invalid, jelaskan kolom itu saja; kolom lain yang berhasil tetap tersimpan.",
-            "- Rujukan seperti \"bagian ini\" hanya memakai fokus formulir; jangan menganggap fokus sebagai izin mengubah kolom lain.",
+            '- Rujukan seperti "bagian ini" hanya memakai fokus formulir; jangan menganggap fokus sebagai izin mengubah kolom lain.',
             Object.keys(input.form.documents).length > 0
               ? `- Dokumen persyaratan tersimpan: ${Object.entries(input.form.documents)
                   .map(([key, document]) => `${key} (${document.displayName})`)
@@ -1093,12 +1093,7 @@ export class AgentRuntimeService {
                   z
                     .object({
                       fieldKey: z.string().min(1).max(200),
-                      value: z.union([
-                        z.string().max(20_000),
-                        z.number(),
-                        z.boolean(),
-                        z.null(),
-                      ]),
+                      value: z.union([z.string().max(20_000), z.number(), z.boolean(), z.null()]),
                     })
                     .strict(),
                 )
@@ -1772,7 +1767,10 @@ export class AgentRuntimeService {
     }
   }
 
-  private async explainSelectedService(entry: SkillCatalogEntry, signal: AbortSignal): Promise<string> {
+  private async explainSelectedService(
+    entry: SkillCatalogEntry,
+    signal: AbortSignal,
+  ): Promise<string> {
     try {
       const agent = new Agent({
         name: "gov-service-introduction",
@@ -2186,7 +2184,11 @@ export class AgentRuntimeService {
    */
   private async latestTicketNote(conversationId: string): Promise<string> {
     const rows = await this.dataSource.query<
-      Array<{ service_name: string | null; operation: string; result: Record<string, unknown> | null }>
+      Array<{
+        service_name: string | null;
+        operation: string;
+        result: Record<string, unknown> | null;
+      }>
     >(
       `select service_name, operation, result
          from public.agent_operations
@@ -2201,7 +2203,7 @@ export class AgentRuntimeService {
     const ticket = row?.result?.ticketNumber;
     if (!row || typeof ticket !== "string" || ticket.length === 0) return "";
     const service = row.service_name ?? row.operation;
-    return `\n\n[Tiket resmi terakhir pada percakapan ini: layanan ${service}, nomor ${ticket}. Jika warga menyebut nomor tiket lain, gunakan tiket yang disebutnya. Jangan mengarang nomor tiket.]`;
+    return `\n\n[Tiket resmi terakhir pada percakapan ini: layanan ${service}, nomor ${ticket}. Jika warga menyebut nomor tiket lain, gunakan tiket yang disebutnya. Jika warga meminta status tanpa menyebut nomor lain, gunakan nomor ini dan jangan meminta nomor tiket lagi. Jangan mengarang nomor tiket.]`;
   }
 
   private draftNote(operation: AgentOperationRow | null, form: FormState | null): string {

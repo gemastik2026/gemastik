@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createPpidServer } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/server";
 import { lookupStatusEnvelopeSchema } from "@/lib/integrations/ppid/contracts";
@@ -59,7 +59,7 @@ async function invalidIdentifier() {
     };
     if (rawResult.isError && rawResult.structuredContent === undefined) {
       const message = rawResult.content?.[0]?.text ?? "MCP request rejected";
-      expect(message).toMatch(/^MCP error -32602:/);
+      expect(message).toMatch(/^(MCP error -32602:|Input validation error:)/);
       return {
         message,
         error: { code: "INVALID_INPUT", message, retryable: false },
