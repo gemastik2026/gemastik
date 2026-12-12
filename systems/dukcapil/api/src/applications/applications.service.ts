@@ -230,6 +230,24 @@ export class ApplicationsService {
     return { status: "submitted", ticket_number: application.ticketNumber };
   }
 
+  /**
+   * Idempotency-key reconciliation. A citizen retry must find the original
+   * transaction instead of creating a second one.
+   */
+  async reconcile(serviceCode: string, idempotencyKey: string) {
+    const key = idempotencyKey.trim();
+    if (!key) throw new HttpException("idempotency_key wajib diisi", 400);
+    const application = await this.applications.findOne({ where: { idempotencyKey: key } });
+    if (!application || application.serviceCode !== serviceCode) {
+      return { found: false, status: "unknown", ticket_number: null };
+    }
+    return {
+      found: true,
+      status: application.status,
+      ticket_number: application.ticketNumber,
+    };
+  }
+
   async lookupStatus(body: StatusRequestDto): Promise<StatusPage> {
     const hasTicket = Boolean(body.ticket_number);
     const hasNik = Boolean(body.nik);
