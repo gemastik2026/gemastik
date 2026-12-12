@@ -33,6 +33,8 @@ function connection(): AgentMcpConnection {
         documentPolicy: {},
         validationTool: null,
         reconcileTool: null,
+        formContract: null,
+        formUiResource: null,
       },
       {
         id: "tool-a",
@@ -49,6 +51,8 @@ function connection(): AgentMcpConnection {
         documentPolicy: {},
         validationTool: null,
         reconcileTool: null,
+        formContract: null,
+        formUiResource: null,
       },
       {
         id: "tool-b",
@@ -65,6 +69,8 @@ function connection(): AgentMcpConnection {
         documentPolicy: {},
         validationTool: "layanan.validate_b",
         reconcileTool: null,
+        formContract: null,
+        formUiResource: null,
       },
     ],
     readOnlyTools: [],

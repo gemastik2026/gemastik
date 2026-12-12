@@ -219,6 +219,55 @@ export class ServicePlan1700000000013 implements MigrationInterface {
   }
 }
 
+export class InteractiveFormDrafts1700000000014 implements MigrationInterface {
+  name = "InteractiveFormDrafts1700000000014";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0014-interactive-form-drafts.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop trigger if exists agent_service_sessions_form_draft_sync
+        on public.agent_service_sessions;
+      drop trigger if exists agent_operations_form_draft_submission
+        on public.agent_operations;
+      drop function if exists public.sync_agent_form_draft_service();
+      drop function if exists public.sync_agent_form_draft_submission();
+      drop function if exists public.attach_agent_form_draft_operation(uuid, text, uuid, integer);
+      drop function if exists public.save_agent_form_draft(uuid, text, integer, text, text, jsonb, jsonb);
+      drop function if exists public.form_draft_definition_field(jsonb, text);
+      drop function if exists public.open_agent_form_draft(uuid, text, jsonb, jsonb, text, integer);
+      drop function if exists public.close_agent_form_drafts_for_service(uuid, uuid);
+      drop function if exists public.expire_agent_form_drafts();
+      drop table if exists public.agent_form_proposals;
+      drop table if exists public.agent_form_document_consents;
+      drop table if exists public.agent_form_draft_documents;
+      drop table if exists public.agent_form_draft_fields;
+      drop table if exists public.agent_form_drafts;
+      drop table if exists public.agent_service_form_settings;
+      drop index if exists public.agent_attachments_form_purpose_idx;
+      alter table public.agent_attachments
+        drop constraint if exists agent_attachments_upload_purpose_check,
+        drop constraint if exists agent_attachments_form_field_key_check,
+        drop column if exists upload_purpose,
+        drop column if exists form_field_key;
+    `);
+  }
+}
+
+export class RemovePendingFormProposals1700000000015 implements MigrationInterface {
+  name = "RemovePendingFormProposals1700000000015";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0015-remove-pending-form-proposals.sql"));
+  }
+
+  async down(): Promise<void> {
+    return Promise.reject(new Error("Closing legacy form proposals is not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -233,4 +282,6 @@ export const migrations = [
   McpSkillCatalogCutover1700000000011,
   ServiceSkillReadiness1700000000012,
   ServicePlan1700000000013,
+  InteractiveFormDrafts1700000000014,
+  RemovePendingFormProposals1700000000015,
 ];

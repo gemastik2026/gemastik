@@ -1,0 +1,19 @@
+PLATFORM API
+
+> @gemastik/platform-api@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+PLATFORM WEB
+
+
+> @gemastik/platform-web@0.1.0 typecheck
+> tsc --noEmit -p tsconfig.build.json
+
+
+PPID MCP
+
+
+> @gemastik/ppid-mcp-server@0.1.0 typecheck
+> tsc --noEmit
+

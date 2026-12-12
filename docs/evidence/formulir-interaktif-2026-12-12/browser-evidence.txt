@@ -1,0 +1,10 @@
+Browser evidence
+Conversation: bc01d151-87ab-4ef0-8d9d-0a7347cfe7bc
+
+[PASS] Formulir standar tampil di desktop
+[PASS] Autosave setelah jeda dan blur
+[PASS] Nilai kolom pulih setelah muat ulang
+[PASS] Tab Formulir tampil di layar ponsel
+[PASS] Tidak ada error halaman
+
+Screenshots: form-desktop.png, form-mobile.png

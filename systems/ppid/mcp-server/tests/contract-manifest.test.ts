@@ -68,10 +68,11 @@ function mockContracts(): PpidContractValidators {
 describe("ppid-mcp-v2 contract manifest", () => {
   const contract = loadContract();
 
-  it("has exactly 8 tool names", () => {
+  it("has exactly 9 tool names", () => {
     const tools = contract.tools as Array<{ name: string }>;
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(9);
     const names = tools.map((t) => t.name);
+    expect(names).toContain("ppid.open_information_form");
     expect(names).toContain("ppid.validate_information_request");
     expect(names).toContain("ppid.create_information_request");
     expect(names).toContain("ppid.create_objection");
@@ -185,6 +186,7 @@ describe("server-to-manifest metadata alignment", () => {
   }, {});
 
   const validInputs: Record<string, Record<string, unknown>> = {
+    "ppid.open_information_form": {},
     "ppid.validate_information_request": {
       nama_lengkap: "John Doe",
       nik: "1234567890123456",
@@ -243,6 +245,7 @@ describe("server-to-manifest metadata alignment", () => {
   };
 
   const invalidInputs: Record<string, Record<string, unknown>> = {
+    "ppid.open_information_form": { unexpected: true },
     "ppid.validate_information_request": { nik: "123" },
     "ppid.create_information_request": { nik: "123" },
     "ppid.create_objection": { nomor_permohonan: "" },

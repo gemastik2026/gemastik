@@ -22,6 +22,7 @@ import { GovAgentDialog } from "@/components/gov-agent/dialog";
 import { AttachmentCard } from "@/components/gov-agent/attachment-card";
 import type { ClientAttachment } from "@/components/gov-agent/types";
 import { INITIAL_STATE, type GovAgentClientState } from "@/components/gov-agent/reducer";
+import type { FormRuntime } from "@/components/gov-agent/use-form-draft";
 import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
 
 vi.mock("next/image", () => ({
@@ -94,14 +95,53 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
     },
     ...overrides,
   };
+  const form = {
+    status: "unavailable",
+    view: null,
+    values: {},
+    saveStatus: "idle",
+    saveError: null,
+    conflict: null,
+    uploads: [],
+    fieldErrors: {},
+    reviewStatus: "idle",
+    reviewMessage: null,
+    appliedProposals: [],
+    open: vi.fn(async () => undefined),
+    refresh: vi.fn(async () => undefined),
+    reset: vi.fn(),
+    setField: vi.fn(),
+    flush: vi.fn(async () => true),
+    retrySave: vi.fn(async () => undefined),
+    resolveConflict: vi.fn(async () => undefined),
+    uploadDocument: vi.fn(async () => undefined),
+    cancelUpload: vi.fn(),
+    retryUpload: vi.fn(async () => undefined),
+    removeDocument: vi.fn(async () => undefined),
+    consentDocument: vi.fn(async () => false),
+    proposeChanges: vi.fn(async () => null),
+    review: vi.fn(async () => null),
+    applyProposal: vi.fn(async () => false),
+    rejectProposal: vi.fn(async () => false),
+    undoProposal: vi.fn(async () => false),
+  } as unknown as FormRuntime;
   return render(
     <GovAgentDialog
       state={state}
+      form={form}
       attachments={state.attachments}
       onClose={vi.fn()}
       onSend={vi.fn()}
       onReload={vi.fn()}
       onNewConversation={vi.fn()}
+      onAssist={vi.fn()}
+      onReadDocument={vi.fn(async () => undefined)}
+      onAppPropose={vi.fn(async () => false)}
+      onAppContext={vi.fn()}
+      onApplyProposal={vi.fn(async () => false)}
+      onRejectProposal={vi.fn(async () => false)}
+      onUndoProposal={vi.fn(async () => false)}
+      onClearFormFocus={vi.fn()}
     />,
   );
 }

@@ -86,7 +86,7 @@ describe("PPID readiness skills", () => {
   it("shows KTP as required and TOR as optional in the information review", () => {
     expect(PPID_INFORMATION_REVIEW_METADATA.documents).toEqual([
       { fieldKey: "ktp", label: "Identitas pemohon", required: true },
-      { fieldKey: "tor", label: "TOR (opsional)", required: false },
+      { fieldKey: "tor", label: "TOR", required: false },
     ]);
     expect(PPID_OBJECTION_REVIEW_METADATA.documents.every((document) => !document.required)).toBe(
       true,

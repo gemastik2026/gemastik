@@ -1,0 +1,581 @@
+{
+  "summary": {
+    "startedAt": "2026-12-12T15:07:35.474Z",
+    "finishedAt": "2026-12-12T15:07:40.554Z",
+    "passed": 11,
+    "failed": 0,
+    "checks": [
+      {
+        "name": "Kontrak form PPID tersedia pada revisi aktif",
+        "ok": true,
+        "detail": {
+          "discoveryNote": {
+            "revision": 40,
+            "toolCount": 9
+          },
+          "revision": 40
+        },
+        "at": "2026-12-12T15:07:35.474Z"
+      },
+      {
+        "name": "Usulan perubahan dihapus dari state dan API",
+        "ok": true,
+        "detail": null,
+        "at": "2026-12-12T15:07:35.569Z"
+      },
+      {
+        "name": "Kontrak formulir PPID cocok dengan schema MCP",
+        "ok": true,
+        "detail": {
+          "fields": 10,
+          "documents": 2
+        },
+        "at": "2026-12-12T15:07:35.569Z"
+      },
+      {
+        "name": "Simpan parsial, replay, konflik dua tab, dan kepemilikan",
+        "ok": true,
+        "detail": {
+          "revision": 2
+        },
+        "at": "2026-12-12T15:07:35.663Z"
+      },
+      {
+        "name": "Bantuan dokumen menyimpan langsung ke draf",
+        "ok": true,
+        "detail": null,
+        "at": "2026-12-12T15:07:35.827Z"
+      },
+      {
+        "name": "Dokumen persyaratan, izin baca terpisah, ganti KTP membatalkan izin lama",
+        "ok": true,
+        "detail": {
+          "textChecksum": "ec0b5447e264d539e865203d76b03f11fe0612f3f0f86229c0f7f0a645b1ecca",
+          "replacement": "993192e2-281f-4487-94ff-f0426968105a"
+        },
+        "at": "2026-12-12T15:07:35.935Z"
+      },
+      {
+        "name": "Tujuan penelitian tanpa TOR ditolak sebelum transaksi",
+        "ok": true,
+        "detail": null,
+        "at": "2026-12-12T15:07:36.011Z"
+      },
+      {
+        "name": "Validasi dan persetujuan berada di satu tombol Kirim",
+        "ok": true,
+        "detail": null,
+        "at": "2026-12-12T15:07:36.045Z"
+      },
+      {
+        "name": "Klik Kirim bersamaan dan pengulangan menghasilkan satu transaksi PPID",
+        "ok": true,
+        "detail": {
+          "ticket": "043/PPID/XII/2026",
+          "statuses": [
+            "submitted",
+            null
+          ]
+        },
+        "at": "2026-12-12T15:07:40.445Z"
+      },
+      {
+        "name": "Host MCP Apps menyajikan resource ui:// dalam sandbox",
+        "ok": true,
+        "detail": {
+          "bytes": 399869,
+          "sha256": "656fa2b69a7925cdfd4b9363415f192ac99f2ca86ae4f2f0217263cdd7dc800c",
+          "draftId": "b3c85cee-f213-4781-b016-1761c7fe64e9"
+        },
+        "at": "2026-12-12T15:07:40.504Z"
+      },
+      {
+        "name": "Sakelar formulir dan bantuan AI terpisah per layanan",
+        "ok": true,
+        "detail": {
+          "aiHelp": false,
+          "mcpAppsOffStatus": 404
+        },
+        "at": "2026-12-12T15:07:40.553Z"
+      }
+    ]
+  },
+  "artifacts": {
+    "connection": {
+      "id": "33970125-631c-4bea-94b2-06191dbb57a2",
+      "name": "PPID",
+      "endpoint": "http://ppid-mcp-server:8001/mcp"
+    },
+    "formMeta": {
+      "aiHelp": true,
+      "fields": [
+        {
+          "path": "nama_lengkap",
+          "group": "identitas",
+          "label": "Nama lengkap",
+          "aiHelp": [
+            "draft",
+            "explain"
+          ],
+          "secret": true,
+          "control": "text"
+        },
+        {
+          "hint": "16 digit angka sesuai KTP.",
+          "path": "nik",
+          "group": "identitas",
+          "label": "NIK",
+          "aiHelp": [
+            "explain"
+          ],
+          "secret": true,
+          "control": "text"
+        },
+        {
+          "path": "alamat",
+          "group": "identitas",
+          "label": "Alamat",
+          "aiHelp": [
+            "formalize",
+            "explain"
+          ],
+          "secret": true,
+          "control": "textarea"
+        },
+        {
+          "path": "pekerjaan",
+          "group": "identitas",
+          "label": "Pekerjaan",
+          "aiHelp": [
+            "draft",
+            "explain"
+          ],
+          "secret": true,
+          "control": "text"
+        },
+        {
+          "hint": "8-15 digit angka.",
+          "path": "no_telpon",
+          "group": "identitas",
+          "label": "Nomor telepon",
+          "aiHelp": [
+            "explain"
+          ],
+          "secret": true,
+          "control": "tel"
+        },
+        {
+          "path": "email",
+          "group": "identitas",
+          "label": "Email",
+          "aiHelp": [
+            "explain"
+          ],
+          "secret": true,
+          "control": "email"
+        },
+        {
+          "hint": "Sebutkan dokumen, periode, dan instansi yang dimaksud.",
+          "path": "rincian_informasi",
+          "group": "informasi",
+          "label": "Rincian informasi",
+          "aiHelp": [
+            "draft",
+            "formalize",
+            "shorten",
+            "explain"
+          ],
+          "control": "textarea"
+        },
+        {
+          "hint": "Jelaskan untuk apa informasi akan digunakan.",
+          "path": "tujuan_penggunaan",
+          "group": "informasi",
+          "label": "Tujuan penggunaan",
+          "aiHelp": [
+            "draft",
+            "formalize",
+            "shorten",
+            "explain"
+          ],
+          "control": "textarea"
+        },
+        {
+          "path": "cara_memperoleh",
+          "group": "akses",
+          "label": "Cara memperoleh",
+          "aiHelp": [
+            "explain"
+          ],
+          "control": "select",
+          "options": [
+            {
+              "label": "Melihat/membaca di tempat",
+              "value": "melihat_membaca"
+            },
+            {
+              "label": "Mendengarkan",
+              "value": "mendengarkan"
+            },
+            {
+              "label": "Meminta salinan",
+              "value": "salinan"
+            }
+          ]
+        },
+        {
+          "hint": "Wajib jika Anda memilih salinan.",
+          "path": "cara_mendapatkan_salinan",
+          "group": "akses",
+          "label": "Cara mendapatkan salinan",
+          "aiHelp": [
+            "explain"
+          ],
+          "control": "select",
+          "options": [
+            {
+              "label": "Ambil langsung",
+              "value": "ambil_langsung"
+            },
+            {
+              "label": "Email",
+              "value": "email"
+            },
+            {
+              "label": "Pos",
+              "value": "pos"
+            },
+            {
+              "label": "Kurir",
+              "value": "kurir"
+            }
+          ]
+        }
+      ],
+      "groups": [
+        {
+          "id": "identitas",
+          "label": "Identitas pemohon",
+          "description": "Data ini hanya dipakai PPID untuk memverifikasi permohonan."
+        },
+        {
+          "id": "informasi",
+          "label": "Detail informasi",
+          "description": "Jelaskan informasi yang diminta dan tujuan penggunaannya."
+        },
+        {
+          "id": "akses",
+          "label": "Cara memperoleh informasi",
+          "description": "Pilih cara PPID menyampaikan informasi kepada Anda."
+        },
+        {
+          "id": "dokumen",
+          "label": "Dokumen",
+          "description": "KTP wajib. Sertakan TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir."
+        }
+      ],
+      "documents": [
+        {
+          "hint": "KTP wajib untuk memverifikasi identitas pemohon.",
+          "group": "dokumen",
+          "aiRead": true,
+          "fieldKey": "ktp"
+        },
+        {
+          "hint": "Unggah TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
+          "group": "dokumen",
+          "aiRead": false,
+          "fieldKey": "tor"
+        }
+      ],
+      "schemaVersion": 1
+    },
+    "skill": {
+      "id": "27bf6996-9041-4872-8426-a16e762b029b",
+      "revision": 40,
+      "digest": "7f0bfb2d940e6b9a545f718c99349950b280db525a6621d686486233a5a4b025",
+      "uri": "skill://ppid/permohonan-informasi/SKILL.md",
+      "name": "Permohonan Informasi"
+    },
+    "open": {
+      "draftId": "058451e3-2de9-4e40-84a4-7fa7387496ad",
+      "revision": 1,
+      "status": "active",
+      "operation": "ppid.create_information_request",
+      "service": {
+        "skillId": "27bf6996-9041-4872-8426-a16e762b029b",
+        "revisionId": "27bf6996-9041-4872-8426-a16e762b029b",
+        "activationVersion": 1
+      },
+      "definition": {
+        "action": "Kirim permohonan",
+        "aiHelp": true,
+        "fields": [
+          {
+            "hint": null,
+            "path": "nama_lengkap",
+            "group": "identitas",
+            "label": "Nama lengkap",
+            "aiHelp": [
+              "draft",
+              "explain"
+            ],
+            "secret": true,
+            "control": "text",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 255,
+            "aiWritable": true
+          },
+          {
+            "hint": "16 digit angka sesuai KTP.",
+            "path": "nik",
+            "group": "identitas",
+            "label": "NIK",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": true,
+            "control": "text",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null,
+            "aiWritable": true
+          },
+          {
+            "hint": null,
+            "path": "alamat",
+            "group": "identitas",
+            "label": "Alamat",
+            "aiHelp": [
+              "formalize",
+              "explain"
+            ],
+            "secret": true,
+            "control": "textarea",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 5000,
+            "aiWritable": true
+          },
+          {
+            "hint": null,
+            "path": "pekerjaan",
+            "group": "identitas",
+            "label": "Pekerjaan",
+            "aiHelp": [
+              "draft",
+              "explain"
+            ],
+            "secret": true,
+            "control": "text",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 255,
+            "aiWritable": true
+          },
+          {
+            "hint": "8-15 digit angka.",
+            "path": "no_telpon",
+            "group": "identitas",
+            "label": "Nomor telepon",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": true,
+            "control": "tel",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null,
+            "aiWritable": true
+          },
+          {
+            "hint": null,
+            "path": "email",
+            "group": "identitas",
+            "label": "Email",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": true,
+            "control": "email",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 255,
+            "aiWritable": true
+          },
+          {
+            "hint": "Sebutkan dokumen, periode, dan instansi yang dimaksud.",
+            "path": "rincian_informasi",
+            "group": "informasi",
+            "label": "Rincian informasi",
+            "aiHelp": [
+              "draft",
+              "formalize",
+              "shorten",
+              "explain"
+            ],
+            "secret": false,
+            "control": "textarea",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 20000,
+            "aiWritable": true
+          },
+          {
+            "hint": "Jelaskan untuk apa informasi akan digunakan.",
+            "path": "tujuan_penggunaan",
+            "group": "informasi",
+            "label": "Tujuan penggunaan",
+            "aiHelp": [
+              "draft",
+              "formalize",
+              "shorten",
+              "explain"
+            ],
+            "secret": false,
+            "control": "textarea",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 20000,
+            "aiWritable": true
+          },
+          {
+            "hint": null,
+            "path": "cara_memperoleh",
+            "group": "akses",
+            "label": "Cara memperoleh",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": false,
+            "control": "select",
+            "options": [
+              {
+                "label": "Melihat/membaca di tempat",
+                "value": "melihat_membaca"
+              },
+              {
+                "label": "Mendengarkan",
+                "value": "mendengarkan"
+              },
+              {
+                "label": "Meminta salinan",
+                "value": "salinan"
+              }
+            ],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null,
+            "aiWritable": true
+          },
+          {
+            "hint": "Wajib jika Anda memilih salinan.",
+            "path": "cara_mendapatkan_salinan",
+            "group": "akses",
+            "label": "Cara mendapatkan salinan",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": false,
+            "control": "select",
+            "options": [
+              {
+                "label": "Ambil langsung",
+                "value": "ambil_langsung"
+              },
+              {
+                "label": "Email",
+                "value": "email"
+              },
+              {
+                "label": "Pos",
+                "value": "pos"
+              },
+              {
+                "label": "Kurir",
+                "value": "kurir"
+              }
+            ],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null,
+            "aiWritable": true
+          }
+        ],
+        "groups": [
+          {
+            "id": "identitas",
+            "label": "Identitas pemohon",
+            "description": "Data ini hanya dipakai PPID untuk memverifikasi permohonan."
+          },
+          {
+            "id": "informasi",
+            "label": "Detail informasi",
+            "description": "Jelaskan informasi yang diminta dan tujuan penggunaannya."
+          },
+          {
+            "id": "akses",
+            "label": "Cara memperoleh informasi",
+            "description": "Pilih cara PPID menyampaikan informasi kepada Anda."
+          },
+          {
+            "id": "dokumen",
+            "label": "Dokumen",
+            "description": "KTP wajib. Sertakan TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir."
+          }
+        ],
+        "documents": [
+          {
+            "hint": "KTP wajib untuk memverifikasi identitas pemohon.",
+            "group": "dokumen",
+            "label": "Identitas pemohon",
+            "aiRead": true,
+            "formats": [
+              "pdf",
+              "jpeg",
+              "png"
+            ],
+            "fieldKey": "ktp",
+            "maxBytes": 5242880,
+            "required": true
+          },
+          {
+            "hint": "Unggah TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
+            "group": "dokumen",
+            "label": "TOR",
+            "aiRead": false,
+            "formats": [
+              "pdf",
+              "docx"
+            ],
+            "fieldKey": "tor",
+            "maxBytes": 10485760,
+            "required": false
+          }
+        ],
+        "uiResource": "ui://ppid/permohonan-informasi.html",
+        "serviceName": "Permohonan informasi",
+        "schemaVersion": 1
+      },
+      "values": {},
+      "documents": {},
+      "switches": {
+        "form": true,
+        "aiHelp": true,
+        "mcpApps": true
+      },
+      "frozen": false,
+      "updatedAt": "2026-12-12T15:07:35.547Z",
+      "expiresAt": "2026-12-12T21:07:35.547Z"
+    }
+  }
+}

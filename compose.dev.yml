@@ -24,6 +24,10 @@ services:
       FIRECRAWL_BASE_URL: http://host.docker.internal:13002
       PLATFORM_MCP_AGGREGATE_DEV: "true"
       MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      # Bind mounts on Docker Desktop for Windows do not always emit inotify
+      # events. Polling keeps the running dev server in sync after a pull so a
+      # fix cannot be masked by an old webpack module.
+      WATCHPACK_POLLING: "true"
     networks:
       - default
     volumes:

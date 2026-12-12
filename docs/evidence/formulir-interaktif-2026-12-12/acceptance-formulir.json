@@ -1,0 +1,1102 @@
+{
+  "summary": {
+    "startedAt": "2026-12-12T07:38:32.353Z",
+    "finishedAt": "2026-12-12T07:38:33.312Z",
+    "passed": 8,
+    "failed": 0,
+    "checks": [
+      {
+        "name": "Kontrak form PPID tersedia pada revisi aktif",
+        "ok": true,
+        "detail": {
+          "discoveryNote": {
+            "revision": 22,
+            "toolCount": 8
+          },
+          "revision": 22
+        },
+        "at": "2026-12-12T07:38:32.353Z"
+      },
+      {
+        "name": "Kontrak formulir PPID cocok dengan schema MCP",
+        "ok": true,
+        "detail": {
+          "fields": 10,
+          "documents": 2
+        },
+        "at": "2026-12-12T07:38:32.433Z"
+      },
+      {
+        "name": "Simpan parsial, replay, konflik dua tab, dan kepemilikan",
+        "ok": true,
+        "detail": {
+          "revision": 2
+        },
+        "at": "2026-12-12T07:38:32.509Z"
+      },
+      {
+        "name": "Dokumen persyaratan, izin baca terpisah, ganti KTP membatalkan izin lama",
+        "ok": true,
+        "detail": {
+          "textChecksum": "ec0b5447e264d539e865203d76b03f11fe0612f3f0f86229c0f7f0a645b1ecca",
+          "replacement": "572070f6-1462-4add-804c-ed6fa287a02a"
+        },
+        "at": "2026-12-12T07:38:32.789Z"
+      },
+      {
+        "name": "Review terikat revisi dan perubahan isian membatalkan persetujuan lama",
+        "ok": true,
+        "detail": null,
+        "at": "2026-12-12T07:38:32.926Z"
+      },
+      {
+        "name": "Transaksi PPID tercatat sekali setelah konfirmasi sah",
+        "ok": true,
+        "detail": {
+          "ticket": "023",
+          "doubleEvents": [
+            {
+              "version": 1,
+              "type": "session",
+              "conversationId": "a4a49e7e-2680-4b99-af75-8083b42fc9ff",
+              "snapshotVersion": 2
+            },
+            {
+              "version": 1,
+              "type": "state",
+              "state": "active"
+            },
+            {
+              "version": 1,
+              "type": "state",
+              "state": "active"
+            },
+            {
+              "version": 1,
+              "type": "done",
+              "messageId": "41a2f3a0-49cb-4ea8-bbb6-15c57241970d",
+              "finalState": "active",
+              "snapshotVersion": 3
+            }
+          ],
+          "doubleState": "active"
+        },
+        "at": "2026-12-12T07:38:33.191Z"
+      },
+      {
+        "name": "Host MCP Apps menyajikan resource ui:// dalam sandbox",
+        "ok": true,
+        "detail": {
+          "bytes": 5816,
+          "draftId": "e23b4cae-04f6-45a4-b541-fff6aa25058b"
+        },
+        "at": "2026-12-12T07:38:33.240Z"
+      },
+      {
+        "name": "Sakelar formulir dan bantuan AI terpisah per layanan",
+        "ok": true,
+        "detail": {
+          "aiHelp": false,
+          "mcpAppsOffStatus": 404
+        },
+        "at": "2026-12-12T07:38:33.310Z"
+      }
+    ]
+  },
+  "artifacts": {
+    "connection": {
+      "id": "33970125-631c-4bea-94b2-06191dbb57a2",
+      "name": "PPID",
+      "endpoint": "http://ppid-mcp-server:8001/mcp"
+    },
+    "formMeta": {
+      "aiHelp": true,
+      "fields": [
+        {
+          "path": "nama_lengkap",
+          "group": "identitas",
+          "label": "Nama lengkap",
+          "aiHelp": [
+            "draft",
+            "explain"
+          ],
+          "secret": true,
+          "control": "text"
+        },
+        {
+          "hint": "16 digit angka sesuai KTP.",
+          "path": "nik",
+          "group": "identitas",
+          "label": "NIK",
+          "aiHelp": [
+            "explain"
+          ],
+          "secret": true,
+          "control": "text"
+        },
+        {
+          "path": "alamat",
+          "group": "identitas",
+          "label": "Alamat",
+          "aiHelp": [
+            "formalize",
+            "explain"
+          ],
+          "secret": true,
+          "control": "textarea"
+        },
+        {
+          "path": "pekerjaan",
+          "group": "identitas",
+          "label": "Pekerjaan",
+          "aiHelp": [
+            "draft",
+            "explain"
+          ],
+          "secret": true,
+          "control": "text"
+        },
+        {
+          "hint": "8-15 digit angka.",
+          "path": "no_telpon",
+          "group": "identitas",
+          "label": "Nomor telepon",
+          "aiHelp": [
+            "explain"
+          ],
+          "secret": true,
+          "control": "tel"
+        },
+        {
+          "path": "email",
+          "group": "identitas",
+          "label": "Email",
+          "aiHelp": [
+            "explain"
+          ],
+          "secret": true,
+          "control": "email"
+        },
+        {
+          "hint": "Sebutkan dokumen, periode, dan instansi yang dimaksud.",
+          "path": "rincian_informasi",
+          "group": "informasi",
+          "label": "Rincian informasi",
+          "aiHelp": [
+            "draft",
+            "formalize",
+            "shorten",
+            "explain"
+          ],
+          "control": "textarea"
+        },
+        {
+          "hint": "Jelaskan untuk apa informasi akan digunakan.",
+          "path": "tujuan_penggunaan",
+          "group": "informasi",
+          "label": "Tujuan penggunaan",
+          "aiHelp": [
+            "draft",
+            "formalize",
+            "shorten",
+            "explain"
+          ],
+          "control": "textarea"
+        },
+        {
+          "path": "cara_memperoleh",
+          "group": "akses",
+          "label": "Cara memperoleh",
+          "aiHelp": [
+            "explain"
+          ],
+          "control": "select",
+          "options": [
+            {
+              "label": "Melihat/membaca di tempat",
+              "value": "melihat_membaca"
+            },
+            {
+              "label": "Mendengarkan",
+              "value": "mendengarkan"
+            },
+            {
+              "label": "Meminta salinan",
+              "value": "salinan"
+            }
+          ]
+        },
+        {
+          "hint": "Wajib jika Anda memilih salinan.",
+          "path": "cara_mendapatkan_salinan",
+          "group": "akses",
+          "label": "Cara mendapatkan salinan",
+          "aiHelp": [
+            "explain"
+          ],
+          "control": "select",
+          "options": [
+            {
+              "label": "Ambil langsung",
+              "value": "ambil_langsung"
+            },
+            {
+              "label": "Email",
+              "value": "email"
+            },
+            {
+              "label": "Pos",
+              "value": "pos"
+            },
+            {
+              "label": "Kurir",
+              "value": "kurir"
+            }
+          ]
+        }
+      ],
+      "groups": [
+        {
+          "id": "identitas",
+          "label": "Identitas pemohon",
+          "description": "Data ini hanya dipakai PPID untuk memverifikasi permohonan."
+        },
+        {
+          "id": "informasi",
+          "label": "Detail informasi",
+          "description": "Jelaskan informasi yang diminta dan tujuan penggunaannya."
+        },
+        {
+          "id": "akses",
+          "label": "Cara memperoleh informasi",
+          "description": "Pilih cara PPID menyampaikan informasi kepada Anda."
+        },
+        {
+          "id": "dokumen",
+          "label": "Dokumen",
+          "description": "KTP wajib. TOR hanya diperlukan jika Anda memilikinya."
+        }
+      ],
+      "documents": [
+        {
+          "hint": "KTP wajib untuk memverifikasi identitas pemohon.",
+          "group": "dokumen",
+          "aiRead": true,
+          "fieldKey": "ktp"
+        },
+        {
+          "hint": "TOR opsional, hanya jika Anda memilikinya.",
+          "group": "dokumen",
+          "aiRead": false,
+          "fieldKey": "tor"
+        }
+      ],
+      "schemaVersion": 1
+    },
+    "skill": {
+      "id": "27bf6996-9041-4872-8426-a16e762b029b",
+      "revision": 22,
+      "digest": "937dd5119804ffc3f53b432756b384487dc95818516af4054a696158dd5e896b",
+      "uri": "skill://ppid/permohonan-informasi/SKILL.md",
+      "name": "Permohonan Informasi"
+    },
+    "open": {
+      "draftId": "ca99da58-d19f-4f95-9abb-162bb8609423",
+      "revision": 1,
+      "status": "active",
+      "operation": "ppid.create_information_request",
+      "service": {
+        "skillId": "27bf6996-9041-4872-8426-a16e762b029b",
+        "revisionId": "27bf6996-9041-4872-8426-a16e762b029b",
+        "activationVersion": 1
+      },
+      "definition": {
+        "action": "Kirim permohonan",
+        "aiHelp": true,
+        "fields": [
+          {
+            "hint": null,
+            "path": "nama_lengkap",
+            "group": "identitas",
+            "label": "Nama lengkap",
+            "aiHelp": [
+              "draft",
+              "explain"
+            ],
+            "secret": true,
+            "control": "text",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 255
+          },
+          {
+            "hint": "16 digit angka sesuai KTP.",
+            "path": "nik",
+            "group": "identitas",
+            "label": "NIK",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": true,
+            "control": "text",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null
+          },
+          {
+            "hint": null,
+            "path": "alamat",
+            "group": "identitas",
+            "label": "Alamat",
+            "aiHelp": [
+              "formalize",
+              "explain"
+            ],
+            "secret": true,
+            "control": "textarea",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 5000
+          },
+          {
+            "hint": null,
+            "path": "pekerjaan",
+            "group": "identitas",
+            "label": "Pekerjaan",
+            "aiHelp": [
+              "draft",
+              "explain"
+            ],
+            "secret": true,
+            "control": "text",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 255
+          },
+          {
+            "hint": "8-15 digit angka.",
+            "path": "no_telpon",
+            "group": "identitas",
+            "label": "Nomor telepon",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": true,
+            "control": "tel",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null
+          },
+          {
+            "hint": null,
+            "path": "email",
+            "group": "identitas",
+            "label": "Email",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": true,
+            "control": "email",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 255
+          },
+          {
+            "hint": "Sebutkan dokumen, periode, dan instansi yang dimaksud.",
+            "path": "rincian_informasi",
+            "group": "informasi",
+            "label": "Rincian informasi",
+            "aiHelp": [
+              "draft",
+              "formalize",
+              "shorten",
+              "explain"
+            ],
+            "secret": false,
+            "control": "textarea",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 20000
+          },
+          {
+            "hint": "Jelaskan untuk apa informasi akan digunakan.",
+            "path": "tujuan_penggunaan",
+            "group": "informasi",
+            "label": "Tujuan penggunaan",
+            "aiHelp": [
+              "draft",
+              "formalize",
+              "shorten",
+              "explain"
+            ],
+            "secret": false,
+            "control": "textarea",
+            "options": [],
+            "readOnly": false,
+            "required": true,
+            "maxLength": 20000
+          },
+          {
+            "hint": null,
+            "path": "cara_memperoleh",
+            "group": "akses",
+            "label": "Cara memperoleh",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": false,
+            "control": "select",
+            "options": [
+              {
+                "label": "Melihat/membaca di tempat",
+                "value": "melihat_membaca"
+              },
+              {
+                "label": "Mendengarkan",
+                "value": "mendengarkan"
+              },
+              {
+                "label": "Meminta salinan",
+                "value": "salinan"
+              }
+            ],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null
+          },
+          {
+            "hint": "Wajib jika Anda memilih salinan.",
+            "path": "cara_mendapatkan_salinan",
+            "group": "akses",
+            "label": "Cara mendapatkan salinan",
+            "aiHelp": [
+              "explain"
+            ],
+            "secret": false,
+            "control": "select",
+            "options": [
+              {
+                "label": "Ambil langsung",
+                "value": "ambil_langsung"
+              },
+              {
+                "label": "Email",
+                "value": "email"
+              },
+              {
+                "label": "Pos",
+                "value": "pos"
+              },
+              {
+                "label": "Kurir",
+                "value": "kurir"
+              }
+            ],
+            "readOnly": false,
+            "required": true,
+            "maxLength": null
+          }
+        ],
+        "groups": [
+          {
+            "id": "identitas",
+            "label": "Identitas pemohon",
+            "description": "Data ini hanya dipakai PPID untuk memverifikasi permohonan."
+          },
+          {
+            "id": "informasi",
+            "label": "Detail informasi",
+            "description": "Jelaskan informasi yang diminta dan tujuan penggunaannya."
+          },
+          {
+            "id": "akses",
+            "label": "Cara memperoleh informasi",
+            "description": "Pilih cara PPID menyampaikan informasi kepada Anda."
+          },
+          {
+            "id": "dokumen",
+            "label": "Dokumen",
+            "description": "KTP wajib. TOR hanya diperlukan jika Anda memilikinya."
+          }
+        ],
+        "documents": [
+          {
+            "hint": "KTP wajib untuk memverifikasi identitas pemohon.",
+            "group": "dokumen",
+            "label": "Identitas pemohon",
+            "aiRead": true,
+            "formats": [
+              "pdf",
+              "jpeg",
+              "png"
+            ],
+            "fieldKey": "ktp",
+            "maxBytes": 5242880,
+            "required": true
+          },
+          {
+            "hint": "TOR opsional, hanya jika Anda memilikinya.",
+            "group": "dokumen",
+            "label": "TOR (opsional)",
+            "aiRead": false,
+            "formats": [
+              "pdf",
+              "docx"
+            ],
+            "fieldKey": "tor",
+            "maxBytes": 10485760,
+            "required": false
+          }
+        ],
+        "uiResource": "ui://ppid/permohonan-informasi.html",
+        "serviceName": "Permohonan informasi",
+        "schemaVersion": 1
+      },
+      "values": {},
+      "documents": {},
+      "proposals": [],
+      "switches": {
+        "form": true,
+        "aiHelp": true,
+        "mcpApps": true
+      },
+      "frozen": false,
+      "updatedAt": "2026-12-12T07:38:32.423Z",
+      "expiresAt": "2026-12-12T13:38:32.423Z"
+    },
+    "review": {
+      "status": "ready",
+      "revision": 7,
+      "prompt": {
+        "kind": "review_consent",
+        "consentId": "7a52265d-e0a1-4072-a52f-fcdf18a687f1",
+        "operation": "ppid.create_information_request",
+        "reviewVersion": 1,
+        "institution": "PPID",
+        "service": "Permohonan informasi",
+        "action": "Kirim permohonan",
+        "consequence": "Setelah dikirim, PPID mencatat permohonan resmi dan menerbitkan nomor registrasi. Data dan dokumen yang dipilih akan dibagikan kepada PPID.",
+        "operationId": "d454a05a-0832-4f75-bb9a-780ad0784eb5",
+        "expiresAt": "2026-12-12T08:08:32.865Z",
+        "documents": [
+          {
+            "fieldKey": "ktp",
+            "label": "Identitas pemohon",
+            "required": true
+          },
+          {
+            "fieldKey": "tor",
+            "label": "TOR (opsional)",
+            "required": false
+          }
+        ],
+        "fields": [
+          {
+            "fieldKey": "nama_lengkap",
+            "label": "Nama lengkap",
+            "value": "Budi Santoso 229889"
+          },
+          {
+            "fieldKey": "nik",
+            "label": "NIK",
+            "value": "3520186742252298"
+          },
+          {
+            "fieldKey": "alamat",
+            "label": "Alamat",
+            "value": "Jl. Contoh No. 1, Bojonegoro"
+          },
+          {
+            "fieldKey": "pekerjaan",
+            "label": "Pekerjaan",
+            "value": "Mahasiswa"
+          },
+          {
+            "fieldKey": "no_telpon",
+            "label": "Nomor telepon",
+            "value": "0881224311"
+          },
+          {
+            "fieldKey": "email",
+            "label": "Email",
+            "value": "warga-229889@example.test"
+          },
+          {
+            "fieldKey": "rincian_informasi",
+            "label": "Rincian informasi",
+            "value": "Data anggaran pembangunan jalan tahun 2025 untuk skripsi."
+          },
+          {
+            "fieldKey": "tujuan_penggunaan",
+            "label": "Tujuan penggunaan",
+            "value": "Untuk keperluan administrasi internal."
+          },
+          {
+            "fieldKey": "cara_memperoleh",
+            "label": "Cara memperoleh",
+            "value": "salinan"
+          },
+          {
+            "fieldKey": "cara_mendapatkan_salinan",
+            "label": "Cara mendapatkan salinan",
+            "value": "email"
+          }
+        ],
+        "attachments": [
+          {
+            "id": "572070f6-1462-4add-804c-ed6fa287a02a",
+            "displayName": "ktp-sintetis.png",
+            "detectedMime": "image/png",
+            "byteSize": 70,
+            "fieldKey": "ktp",
+            "label": "Identitas pemohon",
+            "eligible": true,
+            "reasons": []
+          }
+        ]
+      },
+      "summary": {
+        "draftId": "ca99da58-d19f-4f95-9abb-162bb8609423",
+        "revision": 7,
+        "operation": "ppid.create_information_request",
+        "recipient": "PPID",
+        "service": "Permohonan informasi",
+        "valuesDigest": "8e2e2e774c380bf134f0c431a9fabb581ae27f17a2df389dcc6aa440936c7d07",
+        "documents": [
+          {
+            "fieldKey": "ktp",
+            "displayName": "ktp-sintetis.png",
+            "checksum": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+          }
+        ]
+      },
+      "validation": {
+        "success": true,
+        "data": {
+          "valid": true,
+          "missing_fields": [],
+          "issues": []
+        },
+        "valid": true
+      }
+    },
+    "reviewAgain": {
+      "status": "ready",
+      "revision": 8,
+      "prompt": {
+        "kind": "review_consent",
+        "consentId": "d5fd57f9-a845-42de-80eb-e64f88fb3c21",
+        "operation": "ppid.create_information_request",
+        "reviewVersion": 3,
+        "institution": "PPID",
+        "service": "Permohonan informasi",
+        "action": "Kirim permohonan",
+        "consequence": "Setelah dikirim, PPID mencatat permohonan resmi dan menerbitkan nomor registrasi. Data dan dokumen yang dipilih akan dibagikan kepada PPID.",
+        "operationId": "d454a05a-0832-4f75-bb9a-780ad0784eb5",
+        "expiresAt": "2026-12-12T08:08:32.968Z",
+        "documents": [
+          {
+            "fieldKey": "ktp",
+            "label": "Identitas pemohon",
+            "required": true
+          },
+          {
+            "fieldKey": "tor",
+            "label": "TOR (opsional)",
+            "required": false
+          }
+        ],
+        "fields": [
+          {
+            "fieldKey": "nama_lengkap",
+            "label": "Nama lengkap",
+            "value": "Budi Santoso 229889"
+          },
+          {
+            "fieldKey": "nik",
+            "label": "NIK",
+            "value": "3520186742252298"
+          },
+          {
+            "fieldKey": "alamat",
+            "label": "Alamat",
+            "value": "Jl. Contoh No. 1, Bojonegoro"
+          },
+          {
+            "fieldKey": "pekerjaan",
+            "label": "Pekerjaan",
+            "value": "Mahasiswa"
+          },
+          {
+            "fieldKey": "no_telpon",
+            "label": "Nomor telepon",
+            "value": "0881224311"
+          },
+          {
+            "fieldKey": "email",
+            "label": "Email",
+            "value": "warga-229889@example.test"
+          },
+          {
+            "fieldKey": "rincian_informasi",
+            "label": "Rincian informasi",
+            "value": "Data anggaran pembangunan jalan tahun 2025 untuk skripsi."
+          },
+          {
+            "fieldKey": "tujuan_penggunaan",
+            "label": "Tujuan penggunaan",
+            "value": "Untuk keperluan administrasi internal."
+          },
+          {
+            "fieldKey": "cara_memperoleh",
+            "label": "Cara memperoleh",
+            "value": "salinan"
+          },
+          {
+            "fieldKey": "cara_mendapatkan_salinan",
+            "label": "Cara mendapatkan salinan",
+            "value": "email"
+          }
+        ],
+        "attachments": [
+          {
+            "id": "572070f6-1462-4add-804c-ed6fa287a02a",
+            "displayName": "ktp-sintetis.png",
+            "detectedMime": "image/png",
+            "byteSize": 70,
+            "fieldKey": "ktp",
+            "label": "Identitas pemohon",
+            "eligible": true,
+            "reasons": []
+          }
+        ]
+      },
+      "summary": {
+        "draftId": "ca99da58-d19f-4f95-9abb-162bb8609423",
+        "revision": 8,
+        "operation": "ppid.create_information_request",
+        "recipient": "PPID",
+        "service": "Permohonan informasi",
+        "valuesDigest": "33f672ebff8f7f79448e05835f9b4244ae39f8ab1c2a8998c746fc6e337d0e7b",
+        "documents": [
+          {
+            "fieldKey": "ktp",
+            "displayName": "ktp-sintetis.png",
+            "checksum": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+          }
+        ]
+      },
+      "validation": {
+        "success": true,
+        "data": {
+          "valid": true,
+          "missing_fields": [],
+          "issues": []
+        },
+        "valid": true
+      }
+    },
+    "gateBeforeConsent": {
+      "checklist": {
+        "fieldsComplete": true,
+        "consentRecorded": false,
+        "reviewAcknowledged": false,
+        "confirmationAccepted": false
+      },
+      "consentId": "d5fd57f9-a845-42de-80eb-e64f88fb3c21",
+      "operation": "ppid.create_information_request",
+      "operationId": "d454a05a-0832-4f75-bb9a-780ad0784eb5",
+      "pendingPrompt": {
+        "kind": "review_consent",
+        "action": "Kirim permohonan",
+        "fields": [
+          {
+            "label": "Nama lengkap",
+            "value": "Budi Santoso 229889",
+            "fieldKey": "nama_lengkap"
+          },
+          {
+            "label": "NIK",
+            "value": "3520186742252298",
+            "fieldKey": "nik"
+          },
+          {
+            "label": "Alamat",
+            "value": "Jl. Contoh No. 1, Bojonegoro",
+            "fieldKey": "alamat"
+          },
+          {
+            "label": "Pekerjaan",
+            "value": "Mahasiswa",
+            "fieldKey": "pekerjaan"
+          },
+          {
+            "label": "Nomor telepon",
+            "value": "0881224311",
+            "fieldKey": "no_telpon"
+          },
+          {
+            "label": "Email",
+            "value": "warga-229889@example.test",
+            "fieldKey": "email"
+          },
+          {
+            "label": "Rincian informasi",
+            "value": "Data anggaran pembangunan jalan tahun 2025 untuk skripsi.",
+            "fieldKey": "rincian_informasi"
+          },
+          {
+            "label": "Tujuan penggunaan",
+            "value": "Untuk keperluan administrasi internal.",
+            "fieldKey": "tujuan_penggunaan"
+          },
+          {
+            "label": "Cara memperoleh",
+            "value": "salinan",
+            "fieldKey": "cara_memperoleh"
+          },
+          {
+            "label": "Cara mendapatkan salinan",
+            "value": "email",
+            "fieldKey": "cara_mendapatkan_salinan"
+          }
+        ],
+        "service": "Permohonan informasi",
+        "consentId": "d5fd57f9-a845-42de-80eb-e64f88fb3c21",
+        "documents": [
+          {
+            "label": "Identitas pemohon",
+            "fieldKey": "ktp",
+            "required": true
+          },
+          {
+            "label": "TOR (opsional)",
+            "fieldKey": "tor",
+            "required": false
+          }
+        ],
+        "expiresAt": "2026-12-12T08:08:32.968Z",
+        "operation": "ppid.create_information_request",
+        "attachments": [
+          {
+            "id": "572070f6-1462-4add-804c-ed6fa287a02a",
+            "label": "Identitas pemohon",
+            "reasons": [],
+            "byteSize": 70,
+            "eligible": true,
+            "fieldKey": "ktp",
+            "displayName": "ktp-sintetis.png",
+            "detectedMime": "image/png"
+          }
+        ],
+        "consequence": "Setelah dikirim, PPID mencatat permohonan resmi dan menerbitkan nomor registrasi. Data dan dokumen yang dipilih akan dibagikan kepada PPID.",
+        "institution": "PPID",
+        "operationId": "d454a05a-0832-4f75-bb9a-780ad0784eb5",
+        "reviewVersion": 3
+      },
+      "reviewVersion": 3,
+      "schemaVersion": 1,
+      "confirmationId": null,
+      "pendingArguments": {
+        "nik": "3520186742252298",
+        "email": "warga-229889@example.test",
+        "alamat": "Jl. Contoh No. 1, Bojonegoro",
+        "no_telpon": "0881224311",
+        "pekerjaan": "Mahasiswa",
+        "nama_lengkap": "Budi Santoso 229889",
+        "cara_memperoleh": "salinan",
+        "rincian_informasi": "Data anggaran pembangunan jalan tahun 2025 untuk skripsi.",
+        "tujuan_penggunaan": "Untuk keperluan administrasi internal.",
+        "cara_mendapatkan_salinan": "email"
+      },
+      "validationFingerprint": "6e2679f3e0004c87a5eb54395611245a6aabe1890975caa534c73537793b2180"
+    },
+    "consentEvents": [
+      {
+        "version": 1,
+        "type": "session",
+        "conversationId": "a4a49e7e-2680-4b99-af75-8083b42fc9ff",
+        "snapshotVersion": 0
+      },
+      {
+        "version": 1,
+        "type": "state",
+        "state": "active"
+      },
+      {
+        "version": 1,
+        "type": "state",
+        "state": "awaiting_review"
+      },
+      {
+        "version": 1,
+        "type": "prompt",
+        "prompt": {
+          "kind": "review",
+          "operation": "ppid.create_information_request",
+          "reviewVersion": 3,
+          "institution": "PPID",
+          "service": "Permohonan informasi",
+          "action": "Kirim permohonan",
+          "consequence": "Setelah dikirim, PPID mencatat permohonan resmi dan menerbitkan nomor registrasi. Data dan dokumen yang dipilih akan dibagikan kepada PPID.",
+          "operationId": "d454a05a-0832-4f75-bb9a-780ad0784eb5",
+          "expiresAt": "2026-12-12T08:08:32.968Z",
+          "documents": [
+            {
+              "fieldKey": "ktp",
+              "label": "Identitas pemohon",
+              "required": true
+            },
+            {
+              "fieldKey": "tor",
+              "label": "TOR (opsional)",
+              "required": false
+            }
+          ],
+          "fields": [
+            {
+              "fieldKey": "nama_lengkap",
+              "label": "Nama lengkap",
+              "value": "Budi Santoso 229889"
+            },
+            {
+              "fieldKey": "nik",
+              "label": "NIK",
+              "value": "3520186742252298"
+            },
+            {
+              "fieldKey": "alamat",
+              "label": "Alamat",
+              "value": "Jl. Contoh No. 1, Bojonegoro"
+            },
+            {
+              "fieldKey": "pekerjaan",
+              "label": "Pekerjaan",
+              "value": "Mahasiswa"
+            },
+            {
+              "fieldKey": "no_telpon",
+              "label": "Nomor telepon",
+              "value": "0881224311"
+            },
+            {
+              "fieldKey": "email",
+              "label": "Email",
+              "value": "warga-229889@example.test"
+            },
+            {
+              "fieldKey": "rincian_informasi",
+              "label": "Rincian informasi",
+              "value": "Data anggaran pembangunan jalan tahun 2025 untuk skripsi."
+            },
+            {
+              "fieldKey": "tujuan_penggunaan",
+              "label": "Tujuan penggunaan",
+              "value": "Untuk keperluan administrasi internal."
+            },
+            {
+              "fieldKey": "cara_memperoleh",
+              "label": "Cara memperoleh",
+              "value": "salinan"
+            },
+            {
+              "fieldKey": "cara_mendapatkan_salinan",
+              "label": "Cara mendapatkan salinan",
+              "value": "email"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "572070f6-1462-4add-804c-ed6fa287a02a",
+              "displayName": "ktp-sintetis.png",
+              "detectedMime": "image/png",
+              "byteSize": 70,
+              "fieldKey": "ktp",
+              "label": "Identitas pemohon",
+              "eligible": true,
+              "reasons": []
+            }
+          ]
+        }
+      },
+      {
+        "version": 1,
+        "type": "done",
+        "messageId": null,
+        "finalState": "awaiting_review",
+        "snapshotVersion": 1
+      }
+    ],
+    "reviewEvents": [
+      {
+        "version": 1,
+        "type": "session",
+        "conversationId": "a4a49e7e-2680-4b99-af75-8083b42fc9ff",
+        "snapshotVersion": 1
+      },
+      {
+        "version": 1,
+        "type": "state",
+        "state": "active"
+      },
+      {
+        "version": 1,
+        "type": "state",
+        "state": "executing_tool"
+      },
+      {
+        "version": 1,
+        "type": "tool_status",
+        "tool": "ppid_create_information_request",
+        "status": "started"
+      },
+      {
+        "version": 1,
+        "type": "tool_status",
+        "tool": "ppid_create_information_request",
+        "status": "succeeded"
+      },
+      {
+        "version": 1,
+        "type": "state",
+        "state": "completed"
+      },
+      {
+        "version": 1,
+        "type": "done",
+        "messageId": "b8ebd1ee-6d43-4c42-9d77-86853911dba8",
+        "finalState": "completed",
+        "snapshotVersion": 2
+      }
+    ],
+    "transactionView": {
+      "conversationId": "a4a49e7e-2680-4b99-af75-8083b42fc9ff",
+      "version": 2,
+      "state": "completed",
+      "messages": [
+        {
+          "id": "b8ebd1ee-6d43-4c42-9d77-86853911dba8",
+          "role": "assistant",
+          "content": "Pengajuan Anda telah terdaftar dengan nomor 023/PPID/XII/2026. Simpan nomor tersebut untuk mengecek status melalui Gov-Agent.",
+          "status": "committed",
+          "citations": [],
+          "attachments": []
+        }
+      ],
+      "prompt": null,
+      "activeService": {
+        "skillId": "27bf6996-9041-4872-8426-a16e762b029b",
+        "name": "Permohonan Informasi",
+        "institution": "PPID",
+        "activationVersion": 1
+      }
+    }
+  }
+}
