@@ -54,6 +54,7 @@ const informationStatus = {
   objection_reason: null,
   status: "pending",
   created_at: "2024-01-01T00:00:00Z",
+  first_responded_at: null,
   processed_at: null,
   admin_response: null,
   rejection_reason: null,
@@ -200,9 +201,17 @@ describe("PpidClient", () => {
             status: 200,
             headers: new Headers(),
             text: async () =>
-              JSON.stringify({ items: [], page: 1, page_size: 1, total_items: 0, total_pages: 0 }),
+              JSON.stringify({
+                items: [],
+                server_now: "2024-01-01T00:00:00Z",
+                page: 1,
+                page_size: 1,
+                total_items: 0,
+                total_pages: 0,
+              }),
             json: async () => ({
               items: [],
+              server_now: "2024-01-01T00:00:00Z",
               page: 1,
               page_size: 1,
               total_items: 0,
@@ -248,8 +257,14 @@ describe("PpidClient", () => {
             headers: new Headers(),
             text: async () =>
               JSON.stringify({
-                information_requests: { total: 0, pending: 0, approved: 0, rejected: 0 },
-                objections: { total: 0, pending: 0, responded: 0 },
+                information_requests: {
+                  total: 0,
+                  pending: 0,
+                  in_progress: 0,
+                  approved: 0,
+                  rejected: 0,
+                },
+                objections: { total: 0, pending: 0, in_progress: 0, responded: 0 },
               }),
           });
         }),
@@ -519,6 +534,7 @@ describe("PpidClient", () => {
         "fetch",
         mockFetch(200, {
           items: [informationStatus],
+          server_now: "2024-01-01T00:10:00Z",
           page: 1,
           page_size: 1,
           total_items: 1,
@@ -555,8 +571,8 @@ describe("PpidClient", () => {
 
     it("returns service statistics", async () => {
       const output = {
-        information_requests: { total: 4, pending: 1, approved: 2, rejected: 1 },
-        objections: { total: 2, pending: 1, responded: 1 },
+        information_requests: { total: 4, pending: 1, in_progress: 0, approved: 2, rejected: 1 },
+        objections: { total: 2, pending: 1, in_progress: 0, responded: 1 },
       };
       vi.stubGlobal("fetch", mockFetch(200, output));
       await expect(client.getServiceStatistics(signal)).resolves.toEqual(output);
@@ -722,6 +738,7 @@ describe("PpidClient", () => {
           objection_reason: null,
           status: "pending",
           created_at: "2024-01-01T00:00:00Z",
+          first_responded_at: null,
           processed_at: null,
           admin_response: null,
           rejection_reason: null,
@@ -741,6 +758,7 @@ describe("PpidClient", () => {
         objection_reason: null,
         status: "pending",
         created_at: "2024-01-01T00:00:00Z",
+        first_responded_at: null,
         processed_at: null,
         admin_response: null,
         rejection_reason: null,

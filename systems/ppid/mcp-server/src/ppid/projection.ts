@@ -41,6 +41,7 @@ export function projectSafeStatus(raw: SafeStatus): SafeStatus {
     objection_reason: raw.objection_reason,
     status: raw.status,
     created_at: raw.created_at,
+    first_responded_at: raw.first_responded_at,
     processed_at: raw.processed_at,
     admin_response: raw.admin_response,
     rejection_reason: raw.rejection_reason,

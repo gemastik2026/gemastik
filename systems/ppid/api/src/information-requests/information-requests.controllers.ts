@@ -154,12 +154,14 @@ export class AdminInformationRequestsController {
       page: query.page,
       pageSize: query.page_size,
       search: query.search,
+      sort: query.sort,
     });
     return {
       items: result.items.map(toAdminRequestSummary),
       total: result.total,
       page: query.page,
       page_size: query.page_size,
+      server_now: new Date(),
     };
   }
 
@@ -168,7 +170,15 @@ export class AdminInformationRequestsController {
     const request = await this.requests.getDetail(
       parseIntegerId(rawId, "Permohonan tidak ditemukan"),
     );
-    return toAdminRequestDetail(request);
+    return { ...toAdminRequestDetail(request), server_now: new Date() };
+  }
+
+  @Post("permohonan/:request_id/start")
+  @HttpCode(200)
+  async start(@Param("request_id") rawId: string, @CurrentUser() user: UserEntity) {
+    const requestId = parseIntegerId(rawId, "Permohonan tidak ditemukan");
+    const updated = await this.requests.start(requestId, user.id);
+    return { ...toAdminRequestDetail(updated), server_now: new Date() };
   }
 
   @Post("permohonan/:request_id/approve")
@@ -197,7 +207,7 @@ export class AdminInformationRequestsController {
       result_upload: result,
       processed_by_user_id: user.id,
     });
-    return toAdminRequestDetail(updated);
+    return { ...toAdminRequestDetail(updated), server_now: new Date() };
   }
 
   @Post("permohonan/:request_id/reject")
@@ -211,7 +221,7 @@ export class AdminInformationRequestsController {
     const reason = body.rejection_reason.trim();
     if (!reason) throw new PpidHttpError(422, "Alasan penolakan wajib diisi");
     const updated = await this.requests.reject(requestId, reason, user.id);
-    return toAdminRequestDetail(updated);
+    return { ...toAdminRequestDetail(updated), server_now: new Date() };
   }
 
   @Get("berkas/:berkas_id/download")

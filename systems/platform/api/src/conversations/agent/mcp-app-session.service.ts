@@ -25,6 +25,7 @@ export type ReadAppState = {
   message?: string;
   items: Array<Record<string, unknown>>;
   statistics?: Record<string, unknown>;
+  server_now?: string;
   page: number;
   page_size: number;
   total_items: number;
@@ -238,6 +239,7 @@ export class McpAppSessionService {
       ...base,
       status: items.length > 0 ? "ok" : "empty",
       items: items.slice(0, 10).map((item) => this.statusItem(item)),
+      ...(text(data.server_now) ? { server_now: text(data.server_now) } : {}),
       page: typeof data.page === "number" ? data.page : 1,
       page_size: typeof data.page_size === "number" ? data.page_size : 5,
       total_items: typeof data.total_items === "number" ? data.total_items : items.length,
@@ -263,8 +265,11 @@ export class McpAppSessionService {
       objection_reason: text(item.objection_reason) ?? null,
       status: text(item.status) ?? "unknown",
       created_at: text(item.created_at) ?? text(item.submitted_at) ?? "",
+      first_responded_at: text(item.first_responded_at) ?? null,
       processed_at:
-        text(item.processed_at) ?? text(last?.created_at) ?? text(item.updated_at) ?? null,
+        "processed_at" in item
+          ? (text(item.processed_at) ?? null)
+          : (text(last?.created_at) ?? text(item.updated_at) ?? null),
       admin_response:
         text(item.admin_response) ??
         (typeof last?.reason === "string" && last.reason ? last.reason : null),

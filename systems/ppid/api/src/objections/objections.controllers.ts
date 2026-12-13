@@ -107,12 +107,14 @@ export class AdminObjectionsController {
       page: query.page,
       pageSize: query.page_size,
       search: query.search,
+      sort: query.sort,
     });
     return {
       items: result.items.map(toObjectionSummary),
       total: result.total,
       page: query.page,
       page_size: query.page_size,
+      server_now: new Date(),
     };
   }
 
@@ -121,7 +123,15 @@ export class AdminObjectionsController {
     const objection = await this.objections.getDetail(
       parseIntegerId(rawId, "Keberatan tidak ditemukan"),
     );
-    return toObjectionDetail(objection);
+    return { ...toObjectionDetail(objection), server_now: new Date() };
+  }
+
+  @Post("keberatan/:objection_id/start")
+  @HttpCode(200)
+  async start(@Param("objection_id") rawId: string, @CurrentUser() user: UserEntity) {
+    const objectionId = parseIntegerId(rawId, "Keberatan tidak ditemukan");
+    const objection = await this.objections.start(objectionId, user.id);
+    return { ...toObjectionDetail(objection), server_now: new Date() };
   }
 
   @Post("keberatan/:objection_id/respond")
@@ -135,7 +145,7 @@ export class AdminObjectionsController {
     const responseText = body.admin_response.trim();
     if (!responseText) throw new PpidHttpError(422, "Tanggapan admin wajib diisi");
     const objection = await this.objections.respond(objectionId, responseText, user.id);
-    return toObjectionDetail(objection);
+    return { ...toObjectionDetail(objection), server_now: new Date() };
   }
 
   @Get("keberatan/:objection_id/berkas/download")

@@ -154,6 +154,10 @@ export class AdminRequestListQueryDto {
   status?: string;
 
   @IsOptional()
+  @IsIn(["newest", "oldest"])
+  sort: "newest" | "oldest" = "newest";
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -174,6 +178,10 @@ export class AdminObjectionListQueryDto {
   @IsOptional()
   @IsString()
   status: string = "pending";
+
+  @IsOptional()
+  @IsIn(["newest", "oldest"])
+  sort: "newest" | "oldest" = "newest";
 
   @IsOptional()
   @Type(() => Number)
@@ -225,6 +233,14 @@ export class DashboardActivityQueryDto {
   @IsInt()
   @Min(1)
   @Max(90)
+  days: number = 30;
+}
+
+export class DashboardPerformanceQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsIn([7, 30, 90])
   days: number = 30;
 }
 
