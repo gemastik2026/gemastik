@@ -21,6 +21,11 @@ const statusConfig = {
       variant: "outline",
       className: "bg-transparent text-muted-foreground",
     },
+    in_progress: {
+      label: "Sedang Diproses",
+      variant: "secondary",
+      className: "bg-accent text-primary",
+    },
     approved: {
       label: "Disetujui",
       variant: "default",
@@ -37,6 +42,11 @@ const statusConfig = {
       label: "Menunggu",
       variant: "outline",
       className: "bg-transparent text-muted-foreground",
+    },
+    in_progress: {
+      label: "Sedang Diproses",
+      variant: "secondary",
+      className: "bg-accent text-primary",
     },
     responded: {
       label: "Ditanggapi",

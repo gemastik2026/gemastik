@@ -106,14 +106,14 @@ export function formatDate(
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
-  return new Intl.DateTimeFormat(
-    "id-ID",
-    options ?? {
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    ...(options ?? {
       day: "2-digit",
       month: "long",
       year: "numeric",
-    },
-  ).format(date);
+    }),
+  }).format(date);
 }
 
 export function formatBytes(size: number): string {

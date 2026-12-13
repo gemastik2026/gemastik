@@ -34,18 +34,7 @@ function AccountMenu() {
   const initial = user?.username.slice(0, 1).toUpperCase() ?? "A";
 
   return (
-    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="hidden md:inline-flex"
-        onClick={handleLogout}
-      >
-        <LogOut data-icon="inline-start" />
-        Keluar Sesi
-      </Button>
-
+    <div className="flex shrink-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -68,7 +57,9 @@ function AccountMenu() {
         </DropdownMenuTrigger>
         <DropdownMenuContent side="bottom" align="end" className="w-56 rounded-md p-1">
           <DropdownMenuLabel className="px-2 py-1.5">
-            <span className="block truncate text-sm font-semibold">{user?.username ?? "Admin"}</span>
+            <span className="block truncate text-sm font-semibold">
+              {user?.username ?? "Admin"}
+            </span>
             <span className="block truncate text-xs font-normal text-muted-foreground">
               Administrator PPID
             </span>

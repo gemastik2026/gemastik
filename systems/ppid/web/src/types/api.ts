@@ -1,4 +1,4 @@
-export type ApplicationStatus = "pending" | "approved" | "rejected";
+export type ApplicationStatus = "pending" | "in_progress" | "approved" | "rejected";
 
 export interface AuthUser {
   id?: number;
@@ -13,6 +13,7 @@ export interface PaginatedResponse<T> {
   limit?: number;
   page?: number;
   page_size?: number;
+  server_now?: string;
   categories?: string[];
 }
 
@@ -32,6 +33,7 @@ export interface ApplicationSummary {
   rincian_informasi: string;
   status: ApplicationStatus;
   created_at: string;
+  first_responded_at: string | null;
   processed_at: string | null;
 }
 
@@ -46,8 +48,10 @@ export interface ApplicationDetail extends ApplicationSummary {
   cara_mendapatkan_salinan: string;
   admin_response: string | null;
   rejection_reason: string | null;
+  first_responded_by_user_id: number | null;
   processed_by_user_id: number | null;
   updated_at: string;
+  server_now?: string;
   berkas: ApplicationFile[];
 }
 
@@ -56,6 +60,7 @@ export interface PublicApplicationStatus {
   rincian_informasi: string;
   status: ApplicationStatus;
   created_at: string;
+  first_responded_at: string | null;
   processed_at: string | null;
   admin_response: string | null;
   rejection_reason: string | null;
@@ -70,14 +75,16 @@ export interface PublicApplicationStatus {
 export interface DashboardStats {
   total: number;
   pending: number;
+  in_progress: number;
   approved: number;
   rejected: number;
   objections_total: number;
   objections_pending: number;
+  objections_in_progress: number;
   objections_responded: number;
 }
 
-export type ObjectionStatus = "pending" | "responded";
+export type ObjectionStatus = "pending" | "in_progress" | "responded";
 
 export interface ObjectionSummary {
   id: number;
@@ -87,6 +94,7 @@ export interface ObjectionSummary {
   jenis_keberatan: string;
   status: ObjectionStatus;
   created_at: string;
+  first_responded_at: string | null;
   processed_at: string | null;
 }
 
@@ -108,8 +116,10 @@ export interface ObjectionDetail extends ObjectionSummary {
   kasus_posisi: string;
   pernyataan_disetujui: boolean;
   admin_response: string | null;
+  first_responded_by_user_id: number | null;
   processed_by_user_id: number | null;
   updated_at: string;
+  server_now?: string;
   /** Legacy single-file field retained for older API deployments. */
   berkas: ObjectionFile | null;
   /** Canonical attachment list for the two named objection slots. */
@@ -133,6 +143,26 @@ export interface DashboardActivityPoint {
   date: string;
   requests: number;
   objections: number;
+}
+
+export interface PerformanceMetric {
+  average_seconds: number | null;
+  count: number;
+}
+
+export interface ServicePerformance {
+  first_response: PerformanceMetric;
+  resolution: PerformanceMetric;
+}
+
+export interface DashboardPerformance {
+  days: number;
+  period: {
+    start: string;
+    end: string;
+  };
+  requests: ServicePerformance;
+  objections: ServicePerformance;
 }
 
 export interface DashboardData {
