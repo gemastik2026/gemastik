@@ -152,6 +152,25 @@ def detect_active_content(data: bytes) -> ActiveContentResult:
     return ActiveContentResult(has_active_content=False)
 
 
+OPERATION_CONTEXTS = ("knowledge-plan", "knowledge-rerank", "knowledge-synthesize")
+
+
+def derive_operation_context_key(signing_secret: bytes, operation: str) -> str:
+    """Derive the 64-hex context key for a workspace-free model operation.
+
+    Both the Platform API and the AI Plane derive the same key from the shared
+    signing secret. A request signed for one operation cannot be replayed
+    against another because the context key is part of the canonical payload.
+    """
+    if operation not in OPERATION_CONTEXTS:
+        raise SecurityError("INVALID_REQUEST", 400)
+    return hmac.new(
+        signing_secret,
+        f"gemastik-operation-context:v1:{operation}".encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 class SecurityVerifier:
     def __init__(
         self,
@@ -165,6 +184,9 @@ class SecurityVerifier:
         self.service_token = service_token
         self.signing_secret = base64.b64decode(signing_secret, validate=True)
         self.clock = clock
+
+    def context_key(self, operation: str) -> str:
+        return derive_operation_context_key(self.signing_secret, operation)
 
     async def verify(
         self,

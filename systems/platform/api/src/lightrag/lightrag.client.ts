@@ -4,11 +4,26 @@ import {
   adapterStreamEventSchema,
   documentMutationResponseSchema,
   documentStatusResponseSchema,
+  planRequestSchema,
+  planResponseSchema,
   queryRequestSchema,
   readinessSchema,
+  rerankRequestSchema,
+  rerankResponseSchema,
+  retrieveRequestSchema,
+  retrieveResponseSchema,
+  synthesizeRequestSchema,
+  synthesizeResponseSchema,
   type AdapterStreamEvent,
   type DocumentMetadata,
+  type PlanRequest,
+  type PlanResponse,
   type Readiness,
+  type RerankRequest,
+  type RerankResponse,
+  type RetrieveResponse,
+  type SynthesizeRequest,
+  type SynthesizeResponse,
 } from "./lightrag.contracts";
 
 export type LightRagClientConfig = {
@@ -31,6 +46,24 @@ export class LightRagError extends Error {
 
 const encoder = new TextEncoder();
 const MAX_JSON_BYTES = 65_536;
+export const RETRIEVE_MAX_RESPONSE_BYTES = 196_608;
+export const KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES = 262_144;
+
+export type KnowledgeOperation = "knowledge-plan" | "knowledge-rerank" | "knowledge-synthesize";
+
+/**
+ * Workspace-free operations use a server-derived context key instead of a
+ * knowledge workspace. Both sides derive the same 64-hex key from the shared
+ * signing secret and the exact operation name.
+ */
+export function deriveOperationContextKey(
+  signingSecret: string,
+  operation: KnowledgeOperation,
+): string {
+  return createHmac("sha256", Buffer.from(signingSecret, "base64"))
+    .update(`gemastik-operation-context:v1:${operation}`)
+    .digest("hex");
+}
 
 function sha256(value: Uint8Array | string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -54,7 +87,11 @@ function multipart(metadata: DocumentMetadata, file: Uint8Array) {
   return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-async function boundedText(response: Response, signal?: AbortSignal): Promise<string> {
+async function boundedText(
+  response: Response,
+  signal?: AbortSignal,
+  maximum = MAX_JSON_BYTES,
+): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return "";
   const chunks: Uint8Array[] = [];
@@ -64,7 +101,7 @@ async function boundedText(response: Response, signal?: AbortSignal): Promise<st
     const { value, done } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_JSON_BYTES) throw new LightRagError("RESPONSE_TOO_LARGE", false, 502);
+    if (total > maximum) throw new LightRagError("RESPONSE_TOO_LARGE", false, 502);
     chunks.push(value);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
@@ -83,6 +120,7 @@ export class LightRagClient {
     workspaceKey: string;
     idempotencyKey: string;
     correlationId: string;
+    operation?: KnowledgeOperation;
   }): Record<string, string> {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const nonce = randomUUID();
@@ -107,6 +145,7 @@ export class LightRagClient {
       "X-Gemastik-Correlation-Id": input.correlationId,
       "X-Gemastik-Workspace-Key": input.workspaceKey,
       "X-Gemastik-Signature": `v1=${signature}`,
+      ...(input.operation ? { "X-Gemastik-Operation": input.operation } : {}),
       ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
     };
   }
@@ -121,6 +160,7 @@ export class LightRagClient {
     correlationId?: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    operation?: KnowledgeOperation;
   }): Promise<Response> {
     const body = input.body ?? new Uint8Array();
     const correlationId = input.correlationId ?? randomUUID();
@@ -131,6 +171,7 @@ export class LightRagClient {
       workspaceKey: input.workspaceKey,
       idempotencyKey: input.idempotencyKey ?? "",
       correlationId,
+      operation: input.operation,
     });
     const timeout = AbortSignal.timeout(input.timeoutMs ?? this.config.timeoutMs);
     const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
@@ -286,5 +327,106 @@ export class LightRagClient {
     } finally {
       await reader.cancel().catch(() => undefined);
     }
+  }
+
+  async retrieve(input: {
+    workspaceKey: string;
+    query: string;
+    limit?: number;
+    correlationId?: string;
+    signal?: AbortSignal;
+  }): Promise<RetrieveResponse> {
+    const body = encoder.encode(
+      JSON.stringify(
+        retrieveRequestSchema.parse({
+          query: input.query,
+          ...(input.limit === undefined ? {} : { limit: input.limit }),
+        }),
+      ),
+    );
+    const response = await this.request({
+      method: "POST",
+      path: `/v1/workspaces/${input.workspaceKey}/retrieve`,
+      workspaceKey: input.workspaceKey,
+      body,
+      contentType: "application/json",
+      correlationId: input.correlationId,
+      signal: input.signal,
+    });
+    return retrieveResponseSchema.parse(
+      JSON.parse(await boundedText(response, input.signal, RETRIEVE_MAX_RESPONSE_BYTES)),
+    );
+  }
+
+  private async operationRequest<T>(input: {
+    operation: KnowledgeOperation;
+    path: string;
+    payload: unknown;
+    parser: { parse(value: unknown): T };
+    correlationId?: string;
+    signal?: AbortSignal;
+  }): Promise<T> {
+    const body = encoder.encode(JSON.stringify(input.payload));
+    const workspaceKey = deriveOperationContextKey(this.config.signingSecret, input.operation);
+    const response = await this.request({
+      method: "POST",
+      path: input.path,
+      workspaceKey,
+      body,
+      contentType: "application/json",
+      correlationId: input.correlationId,
+      signal: input.signal,
+      operation: input.operation,
+    });
+    return input.parser.parse(
+      JSON.parse(
+        await boundedText(response, input.signal, KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES),
+      ),
+    );
+  }
+
+  async plan(input: {
+    request: PlanRequest;
+    correlationId?: string;
+    signal?: AbortSignal;
+  }): Promise<PlanResponse> {
+    return this.operationRequest({
+      operation: "knowledge-plan",
+      path: "/v1/knowledge/plan",
+      payload: planRequestSchema.parse(input.request),
+      parser: planResponseSchema,
+      correlationId: input.correlationId,
+      signal: input.signal,
+    });
+  }
+
+  async rerank(input: {
+    request: RerankRequest;
+    correlationId?: string;
+    signal?: AbortSignal;
+  }): Promise<RerankResponse> {
+    return this.operationRequest({
+      operation: "knowledge-rerank",
+      path: "/v1/knowledge/rerank",
+      payload: rerankRequestSchema.parse(input.request),
+      parser: rerankResponseSchema,
+      correlationId: input.correlationId,
+      signal: input.signal,
+    });
+  }
+
+  async synthesize(input: {
+    request: SynthesizeRequest;
+    correlationId?: string;
+    signal?: AbortSignal;
+  }): Promise<SynthesizeResponse> {
+    return this.operationRequest({
+      operation: "knowledge-synthesize",
+      path: "/v1/knowledge/synthesize",
+      payload: synthesizeRequestSchema.parse(input.request),
+      parser: synthesizeResponseSchema,
+      correlationId: input.correlationId,
+      signal: input.signal,
+    });
   }
 }

@@ -21,7 +21,11 @@ import {
   NATIVE_IMAGE_MIMES,
   PARSEABLE_DOCUMENT_MIMES,
 } from "../../attachments/attachments.service";
-import { KnowledgeRetrievalService } from "../../knowledge/knowledge-retrieval.service";
+import {
+  KnowledgeRetrievalError,
+  KnowledgeRetrievalService,
+} from "../../knowledge/knowledge-retrieval.service";
+import { KnowledgeAccessService } from "../../knowledge/knowledge-access.service";
 import type { ParsedAttachmentArtifact } from "../../workers/attachment-worker.service";
 import {
   gateStateSchema,
@@ -133,6 +137,8 @@ type RunControl = {
   knowledgeText: string | null;
   knowledgeCitations: Citation[];
   knowledgeEmpty: boolean;
+  knowledgeCalls: number;
+  streamedChars: number;
   handoff: { reason: string } | null;
   operationId: string | null;
   pendingPrompt: PromptDescriptor | null;
@@ -190,6 +196,7 @@ const SERVICE_SEARCH_RULES = [
   "- Jika warga menyebut beberapa kebutuhan sekaligus, sebutkan setiap layanan kandidat yang relevan beserta instansinya, jelaskan perbedaannya, dan minta warga menentukan urutan. Jangan hanya memilih satu kebutuhan tanpa menjelaskan yang lain.",
   "- Jangan menyatakan urutan sebagai kewajiban instansi; urutan adalah pilihan warga.",
   "- Gunakan offer_service hanya dengan ID layanan yang berasal dari hasil search_services.",
+  "- Untuk pertanyaan informasi (prosedur, syarat, menu, kode, biaya), utamakan knowledge_search. search_services hanya untuk memilih atau mengajukan layanan, bukan untuk menjawab pertanyaan informasi.",
 ].join("\n");
 
 const LEGACY_PPID_REVIEW: ReviewMetadata = {
@@ -284,6 +291,7 @@ export class AgentRuntimeService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly storage: StorageService,
     private readonly retrieval: KnowledgeRetrievalService,
+    private readonly knowledgeAccess: KnowledgeAccessService,
     private readonly mcp: AgentMcpLoader,
     private readonly operations: AgentOperationsService,
     private readonly skills: SkillRuntimeLoader,
@@ -337,15 +345,13 @@ export class AgentRuntimeService {
     };
   }
 
+  /**
+   * Read authorization is resolved by the access policy, not by relevance.
+   * Relevance is selected later from this authorized set.
+   */
   private async loadAllowedSpaces(institutionId: string | null): Promise<string[]> {
-    const rows = await this.dataSource.query<Array<{ id: string }>>(
-      `select id from public.knowledge_spaces
-        where owner_scope = 'platform'
-           or (owner_scope = 'institution' and institution_id = $1)
-        order by owner_scope desc, id`,
-      [institutionId],
-    );
-    return rows.map((row) => row.id);
+    const spaces = await this.knowledgeAccess.authorizedSpaces(institutionId);
+    return spaces.map((space) => space.id);
   }
 
   private async loadHistory(
@@ -617,9 +623,10 @@ export class AgentRuntimeService {
       `Fallback: ${input.agent.fallback_message}`,
       [
         "## Aturan sumber",
-        "- Untuk pertanyaan tentang informasi resmi, panggil knowledge_search lebih dahulu.",
-        "- Jawaban dan sitasi knowledge_search sudah ditampilkan kepada warga kata demi kata; jangan mengulang jawaban panjang.",
-        "- Jangan mengarang sumber, nomor registrasi, atau status layanan.",
+        "- Untuk setiap pertanyaan faktual tentang prosedur, syarat, berkas, menu, kode, biaya, atau alamat layanan, WAJIB panggil knowledge_search pada giliran ini sebelum menjawab atau meminta klarifikasi. Jangan menebak dan jangan mengandalkan pengetahuan umum.",
+        "- Panggil knowledge_search satu kali per pertanyaan. Pencarian lintas sumber, putaran lanjutan, dan sintesis dilakukan di dalam tool itu; jangan memanggilnya lagi.",
+        "- Jawaban dan sitasi knowledge_search sudah ditampilkan kepada warga kata demi kata; jangan mengulang, merangkum ulang, atau menambah fakta.",
+        "- Jangan mengarang sumber, nomor registrasi, status layanan, biaya, atau kewajiban antarlangkah.",
         `- Jika tidak ada bukti terbit, sampaikan: "${NO_EVIDENCE_TEXT}"`,
       ].join("\n"),
       active
@@ -720,6 +727,8 @@ export class AgentRuntimeService {
       knowledgeText: null,
       knowledgeCitations: [],
       knowledgeEmpty: false,
+      knowledgeCalls: 0,
+      streamedChars: 0,
       handoff: null,
       operationId: null,
       pendingPrompt: null,
@@ -786,54 +795,21 @@ export class AgentRuntimeService {
           "Cari jawaban atas pertanyaan informasi dari sumber resmi yang sudah diterbitkan. Jawaban dan sitasi ditampilkan langsung kepada warga.",
         parameters: z.object({ query: z.string().min(1).max(2_000) }).strict(),
         execute: async ({ query }) => {
-          try {
-            const result = await this.retrieval.answer({
-              knowledgeSpaceIds: input.spaces,
-              query,
-              correlationId: input.correlationId,
-              signal: input.signal,
-              onToken: (delta) => {
-                sink.emit({ version: 1, type: "token", delta });
-              },
-              onCitation: (citation) => {
-                sink.emit({
-                  version: 1,
-                  type: "citation",
-                  citation: citation,
-                });
-              },
-            });
-            control.knowledgeText = result.text;
-            control.knowledgeCitations = result.citations;
-            return `${result.text}\n\n[Jawaban dan sitasi sudah ditampilkan kepada warga. Jangan ulangi; tutup dengan satu kalimat singkat.]`;
-          } catch (error) {
-            const code =
-              error instanceof Error && "code" in error
-                ? (error as { code?: unknown }).code
-                : undefined;
-            if (code === "RETRIEVAL_EMPTY") {
-              control.knowledgeEmpty = true;
-              control.knowledgeText = NO_EVIDENCE_TEXT;
-              return NO_EVIDENCE_TEXT;
-            }
-            this.emitTool(sink, "knowledge_search", "failed");
-            if (code === "SCOPE_VIOLATION") {
-              sink.emit({
-                version: 1,
-                type: "error",
-                code: "SCOPE_VIOLATION",
-                retryable: false,
-              });
-            } else {
-              sink.emit({
-                version: 1,
-                type: "error",
-                code: "RETRIEVAL_UNAVAILABLE",
-                retryable: true,
-              });
-            }
-            throw error;
-          }
+          const alreadyCalled = control.knowledgeCalls > 0;
+          await this.executeKnowledgeSearch({
+            query,
+            spaces: input.spaces,
+            institutionId: input.institutionId,
+            correlationId: input.correlationId,
+            signal: input.signal,
+            conversationId: input.conversationId,
+            turnId: input.turnId,
+            control,
+            sink,
+          });
+          return alreadyCalled || control.knowledgeEmpty
+            ? `[Pencarian sumber untuk pertanyaan ini sudah selesai. Jangan mengulang jawaban atau sitasi. Tutup dengan satu kalimat singkat.]`
+            : `${control.knowledgeText ?? NO_EVIDENCE_TEXT}\n\n[Jawaban dan sitasi sudah ditampilkan kepada warga. Jangan ulangi. Tutup dengan satu kalimat singkat bila perlu, tanpa menambah fakta atau sitasi.]`;
         },
       }),
     );
@@ -878,13 +854,6 @@ export class AgentRuntimeService {
         name: "search_services",
         description:
           "Cari layanan publik yang tersedia berdasarkan nama atau kebutuhan warga. Hasil hanya memuat ID publik, nama, instansi, dan ringkasan. Gunakan ID hasil untuk offer_service.",
-        parameters: searchParameters,
-        execute: searchExecute,
-      }),
-      sdkTool({
-        name: "search_servicessearch_services",
-        description:
-          "Alias kompatibilitas untuk search_services. Gunakan untuk mencari layanan publik yang tersedia.",
         parameters: searchParameters,
         execute: searchExecute,
       }),
@@ -1714,6 +1683,91 @@ export class AgentRuntimeService {
     };
   }
 
+  private isKnowledgeQuestion(text: string): boolean {
+    if (text.trim().length < 8 || isPlainConfirmation(text)) return false;
+    return /\b(apa|apakah|bagaimana|berapa|di mana|dimana|kapan|siapa|mengapa|syarat|prosedur|cara|menu|kode|biaya|berkas|alamat|domisili|reklame|arsip|keberatan|lacak|melacak)\b/i.test(
+      text,
+    );
+  }
+
+  private async executeKnowledgeSearch(input: {
+    query: string;
+    spaces: string[];
+    institutionId: string | null;
+    correlationId: string;
+    signal: AbortSignal;
+    conversationId: string;
+    turnId: string;
+    control: RunControl;
+    sink: TurnSink;
+  }): Promise<void> {
+    const { control, sink } = input;
+    if (control.knowledgeCalls > 0) {
+      control.knowledgeText ??= NO_EVIDENCE_TEXT;
+      return;
+    }
+    control.knowledgeCalls += 1;
+    try {
+      const result = await this.retrieval.answer({
+        knowledgeSpaceIds: input.spaces,
+        query: input.query,
+        correlationId: input.correlationId,
+        institutionId: input.institutionId,
+        signal: input.signal,
+        onToken: (delta) => {
+          control.streamedChars += delta.length;
+          sink.emit({ version: 1, type: "token", delta });
+        },
+        onCitation: (citation) => {
+          sink.emit({
+            version: 1,
+            type: "citation",
+            citation: citation,
+          });
+        },
+      });
+      control.knowledgeText = result.text;
+      control.knowledgeCitations = result.citations;
+      const { needs, ...counters } = result.diagnostics;
+      this.logger.log(
+        JSON.stringify({
+          event: "knowledge_retrieval",
+          conversationId: input.conversationId,
+          turnId: input.turnId,
+          ...counters,
+          needs: needs.map(({ id, status, evidence }) => ({ id, status, evidence })),
+        }),
+      );
+    } catch (error) {
+      const code =
+        error instanceof Error && "code" in error
+          ? (error as { code?: unknown }).code
+          : undefined;
+      if (code === "RETRIEVAL_EMPTY") {
+        control.knowledgeEmpty = true;
+        control.knowledgeText = NO_EVIDENCE_TEXT;
+        return;
+      }
+      this.emitTool(sink, "knowledge_search", "failed");
+      if (code === "SCOPE_VIOLATION") {
+        sink.emit({
+          version: 1,
+          type: "error",
+          code: "SCOPE_VIOLATION",
+          retryable: false,
+        });
+      } else {
+        sink.emit({
+          version: 1,
+          type: "error",
+          code: "RETRIEVAL_UNAVAILABLE",
+          retryable: true,
+        });
+      }
+      throw error;
+    }
+  }
+
   private async runSdk(input: {
     agent: Agent;
     servers: ReturnType<AgentMcpLoader["mcpServer"]>[];
@@ -1750,6 +1804,11 @@ export class AgentRuntimeService {
       });
       for await (const event of stream as AsyncIterable<RunStreamEvent>) {
         for (const mapped of mapSdkStreamEvent(event, { submitToolNames })) {
+          // The federated answer is already streamed by the retrieval tool
+          // after validation. Model prose after that point must not appear in
+          // the live transcript only to disappear on reload.
+          if (mapped.type === "token" && input.control.knowledgeText !== null) continue;
+          if (mapped.type === "token") input.control.streamedChars += mapped.delta.length;
           input.sink.emit(mapped);
         }
       }
@@ -2922,25 +2981,55 @@ export class AgentRuntimeService {
           statusIntent && activeService && !/status/i.test(activeService.name)
             ? `\n\n[Warga meminta status. Pada giliran ini panggil search_services untuk layanan status PPID lalu offer_service dengan serviceId hasilnya. Jangan hanya bertanya; kartu tawaran adalah konfirmasi peralihan. Jangan panggil tool status sebelum kartu diterima.]`
             : "";
-        assistantText = await this.runSdk({
-          agent: built.agent,
-          servers: built.servers,
-          submitToolNames: built.submitToolNames,
-          history,
-          conversationId: input.conversationId,
-          currentText: `${userMessageText}${formContextNote}${formAssist ? this.formAssistInstruction(formAssist) : ""}${serviceNote}${reconciliationNote}${ticketNote}${statusOfferNote}${this.attachmentNote(
-            {
-              connections,
-              attachments,
-              activeEntry,
-            },
-          )}`,
-          currentAttachments: attachments,
-          includeImages: activeService === null,
-          signal: input.signal,
-          sink,
-          control,
-        });
+        const prefetchKnowledge =
+          currentTurn.type === "message" &&
+          activeService === null &&
+          liveForm === null &&
+          !gate.pendingPrompt &&
+          !control.pendingPrompt &&
+          currentTurn.attachmentIds.length === 0 &&
+          this.isKnowledgeQuestion(userMessageText);
+        if (prefetchKnowledge && userMessageText) {
+          // Deterministic retrieval for clear information questions: the
+          // citizen gets one public knowledge_search-equivalent call even when
+          // the model would otherwise ask an unnecessary clarification.
+          await this.executeKnowledgeSearch({
+            query: userMessageText,
+            spaces,
+            institutionId: conversation.institution_id,
+            correlationId: input.correlationId,
+            signal: input.signal,
+            conversationId: input.conversationId,
+            turnId,
+            control,
+            sink,
+          });
+        }
+        if (prefetchKnowledge && control.knowledgeText !== null) {
+          // A prefetched information request has either published evidence or
+          // an explicit abstention. Both are complete outcomes for this turn.
+          assistantText = control.knowledgeText;
+        } else {
+          assistantText = await this.runSdk({
+            agent: built.agent,
+            servers: built.servers,
+            submitToolNames: built.submitToolNames,
+            history,
+            conversationId: input.conversationId,
+            currentText: `${userMessageText}${formContextNote}${formAssist ? this.formAssistInstruction(formAssist) : ""}${serviceNote}${reconciliationNote}${ticketNote}${statusOfferNote}${this.attachmentNote(
+              {
+                connections,
+                attachments,
+                activeEntry,
+              },
+            )}`,
+            currentAttachments: attachments,
+            includeImages: activeService === null,
+            signal: input.signal,
+            sink,
+            control,
+          });
+        }
         publicState = control.publicState ?? "active";
         if (control.serviceEnded) {
           activeService = null;
@@ -3000,9 +3089,13 @@ export class AgentRuntimeService {
         const code =
           error instanceof AppError
             ? error.code
-            : error instanceof Error && error.message === "RETRIEVAL_UNAVAILABLE"
-              ? "RETRIEVAL_UNAVAILABLE"
-              : "INTERNAL_ERROR";
+            : error instanceof KnowledgeRetrievalError
+              ? error.code === "SCOPE_VIOLATION"
+                ? "SCOPE_VIOLATION"
+                : "RETRIEVAL_UNAVAILABLE"
+              : error instanceof Error && error.message === "RETRIEVAL_UNAVAILABLE"
+                ? "RETRIEVAL_UNAVAILABLE"
+                : "INTERNAL_ERROR";
         failed = true;
         failureCode = code;
         publicState = "failed";
@@ -3033,6 +3126,18 @@ export class AgentRuntimeService {
       }
     }
 
+    if (
+      !failed &&
+      !control.pendingPrompt &&
+      control.streamedChars === 0 &&
+      assistantText.trim().length > 0
+    ) {
+      // The live transcript must equal the stored answer. This covers a
+      // skill-grounded reply or the explicit empty-retrieval notice that no
+      // streaming path produced.
+      sink.emit({ version: 1, type: "token", delta: assistantText });
+      control.streamedChars += assistantText.length;
+    }
     if (control.pendingPrompt) {
       // The workflow prompt is rendered separately; do not persist a model
       // bubble that could contradict the server-generated review.

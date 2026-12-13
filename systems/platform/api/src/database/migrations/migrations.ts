@@ -268,6 +268,25 @@ export class RemovePendingFormProposals1700000000015 implements MigrationInterfa
   }
 }
 
+export class KnowledgeFederatedRetrieval1700000000016 implements MigrationInterface {
+  name = "KnowledgeFederatedRetrieval1700000000016";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0016-knowledge-federated-retrieval.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop function if exists public.set_knowledge_space_public_read(uuid, boolean, uuid, text);
+      drop function if exists public.knowledge_authorized_spaces(uuid);
+      drop table if exists public.knowledge_space_access_policies;
+      alter table public.knowledge_spaces
+        drop column if exists topic,
+        drop column if exists display_name;
+    `);
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -284,4 +303,5 @@ export const migrations = [
   ServicePlan1700000000013,
   InteractiveFormDrafts1700000000014,
   RemovePendingFormProposals1700000000015,
+  KnowledgeFederatedRetrieval1700000000016,
 ];

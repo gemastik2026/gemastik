@@ -109,6 +109,24 @@ const schema = z
     LIGHTRAG_QUERY_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
     LIGHTRAG_LEASE_TTL_SECONDS: z.coerce.number().int().min(5).max(900).default(300),
     LIGHTRAG_READ_LEASE_RENEW_MS: z.coerce.number().int().positive().default(30_000),
+    KNOWLEDGE_MAX_ROUNDS: z.coerce.number().int().min(1).max(6).default(3),
+    KNOWLEDGE_MAX_SPACES: z.coerce.number().int().min(1).max(8).default(5),
+    KNOWLEDGE_MAX_CALLS: z.coerce.number().int().min(1).max(32).default(16),
+    KNOWLEDGE_RETRIEVAL_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+    // Process-wide cap across concurrent conversations. AI Plane admits five
+    // queries; keeping two in flight leaves headroom for rerank/synthesis.
+    KNOWLEDGE_AI_PLANE_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+    KNOWLEDGE_RETRIEVE_TOP_K: z.coerce.number().int().min(1).max(24).default(10),
+    KNOWLEDGE_RERANK_TOP_K: z.coerce.number().int().min(1).max(24).default(8),
+    KNOWLEDGE_CONTEXT_CHUNKS: z.coerce.number().int().min(1).max(24).default(18),
+    KNOWLEDGE_CONTEXT_CHAR_BUDGET: z.coerce.number().int().min(2_000).max(60_000).default(24_000),
+    KNOWLEDGE_DEADLINE_MS: z.coerce.number().int().min(10_000).max(600_000).default(120_000),
+    KNOWLEDGE_SYNTHESIS_RESERVE_MS: z.coerce
+      .number()
+      .int()
+      .min(5_000)
+      .max(300_000)
+      .default(30_000),
     KNOWLEDGE_GENERATION_POLL_MS: z.coerce.number().int().positive().default(1_000),
     KNOWLEDGE_GENERATION_BUILD_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
     KNOWLEDGE_GENERATION_VERIFY_QUERY: z
@@ -142,6 +160,10 @@ const schema = z
     WORKER_LEASE_SECONDS: z.coerce.number().int().positive().default(90),
     WORKER_ID: z.string().optional(),
     INTERNAL_API_TOKEN: z.string().min(16).default("govagent-internal-token-2026"),
+  })
+  .refine((config) => config.KNOWLEDGE_SYNTHESIS_RESERVE_MS < config.KNOWLEDGE_DEADLINE_MS, {
+    path: ["KNOWLEDGE_SYNTHESIS_RESERVE_MS"],
+    message: "Must be smaller than KNOWLEDGE_DEADLINE_MS",
   })
   .transform((config) => ({
     ...config,

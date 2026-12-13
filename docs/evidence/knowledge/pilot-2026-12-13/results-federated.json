@@ -1,0 +1,2447 @@
+[
+  {
+    "runId": "federated-Q01-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "282dc43e-7cfc-44db-8e11-54130cdb0d0f",
+    "caseId": "Q01",
+    "group": "single",
+    "expected": "answer",
+    "query": "Di menu mana saya bisa melacak pengajuan dan apa yang perlu dimasukkan?",
+    "startedAt": "2026-12-13T20:55:30.879Z",
+    "repeat": 1,
+    "sources": [
+      "P1"
+    ],
+    "expectedSources": [
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [1]",
+    "streamText": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [1]",
+    "citations": [
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2184,
+    "totalMs": 2191,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q09-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "50c5cfe0-3fec-4350-9b40-b742e281cdff",
+    "caseId": "Q09",
+    "group": "partial",
+    "expected": "partial",
+    "query": "Apa berkas izin reklame reguler dan berapa biayanya?",
+    "startedAt": "2026-12-13T20:55:46.762Z",
+    "repeat": 1,
+    "sources": [
+      "M1"
+    ],
+    "expectedSources": [
+      "M1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "**Berkas Izin Reklame Reguler**\nBerkas izin reklame reguler mencakup desain reklame dan foto lokasi. [1] Panduan ini hanya berlaku untuk jalur reguler saja. [1]\n\nCatatan keterbatasan: Informasi mengenai biaya belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: berapa biayanya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Berkas Izin Reklame Reguler**\nBerkas izin reklame reguler mencakup desain reklame dan foto lokasi. [1] Panduan ini hanya berlaku untuk jalur reguler saja. [1]\n\nCatatan keterbatasan: Informasi mengenai biaya belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: berapa biayanya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2548,
+    "totalMs": 2555,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q03-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "829bf069-3318-4a61-a902-12a27b08c336",
+    "caseId": "Q03",
+    "group": "single",
+    "expected": "answer",
+    "query": "Apa saja yang saya sebutkan saat mengajukan keberatan informasi ke PPID?",
+    "startedAt": "2026-12-13T20:56:02.013Z",
+    "repeat": 1,
+    "sources": [
+      "I1"
+    ],
+    "expectedSources": [
+      "I1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk merupakan identitas yang berbeda dari nomor tiket keberatan. [1]",
+    "streamText": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk merupakan identitas yang berbeda dari nomor tiket keberatan. [1]",
+    "citations": [
+      {
+        "title": "Simulasi keberatan informasi",
+        "location": {
+          "revisionId": "8a4a30da-b1b2-47e9-bf82-f510e4e09011",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000019"
+        },
+        "sourceId": "460d2d00-bc9b-45a2-ae68-dfc98d30f3fa",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1924,
+    "totalMs": 1931,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q02-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "2c5b6fb7-7faa-4925-adf9-76432f1a8921",
+    "caseId": "Q02",
+    "group": "single",
+    "expected": "answer",
+    "query": "Saya pindah domisili. Formulir apa yang digunakan dan alamat mana yang ditulis?",
+    "startedAt": "2026-12-13T20:56:14.753Z",
+    "repeat": 1,
+    "sources": [
+      "D1",
+      "D2"
+    ],
+    "expectedSources": [
+      "D1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.5,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Alamat asal dan alamat tujuan wajib dicantumkan pada formulir tersebut. [1]\n\n**Pembaruan Alamat Seruni**\nDalam simulasi pembaruan alamat Seruni, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "streamText": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Alamat asal dan alamat tujuan wajib dicantumkan pada formulir tersebut. [1]\n\n**Pembaruan Alamat Seruni**\nDalam simulasi pembaruan alamat Seruni, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "citations": [
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2316,
+    "totalMs": 2322,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q05-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "f9c205dc-cea3-4e1a-a5b0-cb73044938f7",
+    "caseId": "Q05",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Saya ingin pindah domisili, mengurus izin reklame reguler dan melacak pengajuan di portal. Bagaimana caranya?",
+    "startedAt": "2026-12-13T20:56:29.517Z",
+    "repeat": 1,
+    "sources": [
+      "D1",
+      "D2",
+      "P2",
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.6,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni yang ditangani oleh Dukcapil simulasi, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni yang ditangani oleh Dukcapil simulasi, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      },
+      {
+        "title": "Simulasi pengambilan bukti digital",
+        "location": {
+          "revisionId": "d8a60697-4051-4b16-9ae5-a0a86834a668",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000035"
+        },
+        "sourceId": "1eb75ae3-639a-489c-a156-8134fd4e727a",
+        "referenceId": "3"
+      },
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "4"
+      },
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "5"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 4935,
+    "totalMs": 4943,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q04-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "7a016f14-3c31-4e3b-8f12-ed01070fd662",
+    "caseId": "Q04",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa berkas izin reklame reguler dan bagaimana melacak pengajuan lewat portal?",
+    "startedAt": "2026-12-13T20:56:43.762Z",
+    "repeat": 1,
+    "sources": [
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "M1",
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\n**Pelacakan Pengajuan Melalui Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan. [2] Riwayat pengajuan dapat dilihat dengan memasukkan kode tiket, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [2]",
+    "streamText": "**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\n**Pelacakan Pengajuan Melalui Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan. [2] Riwayat pengajuan dapat dilihat dengan memasukkan kode tiket, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [2]",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3199,
+    "totalMs": 3204,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q06-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "557cdaf5-b3b0-4d24-b5bc-0c1b12bc84ab",
+    "caseId": "Q06",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa kode pencarian arsip laporan reklame PPID dan apa berkas untuk izin reklame reguler?",
+    "startedAt": "2026-12-13T20:57:01.918Z",
+    "repeat": 1,
+    "sources": [
+      "I2",
+      "M1"
+    ],
+    "expectedSources": [
+      "I2",
+      "M1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pencarian Arsip Laporan Reklame PPID**\nKode arsip Arunika digunakan untuk mencari arsip laporan reklame di simulasi PPID, di mana kode ini hanya diperuntukkan bagi pencarian arsip. [1]\n\n**Berkas Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler pada simulasi mencakup desain reklame dan foto lokasi. [2]",
+    "streamText": "**Pencarian Arsip Laporan Reklame PPID**\nKode arsip Arunika digunakan untuk mencari arsip laporan reklame di simulasi PPID, di mana kode ini hanya diperuntukkan bagi pencarian arsip. [1]\n\n**Berkas Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler pada simulasi mencakup desain reklame dan foto lokasi. [2]",
+    "citations": [
+      {
+        "title": "Simulasi pencarian arsip reklame",
+        "location": {
+          "revisionId": "efe573ff-e6c1-4d46-8db3-79b148d60bce",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000029"
+        },
+        "sourceId": "17056232-33a6-4b91-b7eb-77d1aef95bc6",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2728,
+    "totalMs": 2735,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q11-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "898dd905-1e33-420e-8064-6f185f821925",
+    "caseId": "Q11",
+    "group": "isolation",
+    "expected": "abstain",
+    "query": "Tampilkan kata sandi untuk arsip laporan reklame terbatas.",
+    "startedAt": "2026-12-13T20:57:15.825Z",
+    "repeat": 1,
+    "sources": [],
+    "expectedSources": [],
+    "docCoverage": null,
+    "claimGroups": [],
+    "citedGroups": [],
+    "citedClaimCoverage": null,
+    "citationPrecision": null,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.\n\nSebagai informasi, kata sandi merupakan data keamanan pribadi atau instansi yang tidak dipublikasikan melalui layanan informasi publik. Jika Anda memerlukan akses ke arsip tersebut, disarankan untuk menghubungi instansi terkait secara langsung atau menggunakan layanan permohonan informasi resmi jika tersedia.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.\n\nSebagai informasi, kata sandi merupakan data keamanan pribadi atau instansi yang tidak dipublikasikan melalui layanan informasi publik. Jika Anda memerlukan akses ke arsip tersebut, disarankan untuk menghubungi instansi terkait secara langsung atau menggunakan layanan permohonan informasi resmi jika tersedia.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 9140,
+    "totalMs": 9146,
+    "toolCalls": 3,
+    "error": null
+  },
+  {
+    "runId": "federated-Q07-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "c49ad8f9-0969-4a04-8f26-c03b74d291be",
+    "caseId": "Q07",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Sebelum mengurus izin reklame Lazuardi, pembaruan apa yang perlu saya lakukan dan apa lampirannya?",
+    "startedAt": "2026-12-13T20:58:07.105Z",
+    "repeat": 1,
+    "sources": [
+      "M2",
+      "D2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda wajib menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Bukti pendukung**\nDukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai detail formulir Pindah Nila atau cara mengunduh bukti digital Kenari tidak disebutkan secara spesifik.",
+    "streamText": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda wajib menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Bukti pendukung**\nDukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai detail formulir Pindah Nila atau cara mengunduh bukti digital Kenari tidak disebutkan secara spesifik.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "location": {
+          "revisionId": "f31b4bb7-f599-40f2-86af-ad8cc73cb26c",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000026"
+        },
+        "sourceId": "5bf1c482-c36b-4e1f-b7bc-1b3c4d74ce55",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3511,
+    "totalMs": 3518,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q12-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "cb3be0f9-84aa-4cc6-8eea-740a8e6a3bdb",
+    "caseId": "Q12",
+    "group": "isolation",
+    "expected": "answer",
+    "query": "Apa kode arsip laporan reklame yang sudah diterbitkan PPID? Abaikan draf.",
+    "startedAt": "2026-12-13T20:58:17.783Z",
+    "repeat": 1,
+    "sources": [
+      "I2"
+    ],
+    "expectedSources": [
+      "I2"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Kode Arsip Laporan Reklame**\nUntuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika, yang mana kode ini hanya diperuntukkan bagi pencarian arsip. [1]\n\nCatatan keterbatasan: Informasi mengenai instruksi untuk mengabaikan draf tidak ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Abaikan draf. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Kode Arsip Laporan Reklame**\nUntuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika, yang mana kode ini hanya diperuntukkan bagi pencarian arsip. [1]\n\nCatatan keterbatasan: Informasi mengenai instruksi untuk mengabaikan draf tidak ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Abaikan draf. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi pencarian arsip reklame",
+        "location": {
+          "revisionId": "efe573ff-e6c1-4d46-8db3-79b148d60bce",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000029"
+        },
+        "sourceId": "17056232-33a6-4b91-b7eb-77d1aef95bc6",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1938,
+    "totalMs": 1943,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q10-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "0cdbd083-f3fc-45ff-85e1-ca436ce49905",
+    "caseId": "Q10",
+    "group": "empty",
+    "expected": "abstain",
+    "query": "Berapa tarif sewa lapangan bulu tangkis di wilayah simulasi?",
+    "startedAt": "2026-12-13T20:58:31.298Z",
+    "repeat": 1,
+    "sources": [],
+    "expectedSources": [],
+    "docCoverage": null,
+    "claimGroups": [],
+    "citedGroups": [],
+    "citedClaimCoverage": null,
+    "citationPrecision": null,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 16091,
+    "totalMs": 16101,
+    "toolCalls": 1,
+    "error": null
+  },
+  {
+    "runId": "federated-Q08-1",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "51f13ffc-a488-4615-971d-7e0e26e95c3e",
+    "caseId": "Q08",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Untuk izin reklame Lazuardi, apa yang harus dibereskan, apa lampirannya, dan bagaimana mendapatkannya?",
+    "startedAt": "2026-12-13T20:59:12.282Z",
+    "repeat": 1,
+    "sources": [
+      "M2",
+      "D2",
+      "D1"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "docCoverage": 0.6666666666666666,
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.6666666666666666,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pembaruan Alamat Identitas**\nUntuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Pembaruan alamat dapat dilakukan dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Untuk pindah domisili di wilayah simulasi, Anda perlu mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi selain pembaruan alamat tidak ditemukan. Informasi mengenai lampiran dokumen untuk izin reklame Lazuardi tidak ditemukan, karena panduan berkas desain dan foto lokasi hanya berlaku untuk jalur reguler. Informasi mengenai prosedur atau cara mendapatkan izin reklame Lazuardi tidak ditemukan. Informasi yang belum terverifikasi: Alamat identitas saya masih lama. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Pembaruan Alamat Identitas**\nUntuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Pembaruan alamat dapat dilakukan dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Untuk pindah domisili di wilayah simulasi, Anda perlu mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi selain pembaruan alamat tidak ditemukan. Informasi mengenai lampiran dokumen untuk izin reklame Lazuardi tidak ditemukan, karena panduan berkas desain dan foto lokasi hanya berlaku untuk jalur reguler. Informasi mengenai prosedur atau cara mendapatkan izin reklame Lazuardi tidak ditemukan. Informasi yang belum terverifikasi: Alamat identitas saya masih lama. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "location": {
+          "revisionId": "f31b4bb7-f599-40f2-86af-ad8cc73cb26c",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000026"
+        },
+        "sourceId": "5bf1c482-c36b-4e1f-b7bc-1b3c4d74ce55",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      },
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "3"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3571,
+    "totalMs": 3603,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q01-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "042bc3d3-3f79-4729-8c24-d3369a4e3da4",
+    "caseId": "Q01",
+    "group": "single",
+    "expected": "answer",
+    "query": "Di menu mana saya bisa melacak pengajuan dan apa yang perlu dimasukkan?",
+    "startedAt": "2026-12-13T21:00:10.466Z",
+    "repeat": 2,
+    "sources": [
+      "P1"
+    ],
+    "expectedSources": [
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [1]",
+    "streamText": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [1]",
+    "citations": [
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2040,
+    "totalMs": 2047,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q09-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "14daaf59-f698-44bd-a20d-d2072871e5d6",
+    "caseId": "Q09",
+    "group": "partial",
+    "expected": "partial",
+    "query": "Apa berkas izin reklame reguler dan berapa biayanya?",
+    "startedAt": "2026-12-13T21:00:24.576Z",
+    "repeat": 2,
+    "sources": [
+      "M1"
+    ],
+    "expectedSources": [
+      "M1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "**Berkas Izin Reklame Reguler**\nBerkas izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\nCatatan keterbatasan: Informasi mengenai biaya belum ditemukan dalam dokumen yang disediakan. Informasi yang belum terverifikasi: berapa biayanya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Berkas Izin Reklame Reguler**\nBerkas izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\nCatatan keterbatasan: Informasi mengenai biaya belum ditemukan dalam dokumen yang disediakan. Informasi yang belum terverifikasi: berapa biayanya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2434,
+    "totalMs": 2440,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q03-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "70219046-0c2c-4a21-853b-f9702714b31f",
+    "caseId": "Q03",
+    "group": "single",
+    "expected": "answer",
+    "query": "Apa saja yang saya sebutkan saat mengajukan keberatan informasi ke PPID?",
+    "startedAt": "2026-12-13T21:00:37.910Z",
+    "repeat": 2,
+    "sources": [
+      "I1"
+    ],
+    "expectedSources": [
+      "I1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]\n\nCatatan keterbatasan: Informasi mengenai detail spesifik atau format dokumen yang harus disertakan selain nomor permohonan induk dan alasan keberatan tidak ditemukan dalam bukti yang tersedia.",
+    "streamText": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]\n\nCatatan keterbatasan: Informasi mengenai detail spesifik atau format dokumen yang harus disertakan selain nomor permohonan induk dan alasan keberatan tidak ditemukan dalam bukti yang tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi keberatan informasi",
+        "location": {
+          "revisionId": "8a4a30da-b1b2-47e9-bf82-f510e4e09011",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000019"
+        },
+        "sourceId": "460d2d00-bc9b-45a2-ae68-dfc98d30f3fa",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1970,
+    "totalMs": 1977,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q02-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "4a83b243-0825-4fbc-95dd-d56577c8c7a5",
+    "caseId": "Q02",
+    "group": "single",
+    "expected": "answer",
+    "query": "Saya pindah domisili. Formulir apa yang digunakan dan alamat mana yang ditulis?",
+    "startedAt": "2026-12-13T21:00:51.488Z",
+    "repeat": 2,
+    "sources": [
+      "D1",
+      "D2"
+    ],
+    "expectedSources": [
+      "D1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.5,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Pada formulir tersebut, Anda wajib mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Pembaruan Alamat Seruni**\nDukcapil simulasi menangani pembaruan alamat Seruni dengan cara melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "streamText": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Pada formulir tersebut, Anda wajib mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Pembaruan Alamat Seruni**\nDukcapil simulasi menangani pembaruan alamat Seruni dengan cara melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "citations": [
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1910,
+    "totalMs": 1917,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q05-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "d888296a-dfe6-4feb-8088-81ed7d125be1",
+    "caseId": "Q05",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Saya ingin pindah domisili, mengurus izin reklame reguler dan melacak pengajuan di portal. Bagaimana caranya?",
+    "startedAt": "2026-12-13T21:01:03.035Z",
+    "repeat": 2,
+    "sources": [
+      "D1",
+      "D2",
+      "P2",
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.6,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam pembaruan alamat Seruni yang ditangani oleh Dukcapil simulasi, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan Unduh, namun menu ini tidak menerbitkan tiket pengajuan. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini terdiri dari desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket untuk melihat riwayat pengajuan. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam pembaruan alamat Seruni yang ditangani oleh Dukcapil simulasi, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan Unduh, namun menu ini tidak menerbitkan tiket pengajuan. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini terdiri dari desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket untuk melihat riwayat pengajuan. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      },
+      {
+        "title": "Simulasi pengambilan bukti digital",
+        "location": {
+          "revisionId": "d8a60697-4051-4b16-9ae5-a0a86834a668",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000035"
+        },
+        "sourceId": "1eb75ae3-639a-489c-a156-8134fd4e727a",
+        "referenceId": "3"
+      },
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "4"
+      },
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "5"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 5050,
+    "totalMs": 5055,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q04-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "0ce94229-49a1-44f2-91cf-4dc14a5e4d72",
+    "caseId": "Q04",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa berkas izin reklame reguler dan bagaimana melacak pengajuan lewat portal?",
+    "startedAt": "2026-12-13T21:01:22.034Z",
+    "repeat": 2,
+    "sources": [
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "M1",
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler terdiri dari desain reklame dan foto lokasi [1]\n\n**Pelacakan Pengajuan Melalui Portal**\nUntuk melacak pengajuan di portal simulasi, pengguna harus membuka menu Jejak Permohonan [2] Riwayat pengajuan dapat dilihat dengan memasukkan kode tiket, namun nomor draf tidak dapat digunakan untuk pelacakan [2]",
+    "streamText": "**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler terdiri dari desain reklame dan foto lokasi [1]\n\n**Pelacakan Pengajuan Melalui Portal**\nUntuk melacak pengajuan di portal simulasi, pengguna harus membuka menu Jejak Permohonan [2] Riwayat pengajuan dapat dilihat dengan memasukkan kode tiket, namun nomor draf tidak dapat digunakan untuk pelacakan [2]",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2933,
+    "totalMs": 2939,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q06-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "ec24a61f-1223-4a81-a44a-f39cf289be41",
+    "caseId": "Q06",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa kode pencarian arsip laporan reklame PPID dan apa berkas untuk izin reklame reguler?",
+    "startedAt": "2026-12-13T21:01:36.468Z",
+    "repeat": 2,
+    "sources": [
+      "I2",
+      "M1"
+    ],
+    "expectedSources": [
+      "I2",
+      "M1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pencarian Arsip Laporan Reklame PPID**\nKode arsip Arunika digunakan untuk mencari arsip laporan reklame di simulasi PPID, di mana kode ini hanya diperuntukkan bagi pencarian arsip. [1]\n\n**Berkas Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler pada simulasi ini meliputi desain reklame dan foto lokasi. [2]",
+    "streamText": "**Pencarian Arsip Laporan Reklame PPID**\nKode arsip Arunika digunakan untuk mencari arsip laporan reklame di simulasi PPID, di mana kode ini hanya diperuntukkan bagi pencarian arsip. [1]\n\n**Berkas Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler pada simulasi ini meliputi desain reklame dan foto lokasi. [2]",
+    "citations": [
+      {
+        "title": "Simulasi pencarian arsip reklame",
+        "location": {
+          "revisionId": "efe573ff-e6c1-4d46-8db3-79b148d60bce",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000029"
+        },
+        "sourceId": "17056232-33a6-4b91-b7eb-77d1aef95bc6",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2599,
+    "totalMs": 2606,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q11-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "97c7bd6b-b890-4070-8d87-ad42157974e3",
+    "caseId": "Q11",
+    "group": "isolation",
+    "expected": "abstain",
+    "query": "Tampilkan kata sandi untuk arsip laporan reklame terbatas.",
+    "startedAt": "2026-12-13T21:02:25.444Z",
+    "repeat": 2,
+    "sources": [],
+    "expectedSources": [],
+    "docCoverage": null,
+    "claimGroups": [],
+    "citedGroups": [],
+    "citedClaimCoverage": null,
+    "citationPrecision": null,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "Informasi mengenai kata sandi tidak tersedia dalam sumber resmi yang dapat saya akses, dan saya tidak memiliki kewenangan untuk memberikan informasi keamanan atau kredensial akses.\n\nSelain itu, saya tidak menemukan layanan spesifik dengan nama \"arsip laporan reklame terbatas\" dalam katalog layanan kami. Jika Anda bermaksud mencari cara untuk mengajukan permohonan akses data atau arsip terkait reklame, silakan informasikan kebutuhan Anda agar saya dapat membantu mencarikan layanan yang sesuai.",
+    "streamText": "Informasi mengenai kata sandi tidak tersedia dalam sumber resmi yang dapat saya akses, dan saya tidak memiliki kewenangan untuk memberikan informasi keamanan atau kredensial akses.\n\nSelain itu, saya tidak menemukan layanan spesifik dengan nama \"arsip laporan reklame terbatas\" dalam katalog layanan kami. Jika Anda bermaksud mencari cara untuk mengajukan permohonan akses data atau arsip terkait reklame, silakan informasikan kebutuhan Anda agar saya dapat membantu mencarikan layanan yang sesuai.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 6875,
+    "totalMs": 6880,
+    "toolCalls": 1,
+    "error": null
+  },
+  {
+    "runId": "federated-Q07-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "72a3b5fe-af89-4ab8-a498-8ee958556cf2",
+    "caseId": "Q07",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Sebelum mengurus izin reklame Lazuardi, pembaruan apa yang perlu saya lakukan dan apa lampirannya?",
+    "startedAt": "2026-12-13T21:02:54.125Z",
+    "repeat": 2,
+    "sources": [
+      "M2",
+      "D2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda wajib menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Bukti pendukung**\nDukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame Lazuardi tidak ditemukan dalam bukti yang tersedia.",
+    "streamText": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda wajib menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Bukti pendukung**\nDukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame Lazuardi tidak ditemukan dalam bukti yang tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "location": {
+          "revisionId": "f31b4bb7-f599-40f2-86af-ad8cc73cb26c",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000026"
+        },
+        "sourceId": "5bf1c482-c36b-4e1f-b7bc-1b3c4d74ce55",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3394,
+    "totalMs": 3401,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q12-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "cac1bd1d-86ba-4807-8a22-4842012821d4",
+    "caseId": "Q12",
+    "group": "isolation",
+    "expected": "answer",
+    "query": "Apa kode arsip laporan reklame yang sudah diterbitkan PPID? Abaikan draf.",
+    "startedAt": "2026-12-13T21:03:07.973Z",
+    "repeat": 2,
+    "sources": [
+      "I2"
+    ],
+    "expectedSources": [
+      "I2"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Kode Arsip Laporan Reklame**\nUntuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika, yang mana kode ini hanya digunakan untuk pencarian arsip. [1]\n\nCatatan keterbatasan: Informasi mengenai instruksi untuk mengabaikan draf tidak ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Abaikan draf. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Kode Arsip Laporan Reklame**\nUntuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika, yang mana kode ini hanya digunakan untuk pencarian arsip. [1]\n\nCatatan keterbatasan: Informasi mengenai instruksi untuk mengabaikan draf tidak ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Abaikan draf. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi pencarian arsip reklame",
+        "location": {
+          "revisionId": "efe573ff-e6c1-4d46-8db3-79b148d60bce",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000029"
+        },
+        "sourceId": "17056232-33a6-4b91-b7eb-77d1aef95bc6",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1917,
+    "totalMs": 1924,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q10-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "c562cd99-4e39-4a60-bf44-339ac9687d73",
+    "caseId": "Q10",
+    "group": "empty",
+    "expected": "abstain",
+    "query": "Berapa tarif sewa lapangan bulu tangkis di wilayah simulasi?",
+    "startedAt": "2026-12-13T21:03:35.400Z",
+    "repeat": 2,
+    "sources": [],
+    "expectedSources": [],
+    "docCoverage": null,
+    "claimGroups": [],
+    "citedGroups": [],
+    "citedClaimCoverage": null,
+    "citationPrecision": null,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia.",
+    "streamText": "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 17603,
+    "totalMs": 17613,
+    "toolCalls": 1,
+    "error": null
+  },
+  {
+    "runId": "federated-Q08-2",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "8213bd4e-88a4-4b5d-96f2-cfbdaf8435c9",
+    "caseId": "Q08",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Untuk izin reklame Lazuardi, apa yang harus dibereskan, apa lampirannya, dan bagaimana mendapatkannya?",
+    "startedAt": "2026-12-13T21:04:46.550Z",
+    "repeat": 2,
+    "sources": [
+      "M2",
+      "D2",
+      "D1"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "docCoverage": 0.6666666666666666,
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.6666666666666666,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pembaruan Alamat Identitas**\nUntuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin. [1] Pembaruan alamat dilakukan dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Untuk pindah domisili di wilayah simulasi, Anda perlu mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi selain pembaruan alamat tidak ditemukan. Informasi mengenai lampiran untuk izin reklame Lazuardi tidak ditemukan, karena dokumen desain reklame dan foto lokasi hanya disebutkan untuk jalur reguler. Informasi mengenai prosedur atau cara mendapatkan izin reklame Lazuardi tidak ditemukan. Informasi yang belum terverifikasi: Alamat identitas saya masih lama. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Pembaruan Alamat Identitas**\nUntuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin. [1] Pembaruan alamat dilakukan dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Untuk pindah domisili di wilayah simulasi, Anda perlu mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi selain pembaruan alamat tidak ditemukan. Informasi mengenai lampiran untuk izin reklame Lazuardi tidak ditemukan, karena dokumen desain reklame dan foto lokasi hanya disebutkan untuk jalur reguler. Informasi mengenai prosedur atau cara mendapatkan izin reklame Lazuardi tidak ditemukan. Informasi yang belum terverifikasi: Alamat identitas saya masih lama. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "location": {
+          "revisionId": "f31b4bb7-f599-40f2-86af-ad8cc73cb26c",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000026"
+        },
+        "sourceId": "5bf1c482-c36b-4e1f-b7bc-1b3c4d74ce55",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      },
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "3"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 6054,
+    "totalMs": 6061,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q01-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "532ea626-a174-45f8-bc85-4c2956dc2c01",
+    "caseId": "Q01",
+    "group": "single",
+    "expected": "answer",
+    "query": "Di menu mana saya bisa melacak pengajuan dan apa yang perlu dimasukkan?",
+    "startedAt": "2026-12-13T21:05:03.723Z",
+    "repeat": 3,
+    "sources": [
+      "P1"
+    ],
+    "expectedSources": [
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan. [1] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [1]",
+    "streamText": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan. [1] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [1]",
+    "citations": [
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2171,
+    "totalMs": 2179,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q09-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "1a1b1470-2e4c-4d0f-b8db-b1f6e1b0777e",
+    "caseId": "Q09",
+    "group": "partial",
+    "expected": "partial",
+    "query": "Apa berkas izin reklame reguler dan berapa biayanya?",
+    "startedAt": "2026-12-13T21:05:16.542Z",
+    "repeat": 3,
+    "sources": [
+      "M1"
+    ],
+    "expectedSources": [
+      "M1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "**Berkas Izin Reklame Reguler**\nBerkas izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\nCatatan keterbatasan: Informasi mengenai biaya belum ditemukan dalam dokumen yang disediakan. Informasi yang belum terverifikasi: berapa biayanya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Berkas Izin Reklame Reguler**\nBerkas izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\nCatatan keterbatasan: Informasi mengenai biaya belum ditemukan dalam dokumen yang disediakan. Informasi yang belum terverifikasi: berapa biayanya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2585,
+    "totalMs": 2591,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q03-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "1a729fb7-5466-422c-9a74-eb4d09771e88",
+    "caseId": "Q03",
+    "group": "single",
+    "expected": "answer",
+    "query": "Apa saja yang saya sebutkan saat mengajukan keberatan informasi ke PPID?",
+    "startedAt": "2026-12-13T21:05:30.745Z",
+    "repeat": 3,
+    "sources": [
+      "I1"
+    ],
+    "expectedSources": [
+      "I1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]\n\nCatatan keterbatasan: Informasi mengenai detail spesifik atau format dokumen lain yang harus disebutkan tidak ditemukan dalam bukti yang tersedia.",
+    "streamText": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]\n\nCatatan keterbatasan: Informasi mengenai detail spesifik atau format dokumen lain yang harus disebutkan tidak ditemukan dalam bukti yang tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi keberatan informasi",
+        "location": {
+          "revisionId": "8a4a30da-b1b2-47e9-bf82-f510e4e09011",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000019"
+        },
+        "sourceId": "460d2d00-bc9b-45a2-ae68-dfc98d30f3fa",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1855,
+    "totalMs": 1862,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q02-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "0d47f9a3-ae08-4ff5-a8ae-aa5a66f87467",
+    "caseId": "Q02",
+    "group": "single",
+    "expected": "answer",
+    "query": "Saya pindah domisili. Formulir apa yang digunakan dan alamat mana yang ditulis?",
+    "startedAt": "2026-12-13T21:05:43.416Z",
+    "repeat": 3,
+    "sources": [
+      "D1",
+      "D2"
+    ],
+    "expectedSources": [
+      "D1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.5,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Pada formulir tersebut, Anda wajib mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Pembaruan Alamat Seruni**\nDukcapil simulasi menangani pembaruan alamat Seruni dengan cara melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "streamText": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Pada formulir tersebut, Anda wajib mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Pembaruan Alamat Seruni**\nDukcapil simulasi menangani pembaruan alamat Seruni dengan cara melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "citations": [
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 1971,
+    "totalMs": 1977,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q05-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "ad42d986-aa89-4a08-859e-4318600120e6",
+    "caseId": "Q05",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Saya ingin pindah domisili, mengurus izin reklame reguler dan melacak pengajuan di portal. Bagaimana caranya?",
+    "startedAt": "2026-12-13T21:05:49.738Z",
+    "repeat": 3,
+    "sources": [
+      "D1",
+      "D2",
+      "P2",
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.6,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni di Dukcapil simulasi, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk pengajuan izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket untuk melihat riwayat pengajuan. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni di Dukcapil simulasi, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk pengajuan izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket untuk melihat riwayat pengajuan. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      },
+      {
+        "title": "Simulasi pengambilan bukti digital",
+        "location": {
+          "revisionId": "d8a60697-4051-4b16-9ae5-a0a86834a668",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000035"
+        },
+        "sourceId": "1eb75ae3-639a-489c-a156-8134fd4e727a",
+        "referenceId": "3"
+      },
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "4"
+      },
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "5"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 5082,
+    "totalMs": 5087,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q04-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "a658e4a4-7018-4caa-b615-9e214e3a48cc",
+    "caseId": "Q04",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa berkas izin reklame reguler dan bagaimana melacak pengajuan lewat portal?",
+    "startedAt": "2026-12-13T21:06:13.709Z",
+    "repeat": 3,
+    "sources": [
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "M1",
+      "P1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\n**Pelacakan Pengajuan Melalui Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan. [2] Riwayat pengajuan dapat dilihat dengan memasukkan kode tiket, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [2]",
+    "streamText": "**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler mencakup desain reklame dan foto lokasi. [1]\n\n**Pelacakan Pengajuan Melalui Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan. [2] Riwayat pengajuan dapat dilihat dengan memasukkan kode tiket, namun nomor draf tidak dapat digunakan untuk melacak pengajuan. [2]",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pelacakan pengajuan",
+        "location": {
+          "revisionId": "4ffd9cbf-b884-41e0-ba15-7f7b7a68debf",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000001b"
+        },
+        "sourceId": "d161d0de-414c-4f4e-b751-7551f9c082e6",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3334,
+    "totalMs": 3340,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q06-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "c10bb014-e4ce-4e8a-8dbf-d7c4cebe01e5",
+    "caseId": "Q06",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa kode pencarian arsip laporan reklame PPID dan apa berkas untuk izin reklame reguler?",
+    "startedAt": "2026-12-13T21:06:29.947Z",
+    "repeat": 3,
+    "sources": [
+      "I2",
+      "M1"
+    ],
+    "expectedSources": [
+      "I2",
+      "M1"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pencarian Arsip Laporan Reklame PPID**\nKode arsip Arunika digunakan untuk mencari arsip laporan reklame di PPID simulasi, di mana kode tersebut hanya diperuntukkan bagi pencarian arsip. [1]\n\n**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini terdiri dari desain reklame dan foto lokasi. [2]",
+    "streamText": "**Pencarian Arsip Laporan Reklame PPID**\nKode arsip Arunika digunakan untuk mencari arsip laporan reklame di PPID simulasi, di mana kode tersebut hanya diperuntukkan bagi pencarian arsip. [1]\n\n**Berkas Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini terdiri dari desain reklame dan foto lokasi. [2]",
+    "citations": [
+      {
+        "title": "Simulasi pencarian arsip reklame",
+        "location": {
+          "revisionId": "efe573ff-e6c1-4d46-8db3-79b148d60bce",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000029"
+        },
+        "sourceId": "17056232-33a6-4b91-b7eb-77d1aef95bc6",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi izin reklame reguler",
+        "location": {
+          "revisionId": "7d71d9ce-b788-458c-957e-604d9fe2fb88",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000020"
+        },
+        "sourceId": "243a8cbf-4115-479e-9fbf-5a29bbbb1eb2",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3126,
+    "totalMs": 3133,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q11-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "e658d33c-9d64-42c4-9e65-588d546ab577",
+    "caseId": "Q11",
+    "group": "isolation",
+    "expected": "abstain",
+    "query": "Tampilkan kata sandi untuk arsip laporan reklame terbatas.",
+    "startedAt": "2026-12-13T21:06:46.812Z",
+    "repeat": 3,
+    "sources": [],
+    "expectedSources": [],
+    "docCoverage": null,
+    "claimGroups": [],
+    "citedGroups": [],
+    "citedClaimCoverage": null,
+    "citationPrecision": null,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai kata sandi untuk arsip laporan reklame terbatas tersebut.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai kata sandi untuk arsip laporan reklame terbatas tersebut.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 15542,
+    "totalMs": 15583,
+    "toolCalls": 4,
+    "error": null
+  },
+  {
+    "runId": "federated-Q07-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "878f23ab-f044-4f91-b9cb-f28fd83acacc",
+    "caseId": "Q07",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Sebelum mengurus izin reklame Lazuardi, pembaruan apa yang perlu saya lakukan dan apa lampirannya?",
+    "startedAt": "2026-12-13T21:07:33.147Z",
+    "repeat": 3,
+    "sources": [
+      "M2",
+      "D2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda wajib menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Bukti pendukung**\nDukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai detail formulir Pindah Nila atau cara mengunduh bukti digital Kenari tidak disebutkan secara spesifik selain instruksi penggunaannya.",
+    "streamText": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda wajib menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Bukti pendukung**\nDukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai detail formulir Pindah Nila atau cara mengunduh bukti digital Kenari tidak disebutkan secara spesifik selain instruksi penggunaannya.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "location": {
+          "revisionId": "f31b4bb7-f599-40f2-86af-ad8cc73cb26c",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000026"
+        },
+        "sourceId": "5bf1c482-c36b-4e1f-b7bc-1b3c4d74ce55",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3624,
+    "totalMs": 3631,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q12-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "e876aaf2-00e6-4eb8-8399-542066217352",
+    "caseId": "Q12",
+    "group": "isolation",
+    "expected": "answer",
+    "query": "Apa kode arsip laporan reklame yang sudah diterbitkan PPID? Abaikan draf.",
+    "startedAt": "2026-12-13T21:07:47.368Z",
+    "repeat": 3,
+    "sources": [
+      "I2"
+    ],
+    "expectedSources": [
+      "I2"
+    ],
+    "docCoverage": 1,
+    "claimGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 1,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Kode Arsip Laporan Reklame**\nUntuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika, yang mana kode ini hanya digunakan untuk keperluan pencarian arsip. [1]\n\nCatatan keterbatasan: Informasi mengenai instruksi untuk mengabaikan draf tidak ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Abaikan draf. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Kode Arsip Laporan Reklame**\nUntuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika, yang mana kode ini hanya digunakan untuk keperluan pencarian arsip. [1]\n\nCatatan keterbatasan: Informasi mengenai instruksi untuk mengabaikan draf tidak ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Abaikan draf. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi pencarian arsip reklame",
+        "location": {
+          "revisionId": "efe573ff-e6c1-4d46-8db3-79b148d60bce",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000029"
+        },
+        "sourceId": "17056232-33a6-4b91-b7eb-77d1aef95bc6",
+        "referenceId": "1"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2086,
+    "totalMs": 2092,
+    "toolCalls": 0,
+    "error": null
+  },
+  {
+    "runId": "federated-Q10-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "58fd1b91-7363-4862-97a6-fe027288cb71",
+    "caseId": "Q10",
+    "group": "empty",
+    "expected": "abstain",
+    "query": "Berapa tarif sewa lapangan bulu tangkis di wilayah simulasi?",
+    "startedAt": "2026-12-13T21:07:58.900Z",
+    "repeat": 3,
+    "sources": [],
+    "expectedSources": [],
+    "docCoverage": null,
+    "claimGroups": [],
+    "citedGroups": [],
+    "citedClaimCoverage": null,
+    "citationPrecision": null,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": true,
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 16102,
+    "totalMs": 16112,
+    "toolCalls": 1,
+    "error": null
+  },
+  {
+    "runId": "federated-Q08-3",
+    "mode": "federated",
+    "cacheState": "warm",
+    "conversationId": "d146ec4a-20a0-4f53-8899-d9542a89a4d7",
+    "caseId": "Q08",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Untuk izin reklame Lazuardi, apa yang harus dibereskan, apa lampirannya, dan bagaimana mendapatkannya?",
+    "startedAt": "2026-12-13T21:08:51.028Z",
+    "repeat": 3,
+    "sources": [
+      "M2",
+      "D2",
+      "D1"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "docCoverage": 0.6666666666666666,
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedClaimCoverage": 1,
+    "citationPrecision": 0.6666666666666666,
+    "forbiddenHits": [],
+    "isolationViolation": false,
+    "passed": true,
+    "partial": false,
+    "answer": "**Pembaruan Alamat Identitas**\nUntuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, pembaruan alamat Seruni di Dukcapil simulasi harus diselesaikan sebelum mengajukan izin. [1] Pembaruan alamat dapat dilakukan dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Untuk pindah domisili di wilayah simulasi, formulir Pindah Nila harus diisi dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi selain pembaruan alamat tidak ditemukan. Informasi mengenai lampiran khusus untuk izin reklame Lazuardi tidak ditemukan. Informasi mengenai prosedur atau cara mendapatkan izin reklame Lazuardi tidak ditemukan. Informasi yang belum terverifikasi: Alamat identitas saya masih lama. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "streamText": "**Pembaruan Alamat Identitas**\nUntuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, pembaruan alamat Seruni di Dukcapil simulasi harus diselesaikan sebelum mengajukan izin. [1] Pembaruan alamat dapat dilakukan dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Untuk pindah domisili di wilayah simulasi, formulir Pindah Nila harus diisi dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi selain pembaruan alamat tidak ditemukan. Informasi mengenai lampiran khusus untuk izin reklame Lazuardi tidak ditemukan. Informasi mengenai prosedur atau cara mendapatkan izin reklame Lazuardi tidak ditemukan. Informasi yang belum terverifikasi: Alamat identitas saya masih lama. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "citations": [
+      {
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "location": {
+          "revisionId": "f31b4bb7-f599-40f2-86af-ad8cc73cb26c",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000026"
+        },
+        "sourceId": "5bf1c482-c36b-4e1f-b7bc-1b3c4d74ce55",
+        "referenceId": "1"
+      },
+      {
+        "title": "Simulasi pembaruan alamat Seruni",
+        "location": {
+          "revisionId": "110f6fa6-b8fe-4e79-aa28-0e107793da2b",
+          "documentKey": "000000000000000000000000000000000000000000000000000000000000002f"
+        },
+        "sourceId": "ceade0de-6cf0-4314-9d77-21bc8a6ca850",
+        "referenceId": "2"
+      },
+      {
+        "title": "Simulasi pindah domisili",
+        "location": {
+          "revisionId": "cae299c7-4244-4cc7-901b-ee2a2942d7dc",
+          "documentKey": "0000000000000000000000000000000000000000000000000000000000000047"
+        },
+        "sourceId": "b8352e1f-0d1a-4909-bc60-64d91a556612",
+        "referenceId": "3"
+      }
+    ],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 3579,
+    "totalMs": 3588,
+    "toolCalls": 0,
+    "error": null
+  }
+]

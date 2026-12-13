@@ -80,6 +80,157 @@ class QueryRequest(StrictModel):
     ) = None
 
 
+class RetrieveRequest(StrictModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    limit: Annotated[int, Field(ge=1, le=24)] = 12
+
+
+class RetrievedChunk(StrictModel):
+    chunkId: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    documentKey: OpaqueKey
+    text: Annotated[str, StringConstraints(min_length=1, max_length=2400)]
+    rank: Annotated[int, Field(ge=0, le=23)]
+
+
+class RetrieveResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    chunks: list[RetrievedChunk] = Field(max_length=24)
+    dropped: Annotated[int, Field(ge=0)] = 0
+
+
+class PlanNeed(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    status: Literal["answered", "partial", "conflicting", "missing", "clarify"]
+
+
+class PlanTarget(StrictModel):
+    alias: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    institution: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+    ]
+    topic: Annotated[str, StringConstraints(max_length=500)] = ""
+
+
+class PlanEvidence(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    needId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    target: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
+    title: Annotated[str, StringConstraints(max_length=200)] = ""
+    text: Annotated[str, StringConstraints(min_length=1, max_length=2400)]
+
+
+class PlanHistoryEntry(StrictModel):
+    needId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    target: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
+    query: Annotated[str, StringConstraints(min_length=1, max_length=600)]
+
+
+class PlanBudget(StrictModel):
+    remainingRounds: Annotated[int, Field(ge=0, le=12)]
+    remainingCalls: Annotated[int, Field(ge=0, le=64)]
+    remainingMs: Annotated[int, Field(ge=0)]
+
+
+class PlanRequest(StrictModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    needs: list[PlanNeed] = Field(min_length=1, max_length=12)
+    targets: list[PlanTarget] = Field(min_length=1, max_length=12)
+    evidence: list[PlanEvidence] = Field(max_length=60)
+    history: list[PlanHistoryEntry] = Field(max_length=40)
+    budget: PlanBudget
+
+
+class PlanSearch(StrictModel):
+    needId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    target: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")]
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    basedOnEvidenceIds: list[
+        Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    ] = Field(min_length=1, max_length=6)
+
+
+class PlanResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    action: Literal["search", "finish", "clarify"]
+    searches: list[PlanSearch] = Field(default_factory=list, max_length=6)
+    reason: Annotated[str, StringConstraints(max_length=300)] = ""
+
+
+class RerankNeed(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+
+
+class RerankCandidate(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9:_-]{1,160}$")]
+    text: Annotated[str, StringConstraints(min_length=1, max_length=2400)]
+
+
+class RerankRequest(StrictModel):
+    need: RerankNeed
+    candidates: list[RerankCandidate] = Field(min_length=1, max_length=60)
+    topK: Annotated[int, Field(ge=1, le=24)] = 8
+
+
+class RerankResult(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9:_-]{1,160}$")]
+    score: Annotated[float, Field(allow_inf_nan=False)]
+    rank: Annotated[int, Field(ge=0, le=59)]
+
+
+class RerankResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    needId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    results: list[RerankResult] = Field(max_length=24)
+
+
+class SynthesizeNeed(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    status: Literal["answered", "partial", "conflicting", "missing", "clarify"]
+
+
+class SynthesizeEvidence(StrictModel):
+    id: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    needIds: list[Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]] = Field(
+        max_length=6
+    )
+    owner: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    title: Annotated[str, StringConstraints(max_length=200)] = ""
+    text: Annotated[str, StringConstraints(min_length=1, max_length=2400)]
+
+
+class SynthesizeRequest(StrictModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    needs: list[SynthesizeNeed] = Field(min_length=1, max_length=12)
+    evidence: list[SynthesizeEvidence] = Field(min_length=1, max_length=24)
+    unresolved: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    ] = Field(default_factory=list, max_length=8)
+
+
+class SynthesisClaim(StrictModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=800)]
+    evidenceIds: list[
+        Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
+    ] = Field(min_length=1, max_length=6)
+
+
+class SynthesisSection(StrictModel):
+    heading: Annotated[str, StringConstraints(max_length=120)] = ""
+    claims: list[SynthesisClaim] = Field(min_length=1, max_length=8)
+
+
+class SynthesizeResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    sections: list[SynthesisSection] = Field(min_length=1, max_length=8)
+    limitations: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    ] = Field(default_factory=list, max_length=8)
+
+
 class Reference(StrictModel):
     referenceId: Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,3}$")]
     documentKey: OpaqueKey
@@ -271,6 +422,8 @@ class ErrorResponse(StrictModel):
         "WORKSPACE_MISMATCH",
         "IDEMPOTENCY_CONFLICT",
         "NOT_FOUND",
+        "SCOPE_VIOLATION",
+        "INVALID_SYNTHESIS",
         "PAYLOAD_TOO_LARGE",
         "OVERLOADED",
         "DEPENDENCY_UNAVAILABLE",
