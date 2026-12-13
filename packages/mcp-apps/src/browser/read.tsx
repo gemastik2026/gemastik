@@ -11,6 +11,7 @@ type StatusItem = {
   objection_reason?: string | null;
   status?: string;
   created_at?: string;
+  first_responded_at?: string | null;
   processed_at?: string | null;
   admin_response?: string | null;
   rejection_reason?: string | null;
@@ -37,6 +38,7 @@ type ReadState = {
     information_requests?: { total: number; pending: number; approved: number; rejected: number };
     objections?: { total: number; pending: number; responded: number };
   };
+  server_now?: string;
   page?: number;
   page_size?: number;
   total_items?: number;
@@ -72,8 +74,69 @@ function formatDate(value?: string | null): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("id-ID");
 }
 
+function formatDateTime(value?: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })} WIB`;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "Menunggu",
+  in_progress: "Sedang Diproses",
+  approved: "Disetujui",
+  rejected: "Ditolak",
+  responded: "Ditanggapi",
+};
+
 function statusLabel(value?: string | null): string {
-  return (value ?? "—").replaceAll("_", " ");
+  if (!value) return "—";
+  return STATUS_LABELS[value] ?? value.replaceAll("_", " ");
+}
+
+function durationSeconds(start?: string | null, end?: string | null): number | null {
+  if (!start) return null;
+  const startMs = new Date(start).getTime();
+  const endMs = end ? new Date(end).getTime() : Number.NaN;
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return null;
+  return Math.max(0, (endMs - startMs) / 1000);
+}
+
+function formatDuration(totalSeconds: number | null): string {
+  if (totalSeconds === null || !Number.isFinite(totalSeconds)) return "Tidak tercatat";
+  const safeSeconds = Math.max(0, totalSeconds);
+  if (safeSeconds < 60) return "<1 menit";
+  const roundedMinutes = Math.round(safeSeconds / 60);
+  const days = Math.floor(roundedMinutes / (24 * 60));
+  const hours = Math.floor((roundedMinutes % (24 * 60)) / 60);
+  const minutes = roundedMinutes % 60;
+  return [
+    days > 0 ? `${String(days)} hari` : null,
+    hours > 0 ? `${String(hours)} jam` : null,
+    minutes > 0 ? `${String(minutes)} menit` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function useMinuteTick(): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setTick((value) => value + 1);
+    }, 60_000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+  return tick;
 }
 
 function Header({ title, subtitle }: { title: string; subtitle: string }) {
@@ -121,6 +184,22 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const queryRef = useRef("");
+  const tick = useMinuteTick();
+  const [clockAnchor, setClockAnchor] = useState({
+    serverMs: Date.now(),
+    localMs: Date.now(),
+  });
+
+  useEffect(() => {
+    setClockAnchor({
+      serverMs: state?.server_now ? new Date(state.server_now).getTime() : Date.now(),
+      localMs: Date.now(),
+    });
+  }, [state?.server_now]);
+
+  void tick;
+  const nowMs = clockAnchor.serverMs + (Date.now() - clockAnchor.localMs);
+  const nowIso = new Date(nowMs).toISOString();
 
   const load = useCallback(async (value: string, page = 1) => {
     setLoading(true);
@@ -212,13 +291,53 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
               ) : null}
               <div>
                 <dt>Diajukan</dt>
-                <dd>{formatDate(item.created_at)}</dd>
+                <dd>{formatDateTime(item.created_at)}</dd>
               </div>
               <div>
-                <dt>Diproses</dt>
-                <dd>{formatDate(item.processed_at)}</dd>
+                <dt>Mulai diproses</dt>
+                <dd>
+                  {item.first_responded_at
+                    ? formatDateTime(item.first_responded_at)
+                    : item.status === "pending"
+                      ? "Belum diproses"
+                      : "Tidak tercatat"}
+                </dd>
+              </div>
+              <div>
+                <dt>Selesai</dt>
+                <dd>
+                  {item.processed_at
+                    ? formatDateTime(item.processed_at)
+                    : item.status === "in_progress"
+                      ? "Berjalan"
+                      : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt>Waktu respons pertama</dt>
+                <dd>
+                  {item.first_responded_at
+                    ? formatDuration(durationSeconds(item.created_at, item.first_responded_at))
+                    : item.status === "pending"
+                      ? `Menunggu ${formatDuration(durationSeconds(item.created_at, nowIso))}`
+                      : "Tidak tercatat"}
+                </dd>
+              </div>
+              <div>
+                <dt>Waktu penyelesaian</dt>
+                <dd>
+                  {item.processed_at
+                    ? formatDuration(durationSeconds(item.created_at, item.processed_at))
+                    : `Berjalan ${formatDuration(durationSeconds(item.created_at, nowIso))}`}
+                </dd>
               </div>
             </dl>
+            {item.status === "in_progress" && item.first_responded_at ? (
+              <p className="response">
+                <strong>Sedang Diproses.</strong> Petugas PPID mulai memproses pengajuan Anda pada{" "}
+                {formatDateTime(item.first_responded_at)}.
+              </p>
+            ) : null}
             {item.admin_response ? (
               <p className="response">
                 <strong>Respons resmi:</strong> {item.admin_response}

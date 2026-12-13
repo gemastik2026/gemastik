@@ -198,6 +198,17 @@ ini hanya membaca status; tidak membuat permohonan atau keberatan.
    \`objection\` (keberatan). Keberatan memiliki parent_ticket_number.
 4. Jelaskan status persis yang dikembalikan. Tiket diterima bukan berarti
    permohonan disetujui.
+5. Gunakan label status yang sama dengan dashboard admin: Menunggu,
+   Sedang Diproses, Disetujui, Ditolak, atau Ditanggapi.
+6. Tampilkan riwayat yang tersedia: waktu pengajuan, waktu mulai proses dari
+   \`first_responded_at\`, dan hasil akhir dari \`processed_at\`. Jangan menebak
+   waktu yang tidak tercatat.
+7. Hitung durasi kalender 24 jam dalam WIB. Waktu respons pertama adalah
+   \`first_responded_at - created_at\`; waktu penyelesaian adalah
+   \`processed_at - created_at\`. Jika waktu akhir belum ada, tulis
+   "Menunggu …" atau "Berjalan …" memakai \`server_now\`. Tiket selesai lama
+   tanpa \`first_responded_at\` ditulis "Tidak tercatat".
+8. Jangan menampilkan identitas petugas atau statistik khusus admin.
 
 ## Hasil
 - Hasil kosong: tidak ada permohonan atau keberatan yang cocok.
@@ -267,6 +278,16 @@ ppid.lookup_status menerima nomor tiket atau NIK. Nomor tiket adalah kunci utama
 - information_request: permohonan induk.
 - objection: keberatan; parent_ticket_number menunjuk permohonan induk.
 Jangan memakai bukti permohonan induk sebagai bukti keberatan.
+
+## Riwayat dan durasi
+- Menunggu: pengajuan tercatat dan belum mulai diproses.
+- Sedang Diproses: tampilkan "Petugas PPID mulai memproses pengajuan Anda pada
+  {tanggal dan jam} WIB." dari first_responded_at.
+- Selesai: tampilkan hasil akhir, waktu respons pertama, dan waktu penyelesaian.
+- Durasi memakai kalender 24 jam, dihitung dalam detik, dan dibulatkan hanya saat
+  ditampilkan. Durasi positif di bawah satu menit ditulis "<1 menit".
+- Tiket selesai lama tanpa first_responded_at: "Tidak tercatat".
+- Jangan tampilkan identitas petugas.
 
 ## Penanganan
 - Hasil kosong: tidak ada yang cocok; jangan mengarang tiket.

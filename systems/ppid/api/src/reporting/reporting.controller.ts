@@ -1,5 +1,9 @@
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
-import { DashboardActivityQueryDto, RecentQueryDto } from "../common/dto";
+import {
+  DashboardActivityQueryDto,
+  DashboardPerformanceQueryDto,
+  RecentQueryDto,
+} from "../common/dto";
 import { toAdminRequestSummary, toObjectionSummary } from "../common/serializers";
 import { AuthGuard } from "../auth/auth.guard";
 import { OriginGuard } from "../auth/origin.guard";
@@ -18,6 +22,11 @@ export class AdminDashboardController {
   @Get("activity")
   activity(@Query() query: DashboardActivityQueryDto) {
     return this.reporting.activity(query.days);
+  }
+
+  @Get("performance")
+  performance(@Query() query: DashboardPerformanceQueryDto) {
+    return this.reporting.dashboardPerformance(query.days);
   }
 
   @Get("recent")

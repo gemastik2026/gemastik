@@ -136,6 +136,8 @@ export class InformationRequestsService {
       status: "pending",
       admin_response: null,
       rejection_reason: null,
+      first_responded_at: null,
+      first_responded_by_user_id: null,
       processed_at: null,
       processed_by_user_id: null,
       created_at: createdAt,
@@ -242,8 +244,9 @@ export class InformationRequestsService {
     page: number;
     pageSize: number;
     search?: string;
+    sort?: "newest" | "oldest";
   }): Promise<{ items: InformationRequestEntity[]; total: number }> {
-    const { status, page, pageSize, search } = options;
+    const { status, page, pageSize, search, sort = "newest" } = options;
     if (page < 1 || pageSize < 1 || pageSize > 100) {
       throw new PpidHttpError(422, "Parameter pagination tidak valid");
     }
@@ -261,7 +264,7 @@ export class InformationRequestsService {
             .filter(Boolean),
         ),
       ];
-      const allowed = new Set(["pending", "approved", "rejected"]);
+      const allowed = new Set(["pending", "in_progress", "approved", "rejected"]);
       if (statuses.length === 0 || statuses.some((item) => !allowed.has(item))) {
         throw new PpidHttpError(422, "Status tidak valid");
       }
@@ -273,14 +276,45 @@ export class InformationRequestsService {
     }
 
     const total = await builder.getCount();
+    const direction = sort === "oldest" ? "ASC" : "DESC";
     const items = await builder
-      .orderBy("request.created_at", "DESC")
-      .addOrderBy("request.id", "DESC")
+      .orderBy("request.created_at", direction)
+      .addOrderBy("request.id", direction)
       .skip((page - 1) * pageSize)
       .take(pageSize)
       .getMany();
 
     return { items, total };
+  }
+
+  async start(
+    requestId: number,
+    firstRespondedByUserId: number,
+  ): Promise<InformationRequestEntity> {
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(InformationRequestEntity);
+      const request = await repository.findOne({
+        where: { id: requestId },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!request) throw new PpidHttpError(404, "Permohonan tidak ditemukan");
+
+      if (request.status === "pending") {
+        const now = utcNow();
+        request.status = "in_progress";
+        request.first_responded_at = now;
+        request.first_responded_by_user_id = firstRespondedByUserId;
+        request.updated_at = now;
+        await repository.save(request);
+      } else if (request.status !== "in_progress") {
+        throw new PpidHttpError(409, "Permohonan sudah selesai diproses");
+      }
+
+      return (await manager.getRepository(InformationRequestEntity).findOne({
+        where: { id: requestId },
+        relations: { berkas: true },
+      })) as InformationRequestEntity;
+    });
   }
 
   async approve(
@@ -294,7 +328,10 @@ export class InformationRequestsService {
         lock: { mode: "pessimistic_write" },
       });
       if (!request) throw new PpidHttpError(404, "Permohonan tidak ditemukan");
-      if (request.status !== "pending") {
+      if (request.status === "pending") {
+        throw new PpidHttpError(409, "Mulai proses permohonan sebelum menyelesaikannya");
+      }
+      if (request.status !== "in_progress") {
         throw new PpidHttpError(409, "Permohonan sudah diproses");
       }
 
@@ -361,7 +398,10 @@ export class InformationRequestsService {
         lock: { mode: "pessimistic_write" },
       });
       if (!request) throw new PpidHttpError(404, "Permohonan tidak ditemukan");
-      if (request.status !== "pending") {
+      if (request.status === "pending") {
+        throw new PpidHttpError(409, "Mulai proses permohonan sebelum menyelesaikannya");
+      }
+      if (request.status !== "in_progress") {
         throw new PpidHttpError(409, "Permohonan sudah diproses");
       }
 

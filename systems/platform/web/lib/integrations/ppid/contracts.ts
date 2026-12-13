@@ -50,10 +50,15 @@ export const lookupStatusInputSchema = z.union([
 
 export const permohonanInfoSchema = z
   .object({
+    record_type: z.enum(["information_request", "objection"]),
     ticket_number: z.string(),
+    parent_ticket_number: z.string().nullable(),
     rincian_informasi: z.string(),
+    objection_type: z.string().nullable(),
+    objection_reason: z.string().nullable(),
     status: z.string(),
     created_at: z.string(),
+    first_responded_at: z.string().nullable(),
     processed_at: z.string().nullable(),
     admin_response: z.string().nullable(),
     rejection_reason: z.string().nullable(),
@@ -63,6 +68,7 @@ export const permohonanInfoSchema = z
 export const lookupStatusResultSchema = z
   .object({
     items: z.array(permohonanInfoSchema).max(10),
+    server_now: z.string(),
     page: z.number().int().positive(),
     page_size: z.number().int().positive().max(10),
     total_items: z.number().int().nonnegative(),

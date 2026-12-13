@@ -1,0 +1,302 @@
+{
+  "startedAt": "2026-12-13T08:38:26.600Z",
+  "tickets": {
+    "completedParent": "064/PPID/XII/2026",
+    "completedObjection": "028/KBR/XII/2026",
+    "activeParent": "065/PPID/XII/2026",
+    "activeObjection": "029/KBR/XII/2026"
+  },
+  "conversationId": "2dc12ece-a335-4bf7-a005-a93c0558c71b",
+  "checks": [
+    {
+      "name": "API ringkasan membedakan Menunggu dan Sedang Diproses",
+      "ok": true,
+      "detail": {
+        "total": 62,
+        "pending": 45,
+        "in_progress": 7,
+        "approved": 10,
+        "rejected": 0,
+        "objections_total": 26,
+        "objections_pending": 9,
+        "objections_in_progress": 7,
+        "objections_responded": 10
+      },
+      "at": "2026-12-13T08:38:27.031Z"
+    },
+    {
+      "name": "API kinerja mengembalikan sampel respons dan penyelesaian untuk kedua layanan",
+      "ok": true,
+      "detail": {
+        "requests": {
+          "first_response": {
+            "average_seconds": 1.5412941176470587,
+            "count": 17
+          },
+          "resolution": {
+            "average_seconds": 0.2472,
+            "count": 10
+          }
+        },
+        "objections": {
+          "first_response": {
+            "average_seconds": 2.0035882352941177,
+            "count": 17
+          },
+          "resolution": {
+            "average_seconds": 0.2279,
+            "count": 10
+          }
+        },
+        "period": {
+          "start": "2026-11-13T17:00:00.000Z",
+          "end": "2026-12-13T08:38:27.040Z"
+        }
+      },
+      "at": "2026-12-13T08:38:27.044Z"
+    },
+    {
+      "name": "desktop admin: bagian Kinerja Pelayanan tampil",
+      "ok": true,
+      "detail": {
+        "excerpt": "Kinerja Pelayanan\nBerdasarkan tanggal respons pertama atau penyelesaian.\n7 hari terakhir\n30 hari terakhir\n90 hari terakhir\nPermohonan Informasi\n\nRata-rata dari tiket yang memiliki catatan waktu valid.\n\nRATA-RATA RESPONS PERTAMA\n<1 menit · 1"
+      },
+      "at": "2026-12-13T08:38:29.658Z"
+    },
+    {
+      "name": "desktop admin: keterangan dasar perhitungan tampil",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:29.659Z"
+    },
+    {
+      "name": "desktop admin: filter 7/30/90 hari tersedia dan default 30",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:29.666Z"
+    },
+    {
+      "name": "desktop admin: rata-rata kedua layanan menampilkan sampel",
+      "ok": true,
+      "detail": {
+        "excerpt": "Kinerja Pelayanan\nBerdasarkan tanggal respons pertama atau penyelesaian.\n7 hari terakhir\n30 hari terakhir\n90 hari terakhir\nPermohonan Informasi\n\nRata-rata dari tiket yang memiliki catatan waktu valid.\n\nRATA-RATA RESPONS PERTAMA\n<1 menit · 17 tiket\nRATA-RATA PENYELESAIAN\n<1 menit · 10 tiket\nKeberatan\n\nRata-rata dari tiket yang memiliki catatan waktu valid.\n\nRATA-RATA RESPONS PERTAMA\n<1 menit · 17 t"
+      },
+      "at": "2026-12-13T08:38:29.666Z"
+    },
+    {
+      "name": "desktop admin: tautan Menunggu dan Sedang Diproses tersedia",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:29.680Z"
+    },
+    {
+      "name": "desktop admin permohonan: tombol Mulai Proses tampil pada tiket Menunggu",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:30.828Z"
+    },
+    {
+      "name": "desktop admin permohonan: status berubah menjadi Sedang Diproses setelah server menyimpan",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:30.951Z"
+    },
+    {
+      "name": "desktop admin permohonan: tombol Mulai Proses hilang dan tindakan akhir tersedia",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:30.954Z"
+    },
+    {
+      "name": "desktop admin permohonan: kedua durasi dirender setelah mulai proses",
+      "ok": true,
+      "detail": {
+        "firstResponse": "<1 menit",
+        "resolution": "Berjalan <1 menit"
+      },
+      "at": "2026-12-13T08:38:30.964Z"
+    },
+    {
+      "name": "desktop admin keberatan: tombol Mulai Proses tampil pada tiket Menunggu",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:32.011Z"
+    },
+    {
+      "name": "desktop admin keberatan: status berubah menjadi Sedang Diproses setelah server menyimpan",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:32.110Z"
+    },
+    {
+      "name": "desktop admin keberatan: tombol Mulai Proses hilang dan tindakan akhir tersedia",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:32.129Z"
+    },
+    {
+      "name": "desktop admin keberatan: kedua durasi dirender setelah mulai proses",
+      "ok": true,
+      "detail": {
+        "firstResponse": "<1 menit",
+        "resolution": "Berjalan <1 menit"
+      },
+      "at": "2026-12-13T08:38:32.132Z"
+    },
+    {
+      "name": "desktop admin: detail selesai menampilkan kedua durasi",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:33.193Z"
+    },
+    {
+      "name": "desktop admin: detail selesai menampilkan kedua durasi",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:34.134Z"
+    },
+    {
+      "name": "mobile admin: bagian Kinerja Pelayanan tampil",
+      "ok": true,
+      "detail": {
+        "excerpt": "Kinerja Pelayanan\nBerdasarkan tanggal respons pertama atau penyelesaian.\n7 hari terakhir\n30 hari terakhir\n90 hari terakhir\nPermohonan Informasi\n\nRata-rata dari tiket yang memiliki catatan waktu valid.\n\nRATA-RATA RESPONS PERTAMA\n<1 menit · 1"
+      },
+      "at": "2026-12-13T08:38:35.849Z"
+    },
+    {
+      "name": "mobile admin: keterangan dasar perhitungan tampil",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:35.849Z"
+    },
+    {
+      "name": "mobile admin: filter 7/30/90 hari tersedia dan default 30",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:35.856Z"
+    },
+    {
+      "name": "mobile admin: rata-rata kedua layanan menampilkan sampel",
+      "ok": true,
+      "detail": {
+        "excerpt": "Kinerja Pelayanan\nBerdasarkan tanggal respons pertama atau penyelesaian.\n7 hari terakhir\n30 hari terakhir\n90 hari terakhir\nPermohonan Informasi\n\nRata-rata dari tiket yang memiliki catatan waktu valid.\n\nRATA-RATA RESPONS PERTAMA\n<1 menit · 18 tiket\nRATA-RATA PENYELESAIAN\n<1 menit · 10 tiket\nKeberatan\n\nRata-rata dari tiket yang memiliki catatan waktu valid.\n\nRATA-RATA RESPONS PERTAMA\n<1 menit · 18 t"
+      },
+      "at": "2026-12-13T08:38:35.856Z"
+    },
+    {
+      "name": "mobile admin: tautan Menunggu dan Sedang Diproses tersedia",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:35.868Z"
+    },
+    {
+      "name": "mobile admin permohonan: layout ponsel menampilkan status dan kedua durasi",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:36.966Z"
+    },
+    {
+      "name": "mobile admin keberatan: layout ponsel menampilkan status dan kedua durasi",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:37.980Z"
+    },
+    {
+      "name": "status desktop: aplikasi Status PPID terbuka",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:41.164Z"
+    },
+    {
+      "name": "status desktop: permohonan selesai menampilkan status, riwayat, dan durasi",
+      "ok": true,
+      "detail": {
+        "excerpt": "064/PPID/XII/2026\nDisetujui\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nPermohonan\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pertama\n<1 menit\nWaktu penyelesaian\n<1 menit\n\nRespons resmi: Dokumen anggaran telah disiapkan untuk pemohon.\n\n028/KBR/XII/2026\nDitanggapi\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nKeberatan\nTiket induk\n064/PPID/XII/2026\nJenis keberatan\nTidak ditanggapinya permintaan informasi\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pe"
+      },
+      "at": "2026-12-13T08:38:41.450Z"
+    },
+    {
+      "name": "status desktop: identitas petugas tidak tampil pada permohonan",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:41.450Z"
+    },
+    {
+      "name": "status desktop: keberatan selesai menampilkan status, tiket induk, dan durasi",
+      "ok": true,
+      "detail": {
+        "excerpt": "064/PPID/XII/2026\nDisetujui\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nPermohonan\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pertama\n<1 menit\nWaktu penyelesaian\n<1 menit\n\nRespons resmi: Dokumen anggaran telah disiapkan untuk pemohon.\n\n028/KBR/XII/2026\nDitanggapi\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nKeberatan\nTiket induk\n064/PPID/XII/2026\nJenis keberatan\nTidak ditanggapinya permintaan informasi\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pe"
+      },
+      "at": "2026-12-13T08:38:41.850Z"
+    },
+    {
+      "name": "status desktop: identitas petugas tidak tampil pada keberatan",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:41.850Z"
+    },
+    {
+      "name": "status desktop: tiket Sedang Diproses menampilkan waktu mulai dan durasi berjalan",
+      "ok": true,
+      "detail": {
+        "excerpt": "065/PPID/XII/2026\nSedang Diproses\n\nLaporan anggaran 2026 untuk pemeriksaan publik (active)\n\nJenis\nPermohonan\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\nBerjalan\nWaktu respons pertama\n<1 menit\nWaktu penyelesaian\nBerjalan <1 menit\n\nSedang Diproses. Petugas PPID mulai memproses pengajuan Anda pada 13 Desember 2026 pukul 15.38 WIB.\n\n029/KBR/XII/2026\nSedang Diproses\n\nLaporan anggaran 2026 untuk pemeriksaan publik (active)\n\nJenis\nKeberatan\nTiket induk\n065/PPID/XII/2026\nJenis keberatan\nTidak ditanggapinya permintaan informasi\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\nBerjalan\nWaktu respons"
+      },
+      "at": "2026-12-13T08:38:42.181Z"
+    },
+    {
+      "name": "status desktop: identitas petugas tetap tersembunyi pada tiket aktif",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:42.181Z"
+    },
+    {
+      "name": "status mobile: aplikasi Status PPID terbuka",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:45.382Z"
+    },
+    {
+      "name": "status mobile: permohonan selesai menampilkan status, riwayat, dan durasi",
+      "ok": true,
+      "detail": {
+        "excerpt": "064/PPID/XII/2026\nDisetujui\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nPermohonan\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pertama\n<1 menit\nWaktu penyelesaian\n<1 menit\n\nRespons resmi: Dokumen anggaran telah disiapkan untuk pemohon.\n\n028/KBR/XII/2026\nDitanggapi\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nKeberatan\nTiket induk\n064/PPID/XII/2026\nJenis keberatan\nTidak ditanggapinya permintaan informasi\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pe"
+      },
+      "at": "2026-12-13T08:38:45.614Z"
+    },
+    {
+      "name": "status mobile: identitas petugas tidak tampil pada permohonan",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:45.615Z"
+    },
+    {
+      "name": "status mobile: keberatan selesai menampilkan status, tiket induk, dan durasi",
+      "ok": true,
+      "detail": {
+        "excerpt": "064/PPID/XII/2026\nDisetujui\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nPermohonan\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pertama\n<1 menit\nWaktu penyelesaian\n<1 menit\n\nRespons resmi: Dokumen anggaran telah disiapkan untuk pemohon.\n\n028/KBR/XII/2026\nDitanggapi\n\nLaporan anggaran 2026 untuk pemeriksaan publik (completed)\n\nJenis\nKeberatan\nTiket induk\n064/PPID/XII/2026\nJenis keberatan\nTidak ditanggapinya permintaan informasi\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\n13 Desember 2026 pukul 15.38 WIB\nWaktu respons pe"
+      },
+      "at": "2026-12-13T08:38:45.865Z"
+    },
+    {
+      "name": "status mobile: identitas petugas tidak tampil pada keberatan",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:45.865Z"
+    },
+    {
+      "name": "status mobile: tiket Sedang Diproses menampilkan waktu mulai dan durasi berjalan",
+      "ok": true,
+      "detail": {
+        "excerpt": "065/PPID/XII/2026\nSedang Diproses\n\nLaporan anggaran 2026 untuk pemeriksaan publik (active)\n\nJenis\nPermohonan\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\nBerjalan\nWaktu respons pertama\n<1 menit\nWaktu penyelesaian\nBerjalan <1 menit\n\nSedang Diproses. Petugas PPID mulai memproses pengajuan Anda pada 13 Desember 2026 pukul 15.38 WIB.\n\n029/KBR/XII/2026\nSedang Diproses\n\nLaporan anggaran 2026 untuk pemeriksaan publik (active)\n\nJenis\nKeberatan\nTiket induk\n065/PPID/XII/2026\nJenis keberatan\nTidak ditanggapinya permintaan informasi\nDiajukan\n13 Desember 2026 pukul 15.38 WIB\nMulai diproses\n13 Desember 2026 pukul 15.38 WIB\nSelesai\nBerjalan\nWaktu respons"
+      },
+      "at": "2026-12-13T08:38:46.106Z"
+    },
+    {
+      "name": "status mobile: identitas petugas tetap tersembunyi pada tiket aktif",
+      "ok": true,
+      "detail": null,
+      "at": "2026-12-13T08:38:46.106Z"
+    }
+  ],
+  "summary": "38/38"
+}

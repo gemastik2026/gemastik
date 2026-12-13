@@ -10,7 +10,7 @@ import {
 } from "typeorm";
 import { UserEntity } from "../users/user.entity";
 
-export type InformationRequestStatus = "pending" | "approved" | "rejected";
+export type InformationRequestStatus = "pending" | "in_progress" | "approved" | "rejected";
 
 @Entity({ name: "permohonan_informasi", schema: "ppid" })
 export class InformationRequestEntity {
@@ -58,6 +58,16 @@ export class InformationRequestEntity {
 
   @Column({ type: "text", nullable: true })
   rejection_reason!: string | null;
+
+  @Column({ type: "timestamptz", nullable: true })
+  first_responded_at!: Date | null;
+
+  @Column({ type: "integer", nullable: true })
+  first_responded_by_user_id!: number | null;
+
+  @ManyToOne(() => UserEntity, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "first_responded_by_user_id" })
+  first_responded_by!: UserEntity | null;
 
   @Column({ type: "timestamptz", nullable: true })
   processed_at!: Date | null;

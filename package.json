@@ -57,6 +57,7 @@
     "test:browser-read-app": "node scripts/acceptance-browser-read-app.mjs",
     "test:browser-read-navigation": "node scripts/acceptance-browser-read-navigation.mjs",
     "test:browser-status-handoff": "node scripts/acceptance-browser-status-handoff.mjs",
+    "test:browser-timing": "node scripts/acceptance-browser-timing-ppid.mjs",
     "test:ppid-compose": "node scripts/test-ppid-compose.mjs",
     "test": "npm run test:node",
     "verify:layout": "node scripts/verify-repository-layout.mjs",

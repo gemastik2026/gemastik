@@ -6,6 +6,7 @@ import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
+import { AuthService } from "../src/auth/auth.service";
 import { ensureFirstAdmin } from "../src/bootstrap/bootstrap-admin";
 
 const ORIGIN = "http://testserver";
@@ -62,14 +63,11 @@ describe("PPID API with real PostgreSQL", () => {
   let server: ReturnType<INestApplication["getHttpServer"]>;
   let dataSource: DataSource;
 
-  const login = async () => {
+  const login = async (username: string = ADMIN_USERNAME, password: string = ADMIN_PASSWORD) => {
     const agent = request.agent(server);
     const post = agent.post.bind(agent);
     agent.post = (url: string) => post(url).set("Origin", ORIGIN);
-    await agent
-      .post("/api/auth/login")
-      .send({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })
-      .expect(200);
+    await agent.post("/api/auth/login").send({ username, password }).expect(200);
     return agent;
   };
 
@@ -249,6 +247,7 @@ describe("PPID API with real PostgreSQL", () => {
       [
         "admin_response",
         "created_at",
+        "first_responded_at",
         "processed_at",
         "rejection_reason",
         "result_file",
@@ -327,6 +326,8 @@ describe("PPID API with real PostgreSQL", () => {
   it("approves with a result file and lets the applicant download it", async () => {
     const submitted = await submit().expect(201);
     const agent = await login();
+    await agent.post(`/api/admin/permohonan/${String(submitted.body.id)}/approve`).expect(409);
+    await agent.post(`/api/admin/permohonan/${String(submitted.body.id)}/start`).expect(200);
     await agent.post(`/api/admin/permohonan/${String(submitted.body.id)}/approve`).expect(422);
 
     const result = xlsx();
@@ -368,6 +369,7 @@ describe("PPID API with real PostgreSQL", () => {
     expect(Buffer.compare(download.body as Buffer, result)).toBe(0);
 
     const fake = await submit({ nik: "1111111111111111" }).expect(201);
+    await agent.post(`/api/admin/permohonan/${String(fake.body.id)}/start`).expect(200);
     await agent
       .post(`/api/admin/permohonan/${String(fake.body.id)}/approve`)
       .attach("result", Buffer.from("bukan pdf"), {
@@ -376,9 +378,10 @@ describe("PPID API with real PostgreSQL", () => {
       })
       .expect(422);
     const untouched = await agent.get(`/api/admin/permohonan/${String(fake.body.id)}`).expect(200);
-    expect(untouched.body.status).toBe("pending");
+    expect(untouched.body.status).toBe("in_progress");
 
     const textOnly = await submit({ nik: "2222222222222222" }).expect(201);
+    await agent.post(`/api/admin/permohonan/${String(textOnly.body.id)}/start`).expect(200);
     const textApproved = await agent
       .post(`/api/admin/permohonan/${String(textOnly.body.id)}/approve`)
       .field("admin_response", "Informasi tersedia pada portal resmi.")
@@ -389,6 +392,11 @@ describe("PPID API with real PostgreSQL", () => {
   it("rejects requests and makes the decision terminal", async () => {
     const submitted = await submit().expect(201);
     const agent = await login();
+    await agent
+      .post(`/api/admin/permohonan/${String(submitted.body.id)}/reject`)
+      .send({ rejection_reason: "Belum boleh diputuskan." })
+      .expect(409);
+    await agent.post(`/api/admin/permohonan/${String(submitted.body.id)}/start`).expect(200);
     await agent
       .post(`/api/admin/permohonan/${String(submitted.body.id)}/reject`)
       .send({ rejection_reason: "   " })
@@ -447,6 +455,11 @@ describe("PPID API with real PostgreSQL", () => {
 
     await agent
       .post(`/api/admin/keberatan/${String(submitted.body.id)}/respond`)
+      .send({ admin_response: "Belum boleh ditanggapi." })
+      .expect(409);
+    await agent.post(`/api/admin/keberatan/${String(submitted.body.id)}/start`).expect(200);
+    await agent
+      .post(`/api/admin/keberatan/${String(submitted.body.id)}/respond`)
       .send({ admin_response: "   " })
       .expect(422);
     const responded = await agent
@@ -469,10 +482,12 @@ describe("PPID API with real PostgreSQL", () => {
       201,
     );
     const agent = await login();
+    await agent.post(`/api/admin/permohonan/${String(first.body.id)}/start`).expect(200);
     await agent
       .post(`/api/admin/permohonan/${String(first.body.id)}/approve`)
       .field("admin_response", "Dokumen anggaran tersedia.")
       .expect(200);
+    await agent.post(`/api/admin/permohonan/${String(second.body.id)}/start`).expect(200);
     await agent
       .post(`/api/admin/permohonan/${String(second.body.id)}/reject`)
       .send({ rejection_reason: "Informasi dikecualikan." })
@@ -517,6 +532,7 @@ describe("PPID API with real PostgreSQL", () => {
     const first = await submit().expect(201);
     const second = await submit({ nik: "9999999999999999", email: "lain@example.com" }).expect(201);
     const agent = await login();
+    await agent.post(`/api/admin/permohonan/${String(second.body.id)}/start`).expect(200);
     await agent
       .post(`/api/admin/permohonan/${String(second.body.id)}/reject`)
       .send({ rejection_reason: "Permohonan tidak dapat dipenuhi." })
@@ -526,10 +542,12 @@ describe("PPID API with real PostgreSQL", () => {
     expect(summary.body).toEqual({
       total: 2,
       pending: 1,
+      in_progress: 0,
       approved: 0,
       rejected: 1,
       objections_total: 0,
       objections_pending: 0,
+      objections_in_progress: 0,
       objections_responded: 0,
     });
     const activity = await agent
@@ -547,6 +565,267 @@ describe("PPID API with real PostgreSQL", () => {
       .query({ status: "approved,rejected" })
       .expect(200);
     expect(history.body.items.map((item: { id: number }) => item.id)).toEqual([second.body.id]);
+  });
+
+  it("records the first response once and keeps the final decision timestamps ordered", async () => {
+    const submitted = await submit().expect(201);
+    const agent = await login();
+
+    const opened = await agent
+      .get(`/api/admin/permohonan/${String(submitted.body.id)}`)
+      .expect(200);
+    expect(opened.body.status).toBe("pending");
+    expect(opened.body.first_responded_at).toBeNull();
+    expect(opened.body.server_now).toBeTruthy();
+
+    const started = await agent
+      .post(`/api/admin/permohonan/${String(submitted.body.id)}/start`)
+      .expect(200);
+    expect(started.body.status).toBe("in_progress");
+    expect(started.body.first_responded_at).toBeTruthy();
+    expect(started.body.first_responded_by_user_id).toBeTypeOf("number");
+
+    const startedAgain = await agent
+      .post(`/api/admin/permohonan/${String(submitted.body.id)}/start`)
+      .expect(200);
+    expect(startedAgain.body.first_responded_at).toBe(started.body.first_responded_at);
+    expect(startedAgain.body.first_responded_by_user_id).toBe(
+      started.body.first_responded_by_user_id,
+    );
+
+    const approved = await agent
+      .post(`/api/admin/permohonan/${String(submitted.body.id)}/approve`)
+      .field("admin_response", "Jawaban akhir untuk pemohon.")
+      .expect(200);
+    expect(approved.body.status).toBe("approved");
+    expect(approved.body.first_responded_at).toBe(started.body.first_responded_at);
+    expect(approved.body.processed_at).toBeTruthy();
+    expect(new Date(approved.body.processed_at).getTime()).toBeGreaterThanOrEqual(
+      new Date(approved.body.first_responded_at).getTime(),
+    );
+    expect(new Date(approved.body.first_responded_at).getTime()).toBeGreaterThanOrEqual(
+      new Date(approved.body.created_at).getTime(),
+    );
+
+    await agent.post(`/api/admin/permohonan/${String(submitted.body.id)}/start`).expect(409);
+
+    const publicStatus = await request(server)
+      .post("/api/public/permohonan/status")
+      .send({ ticket_number: submitted.body.ticket_number as string, nik: DRAFT.nik })
+      .expect(200);
+    expect(publicStatus.body.first_responded_at).toBe(started.body.first_responded_at);
+    expect(publicStatus.body).not.toHaveProperty("first_responded_by_user_id");
+  });
+
+  it("keeps one first response when two officers start at almost the same time", async () => {
+    const submitted = await submit().expect(201);
+    const [firstOfficer, secondOfficer] = await Promise.all([login(), login()]);
+
+    const [first, second] = await Promise.all([
+      firstOfficer.post(`/api/admin/permohonan/${String(submitted.body.id)}/start`).expect(200),
+      secondOfficer.post(`/api/admin/permohonan/${String(submitted.body.id)}/start`).expect(200),
+    ]);
+    expect(first.body.status).toBe("in_progress");
+    expect(second.body.status).toBe("in_progress");
+    expect(first.body.first_responded_at).toBe(second.body.first_responded_at);
+    expect(first.body.first_responded_by_user_id).toBe(second.body.first_responded_by_user_id);
+
+    const summary = await firstOfficer.get("/api/admin/dashboard/summary").expect(200);
+    expect(summary.body.pending).toBe(0);
+    expect(summary.body.in_progress).toBe(1);
+
+    const performance = await firstOfficer
+      .get("/api/admin/dashboard/performance")
+      .query({ days: "30" })
+      .expect(200);
+    expect(performance.body.requests.first_response.count).toBe(1);
+  });
+
+  it("lets a different officer finish while preserving the first responder", async () => {
+    const auth = app.get(AuthService);
+    if (!(await auth.getUserByUsername("admin-second"))) {
+      await auth.createUserWithPassword("admin-second", "password-second-123");
+    }
+
+    const submitted = await submit().expect(201);
+    const firstOfficer = await login();
+    const secondOfficer = await login("admin-second", "password-second-123");
+    const firstIdentity = await firstOfficer.get("/api/auth/me").expect(200);
+    const secondIdentity = await secondOfficer.get("/api/auth/me").expect(200);
+
+    const started = await firstOfficer
+      .post(`/api/admin/permohonan/${String(submitted.body.id)}/start`)
+      .expect(200);
+
+    const approved = await secondOfficer
+      .post(`/api/admin/permohonan/${String(submitted.body.id)}/approve`)
+      .field("admin_response", "Diputuskan oleh petugas kedua.")
+      .expect(200);
+
+    expect(approved.body.first_responded_at).toBe(started.body.first_responded_at);
+    expect(approved.body.first_responded_by_user_id).toBe(firstIdentity.body.id);
+    expect(approved.body.processed_by_user_id).toBe(secondIdentity.body.id);
+    expect(approved.body.first_responded_by_user_id).not.toBe(approved.body.processed_by_user_id);
+  });
+
+  it("starts objections once and only then accepts the final response", async () => {
+    const original = await submit().expect(201);
+    const submitted = await submitObjection(original).expect(201);
+    const agent = await login();
+
+    await agent
+      .post(`/api/admin/keberatan/${String(submitted.body.id)}/respond`)
+      .send({ admin_response: "Belum boleh." })
+      .expect(409);
+
+    const started = await agent
+      .post(`/api/admin/keberatan/${String(submitted.body.id)}/start`)
+      .expect(200);
+    expect(started.body.status).toBe("in_progress");
+    const startedAgain = await agent
+      .post(`/api/admin/keberatan/${String(submitted.body.id)}/start`)
+      .expect(200);
+    expect(startedAgain.body.first_responded_at).toBe(started.body.first_responded_at);
+
+    const responded = await agent
+      .post(`/api/admin/keberatan/${String(submitted.body.id)}/respond`)
+      .send({ admin_response: "Keberatan telah ditelaah." })
+      .expect(200);
+    expect(responded.body.status).toBe("responded");
+    expect(responded.body.first_responded_at).toBe(started.body.first_responded_at);
+    expect(responded.body.processed_at).toBeTruthy();
+    await agent.post(`/api/admin/keberatan/${String(submitted.body.id)}/start`).expect(409);
+  });
+
+  it("reports per-service performance averages with sample counts", async () => {
+    const approved = await submit().expect(201);
+    const inProgress = await submit({
+      nik: "9999999999999999",
+      email: "kedua@example.com",
+    }).expect(201);
+    const agent = await login();
+
+    await dataSource.query(
+      "UPDATE ppid.permohonan_informasi SET created_at = now() - interval '9 hours', " +
+        "first_responded_at = now() - interval '8 hours', processed_at = now() - interval '1 hour', " +
+        "updated_at = now(), status = 'approved' WHERE id = $1",
+      [approved.body.id],
+    );
+    await dataSource.query(
+      "UPDATE ppid.permohonan_informasi SET created_at = now() - interval '4 hours', " +
+        "first_responded_at = now() - interval '1 hour', updated_at = now(), " +
+        "status = 'in_progress' WHERE id = $1",
+      [inProgress.body.id],
+    );
+
+    const objection = await submitObjection(approved).expect(201);
+    await dataSource.query(
+      "UPDATE ppid.keberatan_informasi SET created_at = now() - interval '20 hours', " +
+        "first_responded_at = now() - interval '16 hours', processed_at = now() - interval '10 hours', " +
+        "updated_at = now(), status = 'responded' WHERE id = $1",
+      [objection.body.id],
+    );
+
+    const performance = await agent
+      .get("/api/admin/dashboard/performance")
+      .query({ days: "30" })
+      .expect(200);
+    expect(performance.body.days).toBe(30);
+    expect(performance.body.period.start).toBeTruthy();
+    expect(performance.body.period.end).toBeTruthy();
+    expect(performance.body.requests.first_response.count).toBe(2);
+    expect(performance.body.requests.first_response.average_seconds).toBeCloseTo(7_200, 3);
+    expect(performance.body.requests.resolution.count).toBe(1);
+    expect(performance.body.requests.resolution.average_seconds).toBeCloseTo(28_800, 3);
+    expect(performance.body.objections.first_response.count).toBe(1);
+    expect(performance.body.objections.first_response.average_seconds).toBeCloseTo(14_400, 3);
+    expect(performance.body.objections.resolution.count).toBe(1);
+    expect(performance.body.objections.resolution.average_seconds).toBeCloseTo(36_000, 3);
+
+    await agent.get("/api/admin/dashboard/performance").query({ days: "14" }).expect(422);
+  });
+
+  it("uses the WIB reporting window and keeps legacy tickets without a first response", async () => {
+    const legacy = await submit().expect(201);
+    const included = await submit({ nik: "9999999999999999", email: "batas@example.com" }).expect(
+      201,
+    );
+    const excluded = await submit({ nik: "8888888888888888", email: "luar@example.com" }).expect(
+      201,
+    );
+    const agent = await login();
+
+    const now = new Date();
+    const shifted = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    const todayUtc = Date.UTC(
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate(),
+    );
+    const windowStart = new Date(todayUtc - 6 * 24 * 60 * 60 * 1000 - 7 * 60 * 60 * 1000);
+
+    await dataSource.query(
+      "UPDATE ppid.permohonan_informasi SET created_at = now() - interval '10 hours', " +
+        "first_responded_at = NULL, processed_at = now() - interval '2 hours', " +
+        "updated_at = now(), status = 'approved' WHERE id = $1",
+      [legacy.body.id],
+    );
+    await dataSource.query(
+      "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = $3, " +
+        "updated_at = now(), status = 'in_progress' WHERE id = $1",
+      [included.body.id, new Date(windowStart.getTime() - 2 * 60 * 60 * 1000), windowStart],
+    );
+    await dataSource.query(
+      "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = $3, " +
+        "updated_at = now(), status = 'in_progress' WHERE id = $1",
+      [
+        excluded.body.id,
+        new Date(windowStart.getTime() - 3 * 60 * 60 * 1000),
+        new Date(windowStart.getTime() - 1),
+      ],
+    );
+
+    const performance = await agent
+      .get("/api/admin/dashboard/performance")
+      .query({ days: "7" })
+      .expect(200);
+    expect(performance.body.requests.first_response.count).toBe(1);
+    expect(performance.body.requests.first_response.average_seconds).toBeCloseTo(7_200, 3);
+    expect(performance.body.requests.resolution.count).toBe(1);
+    expect(performance.body.requests.resolution.average_seconds).toBeCloseTo(28_800, 3);
+
+    const detail = await agent.get(`/api/admin/permohonan/${String(legacy.body.id)}`).expect(200);
+    expect(detail.body.first_responded_at).toBeNull();
+    expect(detail.body.processed_at).toBeTruthy();
+  });
+
+  it("counts rejected requests and responded objections separately", async () => {
+    const rejected = await submit().expect(201);
+    const agent = await login();
+    await agent.post(`/api/admin/permohonan/${String(rejected.body.id)}/start`).expect(200);
+    await agent
+      .post(`/api/admin/permohonan/${String(rejected.body.id)}/reject`)
+      .send({ rejection_reason: "Informasi dikecualikan." })
+      .expect(200);
+
+    const objectionParent = await submit({
+      nik: "9999999999999999",
+      email: DRAFT.email,
+    }).expect(201);
+    const objection = await submitObjection(objectionParent).expect(201);
+    await agent.post(`/api/admin/keberatan/${String(objection.body.id)}/start`).expect(200);
+    await agent
+      .post(`/api/admin/keberatan/${String(objection.body.id)}/respond`)
+      .send({ admin_response: "Tanggapan akhir." })
+      .expect(200);
+
+    const performance = await agent
+      .get("/api/admin/dashboard/performance")
+      .query({ days: "30" })
+      .expect(200);
+    expect(performance.body.requests.resolution.count).toBe(1);
+    expect(performance.body.objections.resolution.count).toBe(1);
+    expect(performance.body.objections.first_response.count).toBe(1);
   });
 
   it("authenticates integration calls and validates drafts without writing", async () => {
@@ -688,9 +967,17 @@ describe("PPID API with real PostgreSQL", () => {
     expect(lookup.body.items[0].ticket_number).toBe(created.body.ticket_number);
     expect(lookup.body.items[0]).not.toHaveProperty("nik");
 
-    await integration("/information-requests/lookup")
+    const missing = await integration("/information-requests/lookup")
       .send({ ticket_number: "missing-ticket" })
-      .expect(200, { items: [], page: 1, page_size: 1, total_items: 0, total_pages: 0 });
+      .expect(200);
+    expect(missing.body).toEqual({
+      items: [],
+      server_now: expect.any(String),
+      page: 1,
+      page_size: 1,
+      total_items: 0,
+      total_pages: 0,
+    });
 
     const tickets: string[] = [];
     for (let index = 0; index < 6; index++) {
@@ -767,6 +1054,7 @@ describe("PPID API with real PostgreSQL", () => {
   it("supports integration public search and statistics after a decision", async () => {
     const submitted = await submit().expect(201);
     const agent = await login();
+    await agent.post(`/api/admin/permohonan/${String(submitted.body.id)}/start`).expect(200);
     await agent
       .post(`/api/admin/permohonan/${String(submitted.body.id)}/approve`)
       .field("admin_response", "Informasi tersedia untuk publik.")
@@ -785,10 +1073,16 @@ describe("PPID API with real PostgreSQL", () => {
     expect(statistics.body.information_requests).toEqual({
       total: 1,
       pending: 0,
+      in_progress: 0,
       approved: 1,
       rejected: 0,
     });
-    expect(statistics.body.objections).toEqual({ total: 0, pending: 0, responded: 0 });
+    expect(statistics.body.objections).toEqual({
+      total: 0,
+      pending: 0,
+      in_progress: 0,
+      responded: 0,
+    });
     await integration("/statistics").send({ unexpected: true }).expect(422);
   });
 });

@@ -57,6 +57,7 @@ export function toPublicStatusRead(request: InformationRequestEntity) {
     rincian_informasi: request.rincian_informasi,
     status: request.status,
     created_at: request.created_at,
+    first_responded_at: request.first_responded_at,
     processed_at: request.processed_at,
     admin_response: request.admin_response,
     rejection_reason: request.rejection_reason,
@@ -72,6 +73,7 @@ export function toAdminRequestSummary(request: InformationRequestEntity) {
     rincian_informasi: request.rincian_informasi,
     status: request.status,
     created_at: request.created_at,
+    first_responded_at: request.first_responded_at,
     processed_at: request.processed_at,
   };
 }
@@ -104,6 +106,8 @@ export function toAdminRequestDetail(request: InformationRequestEntity) {
     status: request.status,
     admin_response: request.admin_response,
     rejection_reason: request.rejection_reason,
+    first_responded_at: request.first_responded_at,
+    first_responded_by_user_id: request.first_responded_by_user_id,
     processed_at: request.processed_at,
     processed_by_user_id: request.processed_by_user_id,
     created_at: request.created_at,
@@ -123,6 +127,7 @@ export function toObjectionSummary(objection: ObjectionEntity) {
     jenis_keberatan: objection.jenis_keberatan,
     status: objection.status,
     created_at: objection.created_at,
+    first_responded_at: objection.first_responded_at,
     processed_at: objection.processed_at,
   };
 }
@@ -161,6 +166,8 @@ export function toObjectionDetail(objection: ObjectionEntity) {
     pernyataan_disetujui: objection.pernyataan_disetujui,
     status: objection.status,
     admin_response: objection.admin_response,
+    first_responded_at: objection.first_responded_at,
+    first_responded_by_user_id: objection.first_responded_by_user_id,
     processed_at: objection.processed_at,
     processed_by_user_id: objection.processed_by_user_id,
     created_at: objection.created_at,
