@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.contracts import QueryRequest
+from app.contracts import QueryRequest, RetrieveRequest
 from app.errors import DependencyFailure
-from app.query import QueryService
+from app.query import QueryService, RetrieveService
 
 
 async def tokens():
@@ -85,6 +85,60 @@ async def test_lightrag_no_results_failure_is_public_no_evidence() -> None:
         {"version": 1, "type": "references", "references": []},
         {"version": 1, "type": "done", "finishReason": "no_evidence"},
     ]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_returns_only_traceable_raw_chunks() -> None:
+    rag = AsyncMock()
+    rag.aquery_data.return_value = {
+        "status": "success",
+        "data": {
+            "chunks": [
+                {
+                    "content": "Berkas izin reklame reguler: desain dan foto lokasi.",
+                    "file_path": f"{'a' * 64}.txt",
+                    "chunk_id": "chunk-1",
+                },
+                {
+                    "content": "Ringkasan graf tanpa asal dokumen.",
+                    "file_path": "rhetorical-summary",
+                    "chunk_id": "chunk-2",
+                },
+                {
+                    "content": "Berkas izin reklame reguler: desain dan foto lokasi.",
+                    "file_path": f"{'a' * 64}.txt",
+                    "chunk_id": "chunk-1",
+                },
+            ]
+        },
+        "metadata": {},
+    }
+
+    response = await RetrieveService(20).retrieve(rag, RetrieveRequest(query="izin reklame", limit=5))
+
+    assert [chunk.documentKey for chunk in response.chunks] == ["a" * 64]
+    assert response.chunks[0].chunkId == "chunk-1"
+    assert response.chunks[0].rank == 0
+    assert response.dropped == 2
+    params = rag.aquery_data.await_args.args[1]
+    assert params.chunk_top_k == 5
+    assert params.enable_rerank is True
+
+
+@pytest.mark.asyncio
+async def test_retrieve_no_results_is_an_empty_success_but_failure_is_dependency_error() -> None:
+    rag = AsyncMock()
+    rag.aquery_data.return_value = {
+        "status": "failure",
+        "data": {},
+        "metadata": {"failure_reason": "no_results"},
+    }
+    response = await RetrieveService(20).retrieve(rag, RetrieveRequest(query="tidak ada"))
+    assert response.chunks == []
+
+    rag.aquery_data.return_value = {"status": "failure", "data": {}, "metadata": {}}
+    with pytest.raises(DependencyFailure):
+        await RetrieveService(20).retrieve(rag, RetrieveRequest(query="gagal"))
 
 
 @pytest.mark.asyncio

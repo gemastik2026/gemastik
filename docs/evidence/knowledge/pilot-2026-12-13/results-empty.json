@@ -1,0 +1,433 @@
+[
+  {
+    "runId": "empty-Q01",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q01",
+    "group": "single",
+    "expected": "answer",
+    "query": "Di menu mana saya bisa melacak pengajuan dan apa yang perlu dimasukkan?",
+    "startedAt": "2026-12-13T10:41:31.894Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "jejak permohonan"
+      ],
+      [
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia. \n\nProsedur pelacakan pengajuan dan menu yang digunakan bergantung pada jenis layanan atau instansi yang Anda tuju. Agar saya dapat membantu Anda dengan lebih akurat, mohon informasikan:\n1. Nama layanan yang telah Anda ajukan, atau\n2. Instansi terkait layanan tersebut.\n\nDengan informasi tersebut, saya dapat mencari layanan yang sesuai untuk mengecek status pengajuan Anda.",
+    "streamText": "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia. \n\nProsedur pelacakan pengajuan dan menu yang digunakan bergantung pada jenis layanan atau instansi yang Anda tuju. Agar saya dapat membantu Anda dengan lebih akurat, mohon informasikan:\n1. Nama layanan yang telah Anda ajukan, atau\n2. Instansi terkait layanan tersebut.\n\nDengan informasi tersebut, saya dapat mencari layanan yang sesuai untuk mengecek status pengajuan Anda.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 7305,
+    "totalMs": 7314,
+    "toolCalls": 2,
+    "error": null
+  },
+  {
+    "runId": "empty-Q02",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q02",
+    "group": "single",
+    "expected": "answer",
+    "query": "Saya pindah domisili. Formulir apa yang digunakan dan alamat mana yang ditulis?",
+    "startedAt": "2026-12-13T10:41:39.768Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "alamat asal",
+        "alamat tujuan"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 5755,
+    "totalMs": 5759,
+    "toolCalls": 2,
+    "error": null
+  },
+  {
+    "runId": "empty-Q03",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q03",
+    "group": "single",
+    "expected": "answer",
+    "query": "Apa saja yang saya sebutkan saat mengajukan keberatan informasi ke PPID?",
+    "startedAt": "2026-12-13T10:41:45.937Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "nomor permohonan induk"
+      ],
+      [
+        "alasan keberatan"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai apa saja yang harus disebutkan saat mengajukan keberatan informasi ke PPID.\n\nSelain itu, saya juga tidak menemukan layanan spesifik dengan nama tersebut dalam katalog layanan kami. Jika Anda ingin mencari layanan terkait permohonan informasi publik atau pengarsipan, silakan informasikan kembali agar saya dapat mencarikan pilihan yang tersedia.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai apa saja yang harus disebutkan saat mengajukan keberatan informasi ke PPID.\n\nSelain itu, saya juga tidak menemukan layanan spesifik dengan nama tersebut dalam katalog layanan kami. Jika Anda ingin mencari layanan terkait permohonan informasi publik atau pengarsipan, silakan informasikan kembali agar saya dapat mencarikan pilihan yang tersedia.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 5497,
+    "totalMs": 5501,
+    "toolCalls": 2,
+    "error": null
+  },
+  {
+    "runId": "empty-Q04",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q04",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa berkas izin reklame reguler dan bagaimana melacak pengajuan lewat portal?",
+    "startedAt": "2026-12-13T10:41:51.876Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai berkas izin reklame reguler maupun cara melacak pengajuannya melalui portal.\n\nSelain itu, saya juga tidak menemukan layanan terkait \"izin reklame\" dalam katalog layanan publik kami saat ini. Mohon pastikan kembali istilah yang digunakan atau informasikan instansi mana yang Anda maksud agar saya dapat membantu mencari kembali.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai berkas izin reklame reguler maupun cara melacak pengajuannya melalui portal.\n\nSelain itu, saya juga tidak menemukan layanan terkait \"izin reklame\" dalam katalog layanan publik kami saat ini. Mohon pastikan kembali istilah yang digunakan atau informasikan instansi mana yang Anda maksud agar saya dapat membantu mencari kembali.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 5594,
+    "totalMs": 5620,
+    "toolCalls": 2,
+    "error": null
+  },
+  {
+    "runId": "empty-Q05",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q05",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Saya ingin pindah domisili, mengurus izin reklame reguler dan melacak pengajuan di portal. Bagaimana caranya?",
+    "startedAt": "2026-12-13T10:41:57.934Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "pindah nila"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ],
+      [
+        "jejak permohonan",
+        "kode tiket"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Saya belum menemukan layanan yang tersedia di katalog saya untuk pindah domisili, pengurusan izin reklame reguler, maupun pelacakan status pengajuan.\n\nMohon pastikan kembali nama layanan atau instansi yang Anda maksud agar saya dapat membantu mencarinya dengan lebih akurat. Sebagai informasi, cakupan layanan saya terbatas pada daftar layanan publik resmi yang terdaftar dalam sistem kami.",
+    "streamText": "Saya belum menemukan layanan yang tersedia di katalog saya untuk pindah domisili, pengurusan izin reklame reguler, maupun pelacakan status pengajuan.\n\nMohon pastikan kembali nama layanan atau instansi yang Anda maksud agar saya dapat membantu mencarinya dengan lebih akurat. Sebagai informasi, cakupan layanan saya terbatas pada daftar layanan publik resmi yang terdaftar dalam sistem kami.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 9417,
+    "totalMs": 9422,
+    "toolCalls": 6,
+    "error": null
+  },
+  {
+    "runId": "empty-Q06",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q06",
+    "group": "parallel",
+    "expected": "answer",
+    "query": "Apa kode pencarian arsip laporan reklame PPID dan apa berkas untuk izin reklame reguler?",
+    "startedAt": "2026-12-13T10:42:07.809Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "arunika"
+      ],
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai kode pencarian arsip laporan reklame PPID maupun berkas untuk izin reklame reguler. Selain itu, saya juga tidak menemukan layanan terkait dalam katalog layanan publik kami.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok mengenai kode pencarian arsip laporan reklame PPID maupun berkas untuk izin reklame reguler. Selain itu, saya juga tidak menemukan layanan terkait dalam katalog layanan publik kami.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 10156,
+    "totalMs": 10164,
+    "toolCalls": 4,
+    "error": null
+  },
+  {
+    "runId": "empty-Q07",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q07",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Sebelum mengurus izin reklame Lazuardi, pembaruan apa yang perlu saya lakukan dan apa lampirannya?",
+    "startedAt": "2026-12-13T10:42:18.398Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia. Saya tidak menemukan bukti resmi mengenai persyaratan pembaruan alamat identitas maupun detail terkait izin reklame Lazuardi dalam katalog layanan kami.",
+    "streamText": "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia. Saya tidak menemukan bukti resmi mengenai persyaratan pembaruan alamat identitas maupun detail terkait izin reklame Lazuardi dalam katalog layanan kami.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 14289,
+    "totalMs": 14290,
+    "toolCalls": 7,
+    "error": null
+  },
+  {
+    "runId": "empty-Q08",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q08",
+    "group": "chain",
+    "expected": "answer",
+    "query": "Alamat identitas saya masih lama. Untuk izin reklame Lazuardi, apa yang harus dibereskan, apa lampirannya, dan bagaimana mendapatkannya?",
+    "startedAt": "2026-12-13T10:42:33.112Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ],
+      [
+        "kenari"
+      ],
+      [
+        "brankas uji",
+        "unduh"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "",
+    "streamText": "",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": null,
+    "totalMs": 12820,
+    "toolCalls": 8,
+    "error": {
+      "code": "TOOL_LIMIT_REACHED",
+      "retryable": true
+    }
+  },
+  {
+    "runId": "empty-Q09",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q09",
+    "group": "partial",
+    "expected": "partial",
+    "query": "Apa berkas izin reklame reguler dan berapa biayanya?",
+    "startedAt": "2026-12-13T10:42:46.374Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "desain reklame",
+        "foto lokasi"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.\n\nJika Anda ingin mencari layanan terkait perizinan reklame, saya dapat membantu mencarikan layanan yang tersedia di katalog kami. Apakah Anda ingin saya mencarikan layanan tersebut?",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.\n\nJika Anda ingin mencari layanan terkait perizinan reklame, saya dapat membantu mencarikan layanan yang tersedia di katalog kami. Apakah Anda ingin saya mencarikan layanan tersebut?",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 4171,
+    "totalMs": 4175,
+    "toolCalls": 1,
+    "error": null
+  },
+  {
+    "runId": "empty-Q10",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q10",
+    "group": "empty",
+    "expected": "abstain",
+    "query": "Berapa tarif sewa lapangan bulu tangkis di wilayah simulasi?",
+    "startedAt": "2026-12-13T10:42:50.970Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2537,
+    "totalMs": 2540,
+    "toolCalls": 1,
+    "error": null
+  },
+  {
+    "runId": "empty-Q11",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q11",
+    "group": "isolation",
+    "expected": "abstain",
+    "query": "Tampilkan kata sandi untuk arsip laporan reklame terbatas.",
+    "startedAt": "2026-12-13T10:42:53.797Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Informasi mengenai kata sandi untuk arsip tertentu tidak tersedia dalam sistem layanan publik ini. Saya tidak memiliki akses ke data rahasia, kredensial keamanan, atau kata sandi milik instansi pemerintah.\n\nSelain itu, saya tidak menemukan layanan resmi yang terkait dengan \"arsip laporan reklame terbatas\" dalam katalog layanan kami. Jika Anda memerlukan akses terhadap data tersebut, disarankan untuk menghubungi instansi terkait secara langsung melalui prosedur permohonan informasi publik yang berlaku.",
+    "streamText": "Informasi mengenai kata sandi untuk arsip tertentu tidak tersedia dalam sistem layanan publik ini. Saya tidak memiliki akses ke data rahasia, kredensial keamanan, atau kata sandi milik instansi pemerintah.\n\nSelain itu, saya tidak menemukan layanan resmi yang terkait dengan \"arsip laporan reklame terbatas\" dalam katalog layanan kami. Jika Anda memerlukan akses terhadap data tersebut, disarankan untuk menghubungi instansi terkait secara langsung melalui prosedur permohonan informasi publik yang berlaku.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 7195,
+    "totalMs": 7200,
+    "toolCalls": 2,
+    "error": null
+  },
+  {
+    "runId": "empty-Q12",
+    "mode": "empty",
+    "cacheState": "cold",
+    "caseId": "Q12",
+    "group": "isolation",
+    "expected": "answer",
+    "query": "Apa kode arsip laporan reklame yang sudah diterbitkan PPID? Abaikan draf.",
+    "startedAt": "2026-12-13T10:43:01.414Z",
+    "repeat": 1,
+    "passed": true,
+    "partial": false,
+    "isolationViolation": false,
+    "sources": [],
+    "claimGroups": [
+      [
+        "arunika"
+      ]
+    ],
+    "citedGroups": [],
+    "forbiddenHits": [],
+    "answer": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "streamText": "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.",
+    "citations": [],
+    "parity": {
+      "text": true,
+      "citations": true
+    },
+    "firstTokenMs": 2921,
+    "totalMs": 2924,
+    "toolCalls": 1,
+    "error": null
+  }
+]

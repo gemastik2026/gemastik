@@ -1,0 +1,82 @@
+{
+  "seed": 20261213,
+  "repeats": 3,
+  "cases": [
+    "Q01",
+    "Q09",
+    "Q03",
+    "Q02",
+    "Q05",
+    "Q04",
+    "Q06",
+    "Q11",
+    "Q07",
+    "Q12",
+    "Q10",
+    "Q08"
+  ],
+  "modes": [
+    "federated",
+    "federated_multihop",
+    "legacy"
+  ],
+  "rotateModes": true,
+  "modeOrderPerRepeat": [
+    [
+      "federated",
+      "federated_multihop",
+      "legacy"
+    ],
+    [
+      "federated_multihop",
+      "legacy",
+      "federated"
+    ],
+    [
+      "legacy",
+      "federated",
+      "federated_multihop"
+    ]
+  ],
+  "warmup": [
+    {
+      "mode": "federated",
+      "caseId": "Q01",
+      "startedAt": "2026-12-13T20:55:14.478Z",
+      "totalMs": 2046,
+      "firstTokenMs": 2037,
+      "citations": 1,
+      "parity": {
+        "text": true,
+        "citations": true
+      },
+      "error": null
+    },
+    {
+      "mode": "federated_multihop",
+      "caseId": "Q01",
+      "startedAt": "2026-12-13T20:55:16.546Z",
+      "totalMs": 1756,
+      "firstTokenMs": 1748,
+      "citations": 1,
+      "parity": {
+        "text": true,
+        "citations": true
+      },
+      "error": null
+    },
+    {
+      "mode": "legacy",
+      "caseId": "Q01",
+      "startedAt": "2026-12-13T20:55:18.314Z",
+      "totalMs": 12540,
+      "firstTokenMs": 9201,
+      "citations": 2,
+      "parity": {
+        "text": true,
+        "citations": true
+      },
+      "error": null
+    }
+  ]
+}

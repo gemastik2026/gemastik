@@ -1,23 +1,46 @@
 import { describe, expect, it, vi } from "vitest";
 import { KnowledgeRetrievalService } from "../../src/knowledge/knowledge-retrieval.service";
-import type { AdapterStreamEvent } from "../../src/lightrag/lightrag.contracts";
+import type { KnowledgeSpaceDescriptor } from "../../src/knowledge/knowledge-access.service";
 
 const SPACE_ID = "10000000-0000-4000-8000-000000000001";
 const GENERATION_ID = "20000000-0000-4000-8000-000000000001";
 const SOURCE_ID = "40000000-0000-4000-8000-000000000001";
 const REVISION_ID = "60000000-0000-4000-8000-000000000001";
 const DOCUMENT_KEY = "e".repeat(64);
+const CORRELATION = "70000000-0000-4000-8000-000000000001";
 
-function configService() {
+const descriptor: KnowledgeSpaceDescriptor = {
+  id: SPACE_ID,
+  alias: "layanan",
+  ownerScope: "institution",
+  institutionId: "30000000-0000-4000-8000-000000000001",
+  name: "Layanan",
+  institution: "Layanan",
+  topic: "Layanan resmi",
+};
+
+function configService(overrides: Record<string, unknown> = {}) {
   return {
     getOrThrow: () => ({
       LIGHTRAG_ADAPTER_URL: "http://lightrag.local",
       LIGHTRAG_SERVICE_TOKEN: "token",
       LIGHTRAG_SIGNING_SECRET: Buffer.alloc(32, 1).toString("base64"),
       LIGHTRAG_WORKSPACE_SECRET: undefined,
-      LIGHTRAG_QUERY_TIMEOUT_MS: 5_000,
+      LIGHTRAG_RESPONSE_INSTRUCTIONS: "Jawab.",
       LIGHTRAG_LEASE_TTL_SECONDS: 60,
-      LIGHTRAG_READ_LEASE_RENEW_MS: 60_000,
+      LIGHTRAG_READ_LEASE_RENEW_MS: 600_000,
+      KNOWLEDGE_MAX_ROUNDS: 3,
+      KNOWLEDGE_MAX_SPACES: 5,
+      KNOWLEDGE_MAX_CALLS: 12,
+      KNOWLEDGE_RETRIEVAL_CONCURRENCY: 2,
+      KNOWLEDGE_AI_PLANE_CONCURRENCY: 2,
+      KNOWLEDGE_RETRIEVE_TOP_K: 6,
+      KNOWLEDGE_RERANK_TOP_K: 4,
+      KNOWLEDGE_CONTEXT_CHUNKS: 12,
+      KNOWLEDGE_CONTEXT_CHAR_BUDGET: 12_000,
+      KNOWLEDGE_DEADLINE_MS: 20_000,
+      KNOWLEDGE_SYNTHESIS_RESERVE_MS: 2_000,
+      ...overrides,
     }),
   };
 }
@@ -65,52 +88,60 @@ function fakeDataSource() {
   };
 }
 
-function fakeClient(events: AdapterStreamEvent[]) {
-  return {
-    async *queryStream() {
-      for (const event of events) yield event;
-    },
-  };
-}
-
-function service(events: AdapterStreamEvent[]) {
+function service(client: Record<string, unknown>, overrides: Record<string, unknown> = {}) {
   const { dataSource, released } = fakeDataSource();
-  const client = fakeClient(events);
   return {
     released,
-    service: new KnowledgeRetrievalService(
+    retrieval: new KnowledgeRetrievalService(
       dataSource as never,
       client as never,
-      configService() as never,
+      {
+        authorizedSpaces: vi.fn(async () => [descriptor]),
+        authorize: vi.fn(async (ids: string[]) => new Set(ids)),
+      } as never,
+      configService(overrides) as never,
     ),
   };
 }
 
-describe("KnowledgeRetrievalService", () => {
-  it("streams a cited answer only after validating every document key", async () => {
+function claimingClient(documentKey = DOCUMENT_KEY, text = "Jawaban resmi.") {
+  return {
+    retrieve: vi.fn(async () => ({
+      apiVersion: "1" as const,
+      chunks: [{ chunkId: "chunk-1", documentKey, text, rank: 0 }],
+      dropped: 0,
+    })),
+    rerank: vi.fn(),
+    plan: vi.fn(),
+    synthesize: vi.fn(async () => ({
+      apiVersion: "1" as const,
+      sections: [
+        {
+          heading: "Jawaban",
+          claims: [{ text: "Jawaban berdasarkan bukti.", evidenceIds: ["e1"] }],
+        },
+      ],
+      limitations: [],
+    })),
+  };
+}
+
+describe("KnowledgeRetrievalService adaptive path", () => {
+  it("emits citations before the final text and releases the lease", async () => {
     const tokens: string[] = [];
     const citations: Array<Record<string, unknown>> = [];
-    const { service: retrieval, released } = service([
-      {
-        version: 1,
-        type: "references",
-        references: [{ referenceId: "1", documentKey: DOCUMENT_KEY }],
-      },
-      { version: 1, type: "token", delta: "Jawaban resmi." },
-      { version: 1, type: "done", finishReason: "stop" },
-    ]);
+    const { retrieval, released } = service(claimingClient());
 
     const result = await retrieval.answer({
       knowledgeSpaceIds: [SPACE_ID],
-      query: "Apa itu layanan?",
-      correlationId: "70000000-0000-4000-8000-000000000001",
+      query: "Apa itu layanan resmi?",
+      correlationId: CORRELATION,
       signal: new AbortController().signal,
       onToken: (delta) => tokens.push(delta),
       onCitation: (citation) => citations.push(citation),
     });
 
-    expect(result.text).toBe("Jawaban resmi.");
-    expect(tokens).toEqual(["Jawaban resmi."]);
+    expect(tokens).toEqual([result.text]);
     expect(citations).toEqual([
       expect.objectContaining({
         sourceId: SOURCE_ID,
@@ -123,47 +154,50 @@ describe("KnowledgeRetrievalService", () => {
         }),
       }),
     ]);
+    expect(result.diagnostics.mode).toBe("federated_multihop");
+    expect(result.diagnostics.extractiveFallback).toBe(false);
     expect(released).toEqual(["30000000-0000-4000-8000-000000000001"]);
   });
 
-  it("rejects a reference outside the leased generation manifest", async () => {
-    const { service: retrieval } = service([
-      {
-        version: 1,
-        type: "references",
-        references: [{ referenceId: "1", documentKey: "f".repeat(64) }],
-      },
-      { version: 1, type: "token", delta: "Bocor." },
-      { version: 1, type: "done", finishReason: "stop" },
-    ]);
+  it("rejects a foreign document key before emitting any token", async () => {
+    const tokens: string[] = [];
+    const { retrieval, released } = service(claimingClient("f".repeat(64)));
 
     await expect(
       retrieval.answer({
         knowledgeSpaceIds: [SPACE_ID],
-        query: "Apa itu layanan?",
-        correlationId: "70000000-0000-4000-8000-000000000002",
+        query: "Apa itu layanan resmi?",
+        correlationId: CORRELATION,
         signal: new AbortController().signal,
-        onToken: () => undefined,
+        onToken: (delta) => tokens.push(delta),
         onCitation: () => undefined,
       }),
     ).rejects.toMatchObject({ code: "SCOPE_VIOLATION" });
+    expect(tokens).toEqual([]);
+    expect(released).toEqual(["30000000-0000-4000-8000-000000000001"]);
   });
 
-  it("reports no evidence when LightRAG finishes without references", async () => {
-    const { service: retrieval } = service([
-      { version: 1, type: "references", references: [] },
-      { version: 1, type: "done", finishReason: "no_evidence" },
-    ]);
+  it("reports no evidence when retrieval returns no chunks", async () => {
+    const client = {
+      ...claimingClient(),
+      retrieve: vi.fn(async () => ({
+        apiVersion: "1" as const,
+        chunks: [],
+        dropped: 0,
+      })),
+    };
+    const { retrieval, released } = service(client, { KNOWLEDGE_MAX_ROUNDS: 1 });
 
     await expect(
       retrieval.answer({
         knowledgeSpaceIds: [SPACE_ID],
-        query: "Tidak ada",
-        correlationId: "70000000-0000-4000-8000-000000000003",
+        query: "Apa itu layanan resmi?",
+        correlationId: CORRELATION,
         signal: new AbortController().signal,
         onToken: () => undefined,
         onCitation: () => undefined,
       }),
     ).rejects.toMatchObject({ code: "RETRIEVAL_EMPTY" });
+    expect(released).toEqual(["30000000-0000-4000-8000-000000000001"]);
   });
 });

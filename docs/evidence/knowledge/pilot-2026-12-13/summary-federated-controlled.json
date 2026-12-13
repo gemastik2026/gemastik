@@ -1,0 +1,19 @@
+{
+  "federated-controlled": {
+    "samples": 12,
+    "passed": 0,
+    "passRate": 0,
+    "partial": 0,
+    "abstained": 0,
+    "docCoverageMean": 0.3888888888888889,
+    "citedClaimCoverageMean": 0.3888888888888889,
+    "citationPrecisionMean": 0.7083333333333334,
+    "isolationViolations": 0,
+    "parityFailures": 0,
+    "errors": 0,
+    "timeToFirstTextP50Ms": 1919,
+    "timeToFirstTextP95Ms": 2498,
+    "latencyP50Ms": 1926,
+    "latencyP95Ms": 2503
+  }
+}

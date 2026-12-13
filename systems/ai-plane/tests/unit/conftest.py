@@ -60,6 +60,8 @@ class _QueryParam:
     enable_rerank: bool = True
     include_references: bool = False
     user_prompt: str | None = None
+    chunk_top_k: int | None = None
+    top_k: int | None = None
 
 
 sys.modules["lightrag"].QueryParam = _QueryParam
