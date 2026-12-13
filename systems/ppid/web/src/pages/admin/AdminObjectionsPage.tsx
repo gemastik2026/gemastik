@@ -19,18 +19,40 @@ import {
 } from "@/components/ui/table";
 import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import { apiFetch, formatDate } from "@/lib/api";
+import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionSummary, PaginatedResponse } from "@/types/api";
 
 const PAGE_SIZE = 10;
 
+function responseDurationText(item: ObjectionSummary, nowMs: number): string {
+  if (item.first_responded_at) {
+    return formatDuration(durationSeconds(item.created_at, item.first_responded_at));
+  }
+  if (item.status === "pending") {
+    return `Menunggu ${formatDuration(
+      durationSeconds(item.created_at, new Date(nowMs).toISOString()),
+    )}`;
+  }
+  return "Tidak tercatat";
+}
+
+function resolutionDurationText(item: ObjectionSummary, nowMs: number): string {
+  if (item.processed_at) {
+    return formatDuration(durationSeconds(item.created_at, item.processed_at));
+  }
+  return `Berjalan ${formatDuration(
+    durationSeconds(item.created_at, new Date(nowMs).toISOString()),
+  )}`;
+}
+
 function ObjectionTable({
   items,
-  mode,
   returnTo,
+  nowMs,
 }: {
   items: ObjectionSummary[];
-  mode: "queue" | "history";
   returnTo: string;
+  nowMs: number;
 }) {
   return (
     <div className="hidden overflow-x-auto @min-[900px]:block">
@@ -41,8 +63,10 @@ function ObjectionTable({
             <TableHead>No. Permohonan</TableHead>
             <TableHead>Nama Pemohon</TableHead>
             <TableHead>Jenis Keberatan</TableHead>
-            {mode === "history" ? <TableHead>Status</TableHead> : null}
+            <TableHead>Status</TableHead>
             <TableHead>Tanggal Masuk</TableHead>
+            <TableHead>Waktu Respons</TableHead>
+            <TableHead>Penyelesaian</TableHead>
             <TableHead className="text-right">Aksi</TableHead>
           </TableRow>
         </TableHeader>
@@ -69,13 +93,17 @@ function ObjectionTable({
               <TableCell className="max-w-xs text-muted-foreground">
                 <p className="line-clamp-2">{item.jenis_keberatan}</p>
               </TableCell>
-              {mode === "history" ? (
-                <TableCell>
-                  <AdminStatusBadge kind="objection" status={item.status} />
-                </TableCell>
-              ) : null}
+              <TableCell>
+                <AdminStatusBadge kind="objection" status={item.status} />
+              </TableCell>
               <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                 {formatDate(item.created_at)}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                {responseDurationText(item, nowMs)}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                {resolutionDurationText(item, nowMs)}
               </TableCell>
               <TableCell className="text-right">
                 <Button asChild variant="ghost" size="sm">
@@ -95,12 +123,12 @@ function ObjectionTable({
 
 function ObjectionMobileCards({
   items,
-  mode,
   returnTo,
+  nowMs,
 }: {
   items: ObjectionSummary[];
-  mode: "queue" | "history";
   returnTo: string;
+  nowMs: number;
 }) {
   return (
     <div
@@ -118,9 +146,7 @@ function ObjectionMobileCards({
               >
                 {item.ticket_number}
               </Badge>
-              {mode === "history" ? (
-                <AdminStatusBadge kind="objection" status={item.status} />
-              ) : null}
+              <AdminStatusBadge kind="objection" status={item.status} />
             </div>
 
             <div className="flex flex-col gap-1">
@@ -131,6 +157,12 @@ function ObjectionMobileCards({
               <p className="line-clamp-3 text-sm text-muted-foreground">{item.jenis_keberatan}</p>
               <p className="text-sm text-muted-foreground">
                 Tanggal masuk: {formatDate(item.created_at)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Waktu respons: {responseDurationText(item, nowMs)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Penyelesaian: {resolutionDurationText(item, nowMs)}
               </p>
             </div>
 
@@ -153,22 +185,27 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
   const summary = useQueueSummaryOptional()?.summary ?? null;
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const search = searchParams.get("search") ?? "";
+  const queueStatus = searchParams.get("status") === "in_progress" ? "in_progress" : "pending";
+  const sort =
+    searchParams.get("sort") === "newest" ? "newest" : mode === "queue" ? "oldest" : "newest";
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [data, setData] = useState<PaginatedResponse<ObjectionSummary>>({ items: [], total: 0 });
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const status = mode === "queue" ? "pending" : "responded";
-  const requestKey = `${status}|${String(page)}|${search}|${String(refreshKey)}`;
+  const status = mode === "queue" ? queueStatus : "responded";
+  const requestKey = `${status}|${String(page)}|${search}|${sort}|${String(refreshKey)}`;
   const loading = loadedKey !== requestKey;
+  const nowMs = useServerNow(data.server_now);
   const returnTo = `${location.pathname}${location.search}`;
   const tabSearch = search ? `?search=${encodeURIComponent(search)}` : "";
 
   useEffect(() => {
     const controller = new AbortController();
-    const key = `${status}|${String(page)}|${search}|${String(refreshKey)}`;
+    const key = `${status}|${String(page)}|${search}|${sort}|${String(refreshKey)}`;
     const params = new URLSearchParams({
       status,
+      sort,
       page: String(page),
       page_size: String(PAGE_SIZE),
     });
@@ -198,19 +235,23 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
     return () => {
       controller.abort();
     };
-  }, [page, search, status, refreshKey]);
+  }, [page, search, sort, status, refreshKey]);
 
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const emptyMessage = search
     ? "Keberatan tidak ditemukan."
     : mode === "queue"
-      ? "Tidak ada keberatan dalam antrean."
+      ? queueStatus === "in_progress"
+        ? "Tidak ada keberatan yang sedang diproses."
+        : "Tidak ada keberatan dalam antrean."
       : "Belum ada riwayat keberatan.";
   const scopeTotal =
     summary === null
       ? null
       : mode === "queue"
-        ? summary.objections_pending
+        ? queueStatus === "in_progress"
+          ? summary.objections_in_progress
+          : summary.objections_pending
         : summary.objections_responded;
   const countText = search
     ? scopeTotal === null
@@ -220,14 +261,27 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
         Math.min(page * PAGE_SIZE, data.total),
       )} dari ${String(data.total)} keberatan`;
 
+  const queueTabLink = (statusValue: "pending" | "in_progress") => {
+    const next = new URLSearchParams();
+    if (search) next.set("search", search);
+    next.set("status", statusValue);
+    next.set("sort", "oldest");
+    return `/admin/keberatan/antrian?${next.toString()}`;
+  };
+
   const submitSearch = (event: SyntheticEvent) => {
     event.preventDefault();
 
     const term = searchInputRef.current?.value.trim() ?? "";
-    const next = new URLSearchParams({ page: "1" });
+    const next = new URLSearchParams();
     if (term) {
       next.set("search", term);
     }
+    if (mode === "queue") {
+      next.set("status", queueStatus);
+      next.set("sort", sort);
+    }
+    next.set("page", "1");
     setError(null);
     setSearchParams(next);
   };
@@ -239,13 +293,21 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
     setSearchParams(next);
   };
 
+  const changeSort = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("sort", value);
+    next.set("page", "1");
+    setError(null);
+    setSearchParams(next);
+  };
+
   return (
     <div className="flex flex-col gap-4 py-1 md:gap-5 md:py-2">
       <PageHeader
         title={mode === "queue" ? "Antrian Keberatan" : "Riwayat Keberatan"}
         description={
           mode === "queue"
-            ? "Keberatan yang menunggu tanggapan Atasan PPID."
+            ? "Keberatan yang menunggu atau sedang ditangani Atasan PPID."
             : "Keberatan yang telah selesai ditanggapi."
         }
       />
@@ -263,7 +325,9 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                     label: "Antrean",
                     to: `/admin/keberatan/antrian${tabSearch}`,
                     active: mode === "queue",
-                    count: summary?.objections_pending,
+                    count: summary
+                      ? summary.objections_pending + summary.objections_in_progress
+                      : null,
                   },
                   {
                     label: "Riwayat",
@@ -291,6 +355,42 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                 <Button type="submit">Cari</Button>
               </form>
             </div>
+
+            {mode === "queue" ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <CollectionTabs
+                  ariaLabel="Status antrean keberatan"
+                  tabs={[
+                    {
+                      label: "Menunggu",
+                      to: queueTabLink("pending"),
+                      active: queueStatus === "pending",
+                      count: summary?.objections_pending,
+                    },
+                    {
+                      label: "Sedang Diproses",
+                      to: queueTabLink("in_progress"),
+                      active: queueStatus === "in_progress",
+                      count: summary?.objections_in_progress,
+                    },
+                  ]}
+                />
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span>Urutan</span>
+                  <select
+                    aria-label="Urutan antrean keberatan"
+                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                    value={sort}
+                    onChange={(event) => {
+                      changeSort(event.target.value);
+                    }}
+                  >
+                    <option value="oldest">Menunggu terlama</option>
+                    <option value="newest">Terbaru</option>
+                  </select>
+                </label>
+              </div>
+            ) : null}
           </div>
         }
         error={
@@ -349,8 +449,8 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
         }
       >
         <div>
-          <ObjectionTable items={data.items} mode={mode} returnTo={returnTo} />
-          <ObjectionMobileCards items={data.items} mode={mode} returnTo={returnTo} />
+          <ObjectionTable items={data.items} returnTo={returnTo} nowMs={nowMs} />
+          <ObjectionMobileCards items={data.items} returnTo={returnTo} nowMs={nowMs} />
         </div>
       </CollectionShell>
     </div>

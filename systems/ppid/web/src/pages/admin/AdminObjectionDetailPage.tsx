@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, Download, FileText } from "lucide-react";
+import { ArrowLeft, Download, FileText, Play } from "lucide-react";
 import { MetadataCard } from "@/components/admin/metadata-card";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminStatusBadge } from "@/components/admin/status-badge";
@@ -20,6 +20,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api";
+import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionDetail, ObjectionFile } from "@/types/api";
 import { toast } from "sonner";
 
@@ -65,6 +66,7 @@ export default function AdminObjectionDetailPage() {
   const [adminResponse, setAdminResponse] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [responseAttempted, setResponseAttempted] = useState(false);
 
@@ -97,6 +99,26 @@ export default function AdminObjectionDetailPage() {
 
   const responseError =
     responseAttempted && !adminResponse.trim() ? "Tanggapan tertulis wajib diisi." : null;
+  const nowMs = useServerNow(objection?.server_now);
+
+  const handleStart = async () => {
+    setActionError(null);
+    setStarting(true);
+
+    try {
+      const updated = await apiFetch<ObjectionDetail>(`/api/admin/keberatan/${id}/start`, {
+        method: "POST",
+      });
+      setObjection(updated);
+      queueSummary?.refresh();
+      toast.success("Keberatan mulai diproses.");
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Proses gagal dimulai.");
+      setRefreshKey((value) => value + 1);
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const files = objection?.berkas_items?.length
     ? objection.berkas_items
@@ -251,6 +273,24 @@ export default function AdminObjectionDetailPage() {
         <div className="flex min-w-0 flex-col gap-5 @min-[1000px]:sticky @min-[1000px]:top-20 @min-[1000px]:self-start">
           <MetadataCard title="Tindakan">
             {objection.status === "pending" ? (
+              <div className="flex flex-col gap-3">
+                <Button
+                  className="w-full"
+                  onClick={() => void handleStart()}
+                  disabled={starting || submitting}
+                >
+                  {starting ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Play data-icon="inline-start" />
+                  )}
+                  {starting ? "Memulai..." : "Mulai Proses"}
+                </Button>
+                <p className="text-sm text-muted-foreground">
+                  Tanggapan tersedia setelah proses dimulai.
+                </p>
+              </div>
+            ) : objection.status === "in_progress" ? (
               <Button
                 className="w-full"
                 onClick={() => {
@@ -258,6 +298,7 @@ export default function AdminObjectionDetailPage() {
                   setResponseAttempted(false);
                   setDialogOpen(true);
                 }}
+                disabled={starting || submitting}
               >
                 Berikan Tanggapan
               </Button>
@@ -275,11 +316,52 @@ export default function AdminObjectionDetailPage() {
                 value={formatDate(objection.created_at, { dateStyle: "long", timeStyle: "short" })}
               />
               <DetailItem
+                label="Mulai diproses"
+                value={
+                  objection.first_responded_at
+                    ? formatDate(objection.first_responded_at, {
+                        dateStyle: "long",
+                        timeStyle: "short",
+                      })
+                    : objection.status === "pending"
+                      ? "Belum diproses"
+                      : "Tidak tercatat"
+                }
+              />
+              <DetailItem
                 label="Ditanggapi"
-                value={formatDate(objection.processed_at, {
-                  dateStyle: "long",
-                  timeStyle: "short",
-                })}
+                value={
+                  objection.processed_at
+                    ? formatDate(objection.processed_at, {
+                        dateStyle: "long",
+                        timeStyle: "short",
+                      })
+                    : "Berjalan"
+                }
+              />
+              <DetailItem
+                label="Waktu respons pertama"
+                value={
+                  objection.first_responded_at
+                    ? formatDuration(
+                        durationSeconds(objection.created_at, objection.first_responded_at),
+                      )
+                    : objection.status === "pending"
+                      ? `Menunggu ${formatDuration(
+                          durationSeconds(objection.created_at, new Date(nowMs).toISOString()),
+                        )}`
+                      : "Tidak tercatat"
+                }
+              />
+              <DetailItem
+                label="Waktu penyelesaian"
+                value={
+                  objection.processed_at
+                    ? formatDuration(durationSeconds(objection.created_at, objection.processed_at))
+                    : `Berjalan ${formatDuration(
+                        durationSeconds(objection.created_at, new Date(nowMs).toISOString()),
+                      )}`
+                }
               />
               <DetailItem
                 label="Diperbarui"

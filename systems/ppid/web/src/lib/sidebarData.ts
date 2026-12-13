@@ -6,8 +6,8 @@ export interface SidebarLink {
   icon: SidebarLinkIcon;
   /** Prefix used to highlight the module while browsing its queue, history, or detail pages. */
   matchPath: string;
-  /** Dashboard summary field used for the queue counter badge. */
-  queueKey?: "pending" | "objections_pending";
+  /** Dashboard summary fields summed into the open-ticket counter badge. */
+  queueKeys?: Array<"pending" | "in_progress" | "objections_pending" | "objections_in_progress">;
 }
 
 export const sidebarLinks: SidebarLink[] = [
@@ -22,14 +22,14 @@ export const sidebarLinks: SidebarLink[] = [
     url: "/admin/permohonan/antrian",
     icon: "clipboard",
     matchPath: "/admin/permohonan",
-    queueKey: "pending",
+    queueKeys: ["pending", "in_progress"],
   },
   {
     title: "Keberatan",
     url: "/admin/keberatan/antrian",
     icon: "warning",
     matchPath: "/admin/keberatan",
-    queueKey: "objections_pending",
+    queueKeys: ["objections_pending", "objections_in_progress"],
   },
 ];
 

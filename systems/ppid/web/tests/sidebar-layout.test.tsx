@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+﻿import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "@/lib/api";
+import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import LayoutSidebar from "@/layouts/LayoutSidebar";
 
-const { apiFetchMock } = vi.hoisted(() => ({
+const { apiFetchMock, logoutMock } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
+  logoutMock: vi.fn(),
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
@@ -14,7 +16,7 @@ vi.mock("@/contexts/AuthContext", () => ({
     isAuthenticated: true,
     isLoading: false,
     login: vi.fn(),
-    logout: vi.fn().mockResolvedValue(undefined),
+    logout: logoutMock,
   }),
 }));
 
@@ -30,10 +32,12 @@ vi.mock("@/lib/api", async () => {
 const summaryFixture = {
   total: 12,
   pending: 5,
+  in_progress: 0,
   approved: 4,
   rejected: 3,
   objections_total: 6,
   objections_pending: 2,
+  objections_in_progress: 0,
   objections_responded: 4,
 };
 
@@ -90,11 +94,23 @@ beforeEach(() => {
   setViewportWidth(1024);
   apiFetchMock.mockReset();
   apiFetchMock.mockResolvedValue(summaryFixture);
+  logoutMock.mockReset();
+  logoutMock.mockResolvedValue(undefined);
 });
 
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="location-probe">{`${location.pathname}${location.search}`}</output>;
+}
+
+/** Exposes the shared queue summary so a test can prove a logout clears the cached counters. */
+function QueueProbe() {
+  const queueSummary = useQueueSummaryOptional();
+  return (
+    <output data-testid="queue-probe">
+      {queueSummary?.summary ? String(queueSummary.summary.total) : "kosong"}
+    </output>
+  );
 }
 
 function renderLayout(initialEntries: string[] = ["/admin"]) {
@@ -103,7 +119,16 @@ function renderLayout(initialEntries: string[] = ["/admin"]) {
       <LocationProbe />
       <Routes>
         <Route element={<LayoutSidebar />}>
-          <Route index path="/admin" element={<h1 data-slot="page-heading">Beranda</h1>} />
+          <Route
+            index
+            path="/admin"
+            element={
+              <>
+                <QueueProbe />
+                <h1 data-slot="page-heading">Beranda</h1>
+              </>
+            }
+          />
           <Route
             path="/admin/permohonan/antrian"
             element={<h1 data-slot="page-heading">Antrian Permohonan</h1>}
@@ -126,6 +151,13 @@ function sidebarContainer() {
   return document.querySelector('[data-slot="sidebar"][data-state]');
 }
 
+function openAccountMenu() {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Menu akun" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+}
+
 describe("admin sidebar layout", () => {
   it("renders the header identity, three direct links, active marker, and queue counters", async () => {
     renderLayout(["/admin/permohonan/antrian?page=2&search=Siti"]);
@@ -133,17 +165,67 @@ describe("admin sidebar layout", () => {
     expect(screen.getByText("PPID Kabupaten Bojonegoro")).toBeInTheDocument();
     expect(screen.getByText("Sistem internal")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Menu akun" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Keluar Sesi" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Keluar Sesi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Keluar Sesi" })).not.toBeInTheDocument();
 
-    const permohonan = await screen.findByRole("link", { name: "Permohonan, 5 menunggu" });
+    const permohonan = await screen.findByRole("link", { name: "Permohonan, 5 terbuka" });
     expect(permohonan).toHaveAttribute("href", "/admin/permohonan/antrian");
     expect(permohonan).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByRole("link", { name: "Keberatan, 2 menunggu" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Keberatan, 2 terbuka" })).toHaveAttribute(
       "href",
       "/admin/keberatan/antrian",
     );
     expect(screen.getByRole("link", { name: "Beranda" })).toHaveAttribute("href", "/admin");
     expect(permohonan).not.toHaveAttribute("aria-expanded");
+  });
+
+  it("keeps a single logout option inside the account menu and redirects to the login page", async () => {
+    let finishLogout: (() => void) | undefined;
+    logoutMock.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishLogout = resolve;
+        }),
+    );
+
+    renderLayout();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("queue-probe")).toHaveTextContent("12");
+    });
+    expect(screen.queryByRole("button", { name: "Keluar Sesi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Keluar Sesi" })).not.toBeInTheDocument();
+
+    openAccountMenu();
+
+    const logoutOptions = await screen.findAllByRole("menuitem", { name: "Keluar Sesi" });
+    expect(logoutOptions).toHaveLength(1);
+
+    fireEvent.click(logoutOptions[0]);
+
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.getByTestId("queue-probe")).toHaveTextContent("kosong");
+    });
+    expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin");
+
+    finishLogout?.();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/admin/login");
+    });
+  });
+
+  it("exposes the logout option only through the account menu on mobile too", async () => {
+    setViewportWidth(360);
+    renderLayout();
+
+    expect(screen.queryByRole("button", { name: "Keluar Sesi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Keluar Sesi" })).not.toBeInTheDocument();
+
+    openAccountMenu();
+
+    expect(await screen.findAllByRole("menuitem", { name: "Keluar Sesi" })).toHaveLength(1);
   });
 
   it("toggles the desktop sidebar between expanded and icon modes without touching the URL", async () => {
@@ -201,10 +283,10 @@ describe("admin sidebar layout", () => {
 
     expect(sidebarContainer()).toHaveAttribute("data-state", "collapsed");
 
-    const permohonan = await screen.findByRole("link", { name: "Permohonan, 5 menunggu" });
+    const permohonan = await screen.findByRole("link", { name: "Permohonan, 5 terbuka" });
     fireEvent.focus(permohonan);
 
-    expect(await screen.findByText("Permohonan · 5 menunggu")).toBeInTheDocument();
+    expect(await screen.findByText("Permohonan · 5 terbuka")).toBeInTheDocument();
   });
 
   it("shows a zero queue counter when the API reports zero", async () => {
@@ -215,8 +297,8 @@ describe("admin sidebar layout", () => {
     });
     renderLayout();
 
-    expect(await screen.findByRole("link", { name: "Permohonan, 0 menunggu" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Keberatan, 0 menunggu" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Permohonan, 0 terbuka" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Keberatan, 0 terbuka" })).toBeInTheDocument();
   });
 
   it("keeps navigation usable without counters when the summary request fails", async () => {
@@ -224,7 +306,7 @@ describe("admin sidebar layout", () => {
     renderLayout(["/admin"]);
 
     expect(await screen.findByRole("link", { name: "Permohonan" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Permohonan, \d+ menunggu/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Permohonan, \d+ terbuka/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("link", { name: "Permohonan" }));
 
@@ -258,9 +340,9 @@ describe("admin sidebar layout", () => {
     expect(within(dialog).getByText("Menu utama")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Tutup menu" })).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Beranda" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Permohonan, 5 menunggu" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Permohonan, 5 terbuka" })).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole("link", { name: "Permohonan, 5 menunggu" }));
+    fireEvent.click(within(dialog).getByRole("link", { name: "Permohonan, 5 terbuka" }));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

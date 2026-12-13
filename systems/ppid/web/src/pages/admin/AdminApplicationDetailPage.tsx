@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, Download, FileText } from "lucide-react";
+import { ArrowLeft, Download, FileText, Play } from "lucide-react";
 import { MetadataCard } from "@/components/admin/metadata-card";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminStatusBadge } from "@/components/admin/status-badge";
@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api";
+import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ApplicationDetail, ApplicationFile } from "@/types/api";
 import { toast } from "sonner";
 
@@ -126,6 +127,7 @@ export default function AdminApplicationDetailPage() {
   const [rejectionReason, setRejectionReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [approveAttempted, setApproveAttempted] = useState(false);
   const [rejectAttempted, setRejectAttempted] = useState(false);
@@ -178,6 +180,26 @@ export default function AdminApplicationDetailPage() {
       : null;
   const rejectionReasonError =
     rejectAttempted && !rejectionReason.trim() ? "Alasan penolakan wajib diisi." : null;
+  const nowMs = useServerNow(application?.server_now);
+
+  const handleStart = async () => {
+    setActionError(null);
+    setStarting(true);
+
+    try {
+      const updated = await apiFetch<ApplicationDetail>(`/api/admin/permohonan/${id}/start`, {
+        method: "POST",
+      });
+      setApplication(updated);
+      queueSummary?.refresh();
+      toast.success("Permohonan mulai diproses.");
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Proses gagal dimulai.");
+      setRefreshKey((value) => value + 1);
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const handleDownload = async (file: ApplicationFile) => {
     setDownloadingId(file.id);
@@ -404,12 +426,27 @@ export default function AdminApplicationDetailPage() {
           <MetadataCard title="Tindakan">
             {application.status === "pending" ? (
               <div className="flex flex-col gap-3">
+                <Button onClick={() => void handleStart()} disabled={starting || submitting}>
+                  {starting ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Play data-icon="inline-start" />
+                  )}
+                  {starting ? "Memulai..." : "Mulai Proses"}
+                </Button>
+                <p className="text-sm text-muted-foreground">
+                  Setujui atau tolak tersedia setelah proses dimulai.
+                </p>
+              </div>
+            ) : application.status === "in_progress" ? (
+              <div className="flex flex-col gap-3">
                 <Button
                   onClick={() => {
                     setActionError(null);
                     setApproveAttempted(false);
                     setApproveOpen(true);
                   }}
+                  disabled={starting || submitting}
                 >
                   Setujui
                 </Button>
@@ -420,6 +457,7 @@ export default function AdminApplicationDetailPage() {
                     setRejectAttempted(false);
                     setRejectOpen(true);
                   }}
+                  disabled={starting || submitting}
                 >
                   Tolak
                 </Button>
@@ -441,11 +479,54 @@ export default function AdminApplicationDetailPage() {
                 })}
               />
               <DetailItem
-                label="Diproses"
-                value={formatDate(application.processed_at, {
-                  dateStyle: "long",
-                  timeStyle: "short",
-                })}
+                label="Mulai diproses"
+                value={
+                  application.first_responded_at
+                    ? formatDate(application.first_responded_at, {
+                        dateStyle: "long",
+                        timeStyle: "short",
+                      })
+                    : application.status === "pending"
+                      ? "Belum diproses"
+                      : "Tidak tercatat"
+                }
+              />
+              <DetailItem
+                label="Selesai"
+                value={
+                  application.processed_at
+                    ? formatDate(application.processed_at, {
+                        dateStyle: "long",
+                        timeStyle: "short",
+                      })
+                    : "Berjalan"
+                }
+              />
+              <DetailItem
+                label="Waktu respons pertama"
+                value={
+                  application.first_responded_at
+                    ? formatDuration(
+                        durationSeconds(application.created_at, application.first_responded_at),
+                      )
+                    : application.status === "pending"
+                      ? `Menunggu ${formatDuration(
+                          durationSeconds(application.created_at, new Date(nowMs).toISOString()),
+                        )}`
+                      : "Tidak tercatat"
+                }
+              />
+              <DetailItem
+                label="Waktu penyelesaian"
+                value={
+                  application.processed_at
+                    ? formatDuration(
+                        durationSeconds(application.created_at, application.processed_at),
+                      )
+                    : `Berjalan ${formatDuration(
+                        durationSeconds(application.created_at, new Date(nowMs).toISOString()),
+                      )}`
+                }
               />
               <DetailItem
                 label="Diperbarui"

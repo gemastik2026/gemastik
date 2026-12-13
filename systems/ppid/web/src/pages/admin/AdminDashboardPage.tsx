@@ -22,10 +22,18 @@ import {
   FileText,
   MessageSquareWarning,
   RefreshCcw,
+  Timer,
   XCircle,
 } from "lucide-react";
 import { apiFetch, formatDate } from "@/lib/api";
-import type { ApplicationSummary, DashboardActivityPoint, DashboardStats } from "@/types/api";
+import { formatDuration } from "@/lib/duration";
+import type {
+  ApplicationSummary,
+  DashboardActivityPoint,
+  DashboardPerformance,
+  DashboardStats,
+  ServicePerformance,
+} from "@/types/api";
 import { PageHeader } from "@/components/admin/page-header";
 import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 
@@ -55,10 +63,12 @@ import StatusBadge from "@/components/StatusBadge";
 const emptyStats: DashboardStats = {
   total: 0,
   pending: 0,
+  in_progress: 0,
   approved: 0,
   rejected: 0,
   objections_total: 0,
   objections_pending: 0,
+  objections_in_progress: 0,
   objections_responded: 0,
 };
 
@@ -76,6 +86,13 @@ const metricCards = [
     description: "Perlu segera ditindaklanjuti",
     icon: Clock3,
     iconClassName: "bg-muted text-muted-foreground",
+  },
+  {
+    key: "in_progress",
+    title: "Permohonan Sedang Diproses",
+    description: "Sudah mulai ditangani petugas",
+    icon: Timer,
+    iconClassName: "bg-accent text-primary",
   },
   {
     key: "approved",
@@ -106,6 +123,13 @@ const metricCards = [
     iconClassName: "bg-muted text-muted-foreground",
   },
   {
+    key: "objections_in_progress",
+    title: "Keberatan Sedang Diproses",
+    description: "Sudah mulai ditangani Atasan PPID",
+    icon: Timer,
+    iconClassName: "bg-accent text-primary",
+  },
+  {
     key: "objections_responded",
     title: "Keberatan Ditanggapi",
     description: "Keberatan selesai ditanggapi",
@@ -128,6 +152,12 @@ const distributionMeta = [
     badgeClassName: "bg-transparent text-muted-foreground",
   },
   {
+    name: "Sedang Diproses",
+    key: "in_progress",
+    color: "var(--chart-2)",
+    badgeClassName: "bg-accent text-primary",
+  },
+  {
     name: "Disetujui",
     key: "approved",
     color: "var(--primary)",
@@ -141,7 +171,7 @@ const distributionMeta = [
   },
 ] as const satisfies Array<{
   name: string;
-  key: keyof Pick<DashboardStats, "pending" | "approved" | "rejected">;
+  key: keyof Pick<DashboardStats, "pending" | "in_progress" | "approved" | "rejected">;
   color: string;
   badgeClassName: string;
 }>;
@@ -156,22 +186,36 @@ function PriorityQueueLinks({
   const items = [
     {
       label: "Permohonan menunggu",
-      description: "Buka antrean permohonan",
+      description: "Belum mulai diproses",
       value: stats?.pending,
-      to: "/admin/permohonan/antrian",
+      to: "/admin/permohonan/antrian?status=pending&sort=oldest",
       icon: ClipboardList,
     },
     {
+      label: "Permohonan sedang diproses",
+      description: "Sudah mulai ditangani petugas",
+      value: stats?.in_progress,
+      to: "/admin/permohonan/antrian?status=in_progress&sort=oldest",
+      icon: Timer,
+    },
+    {
       label: "Keberatan menunggu",
-      description: "Buka antrean keberatan",
+      description: "Belum mulai ditanggapi",
       value: stats?.objections_pending,
-      to: "/admin/keberatan/antrian",
+      to: "/admin/keberatan/antrian?status=pending&sort=oldest",
       icon: MessageSquareWarning,
+    },
+    {
+      label: "Keberatan sedang diproses",
+      description: "Sudah mulai ditangani Atasan PPID",
+      value: stats?.objections_in_progress,
+      to: "/admin/keberatan/antrian?status=in_progress&sort=oldest",
+      icon: Timer,
     },
   ] as const;
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2" aria-busy={loading}>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-busy={loading}>
       {items.map(({ label, description, value, to, icon: Icon }) => (
         <Link
           key={to}
@@ -379,6 +423,129 @@ function DashboardRecentRequests({
   );
 }
 
+function metricText(metric: ServicePerformance["first_response"]): string {
+  if (metric.count === 0 || metric.average_seconds === null) return "Belum ada data";
+  return `${formatDuration(metric.average_seconds)} · ${String(metric.count)} tiket`;
+}
+
+function ServicePerformanceCard({
+  title,
+  description,
+  performance,
+}: {
+  title: string;
+  description: string;
+  performance: ServicePerformance;
+}) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4 md:p-5">
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+            Rata-rata respons pertama
+          </dt>
+          <dd className="mt-1 text-lg font-semibold text-foreground">
+            {metricText(performance.first_response)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+            Rata-rata penyelesaian
+          </dt>
+          <dd className="mt-1 text-lg font-semibold text-foreground">
+            {metricText(performance.resolution)}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+function PerformanceSection({
+  isLoading,
+  error,
+  data,
+  days,
+  onDaysChange,
+  onRetry,
+}: {
+  isLoading: boolean;
+  error: string | null;
+  data: DashboardPerformance | null;
+  days: 7 | 30 | 90;
+  onDaysChange: (days: 7 | 30 | 90) => void;
+  onRetry: () => void;
+}) {
+  return (
+    <Card className="shadow-none">
+      <CardHeader className="gap-4 border-b">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 flex-col gap-2">
+            <CardTitle>Kinerja Pelayanan</CardTitle>
+            <CardDescription>
+              Berdasarkan tanggal respons pertama atau penyelesaian.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Periode kinerja">
+            {([7, 30, 90] as const).map((option) => (
+              <Button
+                key={option}
+                type="button"
+                size="sm"
+                variant={days === option ? "default" : "outline"}
+                aria-pressed={days === option}
+                onClick={() => {
+                  onDaysChange(option);
+                }}
+              >
+                {option} hari terakhir
+              </Button>
+            ))}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-5">
+        {error ? (
+          <Alert variant="destructive">
+            <AlertCircle />
+            <AlertTitle>Statistik kinerja gagal dimuat</AlertTitle>
+            <AlertDescription>
+              <p>{error}</p>
+              <div className="mt-3">
+                <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                  <RefreshCcw data-icon="inline-start" />
+                  Coba lagi
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        ) : isLoading || !data ? (
+          <div className="grid gap-4 lg:grid-cols-2" role="status" aria-live="polite">
+            <span className="sr-only">Memuat statistik kinerja</span>
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ServicePerformanceCard
+              title="Permohonan Informasi"
+              description="Rata-rata dari tiket yang memiliki catatan waktu valid."
+              performance={data.requests}
+            />
+            <ServicePerformanceCard
+              title="Keberatan"
+              description="Rata-rata dari tiket yang memiliki catatan waktu valid."
+              performance={data.objections}
+            />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function AdminDashboardPage() {
   const queueSummary = useQueueSummaryOptional();
   const [ownStats, setOwnStats] = useState<DashboardStats | null>(null);
@@ -389,6 +556,10 @@ export default function AdminDashboardPage() {
   const [loadedKey, setLoadedKey] = useState<number | null>(null);
   const [contentError, setContentError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [performanceDays, setPerformanceDays] = useState<7 | 30 | 90>(30);
+  const [performance, setPerformance] = useState<DashboardPerformance | null>(null);
+  const [performanceLoadedKey, setPerformanceLoadedKey] = useState<string | null>(null);
+  const [performanceError, setPerformanceError] = useState<string | null>(null);
 
   const stats = queueSummary ? queueSummary.summary : ownStats;
   const summaryLoading = queueSummary
@@ -397,6 +568,8 @@ export default function AdminDashboardPage() {
   const contentLoading = loadedKey !== refreshKey;
   const loading = summaryLoading || contentLoading;
   const error = queueSummary?.error ?? summaryError ?? contentError;
+  const performanceKey = `${String(refreshKey)}:${String(performanceDays)}`;
+  const performanceLoading = performanceLoadedKey !== performanceKey;
 
   useEffect(() => {
     if (queueSummary) return;
@@ -454,9 +627,40 @@ export default function AdminDashboardPage() {
     };
   }, [refreshKey]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const key = `${String(refreshKey)}:${String(performanceDays)}`;
+
+    apiFetch<DashboardPerformance>(
+      `/api/admin/dashboard/performance?days=${String(performanceDays)}`,
+      { signal: controller.signal },
+    )
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        setPerformance(next);
+        setPerformanceError(null);
+      })
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) return;
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setPerformance(null);
+        setPerformanceError(
+          caught instanceof Error ? caught.message : "Statistik kinerja gagal dimuat.",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPerformanceLoadedKey(key);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [performanceDays, refreshKey]);
+
   const retry = () => {
     setSummaryError(null);
     setContentError(null);
+    setPerformanceError(null);
     queueSummary?.refresh();
     setRefreshKey((value) => value + 1);
   };
@@ -491,154 +695,160 @@ export default function AdminDashboardPage() {
         </Alert>
       ) : null}
 
-      {!error ? (
-        <>
-          <PriorityQueueLinks loading={summaryLoading} stats={stats} />
+      <PriorityQueueLinks loading={summaryLoading} stats={stats} />
 
-          <DashboardMetricGrid loading={loading} stats={stats ?? emptyStats} />
+      <DashboardMetricGrid loading={loading} stats={stats ?? emptyStats} />
 
-          <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-            <Card className="shadow-none">
-              <CardHeader>
-                <CardTitle>Aktivitas 30 Hari Terakhir</CardTitle>
-                <CardDescription>
-                  Tren jumlah permohonan dan keberatan yang masuk setiap hari.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {loading ? (
-                  <DashboardChartSkeleton />
-                ) : (
-                  <div>
-                    <div className="h-72 w-full pt-2" aria-hidden="true">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={activity}>
-                          <CartesianGrid
-                            vertical={false}
-                            stroke="var(--border)"
-                            strokeDasharray="3 3"
-                          />
-                          <XAxis
-                            dataKey="date"
-                            tickFormatter={(value: string) =>
-                              formatDate(value, { day: "2-digit", month: "short" })
-                            }
-                            minTickGap={25}
-                            stroke="var(--muted-foreground)"
-                            fontSize={12}
-                          />
-                          <YAxis
-                            allowDecimals={false}
-                            stroke="var(--muted-foreground)"
-                            fontSize={12}
-                          />
-                          <Tooltip labelFormatter={(value) => formatDate(String(value))} />
-                          <Area
-                            type="monotone"
-                            dataKey="requests"
-                            name="Permohonan"
-                            stroke="var(--chart-1)"
-                            strokeWidth={2}
-                            fill="var(--chart-1)"
-                            fillOpacity={0.14}
-                          />
-                          <Area
-                            type="monotone"
-                            dataKey="objections"
-                            name="Keberatan"
-                            stroke="var(--destructive)"
-                            strokeWidth={2}
-                            fill="var(--destructive)"
-                            fillOpacity={0.1}
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
-                    <ActivityAccessibleTable activity={activity} />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+      <PerformanceSection
+        isLoading={performanceLoading}
+        error={performanceError}
+        data={performance}
+        days={performanceDays}
+        onDaysChange={(days) => {
+          setPerformanceError(null);
+          setPerformanceDays(days);
+        }}
+        onRetry={() => {
+          setPerformanceError(null);
+          setRefreshKey((value) => value + 1);
+        }}
+      />
 
-            <Card className="shadow-none">
-              <CardHeader>
-                <CardTitle>Distribusi Status Permohonan</CardTitle>
-                <CardDescription>Komposisi status permohonan saat ini.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-6">
-                {loading ? (
-                  <div role="status" aria-live="polite">
-                    <span className="sr-only">Memuat distribusi status</span>
-                    <Skeleton className="h-52 w-full" />
-                    <div className="grid grid-cols-3 gap-2">
-                      <Skeleton className="h-12 w-full" />
-                      <Skeleton className="h-12 w-full" />
-                      <Skeleton className="h-12 w-full" />
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="h-52 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={distribution}
-                            dataKey="value"
-                            nameKey="name"
-                            innerRadius={55}
-                            outerRadius={78}
-                            paddingAngle={4}
-                          >
-                            {distribution.map((item) => (
-                              <Cell key={item.name} fill={item.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
+      <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>Aktivitas 30 Hari Terakhir</CardTitle>
+            <CardDescription>
+              Tren jumlah permohonan dan keberatan yang masuk setiap hari.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <DashboardChartSkeleton />
+            ) : (
+              <div>
+                <div className="h-72 w-full pt-2" aria-hidden="true">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={activity}>
+                      <CartesianGrid
+                        vertical={false}
+                        stroke="var(--border)"
+                        strokeDasharray="3 3"
+                      />
+                      <XAxis
+                        dataKey="date"
+                        tickFormatter={(value: string) =>
+                          formatDate(value, { day: "2-digit", month: "short" })
+                        }
+                        minTickGap={25}
+                        stroke="var(--muted-foreground)"
+                        fontSize={12}
+                      />
+                      <YAxis allowDecimals={false} stroke="var(--muted-foreground)" fontSize={12} />
+                      <Tooltip labelFormatter={(value) => formatDate(String(value))} />
+                      <Area
+                        type="monotone"
+                        dataKey="requests"
+                        name="Permohonan"
+                        stroke="var(--chart-1)"
+                        strokeWidth={2}
+                        fill="var(--chart-1)"
+                        fillOpacity={0.14}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="objections"
+                        name="Keberatan"
+                        stroke="var(--destructive)"
+                        strokeWidth={2}
+                        fill="var(--destructive)"
+                        fillOpacity={0.1}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+                <ActivityAccessibleTable activity={activity} />
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {distribution.map((item) => (
-                        <div
-                          key={item.name}
-                          className="rounded-md border border-border bg-muted/20 p-3"
-                        >
-                          <Badge variant="outline" className={item.badgeClassName}>
-                            {item.name}
-                          </Badge>
-                          <p className="mt-3 text-2xl font-semibold tracking-tight">{item.value}</p>
-                        </div>
-                      ))}
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>Distribusi Status Permohonan</CardTitle>
+            <CardDescription>Komposisi status permohonan saat ini.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-6">
+            {loading ? (
+              <div role="status" aria-live="polite">
+                <span className="sr-only">Memuat distribusi status</span>
+                <Skeleton className="h-52 w-full" />
+                <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={distribution}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={55}
+                        outerRadius={78}
+                        paddingAngle={4}
+                      >
+                        {distribution.map((item) => (
+                          <Cell key={item.name} fill={item.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {distribution.map((item) => (
+                    <div
+                      key={item.name}
+                      className="rounded-md border border-border bg-muted/20 p-3"
+                    >
+                      <Badge variant="outline" className={item.badgeClassName}>
+                        {item.name}
+                      </Badge>
+                      <p className="mt-3 text-2xl font-semibold tracking-tight">{item.value}</p>
                     </div>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+                  ))}
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="shadow-none">
+        <CardHeader className="gap-4 border-b sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-2">
+            <CardTitle>Permohonan Terbaru</CardTitle>
+            <CardDescription>Lima permohonan terakhir yang masuk ke dalam sistem.</CardDescription>
           </div>
 
-          <Card className="shadow-none">
-            <CardHeader className="gap-4 border-b sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex min-w-0 flex-col gap-2">
-                <CardTitle>Permohonan Terbaru</CardTitle>
-                <CardDescription>
-                  Lima permohonan terakhir yang masuk ke dalam sistem.
-                </CardDescription>
-              </div>
-
-              <Button asChild variant="outline" size="sm">
-                <Link to="/admin/permohonan/antrian">
-                  Lihat semua antrian
-                  <ArrowRight data-icon="inline-end" />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent className="px-0">
-              <DashboardRecentRequests loading={loading} recent={recent} />
-            </CardContent>
-          </Card>
-        </>
-      ) : null}
+          <Button asChild variant="outline" size="sm">
+            <Link to="/admin/permohonan/antrian">
+              Lihat semua antrian
+              <ArrowRight data-icon="inline-end" />
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent className="px-0">
+          <DashboardRecentRequests loading={loading} recent={recent} />
+        </CardContent>
+      </Card>
     </div>
   );
 }
