@@ -82,6 +82,7 @@ export interface SafeStatus {
   objection_reason: string | null;
   status: string;
   created_at: string;
+  first_responded_at: string | null;
   processed_at: string | null;
   admin_response: string | null;
   rejection_reason: string | null;
@@ -89,6 +90,7 @@ export interface SafeStatus {
 
 export interface LookupOutput {
   items: SafeStatus[];
+  server_now: string;
   page: number;
   page_size: number;
   total_items: number;
@@ -125,12 +127,14 @@ export interface ServiceStatisticsOutput {
   information_requests: {
     total: number;
     pending: number;
+    in_progress: number;
     approved: number;
     rejected: number;
   };
   objections: {
     total: number;
     pending: number;
+    in_progress: number;
     responded: number;
   };
 }

@@ -43,6 +43,32 @@ async function waitForPostgres(container: string): Promise<void> {
   throw new Error("PostgreSQL test container did not become ready");
 }
 
+/**
+ * The official postgres entrypoint briefly accepts connections during init and
+ * then restarts once. Retry the real connection so a readiness probe cannot
+ * race the restart and break the whole test run.
+ */
+async function initializeDataSourceWithRetry() {
+  const deadline = Date.now() + 60_000;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    const candidate = createDataSource();
+    try {
+      await candidate.initialize();
+      return candidate;
+    } catch (error) {
+      lastError = error;
+      if (candidate.isInitialized) {
+        await candidate.destroy().catch(() => undefined);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("PostgreSQL test database did not become available");
+}
+
 export default async function setup(): Promise<() => void> {
   let container: string | null = null;
   let databaseUrl = process.env.PPID_TEST_DATABASE_URL?.trim() ?? "";
@@ -80,8 +106,7 @@ export default async function setup(): Promise<() => void> {
     rmSync(join(UPLOAD_ROOT, "applications"), { recursive: true, force: true });
   }
 
-  const dataSource = createDataSource();
-  await dataSource.initialize();
+  const dataSource = await initializeDataSourceWithRetry();
   try {
     // The test database is disposable. Rebuild the PPID schema so a previous
     // failed run cannot hide behind a stale migration table.

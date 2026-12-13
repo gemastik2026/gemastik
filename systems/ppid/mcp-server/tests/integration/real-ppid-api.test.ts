@@ -149,9 +149,14 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     });
     allTexts.push(JSON.stringify(objectionLookup));
     expect(objectionLookup.success).toBe(true);
-    const objectionPage = objectionLookup.data as { items: Array<Record<string, unknown>> };
+    const objectionPage = objectionLookup.data as {
+      items: Array<Record<string, unknown>>;
+      server_now?: string;
+    };
     expect(objectionPage.items[0]?.record_type).toBe("objection");
     expect(objectionPage.items[0]?.parent_ticket_number).toBe(ticketNumber);
+    expect(objectionPage.items[0]?.first_responded_at).toBeNull();
+    expect(objectionPage.server_now).toBeTruthy();
 
     const searched = await callTool(client, "ppid.search_public_information", {
       page: 1,
@@ -164,6 +169,12 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     const stats = await callTool(client, "ppid.get_service_statistics", {});
     allTexts.push(JSON.stringify(stats));
     expect(stats.success).toBe(true);
+    const statisticsData = stats.data as {
+      information_requests: { in_progress: number };
+      objections: { in_progress: number };
+    };
+    expect(statisticsData.information_requests.in_progress).toBeTypeOf("number");
+    expect(statisticsData.objections.in_progress).toBeTypeOf("number");
 
     for (const text of allTexts) {
       expect(text).not.toContain(draft.nik);

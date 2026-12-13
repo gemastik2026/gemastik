@@ -206,6 +206,7 @@ const safeStatusOutputItemSchema = z.object({
   objection_reason: z.string().nullable(),
   status: z.string(),
   created_at: z.string(),
+  first_responded_at: z.string().nullable(),
   processed_at: z.string().nullable(),
   admin_response: z.string().nullable(),
   rejection_reason: z.string().nullable(),
@@ -215,6 +216,7 @@ const statusOutputSchema = z.object({
   success: z.literal(true),
   data: z.object({
     items: z.array(safeStatusOutputItemSchema).max(10),
+    server_now: z.string(),
     page: z.number().int().positive(),
     page_size: z.number().int().positive().max(10),
     total_items: z.number().int().nonnegative(),
@@ -247,12 +249,14 @@ const statisticsOutputSchema = z.object({
     information_requests: z.object({
       total: z.number().int().nonnegative(),
       pending: z.number().int().nonnegative(),
+      in_progress: z.number().int().nonnegative(),
       approved: z.number().int().nonnegative(),
       rejected: z.number().int().nonnegative(),
     }),
     objections: z.object({
       total: z.number().int().nonnegative(),
       pending: z.number().int().nonnegative(),
+      in_progress: z.number().int().nonnegative(),
       responded: z.number().int().nonnegative(),
     }),
   }),
@@ -689,6 +693,7 @@ function registerPpidTools(
           success: true,
           data: {
             items: safe,
+            server_now: new Date().toISOString(),
             page: 1,
             page_size: Math.min(Math.max(safe.length, 1), 10),
             total_items: safe.length,

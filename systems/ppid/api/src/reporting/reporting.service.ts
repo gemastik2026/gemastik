@@ -17,12 +17,53 @@ export type PublicArchiveResult = {
 export type DashboardSummaryResult = {
   total: number;
   pending: number;
+  in_progress: number;
   approved: number;
   rejected: number;
   objections_total: number;
   objections_pending: number;
+  objections_in_progress: number;
   objections_responded: number;
 };
+
+export type PerformanceMetric = {
+  average_seconds: number | null;
+  count: number;
+};
+
+export type ServicePerformance = {
+  first_response: PerformanceMetric;
+  resolution: PerformanceMetric;
+};
+
+export type DashboardPerformanceResult = {
+  days: number;
+  period: {
+    start: Date;
+    end: Date;
+  };
+  requests: ServicePerformance;
+  objections: ServicePerformance;
+};
+
+const PERFORMANCE_DAYS = [7, 30, 90] as const;
+
+function performanceStart(reference: Date, days: number): Date {
+  const shifted = new Date(reference.getTime() + JAKARTA_OFFSET_MS);
+  const todayUtc = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
+  const firstDayUtc = todayUtc - (days - 1) * 24 * 60 * 60 * 1000;
+  return new Date(firstDayUtc - JAKARTA_OFFSET_MS);
+}
+
+function toMetric(
+  row: { count: number; average_seconds: number | null } | undefined,
+): PerformanceMetric {
+  const count = row?.count ?? 0;
+  if (count === 0 || row?.average_seconds === null || row?.average_seconds === undefined) {
+    return { average_seconds: null, count: 0 };
+  }
+  return { average_seconds: row.average_seconds, count };
+}
 
 @Injectable()
 export class ReportingService {
@@ -120,30 +161,92 @@ export class ReportingService {
     const [
       total,
       pending,
+      inProgress,
       approved,
       rejected,
       objectionsTotal,
       objectionsPending,
+      objectionsInProgress,
       objectionsResponded,
     ] = await Promise.all([
       requestRepository.count(),
       requestRepository.count({ where: { status: "pending" } }),
+      requestRepository.count({ where: { status: "in_progress" } }),
       requestRepository.count({ where: { status: "approved" } }),
       requestRepository.count({ where: { status: "rejected" } }),
       objectionRepository.count(),
       objectionRepository.count({ where: { status: "pending" } }),
+      objectionRepository.count({ where: { status: "in_progress" } }),
       objectionRepository.count({ where: { status: "responded" } }),
     ]);
 
     return {
       total,
       pending,
+      in_progress: inProgress,
       approved,
       rejected,
       objections_total: objectionsTotal,
       objections_pending: objectionsPending,
+      objections_in_progress: objectionsInProgress,
       objections_responded: objectionsResponded,
     };
+  }
+
+  async dashboardPerformance(days: number): Promise<DashboardPerformanceResult> {
+    if (!PERFORMANCE_DAYS.includes(days as (typeof PERFORMANCE_DAYS)[number])) {
+      throw new PpidHttpError(422, "Periode kinerja tidak valid");
+    }
+
+    const reference = new Date();
+    const start = performanceStart(reference, days);
+    const [requestFirstResponse, requestResolution, objectionFirstResponse, objectionResolution] =
+      await Promise.all([
+        this.performanceMetric("ppid.permohonan_informasi", "first_responded_at", start, reference),
+        this.performanceMetric("ppid.permohonan_informasi", "processed_at", start, reference, [
+          "approved",
+          "rejected",
+        ]),
+        this.performanceMetric("ppid.keberatan_informasi", "first_responded_at", start, reference),
+        this.performanceMetric("ppid.keberatan_informasi", "processed_at", start, reference, [
+          "responded",
+        ]),
+      ]);
+
+    return {
+      days,
+      period: { start, end: reference },
+      requests: {
+        first_response: toMetric(requestFirstResponse),
+        resolution: toMetric(requestResolution),
+      },
+      objections: {
+        first_response: toMetric(objectionFirstResponse),
+        resolution: toMetric(objectionResolution),
+      },
+    };
+  }
+
+  private async performanceMetric(
+    table: "ppid.permohonan_informasi" | "ppid.keberatan_informasi",
+    column: "first_responded_at" | "processed_at",
+    start: Date,
+    end: Date,
+    statuses?: string[],
+  ): Promise<{ count: number; average_seconds: number | null } | undefined> {
+    const rows = await this.dataSource.query<
+      Array<{ count: number; average_seconds: number | null }>
+    >(
+      `SELECT COUNT(*)::int AS count,
+              AVG(EXTRACT(EPOCH FROM (${column} - created_at)))::double precision AS average_seconds
+         FROM ${table}
+        WHERE ${column} IS NOT NULL
+          AND ${column} >= $1
+          AND ${column} <= $2
+          ${statuses ? "AND status = ANY($3)" : ""}`,
+      statuses ? [start, end, statuses] : [start, end],
+    );
+    return rows[0];
   }
 
   async activity(

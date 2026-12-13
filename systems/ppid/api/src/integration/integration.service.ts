@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { DataSource, QueryFailedError, type EntityManager } from "typeorm";
+import { utcNow } from "../common/date-ticket";
 import { PpidHttpError } from "../common/errors";
 import type { ObjectionDraftDto } from "../common/dto";
 import { toPublicStatusRead } from "../common/serializers";
@@ -38,6 +39,7 @@ export type IntegrationStatusRead = {
   objection_reason: string | null;
   status: string;
   created_at: Date;
+  first_responded_at: Date | null;
   processed_at: Date | null;
   admin_response: string | null;
   rejection_reason: string | null;
@@ -45,6 +47,7 @@ export type IntegrationStatusRead = {
 
 export type IntegrationStatusPage = {
   items: IntegrationStatusRead[];
+  server_now: Date;
   page: number;
   page_size: number;
   total_items: number;
@@ -291,6 +294,7 @@ export class IntegrationService {
         items.push(...objections.map((objection) => this.projectObjectionStatus(objection)));
         return {
           items,
+          server_now: utcNow(),
           page: 1,
           page_size: Math.max(items.length, 1),
           total_items: items.length,
@@ -300,10 +304,18 @@ export class IntegrationService {
 
       const objection = await this.objections.findByTicket(ticket);
       if (!objection) {
-        return { items: [], page: 1, page_size: 1, total_items: 0, total_pages: 0 };
+        return {
+          items: [],
+          server_now: utcNow(),
+          page: 1,
+          page_size: 1,
+          total_items: 0,
+          total_pages: 0,
+        };
       }
       return {
         items: [this.projectObjectionStatus(objection)],
+        server_now: utcNow(),
         page: 1,
         page_size: 1,
         total_items: 1,
@@ -319,6 +331,7 @@ export class IntegrationService {
     );
     return {
       items,
+      server_now: utcNow(),
       page,
       page_size: pageSize,
       total_items: total,
@@ -367,12 +380,14 @@ export class IntegrationService {
       information_requests: {
         total: summary.total,
         pending: summary.pending,
+        in_progress: summary.in_progress,
         approved: summary.approved,
         rejected: summary.rejected,
       },
       objections: {
         total: summary.objections_total,
         pending: summary.objections_pending,
+        in_progress: summary.objections_in_progress,
         responded: summary.objections_responded,
       },
     };
@@ -462,6 +477,7 @@ export class IntegrationService {
       objection_reason: null,
       status: item.status,
       created_at: item.created_at,
+      first_responded_at: item.first_responded_at,
       processed_at: item.processed_at,
       admin_response: item.admin_response,
       rejection_reason: item.rejection_reason,
@@ -482,6 +498,7 @@ export class IntegrationService {
       objection_reason: objection.alasan_keberatan,
       status: objection.status,
       created_at: objection.created_at,
+      first_responded_at: objection.first_responded_at,
       processed_at: objection.processed_at,
       admin_response: objection.admin_response,
       rejection_reason: null,

@@ -138,10 +138,15 @@ describe("lookupStatusInputSchema", () => {
 describe("permohonanInfoSchema", () => {
   it("parses a valid permohonan info", () => {
     const info = {
+      record_type: "information_request",
       ticket_number: "001/PPID/VII/2026",
+      parent_ticket_number: null,
       rincian_informasi: "Data anggaran",
-      status: "Diproses",
+      objection_type: null,
+      objection_reason: null,
+      status: "in_progress",
       created_at: "2026-07-22T07:00:00Z",
+      first_responded_at: "2026-07-22T09:00:00Z",
       processed_at: null,
       admin_response: null,
       rejection_reason: null,
@@ -151,10 +156,15 @@ describe("permohonanInfoSchema", () => {
 
   it("parses with all nullable fields populated", () => {
     const info = {
+      record_type: "information_request",
       ticket_number: "001/PPID/VII/2026",
+      parent_ticket_number: null,
       rincian_informasi: "Data anggaran",
-      status: "Selesai",
+      objection_type: null,
+      objection_reason: null,
+      status: "approved",
       created_at: "2026-07-22T07:00:00Z",
+      first_responded_at: "2026-07-22T09:00:00Z",
       processed_at: "2026-07-25T10:00:00Z",
       admin_response: "Dokumen terlampir",
       rejection_reason: null,
@@ -162,13 +172,36 @@ describe("permohonanInfoSchema", () => {
     expect(() => permohonanInfoSchema.parse(info)).not.toThrow();
   });
 
+  it("requires first_responded_at in the status item", () => {
+    expect(() =>
+      permohonanInfoSchema.parse({
+        record_type: "information_request",
+        ticket_number: "001/PPID/VII/2026",
+        parent_ticket_number: null,
+        rincian_informasi: "Data",
+        objection_type: null,
+        objection_reason: null,
+        status: "in_progress",
+        created_at: "2026-07-22T07:00:00Z",
+        processed_at: null,
+        admin_response: null,
+        rejection_reason: null,
+      }),
+    ).toThrow();
+  });
+
   it("rejects info with extra keys", () => {
     expect(() =>
       permohonanInfoSchema.parse({
+        record_type: "information_request",
         ticket_number: "001/PPID/VII/2026",
+        parent_ticket_number: null,
         rincian_informasi: "Data",
-        status: "Diproses",
+        objection_type: null,
+        objection_reason: null,
+        status: "in_progress",
         created_at: "2026-07-22T07:00:00Z",
+        first_responded_at: null,
         processed_at: null,
         admin_response: null,
         rejection_reason: null,
@@ -183,15 +216,21 @@ describe("lookupStatusResultSchema", () => {
     const result = {
       items: [
         {
+          record_type: "information_request",
           ticket_number: "001/PPID/VII/2026",
+          parent_ticket_number: null,
           rincian_informasi: "Data",
-          status: "Diproses",
+          objection_type: null,
+          objection_reason: null,
+          status: "in_progress",
           created_at: "2026-07-22T07:00:00Z",
+          first_responded_at: "2026-07-22T09:00:00Z",
           processed_at: null,
           admin_response: null,
           rejection_reason: null,
         },
       ],
+      server_now: "2026-07-22T10:00:00Z",
       page: 1,
       page_size: 5,
       total_items: 1,
@@ -200,10 +239,23 @@ describe("lookupStatusResultSchema", () => {
     expect(() => lookupStatusResultSchema.parse(result)).not.toThrow();
   });
 
+  it("requires server_now on a status page", () => {
+    expect(() =>
+      lookupStatusResultSchema.parse({
+        items: [],
+        page: 1,
+        page_size: 5,
+        total_items: 0,
+        total_pages: 0,
+      }),
+    ).toThrow();
+  });
+
   it("parses an empty page", () => {
     expect(() =>
       lookupStatusResultSchema.parse({
         items: [],
+        server_now: "2026-07-22T10:00:00Z",
         page: 1,
         page_size: 5,
         total_items: 0,
@@ -217,16 +269,22 @@ describe("lookupStatusResultSchema", () => {
       lookupStatusResultSchema.parse({
         items: [
           {
+            record_type: "information_request",
             ticket_number: "001/PPID/VII/2026",
+            parent_ticket_number: null,
             rincian_informasi: "Data",
-            status: "Diproses",
+            objection_type: null,
+            objection_reason: null,
+            status: "in_progress",
             created_at: "2026-07-22T07:00:00Z",
+            first_responded_at: null,
             processed_at: null,
             admin_response: null,
             rejection_reason: null,
             nik: "3520011234567890",
           },
         ],
+        server_now: "2026-07-22T10:00:00Z",
         page: 1,
         page_size: 5,
         total_items: 1,
@@ -242,6 +300,7 @@ describe("lookupStatusEnvelopeSchema", () => {
       ok: true,
       data: {
         items: [],
+        server_now: "2026-07-22T10:00:00Z",
         page: 1,
         page_size: 5,
         total_items: 0,
@@ -369,10 +428,15 @@ describe("reconcileEnvelopeSchema", () => {
         ok: true,
         data: [
           {
+            record_type: "information_request",
             ticket_number: "001/PPID/VII/2026",
+            parent_ticket_number: null,
             rincian_informasi: "Data",
-            status: "Selesai",
+            objection_type: null,
+            objection_reason: null,
+            status: "approved",
             created_at: "2026-07-22T07:00:00Z",
+            first_responded_at: "2026-07-22T09:00:00Z",
             processed_at: "2026-07-25T10:00:00Z",
             admin_response: "Dokumen terlampir",
             rejection_reason: null,

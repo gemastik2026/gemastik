@@ -11,7 +11,7 @@ import {
 import { UserEntity } from "../users/user.entity";
 import { InformationRequestEntity } from "../information-requests/information-request.entity";
 
-export type ObjectionStatus = "pending" | "responded";
+export type ObjectionStatus = "pending" | "in_progress" | "responded";
 
 export const JENIS_KEBERATAN = [
   "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
@@ -72,6 +72,16 @@ export class ObjectionEntity {
 
   @Column({ type: "text", nullable: true })
   admin_response!: string | null;
+
+  @Column({ type: "timestamptz", nullable: true })
+  first_responded_at!: Date | null;
+
+  @Column({ type: "integer", nullable: true })
+  first_responded_by_user_id!: number | null;
+
+  @ManyToOne(() => UserEntity, { nullable: true, onDelete: "SET NULL" })
+  @JoinColumn({ name: "first_responded_by_user_id" })
+  first_responded_by!: UserEntity | null;
 
   @Column({ type: "timestamptz", nullable: true })
   processed_at!: Date | null;
