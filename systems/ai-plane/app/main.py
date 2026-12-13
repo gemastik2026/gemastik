@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import sys
 from contextlib import asynccontextmanager
@@ -20,19 +21,38 @@ from app.contracts import (
     ErrorResponse,
     ParseJobMetadata,
     ParseJobResponse,
+    PlanRequest,
     QueryRequest,
+    RerankRequest,
+    RetrieveRequest,
+    SynthesizeRequest,
 )
 from app.dependencies import probe_dependencies
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
+from app.errors import DependencyFailure
 from app.fast_mineru import FastMinerUClient
 from app.instances import WorkspaceCache
+from app.knowledge import KnowledgeService, KnowledgeValidationError
 from app.model_leases import PostgresModelLeaseCoordinator
 from app.models import create_lightrag
 from app.parse_jobs import ParseJobService
-from app.query import QueryService
-from app.security import PostgresSecurityLedger, SecurityError, SecurityVerifier
+from app.query import QueryService, RetrieveService
+from app.security import (
+    OPERATION_CONTEXTS,
+    PostgresSecurityLedger,
+    SecurityError,
+    SecurityVerifier,
+)
 from app.telemetry import Metrics, configure_safe_logging
 from app.visual_description import OllamaVisualDescriptionClient
+
+
+def knowledge_operation(path: str) -> str | None:
+    for operation in OPERATION_CONTEXTS:
+        suffix = operation.removeprefix("knowledge-")
+        if path == f"/v1/knowledge/{suffix}":
+            return operation
+    return None
 
 
 def error_response(code: str, retryable: bool, correlation_id: UUID, status: int):
@@ -147,6 +167,10 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             prefer_fast_pdf=True,
         )
         app.state.query = QueryService(settings.query_timeout_seconds)
+        app.state.retrieve = RetrieveService(settings.query_timeout_seconds)
+        app.state.knowledge = KnowledgeService(
+            settings, lease_coordinator=app.state.lease_coordinator
+        )
         app.state.metrics = Metrics()
         await purge_stale_uploads(settings.working_dir, settings.parse_timeout_seconds)
         yield
@@ -171,18 +195,26 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             correlation = uuid4()
         response = error_response("DEPENDENCY_UNAVAILABLE", True, correlation, 503)
         try:
-            raw_body = await bounded_body(request, settings.max_file_bytes + 65_536)
-            match = re.fullmatch(
-                r"/v1/workspaces/(?P<workspace>[a-f0-9]{64})(?:/.*)?",
-                request.url.path,
-            )
-            workspace = match.group("workspace") if match else ""
+            requested_operation = knowledge_operation(request.url.path)
+            maximum = 524_288 if requested_operation else settings.max_file_bytes + 65_536
+            raw_body = await bounded_body(request, maximum)
+            headers = {key.lower(): value for key, value in request.headers.items()}
+            if requested_operation:
+                if headers.get("x-gemastik-operation", "") != requested_operation:
+                    raise SecurityError("INVALID_REQUEST", 400)
+                workspace = request.app.state.security.context_key(requested_operation)
+            else:
+                match = re.fullmatch(
+                    r"/v1/workspaces/(?P<workspace>[a-f0-9]{64})(?:/.*)?",
+                    request.url.path,
+                )
+                workspace = match.group("workspace") if match else ""
             context = await request.app.state.security.verify(
                 method=request.method,
                 path=request.url.path,
                 workspace=workspace,
                 body=raw_body,
-                headers={key.lower(): value for key, value in request.headers.items()},
+                headers=headers,
                 mutation=request.method in {"POST", "DELETE"}
                 and ("/documents" in request.url.path or "/parse-jobs" in request.url.path),
             )
@@ -196,6 +228,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 error.status_code,
             )
         except Exception:
+            logging.getLogger("uvicorn.error").exception("request_failed")
             request.app.state.metrics.increment("request", "internal_error")
         response.headers["x-correlation-id"] = str(correlation)
         return response
@@ -213,6 +246,33 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             error.retryable,
             UUID(request.state.security.correlation_id),
             status,
+        )
+
+    @app.exception_handler(KnowledgeValidationError)
+    async def knowledge_validation_error(request: Request, error: KnowledgeValidationError):
+        return error_response(
+            error.code,
+            error.status_code >= 500,
+            UUID(request.state.security.correlation_id),
+            error.status_code,
+        )
+
+    @app.exception_handler(DependencyFailure)
+    async def dependency_failure(request: Request, error: DependencyFailure):
+        code = error.code
+        if code not in {
+            "OLLAMA_UNAVAILABLE",
+            "MINERU_UNAVAILABLE",
+            "VLM_UNAVAILABLE",
+            "RERANKER_UNAVAILABLE",
+            "DEPENDENCY_UNAVAILABLE",
+        }:
+            code = "DEPENDENCY_UNAVAILABLE"
+        return error_response(
+            code,
+            error.retryable,
+            UUID(request.state.security.correlation_id),
+            503,
         )
 
     @app.exception_handler(AdmissionRejected)
@@ -401,6 +461,55 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 await admission.__aexit__(None, None, None)
 
         return StreamingResponse(body(), media_type="application/x-ndjson")
+
+    @app.post("/v1/workspaces/{workspace_key}/retrieve")
+    async def retrieve_chunks(workspace_key: str, request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+            raise DocumentError("INVALID_REQUEST")
+        try:
+            retrieve_request = RetrieveRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            raise DocumentError("INVALID_REQUEST") from error
+        async with request.app.state.admission.query():
+            async with request.app.state.cache.acquire(workspace_key) as rag:
+                result = await request.app.state.retrieve.retrieve(rag, retrieve_request)
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/knowledge/plan")
+    async def knowledge_plan(request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+            raise DocumentError("INVALID_REQUEST")
+        try:
+            plan_request = PlanRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            raise DocumentError("INVALID_REQUEST") from error
+        async with request.app.state.admission.query():
+            result = await request.app.state.knowledge.plan(plan_request)
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/knowledge/rerank")
+    async def knowledge_rerank(request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+            raise DocumentError("INVALID_REQUEST")
+        try:
+            rerank_request = RerankRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            raise DocumentError("INVALID_REQUEST") from error
+        async with request.app.state.admission.query():
+            result = await request.app.state.knowledge.rerank(rerank_request)
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/knowledge/synthesize")
+    async def knowledge_synthesize(request: Request):
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+            raise DocumentError("INVALID_REQUEST")
+        try:
+            synthesize_request = SynthesizeRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            raise DocumentError("INVALID_REQUEST") from error
+        async with request.app.state.admission.query():
+            result = await request.app.state.knowledge.synthesize(synthesize_request)
+        return result.model_dump(mode="json")
 
     @app.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
     async def create_parse_job(workspace_key: str, request: Request):

@@ -1,0 +1,19 @@
+{
+  "legacy": {
+    "samples": 36,
+    "passed": 0,
+    "passRate": 0,
+    "partial": 0,
+    "abstained": 0,
+    "docCoverageMean": 0.25,
+    "citedClaimCoverageMean": 0,
+    "citationPrecisionMean": 0.140625,
+    "isolationViolations": 0,
+    "parityFailures": 5,
+    "errors": 4,
+    "timeToFirstTextP50Ms": 6823,
+    "timeToFirstTextP95Ms": 26691,
+    "latencyP50Ms": 9078,
+    "latencyP95Ms": 29297
+  }
+}

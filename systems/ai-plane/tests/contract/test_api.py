@@ -3,7 +3,9 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 from fastapi.testclient import TestClient
 
+from app.contracts import PlanResponse, RetrieveResponse
 from app.main import create_app
+from app.security import derive_operation_context_key
 from tests.helpers import signed_headers
 
 pytest_plugins = ["tests.helpers"]
@@ -105,6 +107,111 @@ def test_ready_response_shape(test_settings, fake_runtime) -> None:
     assert "postgres" in data["dependencies"]
     assert "pipeline_profile" in data["dependencies"]
     assert isinstance(data["queue"]["activeQueries"], int) and data["queue"]["activeQueries"] >= 0
+
+
+def test_workspace_free_operations_require_their_derived_context_key(
+    test_settings, fake_runtime
+) -> None:
+    class FakeKnowledge:
+        async def plan(self, _request):
+            return PlanResponse(action="finish", reason="Bukti cukup.")
+
+    fake_runtime.knowledge = FakeKnowledge()
+    app = create_app(test_settings, fake_runtime)
+    body = b'{"question":"Apa syarat?","needs":[{"id":"n1","text":"syarat","status":"partial"}],"targets":[{"alias":"dukcapil","name":"Dukcapil","institution":"Dukcapil"}],"evidence":[],"history":[],"budget":{"remainingRounds":1,"remainingCalls":2,"remainingMs":1000}}'
+    context = derive_operation_context_key(
+        b"\x09" * 32,
+        "knowledge-plan",
+    )
+    headers = signed_headers(
+        method="POST",
+        path="/v1/knowledge/plan",
+        body=body,
+        workspace=context,
+        settings=test_settings,
+    )
+    with TestClient(app) as client:
+        accepted = client.post(
+            "/v1/knowledge/plan",
+            content=body,
+            headers={
+                **headers,
+                "content-type": "application/json",
+                "x-gemastik-operation": "knowledge-plan",
+            },
+        )
+        wrong_operation = client.post(
+            "/v1/knowledge/plan",
+            content=body,
+            headers={
+                **signed_headers(
+                    method="POST",
+                    path="/v1/knowledge/plan",
+                    body=body,
+                    workspace=context,
+                    settings=test_settings,
+                ),
+                "content-type": "application/json",
+                "x-gemastik-operation": "knowledge-rerank",
+            },
+        )
+        wrong_context = client.post(
+            "/v1/knowledge/plan",
+            content=body,
+            headers={
+                **signed_headers(
+                    method="POST",
+                    path="/v1/knowledge/plan",
+                    body=body,
+                    workspace="a" * 64,
+                    settings=test_settings,
+                ),
+                "content-type": "application/json",
+                "x-gemastik-operation": "knowledge-plan",
+            },
+        )
+        replay = client.post(
+            "/v1/knowledge/plan",
+            content=body,
+            headers={
+                **headers,
+                "content-type": "application/json",
+                "x-gemastik-operation": "knowledge-plan",
+            },
+        )
+    assert accepted.status_code == 200
+    assert accepted.json()["action"] == "finish"
+    assert wrong_operation.status_code == 400
+    assert wrong_context.status_code == 401
+    assert replay.status_code == 401
+
+
+def test_retrieve_route_returns_chunks_through_the_workspace_cache(
+    test_settings, fake_runtime
+) -> None:
+    class FakeRetrieve:
+        async def retrieve(self, _rag, _request):
+            return RetrieveResponse(chunks=[])
+
+    fake_runtime.retrieve = FakeRetrieve()
+    app = create_app(test_settings, fake_runtime)
+    body = b'{"query":"Apa aturannya?","limit":5}'
+    headers = signed_headers(
+        method="POST",
+        path=f"/v1/workspaces/{'a' * 64}/retrieve",
+        body=body,
+        workspace="a" * 64,
+        settings=test_settings,
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            f"/v1/workspaces/{'a' * 64}/retrieve",
+            content=body,
+            headers={**headers, "content-type": "application/json"},
+        )
+    assert response.status_code == 200
+    assert response.json() == {"apiVersion": "1", "chunks": [], "dropped": 0}
+    assert fake_runtime.cache.acquire.calls == 1
 
 
 def test_ready_reports_mineru_api_and_reranker_without_vlm(test_settings, fake_runtime) -> None:

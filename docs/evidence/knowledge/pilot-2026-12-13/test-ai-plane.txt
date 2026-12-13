@@ -1,0 +1,44 @@
+........................................................................ [ 45%]
+........................................................................ [ 91%]
+.............                                                            [100%]
+=============================== warnings summary ===============================
+../../../opt/venv/lib/python3.13/site-packages/_pytest/config/__init__.py:833
+  /opt/venv/lib/python3.13/site-packages/_pytest/config/__init__.py:833: PytestAssertRewriteWarning: Module already imported so cannot be rewritten; tests.helpers
+    self.import_plugin(import_spec)
+
+../../../opt/venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /opt/venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/contract/test_api.py::test_ready_response_shape
+  /workspace/systems/ai-plane/app/dependencies.py:79: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    response.raise_for_status()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/contract/test_api.py::test_ready_response_shape
+  /workspace/systems/ai-plane/app/dependencies.py:100: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    return False
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/contract/test_api.py::test_ready_response_shape
+  /workspace/systems/ai-plane/app/dependencies.py:106: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    response.raise_for_status()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/contract/test_api.py::test_ready_response_shape
+  /workspace/systems/ai-plane/app/dependencies.py:116: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    health.raise_for_status()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/contract/test_api.py::test_ready_response_shape
+  /workspace/systems/ai-plane/app/dependencies.py:125: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+    corpus.raise_for_status()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+157 passed, 7 warnings in 1.22s
