@@ -19,18 +19,40 @@ import {
 } from "@/components/ui/table";
 import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
 import { apiFetch, formatDate } from "@/lib/api";
+import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ApplicationSummary, PaginatedResponse } from "@/types/api";
 
 const PAGE_SIZE = 10;
 
+function responseDurationText(item: ApplicationSummary, nowMs: number): string {
+  if (item.first_responded_at) {
+    return formatDuration(durationSeconds(item.created_at, item.first_responded_at));
+  }
+  if (item.status === "pending") {
+    return `Menunggu ${formatDuration(
+      durationSeconds(item.created_at, new Date(nowMs).toISOString()),
+    )}`;
+  }
+  return "Tidak tercatat";
+}
+
+function resolutionDurationText(item: ApplicationSummary, nowMs: number): string {
+  if (item.processed_at) {
+    return formatDuration(durationSeconds(item.created_at, item.processed_at));
+  }
+  return `Berjalan ${formatDuration(
+    durationSeconds(item.created_at, new Date(nowMs).toISOString()),
+  )}`;
+}
+
 function ApplicationTable({
   items,
-  mode,
   returnTo,
+  nowMs,
 }: {
   items: ApplicationSummary[];
-  mode: "queue" | "history";
   returnTo: string;
+  nowMs: number;
 }) {
   return (
     <div className="hidden overflow-x-auto @min-[900px]:block">
@@ -40,8 +62,10 @@ function ApplicationTable({
             <TableHead>Nomor Tiket</TableHead>
             <TableHead>Nama Pemohon</TableHead>
             <TableHead>Topik Permohonan</TableHead>
-            {mode === "history" ? <TableHead>Status</TableHead> : null}
+            <TableHead>Status</TableHead>
             <TableHead>Tanggal Masuk</TableHead>
+            <TableHead>Waktu Respons</TableHead>
+            <TableHead>Penyelesaian</TableHead>
             <TableHead className="text-right">Aksi</TableHead>
           </TableRow>
         </TableHeader>
@@ -60,13 +84,17 @@ function ApplicationTable({
               <TableCell className="max-w-xs truncate text-muted-foreground">
                 {item.rincian_informasi}
               </TableCell>
-              {mode === "history" ? (
-                <TableCell>
-                  <AdminStatusBadge kind="application" status={item.status} />
-                </TableCell>
-              ) : null}
+              <TableCell>
+                <AdminStatusBadge kind="application" status={item.status} />
+              </TableCell>
               <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                 {formatDate(item.created_at)}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                {responseDurationText(item, nowMs)}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                {resolutionDurationText(item, nowMs)}
               </TableCell>
               <TableCell className="text-right">
                 <Button asChild variant="ghost" size="sm">
@@ -86,12 +114,12 @@ function ApplicationTable({
 
 function ApplicationMobileCards({
   items,
-  mode,
   returnTo,
+  nowMs,
 }: {
   items: ApplicationSummary[];
-  mode: "queue" | "history";
   returnTo: string;
+  nowMs: number;
 }) {
   return (
     <div
@@ -109,9 +137,7 @@ function ApplicationMobileCards({
               >
                 {item.ticket_number}
               </Badge>
-              {mode === "history" ? (
-                <AdminStatusBadge kind="application" status={item.status} />
-              ) : null}
+              <AdminStatusBadge kind="application" status={item.status} />
             </div>
 
             <div className="flex flex-col gap-1">
@@ -119,6 +145,12 @@ function ApplicationMobileCards({
               <p className="line-clamp-3 text-sm text-muted-foreground">{item.rincian_informasi}</p>
               <p className="text-sm text-muted-foreground">
                 Tanggal masuk: {formatDate(item.created_at)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Waktu respons: {responseDurationText(item, nowMs)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Penyelesaian: {resolutionDurationText(item, nowMs)}
               </p>
             </div>
 
@@ -142,22 +174,27 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
   const summary = queueSummary?.summary ?? null;
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const search = searchParams.get("search") ?? "";
+  const queueStatus = searchParams.get("status") === "in_progress" ? "in_progress" : "pending";
+  const sort =
+    searchParams.get("sort") === "newest" ? "newest" : mode === "queue" ? "oldest" : "newest";
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [data, setData] = useState<PaginatedResponse<ApplicationSummary>>({ items: [], total: 0 });
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const status = mode === "queue" ? "pending" : "approved,rejected";
-  const requestKey = `${status}|${String(page)}|${search}|${String(refreshKey)}`;
+  const status = mode === "queue" ? queueStatus : "approved,rejected";
+  const requestKey = `${status}|${String(page)}|${search}|${sort}|${String(refreshKey)}`;
   const loading = loadedKey !== requestKey;
+  const nowMs = useServerNow(data.server_now);
   const returnTo = `${location.pathname}${location.search}`;
   const tabSearch = search ? `?search=${encodeURIComponent(search)}` : "";
 
   useEffect(() => {
     const controller = new AbortController();
-    const key = `${status}|${String(page)}|${search}|${String(refreshKey)}`;
+    const key = `${status}|${String(page)}|${search}|${sort}|${String(refreshKey)}`;
     const params = new URLSearchParams({
       status,
+      sort,
       page: String(page),
       page_size: String(PAGE_SIZE),
     });
@@ -187,16 +224,24 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
     return () => {
       controller.abort();
     };
-  }, [page, search, status, refreshKey]);
+  }, [page, search, sort, status, refreshKey]);
 
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const emptyMessage = search
     ? "Permohonan tidak ditemukan."
     : mode === "queue"
-      ? "Tidak ada permohonan dalam antrean."
+      ? queueStatus === "in_progress"
+        ? "Tidak ada permohonan yang sedang diproses."
+        : "Tidak ada permohonan dalam antrean."
       : "Belum ada riwayat permohonan.";
   const scopeTotal =
-    summary === null ? null : mode === "queue" ? summary.pending : summary.approved + summary.rejected;
+    summary === null
+      ? null
+      : mode === "queue"
+        ? queueStatus === "in_progress"
+          ? summary.in_progress
+          : summary.pending
+        : summary.approved + summary.rejected;
   const countText = search
     ? scopeTotal === null
       ? `${String(data.total)} hasil pencarian`
@@ -205,6 +250,14 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
         Math.min(page * PAGE_SIZE, data.total),
       )} dari ${String(data.total)} permohonan`;
 
+  const queueTabLink = (statusValue: "pending" | "in_progress") => {
+    const next = new URLSearchParams();
+    if (search) next.set("search", search);
+    next.set("status", statusValue);
+    next.set("sort", "oldest");
+    return `/admin/permohonan/antrian?${next.toString()}`;
+  };
+
   const submitSearch = (event: SyntheticEvent) => {
     event.preventDefault();
 
@@ -212,6 +265,10 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
     const next = new URLSearchParams();
     if (term) {
       next.set("search", term);
+    }
+    if (mode === "queue") {
+      next.set("status", queueStatus);
+      next.set("sort", sort);
     }
     next.set("page", "1");
     setError(null);
@@ -225,13 +282,21 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
     setSearchParams(next);
   };
 
+  const changeSort = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("sort", value);
+    next.set("page", "1");
+    setError(null);
+    setSearchParams(next);
+  };
+
   return (
     <div className="flex flex-col gap-4 py-1 md:gap-5 md:py-2">
       <PageHeader
         title={mode === "queue" ? "Antrian Permohonan" : "Riwayat Permohonan"}
         description={
           mode === "queue"
-            ? "Permohonan yang sedang menunggu tindakan admin."
+            ? "Permohonan yang menunggu atau sedang diproses admin."
             : "Permohonan yang telah disetujui atau ditolak."
         }
       />
@@ -249,7 +314,7 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
                     label: "Antrean",
                     to: `/admin/permohonan/antrian${tabSearch}`,
                     active: mode === "queue",
-                    count: summary?.pending,
+                    count: summary ? summary.pending + summary.in_progress : null,
                   },
                   {
                     label: "Riwayat",
@@ -277,6 +342,42 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
                 <Button type="submit">Cari</Button>
               </form>
             </div>
+
+            {mode === "queue" ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <CollectionTabs
+                  ariaLabel="Status antrean permohonan"
+                  tabs={[
+                    {
+                      label: "Menunggu",
+                      to: queueTabLink("pending"),
+                      active: queueStatus === "pending",
+                      count: summary?.pending,
+                    },
+                    {
+                      label: "Sedang Diproses",
+                      to: queueTabLink("in_progress"),
+                      active: queueStatus === "in_progress",
+                      count: summary?.in_progress,
+                    },
+                  ]}
+                />
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span>Urutan</span>
+                  <select
+                    aria-label="Urutan antrean permohonan"
+                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                    value={sort}
+                    onChange={(event) => {
+                      changeSort(event.target.value);
+                    }}
+                  >
+                    <option value="oldest">Menunggu terlama</option>
+                    <option value="newest">Terbaru</option>
+                  </select>
+                </label>
+              </div>
+            ) : null}
           </div>
         }
         error={
@@ -335,8 +436,8 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
         }
       >
         <div>
-          <ApplicationTable items={data.items} mode={mode} returnTo={returnTo} />
-          <ApplicationMobileCards items={data.items} mode={mode} returnTo={returnTo} />
+          <ApplicationTable items={data.items} returnTo={returnTo} nowMs={nowMs} />
+          <ApplicationMobileCards items={data.items} returnTo={returnTo} nowMs={nowMs} />
         </div>
       </CollectionShell>
     </div>

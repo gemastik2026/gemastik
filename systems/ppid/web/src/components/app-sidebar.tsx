@@ -59,10 +59,13 @@ export function AppSidebar() {
               {sidebarLinks.map((link) => {
                 const Icon = icons[link.icon];
                 const active = isSidebarLinkActive(link, pathname);
-                const count = summary && link.queueKey ? summary[link.queueKey] : null;
-                const countLabel = count === null ? "" : `, ${String(count)} menunggu`;
+                const count =
+                  summary && link.queueKeys
+                    ? link.queueKeys.reduce((total, key) => total + summary[key], 0)
+                    : null;
+                const countLabel = count === null ? "" : `, ${String(count)} terbuka`;
                 const tooltip =
-                  count === null ? link.title : `${link.title} · ${String(count)} menunggu`;
+                  count === null ? link.title : `${link.title} · ${String(count)} terbuka`;
 
                 return (
                   <SidebarMenuItem key={link.url}>

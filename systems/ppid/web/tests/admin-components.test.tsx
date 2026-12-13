@@ -99,13 +99,28 @@ beforeEach(() => {
       ? Promise.resolve({
           total: 0,
           pending: 0,
+          in_progress: 0,
           approved: 0,
           rejected: 0,
           objections_total: 0,
           objections_pending: 0,
+          objections_in_progress: 0,
           objections_responded: 0,
         })
-      : Promise.resolve([]),
+      : path.startsWith("/api/admin/dashboard/performance")
+        ? Promise.resolve({
+            days: 30,
+            period: { start: "2026-08-01T00:00:00Z", end: "2026-08-30T00:00:00Z" },
+            requests: {
+              first_response: { average_seconds: null, count: 0 },
+              resolution: { average_seconds: null, count: 0 },
+            },
+            objections: {
+              first_response: { average_seconds: null, count: 0 },
+              resolution: { average_seconds: null, count: 0 },
+            },
+          })
+        : Promise.resolve([]),
   );
   authState.isAuthenticated = true;
   authState.isLoading = false;
@@ -157,6 +172,7 @@ const applicationSummaryFixture = {
   rincian_informasi: "Rincian informasi pengadaan layanan digital.",
   status: "pending",
   created_at: "2026-08-10T08:00:00Z",
+  first_responded_at: null,
   processed_at: null,
 } satisfies ApplicationSummary;
 
@@ -168,6 +184,7 @@ const objectionSummaryFixture = {
   jenis_keberatan: "Informasi berkala belum diberikan.",
   status: "pending",
   created_at: "2026-08-12T09:30:00Z",
+  first_responded_at: null,
   processed_at: null,
 } satisfies ObjectionSummary;
 
@@ -183,8 +200,10 @@ const applicationDetailFixture = {
   cara_mendapatkan_salinan: "email",
   admin_response: null,
   rejection_reason: null,
+  first_responded_by_user_id: null,
   processed_by_user_id: null,
   updated_at: "2026-08-10T08:00:00Z",
+  server_now: "2026-08-10T08:00:00Z",
   berkas: [
     {
       id: 11,
@@ -213,6 +232,19 @@ const applicationDetailFixture = {
   ],
 } satisfies ApplicationDetail;
 
+const performanceFixture = {
+  days: 30,
+  period: { start: "2026-08-01T00:00:00Z", end: "2026-08-30T00:00:00Z" },
+  requests: {
+    first_response: { average_seconds: 8_100, count: 42 },
+    resolution: { average_seconds: 273_600, count: 38 },
+  },
+  objections: {
+    first_response: { average_seconds: 15_000, count: 6 },
+    resolution: { average_seconds: 432_000, count: 4 },
+  },
+};
+
 const objectionDetailFixture = {
   ...objectionSummaryFixture,
   permohonan_id: 7,
@@ -223,8 +255,10 @@ const objectionDetailFixture = {
   kasus_posisi: "Pemohon telah menunggu lebih dari 10 hari kerja.",
   pernyataan_disetujui: true,
   admin_response: null,
+  first_responded_by_user_id: null,
   processed_by_user_id: null,
   updated_at: "2026-08-12T09:30:00Z",
+  server_now: "2026-08-12T09:30:00Z",
   berkas: {
     id: 87,
     nama_file_asli: "keberatan.pdf",
@@ -238,8 +272,20 @@ describe("admin shell components", () => {
   it("maps each admin status to the required semantic badge variant", () => {
     const cases = [
       { kind: "application", status: "pending", label: "Menunggu", variant: "outline" },
+      {
+        kind: "application",
+        status: "in_progress",
+        label: "Sedang Diproses",
+        variant: "secondary",
+      },
       { kind: "application", status: "approved", label: "Disetujui", variant: "default" },
       { kind: "application", status: "rejected", label: "Ditolak", variant: "destructive" },
+      {
+        kind: "objection",
+        status: "in_progress",
+        label: "Sedang Diproses",
+        variant: "secondary",
+      },
       { kind: "objection", status: "responded", label: "Ditanggapi", variant: "secondary" },
     ] as const;
 
@@ -420,18 +466,28 @@ describe("admin shell components", () => {
   });
 
   it("renders an empty state when there are no recent applications", async () => {
-    apiFetchMock
-      .mockResolvedValueOnce({
-        total: 0,
-        pending: 0,
-        approved: 0,
-        rejected: 0,
-        objections_total: 0,
-        objections_pending: 0,
-        objections_responded: 0,
-      })
-      .mockResolvedValueOnce([{ date: "2026-08-14", requests: 2, objections: 1 }])
-      .mockResolvedValueOnce([]);
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/dashboard/summary") {
+        return Promise.resolve({
+          total: 0,
+          pending: 0,
+          in_progress: 0,
+          approved: 0,
+          rejected: 0,
+          objections_total: 0,
+          objections_pending: 0,
+          objections_in_progress: 0,
+          objections_responded: 0,
+        });
+      }
+      if (path.startsWith("/api/admin/dashboard/performance")) {
+        return Promise.resolve(performanceFixture);
+      }
+      if (path.startsWith("/api/admin/dashboard/activity")) {
+        return Promise.resolve([{ date: "2026-08-14", requests: 2, objections: 1 }]);
+      }
+      return Promise.resolve([]);
+    });
 
     const { container } = render(
       <MemoryRouter>
@@ -448,7 +504,30 @@ describe("admin shell components", () => {
   });
 
   it("renders a retryable alert when dashboard loading fails", async () => {
-    apiFetchMock.mockRejectedValueOnce(new Error("Dashboard gagal dimuat."));
+    let summaryAttempts = 0;
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/dashboard/summary") {
+        summaryAttempts += 1;
+        if (summaryAttempts === 1) {
+          return Promise.reject(new Error("Dashboard gagal dimuat."));
+        }
+        return Promise.resolve({
+          total: 1,
+          pending: 1,
+          in_progress: 0,
+          approved: 0,
+          rejected: 0,
+          objections_total: 0,
+          objections_pending: 0,
+          objections_in_progress: 0,
+          objections_responded: 0,
+        });
+      }
+      if (path.startsWith("/api/admin/dashboard/performance")) {
+        return Promise.resolve(performanceFixture);
+      }
+      return Promise.resolve([]);
+    });
 
     render(
       <MemoryRouter>
@@ -459,28 +538,112 @@ describe("admin shell components", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Dashboard gagal dimuat.");
 
-    apiFetchMock.mockReset();
-    apiFetchMock
-      .mockResolvedValueOnce({
-        total: 1,
-        pending: 1,
-        approved: 0,
-        rejected: 0,
-        objections_total: 0,
-        objections_pending: 0,
-        objections_responded: 0,
-      })
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
-
     fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
 
     await waitFor(() => {
+      expect(summaryAttempts).toBe(2);
       expect(apiFetchMock).toHaveBeenCalledWith(
         "/api/admin/dashboard/summary",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
+  });
+
+  it("shows service performance averages, sample counts, and refetches on period change", async () => {
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/dashboard/summary") {
+        return Promise.resolve({
+          total: 0,
+          pending: 0,
+          in_progress: 0,
+          approved: 0,
+          rejected: 0,
+          objections_total: 0,
+          objections_pending: 0,
+          objections_in_progress: 0,
+          objections_responded: 0,
+        });
+      }
+      if (path.startsWith("/api/admin/dashboard/performance")) {
+        return Promise.resolve(performanceFixture);
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminDashboardPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("2 jam 15 menit · 42 tiket")).toBeInTheDocument();
+    expect(screen.getByText("3 hari 4 jam · 38 tiket")).toBeInTheDocument();
+    expect(screen.getByText("4 jam 10 menit · 6 tiket")).toBeInTheDocument();
+    expect(screen.getByText("5 hari · 4 tiket")).toBeInTheDocument();
+    expect(
+      screen.getByText("Berdasarkan tanggal respons pertama atau penyelesaian."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "7 hari terakhir" }));
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/api/admin/dashboard/performance?days=7",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+  });
+
+  it("distinguishes an empty performance report from a failed one and retries", async () => {
+    let performanceAttempts = 0;
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/dashboard/summary") {
+        return Promise.resolve({
+          total: 0,
+          pending: 0,
+          in_progress: 0,
+          approved: 0,
+          rejected: 0,
+          objections_total: 0,
+          objections_pending: 0,
+          objections_in_progress: 0,
+          objections_responded: 0,
+        });
+      }
+      if (path.startsWith("/api/admin/dashboard/performance")) {
+        performanceAttempts += 1;
+        if (performanceAttempts === 1) {
+          return Promise.reject(new Error("Laporan kinerja gagal dimuat."));
+        }
+        return Promise.resolve({
+          ...performanceFixture,
+          requests: {
+            first_response: { average_seconds: null, count: 0 },
+            resolution: { average_seconds: null, count: 0 },
+          },
+          objections: {
+            first_response: { average_seconds: null, count: 0 },
+            resolution: { average_seconds: null, count: 0 },
+          },
+        });
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminDashboardPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Statistik kinerja gagal dimuat")).toBeInTheDocument();
+    expect(screen.getByText("Laporan kinerja gagal dimuat.")).toBeInTheDocument();
+    expect(screen.queryByText("Belum ada data")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
+
+    expect(await screen.findAllByText("Belum ada data")).toHaveLength(4);
+    expect(performanceAttempts).toBe(2);
   });
 
   it("announces collection loading with responsive skeleton structures", () => {
@@ -523,7 +686,7 @@ describe("admin request workflows", () => {
     await screen.findByRole("heading", { name: "Antrian Permohonan" });
 
     expect(apiFetchMock).toHaveBeenCalledWith(
-      "/api/admin/permohonan?status=pending&page=2&page_size=10&search=Siti",
+      "/api/admin/permohonan?status=pending&sort=oldest&page=2&page_size=10&search=Siti",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });
@@ -539,7 +702,7 @@ describe("admin request workflows", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
-        "/api/admin/permohonan?status=pending&page=3&page_size=10",
+        "/api/admin/permohonan?status=pending&sort=oldest&page=3&page_size=10",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
@@ -549,7 +712,7 @@ describe("admin request workflows", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         3,
-        "/api/admin/permohonan?status=pending&page=2&page_size=10",
+        "/api/admin/permohonan?status=pending&sort=oldest&page=2&page_size=10",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
@@ -565,7 +728,7 @@ describe("admin request workflows", () => {
     await screen.findByRole("heading", { name: "Riwayat Permohonan" });
     expect(apiFetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/admin/permohonan?status=approved%2Crejected&page=3&page_size=10&search=lama",
+      "/api/admin/permohonan?status=approved%2Crejected&sort=newest&page=3&page_size=10&search=lama",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
 
@@ -577,7 +740,7 @@ describe("admin request workflows", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
-        "/api/admin/permohonan?status=approved%2Crejected&page=1&page_size=10&search=baru",
+        "/api/admin/permohonan?status=approved%2Crejected&sort=newest&page=1&page_size=10&search=baru",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
@@ -608,7 +771,7 @@ describe("admin request workflows", () => {
     await screen.findByRole("heading", { name: "Antrian Keberatan" });
 
     expect(apiFetchMock).toHaveBeenCalledWith(
-      "/api/admin/keberatan?status=pending&page=1&page_size=10&search=Aminah",
+      "/api/admin/keberatan?status=pending&sort=oldest&page=1&page_size=10&search=Aminah",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(screen.getByRole("table")).toBeInTheDocument();
@@ -626,7 +789,7 @@ describe("admin request workflows", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
-        "/api/admin/keberatan?status=pending&page=3&page_size=10",
+        "/api/admin/keberatan?status=pending&sort=oldest&page=3&page_size=10",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
@@ -636,7 +799,7 @@ describe("admin request workflows", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         3,
-        "/api/admin/keberatan?status=pending&page=2&page_size=10",
+        "/api/admin/keberatan?status=pending&sort=oldest&page=2&page_size=10",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
@@ -652,7 +815,7 @@ describe("admin request workflows", () => {
     await screen.findByRole("heading", { name: "Riwayat Keberatan" });
     expect(apiFetchMock).toHaveBeenNthCalledWith(
       1,
-      "/api/admin/keberatan?status=responded&page=4&page_size=10&search=lama",
+      "/api/admin/keberatan?status=responded&sort=newest&page=4&page_size=10&search=lama",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
 
@@ -664,7 +827,7 @@ describe("admin request workflows", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
-        "/api/admin/keberatan?status=responded&page=1&page_size=10&search=baru",
+        "/api/admin/keberatan?status=responded&sort=newest&page=1&page_size=10&search=baru",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
@@ -718,20 +881,34 @@ describe("admin request workflows", () => {
     expect(screen.getByRole("link", { name: "Antrean" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("states waiting once in the queue summary and shows statuses only in history", async () => {
-    apiFetchMock.mockResolvedValue({ items: [applicationSummaryFixture], total: 1 });
+  it("shows waiting and processing badges with both durations in the queue", async () => {
+    apiFetchMock.mockResolvedValue({
+      items: [
+        {
+          ...applicationSummaryFixture,
+          status: "in_progress",
+          first_responded_at: "2026-08-10T09:00:00Z",
+        },
+      ],
+      total: 1,
+      server_now: "2026-08-10T10:00:00Z",
+    });
 
     const queue = renderApplicationsPage("/admin/permohonan/antrian", "queue");
 
     await screen.findByRole("heading", { name: "Antrian Permohonan" });
-    expect(screen.getByText("Permohonan yang sedang menunggu tindakan admin.")).toBeInTheDocument();
-    expect(screen.getAllByText(/menunggu/i)).toHaveLength(1);
-    expect(screen.queryByText("Menunggu")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Permohonan yang menunggu atau sedang diproses admin."),
+    ).toBeInTheDocument();
+    expect((await screen.findAllByText("Sedang Diproses")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1 jam").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Berjalan/).length).toBeGreaterThan(0);
     queue.unmount();
 
     apiFetchMock.mockResolvedValue({
       items: [{ ...applicationSummaryFixture, status: "approved" }],
       total: 1,
+      server_now: "2026-08-10T10:00:00Z",
     });
 
     renderApplicationsPage("/admin/permohonan/riwayat", "history");
@@ -746,10 +923,12 @@ describe("admin request workflows", () => {
         return Promise.resolve({
           total: 30,
           pending: 21,
+          in_progress: 0,
           approved: 5,
           rejected: 4,
           objections_total: 3,
           objections_pending: 2,
+          objections_in_progress: 0,
           objections_responded: 1,
         });
       }
@@ -773,7 +952,7 @@ describe("admin request workflows", () => {
     );
 
     await screen.findByRole("heading", { name: "Antrian Permohonan" });
-    expect(await screen.findByText("21")).toBeInTheDocument();
+    expect((await screen.findAllByText("21")).length).toBeGreaterThan(0);
     expect(await screen.findByText("4 hasil pencarian dari 21 permohonan")).toBeInTheDocument();
   });
 
@@ -783,12 +962,17 @@ describe("admin request workflows", () => {
         return Promise.resolve({
           total: 9,
           pending: 5,
+          in_progress: 1,
           approved: 2,
           rejected: 2,
           objections_total: 3,
           objections_pending: 2,
+          objections_in_progress: 0,
           objections_responded: 1,
         });
+      }
+      if (path.startsWith("/api/admin/dashboard/performance")) {
+        return Promise.resolve(performanceFixture);
       }
       return Promise.resolve([]);
     });
@@ -803,12 +987,22 @@ describe("admin request workflows", () => {
 
     await screen.findByRole("heading", { name: "Dashboard PPID" });
     expect(await screen.findByText("9")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /5 Permohonan menunggu/i }),
-    ).toHaveAttribute("href", "/admin/permohonan/antrian");
-    expect(
-      screen.getByRole("link", { name: /2 Keberatan menunggu/i }),
-    ).toHaveAttribute("href", "/admin/keberatan/antrian");
+    expect(screen.getByRole("link", { name: /5 Permohonan menunggu/i })).toHaveAttribute(
+      "href",
+      "/admin/permohonan/antrian?status=pending&sort=oldest",
+    );
+    expect(screen.getByRole("link", { name: /1 Permohonan sedang diproses/i })).toHaveAttribute(
+      "href",
+      "/admin/permohonan/antrian?status=in_progress&sort=oldest",
+    );
+    expect(screen.getByRole("link", { name: /2 Keberatan menunggu/i })).toHaveAttribute(
+      "href",
+      "/admin/keberatan/antrian?status=pending&sort=oldest",
+    );
+    expect(screen.getByRole("link", { name: /0 Keberatan sedang diproses/i })).toHaveAttribute(
+      "href",
+      "/admin/keberatan/antrian?status=in_progress&sort=oldest",
+    );
 
     const summaryCalls = apiFetchMock.mock.calls.filter(
       (call) => call[0] === "/api/admin/dashboard/summary",
@@ -837,13 +1031,26 @@ describe("admin detail workflows", () => {
   });
 
   it("submits application approvals as multipart form data", async () => {
-    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture).mockResolvedValueOnce({
-      ...applicationDetailFixture,
-      status: "approved",
-      admin_response: "Jawaban final",
-    });
+    apiFetchMock
+      .mockResolvedValueOnce(applicationDetailFixture)
+      .mockResolvedValueOnce({
+        ...applicationDetailFixture,
+        status: "in_progress",
+        first_responded_at: "2026-08-10T08:30:00Z",
+        first_responded_by_user_id: 1,
+      })
+      .mockResolvedValueOnce({
+        ...applicationDetailFixture,
+        status: "approved",
+        admin_response: "Jawaban final",
+        first_responded_at: "2026-08-10T08:30:00Z",
+        processed_at: "2026-08-10T10:00:00Z",
+      });
 
     renderApplicationDetail("/admin/permohonan/7");
+
+    expect(screen.queryByRole("button", { name: /setujui/i })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /mulai proses/i }));
 
     await screen.findByRole("button", { name: /setujui/i });
 
@@ -875,10 +1082,60 @@ describe("admin detail workflows", () => {
     expect(((requestBody as FormData).get("result") as File).name).toBe("hasil.pdf");
   });
 
-  it("marks the result file field invalid for unsupported uploads without changing the approval payload contract", async () => {
-    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture);
+  it("disables the start button while saving and reloads the ticket after a failed start", async () => {
+    let detailCalls = 0;
+    let resolveStart: (() => void) | undefined;
+    apiFetchMock.mockImplementation((path: string) => {
+      if (path === "/api/admin/permohonan/7") {
+        detailCalls += 1;
+        return Promise.resolve(
+          detailCalls === 1
+            ? applicationDetailFixture
+            : {
+                ...applicationDetailFixture,
+                status: "in_progress",
+                first_responded_at: "2026-08-10T08:30:00Z",
+                first_responded_by_user_id: 1,
+              },
+        );
+      }
+      if (path === "/api/admin/permohonan/7/start") {
+        return new Promise((_resolve, reject) => {
+          resolveStart = () => {
+            reject(new Error("Permohonan sudah selesai diproses"));
+          };
+        });
+      }
+      return Promise.resolve([]);
+    });
 
     renderApplicationDetail("/admin/permohonan/7");
+
+    const start = await screen.findByRole("button", { name: /mulai proses/i });
+    fireEvent.click(start);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /memulai/i })).toBeDisabled();
+    });
+
+    resolveStart?.();
+
+    expect(await screen.findByText("Permohonan sudah selesai diproses")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /setujui/i })).toBeInTheDocument();
+    expect(detailCalls).toBe(2);
+  });
+
+  it("marks the result file field invalid for unsupported uploads without changing the approval payload contract", async () => {
+    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture).mockResolvedValueOnce({
+      ...applicationDetailFixture,
+      status: "in_progress",
+      first_responded_at: "2026-08-10T08:30:00Z",
+      first_responded_by_user_id: 1,
+    });
+
+    renderApplicationDetail("/admin/permohonan/7");
+
+    fireEvent.click(await screen.findByRole("button", { name: /mulai proses/i }));
 
     await screen.findByRole("button", { name: /setujui/i });
 
@@ -897,17 +1154,29 @@ describe("admin detail workflows", () => {
       "data-invalid",
       "true",
     );
-    expect(apiFetchMock).toHaveBeenCalledTimes(1);
+    expect(apiFetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("marks the rejection field invalid before posting and keeps the payload unchanged", async () => {
-    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture).mockResolvedValueOnce({
-      ...applicationDetailFixture,
-      status: "rejected",
-      rejection_reason: "Dokumen pendukung belum memadai.",
-    });
+    apiFetchMock
+      .mockResolvedValueOnce(applicationDetailFixture)
+      .mockResolvedValueOnce({
+        ...applicationDetailFixture,
+        status: "in_progress",
+        first_responded_at: "2026-08-10T08:30:00Z",
+        first_responded_by_user_id: 1,
+      })
+      .mockResolvedValueOnce({
+        ...applicationDetailFixture,
+        status: "rejected",
+        rejection_reason: "Dokumen pendukung belum memadai.",
+        first_responded_at: "2026-08-10T08:30:00Z",
+        processed_at: "2026-08-10T10:00:00Z",
+      });
 
     renderApplicationDetail("/admin/permohonan/7");
+
+    fireEvent.click(await screen.findByRole("button", { name: /mulai proses/i }));
 
     await screen.findByRole("button", { name: /tolak/i });
 
@@ -934,6 +1203,22 @@ describe("admin detail workflows", () => {
     expect(toastSuccessMock).toHaveBeenCalledWith("Permohonan ditolak.");
   });
 
+  it("shows Tidak tercatat for a completed legacy ticket without a first response", async () => {
+    apiFetchMock.mockResolvedValueOnce({
+      ...applicationDetailFixture,
+      status: "approved",
+      first_responded_at: null,
+      processed_at: "2026-08-10T16:00:00Z",
+      admin_response: "Jawaban lama.",
+    });
+
+    renderApplicationDetail("/admin/permohonan/7");
+
+    expect((await screen.findAllByText("Tidak tercatat")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("8 jam")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /mulai proses/i })).not.toBeInTheDocument();
+  });
+
   it("shows KTP and TOR labels for applicant documents", async () => {
     apiFetchMock.mockResolvedValueOnce(applicationDetailFixture);
 
@@ -944,11 +1229,21 @@ describe("admin detail workflows", () => {
   });
 
   it("keeps the objection back link, download endpoint, and response payload", async () => {
-    apiFetchMock.mockResolvedValueOnce(objectionDetailFixture).mockResolvedValueOnce({
-      ...objectionDetailFixture,
-      status: "responded",
-      admin_response: "Keberatan diterima sebagian.",
-    });
+    apiFetchMock
+      .mockResolvedValueOnce(objectionDetailFixture)
+      .mockResolvedValueOnce({
+        ...objectionDetailFixture,
+        status: "in_progress",
+        first_responded_at: "2026-08-12T10:00:00Z",
+        first_responded_by_user_id: 1,
+      })
+      .mockResolvedValueOnce({
+        ...objectionDetailFixture,
+        status: "responded",
+        admin_response: "Keberatan diterima sebagian.",
+        first_responded_at: "2026-08-12T10:00:00Z",
+        processed_at: "2026-08-12T12:00:00Z",
+      });
     downloadFileMock.mockResolvedValueOnce(undefined);
 
     renderObjectionDetail("/admin/keberatan/9");
@@ -967,7 +1262,8 @@ describe("admin detail workflows", () => {
       );
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /berikan tanggapan/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /mulai proses/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /berikan tanggapan/i }));
     fireEvent.click(screen.getByRole("button", { name: /konfirmasi tanggapan/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Tanggapan tertulis wajib diisi.");
