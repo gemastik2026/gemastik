@@ -1,0 +1,925 @@
+[
+  {
+    "runId": "federated-controlled-Q07-1",
+    "caseId": "Q07",
+    "mode": "federated-controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.5,
+    "claimedCoverage": 0.5,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran yang diperlukan belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q08-1",
+    "caseId": "Q08",
+    "mode": "federated-controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0,
+    "claimedCoverage": 0,
+    "citationPrecision": 0,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M1"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Lampiran dan Prosedur**\nInformasi mengenai lampiran berkas untuk jalur reguler mencakup desain reklame dan foto lokasi, namun panduan ini hanya berlaku untuk jalur reguler saja. [1]\n\nCatatan keterbatasan: Bagian mengenai apa yang harus dibereskan secara spesifik (selain pembaruan alamat), detail lampiran untuk jalur Lazuardi, dan cara mendapatkan izin belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M1"
+    ],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "federated-controlled-Q07-2",
+    "caseId": "Q07",
+    "mode": "federated-controlled",
+    "repeat": 2,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.5,
+    "claimedCoverage": 0.5,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran yang diperlukan belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q08-2",
+    "caseId": "Q08",
+    "mode": "federated-controlled",
+    "repeat": 2,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.3333333333333333,
+    "claimedCoverage": 0.3333333333333333,
+    "citationPrecision": 0.5,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M1",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Persyaratan Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]\n\n**Lampiran Berkas**\nUntuk izin reklame reguler, berkas yang diperlukan mencakup desain reklame dan foto lokasi. [2]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik (selain pembaruan alamat), rincian lampiran untuk jalur Lazuardi, serta prosedur cara mendapatkan izin belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2",
+      "M1"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q07-3",
+    "caseId": "Q07",
+    "mode": "federated-controlled",
+    "repeat": 3,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.5,
+    "claimedCoverage": 0.5,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pembaruan Identitas Sebelum Pengajuan Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran yang diperlukan belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q08-3",
+    "caseId": "Q08",
+    "mode": "federated-controlled",
+    "repeat": 3,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.3333333333333333,
+    "claimedCoverage": 0.3333333333333333,
+    "citationPrecision": 0.5,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M1",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Persyaratan Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]\n\n**Lampiran Berkas**\nUntuk izin reklame reguler, berkas yang diperlukan mencakup desain reklame dan foto lokasi. [2]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik (selain pembaruan alamat), detail lampiran untuk jalur Lazuardi, serta prosedur cara mendapatkan izin belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2",
+      "M1"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q07-4",
+    "caseId": "Q07",
+    "mode": "federated-controlled",
+    "repeat": 4,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.5,
+    "claimedCoverage": 0.5,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran yang diperlukan belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q08-4",
+    "caseId": "Q08",
+    "mode": "federated-controlled",
+    "repeat": 4,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.3333333333333333,
+    "claimedCoverage": 0.3333333333333333,
+    "citationPrecision": 0.5,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M1",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Persyaratan Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]\n\n**Lampiran Berkas**\nUntuk izin reklame reguler, berkas yang diperlukan mencakup desain reklame dan foto lokasi. [2]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik selain pembaruan alamat di Dukcapil belum ditemukan. Informasi mengenai lampiran untuk jalur Lazuardi belum ditemukan. Informasi mengenai prosedur atau cara mendapatkan izin belum ditemukan. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2",
+      "M1"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q07-5",
+    "caseId": "Q07",
+    "mode": "federated-controlled",
+    "repeat": 5,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.5,
+    "claimedCoverage": 0.5,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran yang diperlukan belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q08-5",
+    "caseId": "Q08",
+    "mode": "federated-controlled",
+    "repeat": 5,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.3333333333333333,
+    "claimedCoverage": 0.3333333333333333,
+    "citationPrecision": 0.5,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M1",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Persyaratan Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]\n\n**Lampiran Berkas**\nUntuk izin reklame reguler, berkas yang diperlukan mencakup desain reklame dan foto lokasi. [2]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik selain pembaruan alamat di Dukcapil belum ditemukan. Informasi mengenai lampiran untuk jalur Lazuardi belum ditemukan. Informasi mengenai prosedur atau cara mendapatkan izin belum ditemukan. Panduan mengenai berkas desain dan foto lokasi hanya berlaku untuk jalur reguler sesuai dengan cakupan wewenang panduan tersebut. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2",
+      "M1"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q07-6",
+    "caseId": "Q07",
+    "mode": "federated-controlled",
+    "repeat": 6,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.5,
+    "claimedCoverage": 0.5,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran yang diperlukan belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  },
+  {
+    "runId": "federated-controlled-Q08-6",
+    "caseId": "Q08",
+    "mode": "federated-controlled",
+    "repeat": 6,
+    "expected": "answer",
+    "passed": false,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 0.3333333333333333,
+    "claimedCoverage": 0.3333333333333333,
+    "citationPrecision": 0.5,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": false,
+        "supported": false,
+        "sentence": null
+      }
+    ],
+    "citedFixtures": [
+      "M1",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Persyaratan Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Apabila alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum melakukan pengajuan izin. [1]\n\n**Lampiran Berkas**\nUntuk izin reklame reguler, berkas yang diperlukan mencakup desain reklame dan foto lokasi. [2]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik selain pembaruan alamat di Dukcapil simulasi belum ditemukan. Informasi mengenai lampiran untuk jalur Lazuardi belum ditemukan. Prosedur atau cara mendapatkan izin belum ditemukan. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia.",
+    "oldPassed": false,
+    "oldSources": [
+      "M2",
+      "M1"
+    ],
+    "oldCitedGroups": [
+      [
+        "pembaruan alamat",
+        "seruni"
+      ]
+    ]
+  }
+]

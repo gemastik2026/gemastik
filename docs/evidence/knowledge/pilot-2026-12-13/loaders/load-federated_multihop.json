@@ -1,0 +1,41 @@
+{
+  "1": {
+    "mode": "federated_multihop",
+    "concurrency": 1,
+    "samples": 100,
+    "timeouts": 0,
+    "capacityRejections": 0,
+    "errors": 15,
+    "parityFailures": 15,
+    "timeToFirstTextP50Ms": 2579,
+    "timeToFirstTextP95Ms": 11872,
+    "latencyP50Ms": 2612,
+    "latencyP95Ms": 13289
+  },
+  "2": {
+    "mode": "federated_multihop",
+    "concurrency": 2,
+    "samples": 100,
+    "timeouts": 0,
+    "capacityRejections": 0,
+    "errors": 26,
+    "parityFailures": 26,
+    "timeToFirstTextP50Ms": 3836,
+    "timeToFirstTextP95Ms": 11032,
+    "latencyP50Ms": 4188,
+    "latencyP95Ms": 17790
+  },
+  "4": {
+    "mode": "federated_multihop",
+    "concurrency": 4,
+    "samples": 100,
+    "timeouts": 0,
+    "capacityRejections": 0,
+    "errors": 22,
+    "parityFailures": 22,
+    "timeToFirstTextP50Ms": 9643,
+    "timeToFirstTextP95Ms": 37547,
+    "latencyP50Ms": 10168,
+    "latencyP95Ms": 47619
+  }
+}

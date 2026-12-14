@@ -1,0 +1,25 @@
+{
+  "code": {
+    "commit": "aa0ac8b015fbcfc71d99d41afcbaee7a823b1691",
+    "dirty": true,
+    "diffSha256": "fce578a512cc630ba96cc8ff29d47aadc6a40aa0e3db4366220236bb3ea78c2b"
+  },
+  "config": {
+    "knowledgeMaxRounds": 3,
+    "knowledgeMaxSpaces": 5,
+    "knowledgeMaxCalls": 16,
+    "retrievalConcurrency": 2,
+    "aiPlaneConcurrency": 2,
+    "retrieveTopK": 10,
+    "rerankTopK": 8,
+    "contextChunks": 18,
+    "deadlineMs": 120000,
+    "synthesisReserveMs": 30000
+  },
+  "model": "gemma4:26b",
+  "dataset": {
+    "path": "docs/quality/benchmark-knowledge-pilot.json",
+    "version": "pilot-v1",
+    "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+  }
+}

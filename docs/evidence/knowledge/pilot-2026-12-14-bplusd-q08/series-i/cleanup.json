@@ -1,0 +1,81 @@
+{
+  "session": "i",
+  "inventoryBefore": {
+    "remoteContainers": 2,
+    "remoteVolumes": 2,
+    "network": 1,
+    "localContainer": 1,
+    "localVolume": 1,
+    "processes": 5,
+    "listeners": 9,
+    "activeTargets": 12,
+    "sharedHealthy": 9,
+    "sharedTotal": 9
+  },
+  "platformAfterUnpublish": {
+    "leases": 0,
+    "grants": 0,
+    "documents": 0,
+    "jobs": 0,
+    "residual": 0
+  },
+  "unpublished": [
+    "P1",
+    "P2",
+    "D1",
+    "D2",
+    "M1",
+    "M2",
+    "I1",
+    "I2",
+    "X1",
+    "N1"
+  ],
+  "controlAfterUnpublish": {
+    "documents": 0,
+    "leases": 0,
+    "grants": 0
+  },
+  "objects": {
+    "owned": 24,
+    "before": 24,
+    "after": 0
+  },
+  "indexBeforeVolumeRemoval": {
+    "shared": {
+      "documents": 0,
+      "chunks": 0,
+      "cache": 0,
+      "graphs": 0
+    },
+    "dedicated": {
+      "documents": 0,
+      "chunks": 0,
+      "cache": 78,
+      "graphs": 34
+    }
+  },
+  "workspaceKeysChecked": 41,
+  "sharedControlBefore": {
+    "healthStatus": 200,
+    "references": 6,
+    "documentKeySetSha256": "000000000000000000000000000000000000000000000000000000000000002c",
+    "finishReason": "stop"
+  },
+  "sharedControlAfter": {
+    "healthStatus": 200,
+    "references": 6,
+    "documentKeySetSha256": "000000000000000000000000000000000000000000000000000000000000002c",
+    "finishReason": "stop"
+  },
+  "remoteContainers": 0,
+  "remoteVolumes": 0,
+  "network": 0,
+  "localContainer": 0,
+  "localVolume": 0,
+  "processes": 0,
+  "listeners": 0,
+  "activeTargets": 0,
+  "sharedHealthy": 9,
+  "sharedTotal": 9
+}

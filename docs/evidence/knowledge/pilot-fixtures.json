@@ -1,8 +1,6 @@
 {
   "version": "pilot-v1",
   "generatedAt": "2026-12-13T12:20:35.502Z",
-  "baseUrl": "http://127.0.0.1:14100",
-  "databaseUrl": "postgres://govagent:***@127.0.0.1:55432/govagent",
   "institutions": {
     "dukcapil": "00000000-0000-4000-8000-000000000081",
     "dpmptsp": "5db4dfe1-cd00-4fe7-9987-4a9fc0711403",
