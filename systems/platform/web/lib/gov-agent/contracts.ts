@@ -264,6 +264,7 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
       offerId: z.uuid(),
       serviceId: z.uuid(),
       serviceName: z.string().min(1).max(200),
+      connectionName: z.string().min(1).max(200).optional(),
       institution: z.string().min(1).max(200),
       summary: z.string().max(1_024).default(""),
       switchingFrom: z.string().min(1).max(200).nullable().default(null),

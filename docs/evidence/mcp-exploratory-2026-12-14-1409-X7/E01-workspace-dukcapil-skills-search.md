@@ -1,0 +1,108 @@
+# E01-workspace-dukcapil-skills-search
+
+URL: http://localhost:3000/workspace/dukcapil/skills?search=KTP+Elektronik
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo Dukcapil Dukcapil Workspace instansi":
+  - /url: /workspace/dukcapil
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dukcapil
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dukcapil/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dukcapil/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dukcapil/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "Dukcapil":
+          - /url: /workspace/dukcapil
+      - listitem:
+        - link "Katalog Skill" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil": Admin Dukcapil
+  - heading "Katalog Skill MCP" [level=1]
+  - paragraph: Skill aktif dari hasil discovery MCP instansi. Panduan dan referensi dikelola pemilik layanan di server MCP.
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dukcapil/skills
+  - search:
+    - text: Cari Skill
+    - textbox "Cari Skill":
+      - /placeholder: Cari nama atau ringkasan...
+      - text: KTP Elektronik
+    - button "Terapkan"
+  - link "Aktif":
+    - /url: /workspace/dukcapil/skills?search=KTP+Elektronik
+  - text: ·
+  - link "Semua":
+    - /url: /workspace/dukcapil/skills?search=KTP+Elektronik&status=all
+  - table:
+    - rowgroup:
+      - row "Nama Ringkasan Instansi / pemilik Koneksi asal Status Tindakan":
+        - columnheader "Nama"
+        - columnheader "Ringkasan"
+        - columnheader "Instansi / pemilik"
+        - columnheader "Koneksi asal"
+        - columnheader "Status"
+        - columnheader "Tindakan"
+    - rowgroup:
+      - 'row "KTP Elektronik skill://dukcapil/ktp-elektronik/SKILL.md KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status. Dukcapil · Aktif Antrean Sehat Aktif Lihat detail"':
+        - cell "KTP Elektronik skill://dukcapil/ktp-elektronik/SKILL.md":
+          - link "KTP Elektronik":
+            - /url: /workspace/dukcapil/skills/f57989de-0c91-44e6-bf99-174e0777c2a8
+          - text: skill://dukcapil/ktp-elektronik/SKILL.md
+        - 'cell "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status."'
+        - cell "Dukcapil · Aktif"
+        - cell "Antrean Sehat":
+          - link "Antrean":
+            - /url: /workspace/dukcapil/mcp/8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4
+          - text: Sehat
+        - cell "Aktif"
+        - cell "Lihat detail":
+          - button "Lihat detail"
+      - 'row "KTP Elektronik skill://dukcapil/ktp-elektronik/SKILL.md KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status. Dukcapil · Aktif Dukcapil Sehat Aktif Lihat detail"':
+        - cell "KTP Elektronik skill://dukcapil/ktp-elektronik/SKILL.md":
+          - link "KTP Elektronik":
+            - /url: /workspace/dukcapil/skills/4ec052db-207a-4675-a48a-6dda2ae4bcaa
+          - text: skill://dukcapil/ktp-elektronik/SKILL.md
+        - 'cell "KTP Elektronik (KTP-el, e-KTP). Mengajukan KTP baru, KTP hilang, KTP rusak, ganti KTP, atau perubahan data KTP. Syarat KTP: kartu keluarga wajib dan surat pendukung opsional. Ini layanan pengajuan, bukan pelacakan status."'
+        - cell "Dukcapil · Aktif"
+        - cell "Dukcapil Sehat":
+          - link "Dukcapil":
+            - /url: /workspace/dukcapil/mcp/d5e124e0-6f35-4ee7-b7da-683bc1b84880
+          - text: Sehat
+        - cell "Aktif"
+        - cell "Lihat detail":
+          - button "Lihat detail"
+  - navigation "Navigasi halaman":
+    - button "Halaman sebelumnya" [disabled]: Sebelumnya
+    - list "Nomor halaman":
+      - listitem:
+        - link "Halaman 1":
+          - /url: /workspace/dukcapil/skills?search=KTP+Elektronik
+          - text: "1"
+    - button "Halaman berikutnya" [disabled]: Berikutnya
+- region "Notifications alt+T"
+- alert
+```

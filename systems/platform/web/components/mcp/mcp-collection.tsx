@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
 import { NumberedPagination } from "@/components/admin/numbered-pagination";
@@ -31,6 +32,7 @@ export function McpCollection({
   ownerFilter,
   ownerOptions,
   showSinglePage = false,
+  empty,
 }: {
   page: McpCollectionPage;
   basePath: string;
@@ -39,6 +41,7 @@ export function McpCollection({
   ownerFilter?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
   showSinglePage?: boolean;
+  empty?: ReactNode;
 }) {
   const current = { search, health, owner: ownerFilter };
   const table = (
@@ -48,7 +51,9 @@ export function McpCollection({
           <TableHead>Nama</TableHead>
           <TableHead>Pemilik</TableHead>
           <TableHead>Endpoint</TableHead>
+          <TableHead>Tool / Skill</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Publikasi</TableHead>
           <TableHead>Terakhir diperiksa</TableHead>
           <TableHead>
             <span className="sr-only">Aksi</span>
@@ -63,8 +68,23 @@ export function McpCollection({
               <ResourceOwnerLabel owner={connection.owner} />
             </TableCell>
             <TableCell className="max-w-80 truncate">{connection.endpoint}</TableCell>
+            <TableCell className="text-xs text-muted-foreground">
+              {connection.counts
+                ? `${String(connection.counts.activeTools)}/${String(connection.counts.tools)} tool · ${String(connection.counts.activeSkills)}/${String(connection.counts.skills)} skill`
+                : "—"}
+            </TableCell>
             <TableCell>
               <StatusBadge status={connection.status} />
+            </TableCell>
+            <TableCell className="text-xs">
+              {connection.publication?.isPublished ? (
+                <span className="text-emerald-700">
+                  Terbit r{connection.publication.publishedRevision}
+                  {connection.publication.pendingRevision ? " · draf baru" : ""}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Draf</span>
+              )}
             </TableCell>
             <TableCell>
               {connection.lastCheckedAt
@@ -96,6 +116,21 @@ export function McpCollection({
           <p className="mb-1 truncate text-sm text-muted-foreground">{connection.endpoint}</p>
           <p className="mb-1 text-xs text-muted-foreground">
             <ResourceOwnerLabel owner={connection.owner} />
+          </p>
+          <p className="mb-1 text-xs text-muted-foreground">
+            {connection.counts
+              ? `${String(connection.counts.activeTools)}/${String(connection.counts.tools)} tool · ${String(connection.counts.activeSkills)}/${String(connection.counts.skills)} skill`
+              : "Belum ada hitungan tool"}
+          </p>
+          <p className="mb-1 text-xs">
+            {connection.publication?.isPublished ? (
+              <span className="text-emerald-700">
+                Terbit r{connection.publication.publishedRevision}
+                {connection.publication.pendingRevision ? " · draf baru" : ""}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Draf</span>
+            )}
           </p>
           <p className="mb-3 text-xs text-muted-foreground">
             {connection.lastCheckedAt
@@ -143,14 +178,20 @@ export function McpCollection({
       <p className="text-sm text-muted-foreground">
         Menampilkan {page.items.length} dari {page.totalCount} koneksi.
       </p>
-      <ResponsiveCollection label="Koneksi MCP" table={table} cards={cards} />
-      <NumberedPagination
-        page={page.page ?? 1}
-        pageSize={page.pageSize ?? 25}
-        totalItems={page.totalItems ?? page.totalCount}
-        hrefForPage={(target) => paginationHref(basePath, current, "page", target)}
-        showSinglePage={showSinglePage}
-      />
+      {page.items.length ? (
+        <>
+          <ResponsiveCollection label="Koneksi MCP" table={table} cards={cards} />
+          <NumberedPagination
+            page={page.page ?? 1}
+            pageSize={page.pageSize ?? 25}
+            totalItems={page.totalItems ?? page.totalCount}
+            hrefForPage={(target) => paginationHref(basePath, current, "page", target)}
+            showSinglePage={showSinglePage}
+          />
+        </>
+      ) : (
+        (empty ?? null)
+      )}
     </div>
   );
 }

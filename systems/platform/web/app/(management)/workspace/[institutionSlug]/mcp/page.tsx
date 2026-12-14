@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
 import { ConnectionForm } from "@/components/mcp/connection-form";
 import { McpCollection } from "@/components/mcp/mcp-collection";
 import { McpTabs } from "@/components/mcp/mcp-tabs";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -59,18 +60,27 @@ export default async function McpConnectionsPage({
         action={addAction}
       />
       <McpTabs institutionSlug={institutionSlug} />
-      {page.items.length ? (
+      {page.items.length || page.filtered ? (
         <McpCollection
           page={page}
           basePath={`/workspace/${institutionSlug}/mcp`}
           search={query.search}
           health={query.health}
-        />
-      ) : page.filtered ? (
-        <PageState
-          kind="filtered-empty"
-          title="Pencarian tidak cocok"
-          description="Coba ubah kata kunci pencarian atau atur ulang filter."
+          empty={
+            <PageState
+              kind="filtered-empty"
+              title="Pencarian tidak cocok"
+              description="Ubah kata kunci pencarian atau atur ulang filter untuk melihat seluruh koneksi."
+              action={
+                <Link
+                  href={`/workspace/${institutionSlug}/mcp`}
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Atur ulang filter
+                </Link>
+              }
+            />
+          }
         />
       ) : (
         <PageState

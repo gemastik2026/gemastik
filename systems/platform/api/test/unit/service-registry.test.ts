@@ -179,6 +179,39 @@ describe("service tool grants", () => {
   });
 });
 
+describe("service session lifecycle", () => {
+  it("only reports an ended service as withdrawn when the ending was a revocation", async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const dataSource = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        return [{ service_name: "Bukti Melati", institution_name: "Dukcapil" }];
+      }),
+    };
+    const service = new ServiceRegistryService(dataSource as never);
+    const ended = await service.lastEndedService("00000000-0000-4000-8000-000000000001");
+    expect(ended).toEqual({ name: "Bukti Melati", institution: "Dukcapil" });
+    expect(calls[0]?.sql).toContain("s.end_reason = 'revoked'");
+    expect(calls[0]?.params).toEqual(["00000000-0000-4000-8000-000000000001"]);
+  });
+
+  it("records voluntary and revoked endings through the reason-aware RPC", async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const dataSource = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        return [{ end_agent_service_with_reason: 2 }];
+      }),
+    };
+    const service = new ServiceRegistryService(dataSource as never);
+    expect(await service.end("conv")).toBe(2);
+    expect(await service.end("conv", "revoked")).toBe(2);
+    expect(calls[0]?.sql).toContain("end_agent_service_with_reason");
+    expect(calls[0]?.params).toEqual(["conv", "voluntary"]);
+    expect(calls[1]?.params).toEqual(["conv", "revoked"]);
+  });
+});
+
 describe("service offer prompt", () => {
   it("projects only public offer metadata", () => {
     const active: ActiveService = {
@@ -197,6 +230,7 @@ describe("service offer prompt", () => {
       revisionId: "revision-b",
       connectionId: "connection-a",
       serviceName: "Layanan B",
+      connectionName: "Koneksi B",
       institution: "Instansi A",
       summary: "Ringkasan publik B",
       activationVersion: 2,
@@ -207,6 +241,7 @@ describe("service offer prompt", () => {
       offerId: offer.offerId,
       serviceId: offer.skillId,
       serviceName: offer.serviceName,
+      connectionName: "Koneksi B",
       institution: offer.institution,
       summary: offer.summary,
       switchingFrom: active.name,

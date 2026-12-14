@@ -47,9 +47,12 @@ describe("TestToolDialog", () => {
   it("validates JSON, redacts displayed input/output, reports latency, and dispatches only once", async () => {
     const user = userEvent.setup();
     const onTest = vi.fn().mockResolvedValue({
-      status: "success" as const,
-      result: { answer: "tersimpan", password: "rahasia-keluaran" },
-      retryable: false,
+      ok: true,
+      call: {
+        status: "success" as const,
+        result: { answer: "tersimpan", password: "rahasia-keluaran" },
+        retryable: false,
+      },
     });
     render(<TestToolDialog tool={tool} onTest={onTest} />);
     await user.click(screen.getByRole("button", { name: `Uji ${tool.name}` }));
@@ -73,5 +76,24 @@ describe("TestToolDialog", () => {
       expect(runBtn).toBeDisabled();
     });
     expect(onTest).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables testing for an inactive tool instead of offering an allowed call", () => {
+    render(<TestToolDialog tool={tool} onTest={vi.fn()} active={false} />);
+
+    expect(screen.getByRole("button", { name: `Uji ${tool.name}` })).toBeDisabled();
+  });
+
+  it("explains a rejected call instead of reporting an opaque failure", async () => {
+    const user = userEvent.setup();
+    const onTest = vi
+      .fn()
+      .mockResolvedValue({ ok: false, message: "Tool MCP sedang tidak aktif." });
+    render(<TestToolDialog tool={tool} onTest={onTest} />);
+    await user.click(screen.getByRole("button", { name: `Uji ${tool.name}` }));
+    await user.click(screen.getByRole("button", { name: "Jalankan pengujian" }));
+
+    expect(await screen.findByText("Tool MCP sedang tidak aktif.")).toBeInTheDocument();
+    expect(screen.queryByText(/Status:/)).not.toBeInTheDocument();
   });
 });

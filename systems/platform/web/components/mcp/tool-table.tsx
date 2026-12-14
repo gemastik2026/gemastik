@@ -11,18 +11,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TestToolDialog, type TestToolInput } from "@/components/mcp/test-tool-dialog";
-import type { McpCallResult } from "@/lib/mcp/types";
+import {
+  TestToolDialog,
+  type TestToolInput,
+  type ToolTestOutcome,
+} from "@/components/mcp/test-tool-dialog";
 import type { McpConnectionDetail } from "@/lib/mcp/types";
 
 export function ToolTable({
   tools,
+  connectionId,
   onSetActive,
   onTest,
 }: {
   tools: McpConnectionDetail["tools"];
+  connectionId: string;
   onSetActive?: (toolId: string, active: boolean) => Promise<void>;
-  onTest: (input: TestToolInput) => Promise<McpCallResult>;
+  onTest: (input: TestToolInput) => Promise<ToolTestOutcome>;
 }) {
   return (
     <Card>
@@ -70,6 +75,7 @@ export function ToolTable({
                     {onSetActive ? (
                       <ActiveSwitch
                         toolId={tool.id}
+                        toolName={tool.name}
                         active={tool.active}
                         onSetActive={onSetActive}
                       />
@@ -80,6 +86,8 @@ export function ToolTable({
                   <TableCell className="align-top">
                     <TestToolDialog
                       tool={{ id: tool.id, name: tool.name, inputSchema: tool.inputSchema }}
+                      connectionId={connectionId}
+                      active={tool.active}
                       onTest={onTest}
                     />
                   </TableCell>
@@ -97,10 +105,12 @@ export function ToolTable({
 
 function ActiveSwitch({
   toolId,
+  toolName,
   active,
   onSetActive,
 }: {
   toolId: string;
+  toolName: string;
   active: boolean;
   onSetActive: (toolId: string, active: boolean) => Promise<void>;
 }) {
@@ -108,6 +118,7 @@ function ActiveSwitch({
   return (
     <Switch
       checked={active}
+      aria-label={`Aktifkan ${toolName}`}
       disabled={pending}
       onCheckedChange={(checked) => {
         startTransition(async () => {

@@ -1,0 +1,98 @@
+# E01b-dukcapil-after-reset
+
+URL: http://localhost:3000/workspace/dukcapil/mcp
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo Dukcapil Dukcapil Workspace instansi":
+  - /url: /workspace/dukcapil
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dukcapil
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dukcapil/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dukcapil/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dukcapil/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "Dukcapil":
+          - /url: /workspace/dukcapil
+      - listitem:
+        - link "Integrasi MCP" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil": Admin Dukcapil
+  - heading "Integrasi MCP" [level=1]
+  - paragraph: Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan.
+  - button "Tambah koneksi"
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dukcapil/skills
+  - search:
+    - text: Cari koneksi
+    - textbox "Cari koneksi"
+    - text: Status
+    - combobox "Status":
+      - option "Semua" [selected]
+      - option "Sehat"
+      - option "Bermasalah"
+      - option "Tidak pasti"
+    - button "Terapkan"
+  - paragraph: Menampilkan 2 dari 2 koneksi.
+  - region "Koneksi MCP":
+    - table:
+      - rowgroup:
+        - row "Nama Pemilik Endpoint Tool / Skill Status Publikasi Terakhir diperiksa Aksi":
+          - columnheader "Nama"
+          - columnheader "Pemilik"
+          - columnheader "Endpoint"
+          - columnheader "Tool / Skill"
+          - columnheader "Status"
+          - columnheader "Publikasi"
+          - columnheader "Terakhir diperiksa"
+          - columnheader "Aksi"
+      - rowgroup:
+        - row "Antrean Dukcapil · Aktif http://dukcapil-mcp-server:8101/mcp 16/16 tool · 4/4 skill Sehat Terbit r1 14 Des 2026, 17.25 Kelola":
+          - cell "Antrean"
+          - cell "Dukcapil · Aktif"
+          - cell "http://dukcapil-mcp-server:8101/mcp"
+          - cell "16/16 tool · 4/4 skill"
+          - cell "Sehat"
+          - cell "Terbit r1"
+          - cell "14 Des 2026, 17.25"
+          - cell "Kelola":
+            - link "Kelola":
+              - /url: /workspace/dukcapil/mcp/8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4
+        - row "Dukcapil Dukcapil · Aktif http://dukcapil-mcp-server:8101/mcp 16/16 tool · 4/4 skill Sehat Terbit r13 14 Des 2026, 18.17 Kelola":
+          - cell "Dukcapil"
+          - cell "Dukcapil · Aktif"
+          - cell "http://dukcapil-mcp-server:8101/mcp"
+          - cell "16/16 tool · 4/4 skill"
+          - cell "Sehat"
+          - cell "Terbit r13"
+          - cell "14 Des 2026, 18.17"
+          - cell "Kelola":
+            - link "Kelola":
+              - /url: /workspace/dukcapil/mcp/d5e124e0-6f35-4ee7-b7da-683bc1b84880
+- region "Notifications alt+T"
+- alert
+```

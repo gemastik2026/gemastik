@@ -1,0 +1,4 @@
+{
+  "A": "Uji tool fixture.status\n\nJalankan tool dengan JSON yang akan divalidasi sebelum dikirim.\n\nDiizinkan\nInput JSON\nStatus: success\nLatensi: 369.4 ms\nInput tersanitasi\n{\n  \"query\": \"uji-A\"\n}\nOutput tersanitasi\n{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"{\\\"server\\\":\\\"A\\\",\\\"status\\\":\\\"contoh\\\",\\\"query\\\":\\\"uji-A\\\"}\"\n    }\n  ]\n}\nJalankan pengujian\nClose",
+  "B": "Uji tool fixture.status\n\nJalankan tool dengan JSON yang akan divalidasi sebelum dikirim.\n\nDiizinkan\nInput JSON\nStatus: success\nLatensi: 340.3 ms\nInput tersanitasi\n{\n  \"query\": \"uji-B\"\n}\nOutput tersanitasi\n{\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"{\\\"server\\\":\\\"B\\\",\\\"status\\\":\\\"contoh\\\",\\\"query\\\":\\\"uji-B\\\"}\"\n    }\n  ]\n}\nJalankan pengujian\nClose"
+}

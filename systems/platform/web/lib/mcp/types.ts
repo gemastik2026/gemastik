@@ -53,6 +53,19 @@ export type McpConnectionListItem = {
   status: "unknown" | "healthy" | "unhealthy";
   discoveryRevision: number;
   lastCheckedAt: string | null;
+  publication?: {
+    isPublished: boolean;
+    publishedRevision: number | null;
+    publishedAt: string | null;
+    publishedBy: string | null;
+    pendingRevision: boolean;
+  };
+  counts?: {
+    tools: number;
+    activeTools: number;
+    skills: number;
+    activeSkills: number;
+  };
   owner: ResourceOwnerSummary;
 };
 
@@ -65,6 +78,7 @@ export type McpConnectionTool = {
   capabilityMetadata: unknown;
   discoveryRevision: number;
   active: boolean;
+  adminDisabled?: boolean;
 };
 
 export type McpRemoteSkill = {
@@ -75,6 +89,7 @@ export type McpRemoteSkill = {
   digest: string;
   revision: number;
   is_active: boolean;
+  admin_disabled?: boolean;
   resources?: unknown[];
 };
 

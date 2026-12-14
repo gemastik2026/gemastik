@@ -1,0 +1,68 @@
+# E11-mobile-list
+
+URL: http://localhost:3000/workspace/dukcapil/mcp
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil"
+  - heading "Integrasi MCP" [level=1]
+  - paragraph: Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan.
+  - button "Tambah koneksi"
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dukcapil/skills
+  - search:
+    - text: Cari koneksi
+    - textbox "Cari koneksi"
+    - text: Status
+    - combobox "Status":
+      - option "Semua" [selected]
+      - option "Sehat"
+      - option "Bermasalah"
+      - option "Tidak pasti"
+    - button "Terapkan"
+  - paragraph: Menampilkan 4 dari 4 koneksi.
+  - region "Koneksi MCP":
+    - text: Antrean Sehat
+    - paragraph: http://dukcapil-mcp-server:8101/mcp
+    - paragraph: Dukcapil · Aktif
+    - paragraph: 16/16 tool · 4/4 skill
+    - paragraph: Terbit r1
+    - paragraph: 14 Des 2026, 17.25
+    - link "Kelola":
+      - /url: /workspace/dukcapil/mcp/8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4
+    - text: Dukcapil Sehat
+    - paragraph: http://dukcapil-mcp-server:8101/mcp
+    - paragraph: Dukcapil · Aktif
+    - paragraph: 16/16 tool · 4/4 skill
+    - paragraph: Terbit r13
+    - paragraph: 14 Des 2026, 18.17
+    - link "Kelola":
+      - /url: /workspace/dukcapil/mcp/d5e124e0-6f35-4ee7-b7da-683bc1b84880
+    - text: QA-1409-X7-A Sehat
+    - paragraph: http://host.docker.internal:9101/mcp
+    - paragraph: Dukcapil · Aktif
+    - paragraph: 1/1 tool · 1/1 skill
+    - paragraph: Terbit r4
+    - paragraph: 14 Des 2026, 21.48
+    - link "Kelola":
+      - /url: /workspace/dukcapil/mcp/7a87f47f-49e3-4eb0-a7f7-3c5e818ee55e
+    - text: QA-1409-X7-B Sehat
+    - paragraph: http://host.docker.internal:9102/mcp
+    - paragraph: Dukcapil · Aktif
+    - paragraph: 1/1 tool · 1/1 skill
+    - paragraph: Terbit r5
+    - paragraph: 14 Des 2026, 21.24
+    - link "Kelola":
+      - /url: /workspace/dukcapil/mcp/9945adc5-ecdb-4a39-9a7b-724b9cda5c86
+- region "Notifications alt+T"
+- alert
+```

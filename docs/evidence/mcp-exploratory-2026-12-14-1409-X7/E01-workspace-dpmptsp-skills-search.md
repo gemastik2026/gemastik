@@ -1,0 +1,108 @@
+# E01-workspace-dpmptsp-skills-search
+
+URL: http://localhost:3000/workspace/dpmptsp/skills?search=Izin+Reklame
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo DPMPTSP DPMPTSP Workspace instansi":
+  - /url: /workspace/dpmptsp
+  - img "Logo DPMPTSP"
+  - strong: DPMPTSP
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dpmptsp
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dpmptsp/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dpmptsp/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dpmptsp/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "DPMPTSP":
+          - /url: /workspace/dpmptsp
+      - listitem:
+        - link "Katalog Skill" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin DPMPTSP": Admin DPMPTSP
+  - heading "Katalog Skill MCP" [level=1]
+  - paragraph: Skill aktif dari hasil discovery MCP instansi. Panduan dan referensi dikelola pemilik layanan di server MCP.
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dpmptsp/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dpmptsp/skills
+  - search:
+    - text: Cari Skill
+    - textbox "Cari Skill":
+      - /placeholder: Cari nama atau ringkasan...
+      - text: Izin Reklame
+    - button "Terapkan"
+  - link "Aktif":
+    - /url: /workspace/dpmptsp/skills?search=Izin+Reklame
+  - text: ·
+  - link "Semua":
+    - /url: /workspace/dpmptsp/skills?search=Izin+Reklame&status=all
+  - table:
+    - rowgroup:
+      - row "Nama Ringkasan Instansi / pemilik Koneksi asal Status Tindakan":
+        - columnheader "Nama"
+        - columnheader "Ringkasan"
+        - columnheader "Instansi / pemilik"
+        - columnheader "Koneksi asal"
+        - columnheader "Status"
+        - columnheader "Tindakan"
+    - rowgroup:
+      - row "Izin Reklame skill://dpmptsp/izin-reklame/SKILL.md Izin reklame, izin papan iklan, billboard, baliho, spanduk, atau reklame usaha. Mengajukan pemasangan reklame pada lokasi tertentu. Bedakan desain reklame dan foto lokasi. Layanan pengajuan, bukan pelacakan status. DPMPTSP · Aktif DPMPTSP Sehat Aktif Lihat detail":
+        - cell "Izin Reklame skill://dpmptsp/izin-reklame/SKILL.md":
+          - link "Izin Reklame":
+            - /url: /workspace/dpmptsp/skills/2cc3a407-9477-4c28-9953-8c39a5e78361
+          - text: skill://dpmptsp/izin-reklame/SKILL.md
+        - cell "Izin reklame, izin papan iklan, billboard, baliho, spanduk, atau reklame usaha. Mengajukan pemasangan reklame pada lokasi tertentu. Bedakan desain reklame dan foto lokasi. Layanan pengajuan, bukan pelacakan status."
+        - cell "DPMPTSP · Aktif"
+        - cell "DPMPTSP Sehat":
+          - link "DPMPTSP":
+            - /url: /workspace/dpmptsp/mcp/3aaaf4b4-300f-4087-a5ad-70d116e65618
+          - text: Sehat
+        - cell "Aktif"
+        - cell "Lihat detail":
+          - button "Lihat detail"
+      - 'row "Status Pengajuan DPMPTSP skill://dpmptsp/status-dpmptsp/SKILL.md Cek status izin dan pengajuan DPMPTSP: cek izin reklame saya, status rekomendasi penelitian, izin tenaga kesehatan, sudah diproses atau selesai. Lacak nomor tiket DPMPTSP. Bukan layanan pengajuan baru. DPMPTSP · Aktif DPMPTSP Sehat Aktif Lihat detail"':
+        - cell "Status Pengajuan DPMPTSP skill://dpmptsp/status-dpmptsp/SKILL.md":
+          - link "Status Pengajuan DPMPTSP":
+            - /url: /workspace/dpmptsp/skills/2ff07399-8715-4576-8b83-a4a98fca3424
+          - text: skill://dpmptsp/status-dpmptsp/SKILL.md
+        - 'cell "Cek status izin dan pengajuan DPMPTSP: cek izin reklame saya, status rekomendasi penelitian, izin tenaga kesehatan, sudah diproses atau selesai. Lacak nomor tiket DPMPTSP. Bukan layanan pengajuan baru."'
+        - cell "DPMPTSP · Aktif"
+        - cell "DPMPTSP Sehat":
+          - link "DPMPTSP":
+            - /url: /workspace/dpmptsp/mcp/3aaaf4b4-300f-4087-a5ad-70d116e65618
+          - text: Sehat
+        - cell "Aktif"
+        - cell "Lihat detail":
+          - button "Lihat detail"
+  - navigation "Navigasi halaman":
+    - button "Halaman sebelumnya" [disabled]: Sebelumnya
+    - list "Nomor halaman":
+      - listitem:
+        - link "Halaman 1":
+          - /url: /workspace/dpmptsp/skills?search=Izin+Reklame
+          - text: "1"
+    - button "Halaman berikutnya" [disabled]: Berikutnya
+- region "Notifications alt+T"
+- alert
+```

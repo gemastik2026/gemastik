@@ -1,0 +1,101 @@
+Lewati ke konten utama
+DPMPTSP
+Workspace instansi
+Manajemen
+Beranda
+Integrasi MCP
+Basis Pengetahuan
+Riwayat
+Audit
+Toggle Sidebar
+DPMPTSP
+Integrasi MCP
+Detail
+Bantuan
+Admin DPMPTSP
+QA-1505-R2-Kenanga
+
+Periksa kesehatan, discovery, schema, pemetaan, dan hasil uji MCP.
+
+Koneksi
+Katalog Skill
+Kembali ke daftar koneksi
+Periksa kesehatan
+Jalankan discovery
+Tarik publikasi
+Hapus koneksi
+Detail koneksi
+Kredensial hanya ditampilkan sebagai status penyimpanan.
+Endpoint
+http://host.docker.internal:9102/mcp
+Autentikasi
+none
+Kredensial
+Belum diatur
+Status
+Sehat
+Protokol
+2025-11-25
+Revisi discovery
+1
+Publikasi
+Terbit pada revisi 1
+Tool & Skill
+1/1 tool aktif · 1/1 skill aktif
+Pemilik
+DPMPTSP · Aktif
+Alasan kesehatan
+—
+Katalog Skill instansi
+Skill dibaca dari MCP pemiliknya saat sinkronisasi. Nama yang sama pada instansi berbeda tetap memiliki identitas terpisah.
+Status Loket Uji
+
+Cek status loket Kenanga, katalog awal
+
+Revisi 1
+
+Aktif
+
+URI: skill://fixture/shared/SKILL.md
+Digest: Tidak dilaporkan
+Edit koneksi
+Token yang sudah disimpan tidak pernah dikirim kembali ke formulir.
+
+Instansi
+
+DPMPTSP
+
+Pemilik koneksi dicatat otomatis dari keanggotaan aktif Anda pada instansi ini.
+
+Pemilik
+
+DPMPTSP
+
+Pemilik terkunci. Pemindahan pemilik hanya dilakukan melalui migrasi data resmi.
+
+Nama koneksi
+Endpoint
+Autentikasi
+none
+Mode adapter referensi loopback
+Simpan koneksi
+Tool discovery
+Tool dari revisi discovery terbaru. Schema ditampilkan sebagai JSON terformat dan selalu di-escape.
+Tool	Nama kualifikasi	Schema input	Aktif	Pengujian
+fixture.status
+
+Status contoh dari server B.
+
+	dpmptsp/80af84f9-7a81-4057-9c12-f9fa71275d64/fixture.status	
+{
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "query": {
+      "type": "string",
+      "maxLength": 80
+    }
+  }
+}
+	
+	Uji fixture.status

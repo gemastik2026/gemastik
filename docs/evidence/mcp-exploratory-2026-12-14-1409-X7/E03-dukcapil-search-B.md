@@ -1,0 +1,98 @@
+# E03-dukcapil-search-B
+
+URL: http://localhost:3000/workspace/dukcapil/mcp?search=QA-1409-X7&health=
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo Dukcapil Dukcapil Workspace instansi":
+  - /url: /workspace/dukcapil
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dukcapil
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dukcapil/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dukcapil/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dukcapil/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "Dukcapil":
+          - /url: /workspace/dukcapil
+      - listitem:
+        - link "Integrasi MCP" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil": Admin Dukcapil
+  - heading "Integrasi MCP" [level=1]
+  - paragraph: Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan.
+  - button "Tambah koneksi"
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dukcapil/skills
+  - search:
+    - text: Cari koneksi
+    - textbox "Cari koneksi": QA-1409-X7
+    - text: Status
+    - combobox "Status":
+      - option "Semua" [selected]
+      - option "Sehat"
+      - option "Bermasalah"
+      - option "Tidak pasti"
+    - button "Terapkan"
+  - paragraph: Menampilkan 2 dari 2 koneksi.
+  - region "Koneksi MCP":
+    - table:
+      - rowgroup:
+        - row "Nama Pemilik Endpoint Tool / Skill Status Publikasi Terakhir diperiksa Aksi":
+          - columnheader "Nama"
+          - columnheader "Pemilik"
+          - columnheader "Endpoint"
+          - columnheader "Tool / Skill"
+          - columnheader "Status"
+          - columnheader "Publikasi"
+          - columnheader "Terakhir diperiksa"
+          - columnheader "Aksi"
+      - rowgroup:
+        - row "QA-1409-X7-A Dukcapil · Aktif http://host.docker.internal:9101/mcp 0/0 tool · 0/0 skill Tidak pasti Draf Belum pernah Kelola":
+          - cell "QA-1409-X7-A"
+          - cell "Dukcapil · Aktif"
+          - cell "http://host.docker.internal:9101/mcp"
+          - cell "0/0 tool · 0/0 skill"
+          - cell "Tidak pasti"
+          - cell "Draf"
+          - cell "Belum pernah"
+          - cell "Kelola":
+            - link "Kelola":
+              - /url: /workspace/dukcapil/mcp/7a87f47f-49e3-4eb0-a7f7-3c5e818ee55e
+        - row "QA-1409-X7-B Dukcapil · Aktif http://host.docker.internal:9102/mcp 0/0 tool · 0/0 skill Tidak pasti Draf Belum pernah Kelola":
+          - cell "QA-1409-X7-B"
+          - cell "Dukcapil · Aktif"
+          - cell "http://host.docker.internal:9102/mcp"
+          - cell "0/0 tool · 0/0 skill"
+          - cell "Tidak pasti"
+          - cell "Draf"
+          - cell "Belum pernah"
+          - cell "Kelola":
+            - link "Kelola":
+              - /url: /workspace/dukcapil/mcp/9945adc5-ecdb-4a39-9a7b-724b9cda5c86
+- region "Notifications alt+T"
+- alert
+```

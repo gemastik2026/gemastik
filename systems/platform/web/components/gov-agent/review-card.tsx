@@ -60,6 +60,7 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
   const attachments = "attachments" in prompt ? (prompt.attachments ?? []) : [];
   const documents = "documents" in prompt ? (prompt.documents ?? []) : [];
   const institution = "institution" in prompt ? prompt.institution : undefined;
+  const connectionName = prompt.kind === "service_offer" ? prompt.connectionName : undefined;
   const service =
     "service" in prompt
       ? prompt.service
@@ -94,6 +95,11 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
           <p className="review-card__subtitle">
             {[institution, service].filter(Boolean).join(" · ") || "Layanan instansi"}
           </p>
+          {connectionName ? (
+            <p className="review-card__connection text-xs text-muted-foreground">
+              Koneksi: {connectionName}
+            </p>
+          ) : null}
         </div>
         {expiry ? (
           <span className="review-card__expiry" title="Batas masa berlaku review">

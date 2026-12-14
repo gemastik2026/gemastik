@@ -287,6 +287,70 @@ export class KnowledgeFederatedRetrieval1700000000016 implements MigrationInterf
   }
 }
 
+export class McpPublicationAndOwnership1700000000017 implements MigrationInterface {
+  name = "McpPublicationAndOwnership1700000000017";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0017-mcp-publication-and-ownership.sql"));
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      drop function if exists public.set_mcp_connection_publication(uuid, uuid, boolean, integer);
+      drop function if exists public.mcp_connection_runtime_eligible(uuid);
+      drop view if exists public.mcp_runtime_connections;
+      drop trigger if exists mcp_connections_identity_guard on public.mcp_connections;
+      drop function if exists private.guard_mcp_connection_identity();
+      drop trigger if exists mcp_connections_endpoint_owner_unique on public.mcp_connections;
+      drop function if exists private.assert_mcp_endpoint_owner_unique();
+      drop trigger if exists mcp_connections_endpoint_identity on public.mcp_connections;
+      drop function if exists private.set_mcp_endpoint_identity();
+      drop function if exists private.canonical_mcp_endpoint(text);
+      drop table if exists public.mcp_endpoint_aliases;
+      drop index if exists public.mcp_connections_endpoint_identity_idx;
+      drop index if exists public.mcp_tools_active_connection_name_key;
+      drop table if exists public.mcp_skill_revisions;
+      alter table public.mcp_connections
+        drop constraint if exists mcp_connections_publication_shape_check,
+        drop constraint if exists mcp_connections_published_revision_check,
+        drop column if exists published_revision,
+        drop column if exists published_at,
+        drop column if exists published_by,
+        drop column if exists endpoint_identity;
+      alter table public.mcp_tools drop column if exists admin_disabled;
+      alter table public.mcp_skills drop column if exists admin_disabled;
+    `);
+  }
+}
+
+export class McpPublishedToolset1700000000018 implements MigrationInterface {
+  name = "McpPublishedToolset1700000000018";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0018-mcp-published-toolset.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(
+      new Error("Restoring the draft-empties-published-toolset behaviour is not reversible."),
+    );
+  }
+}
+
+export class McpDraftIsolationAndSessionLifecycle1700000000019 implements MigrationInterface {
+  name = "McpDraftIsolationAndSessionLifecycle1700000000019";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0019-mcp-draft-isolation-and-session-lifecycle.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(
+      new Error("Restoring the draft-deactivates-published-skills behaviour is not reversible."),
+    );
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -304,4 +368,7 @@ export const migrations = [
   InteractiveFormDrafts1700000000014,
   RemovePendingFormProposals1700000000015,
   KnowledgeFederatedRetrieval1700000000016,
+  McpPublicationAndOwnership1700000000017,
+  McpPublishedToolset1700000000018,
+  McpDraftIsolationAndSessionLifecycle1700000000019,
 ];

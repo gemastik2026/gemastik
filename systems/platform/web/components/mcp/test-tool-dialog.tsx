@@ -18,9 +18,15 @@ import { Textarea } from "@/components/ui/textarea";
 import type { McpCallResult } from "@/lib/mcp/types";
 
 export type TestToolInput = {
+  connectionId: string;
   toolId: string;
   input: unknown;
 };
+
+/** A failed pre-dispatch check (inactive tool, wrong owner, ...) is returned
+ * instead of thrown so the dialog can explain what to fix rather than surface
+ * an opaque server-action failure. */
+export type ToolTestOutcome = { ok: true; call: McpCallResult } | { ok: false; message: string };
 
 const sensitiveKey =
   /authorization|cookie|password|token|secret|credential|file|document|raw|binary/i;
@@ -37,10 +43,14 @@ function safeDisplay(value: unknown): unknown {
 
 export function TestToolDialog({
   tool,
+  connectionId,
+  active = true,
   onTest,
 }: {
   tool: { id: string; name: string; inputSchema?: unknown };
-  onTest: (input: TestToolInput) => Promise<McpCallResult>;
+  connectionId: string;
+  active?: boolean;
+  onTest: (input: TestToolInput) => Promise<ToolTestOutcome>;
 }) {
   const [json, setJson] = useState("{}");
   const [error, setError] = useState("");
@@ -66,6 +76,7 @@ export function TestToolDialog({
     }
     if (dispatched) return;
     const payload: TestToolInput = {
+      connectionId,
       toolId: tool.id,
       input,
     };
@@ -75,8 +86,16 @@ export function TestToolDialog({
     setJson(JSON.stringify(safeDisplay(input), null, 2));
     startTransition(async () => {
       try {
-        const call = await onTest(payload);
-        setResult({ call, input, latencyMs: Math.max(0, performance.now() - startedAt) });
+        const outcome = await onTest(payload);
+        if (!outcome.ok) {
+          setError(outcome.message);
+          return;
+        }
+        setResult({
+          call: outcome.call,
+          input,
+          latencyMs: Math.max(0, performance.now() - startedAt),
+        });
       } catch {
         setError("Pengujian tool gagal sebelum hasil diterima.");
       }
@@ -86,7 +105,18 @@ export function TestToolDialog({
   const visibleStatus = result?.call.status === "error" ? "failure" : result?.call.status;
   return (
     <Dialog>
-      <DialogTrigger render={<Button size="sm" variant="outline" />}>Uji {tool.name}</DialogTrigger>
+      <DialogTrigger
+        render={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!active}
+            title={active ? undefined : "Aktifkan tool ini untuk menguji."}
+          />
+        }
+      >
+        Uji {tool.name}
+      </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Uji tool {tool.name}</DialogTitle>
@@ -94,7 +124,9 @@ export function TestToolDialog({
             Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim.
           </DialogDescription>
         </DialogHeader>
-        <Badge variant="secondary">Diizinkan</Badge>
+        <Badge variant={active ? "secondary" : "outline"}>
+          {active ? "Diizinkan" : "Nonaktif"}
+        </Badge>
         <Field data-invalid={Boolean(error) || undefined}>
           <FieldLabel htmlFor={`tool-input-${tool.id}`}>Input JSON</FieldLabel>
           <Textarea

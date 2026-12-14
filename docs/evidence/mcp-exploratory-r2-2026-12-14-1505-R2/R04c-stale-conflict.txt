@@ -1,0 +1,106 @@
+Lewati ke konten utama
+Gov-Agent
+Platform
+Manajemen
+Ringkasan
+Instansi
+Skills
+Knowledge
+Integrasi MCP
+Audit
+Kesehatan
+Toggle Sidebar
+Ringkasan
+Integrasi MCP
+Detail
+Bantuan
+Platform Admin
+QA-1505-R2-Melati
+
+Periksa kesehatan, discovery, schema, pemetaan, dan hasil uji MCP.
+
+Periksa kesehatan
+Jalankan discovery
+Tarik publikasi
+Publikasi tidak berubah
+Revisi publikasi sudah berubah di tab lain. Muat ulang data sebelum melanjutkan. Muat ulang data
+Hapus koneksi
+Detail koneksi
+Kredensial hanya ditampilkan sebagai status penyimpanan.
+Endpoint
+http://host.docker.internal:9101/mcp
+Autentikasi
+none
+Kredensial
+Belum diatur
+Status
+Sehat
+Protokol
+2025-11-25
+Revisi discovery
+5
+Publikasi
+Terbit pada revisi 5
+Tool & Skill
+1/1 tool aktif · 2/2 skill aktif
+Pemilik
+Dukcapil · Aktif
+Alasan kesehatan
+—
+Katalog Skill instansi
+Skill dibaca dari MCP pemiliknya saat sinkronisasi. Nama yang sama pada instansi berbeda tetap memiliki identitas terpisah.
+Bukti Melati
+
+Periksa bukti contoh di loket Melati
+
+Revisi 5
+
+Aktif
+
+URI: skill://fixture/bukti/SKILL.md
+Digest: Tidak dilaporkan
+Status Loket Uji
+
+Cek status loket Melati, katalog restored
+
+Revisi 5
+
+Aktif
+
+URI: skill://fixture/shared/SKILL.md
+Digest: Tidak dilaporkan
+Edit koneksi
+Token yang sudah disimpan tidak pernah dikirim kembali ke formulir.
+
+Pemilik
+
+Dukcapil
+
+Pemilik terkunci. Pemindahan pemilik hanya dilakukan melalui migrasi data resmi.
+
+Nama koneksi
+Endpoint
+Autentikasi
+none
+Mode adapter referensi loopback
+Simpan koneksi
+Tool discovery
+Tool dari revisi discovery terbaru. Schema ditampilkan sebagai JSON terformat dan selalu di-escape.
+Tool	Nama kualifikasi	Schema input	Aktif	Pengujian
+fixture.status
+
+Status contoh dari server A.
+
+	dukcapil/7103370f-8025-4f11-bced-3a7625038bd9/fixture.status	
+{
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "query": {
+      "type": "string",
+      "maxLength": 80
+    }
+  }
+}
+	
+	Uji fixture.status

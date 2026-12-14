@@ -1,0 +1,31 @@
+PEMKAB BOJONEGORO
+Beranda
+Berita
+Profil
+Informasi
+Agenda
+Regulasi
+Media Center
+Web GIS City
+ID/EN
+
+SELAMAT DATANG DI SITUS RESMI
+
+PEMKAB BOJONEGORO
+Gov-Agent
+Status Loket Uji · Dukcapil
+Akhiri layanan
+
+Saya ingin cek Status Loket Uji di Melati.
+
+Setujui pemilihan layanan.
+
+Layanan Status Loket Uji dari Dukcapil aktif. Halo! Layanan Status Loket Uji dari Dukcapil bertujuan untuk membantu Anda mengecek status terkini pada loket Melati (katalog full).
+
+Untuk memulai, Anda dapat langsung menggunakan fitur pengecekan yang tersedia untuk melihat status tersebut.
+
+Periksa status loket saya sekarang.
+
+Status loket untuk Melati adalah: contoh (Server A).
+
+0/500

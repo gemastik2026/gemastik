@@ -184,28 +184,27 @@ export class AgentMcpLoader {
     this.key = Buffer.from(this.config.MCP_CREDENTIAL_KEY_BASE64, "base64");
   }
 
-  async load(institutionId: string | null): Promise<AgentMcpConnection[]> {
+  async load(
+    institutionId: string | null,
+    connectionIds?: string[],
+  ): Promise<AgentMcpConnection[]> {
     // A global citizen conversation may discover services from every active
-    // institution. The conversation runtime still exposes no connection until
-    // a service skill is active, and then only through that revision's grants.
+    // institution, but it must never preload every connection. The caller
+    // passes the one connection of the active skill; a missing id yields no
+    // connection rather than a global default.
+    if (institutionId === null && !connectionIds) return [];
     const connections = await this.dataSource.query<ConnectionRow[]>(
       `select c.id, c.name, c.endpoint, c.reference_adapter, c.auth_type,
               c.encrypted_credential, c.credential_iv, c.credential_tag,
               c.discovery_revision, c.institution_id, i.name as institution_name,
               c.owner_scope::text as owner_scope,
               c.protocol_revision, c.server_capabilities, c.skills_revision
-         from public.mcp_connections c
-         left join public.institutions i on i.id = c.institution_id
-        where c.owner_scope = 'platform'
-           or (
-             c.owner_scope = 'institution'
-             and (
-               c.institution_id = $1
-               or ($1::uuid is null and (i.status is null or i.status = 'active'))
-             )
-           )
+         from public.mcp_runtime_connections c
+         join public.institutions i on i.id = c.institution_id
+        where ($1::uuid is null or c.institution_id = $1)
+          and ($2::uuid[] is null or c.id = any($2::uuid[]))
         order by c.name, c.id`,
-      [institutionId],
+      [institutionId, connectionIds ?? null],
     );
     if (connections.length === 0) return [];
     const tools = await this.dataSource.query<ToolRow[]>(
@@ -215,20 +214,23 @@ export class AgentMcpLoader {
          join public.mcp_connections c on c.id = t.connection_id
         where c.id = any($1::uuid[])
           and t.is_active
-          and t.discovery_revision = c.discovery_revision
+          and not t.admin_disabled
+          and t.discovery_revision = c.published_revision
         order by t.name`,
       [connections.map((connection) => connection.id)],
     );
     const skills = await this.dataSource
       .query<SkillRow[]>(
-        `select s.id, s.connection_id, s.uri, s.name, s.description, s.instructions,
-                s.digest, s.revision, s.resources, s.is_active
+        `select s.id, s.connection_id, sr.uri, sr.name, sr.description,
+                sr.instructions, sr.digest, sr.revision, sr.resources, s.is_active
            from public.mcp_skills s
+           join public.mcp_skill_revisions sr on sr.skill_id = s.id
            join public.mcp_connections c on c.id = s.connection_id
           where s.connection_id = any($1::uuid[])
             and s.is_active
-            and s.revision = c.discovery_revision
-          order by s.name, s.uri`,
+            and not s.admin_disabled
+            and sr.revision = c.published_revision
+          order by sr.name, sr.uri`,
         [connections.map((connection) => connection.id)],
       )
       .catch(() => [] as SkillRow[]);
@@ -416,8 +418,10 @@ export class AgentMcpLoader {
   findTool(
     connections: AgentMcpConnection[],
     name: string,
+    connectionId?: string | null,
   ): { connection: AgentMcpConnection; tool: AgentMcpTool } | null {
     for (const connection of connections) {
+      if (connectionId && connection.id !== connectionId) continue;
       const tool = connection.tools.find((candidate) => candidate.name === name);
       if (tool) return { connection, tool };
     }

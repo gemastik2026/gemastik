@@ -1,0 +1,41 @@
+> npm run verify:layout && npm run verify:ppid-mcp-cutover && npm run verify:dockerfiles && npm run quality && npm test && npm run build && npm run verify:compose
+> gemastik@0.1.0 verify:layout
+> gemastik@0.1.0 verify:ppid-mcp-cutover
+> gemastik@0.1.0 verify:dockerfiles
+All matched files use Prettier code style!
+All checks passed!
+All Finished!
+ Test Files  3 passed (3)
+      Tests  9 passed (9)
+ Test Files  119 passed | 1 skipped (120)
+      Tests  841 passed | 2 skipped (843)
+ Test Files  23 passed | 7 skipped (30)
+      Tests  143 passed | 27 skipped (170)
+ Test Files  3 passed (3)
+      Tests  35 passed (35)
+ Test Files  18 passed | 1 skipped (19)
+      Tests  138 passed | 3 skipped (141)
+ Test Files  6 passed (6)
+      Tests  73 passed (73)
+ Test Files  5 passed (5)
+      Tests  27 passed (27)
+ Test Files  4 passed (4)
+      Tests  18 passed (18)
+ Test Files  5 passed (5)
+      Tests  28 passed (28)
+ Test Files  4 passed (4)
+      Tests  16 passed (16)
+ Image gemastik-dpmptsp-api Built 
+ Image gemastik-dpmptsp-mcp-server Built 
+ Image gemastik-platform-api Built 
+ Image gemastik-platform-knowledge-worker Built 
+ Image gemastik-platform-scraping-worker Built 
+ Image gemastik-ppid-api Built 
+ Image gemastik-platform-attachment-worker Built 
+ Image gemastik-dukcapil-api Built 
+ Image gemastik-platform-web Built 
+#16 1.944 dist/assets/QueueSummaryContext-BUPLd1Mt.js                 5.69 kB ¦ gzip:   2.48 kB
+ Image gemastik-ppid-web Built 
+ Image gemastik-dukcapil-mcp-server Built 
+ Image gemastik-ppid-mcp-server Built 
+> gemastik@0.1.0 verify:compose

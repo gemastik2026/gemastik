@@ -161,7 +161,12 @@ function citizenClient() {
 
 async function connectionByName(name) {
   const { rows } = await db.query(
-    "select id, name from public.mcp_connections where name = $1 order by created_at limit 1",
+    `select c.id, c.name, i.slug::text as institution_slug
+       from public.mcp_connections c
+       join public.institutions i on i.id = c.institution_id
+      where lower(c.name) = lower($1) or i.slug::text = lower($1)
+      order by c.created_at
+      limit 1`,
     [name],
   );
   if (!rows[0]) throw new Error(`MCP connection ${name} not found`);
