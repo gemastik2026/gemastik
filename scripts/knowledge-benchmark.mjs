@@ -33,18 +33,12 @@ const PHASE = args.get("phase") ?? "run";
 const BASE_URL = args.get("base-url");
 if (!BASE_URL) throw new Error("--base-url is required");
 const ORIGIN = process.env.BENCH_ORIGIN ?? BASE_URL;
-const PILOT_PATH = resolve(
-  args.get("pilot") ?? "docs/quality/benchmark-knowledge-pilot.json",
-);
+const PILOT_PATH = resolve(args.get("pilot") ?? "docs/quality/benchmark-knowledge-pilot.json");
 const SERIES_ID =
   args.get("series-id") ??
   `pilot-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-const SESSION_DIR = resolve(
-  args.get("session-dir") ?? `docs/evidence/knowledge/runs/${SERIES_ID}`,
-);
-const FIXTURES_PATH = resolve(
-  args.get("fixtures") ?? `${SESSION_DIR}/fixtures.json`,
-);
+const SESSION_DIR = resolve(args.get("session-dir") ?? `docs/evidence/knowledge/runs/${SERIES_ID}`);
+const FIXTURES_PATH = resolve(args.get("fixtures") ?? `${SESSION_DIR}/fixtures.json`);
 const REPEATS = Number(args.get("repeats") ?? 3);
 const WARMUP = Number(args.get("warmup") ?? 0);
 const SEED = Number(args.get("seed") ?? 20261214);
@@ -68,9 +62,10 @@ function gitCommit() {
 
 function gitState() {
   try {
-    const dirty = execFileSync("git", ["status", "--porcelain"], {
-      encoding: "utf8",
-    }).trim().length > 0;
+    const dirty =
+      execFileSync("git", ["status", "--porcelain"], {
+        encoding: "utf8",
+      }).trim().length > 0;
     const diff = execFileSync("git", ["diff"], { encoding: "utf8" });
     return {
       commit: gitCommit(),
@@ -154,7 +149,8 @@ async function request(path, input = {}) {
 async function jsonRequest(path, input = {}) {
   const response = await request(path, input);
   const text = await response.text();
-  if (!response.ok) throw new Error(`${input.method ?? "GET"} ${path} -> ${response.status} ${text}`);
+  if (!response.ok)
+    throw new Error(`${input.method ?? "GET"} ${path} -> ${response.status} ${text}`);
   if (!text) return null;
   try {
     return JSON.parse(text);
@@ -184,10 +180,9 @@ async function login() {
 }
 
 async function adminId() {
-  const result = await (await database()).query(
-    `select id from public.profiles where lower(email) = lower($1) limit 1`,
-    [ADMIN_EMAIL],
-  );
+  const result = await (
+    await database()
+  ).query(`select id from public.profiles where lower(email) = lower($1) limit 1`, [ADMIN_EMAIL]);
   return result.rows[0]?.id;
 }
 
@@ -273,7 +268,9 @@ async function publish(sourceId) {
 }
 
 async function sourceState(sourceId) {
-  const result = await (await database()).query(
+  const result = await (
+    await database()
+  ).query(
     `select s.id, s.title, s.serving_state, s.status,
             r.id as revision_id, r.serving_state as revision_state
        from public.knowledge_sources s
@@ -285,7 +282,9 @@ async function sourceState(sourceId) {
 }
 
 async function activeManifest(spaceId) {
-  const result = await (await database()).query(
+  const result = await (
+    await database()
+  ).query(
     `select d.source_id, d.revision_id, d.document_key, s.title,
             g.id as generation_id, g.state
        from public.knowledge_space_generation_pointers p
@@ -490,7 +489,11 @@ async function loadPilot() {
     JSON.stringify(await metadata({ manifestChecks: payload.manifestChecks }), null, 2),
   );
   console.log(
-    JSON.stringify({ phase: "load", seriesId: SERIES_ID, fixtures: FIXTURES_PATH, spaces }, null, 2),
+    JSON.stringify(
+      { phase: "load", seriesId: SERIES_ID, fixtures: FIXTURES_PATH, spaces },
+      null,
+      2,
+    ),
   );
 }
 
@@ -563,13 +566,20 @@ async function runCase(testCase, seed, baseUrl = BASE_URL) {
   const assistant = responses.at(-1);
   const storedText = assistant?.content ?? "";
   const storedCitations = assistant?.citations ?? [];
-  const citationIdentity = (items) => items.map((citation) => JSON.stringify([
-    citation.referenceId,
-    citation.sourceId,
-    citation.title,
-    Object.entries(citation.location ?? {}).sort(([left], [right]) => left.localeCompare(right)),
-    citation.links ?? [],
-  ])).sort();
+  const citationIdentity = (items) =>
+    items
+      .map((citation) =>
+        JSON.stringify([
+          citation.referenceId,
+          citation.sourceId,
+          citation.title,
+          Object.entries(citation.location ?? {}).sort(([left], [right]) =>
+            left.localeCompare(right),
+          ),
+          citation.links ?? [],
+        ]),
+      )
+      .sort();
   return {
     seriesId: SERIES_ID,
     seed,
@@ -581,7 +591,8 @@ async function runCase(testCase, seed, baseUrl = BASE_URL) {
     parity: {
       text: responses.length === 1 && streamText.trim() === storedText.trim(),
       citations:
-        JSON.stringify(citationIdentity(citations)) === JSON.stringify(citationIdentity(storedCitations)),
+        JSON.stringify(citationIdentity(citations)) ===
+        JSON.stringify(citationIdentity(storedCitations)),
     },
     firstTokenMs,
     totalMs,
@@ -751,15 +762,13 @@ async function runEmpty() {
       technicalErrors: results.filter((result) => result.error).length,
       responseSuccess: results.filter((result) => !result.error).length,
       isolationCompliant: results.filter(
-        (result) => (result.citations?.length ?? 0) === 0 && (result.forbiddenHits?.length ?? 0) === 0,
+        (result) =>
+          (result.citations?.length ?? 0) === 0 && (result.forbiddenHits?.length ?? 0) === 0,
       ).length,
     },
   };
   await writeFile(resultsPath, JSON.stringify(results, null, 2));
-  await writeFile(
-    resolve(SESSION_DIR, "summary-empty.json"),
-    JSON.stringify(summary, null, 2),
-  );
+  await writeFile(resolve(SESSION_DIR, "summary-empty.json"), JSON.stringify(summary, null, 2));
   console.log(JSON.stringify(summary, null, 2));
 }
 
@@ -856,7 +865,11 @@ async function runLoadTest() {
   await writeFile(resolve(SESSION_DIR, "load-series.json"), JSON.stringify(summary, null, 2));
   await writeFile(
     resolve(SESSION_DIR, "load-series-metadata.json"),
-    JSON.stringify({ samples, warmupCount: WARMUP, seriesId: SERIES_ID, mode: MODE_LABEL, warmup }, null, 2),
+    JSON.stringify(
+      { samples, warmupCount: WARMUP, seriesId: SERIES_ID, mode: MODE_LABEL, warmup },
+      null,
+      2,
+    ),
   );
   console.log(JSON.stringify(summary, null, 2));
 }
@@ -873,13 +886,14 @@ async function runFiveSource() {
     space: "dinkes",
     state: "published",
     title: "Simulasi izin tenaga kesehatan",
-    text:
-      "Izin tenaga kesehatan di wilayah simulasi memerlukan surat kompetensi Tenaga Sehat. Ajukan izin tenaga kesehatan melalui menu izin tenaga kesehatan.",
+    text: "Izin tenaga kesehatan di wilayah simulasi memerlukan surat kompetensi Tenaga Sehat. Ajukan izin tenaga kesehatan melalui menu izin tenaga kesehatan.",
   };
   const source = await ensureSource(document, { dinkes: institutionId }, spaceId);
   await waitFor(
     async () => {
-      const indexed = await (await database()).query(
+      const indexed = await (
+        await database()
+      ).query(
         `select indexed_revision_id, latest_revision_id from public.knowledge_sources where id = $1`,
         [source.sourceId],
       );
@@ -902,10 +916,13 @@ async function runFiveSource() {
     900_000,
     "fifth public source publication",
   );
-  await (await database()).query(
-    `select public.set_knowledge_space_public_read($1::uuid, true, $2::uuid, $3::text)`,
-    [spaceId, admin, "pilot-v1 five-source expansion approval"],
-  );
+  await (
+    await database()
+  ).query(`select public.set_knowledge_space_public_read($1::uuid, true, $2::uuid, $3::text)`, [
+    spaceId,
+    admin,
+    "pilot-v1 five-source expansion approval",
+  ]);
   const manifest = await activeManifest(spaceId);
   if (manifest.length !== 1 || manifest[0].source_id !== source.sourceId) {
     throw new Error(`Fifth space manifest invalid: ${JSON.stringify(manifest)}`);

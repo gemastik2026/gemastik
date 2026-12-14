@@ -114,7 +114,9 @@ async def test_retrieve_returns_only_traceable_raw_chunks() -> None:
         "metadata": {},
     }
 
-    response = await RetrieveService(20).retrieve(rag, RetrieveRequest(query="izin reklame", limit=5))
+    response = await RetrieveService(20).retrieve(
+        rag, RetrieveRequest(query="izin reklame", limit=5)
+    )
 
     assert [chunk.documentKey for chunk in response.chunks] == ["a" * 64]
     assert response.chunks[0].chunkId == "chunk-1"

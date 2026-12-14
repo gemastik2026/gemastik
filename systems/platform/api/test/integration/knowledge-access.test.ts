@@ -62,10 +62,9 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
         `delete from public.knowledge_spaces where institution_id = any($1::uuid[])`,
         [[ownInstitutionId, otherInstitutionId]],
       );
-      await dataSource.query(
-        `delete from public.institutions where id = any($1::uuid[])`,
-        [[ownInstitutionId, otherInstitutionId]],
-      );
+      await dataSource.query(`delete from public.institutions where id = any($1::uuid[])`, [
+        [ownInstitutionId, otherInstitutionId],
+      ]);
       await dataSource.destroy();
     }
   });
@@ -103,19 +102,17 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
     );
     expect(rows.map((row) => row.id)).toContain(otherSpaceId);
 
-    await dataSource.query(
-      `update public.institutions set status = 'inactive' where id = $1`,
-      [otherInstitutionId],
-    );
+    await dataSource.query(`update public.institutions set status = 'inactive' where id = $1`, [
+      otherInstitutionId,
+    ]);
     const disabled = await dataSource.query<Array<{ id: string }>>(
       `select id from public.knowledge_authorized_spaces($1::uuid)`,
       [ownInstitutionId],
     );
     expect(disabled.map((row) => row.id)).not.toContain(otherSpaceId);
-    await dataSource.query(
-      `update public.institutions set status = 'active' where id = $1`,
-      [otherInstitutionId],
-    );
+    await dataSource.query(`update public.institutions set status = 'active' where id = $1`, [
+      otherInstitutionId,
+    ]);
   });
 
   it("leases one active generation per space and releases every lease", async () => {
@@ -163,9 +160,7 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
       [isolationSpaceId, generationOne, key()],
     );
     const correlationId = randomUUID();
-    const lease = await dataSource.query<
-      Array<{ lease_id: string; generation_id: string }>
-    >(
+    const lease = await dataSource.query<Array<{ lease_id: string; generation_id: string }>>(
       `select lease_id, generation_id from public.acquire_knowledge_read_leases(
          $1::uuid[], $2::uuid, 60
        )`,

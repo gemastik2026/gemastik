@@ -10,7 +10,8 @@
  */
 import { readFileSync } from "node:fs";
 
-const NEGATION = /\b(jangan|dilarang|tidak|bukan|belum|tanpa|batal|ditunda|tidak perlu|tidak wajib|tidak dapat|tidak bisa)\b/i;
+const NEGATION =
+  /\b(jangan|dilarang|tidak|bukan|belum|tanpa|batal|ditunda|tidak perlu|tidak wajib|tidak dapat|tidak bisa)\b/i;
 const LIMITATION =
   /\b(belum|tidak tersedia|tidak ditemukan|tidak tercantum|tidak dapat dipastikan|tidak diketahui|catatan keterbatasan|informasi yang belum)\b/i;
 
@@ -144,10 +145,7 @@ export function evaluateCase(input) {
         invalidMarker = true;
       }
       const citedRevision = marker.citation.location?.revisionId;
-      if (
-        record.revisionId &&
-        citedRevision !== record.revisionId
-      ) {
+      if (record.revisionId && citedRevision !== record.revisionId) {
         revisionMismatches.push({
           referenceId: marker.number,
           fixtureId,
@@ -165,9 +163,7 @@ export function evaluateCase(input) {
     const record = sourceIndex[claim.source];
     const candidates = sentences.filter((sentence) => {
       const sentenceMarkers = markers(sentence, citationByReference);
-      return sentenceMarkers.some(
-        (marker) => marker.citation?.sourceId === record?.sourceId,
-      );
+      return sentenceMarkers.some((marker) => marker.citation?.sourceId === record?.sourceId);
     });
     const supported = candidates.find((sentence) =>
       supportsClaim(sentence, claim.required, record?.sourceId, citationByReference),
@@ -219,9 +215,8 @@ export function evaluateCase(input) {
   const precision =
     citedFixtures.size === 0
       ? null
-      : [...citedFixtures].filter((fixtureId) =>
-          claims.some((claim) => claim.source === fixtureId),
-        ).length / citedFixtures.size;
+      : [...citedFixtures].filter((fixtureId) => claims.some((claim) => claim.source === fixtureId))
+          .length / citedFixtures.size;
   const limitationAcknowledged =
     evaluation.expected === "partial"
       ? LIMITATION.test(answer.answer ?? "") &&
@@ -230,9 +225,7 @@ export function evaluateCase(input) {
         )
       : true;
 
-  const sensitivity = input.control
-    ? null
-    : claimedCoverage;
+  const sensitivity = input.control ? null : claimedCoverage;
   const documentMatch = input.control ? null : documentCoverage;
   const precisionValue = input.control ? null : precision;
 
@@ -306,13 +299,11 @@ export function summarizeEvaluations(evaluations) {
       claimedCoverageMean:
         withClaims.length === 0
           ? null
-          : withClaims.reduce((sum, item) => sum + item.claimedCoverage, 0) /
-            withClaims.length,
+          : withClaims.reduce((sum, item) => sum + item.claimedCoverage, 0) / withClaims.length,
       documentCoverageMean:
         withDocs.length === 0
           ? null
-          : withDocs.reduce((sum, item) => sum + item.documentCoverage, 0) /
-            withDocs.length,
+          : withDocs.reduce((sum, item) => sum + item.documentCoverage, 0) / withDocs.length,
       citationPrecisionMean:
         withPrecision.length === 0
           ? null
@@ -331,8 +322,7 @@ export function summarizeEvaluations(evaluations) {
               claimedCoverageMean:
                 claims.length === 0
                   ? null
-                  : claims.reduce((sum, item) => sum + item.claimedCoverage, 0) /
-                    claims.length,
+                  : claims.reduce((sum, item) => sum + item.claimedCoverage, 0) / claims.length,
             },
           ];
         }),

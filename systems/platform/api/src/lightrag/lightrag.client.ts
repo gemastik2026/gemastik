@@ -379,9 +379,7 @@ export class LightRagClient {
       operation: input.operation,
     });
     return input.parser.parse(
-      JSON.parse(
-        await boundedText(response, input.signal, KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES),
-      ),
+      JSON.parse(await boundedText(response, input.signal, KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES)),
     );
   }
 
