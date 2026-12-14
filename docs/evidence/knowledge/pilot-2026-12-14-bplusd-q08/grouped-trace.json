@@ -1,0 +1,4349 @@
+{
+  "generatedAt": "2026-12-14T02:55:11.158Z",
+  "mode": "federated_multihop",
+  "spaces": {
+    "platform": {
+      "titles": [
+        "Simulasi pelacakan pengajuan",
+        "Simulasi pengambilan bukti digital"
+      ]
+    },
+    "dinkes-uji": {
+      "titles": [
+        "Simulasi izin tenaga kesehatan"
+      ]
+    },
+    "dpmptsp-uji": {
+      "titles": [
+        "Simulasi izin reklame jalur Lazuardi",
+        "Simulasi izin reklame reguler"
+      ]
+    },
+    "dukcapil-uji": {
+      "titles": [
+        "Simulasi pembaruan alamat Seruni",
+        "Simulasi pindah domisili"
+      ]
+    },
+    "ppid": {
+      "titles": [
+        "Simulasi keberatan informasi",
+        "Simulasi pencarian arsip reklame"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "label": "simple",
+      "caseId": "Q01",
+      "repeat": 1,
+      "elapsedMs": 4048,
+      "fixtureIds": [
+        "P1"
+      ],
+      "citationCount": 1,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 1,
+        "retrievalCalls": 3,
+        "plannerCalls": 0,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 2,
+        "elapsedMs": 3908,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 2
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n1",
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "bf701839043d0d5c038684315b440b1a0cf356a89cf50a2abfbb4d0773822c4f",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n1",
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "cc1d7d322f3321980b0a822895d373eb2b1cfff5567509a6a4b480b58a4d0f41",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n1",
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "f0c1ab0d0131462cb7c5fcf07a22267790e48a0d71531ca9afb27fcfcc865394",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "P1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan, namun nomor draf tidak dapat digunakan untuk keperluan pelacakan tersebut. [1]"
+    },
+    {
+      "label": "simple",
+      "caseId": "Q02",
+      "repeat": 1,
+      "elapsedMs": 3563,
+      "fixtureIds": [
+        "D1",
+        "D2"
+      ],
+      "citationCount": 2,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 1,
+        "retrievalCalls": 3,
+        "plannerCalls": 0,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 2,
+        "elapsedMs": 3429,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 2
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "4e899db8af9bbed23fd82ce65d3e1876a87fed27033456162de9d69236bddeba",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "9bb6e429db705c731d86da6e4e7b53328e56da3f9bf7d413d6f3b09e532f7799",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "4323f4524b5d24704ee34ba5e59964abebe2da0aeecd41f9633aeeef7a3ad1cb",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        }
+      ],
+      "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Pada formulir tersebut, Anda wajib mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Pembaruan Alamat Seruni**\nDukcapil simulasi menangani pembaruan alamat Seruni dengan cara melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai formulir spesifik untuk pembaruan alamat Seruni tidak disebutkan, hanya instruksi penggunaan bukti digital Kenari."
+    },
+    {
+      "label": "simple",
+      "caseId": "Q03",
+      "repeat": 1,
+      "elapsedMs": 2892,
+      "fixtureIds": [
+        "I1"
+      ],
+      "citationCount": 1,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 1,
+        "retrievalCalls": 3,
+        "plannerCalls": 0,
+        "rerankCalls": 1,
+        "synthesisCalls": 1,
+        "contextChunks": 2,
+        "elapsedMs": 2765,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "2dd34873c2de275ba4caf1233ca143d7a4642126bdf87112205cfdaba2e1e52f",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "e75e34632cb5236091b0444b64fdcaa6a1b6650acdf18640bb76939b27491497",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "e6eedd9a77e4b3c35e9e50a0fe6b69dd4bed31cae5c6ba8ee5a63fd56f5c60f9",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "I1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]\n\nCatatan keterbatasan: Informasi mengenai detail spesifik alasan keberatan atau format penulisan tidak disebutkan dalam bukti yang tersedia."
+    },
+    {
+      "label": "five-source",
+      "caseId": "FIVE",
+      "repeat": 1,
+      "elapsedMs": 8041,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "M1",
+        "I2",
+        "P1",
+        "P2",
+        "N1"
+      ],
+      "citationCount": 7,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 0,
+        "rerankCalls": 3,
+        "synthesisCalls": 1,
+        "contextChunks": 8,
+        "elapsedMs": 7980,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 1
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n5",
+            "status": "answered",
+            "evidence": 1
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "0012f94a4d468d001fed949bf82bc81de7954ff13a0eec3055f86b7a85c82b55",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "be6da3c5c3156cb3d64eaf1d3bd8ae64a196d82e7c05873eb416903bdfa39e92",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "ba337198e40a3fb08abb351371bca9c69937fbd597637c791a99170547d0c37b",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "73d93286b055dd2254c681e5eb62f17c2f84774b80d1f2fe5a76c00b43a57ed7",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "b580c224968a94aadbb6a0b52634c01eb07e064a3fabb0c6d80b22a80fb26c21",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "1e17dc5255fdd71033329512fed12c6e806c6ca020d9f931ec9336b7a8d1b29f",
+          "remainingBefore": 11,
+          "remainingAfter": 10,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "a0cd08b9456d7caec618626192e77a81b298531845776a5f62e1c741f5ae3d60",
+          "remainingBefore": 10,
+          "remainingAfter": 9,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "a75242613e4858820bffd326f39df126fe6f84d84f3b1df096a02aa7bedfebdc",
+          "remainingBefore": 9,
+          "remainingAfter": 8,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a16578f70e09f1b4d3149f2d590f98013ae99083b5233f469fbe8c3277b401c5",
+          "remainingBefore": 8,
+          "remainingAfter": 7,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "423f34f5cd795ca0d80a09b2b42d85a9fd036427e4565292b6e21fa6123c9c90",
+          "remainingBefore": 7,
+          "remainingAfter": 6,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "22fa3f2905f168f642f0eb9c61d2fc58722c3013fa226db01037ac82cbc6a7b8",
+          "remainingBefore": 6,
+          "remainingAfter": 5,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "37b6f10cd7949ffbb23ba49e82df332e34f1ea65db60dc9fec7502fdf4e9874a",
+          "remainingBefore": 5,
+          "remainingAfter": 4,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "4fab5b5db38f1a9a5e7fe09cb5a7a38dd5f8210691c190db7e919863e9d5cbd9",
+          "remainingBefore": 4,
+          "remainingAfter": 3,
+          "sources": [
+            {
+              "evidenceId": "e8",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "061e3ef27fe9caacc7fb320dfe4ef1f7e27e7ba0cc534834b1513668c1d61787",
+          "remainingBefore": 3,
+          "remainingAfter": 2,
+          "sources": [
+            {
+              "evidenceId": "e8",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e8",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "N1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler. [3]\n\n**Arsip Laporan Reklame PPID**\nPencarian arsip laporan reklame di PPID simulasi dilakukan dengan menggunakan kode arsip Arunika. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melihat riwayat pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; perlu dicatat bahwa nomor draf tidak dapat digunakan untuk pelacakan. [5] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan memilih Kenari lalu menekan Unduh, namun menu ini tidak menerbitkan tiket pengajuan. [6]\n\n**Izin Tenaga Kesehatan**\nPengajuan izin tenaga kesehatan di wilayah simulasi dilakukan melalui menu izin tenaga kesehatan dan memerlukan surat kompetensi Tenaga Sehat. [7]"
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q07",
+      "repeat": 1,
+      "elapsedMs": 22381,
+      "fixtureIds": [
+        "M2",
+        "D2",
+        "D1",
+        "M1"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 2,
+        "uniqueSpaces": 2,
+        "retrievalCalls": 4,
+        "plannerCalls": 0,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 4,
+        "elapsedMs": 21821,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 4
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "905eb3f969222e890497c817cb6f00ad157a364cab25fca169a3498c69593a76",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a7420eb4cc05b2855312c7b9b267ff64ecca7b411e8b42357471cb3173d810fe",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "75fbdee0fd2c3e897976e53d1e5f9028fe3e634c876177af12567f4aa63bad53",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 2,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [
+            "e1"
+          ],
+          "kind": "direct",
+          "fingerprint": "b59217a734f396c057f38d1f1355a73782a866ea025ea2488febbe9d3a599ecf",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Prasyarat Pembaruan Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Sebelum mengajukan izin, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi. [1]\n\n**Prosedur dan Lampiran Pembaruan Alamat**\nDukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk memperbarui alamat, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dalam melakukan pindah domisili di wilayah simulasi, Anda wajib mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\n**Informasi Tambahan**\nPanduan mengenai berkas izin reklame yang mencakup desain reklame dan foto lokasi hanya berlaku untuk jalur reguler. [4]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame jalur Lazuardi tidak ditemukan dalam bukti yang tersedia."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q08",
+      "repeat": 1,
+      "elapsedMs": 20855,
+      "fixtureIds": [
+        "M2",
+        "D2",
+        "D1",
+        "P2"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 3,
+        "uniqueSpaces": 3,
+        "retrievalCalls": 5,
+        "plannerCalls": 0,
+        "rerankCalls": 5,
+        "synthesisCalls": 1,
+        "contextChunks": 5,
+        "elapsedMs": 20347,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n5",
+            "status": "answered",
+            "evidence": 5
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "905eb3f969222e890497c817cb6f00ad157a364cab25fca169a3498c69593a76",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a7420eb4cc05b2855312c7b9b267ff64ecca7b411e8b42357471cb3173d810fe",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "75fbdee0fd2c3e897976e53d1e5f9028fe3e634c876177af12567f4aa63bad53",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 2,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [
+            "e1"
+          ],
+          "kind": "direct",
+          "fingerprint": "b59217a734f396c057f38d1f1355a73782a866ea025ea2488febbe9d3a599ecf",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 3,
+          "target": "platform",
+          "needIds": [
+            "n5"
+          ],
+          "triggerIds": [
+            "e3"
+          ],
+          "kind": "direct",
+          "fingerprint": "4cff7e1394537dd4efc8b9b8c4344ff0b4ab47221e54c453b348a37ca2de13a8",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "P1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        }
+      ],
+      "answer": "**Penyelesaian Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Untuk melakukan pembaruan alamat, Anda perlu melampirkan bukti digital Kenari. [2] Proses pindah domisili di wilayah simulasi dilakukan dengan mengisi formulir Pindah Nila yang mencantumkan alamat asal dan alamat tujuan. [3]\n\n**Lampiran dan Cara Mendapatkan Bukti Digital**\nBukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][4] Cara mendapatkannya adalah dengan memilih Kenari di menu tersebut, kemudian menekan tombol Unduh. [4]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame jalur Lazuardi tidak disebutkan dalam bukti, hanya disebutkan lampiran untuk izin reklame reguler (desain reklame dan foto lokasi). Informasi mengenai biaya atau durasi proses tidak tersedia."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q07",
+      "repeat": 2,
+      "elapsedMs": 4367,
+      "fixtureIds": [
+        "M2",
+        "D2",
+        "D1",
+        "M1"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 2,
+        "uniqueSpaces": 2,
+        "retrievalCalls": 4,
+        "plannerCalls": 0,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 4,
+        "elapsedMs": 4232,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 4
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "905eb3f969222e890497c817cb6f00ad157a364cab25fca169a3498c69593a76",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a7420eb4cc05b2855312c7b9b267ff64ecca7b411e8b42357471cb3173d810fe",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "75fbdee0fd2c3e897976e53d1e5f9028fe3e634c876177af12567f4aa63bad53",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 2,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [
+            "e1"
+          ],
+          "kind": "direct",
+          "fingerprint": "b59217a734f396c057f38d1f1355a73782a866ea025ea2488febbe9d3a599ecf",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Prasyarat Pembaruan Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Sebelum mengajukan izin, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi. [1]\n\n**Prosedur dan Lampiran Pembaruan Alamat**\nDukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk memperbarui alamat, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dalam melakukan pindah domisili di wilayah simulasi, Anda wajib mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [3]\n\n**Informasi Tambahan**\nPanduan mengenai berkas izin reklame yang mencakup desain reklame dan foto lokasi hanya berlaku untuk jalur reguler. [4]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame jalur Lazuardi tidak ditemukan dalam bukti yang tersedia."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q08",
+      "repeat": 2,
+      "elapsedMs": 5652,
+      "fixtureIds": [
+        "M2",
+        "D1",
+        "D2",
+        "P2"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 3,
+        "uniqueSpaces": 3,
+        "retrievalCalls": 5,
+        "plannerCalls": 0,
+        "rerankCalls": 5,
+        "synthesisCalls": 1,
+        "contextChunks": 5,
+        "elapsedMs": 5599,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n5",
+            "status": "answered",
+            "evidence": 5
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "905eb3f969222e890497c817cb6f00ad157a364cab25fca169a3498c69593a76",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a7420eb4cc05b2855312c7b9b267ff64ecca7b411e8b42357471cb3173d810fe",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "75fbdee0fd2c3e897976e53d1e5f9028fe3e634c876177af12567f4aa63bad53",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 2,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [
+            "e1"
+          ],
+          "kind": "direct",
+          "fingerprint": "b59217a734f396c057f38d1f1355a73782a866ea025ea2488febbe9d3a599ecf",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 3,
+          "target": "platform",
+          "needIds": [
+            "n5"
+          ],
+          "triggerIds": [
+            "e3"
+          ],
+          "kind": "direct",
+          "fingerprint": "4cff7e1394537dd4efc8b9b8c4344ff0b4ab47221e54c453b348a37ca2de13a8",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "P1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        }
+      ],
+      "answer": "**Penyelesaian Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Prosedur Pembaruan Alamat (Dukcapil Uji)**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari. [3] Bukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi dengan cara memilih Kenari lalu menekan tombol Unduh. [3][4]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame jalur Lazuardi tidak disebutkan, hanya tersedia informasi lampiran untuk izin reklame reguler. Informasi mengenai biaya atau durasi proses tidak tersedia dalam dokumen."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q07",
+      "repeat": 3,
+      "elapsedMs": 4158,
+      "fixtureIds": [
+        "M2",
+        "D2",
+        "D1"
+      ],
+      "citationCount": 3,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 2,
+        "uniqueSpaces": 2,
+        "retrievalCalls": 4,
+        "plannerCalls": 0,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 4,
+        "elapsedMs": 4042,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 4
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "905eb3f969222e890497c817cb6f00ad157a364cab25fca169a3498c69593a76",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a7420eb4cc05b2855312c7b9b267ff64ecca7b411e8b42357471cb3173d810fe",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "75fbdee0fd2c3e897976e53d1e5f9028fe3e634c876177af12567f4aa63bad53",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 2,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "triggerIds": [
+            "e1"
+          ],
+          "kind": "direct",
+          "fingerprint": "b59217a734f396c057f38d1f1355a73782a866ea025ea2488febbe9d3a599ecf",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Prasyarat Pembaruan Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Prosedur dan Lampiran Pembaruan Alamat**\nDukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk melakukan pembaruan alamat, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Dalam rangka pindah domisili di wilayah simulasi, Anda wajib mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [3]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame Lazuardi tidak disebutkan dalam bukti yang tersedia; bukti e2 hanya menjelaskan berkas untuk jalur reguler."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q08",
+      "repeat": 3,
+      "elapsedMs": 5561,
+      "fixtureIds": [
+        "M2",
+        "D1",
+        "D2",
+        "P2"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 3,
+        "uniqueSpaces": 3,
+        "retrievalCalls": 5,
+        "plannerCalls": 0,
+        "rerankCalls": 5,
+        "synthesisCalls": 1,
+        "contextChunks": 5,
+        "elapsedMs": 5508,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n3",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n4",
+            "status": "answered",
+            "evidence": 4
+          },
+          {
+            "id": "n5",
+            "status": "answered",
+            "evidence": 5
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "905eb3f969222e890497c817cb6f00ad157a364cab25fca169a3498c69593a76",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "a7420eb4cc05b2855312c7b9b267ff64ecca7b411e8b42357471cb3173d810fe",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "75fbdee0fd2c3e897976e53d1e5f9028fe3e634c876177af12567f4aa63bad53",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 2,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1",
+            "n2",
+            "n3",
+            "n4",
+            "n5"
+          ],
+          "triggerIds": [
+            "e1"
+          ],
+          "kind": "direct",
+          "fingerprint": "b59217a734f396c057f38d1f1355a73782a866ea025ea2488febbe9d3a599ecf",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 3,
+          "target": "platform",
+          "needIds": [
+            "n5"
+          ],
+          "triggerIds": [
+            "e3"
+          ],
+          "kind": "direct",
+          "fingerprint": "4cff7e1394537dd4efc8b9b8c4344ff0b4ab47221e54c453b348a37ca2de13a8",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "P1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "M2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        }
+      ],
+      "answer": "**Penyelesaian Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Prosedur Pembaruan Alamat (Dukcapil Uji)**\nUntuk pindah domisili di wilayah simulasi, Anda perlu mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari. [3] Bukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi dengan cara memilih Kenari kemudian menekan tombol Unduh. [3][4]\n\nCatatan keterbatasan: Informasi mengenai lampiran spesifik untuk izin reklame jalur Lazuardi tidak disebutkan, hanya tersedia informasi lampiran untuk izin reklame reguler. Informasi mengenai biaya atau durasi proses tidak tersedia dalam dokumen."
+    },
+    {
+      "label": "q05",
+      "caseId": "Q05",
+      "repeat": 1,
+      "elapsedMs": 7810,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "P2",
+        "M1",
+        "P1",
+        "I2"
+      ],
+      "citationCount": 6,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "planner_finish",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 1,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 8,
+        "elapsedMs": 7758,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 6
+          },
+          {
+            "id": "n3",
+            "status": "missing",
+            "evidence": 1
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "0012f94a4d468d001fed949bf82bc81de7954ff13a0eec3055f86b7a85c82b55",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "ba337198e40a3fb08abb351371bca9c69937fbd597637c791a99170547d0c37b",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "5c126dac1e59b1843cfc7fb910437c3d67abde50f512745ab0b87a9d33e7604b",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "fe64a3c9b40ce2c9fb9840aab7518c2a891527accfb741b0434907a50cb2adb4",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "1e17dc5255fdd71033329512fed12c6e806c6ca020d9f931ec9336b7a8d1b29f",
+          "remainingBefore": 11,
+          "remainingAfter": 10,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 10,
+          "remainingAfter": 9,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 9,
+          "remainingAfter": 8,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "538645e4586afeb445c10220680d2bccc246d0de4a3022eb7d00c5bfc158613b",
+          "remainingBefore": 8,
+          "remainingAfter": 7,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "49e4451ade0a6dba6cd5d886c61b03a0c896d7add17054dd33e61ea813d26d27",
+          "remainingBefore": 7,
+          "remainingAfter": 6,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "e19eead7a3c834e7e6800da91c73a635a36780f9dcfe70567a2d15b69a73c83b",
+          "remainingBefore": 6,
+          "remainingAfter": 5,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 5,
+          "remainingAfter": 4,
+          "sources": [
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "2c405cabe017cfb7f600937d7811152d82203c04cb140f9377047c0b08b38049",
+          "remainingBefore": 4,
+          "remainingAfter": 3,
+          "sources": [
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "48319d478e0d8e99478e8beb411e9abcebf95d71927968978096e0a5d955fdb0",
+          "remainingBefore": 3,
+          "remainingAfter": 2,
+          "sources": [
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            }
+          ]
+        }
+      ],
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam pembaruan alamat Seruni, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk pelacakan. [5]\n\n**Informasi Lainnya Terkait Reklame**\nPencarian arsip laporan reklame di PPID simulasi dilakukan dengan menggunakan kode arsip Arunika, namun kode ini hanya diperuntukkan bagi pencarian arsip. [6]\n\nCatatan keterbatasan: Informasi mengenai prosedur langkah demi langkah secara menyeluruh (Bagaimana caranya) belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "q05",
+      "caseId": "Q05",
+      "repeat": 2,
+      "elapsedMs": 7380,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "P2",
+        "M1",
+        "P1",
+        "I2",
+        "I1"
+      ],
+      "citationCount": 7,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "planner_finish",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 1,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 8,
+        "elapsedMs": 7328,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 6
+          },
+          {
+            "id": "n3",
+            "status": "missing",
+            "evidence": 1
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "0012f94a4d468d001fed949bf82bc81de7954ff13a0eec3055f86b7a85c82b55",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "ba337198e40a3fb08abb351371bca9c69937fbd597637c791a99170547d0c37b",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "5c126dac1e59b1843cfc7fb910437c3d67abde50f512745ab0b87a9d33e7604b",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "fe64a3c9b40ce2c9fb9840aab7518c2a891527accfb741b0434907a50cb2adb4",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "1e17dc5255fdd71033329512fed12c6e806c6ca020d9f931ec9336b7a8d1b29f",
+          "remainingBefore": 11,
+          "remainingAfter": 10,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 10,
+          "remainingAfter": 9,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 9,
+          "remainingAfter": 8,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "538645e4586afeb445c10220680d2bccc246d0de4a3022eb7d00c5bfc158613b",
+          "remainingBefore": 8,
+          "remainingAfter": 7,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "49e4451ade0a6dba6cd5d886c61b03a0c896d7add17054dd33e61ea813d26d27",
+          "remainingBefore": 7,
+          "remainingAfter": 6,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "e19eead7a3c834e7e6800da91c73a635a36780f9dcfe70567a2d15b69a73c83b",
+          "remainingBefore": 6,
+          "remainingAfter": 5,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 5,
+          "remainingAfter": 4,
+          "sources": [
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "2c405cabe017cfb7f600937d7811152d82203c04cb140f9377047c0b08b38049",
+          "remainingBefore": 4,
+          "remainingAfter": 3,
+          "sources": [
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "48319d478e0d8e99478e8beb411e9abcebf95d71927968978096e0a5d955fdb0",
+          "remainingBefore": 3,
+          "remainingAfter": 2,
+          "sources": [
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam pembaruan alamat Seruni, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini terdiri dari desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk pelacakan. [5]\n\n**Informasi Lainnya**\nPencarian arsip laporan reklame di PPID simulasi menggunakan kode arsip Arunika, namun kode ini hanya diperuntukkan bagi pencarian arsip. [6] Dalam melakukan keberatan informasi pada simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan, dengan catatan nomor permohonan induk berbeda dari nomor tiket keberatan. [7]\n\nCatatan keterbatasan: Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "q05",
+      "caseId": "Q05",
+      "repeat": 3,
+      "elapsedMs": 7609,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "P2",
+        "M1",
+        "P1"
+      ],
+      "citationCount": 5,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "planner_finish",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 1,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 8,
+        "elapsedMs": 7553,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "status": "answered",
+            "evidence": 6
+          },
+          {
+            "id": "n3",
+            "status": "missing",
+            "evidence": 1
+          }
+        ]
+      },
+      "trace": [
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "0012f94a4d468d001fed949bf82bc81de7954ff13a0eec3055f86b7a85c82b55",
+          "remainingBefore": 16,
+          "remainingAfter": 15,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 15,
+          "remainingAfter": 14,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "ba337198e40a3fb08abb351371bca9c69937fbd597637c791a99170547d0c37b",
+          "remainingBefore": 14,
+          "remainingAfter": 13,
+          "sources": [
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "5c126dac1e59b1843cfc7fb910437c3d67abde50f512745ab0b87a9d33e7604b",
+          "remainingBefore": 13,
+          "remainingAfter": 12,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dpmptsp-uji",
+          "needIds": [
+            "n2",
+            "n3"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "fe64a3c9b40ce2c9fb9840aab7518c2a891527accfb741b0434907a50cb2adb4",
+          "remainingBefore": 12,
+          "remainingAfter": 11,
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "",
+              "fixtureId": "M2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dukcapil-uji",
+          "needIds": [
+            "n1"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "1e17dc5255fdd71033329512fed12c6e806c6ca020d9f931ec9336b7a8d1b29f",
+          "remainingBefore": 11,
+          "remainingAfter": 10,
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 10,
+          "remainingAfter": 9,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 9,
+          "remainingAfter": 8,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "538645e4586afeb445c10220680d2bccc246d0de4a3022eb7d00c5bfc158613b",
+          "remainingBefore": 8,
+          "remainingAfter": 7,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "dinkes-uji",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "49e4451ade0a6dba6cd5d886c61b03a0c896d7add17054dd33e61ea813d26d27",
+          "remainingBefore": 7,
+          "remainingAfter": 6,
+          "sources": [
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "platform",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "e19eead7a3c834e7e6800da91c73a635a36780f9dcfe70567a2d15b69a73c83b",
+          "remainingBefore": 6,
+          "remainingAfter": 5,
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial",
+          "fingerprint": "283e6e5d65eebe527be50b70488fc8b7e8ba808806838b3b0b57e2b17409eea7",
+          "remainingBefore": 5,
+          "remainingAfter": 4,
+          "sources": [
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "2c405cabe017cfb7f600937d7811152d82203c04cb140f9377047c0b08b38049",
+          "remainingBefore": 4,
+          "remainingAfter": 3,
+          "sources": [
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            }
+          ]
+        },
+        {
+          "stage": "retrieve",
+          "round": 1,
+          "target": "ppid",
+          "needIds": [
+            "n2"
+          ],
+          "triggerIds": [],
+          "kind": "initial_title",
+          "fingerprint": "48319d478e0d8e99478e8beb411e9abcebf95d71927968978096e0a5d955fdb0",
+          "remainingBefore": 3,
+          "remainingAfter": 2,
+          "sources": [
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "reranked",
+          "sources": [
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            }
+          ]
+        },
+        {
+          "stage": "context",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e7",
+              "fixtureId": "I2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e8",
+              "fixtureId": "I1"
+            },
+            {
+              "evidenceId": "e6",
+              "fixtureId": "N1"
+            }
+          ]
+        },
+        {
+          "stage": "cited",
+          "sources": [
+            {
+              "evidenceId": "e1",
+              "fixtureId": "D1"
+            },
+            {
+              "evidenceId": "e2",
+              "fixtureId": "D2"
+            },
+            {
+              "evidenceId": "e5",
+              "fixtureId": "P2"
+            },
+            {
+              "evidenceId": "e3",
+              "fixtureId": "M1"
+            },
+            {
+              "evidenceId": "e4",
+              "fixtureId": "P1"
+            }
+          ]
+        }
+      ],
+      "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari kemudian menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam dokumen yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia."
+    }
+  ]
+}

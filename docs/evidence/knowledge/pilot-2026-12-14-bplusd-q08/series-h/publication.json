@@ -1,0 +1,8 @@
+{
+  "emptyBeforePublication": true,
+  "publicationVisible": true,
+  "readLeasePinned": true,
+  "switchedWhileLeased": true,
+  "activeManifestAfterUnpublish": 0,
+  "generationCleanedAfterRelease": true
+}

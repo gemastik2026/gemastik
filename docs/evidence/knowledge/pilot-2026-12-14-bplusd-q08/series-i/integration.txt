@@ -1,0 +1,11 @@
+> @gemastik/platform-api@0.1.0 test
+> vitest run test/integration/knowledge-access.test.ts
+
+
+ RUN  v4.1.10 ./systems/platform/api
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  11:35:14
+   Duration  678ms (transform 50ms, setup 0ms, import 371ms, tests 125ms, environment 0ms)

@@ -1,0 +1,55 @@
+{
+  "seed": 20261213,
+  "repeats": 10,
+  "cases": [
+    "Q01",
+    "Q09",
+    "Q03",
+    "Q02",
+    "Q05",
+    "Q04",
+    "Q06",
+    "Q11",
+    "Q07",
+    "Q12",
+    "Q10",
+    "Q08"
+  ],
+  "modes": [
+    "federated"
+  ],
+  "rotateModes": false,
+  "modeOrderPerRepeat": [
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ],
+    [
+      "federated"
+    ]
+  ],
+  "warmup": []
+}

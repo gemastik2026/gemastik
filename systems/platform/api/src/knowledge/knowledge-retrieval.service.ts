@@ -101,7 +101,7 @@ export type KnowledgeDiagnostics = {
 
 /**
  * Test-only route selector. Production never provides this token; the
- * controlled Q07â€“Q08 regression injects it directly so no environment
+ * controlled regression harness injects it directly so no environment
  * variable or release endpoint can pin a citizen route.
  */
 export const KNOWLEDGE_ROUTE_SELECTOR = Symbol("KNOWLEDGE_ROUTE_SELECTOR");

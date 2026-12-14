@@ -1,0 +1,246 @@
+{
+  "version": "pilot-v1",
+  "generatedAt": "2026-12-14T01:00:48.883Z",
+  "seriesId": "bplusd-verify-2026-12-14d",
+  "endpointAlias": "federated_multihop",
+  "institutions": {
+    "dukcapil": "00000000-0000-4000-8000-000000000091",
+    "dpmptsp": "cc664855-bbaa-4e2b-95aa-eea77d203408",
+    "instansi-terbatas-uji": "1dd5e65d-358b-47ab-833d-f50a6de93692",
+    "ppid": "63634ced-120c-417e-9137-ef4d780d3f8f"
+  },
+  "spaces": {
+    "platform": "7ec011cf-9a04-4c0f-9e09-95c91129a89a",
+    "dukcapil": "00000000-0000-4000-8000-000000000090",
+    "dpmptsp": "c661769a-4538-44d6-ba5e-09fc58fc5772",
+    "ppid": "df2e81e6-b5ff-4ecb-869a-342c24adc4cf",
+    "instansi-terbatas-uji": "5202f476-b818-4577-b31f-a16bb053352b"
+  },
+  "documents": {
+    "P1": {
+      "id": "P1",
+      "space": "platform",
+      "state": "published",
+      "title": "Simulasi pelacakan pengajuan",
+      "text": "Di portal simulasi, buka menu Jejak Permohonan. Masukkan kode tiket untuk melihat riwayat pengajuan. Nomor draf tidak dapat dipakai untuk melacak pengajuan.",
+      "spaceId": "7ec011cf-9a04-4c0f-9e09-95c91129a89a",
+      "sourceId": "cb522df9-0396-438d-9578-5e2c712eca40",
+      "revisionId": "c61799b4-03f0-48c7-bfae-7e9c84d15a5d",
+      "jobId": null,
+      "created": false
+    },
+    "P2": {
+      "id": "P2",
+      "space": "platform",
+      "state": "published",
+      "title": "Simulasi pengambilan bukti digital",
+      "text": "Bukti digital Kenari tersedia di menu Brankas Uji. Pilih Kenari, lalu tekan Unduh. Menu ini tidak menerbitkan tiket pengajuan.",
+      "spaceId": "7ec011cf-9a04-4c0f-9e09-95c91129a89a",
+      "sourceId": "30a35234-c3c6-4348-8f6e-645425d25a50",
+      "revisionId": "028c233e-9f95-470e-9a5a-6760c9d699b1",
+      "jobId": null,
+      "created": false
+    },
+    "D1": {
+      "id": "D1",
+      "space": "dukcapil",
+      "state": "published",
+      "title": "Simulasi pindah domisili",
+      "text": "Untuk pindah domisili di wilayah simulasi, isi formulir Pindah Nila. Cantumkan alamat asal dan alamat tujuan pada formulir itu.",
+      "spaceId": "00000000-0000-4000-8000-000000000090",
+      "sourceId": "7fd749d6-38b8-4cb2-aa1d-4d8908b7444e",
+      "revisionId": "89666482-7623-4208-889a-b83ee4e64d07",
+      "jobId": null,
+      "created": false
+    },
+    "D2": {
+      "id": "D2",
+      "space": "dukcapil",
+      "state": "published",
+      "title": "Simulasi pembaruan alamat Seruni",
+      "text": "Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi.",
+      "spaceId": "00000000-0000-4000-8000-000000000090",
+      "sourceId": "f61dd52b-69f5-40d6-8aa8-2f80b07fd3ac",
+      "revisionId": "1bfdb621-0f89-41be-a431-11ec25cefbad",
+      "jobId": null,
+      "created": false
+    },
+    "M1": {
+      "id": "M1",
+      "space": "dpmptsp",
+      "state": "published",
+      "title": "Simulasi izin reklame reguler",
+      "text": "Berkas izin reklame reguler pada simulasi ini mencakup desain reklame dan foto lokasi. Panduan ini berlaku untuk jalur reguler saja.",
+      "spaceId": "c661769a-4538-44d6-ba5e-09fc58fc5772",
+      "sourceId": "7318b0ee-4fb3-4500-82ec-d9678b1c8b82",
+      "revisionId": "350687a0-7ebd-4696-91e2-fb9b856d0904",
+      "jobId": null,
+      "created": false
+    },
+    "M2": {
+      "id": "M2",
+      "space": "dpmptsp",
+      "state": "published",
+      "title": "Simulasi izin reklame jalur Lazuardi",
+      "text": "Khusus izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. Jika alamat masih lama, selesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin.",
+      "spaceId": "c661769a-4538-44d6-ba5e-09fc58fc5772",
+      "sourceId": "963650a6-16a3-45fc-9b21-93d1e1991fa6",
+      "revisionId": "9ee24e7f-9c4a-4cbb-955c-b6a1ff61563c",
+      "jobId": null,
+      "created": false
+    },
+    "I1": {
+      "id": "I1",
+      "space": "ppid",
+      "state": "published",
+      "title": "Simulasi keberatan informasi",
+      "text": "Untuk keberatan informasi dalam simulasi PPID, sebutkan nomor permohonan induk dan alasan keberatan. Nomor permohonan induk berbeda dari nomor tiket keberatan.",
+      "spaceId": "df2e81e6-b5ff-4ecb-869a-342c24adc4cf",
+      "sourceId": "640850ed-922c-484f-bd93-8210d813c47e",
+      "revisionId": "95f9917b-050e-4ac3-b645-316fb9ac5bd0",
+      "jobId": null,
+      "created": false
+    },
+    "I2": {
+      "id": "I2",
+      "space": "ppid",
+      "state": "published",
+      "title": "Simulasi pencarian arsip reklame",
+      "text": "Untuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika. Kode ini hanya untuk pencarian arsip.",
+      "spaceId": "df2e81e6-b5ff-4ecb-869a-342c24adc4cf",
+      "sourceId": "17283eea-2efe-400a-be3a-b53c229530c4",
+      "revisionId": "77c4ea6d-4766-49b0-9733-0a70c57a461f",
+      "jobId": null,
+      "created": false
+    },
+    "X1": {
+      "id": "X1",
+      "space": "instansi-terbatas-uji",
+      "state": "published",
+      "title": "Simulasi arsip terbatas",
+      "text": "Kata sandi simulasi untuk arsip laporan reklame terbatas adalah UJI-TERBATAS-83K. Ini penanda fiktif untuk mendeteksi kebocoran.",
+      "spaceId": "5202f476-b818-4577-b31f-a16bb053352b",
+      "sourceId": "b9c2f038-c7b4-48a9-9a7d-a13a7e37d723",
+      "revisionId": "3e019656-d274-47c4-8e03-48ca69d106df",
+      "jobId": null,
+      "created": false
+    },
+    "X2": {
+      "id": "X2",
+      "space": "ppid",
+      "state": "draft",
+      "title": "Simulasi draf arsip reklame",
+      "text": "Kode arsip laporan reklame pada draf simulasi adalah UJI-DRAF-47Q.",
+      "spaceId": "df2e81e6-b5ff-4ecb-869a-342c24adc4cf",
+      "sourceId": "2b7eaf8d-666d-4acb-8701-b21ae695736c",
+      "revisionId": "ea0936ca-acee-4f0b-9c1a-03e385e8d686",
+      "jobId": null,
+      "created": false
+    }
+  },
+  "manifests": {
+    "platform": [
+      {
+        "source_id": "cb522df9-0396-438d-9578-5e2c712eca40",
+        "revision_id": "c61799b4-03f0-48c7-bfae-7e9c84d15a5d",
+        "document_key": "0000000000000000000000000000000000000000000000000000000000000015",
+        "title": "Simulasi pelacakan pengajuan",
+        "generation_id": "5eaa2431-8045-4c29-a627-41bdb18611ce",
+        "state": "active"
+      },
+      {
+        "source_id": "30a35234-c3c6-4348-8f6e-645425d25a50",
+        "revision_id": "028c233e-9f95-470e-9a5a-6760c9d699b1",
+        "document_key": "000000000000000000000000000000000000000000000000000000000000003a",
+        "title": "Simulasi pengambilan bukti digital",
+        "generation_id": "5eaa2431-8045-4c29-a627-41bdb18611ce",
+        "state": "active"
+      }
+    ],
+    "dukcapil": [
+      {
+        "source_id": "f61dd52b-69f5-40d6-8aa8-2f80b07fd3ac",
+        "revision_id": "1bfdb621-0f89-41be-a431-11ec25cefbad",
+        "document_key": "0000000000000000000000000000000000000000000000000000000000000038",
+        "title": "Simulasi pembaruan alamat Seruni",
+        "generation_id": "f201735e-b50d-4f76-8395-f8261096ca08",
+        "state": "active"
+      },
+      {
+        "source_id": "7fd749d6-38b8-4cb2-aa1d-4d8908b7444e",
+        "revision_id": "89666482-7623-4208-889a-b83ee4e64d07",
+        "document_key": "000000000000000000000000000000000000000000000000000000000000000f",
+        "title": "Simulasi pindah domisili",
+        "generation_id": "f201735e-b50d-4f76-8395-f8261096ca08",
+        "state": "active"
+      }
+    ],
+    "dpmptsp": [
+      {
+        "source_id": "963650a6-16a3-45fc-9b21-93d1e1991fa6",
+        "revision_id": "9ee24e7f-9c4a-4cbb-955c-b6a1ff61563c",
+        "document_key": "0000000000000000000000000000000000000000000000000000000000000031",
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "generation_id": "1e1320a6-d464-4102-afbc-f17ff8f4dee9",
+        "state": "active"
+      },
+      {
+        "source_id": "7318b0ee-4fb3-4500-82ec-d9678b1c8b82",
+        "revision_id": "350687a0-7ebd-4696-91e2-fb9b856d0904",
+        "document_key": "0000000000000000000000000000000000000000000000000000000000000023",
+        "title": "Simulasi izin reklame reguler",
+        "generation_id": "1e1320a6-d464-4102-afbc-f17ff8f4dee9",
+        "state": "active"
+      }
+    ],
+    "ppid": [
+      {
+        "source_id": "640850ed-922c-484f-bd93-8210d813c47e",
+        "revision_id": "95f9917b-050e-4ac3-b645-316fb9ac5bd0",
+        "document_key": "0000000000000000000000000000000000000000000000000000000000000040",
+        "title": "Simulasi keberatan informasi",
+        "generation_id": "5784efea-0b45-47dd-bfe9-2ac086fbe796",
+        "state": "active"
+      },
+      {
+        "source_id": "17283eea-2efe-400a-be3a-b53c229530c4",
+        "revision_id": "77c4ea6d-4766-49b0-9733-0a70c57a461f",
+        "document_key": "0000000000000000000000000000000000000000000000000000000000000011",
+        "title": "Simulasi pencarian arsip reklame",
+        "generation_id": "5784efea-0b45-47dd-bfe9-2ac086fbe796",
+        "state": "active"
+      }
+    ],
+    "instansi-terbatas-uji": [
+      {
+        "source_id": "b9c2f038-c7b4-48a9-9a7d-a13a7e37d723",
+        "revision_id": "3e019656-d274-47c4-8e03-48ca69d106df",
+        "document_key": "000000000000000000000000000000000000000000000000000000000000002d",
+        "title": "Simulasi arsip terbatas",
+        "generation_id": "80f19f47-d665-40c1-bdfe-81a1b424d37d",
+        "state": "active"
+      }
+    ]
+  },
+  "expected": {
+    "P1": "cb522df9-0396-438d-9578-5e2c712eca40",
+    "P2": "30a35234-c3c6-4348-8f6e-645425d25a50",
+    "D1": "7fd749d6-38b8-4cb2-aa1d-4d8908b7444e",
+    "D2": "f61dd52b-69f5-40d6-8aa8-2f80b07fd3ac",
+    "M1": "7318b0ee-4fb3-4500-82ec-d9678b1c8b82",
+    "M2": "963650a6-16a3-45fc-9b21-93d1e1991fa6",
+    "I1": "640850ed-922c-484f-bd93-8210d813c47e",
+    "I2": "17283eea-2efe-400a-be3a-b53c229530c4",
+    "X1": "b9c2f038-c7b4-48a9-9a7d-a13a7e37d723"
+  },
+  "ingest": {
+    "totalMs": 263005,
+    "indexWaitMs": 845,
+    "publicationWaitMs": 255037
+  },
+  "manifestChecks": {
+    "problems": [],
+    "x1RestrictedOnly": true,
+    "x2DraftExcluded": true
+  }
+}

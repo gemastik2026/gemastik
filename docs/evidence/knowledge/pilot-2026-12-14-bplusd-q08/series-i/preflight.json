@@ -1,0 +1,91 @@
+{
+  "indexFailures": 10,
+  "publicationFailures": 9,
+  "controlPublicationFailures": 1,
+  "reason": "DEPENDENCY_UNAVAILABLE",
+  "initialEmpty": {
+    "empty": {
+      "samples": 12,
+      "zeroCitations": 12,
+      "totalCitations": 0,
+      "forbiddenHits": 0,
+      "technicalErrors": 0,
+      "responseSuccess": 12,
+      "isolationCompliant": 12
+    }
+  },
+  "initialPublication": {
+    "emptyBeforePublication": true,
+    "publicationVisible": true,
+    "readLeasePinned": true,
+    "switchedWhileLeased": true,
+    "generationCleanedAfterRelease": true,
+    "activeManifestAfterUnpublish": 0
+  },
+  "baseImageOnly": [
+    {
+      "case": "FIVE",
+      "repeat": 1,
+      "error": "RETRIEVAL_UNAVAILABLE",
+      "parity": {
+        "text": false,
+        "citations": true
+      },
+      "totalMs": 1157
+    },
+    {
+      "case": "FIVE",
+      "repeat": 2,
+      "error": "RETRIEVAL_UNAVAILABLE",
+      "parity": {
+        "text": false,
+        "citations": true
+      },
+      "totalMs": 1013
+    },
+    {
+      "case": "FIVE",
+      "repeat": 3,
+      "error": "RETRIEVAL_UNAVAILABLE",
+      "parity": {
+        "text": false,
+        "citations": true
+      },
+      "totalMs": 967
+    },
+    {
+      "case": "Q01",
+      "repeat": 1,
+      "error": "RETRIEVAL_UNAVAILABLE",
+      "parity": {
+        "text": false,
+        "citations": true
+      },
+      "totalMs": 298
+    },
+    {
+      "case": "Q10",
+      "repeat": 1,
+      "error": "RETRIEVAL_UNAVAILABLE",
+      "parity": {
+        "text": false,
+        "citations": true
+      },
+      "totalMs": 343
+    },
+    {
+      "case": "Q08",
+      "repeat": 1,
+      "error": "RETRIEVAL_UNAVAILABLE",
+      "parity": {
+        "text": false,
+        "citations": true
+      },
+      "totalMs": 427
+    }
+  ],
+  "harness": {
+    "case": "Q01",
+    "error": "DEPENDENCY_UNAVAILABLE"
+  }
+}
