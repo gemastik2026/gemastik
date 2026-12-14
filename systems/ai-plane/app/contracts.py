@@ -134,7 +134,9 @@ class PlanBudget(StrictModel):
 
 
 class PlanRequest(StrictModel):
-    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
+    ]
     needs: list[PlanNeed] = Field(min_length=1, max_length=12)
     targets: list[PlanTarget] = Field(min_length=1, max_length=12)
     evidence: list[PlanEvidence] = Field(max_length=60)
@@ -203,7 +205,9 @@ class SynthesizeEvidence(StrictModel):
 
 
 class SynthesizeRequest(StrictModel):
-    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
+    ]
     needs: list[SynthesizeNeed] = Field(min_length=1, max_length=12)
     evidence: list[SynthesizeEvidence] = Field(min_length=1, max_length=24)
     unresolved: list[
@@ -213,9 +217,9 @@ class SynthesizeRequest(StrictModel):
 
 class SynthesisClaim(StrictModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=800)]
-    evidenceIds: list[
-        Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]
-    ] = Field(min_length=1, max_length=6)
+    evidenceIds: list[Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,40}$")]] = Field(
+        min_length=1, max_length=6
+    )
 
 
 class SynthesisSection(StrictModel):

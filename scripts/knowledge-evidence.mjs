@@ -22,9 +22,7 @@ for (let index = 2; index < process.argv.length; index += 2) {
   args.set(key.slice(2), process.argv[index + 1]);
 }
 
-const BASE = resolve(
-  args.get("run-dir") ?? "docs/evidence/knowledge/pilot-2026-12-13",
-);
+const BASE = resolve(args.get("run-dir") ?? "docs/evidence/knowledge/pilot-2026-12-13");
 const OUT = resolve(args.get("out") ?? "docs/evidence/knowledge/pilot-2026-12-13/rebuilt");
 const MODES = ["legacy", "federated", "federated_multihop"];
 const FORCE = args.get("force") === "true";
@@ -58,28 +56,23 @@ function summarizeLegacy(results) {
       passed: list.filter((item) => item.passed).length,
       passRate: list.filter((item) => item.passed).length / list.length,
       partial: list.filter((item) => item.partial).length,
-      abstained: list.filter(
-        (item) => item.expected === "abstain" && item.sources.length === 0,
-      ).length,
+      abstained: list.filter((item) => item.expected === "abstain" && item.sources.length === 0)
+        .length,
       docCoverageMean:
         withDocs.length === 0
           ? null
-          : withDocs.reduce((sum, item) => sum + item.docCoverage, 0) /
-            withDocs.length,
+          : withDocs.reduce((sum, item) => sum + item.docCoverage, 0) / withDocs.length,
       citedClaimCoverageMean:
         withClaims.length === 0
           ? null
-          : withClaims.reduce((sum, item) => sum + item.citedClaimCoverage, 0) /
-            withClaims.length,
+          : withClaims.reduce((sum, item) => sum + item.citedClaimCoverage, 0) / withClaims.length,
       citationPrecisionMean:
         withPrecision.length === 0
           ? null
           : withPrecision.reduce((sum, item) => sum + item.citationPrecision, 0) /
             withPrecision.length,
       isolationViolations: list.filter((item) => item.isolationViolation).length,
-      parityFailures: list.filter(
-        (item) => !item.parity?.text || !item.parity?.citations,
-      ).length,
+      parityFailures: list.filter((item) => !item.parity?.text || !item.parity?.citations).length,
       errors: list.filter((item) => item.error).length,
       timeToFirstTextP50Ms: percentile(
         list.map((item) => item.firstTokenMs).filter((value) => value !== null),
@@ -163,7 +156,11 @@ for (const mode of MODES) {
 function controlledIdentity() {
   const identities = [];
   for (const [jsonName, ndjsonName, modes] of [
-    ["results-federated-controlled.json", "cases-federated-controlled.ndjson", "federated-controlled"],
+    [
+      "results-federated-controlled.json",
+      "cases-federated-controlled.ndjson",
+      "federated-controlled",
+    ],
     ["results-multihop-controlled.json", "cases-multihop-controlled.ndjson", "multihop-controlled"],
   ]) {
     const json = readJson(resolve(BASE, jsonName));
@@ -173,9 +170,7 @@ function controlledIdentity() {
     const collisions = [...jsonIds].filter((id) => ndjsonIds.has(id));
     const jsonConversations = new Set(json.map((item) => item.conversationId));
     const ndjsonConversations = new Set(ndjson.map((item) => item.conversationId));
-    const conversationOverlap = [...jsonConversations].filter((id) =>
-      ndjsonConversations.has(id),
-    );
+    const conversationOverlap = [...jsonConversations].filter((id) => ndjsonConversations.has(id));
     identities.push({
       mode: modes,
       json: { file: jsonName, count: json.length, runIds: [...jsonIds] },
@@ -246,13 +241,14 @@ if (args.get("build") === "true") {
     );
   }
   writeFileSync(resolve(OUT, "results-rotated.json"), JSON.stringify(canonical, null, 2));
-  writeFileSync(
-    resolve(OUT, "summary-rotated.json"),
-    JSON.stringify(rebuiltSummary, null, 2),
-  );
+  writeFileSync(resolve(OUT, "summary-rotated.json"), JSON.stringify(rebuiltSummary, null, 2));
   writeFileSync(
     resolve(OUT, "series-identity.json"),
-    JSON.stringify({ controlled, fullConversation: { count: canonical.length, modes: MODES } }, null, 2),
+    JSON.stringify(
+      { controlled, fullConversation: { count: canonical.length, modes: MODES } },
+      null,
+      2,
+    ),
   );
 }
 

@@ -7,9 +7,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 
 const roots = process.argv.slice(2);
-const targets = roots.length > 0
-  ? roots.map((item) => resolve(item))
-  : [resolve("docs/evidence/knowledge"), resolve("docs/quality")];
+const targets =
+  roots.length > 0
+    ? roots.map((item) => resolve(item))
+    : [resolve("docs/evidence/knowledge"), resolve("docs/quality")];
 
 const files = [];
 function walk(path) {
