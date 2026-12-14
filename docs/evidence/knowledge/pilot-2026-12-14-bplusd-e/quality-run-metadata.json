@@ -1,0 +1,74 @@
+{
+  "seriesId": "bplusd-verify-2026-12-14e",
+  "mode": "federated_multihop",
+  "phase": "load",
+  "startedAt": "2026-12-14T01:30:56.634Z",
+  "code": {
+    "commit": "aa0ac8b015fbcfc71d99d41afcbaee7a823b1691",
+    "dirty": true,
+    "diffSha256": "fce578a512cc630ba96cc8ff29d47aadc6a40aa0e3db4366220236bb3ea78c2b"
+  },
+  "dataset": {
+    "path": "docs/quality/benchmark-knowledge-pilot.json",
+    "version": "pilot-v1",
+    "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+  },
+  "model": "gemma4:26b",
+  "seed": 20261214,
+  "repeats": 3,
+  "warmup": 0,
+  "endpointAlias": "federated_multihop",
+  "initialConditions": {
+    "manifestChecks": {
+      "problems": [],
+      "x1RestrictedOnly": true,
+      "x2DraftExcluded": true
+    }
+  },
+  "config": {
+    "knowledgeMaxRounds": 3,
+    "knowledgeMaxSpaces": 5,
+    "knowledgeMaxCalls": 16,
+    "retrievalConcurrency": 2,
+    "aiPlaneConcurrency": 2,
+    "retrieveTopK": 10,
+    "rerankTopK": 8,
+    "contextChunks": 18,
+    "deadlineMs": 120000,
+    "synthesisReserveMs": 30000
+  },
+  "run": {
+    "seriesId": "bplusd-verify-2026-12-14e",
+    "mode": "federated_multihop",
+    "phase": "run",
+    "startedAt": "2026-12-14T01:45:59.349Z",
+    "code": {
+      "commit": "aa0ac8b015fbcfc71d99d41afcbaee7a823b1691",
+      "dirty": true,
+      "diffSha256": "fce578a512cc630ba96cc8ff29d47aadc6a40aa0e3db4366220236bb3ea78c2b"
+    },
+    "dataset": {
+      "path": "docs/quality/benchmark-knowledge-pilot.json",
+      "version": "pilot-v1",
+      "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+    },
+    "model": "gemma4:26b",
+    "seed": 20261214,
+    "repeats": 3,
+    "warmup": 0,
+    "endpointAlias": "federated_multihop",
+    "initialConditions": null,
+    "config": {
+      "knowledgeMaxRounds": 3,
+      "knowledgeMaxSpaces": 5,
+      "knowledgeMaxCalls": 16,
+      "retrievalConcurrency": 2,
+      "aiPlaneConcurrency": 2,
+      "retrieveTopK": 10,
+      "rerankTopK": 8,
+      "contextChunks": 18,
+      "deadlineMs": 120000,
+      "synthesisReserveMs": 30000
+    }
+  }
+}

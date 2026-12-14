@@ -1,0 +1,38 @@
+{
+  "evaluator": "knowledge-evaluator-v2",
+  "generatedAt": "2026-12-14T03:08:17.754Z",
+  "source": "docs/evidence/knowledge/pilot-2026-12-14-bplusd-q08/smoke-results.json",
+  "summary": {
+    "federated_multihop": {
+      "samples": 3,
+      "passed": 3,
+      "passRate": 1,
+      "responseSuccess": 3,
+      "technicalErrors": 0,
+      "isolationCompliant": 3,
+      "claimedCoverageMean": 1,
+      "documentCoverageMean": 1,
+      "citationPrecisionMean": 1,
+      "humanReview": 1,
+      "byCase": {
+        "Q01": {
+          "samples": 1,
+          "passed": 1,
+          "claimedCoverageMean": 1
+        },
+        "Q08": {
+          "samples": 1,
+          "passed": 1,
+          "claimedCoverageMean": 1
+        },
+        "Q10": {
+          "samples": 1,
+          "passed": 1,
+          "claimedCoverageMean": null
+        }
+      }
+    }
+  },
+  "changed": 3,
+  "humanReview": 1
+}

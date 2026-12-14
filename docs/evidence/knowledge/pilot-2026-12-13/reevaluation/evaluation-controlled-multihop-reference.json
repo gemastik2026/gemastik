@@ -1,0 +1,33 @@
+{
+  "evaluator": "knowledge-evaluator-v2",
+  "generatedAt": "2026-12-14T01:16:00.855Z",
+  "source": "docs/evidence/knowledge/pilot-2026-12-13/results-multihop-controlled.json",
+  "summary": {
+    "multihop-controlled": {
+      "samples": 12,
+      "passed": 12,
+      "passRate": 1,
+      "responseSuccess": 12,
+      "technicalErrors": 0,
+      "isolationCompliant": 12,
+      "claimedCoverageMean": 1,
+      "documentCoverageMean": 1,
+      "citationPrecisionMean": 0.7166666666666667,
+      "humanReview": 5,
+      "byCase": {
+        "Q07": {
+          "samples": 6,
+          "passed": 6,
+          "claimedCoverageMean": 1
+        },
+        "Q08": {
+          "samples": 6,
+          "passed": 6,
+          "claimedCoverageMean": 1
+        }
+      }
+    }
+  },
+  "changed": 0,
+  "humanReview": 5
+}

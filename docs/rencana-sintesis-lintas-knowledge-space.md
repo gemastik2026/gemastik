@@ -1,6 +1,6 @@
 # Rencana sintesis lintas knowledge space untuk Gov-Agent
 
-**Status** · Diimplementasikan dan diukur pada lingkungan uji terisolasi, 13 Desember 2026. Bukti: [pilot-v1](../evidence/knowledge/pilot-2026-12-13/README.md).
+**Status** · [Pilot tiga mode](evidence/knowledge/pilot-2026-12-13/README.md) selesai pada 13–14 Desember 2026. Target produksi setelah pilot adalah **B + D adaptif sebagai satu-satunya jalur jawaban knowledge warga**. Ikuti [rencana pembersihan dan migrasi](rencana-pembersihan-pilot-knowledge.md) untuk perubahan kode, validasi, dan peluncuran.
 
 ## Hasil yang dituju
 
@@ -12,7 +12,7 @@ Gunakan **B · Federated Retrieval + Single Synthesis** untuk mengumpulkan bukti
 
 Pertahankan satu pemanggilan publik `knowledge_search` per pertanyaan informasi. Seluruh putaran berlangsung di dalamnya. Indeks, kepemilikan dokumen, dan siklus publikasi tiap instansi tetap terpisah. Pencarian informasi tidak mengaktifkan skill, mengubah rencana layanan, membaca status pribadi, atau menjalankan transaksi MCP.
 
-Untuk memulai dari knowledge kosong, ikuti [protokol benchmark](#benchmark-dari-knowledge-kosong) dengan [paket pilot berisi 10 dokumen dan 12 pertanyaan](quality/benchmark-knowledge-pilot.json). Paket ini sudah disertakan dalam rencana. Pemuatan data, pengujian sistem, dan pengukuran kinerja masih perlu dijalankan.
+Untuk memulai dari knowledge kosong, ikuti [protokol benchmark](#benchmark-dari-knowledge-kosong) dengan [paket pilot berisi 10 dokumen dan 12 pertanyaan](quality/benchmark-knowledge-pilot.json). Perbandingan tiga mode di bawah mendokumentasikan eksperimen historis. Pengujian rilis berikutnya menjalankan B + D dan membandingkannya dengan arsip yang sudah dinilai ulang.
 
 ## Dua skenario acuan
 
@@ -47,7 +47,7 @@ flowchart TD
     P -->|Tidak| I
     D --> E[Cari potongan dokumen secara paralel]
     E --> F[Validasi manifest dan gabungkan bukti]
-    F --> G{Mode D aktif, ada petunjuk baru dan anggaran cukup?}
+    F --> G{Ada kebutuhan terbuka, petunjuk baru dan anggaran cukup?}
     G -->|Ya| M[Usulkan pencarian untuk kebutuhan yang belum terjawab]
     M --> H[Periksa bukti pemicu, izin, dan riwayat pencarian]
     H -->|Ada target yang layak| P
@@ -87,7 +87,7 @@ Satu putaran memuat semua pencarian yang bisa direncanakan dari informasi yang s
 | Informasi penentu hanya diketahui warga    | Tanyakan informasi tersebut. Sampaikan bagian lain yang sudah didukung jika ada.                                                                                                                                                            |
 | Satu cabang tidak menghasilkan kemajuan    | Hentikan cabang itu. Lanjutkan cabang lain yang masih punya petunjuk baru. Jika semua cabang berhenti, jelaskan bagian yang belum terverifikasi.                                                                                            |
 
-Jalankan perencana hanya jika mode D aktif dan tersedia waktu untuk perencanaan, pencarian lanjutan, serta penyusunan jawaban. Model menerima kebutuhan terbuka, alias yang diizinkan, dan potongan tervalidasi sebagai data. Model tidak memiliki akses langsung ke jaringan atau tool transaksi.
+Jalankan perencana hanya jika kebutuhan terbuka memiliki petunjuk baru dan tersedia waktu untuk perencanaan, pencarian lanjutan, serta penyusunan jawaban. Model menerima kebutuhan terbuka, alias yang diizinkan, dan potongan tervalidasi sebagai data. Model tidak memiliki akses langsung ke jaringan atau tool transaksi.
 
 Contoh keluaran perencana untuk skenario kedua menggunakan alias dan ID bukti fiktif.
 
@@ -230,17 +230,17 @@ Saat dokumen resmi tersedia, susun korpus terpisah dari salinan panduan platform
 
 **Cara menyetel batas adaptif.** Dari 20 kasus penyetelan, ukur p95 waktu reranking, sintesis, dan validasi secara gabungan untuk menentukan cadangan waktu awal. Uji variasi batas putaran, jumlah space, dan concurrency secara terpisah dengan pertanyaan yang sama. Contohnya, bandingkan batas dua, tiga, lalu empat putaran pada rantai panjang. Hitung klaim tambahan yang menjadi benar dan bersitasi per tambahan waktu dan token. Periksa juga apakah pencarian sederhana tetap berhenti setelah bukti pertama cukup. Angka eksperimen ini tidak menentukan berapa putaran yang harus dijalankan tiap pertanyaan.
 
-Pilih konfigurasi paling hemat yang tetap memenuhi target cakupan, latensi, dan biaya. Bekukan target serta konfigurasi sebelum membuka set uji. Jika B + D tidak memberi tambahan cakupan pada kasus bertahap atau menurunkan hasil sederhana, pertahankan B dan periksa jejak pencariannya. Laporkan pembilang dan penyebut per kelompok agar perubahan pada sedikit kasus terlihat jelas.
+Pilih konfigurasi paling hemat yang tetap memenuhi target cakupan, latensi, dan biaya. Bekukan target serta konfigurasi sebelum membuka set uji. Jika B + D menurunkan kualitas atau melampaui anggaran, tunda peluncuran dan periksa jejak pencariannya. Laporkan pembilang dan penyebut per kelompok agar perubahan pada sedikit kasus terlihat jelas.
 
 ## Urutan implementasi dan syarat lanjut
 
-| Tahap                   | Pekerjaan                                                                                                                                       | Bukti kelulusan                                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0 · Baseline            | Jalankan kontrol kosong, muat pilot, verifikasi manifest, lalu rekam hasil jalur lama.                                                          | Pisahkan efek cakupan agen global dari perilaku dua lease yang berhenti pada hasil pertama.                                                            |
-| 1 · Akses dan retrieval | Implementasikan kebijakan akses, routing awal, kontrak `retrieve`, pengelolaan lease dan validasi manifest.                                     | Potongan dapat ditelusuri ke revisi aktif. Respons dari generasi lain diblokir sebelum masuk ke model.                                                 |
-| 2 · B                   | Tambahkan reranking, sintesis, pemetaan sitasi, serta integrasi dengan runtime.                                                                 | Skenario tiga sumber lulus dalam satu putaran dengan satu sintesis. Perubahan urutan respons tidak menghilangkan kebutuhan.                            |
-| 3 · D adaptif           | Tambahkan perencana, pemeriksaan kemajuan per kebutuhan, dan pengendalian anggaran.                                                             | Pertanyaan sederhana berhenti pada putaran pertama. Rantai tiga putaran lulus jika anggaran cukup dan berhenti secara terukur jika anggaran menyempit. |
-| 4 · Peluncuran          | Bandingkan jalur lama, B, dan B + D pada kumpulan pertanyaan yang sama. Aktifkan bertahap di lingkungan uji lalu untuk instansi yang disetujui. | Catat kualitas, latensi, biaya, dan hasil uji pemulihan sebelum memperluas cakupan.                                                                    |
+| Tahap                   | Pekerjaan                                                                                                               | Bukti kelulusan                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0 · Baseline            | Jalankan kontrol kosong, muat pilot, verifikasi manifest, lalu rekam hasil jalur lama.                                  | Pisahkan efek cakupan agen global dari perilaku dua lease yang berhenti pada hasil pertama.                                                            |
+| 1 · Akses dan retrieval | Implementasikan kebijakan akses, routing awal, kontrak `retrieve`, pengelolaan lease dan validasi manifest.             | Potongan dapat ditelusuri ke revisi aktif. Respons dari generasi lain diblokir sebelum masuk ke model.                                                 |
+| 2 · B                   | Tambahkan reranking, sintesis, pemetaan sitasi, serta integrasi dengan runtime.                                         | Skenario tiga sumber lulus dalam satu putaran dengan satu sintesis. Perubahan urutan respons tidak menghilangkan kebutuhan.                            |
+| 3 · D adaptif           | Tambahkan perencana, pemeriksaan kemajuan per kebutuhan, dan pengendalian anggaran.                                     | Pertanyaan sederhana berhenti pada putaran pertama. Rantai tiga putaran lulus jika anggaran cukup dan berhenti secara terukur jika anggaran menyempit. |
+| 4 · Peluncuran          | Hapus pilihan mode setelah pilot. Uji dan rilis satu jalur B + D adaptif secara bertahap untuk instansi yang disetujui. | Catat kualitas, latensi, biaya, dan hasil uji pemulihan sebelum memperluas cakupan.                                                                    |
 
 ## Daftar uji penerimaan
 
@@ -272,6 +272,6 @@ python -m pytest tests/unit tests/contract tests/security
 
 Catat jumlah putaran, space unik, kebutuhan yang terjawab per putaran, alasan berhenti, panggilan per jenis, token model, waktu hingga teks pertama, latensi total p50/p95, kegagalan parsial, dan lease tersisa. Tinjau kasus berhenti terlalu dini serta putaran yang tidak menambah cakupan untuk menyesuaikan batas pengaman. Hindari menyimpan pertanyaan mentah, isi bukti, identitas warga, dan kunci workspace dalam log.
 
-Syarat rilis mencakup nol pelanggaran akses yang lolos, nol sitasi asing yang tampil, nol lease tertinggal pada pengujian normal, dan seluruh skenario acuan lulus. Tetapkan ambang latensi dan biaya dari hasil baseline sebelum peluncuran. Aktifkan D jika meningkatkan cakupan pertanyaan bertahap tanpa menurunkan kualitas pertanyaan sederhana atau melampaui anggaran.
+Syarat rilis mencakup nol pelanggaran akses yang lolos, nol sitasi asing yang tampil, nol lease tertinggal pada pengujian normal, dan seluruh skenario acuan lulus. Tetapkan ambang latensi dan biaya dari hasil baseline sebelum peluncuran. Pastikan pertanyaan sederhana berhenti setelah bukti cukup dan pertanyaan bertahap dapat memicu D.
 
-Rilis rute AI Plane lebih dahulu, lalu Platform API dengan mode lama sebagai bawaan. Jika D bermasalah, kembali ke B. Jika B bermasalah, kembalikan jalur dan cakupan akses lama untuk permintaan baru. Jangan mengulang otomatis melalui jalur lama setelah pelanggaran cakupan. Pertahankan indeks dan pointer generasi yang ada selama pemulihan.
+Verifikasi rute AI Plane lebih dahulu, lalu rilis Platform API dengan satu jalur B + D adaptif. Jika terjadi regresi, pulihkan versi aplikasi stabil sebelumnya beserta konfigurasi yang sesuai. Jangan mengulang permintaan setelah pelanggaran cakupan. Pertahankan indeks dan pointer generasi yang ada selama pemulihan.

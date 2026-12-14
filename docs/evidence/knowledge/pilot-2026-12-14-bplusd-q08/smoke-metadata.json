@@ -1,0 +1,34 @@
+{
+  "seriesId": "bplusd-verify-2026-12-14g",
+  "mode": "federated_multihop",
+  "phase": "run",
+  "startedAt": "2026-12-14T03:03:27.478Z",
+  "code": {
+    "commit": "aa0ac8b015fbcfc71d99d41afcbaee7a823b1691",
+    "dirty": true,
+    "diffSha256": "69c9bfee1a4f135d5277edbbe995d64c26cd0da61fd9a76e8f448a138274fcc5"
+  },
+  "dataset": {
+    "path": "docs/quality/benchmark-knowledge-pilot.json",
+    "version": "pilot-v1",
+    "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+  },
+  "model": "gemma4:26b",
+  "seed": 20261214,
+  "repeats": 1,
+  "warmup": 0,
+  "endpointAlias": "federated_multihop",
+  "initialConditions": null,
+  "config": {
+    "knowledgeMaxRounds": null,
+    "knowledgeMaxSpaces": null,
+    "knowledgeMaxCalls": null,
+    "retrievalConcurrency": null,
+    "aiPlaneConcurrency": null,
+    "retrieveTopK": null,
+    "rerankTopK": null,
+    "contextChunks": null,
+    "deadlineMs": null,
+    "synthesisReserveMs": null
+  }
+}

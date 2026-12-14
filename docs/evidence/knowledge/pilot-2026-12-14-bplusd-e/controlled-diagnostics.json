@@ -1,0 +1,712 @@
+{
+  "generatedAt": "2026-12-14T01:37:19.905Z",
+  "mode": "federated_multihop",
+  "spaces": {
+    "platform": {
+      "id": "f74f411b-9886-49ee-89f5-f97cb37021c0",
+      "titles": [
+        "Simulasi pelacakan pengajuan",
+        "Simulasi pengambilan bukti digital"
+      ]
+    },
+    "dinkes-uji": {
+      "id": "002a290c-864c-4dfc-83a6-bbdc9e835040",
+      "titles": [
+        "Simulasi izin tenaga kesehatan"
+      ]
+    },
+    "dpmptsp-uji": {
+      "id": "968939bb-286a-41db-93a6-0153027238e8",
+      "titles": [
+        "Simulasi izin reklame jalur Lazuardi",
+        "Simulasi izin reklame reguler"
+      ]
+    },
+    "dukcapil-uji": {
+      "id": "016ef656-c42c-4a2e-adde-5128062ebfe8",
+      "titles": [
+        "Simulasi pembaruan alamat Seruni",
+        "Simulasi pindah domisili"
+      ]
+    },
+    "ppid": {
+      "id": "214c117c-00e6-48e9-afcc-f07db3580f85",
+      "titles": [
+        "Simulasi keberatan informasi",
+        "Simulasi pencarian arsip reklame"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "label": "simple",
+      "caseId": "Q01",
+      "repeat": 1,
+      "elapsedMs": 19200,
+      "fixtureIds": [
+        "P1"
+      ],
+      "citationCount": 1,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 1,
+        "retrievalCalls": 3,
+        "plannerCalls": 0,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 2,
+        "elapsedMs": 19110,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Di menu mana saya bisa melacak pengajuan",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "apa yang perlu dimasukkan",
+            "status": "answered",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan pada portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan, namun nomor draf tidak dapat digunakan untuk keperluan pelacakan tersebut. [1]"
+    },
+    {
+      "label": "simple",
+      "caseId": "Q02",
+      "repeat": 1,
+      "elapsedMs": 18052,
+      "fixtureIds": [
+        "D1",
+        "D2"
+      ],
+      "citationCount": 2,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 1,
+        "retrievalCalls": 3,
+        "plannerCalls": 0,
+        "rerankCalls": 2,
+        "synthesisCalls": 1,
+        "contextChunks": 2,
+        "elapsedMs": 18001,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Saya pindah domisili",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Formulir apa yang digunakan dan alamat mana yang ditulis",
+            "status": "answered",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila. [1] Pada formulir tersebut, Anda wajib mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Pembaruan Alamat Seruni**\nDukcapil simulasi menangani pembaruan alamat Seruni dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai formulir spesifik untuk pembaruan alamat Seruni tidak disebutkan, hanya instruksi penggunaan bukti digital Kenari."
+    },
+    {
+      "label": "simple",
+      "caseId": "Q03",
+      "repeat": 1,
+      "elapsedMs": 18265,
+      "fixtureIds": [
+        "I1"
+      ],
+      "citationCount": 1,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 1,
+        "retrievalCalls": 3,
+        "plannerCalls": 0,
+        "rerankCalls": 1,
+        "synthesisCalls": 1,
+        "contextChunks": 2,
+        "elapsedMs": 18212,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Apa saja yang saya sebutkan saat mengajukan keberatan informasi ke PPID",
+            "status": "answered",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi dalam simulasi PPID, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]\n\nCatatan keterbatasan: Informasi mengenai detail spesifik alasan keberatan atau format penulisan tidak disebutkan dalam bukti yang tersedia."
+    },
+    {
+      "label": "five-source",
+      "caseId": "FIVE",
+      "repeat": 1,
+      "elapsedMs": 7600,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "M1",
+        "M2",
+        "I2",
+        "I1",
+        "P1",
+        "P2",
+        "N1"
+      ],
+      "citationCount": 9,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 0,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 9,
+        "elapsedMs": 7545,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Saya ingin pindah domisili",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "mengurus izin reklame reguler",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "mencari arsip laporan reklame PPID",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n4",
+            "text": "melacak pengajuan di portal",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n5",
+            "text": "mengurus izin tenaga kesehatan",
+            "status": "answered",
+            "evidence": 1
+          }
+        ]
+      },
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, formulir Pindah Nila harus diisi dengan mencantumkan alamat asal dan alamat tujuan. [1] Dukcapil simulasi menangani pembaruan alamat Seruni dengan melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler mencakup desain reklame dan foto lokasi. [3] Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru; jika masih menggunakan alamat lama, pembaruan alamat Seruni di Dukcapil simulasi harus diselesaikan terlebih dahulu sebelum mengajukan izin. [4]\n\n**Arsip Laporan Reklame PPID**\nPencarian arsip laporan reklame di PPID simulasi dilakukan dengan menggunakan kode arsip Arunika. [5] Dalam hal keberatan informasi, nomor permohonan induk dan alasan keberatan harus disebutkan, di mana nomor permohonan induk berbeda dari nomor tiket keberatan. [6]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melihat riwayat pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; nomor draf tidak dapat digunakan untuk pelacakan. [7] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan memilih Kenari lalu menekan Unduh, namun menu ini tidak menerbitkan tiket pengajuan. [8]\n\n**Izin Tenaga Kesehatan**\nPengajuan izin tenaga kesehatan di wilayah simulasi dilakukan melalui menu izin tenaga kesehatan dan memerlukan surat kompetensi Tenaga Sehat. [9]"
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q07",
+      "repeat": 1,
+      "elapsedMs": 35514,
+      "fixtureIds": [
+        "M2",
+        "D2"
+      ],
+      "citationCount": 2,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 2,
+        "uniqueSpaces": 2,
+        "retrievalCalls": 4,
+        "plannerCalls": 1,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 4,
+        "elapsedMs": 35455,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Alamat identitas saya masih lama",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Sebelum mengurus izin reklame Lazuardi",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "pembaruan apa yang perlu saya lakukan",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n4",
+            "text": "apa lampirannya",
+            "status": "answered",
+            "evidence": 4
+          }
+        ]
+      },
+      "answer": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Sebelum mengajukan izin tersebut, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi jika alamat yang dimiliki masih alamat lama. [1]\n\n**Lampiran Pembaruan Alamat**\nUntuk melakukan pembaruan alamat, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai lampiran untuk izin reklame Lazuardi tidak disebutkan, dokumen desain reklame dan foto lokasi hanya disebutkan dalam panduan jalur reguler. Informasi mengenai prosedur pindah domisili melalui formulir Pindah Nila tersedia namun tidak secara spesifik dihubungkan sebagai syarat pembaruan alamat Seruni dalam bukti yang ada."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q08",
+      "repeat": 1,
+      "elapsedMs": 26343,
+      "fixtureIds": [
+        "M2",
+        "D2",
+        "P2",
+        "D1"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "round_budget",
+        "rounds": 3,
+        "uniqueSpaces": 3,
+        "retrievalCalls": 8,
+        "plannerCalls": 1,
+        "rerankCalls": 5,
+        "synthesisCalls": 1,
+        "contextChunks": 6,
+        "elapsedMs": 25912,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Alamat identitas saya masih lama",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Untuk izin reklame Lazuardi",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "apa yang harus dibereskan",
+            "status": "missing",
+            "evidence": 6
+          },
+          {
+            "id": "n4",
+            "text": "apa lampirannya",
+            "status": "missing",
+            "evidence": 2
+          },
+          {
+            "id": "n5",
+            "text": "bagaimana mendapatkannya",
+            "status": "missing",
+            "evidence": 6
+          }
+        ]
+      },
+      "answer": "**Penyelesaian Alamat Identitas untuk Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Prosedur Pembaruan Alamat (Dukcapil Uji)**\nUntuk memperbarui alamat, Anda perlu melampirkan bukti digital Kenari. [2] Bukti digital Kenari dapat diperoleh dengan membuka menu Brankas Uji di platform simulasi, memilih Kenari, lalu menekan tombol Unduh. [2][3] Untuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [4]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi (selain pembaruan alamat), rincian lampiran untuk jalur Lazuardi, dan cara mendapatkan izin tersebut belum ditemukan dalam bukti yang tersedia. Bukti e2 hanya memberikan informasi lampiran (desain reklame dan foto lokasi) untuk jalur reguler, bukan jalur Lazuardi. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q07",
+      "repeat": 2,
+      "elapsedMs": 21246,
+      "fixtureIds": [
+        "M2"
+      ],
+      "citationCount": 1,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 2,
+        "uniqueSpaces": 2,
+        "retrievalCalls": 5,
+        "plannerCalls": 1,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 4,
+        "elapsedMs": 21142,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Alamat identitas saya masih lama",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Sebelum mengurus izin reklame Lazuardi",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "pembaruan apa yang perlu saya lakukan",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n4",
+            "text": "apa lampirannya",
+            "status": "answered",
+            "evidence": 4
+          }
+        ]
+      },
+      "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\nCatatan keterbatasan: Informasi mengenai lampiran untuk izin reklame Lazuardi secara spesifik tidak disebutkan, dokumen desain reklame dan foto lokasi hanya disebutkan dalam panduan jalur reguler (e2)."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q08",
+      "repeat": 2,
+      "elapsedMs": 21875,
+      "fixtureIds": [
+        "M2",
+        "D2"
+      ],
+      "citationCount": 2,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "round_budget",
+        "rounds": 3,
+        "uniqueSpaces": 3,
+        "retrievalCalls": 7,
+        "plannerCalls": 1,
+        "rerankCalls": 5,
+        "synthesisCalls": 1,
+        "contextChunks": 6,
+        "elapsedMs": 21822,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Alamat identitas saya masih lama",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Untuk izin reklame Lazuardi",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "apa yang harus dibereskan",
+            "status": "missing",
+            "evidence": 6
+          },
+          {
+            "id": "n4",
+            "text": "apa lampirannya",
+            "status": "missing",
+            "evidence": 2
+          },
+          {
+            "id": "n5",
+            "text": "bagaimana mendapatkannya",
+            "status": "missing",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Penyelesaian Alamat Identitas untuk Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin. [1] Pembaruan alamat Seruni ditangani oleh Dukcapil simulasi. [2] Untuk memperbarui alamat, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi (selain pembaruan alamat), daftar lampiran untuk izin reklame Lazuardi, dan prosedur cara mendapatkan izin tersebut belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q07",
+      "repeat": 3,
+      "elapsedMs": 21502,
+      "fixtureIds": [
+        "M2",
+        "D2"
+      ],
+      "citationCount": 2,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "evidence_enough",
+        "rounds": 2,
+        "uniqueSpaces": 2,
+        "retrievalCalls": 5,
+        "plannerCalls": 1,
+        "rerankCalls": 4,
+        "synthesisCalls": 1,
+        "contextChunks": 4,
+        "elapsedMs": 21443,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Alamat identitas saya masih lama",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Sebelum mengurus izin reklame Lazuardi",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "pembaruan apa yang perlu saya lakukan",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n4",
+            "text": "apa lampirannya",
+            "status": "answered",
+            "evidence": 4
+          }
+        ]
+      },
+      "answer": "**Prasyarat Pembaruan Alamat**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Sebelum mengajukan izin tersebut, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi jika alamat yang dimiliki masih alamat lama. [1]\n\n**Lampiran Pembaruan Alamat**\nUntuk melakukan pembaruan alamat, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]\n\nCatatan keterbatasan: Informasi mengenai lampiran untuk izin reklame Lazuardi tidak disebutkan, dokumen desain reklame dan foto lokasi hanya disebutkan dalam panduan jalur reguler. Informasi mengenai prosedur pindah domisili melalui formulir Pindah Nila tersedia namun tidak secara spesifik dihubungkan sebagai syarat pembaruan alamat Seruni dalam bukti yang ada."
+    },
+    {
+      "label": "controlled",
+      "caseId": "Q08",
+      "repeat": 3,
+      "elapsedMs": 7995,
+      "fixtureIds": [
+        "M2",
+        "D2",
+        "P2",
+        "D1"
+      ],
+      "citationCount": 4,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "round_budget",
+        "rounds": 3,
+        "uniqueSpaces": 3,
+        "retrievalCalls": 7,
+        "plannerCalls": 1,
+        "rerankCalls": 5,
+        "synthesisCalls": 1,
+        "contextChunks": 6,
+        "elapsedMs": 7912,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Alamat identitas saya masih lama",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "Untuk izin reklame Lazuardi",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n3",
+            "text": "apa yang harus dibereskan",
+            "status": "missing",
+            "evidence": 6
+          },
+          {
+            "id": "n4",
+            "text": "apa lampirannya",
+            "status": "missing",
+            "evidence": 2
+          },
+          {
+            "id": "n5",
+            "text": "bagaimana mendapatkannya",
+            "status": "missing",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Penyelesaian Alamat Identitas**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut [1] Pembaruan alamat Seruni ditangani oleh Dukcapil simulasi [2] Untuk memperbarui alamat, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi [2] Bukti digital Kenari dapat diperoleh melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh [3]\n\n**Informasi Lainnya**\nUntuk pindah domisili di wilayah simulasi, diperlukan pengisian formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan [4]\n\nCatatan keterbatasan: Informasi mengenai apa yang harus dibereskan secara spesifik untuk izin reklame Lazuardi (selain pembaruan alamat), daftar lampiran untuk jalur Lazuardi, serta prosedur cara mendapatkan izin tersebut belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: apa yang harus dibereskan. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: apa lampirannya. Jangan menyimpulkan layanan tidak tersedia. Informasi yang belum terverifikasi: bagaimana mendapatkannya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "q05",
+      "caseId": "Q05",
+      "repeat": 1,
+      "elapsedMs": 26792,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "P2",
+        "M1",
+        "P1"
+      ],
+      "citationCount": 5,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "planner_finish",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 1,
+        "rerankCalls": 3,
+        "synthesisCalls": 1,
+        "contextChunks": 9,
+        "elapsedMs": 26734,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Saya ingin pindah domisili",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "mengurus izin reklame reguler dan melacak pengajuan di portal",
+            "status": "answered",
+            "evidence": 7
+          },
+          {
+            "id": "n3",
+            "text": "Bagaimana caranya",
+            "status": "missing",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam pembaruan alamat Seruni yang ditangani oleh Dukcapil simulasi, Anda perlu melampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Pengurusan Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket untuk melihat riwayat pengajuan. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "q05",
+      "caseId": "Q05",
+      "repeat": 2,
+      "elapsedMs": 7993,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "P2",
+        "M1",
+        "P1"
+      ],
+      "citationCount": 5,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "planner_finish",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 1,
+        "rerankCalls": 3,
+        "synthesisCalls": 1,
+        "contextChunks": 9,
+        "elapsedMs": 7942,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Saya ingin pindah domisili",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "mengurus izin reklame reguler dan melacak pengajuan di portal",
+            "status": "answered",
+            "evidence": 7
+          },
+          {
+            "id": "n3",
+            "text": "Bagaimana caranya",
+            "status": "missing",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam pembaruan alamat Seruni di Dukcapil simulasi, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini terdiri dari desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia."
+    },
+    {
+      "label": "q05",
+      "caseId": "Q05",
+      "repeat": 3,
+      "elapsedMs": 7922,
+      "fixtureIds": [
+        "D1",
+        "D2",
+        "P2",
+        "M1",
+        "P1"
+      ],
+      "citationCount": 5,
+      "diagnostics": {
+        "mode": "federated_multihop",
+        "stopReason": "planner_finish",
+        "rounds": 1,
+        "uniqueSpaces": 5,
+        "retrievalCalls": 14,
+        "plannerCalls": 1,
+        "rerankCalls": 3,
+        "synthesisCalls": 1,
+        "contextChunks": 9,
+        "elapsedMs": 7867,
+        "rerankFailed": false,
+        "extractiveFallback": false,
+        "failures": [],
+        "needs": [
+          {
+            "id": "n1",
+            "text": "Saya ingin pindah domisili",
+            "status": "answered",
+            "evidence": 2
+          },
+          {
+            "id": "n2",
+            "text": "mengurus izin reklame reguler dan melacak pengajuan di portal",
+            "status": "answered",
+            "evidence": 7
+          },
+          {
+            "id": "n3",
+            "text": "Bagaimana caranya",
+            "status": "missing",
+            "evidence": 2
+          }
+        ]
+      },
+      "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1] Dalam proses pembaruan alamat Seruni di Dukcapil simulasi, diperlukan lampiran bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2] Bukti digital Kenari dapat diambil melalui menu Brankas Uji dengan cara memilih Kenari lalu menekan tombol Unduh. [3]\n\n**Izin Reklame Reguler**\nBerkas untuk pengajuan izin reklame reguler pada simulasi ini harus mencakup desain reklame dan foto lokasi. [4]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket. [5] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [5]\n\nCatatan keterbatasan: Informasi mengenai langkah-langkah detail atau cara pelaksanaan secara menyeluruh (Bagaimana caranya) belum ditemukan dalam bukti yang tersedia. Informasi yang belum terverifikasi: Bagaimana caranya. Jangan menyimpulkan layanan tidak tersedia."
+    }
+  ]
+}

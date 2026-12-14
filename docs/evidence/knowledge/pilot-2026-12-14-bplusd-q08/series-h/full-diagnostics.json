@@ -1,0 +1,932 @@
+[
+  {
+    "case": "Q01/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 2127,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q06/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2233,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q03/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 1853,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q09/1",
+    "mode": "federated_multihop",
+    "stopReason": "no_progress",
+    "rounds": 2,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 4,
+    "plannerCalls": 1,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 4208,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "missing",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q05/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 3,
+    "retrievalCalls": 3,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 3,
+    "elapsedMs": 2784,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q12/1",
+    "mode": "federated_multihop",
+    "stopReason": "planner_finish",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 3,
+    "plannerCalls": 1,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 3669,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "missing",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q04/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2834,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q08/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 3,
+    "uniqueSpaces": 3,
+    "retrievalCalls": 4,
+    "plannerCalls": 0,
+    "rerankCalls": 4,
+    "synthesisCalls": 1,
+    "contextChunks": 3,
+    "elapsedMs": 4773,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n5",
+        "status": "answered",
+        "evidence": 3
+      }
+    ]
+  },
+  {
+    "case": "Q07/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 3192,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q02/1",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 2,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 2007,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 2
+      }
+    ]
+  },
+  {
+    "case": "Q01/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 2029,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q06/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2120,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q03/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 1826,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q09/2",
+    "mode": "federated_multihop",
+    "stopReason": "no_progress",
+    "rounds": 2,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 4,
+    "plannerCalls": 1,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 4056,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "missing",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q05/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 3,
+    "retrievalCalls": 3,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 3,
+    "elapsedMs": 2901,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q12/2",
+    "mode": "federated_multihop",
+    "stopReason": "planner_finish",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 3,
+    "plannerCalls": 1,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 4355,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "missing",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q04/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2713,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q08/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 3,
+    "uniqueSpaces": 3,
+    "retrievalCalls": 4,
+    "plannerCalls": 0,
+    "rerankCalls": 4,
+    "synthesisCalls": 1,
+    "contextChunks": 3,
+    "elapsedMs": 4622,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n5",
+        "status": "answered",
+        "evidence": 3
+      }
+    ]
+  },
+  {
+    "case": "Q07/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2236,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q02/2",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 2,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 1925,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 2
+      }
+    ]
+  },
+  {
+    "case": "Q01/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 2089,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q06/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2478,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q03/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 1827,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q09/3",
+    "mode": "federated_multihop",
+    "stopReason": "no_progress",
+    "rounds": 2,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 4,
+    "plannerCalls": 1,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 4001,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "missing",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q05/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 3,
+    "retrievalCalls": 3,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 3,
+    "elapsedMs": 2915,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q12/3",
+    "mode": "federated_multihop",
+    "stopReason": "planner_finish",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 3,
+    "plannerCalls": 1,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 4216,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "missing",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q04/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2792,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q08/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 3,
+    "uniqueSpaces": 3,
+    "retrievalCalls": 4,
+    "plannerCalls": 0,
+    "rerankCalls": 4,
+    "synthesisCalls": 1,
+    "contextChunks": 3,
+    "elapsedMs": 3730,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n5",
+        "status": "answered",
+        "evidence": 3
+      }
+    ]
+  },
+  {
+    "case": "Q07/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 2,
+    "retrievalCalls": 2,
+    "plannerCalls": 0,
+    "rerankCalls": 0,
+    "synthesisCalls": 1,
+    "contextChunks": 2,
+    "elapsedMs": 2183,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n3",
+        "status": "answered",
+        "evidence": 1
+      },
+      {
+        "id": "n4",
+        "status": "answered",
+        "evidence": 1
+      }
+    ]
+  },
+  {
+    "case": "Q02/3",
+    "mode": "federated_multihop",
+    "stopReason": "evidence_enough",
+    "rounds": 1,
+    "uniqueSpaces": 1,
+    "retrievalCalls": 1,
+    "plannerCalls": 0,
+    "rerankCalls": 2,
+    "synthesisCalls": 1,
+    "contextChunks": 1,
+    "elapsedMs": 2141,
+    "rerankFailed": false,
+    "extractiveFallback": false,
+    "failures": [],
+    "needs": [
+      {
+        "id": "n1",
+        "status": "answered",
+        "evidence": 2
+      },
+      {
+        "id": "n2",
+        "status": "answered",
+        "evidence": 2
+      }
+    ]
+  }
+]

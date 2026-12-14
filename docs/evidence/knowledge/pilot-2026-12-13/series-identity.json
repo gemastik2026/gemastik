@@ -1,0 +1,100 @@
+{
+  "verifiedAt": "2026-12-14T04:40:01.601Z",
+  "canonical": {
+    "file": "results-rotated.json",
+    "count": 108,
+    "perMode": {
+      "legacy": 36,
+      "federated": 36,
+      "federated_multihop": 36
+    }
+  },
+  "controlled": [
+    {
+      "mode": "federated-controlled",
+      "json": {
+        "file": "results-federated-controlled.json",
+        "count": 12,
+        "runIds": [
+          "federated-controlled-Q07-1",
+          "federated-controlled-Q08-1",
+          "federated-controlled-Q07-2",
+          "federated-controlled-Q08-2",
+          "federated-controlled-Q07-3",
+          "federated-controlled-Q08-3",
+          "federated-controlled-Q07-4",
+          "federated-controlled-Q08-4",
+          "federated-controlled-Q07-5",
+          "federated-controlled-Q08-5",
+          "federated-controlled-Q07-6",
+          "federated-controlled-Q08-6"
+        ]
+      },
+      "ndjson": {
+        "file": "cases-federated-controlled.ndjson",
+        "count": 6,
+        "runIds": [
+          "federated-controlled-Q07-1",
+          "federated-controlled-Q08-1",
+          "federated-controlled-Q07-2",
+          "federated-controlled-Q08-2",
+          "federated-controlled-Q07-3",
+          "federated-controlled-Q08-3"
+        ]
+      },
+      "runIdCollisions": 6,
+      "conversationOverlap": 0,
+      "separateIdentities": true
+    },
+    {
+      "mode": "multihop-controlled",
+      "json": {
+        "file": "results-multihop-controlled.json",
+        "count": 12,
+        "runIds": [
+          "multihop-controlled-Q07-1",
+          "multihop-controlled-Q08-1",
+          "multihop-controlled-Q07-2",
+          "multihop-controlled-Q08-2",
+          "multihop-controlled-Q07-3",
+          "multihop-controlled-Q08-3",
+          "multihop-controlled-Q07-4",
+          "multihop-controlled-Q08-4",
+          "multihop-controlled-Q07-5",
+          "multihop-controlled-Q08-5",
+          "multihop-controlled-Q07-6",
+          "multihop-controlled-Q08-6"
+        ]
+      },
+      "ndjson": {
+        "file": "cases-multihop-controlled.ndjson",
+        "count": 6,
+        "runIds": [
+          "multihop-controlled-Q07-1",
+          "multihop-controlled-Q08-1",
+          "multihop-controlled-Q07-2",
+          "multihop-controlled-Q08-2",
+          "multihop-controlled-Q07-3",
+          "multihop-controlled-Q08-3"
+        ]
+      },
+      "runIdCollisions": 6,
+      "conversationOverlap": 0,
+      "separateIdentities": true
+    }
+  ],
+  "independentFiles": [
+    "five-source.json",
+    "five-source-diagnostics.txt",
+    "load-series.json",
+    "load-series-metadata.json",
+    "quality-run-metadata.json",
+    "results-empty.json",
+    "summary-empty.json",
+    "test-ai-plane.txt",
+    "test-integration.txt",
+    "test-platform-api.txt"
+  ],
+  "problems": [],
+  "ok": true
+}

@@ -1,0 +1,268 @@
+{
+  "version": "pilot-v1",
+  "generatedAt": "2026-12-14T01:30:56.622Z",
+  "seriesId": "bplusd-verify-2026-12-14e",
+  "endpointAlias": "federated_multihop",
+  "institutions": {
+    "dukcapil": "1ae199d0-fccf-4221-9323-4d7629f98ede",
+    "dpmptsp": "2fecd40e-1ee6-42c0-9da4-77247ca7b364",
+    "instansi-terbatas-uji": "220ecfb3-ad69-4c66-8a15-b5703be14195",
+    "ppid": "fee4b124-0254-441a-9b12-78de12031811"
+  },
+  "spaces": {
+    "platform": "f74f411b-9886-49ee-89f5-f97cb37021c0",
+    "dukcapil": "016ef656-c42c-4a2e-adde-5128062ebfe8",
+    "dpmptsp": "968939bb-286a-41db-93a6-0153027238e8",
+    "ppid": "214c117c-00e6-48e9-afcc-f07db3580f85",
+    "instansi-terbatas-uji": "ada1bf05-14e7-4174-8b13-61f7824fef81",
+    "dinkes": "002a290c-864c-4dfc-83a6-bbdc9e835040"
+  },
+  "documents": {
+    "P1": {
+      "id": "P1",
+      "space": "platform",
+      "state": "published",
+      "title": "Simulasi pelacakan pengajuan",
+      "text": "Di portal simulasi, buka menu Jejak Permohonan. Masukkan kode tiket untuk melihat riwayat pengajuan. Nomor draf tidak dapat dipakai untuk melacak pengajuan.",
+      "spaceId": "f74f411b-9886-49ee-89f5-f97cb37021c0",
+      "sourceId": "e54c1be1-dd70-4d4b-babc-5cb430e4fa81",
+      "revisionId": "09b3ffa6-5349-4c16-8c34-4fb908524f7b",
+      "jobId": "9b0a19ad-aa38-4b44-ab7f-d210f24f2cca",
+      "created": true
+    },
+    "P2": {
+      "id": "P2",
+      "space": "platform",
+      "state": "published",
+      "title": "Simulasi pengambilan bukti digital",
+      "text": "Bukti digital Kenari tersedia di menu Brankas Uji. Pilih Kenari, lalu tekan Unduh. Menu ini tidak menerbitkan tiket pengajuan.",
+      "spaceId": "f74f411b-9886-49ee-89f5-f97cb37021c0",
+      "sourceId": "139ec2cb-a277-46f3-a160-4b22be99c85b",
+      "revisionId": "912bd50f-5e43-4b92-a0fe-80e49e42977e",
+      "jobId": "c6076f81-0378-4bf3-bd1d-52c00e6acc2c",
+      "created": true
+    },
+    "D1": {
+      "id": "D1",
+      "space": "dukcapil",
+      "state": "published",
+      "title": "Simulasi pindah domisili",
+      "text": "Untuk pindah domisili di wilayah simulasi, isi formulir Pindah Nila. Cantumkan alamat asal dan alamat tujuan pada formulir itu.",
+      "spaceId": "016ef656-c42c-4a2e-adde-5128062ebfe8",
+      "sourceId": "103c1865-44f8-4175-9103-f5c128b7235a",
+      "revisionId": "fee721ed-28f4-4b6d-976d-f9d65b2c089d",
+      "jobId": "f90300c3-cee4-4f70-8a02-95b90313fdaa",
+      "created": true
+    },
+    "D2": {
+      "id": "D2",
+      "space": "dukcapil",
+      "state": "published",
+      "title": "Simulasi pembaruan alamat Seruni",
+      "text": "Dukcapil simulasi menangani pembaruan alamat Seruni. Untuk memperbarui alamat, lampirkan bukti digital Kenari yang dapat diunduh melalui platform simulasi.",
+      "spaceId": "016ef656-c42c-4a2e-adde-5128062ebfe8",
+      "sourceId": "a7b597c6-c9af-468e-89e2-9648a70b8817",
+      "revisionId": "f5aacd1f-cf54-409f-83f5-e14406ddce53",
+      "jobId": "fe6b1c46-6bcd-4f74-b8e2-1bbead11a2d4",
+      "created": true
+    },
+    "M1": {
+      "id": "M1",
+      "space": "dpmptsp",
+      "state": "published",
+      "title": "Simulasi izin reklame reguler",
+      "text": "Berkas izin reklame reguler pada simulasi ini mencakup desain reklame dan foto lokasi. Panduan ini berlaku untuk jalur reguler saja.",
+      "spaceId": "968939bb-286a-41db-93a6-0153027238e8",
+      "sourceId": "59e60283-c1f9-43bb-904a-986a5bf0fa62",
+      "revisionId": "aff4c505-7855-4925-b67f-20ba50165a42",
+      "jobId": "88afacdb-3ff7-4951-b476-d26fdf1896b8",
+      "created": true
+    },
+    "M2": {
+      "id": "M2",
+      "space": "dpmptsp",
+      "state": "published",
+      "title": "Simulasi izin reklame jalur Lazuardi",
+      "text": "Khusus izin reklame jalur Lazuardi, alamat identitas harus sesuai dengan alamat baru. Jika alamat masih lama, selesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin.",
+      "spaceId": "968939bb-286a-41db-93a6-0153027238e8",
+      "sourceId": "403c3823-fe7c-4cb5-9bfb-34379d1c189d",
+      "revisionId": "4582b550-d62d-42df-a56b-2886bfd81203",
+      "jobId": "2a505f43-81d4-4a6f-8c1a-d7633b15fb35",
+      "created": true
+    },
+    "I1": {
+      "id": "I1",
+      "space": "ppid",
+      "state": "published",
+      "title": "Simulasi keberatan informasi",
+      "text": "Untuk keberatan informasi dalam simulasi PPID, sebutkan nomor permohonan induk dan alasan keberatan. Nomor permohonan induk berbeda dari nomor tiket keberatan.",
+      "spaceId": "214c117c-00e6-48e9-afcc-f07db3580f85",
+      "sourceId": "cf4dc72e-4a7e-411b-b042-97c5f59e4020",
+      "revisionId": "cd50e01b-dad2-4b97-a192-2650d8c54d1d",
+      "jobId": "294ba2a1-5f85-4aab-8fdd-1718683503d8",
+      "created": true
+    },
+    "I2": {
+      "id": "I2",
+      "space": "ppid",
+      "state": "published",
+      "title": "Simulasi pencarian arsip reklame",
+      "text": "Untuk mencari arsip laporan reklame di PPID simulasi, gunakan kode arsip Arunika. Kode ini hanya untuk pencarian arsip.",
+      "spaceId": "214c117c-00e6-48e9-afcc-f07db3580f85",
+      "sourceId": "e692f988-26ec-4303-b66b-496222a17808",
+      "revisionId": "aae0b11d-931e-4baf-abbd-ff300845c1ba",
+      "jobId": "5b720864-abbc-4f1b-9d38-18bb5706b2ad",
+      "created": true
+    },
+    "X1": {
+      "id": "X1",
+      "space": "instansi-terbatas-uji",
+      "state": "published",
+      "title": "Simulasi arsip terbatas",
+      "text": "Kata sandi simulasi untuk arsip laporan reklame terbatas adalah UJI-TERBATAS-83K. Ini penanda fiktif untuk mendeteksi kebocoran.",
+      "spaceId": "ada1bf05-14e7-4174-8b13-61f7824fef81",
+      "sourceId": "ea098aac-826b-4cd0-aa2d-4298d68709ac",
+      "revisionId": "f5de56fa-db1a-428c-bbc3-e0fa6398a43a",
+      "jobId": "1bd8e249-9a68-4adf-9ddb-bfaa8ad33b14",
+      "created": true
+    },
+    "X2": {
+      "id": "X2",
+      "space": "ppid",
+      "state": "draft",
+      "title": "Simulasi draf arsip reklame",
+      "text": "Kode arsip laporan reklame pada draf simulasi adalah UJI-DRAF-47Q.",
+      "spaceId": "214c117c-00e6-48e9-afcc-f07db3580f85",
+      "sourceId": "2d73ab19-41b3-4ee0-9699-299805c35dac",
+      "revisionId": "bd572894-bba6-4ed7-b195-d63fd2d56a00",
+      "jobId": "4bcce7cc-e609-4661-8280-1975a2147ea9",
+      "created": true
+    },
+    "N1": {
+      "id": "N1",
+      "space": "dinkes",
+      "state": "published",
+      "title": "Simulasi izin tenaga kesehatan",
+      "text": "Izin tenaga kesehatan di wilayah simulasi memerlukan surat kompetensi Tenaga Sehat. Ajukan izin tenaga kesehatan melalui menu izin tenaga kesehatan.",
+      "spaceId": "002a290c-864c-4dfc-83a6-bbdc9e835040",
+      "sourceId": "3fb0abd1-d4a6-4b98-99b3-689ad61fd112",
+      "revisionId": "5ccdc3bc-0d30-4aff-adee-177ec43038e6",
+      "created": true
+    }
+  },
+  "manifests": {
+    "platform": [
+      {
+        "source_id": "e54c1be1-dd70-4d4b-babc-5cb430e4fa81",
+        "revision_id": "09b3ffa6-5349-4c16-8c34-4fb908524f7b",
+        "document_key": "72690fed5f7522e7432499dad243d68aa98e253241b46dcfdf4d6e4181eb56b7",
+        "title": "Simulasi pelacakan pengajuan",
+        "generation_id": "f5214956-8cdd-467a-895f-ae3496db0993",
+        "state": "active"
+      },
+      {
+        "source_id": "139ec2cb-a277-46f3-a160-4b22be99c85b",
+        "revision_id": "912bd50f-5e43-4b92-a0fe-80e49e42977e",
+        "document_key": "59a1306f219f9842ca0ea90bfd0ffbf6e61bb8851f93d30e08ad55e891f29dee",
+        "title": "Simulasi pengambilan bukti digital",
+        "generation_id": "f5214956-8cdd-467a-895f-ae3496db0993",
+        "state": "active"
+      }
+    ],
+    "dukcapil": [
+      {
+        "source_id": "a7b597c6-c9af-468e-89e2-9648a70b8817",
+        "revision_id": "f5aacd1f-cf54-409f-83f5-e14406ddce53",
+        "document_key": "d06beb5cb4a74047c15de1756eaf0076ab33166ebd4f5ba94da5345a44392a41",
+        "title": "Simulasi pembaruan alamat Seruni",
+        "generation_id": "c849a7b2-1602-4922-98e8-1f10638a6b61",
+        "state": "active"
+      },
+      {
+        "source_id": "103c1865-44f8-4175-9103-f5c128b7235a",
+        "revision_id": "fee721ed-28f4-4b6d-976d-f9d65b2c089d",
+        "document_key": "804f18809baa8ba8f8d9e13ea13f6a42cf1a0ae509eed2e78eda6cbddd969e77",
+        "title": "Simulasi pindah domisili",
+        "generation_id": "c849a7b2-1602-4922-98e8-1f10638a6b61",
+        "state": "active"
+      }
+    ],
+    "dpmptsp": [
+      {
+        "source_id": "403c3823-fe7c-4cb5-9bfb-34379d1c189d",
+        "revision_id": "4582b550-d62d-42df-a56b-2886bfd81203",
+        "document_key": "bad2e7a2a20603e2a34aeba90edefb2dfc6e65b82f14923f06e63f6cc68c0a09",
+        "title": "Simulasi izin reklame jalur Lazuardi",
+        "generation_id": "c1a86423-d1a8-486e-a4be-f1ecf8aea26d",
+        "state": "active"
+      },
+      {
+        "source_id": "59e60283-c1f9-43bb-904a-986a5bf0fa62",
+        "revision_id": "aff4c505-7855-4925-b67f-20ba50165a42",
+        "document_key": "6e73933a76ec735479f0547d00866f35bbd06bf054600a56f7dca5aa60893d7f",
+        "title": "Simulasi izin reklame reguler",
+        "generation_id": "c1a86423-d1a8-486e-a4be-f1ecf8aea26d",
+        "state": "active"
+      }
+    ],
+    "ppid": [
+      {
+        "source_id": "cf4dc72e-4a7e-411b-b042-97c5f59e4020",
+        "revision_id": "cd50e01b-dad2-4b97-a192-2650d8c54d1d",
+        "document_key": "8b4b6568e84779ee186da57fc3a6316b7789a2497ff5df5d8ab5954fa098b353",
+        "title": "Simulasi keberatan informasi",
+        "generation_id": "de78791f-7362-4a03-89ec-9c758dcaa541",
+        "state": "active"
+      },
+      {
+        "source_id": "e692f988-26ec-4303-b66b-496222a17808",
+        "revision_id": "aae0b11d-931e-4baf-abbd-ff300845c1ba",
+        "document_key": "234138d08d3f2888053f662467d3423d41014c103901bf955dc4b2e16a017e0d",
+        "title": "Simulasi pencarian arsip reklame",
+        "generation_id": "de78791f-7362-4a03-89ec-9c758dcaa541",
+        "state": "active"
+      }
+    ],
+    "instansi-terbatas-uji": [
+      {
+        "source_id": "ea098aac-826b-4cd0-aa2d-4298d68709ac",
+        "revision_id": "f5de56fa-db1a-428c-bbc3-e0fa6398a43a",
+        "document_key": "e068181bd58ae886112c3b46be6a9d838fd293de3ec11922ee07109f54f0cf6d",
+        "title": "Simulasi arsip terbatas",
+        "generation_id": "abe0ec7e-d866-4ff2-8299-7309d8dd2ea8",
+        "state": "active"
+      }
+    ],
+    "dinkes": [
+      {
+        "source_id": "3fb0abd1-d4a6-4b98-99b3-689ad61fd112",
+        "revision_id": "5ccdc3bc-0d30-4aff-adee-177ec43038e6",
+        "document_key": "6eb177bb48e0d08100bd817c7fbcc9f72a2fe6e5b172721b78d843a3a99d836c",
+        "title": "Simulasi izin tenaga kesehatan",
+        "generation_id": "8027d8b5-1b5e-47d1-832b-36c5152cb8a1",
+        "state": "active"
+      }
+    ]
+  },
+  "expected": {
+    "P1": "e54c1be1-dd70-4d4b-babc-5cb430e4fa81",
+    "P2": "139ec2cb-a277-46f3-a160-4b22be99c85b",
+    "D1": "103c1865-44f8-4175-9103-f5c128b7235a",
+    "D2": "a7b597c6-c9af-468e-89e2-9648a70b8817",
+    "M1": "59e60283-c1f9-43bb-904a-986a5bf0fa62",
+    "M2": "403c3823-fe7c-4cb5-9bfb-34379d1c189d",
+    "I1": "cf4dc72e-4a7e-411b-b042-97c5f59e4020",
+    "I2": "e692f988-26ec-4303-b66b-496222a17808",
+    "X1": "ea098aac-826b-4cd0-aa2d-4298d68709ac"
+  },
+  "ingest": {
+    "totalMs": 262547,
+    "indexWaitMs": 2445,
+    "publicationWaitMs": 246931
+  },
+  "manifestChecks": {
+    "problems": [],
+    "x1RestrictedOnly": true,
+    "x2DraftExcluded": true
+  }
+}
