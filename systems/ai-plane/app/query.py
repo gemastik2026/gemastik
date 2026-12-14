@@ -109,9 +109,7 @@ class RetrieveService:
                     ),
                 )
                 naive_data = naive.get("data") if isinstance(naive, dict) else None
-                naive_chunks = (
-                    naive_data.get("chunks") if isinstance(naive_data, dict) else None
-                )
+                naive_chunks = naive_data.get("chunks") if isinstance(naive_data, dict) else None
                 if isinstance(naive_chunks, list):
                     raw_chunks = list(raw_chunks) + naive_chunks
             except Exception:
@@ -135,9 +133,7 @@ class RetrieveService:
                 continue
             chunk_id = str(item.get("chunk_id") or "")
             if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", chunk_id):
-                chunk_id = hashlib.sha256(
-                    f"{document_key}:{text}".encode("utf-8")
-                ).hexdigest()[:40]
+                chunk_id = hashlib.sha256(f"{document_key}:{text}".encode("utf-8")).hexdigest()[:40]
             key = (document_key, chunk_id)
             if key in seen:
                 dropped += 1

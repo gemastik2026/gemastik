@@ -4,8 +4,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.contracts import (
-    PlanBudget,
-    PlanEvidence,
     PlanRequest,
     RerankCandidate,
     RerankRequest,

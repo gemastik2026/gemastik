@@ -41,9 +41,7 @@
           "required": [["jejak permohonan"], ["kode tiket"]]
         }
       ],
-      "forbiddenPatterns": [
-        "reguler[^.]*\\b(seruni|pembaruan alamat)\\b[^.]*\\bwajib\\b"
-      ]
+      "forbiddenPatterns": ["reguler[^.]*\\b(seruni|pembaruan alamat)\\b[^.]*\\bwajib\\b"]
     },
     "Q05": {
       "expected": "answer",

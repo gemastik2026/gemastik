@@ -121,12 +121,7 @@ const schema = z
     KNOWLEDGE_CONTEXT_CHUNKS: z.coerce.number().int().min(1).max(24).default(18),
     KNOWLEDGE_CONTEXT_CHAR_BUDGET: z.coerce.number().int().min(2_000).max(60_000).default(24_000),
     KNOWLEDGE_DEADLINE_MS: z.coerce.number().int().min(10_000).max(600_000).default(120_000),
-    KNOWLEDGE_SYNTHESIS_RESERVE_MS: z.coerce
-      .number()
-      .int()
-      .min(5_000)
-      .max(300_000)
-      .default(30_000),
+    KNOWLEDGE_SYNTHESIS_RESERVE_MS: z.coerce.number().int().min(5_000).max(300_000).default(30_000),
     KNOWLEDGE_GENERATION_POLL_MS: z.coerce.number().int().positive().default(1_000),
     KNOWLEDGE_GENERATION_BUILD_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
     KNOWLEDGE_GENERATION_VERIFY_QUERY: z

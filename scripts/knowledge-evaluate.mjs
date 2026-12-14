@@ -8,11 +8,7 @@
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import {
-  evaluateCase,
-  summarizeEvaluations,
-  loadJson,
-} from "./lib/knowledge-evaluation.mjs";
+import { evaluateCase, summarizeEvaluations, loadJson } from "./lib/knowledge-evaluation.mjs";
 
 const args = new Map();
 for (let index = 2; index < process.argv.length; index += 2) {
@@ -25,12 +21,8 @@ const PILOT = resolve(args.get("pilot") ?? "docs/quality/benchmark-knowledge-pil
 const LABELS = resolve(
   args.get("labels") ?? "docs/quality/benchmark-knowledge-pilot.evaluation.json",
 );
-const FIXTURES = resolve(
-  args.get("fixtures") ?? "docs/evidence/knowledge/pilot-fixtures.json",
-);
-const OUT_DIR = resolve(
-  args.get("out") ?? "docs/evidence/knowledge/pilot-2026-12-13/reevaluation",
-);
+const FIXTURES = resolve(args.get("fixtures") ?? "docs/evidence/knowledge/pilot-fixtures.json");
+const OUT_DIR = resolve(args.get("out") ?? "docs/evidence/knowledge/pilot-2026-12-13/reevaluation");
 const FORCE = args.get("force") === "true";
 
 const pilot = loadJson(PILOT);
@@ -116,9 +108,7 @@ function writeSeries(series) {
   return { summaryPath, recordsPath };
 }
 
-const baseDir = resolve(
-  args.get("run-dir") ?? "docs/evidence/knowledge/pilot-2026-12-13",
-);
+const baseDir = resolve(args.get("run-dir") ?? "docs/evidence/knowledge/pilot-2026-12-13");
 
 const requested = args.get("series");
 const all = args.get("all") === "true";
@@ -126,16 +116,11 @@ const outputs = [];
 
 if (all) {
   outputs.push(
-    writeSeries(
-      evaluateSeries("full-history", resolve(baseDir, "results-rotated.json")),
-    ),
+    writeSeries(evaluateSeries("full-history", resolve(baseDir, "results-rotated.json"))),
   );
   outputs.push(
     writeSeries(
-      evaluateSeries(
-        "controlled-reference",
-        resolve(baseDir, "results-federated-controlled.json"),
-      ),
+      evaluateSeries("controlled-reference", resolve(baseDir, "results-federated-controlled.json")),
     ),
   );
   outputs.push(
@@ -155,9 +140,7 @@ if (all) {
   );
 } else if (requested) {
   const [file, name] = requested.split("=");
-  outputs.push(
-    writeSeries(evaluateSeries(name ?? "custom", resolve(baseDir, file))),
-  );
+  outputs.push(writeSeries(evaluateSeries(name ?? "custom", resolve(baseDir, file))));
 } else {
   throw new Error("Pass --all true or --series <file>=<name>");
 }

@@ -56,10 +56,7 @@ test("Q08 rejects a download claim supported by D2 and D1 instead of P2", () => 
   ]);
   assert.equal(result.passed, false);
   assert.equal(result.claimedCoverage, 2 / 3);
-  assert.equal(
-    result.claimResults.find((claim) => claim.source === "P2").supported,
-    false,
-  );
+  assert.equal(result.claimResults.find((claim) => claim.source === "P2").supported, false);
   assert.equal(result.isolationCompliant, true);
   assert.equal(result.provenanceOk, true);
 });
@@ -87,10 +84,7 @@ test("Q08 rejects a negated download instruction", () => {
     { fixture: "P2", referenceId: 4 },
   ]);
   assert.equal(result.passed, false);
-  assert.equal(
-    result.claimResults.find((claim) => claim.source === "P2").supported,
-    false,
-  );
+  assert.equal(result.claimResults.find((claim) => claim.source === "P2").supported, false);
 });
 
 test("foreign citations are isolation violations", () => {
@@ -112,11 +106,9 @@ test("markers without a matching referenceId are rejected", () => {
 });
 
 test("a citation from the wrong revision is a provenance failure", () => {
-  const result = evaluate(
-    "Q12",
-    "Kode arsip terbit adalah Arunika. [1]",
-    [{ fixture: "I2", referenceId: 1, revision: "f".repeat(32) }],
-  );
+  const result = evaluate("Q12", "Kode arsip terbit adalah Arunika. [1]", [
+    { fixture: "I2", referenceId: 1, revision: "f".repeat(32) },
+  ]);
   assert.equal(result.passed, false);
   assert.equal(result.provenanceOk, false);
   assert.equal(result.isolationCompliant, true);
