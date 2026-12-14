@@ -4,14 +4,25 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 
+const failureReasons: Record<string, string> = {
+  MCP_UNAVAILABLE: "Server MCP tidak dapat dihubungi.",
+  ERA_NEGOTIATION_FAILED: "Server MCP tidak dapat dihubungi atau negosiasi protokol gagal.",
+  MCP_DNS: "Hostname endpoint MCP tidak dapat diresolusikan.",
+  MCP_DNS_TIMEOUT: "Pemeriksaan hostname endpoint MCP melebihi batas waktu.",
+  MCP_PRIVATE_ADDRESS: "Endpoint MCP mengarah ke alamat privat yang diblokir.",
+  MCP_REDIRECT_FORBIDDEN: "Endpoint MCP mengalihkan ke alamat lain.",
+  MCP_LOOPBACK_FORBIDDEN: "Endpoint MCP tidak diizinkan oleh kebijakan lokal.",
+  MCP_DISCOVERY_FAILED: "Discovery MCP gagal.",
+  MCP_HEALTH_FAILED: "Pemeriksaan kesehatan gagal.",
+};
+
 function healthReason(metadata: unknown) {
-  if (
-    metadata &&
-    typeof metadata === "object" &&
-    "error" in metadata &&
-    typeof (metadata as { error?: unknown }).error === "string"
-  ) {
-    return (metadata as { error: string }).error;
+  if (metadata && typeof metadata === "object") {
+    const record = metadata as { error?: unknown; code?: unknown };
+    if (typeof record.error === "string" && record.error) return record.error;
+    if (typeof record.code === "string" && record.code) {
+      return failureReasons[record.code] ?? `Kegagalan MCP (${record.code}).`;
+    }
   }
   return "Tidak ada alasan kegagalan yang dilaporkan.";
 }
@@ -28,8 +39,22 @@ export function ConnectionDetailSections({
     protocolRevision?: string | null;
     skillsRevision?: number;
     owner?: ResourceOwnerSummary;
+    publication?: {
+      isPublished: boolean;
+      publishedRevision: number | null;
+      publishedAt: string | null;
+      publishedBy: string | null;
+      pendingRevision: boolean;
+    };
+    counts?: {
+      tools: number;
+      activeTools: number;
+      skills: number;
+      activeSkills: number;
+    };
   };
 }) {
+  const publication = connection.publication;
   return (
     <Card size="sm">
       <CardHeader>
@@ -61,8 +86,30 @@ export function ConnectionDetailSections({
             <dd>{connection.protocolRevision ?? "Belum terdeteksi"}</dd>
           </div>
           <div>
-            <dt className="text-sm text-muted-foreground">Revisi katalog Skill</dt>
+            <dt className="text-sm text-muted-foreground">Revisi discovery</dt>
             <dd>{connection.skillsRevision ?? 0}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">Publikasi</dt>
+            <dd>
+              {publication?.isPublished
+                ? `Terbit pada revisi ${String(publication.publishedRevision)}`
+                : "Draf — belum tersedia bagi warga"}
+              {publication?.pendingRevision && publication.isPublished ? (
+                <span className="block text-xs text-amber-700">
+                  Revisi discovery terbaru belum diterbitkan. Layanan warga tetap memakai revisi{" "}
+                  {publication.publishedRevision}.
+                </span>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">Tool & Skill</dt>
+            <dd>
+              {connection.counts
+                ? `${String(connection.counts.activeTools)}/${String(connection.counts.tools)} tool aktif · ${String(connection.counts.activeSkills)}/${String(connection.counts.skills)} skill aktif`
+                : "—"}
+            </dd>
           </div>
           {connection.owner ? (
             <div>

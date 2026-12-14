@@ -64,6 +64,40 @@ describe("MCP server actions", () => {
     );
   });
 
+  it("returns an actionable failure instead of throwing when the API rejects the endpoint", async () => {
+    mocks.saveConnection.mockRejectedValue(
+      new Error("Endpoint MCP harus HTTPS dan tidak boleh mengarah ke loopback."),
+    );
+
+    const result = await saveConnectionAction("ppid", {
+      name: "QA-1409-X7-A",
+      endpoint: "http://example.com/bukan-mcp",
+      authType: "none",
+      referenceAdapter: false,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      message: "Endpoint MCP harus HTTPS dan tidak boleh mengarah ke loopback.",
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed input without calling the API", async () => {
+    const result = await saveConnectionAction("ppid", {
+      name: "QA-1409-X7-A",
+      endpoint: "bukan-url",
+      authType: "none",
+      referenceAdapter: false,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      message: "Nama dan endpoint wajib diisi dengan format yang benar.",
+    });
+    expect(mocks.saveConnection).not.toHaveBeenCalled();
+  });
+
   it("runs health first and preserves discovery when unhealthy", async () => {
     mocks.checkConnection.mockResolvedValue({
       status: "unhealthy",
@@ -80,12 +114,13 @@ describe("MCP server actions", () => {
 
   it("generates and forwards a fresh authoritative idempotency UUID", async () => {
     mocks.testTool.mockResolvedValue({ status: "unknown", retryable: false });
-    await testToolAction("ppid", { toolId, input: {} });
+    await testToolAction("ppid", { connectionId, toolId, input: {} });
 
     expect(mocks.requireInstitutionManagementContext).toHaveBeenCalledWith("ppid");
     expect(mocks.testTool).toHaveBeenCalledWith(
       { management },
       {
+        connectionId,
         toolId,
         input: {},
         idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
@@ -96,11 +131,12 @@ describe("MCP server actions", () => {
   it("reuses an explicit schema-valid UUID for reference-adapter replay testing", async () => {
     const idempotencyKey = "00000000-0000-4000-8000-000000000094";
     mocks.testTool.mockResolvedValue({ status: "success", retryable: false });
-    await testToolAction("ppid", { toolId, input: { idempotencyKey } });
+    await testToolAction("ppid", { connectionId, toolId, input: { idempotencyKey } });
 
     expect(mocks.testTool).toHaveBeenCalledWith(
       { management },
       {
+        connectionId,
         toolId,
         input: { idempotencyKey },
         idempotencyKey,

@@ -49,7 +49,7 @@ export default async function PlatformSkillsPage({
         title="Katalog Skill MCP"
         description="Skill aktif dari hasil discovery MCP. Isi panduan dan referensi dikelola pemilik layanan di server MCP."
       />
-      {catalog.items.length ? (
+      {catalog.items.length || catalog.filtered ? (
         <SkillCatalog
           items={catalog.items}
           catalogBasePath="/platform/skills"
@@ -65,12 +65,6 @@ export default async function PlatformSkillsPage({
           searchValue={search}
           statusValue={status}
           pagination={catalog}
-        />
-      ) : catalog.filtered ? (
-        <PageState
-          kind="filtered-empty"
-          title="Pencarian tidak cocok"
-          description="Coba ubah kata kunci pencarian atau atur ulang filter pemilik."
         />
       ) : (
         <PageState

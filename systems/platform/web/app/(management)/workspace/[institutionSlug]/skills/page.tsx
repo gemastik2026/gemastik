@@ -47,7 +47,7 @@ export default async function WorkspaceSkillsPage({
         description="Skill aktif dari hasil discovery MCP instansi. Panduan dan referensi dikelola pemilik layanan di server MCP."
       />
       <McpTabs institutionSlug={institutionSlug} />
-      {catalog.items.length ? (
+      {catalog.items.length || catalog.filtered ? (
         <SkillCatalog
           items={catalog.items}
           catalogBasePath={basePath}
@@ -56,12 +56,6 @@ export default async function WorkspaceSkillsPage({
           searchValue={search}
           statusValue={status}
           pagination={catalog}
-        />
-      ) : catalog.filtered ? (
-        <PageState
-          kind="filtered-empty"
-          title="Pencarian tidak cocok"
-          description="Coba ubah kata kunci pencarian."
         />
       ) : (
         <PageState

@@ -1,0 +1,93 @@
+# E10-KTP-form-inspect
+
+URL: http://localhost:3000/
+
+```yaml
+- main:
+  - link "Pemkab Bojonegoro":
+    - /url: "#beranda"
+    - img "Lambang Kabupaten Bojonegoro"
+    - text: PEMKAB BOJONEGORO
+  - navigation "Navigasi utama":
+    - link "Beranda":
+      - /url: "#beranda"
+    - link "Berita":
+      - /url: "#berita"
+    - link "Profil":
+      - /url: "#profil"
+    - link "Informasi":
+      - /url: "#informasi"
+    - link "Agenda":
+      - /url: "#agenda"
+    - link "Regulasi":
+      - /url: "#regulasi"
+    - link "Media Center":
+      - /url: "#media"
+    - link "Web GIS City":
+      - /url: "#gis"
+    - link "ID/EN":
+      - /url: "#bahasa"
+    - button "Cari"
+  - paragraph: SELAMAT DATANG DI SITUS RESMI
+  - heading "PEMKAB BOJONEGORO" [level=1]
+  - button "Buka percakapan Gov-Agent"
+  - textbox "Tanyakan layanan publik"
+  - button "Lampirkan berkas"
+  - button "Kirim pertanyaan" [disabled]
+- dialog "Gov-Agent":
+  - banner:
+    - heading "Gov-Agent" [level=2]
+    - text: KTP Elektronik · Dukcapil
+    - button "Akhiri layanan"
+    - button "Buat chat baru"
+    - button "Tutup Gov-Agent"
+  - tabpanel "Chat":
+    - region "Percakapan":
+      - paragraph: Saya ingin mengurus KTP yang hilang
+      - paragraph: Setujui pemilihan layanan.
+      - paragraph: Layanan KTP Elektronik dari Dukcapil aktif. Halo! Layanan ini hadir untuk membantu Anda menyiapkan pengajuan KTP Elektronik (e-KTP) kepada Dukcapil Bojonegoro.
+      - paragraph:
+        - strong: "Tujuan Layanan:"
+        - text: Anda dapat menggunakan layanan ini untuk mengajukan KTP baru, mengurus KTP yang hilang atau rusak, serta melakukan perubahan data pada KTP Anda.
+      - paragraph:
+        - strong: "Persyaratan Utama:"
+      - list:
+        - listitem:
+          - text: Kartu Keluarga (KK) —
+          - strong: Wajib
+          - text: .
+        - listitem:
+          - text: Surat pendukung lainnya —
+          - strong: Opsional
+          - text: (jika diperlukan).
+      - paragraph:
+        - strong: "Langkah Pertama:"
+        - text: "Silakan sampaikan kepada kami apa keperluan Anda: apakah ingin membuat"
+        - strong: KTP baru
+        - text: ", mengurus"
+        - strong: KTP hilang/rusak
+        - text: ", atau melakukan"
+        - strong: perubahan data
+        - text: "?"
+    - textbox "Ketik pertanyaan Anda":
+      - /placeholder: Ketik pertanyaan Anda di sini…
+    - button "Lampirkan berkas"
+    - text: 0/500
+    - button "Kirim pesan" [disabled]
+  - tabpanel "Formulir":
+    - region "KTP Elektronik":
+      - heading "KTP Elektronik" [level=3]
+      - iframe
+      - group "Dokumen":
+        - text: Dokumen Kartu keluarga PDF/JPEG/PNG · maks 5.0 MiB
+        - button "Kartu keluarga"
+        - button "Pilih berkas"
+        - text: Surat pendukung PDF/JPEG/PNG · maks 5.0 MiB
+        - button "Surat pendukung"
+        - button "Pilih berkas"
+      - region "Kirim pengajuan":
+        - paragraph: Dengan menekan Kirim, Anda mengirim data dan berkas ini ke instansi untuk didaftarkan.
+        - button "Kirim"
+- region "Notifications alt+T"
+- alert
+```

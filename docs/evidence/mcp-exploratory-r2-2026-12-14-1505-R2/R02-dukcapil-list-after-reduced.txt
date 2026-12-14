@@ -1,0 +1,36 @@
+Lewati ke konten utama
+Dukcapil
+Workspace instansi
+Manajemen
+Beranda
+Integrasi MCP
+Basis Pengetahuan
+Riwayat
+Audit
+Toggle Sidebar
+Dukcapil
+Integrasi MCP
+Bantuan
+Admin Dukcapil
+Integrasi MCP
+
+Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan.
+
+Tambah koneksi
+Koneksi
+Katalog Skill
+Cari koneksi
+Status
+Semua
+Sehat
+Bermasalah
+Tidak pasti
+Terapkan
+
+Menampilkan 1 dari 1 koneksi.
+
+Nama	Pemilik	Endpoint	Tool / Skill	Status	Publikasi	Terakhir diperiksa	
+Aksi
+
+QA-1505-R2-Melati	Dukcapil · Aktif	http://host.docker.internal:9101/mcp	1/1 tool · 1/1 skill	
+Sehat	Terbit r1 · draf baru	14 Des 2026, 23.48	Kelola

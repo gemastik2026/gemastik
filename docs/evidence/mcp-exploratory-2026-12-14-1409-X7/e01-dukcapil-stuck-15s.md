@@ -1,0 +1,118 @@
+# e01-dukcapil-stuck-15s
+
+URL: http://localhost:3000/workspace/dukcapil
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo Dukcapil Dukcapil Workspace instansi":
+  - /url: /workspace/dukcapil
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dukcapil
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dukcapil/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dukcapil/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dukcapil/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "Dukcapil" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil": Admin Dukcapil
+  - heading "Beranda" [level=1]
+  - paragraph: Ringkasan Integrasi MCP dan Basis Pengetahuan Dukcapil.
+  - region "Ringkasan pekerjaan":
+    - paragraph: Dukcapil
+    - heading "Ringkasan pekerjaan" [level=2]
+    - paragraph: Tinjau koneksi MCP yang bermasalah dan dokumen yang menunggu tinjauan dari satu tempat. Setiap status membuka daftar yang sudah difilter.
+  - region "Ringkasan Integrasi MCP dan Basis Pengetahuan":
+    - text: Integrasi MCP Koneksi milik Dukcapil beserta status pemeriksaannya.
+    - paragraph: Perlu tindakan
+    - paragraph: "0"
+    - paragraph: Tidak ada masalah
+    - text: Sehat
+    - term: Total
+    - definition: "2"
+    - term: Sehat
+    - definition: "2"
+    - term:
+      - link "Belum pasti":
+        - /url: /workspace/dukcapil/mcp?health=unknown
+    - definition: "0"
+    - link "Kelola koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - text: Basis Pengetahuan Pemrosesan sumber, antrean tinjauan, dan hasil pengambilan sumber web.
+    - paragraph: Belum ada sumber. Tambahkan dokumen, teks, atau sumber web untuk mulai memproses.
+    - link "Tambah sumber":
+      - /url: /workspace/dukcapil/knowledge?add=1
+  - region "Aktivitas terbaru":
+    - heading "Aktivitas terbaru" [level=2]
+    - list:
+      - listitem:
+        - strong: mcp.connection_deleted
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_connection ·
+          - time: 14 Des 2026, 18.46.21
+      - listitem:
+        - strong: mcp.connection_deleted
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_connection ·
+          - time: 14 Des 2026, 18.46.21
+      - listitem:
+        - strong: mcp.connection_deleted
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_connection ·
+          - time: 14 Des 2026, 18.46.20
+      - listitem:
+        - strong: mcp.connection_unpublished
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_connection ·
+          - time: 14 Des 2026, 18.46.12
+      - listitem:
+        - strong: mcp.health_recorded
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_connection ·
+          - time: 14 Des 2026, 18.46.12
+      - listitem:
+        - strong: mcp.connection_created
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_connection ·
+          - time: 14 Des 2026, 18.46.12
+      - listitem:
+        - strong: mcp.tool_activation_changed
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_tool ·
+          - time: 14 Des 2026, 18.46.12
+      - listitem:
+        - strong: mcp.tool_activation_changed
+        - text: Berhasil
+        - paragraph:
+          - text: mcp_tool ·
+          - time: 14 Des 2026, 18.46.12
+- region "Notifications alt+T"
+- alert
+```

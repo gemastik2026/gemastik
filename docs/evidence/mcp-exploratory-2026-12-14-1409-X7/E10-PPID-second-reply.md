@@ -1,0 +1,79 @@
+# E10-PPID-second-reply
+
+URL: http://localhost:3000/
+
+```yaml
+- main:
+  - link "Pemkab Bojonegoro":
+    - /url: "#beranda"
+    - img "Lambang Kabupaten Bojonegoro"
+    - text: PEMKAB BOJONEGORO
+  - navigation "Navigasi utama":
+    - link "Beranda":
+      - /url: "#beranda"
+    - link "Berita":
+      - /url: "#berita"
+    - link "Profil":
+      - /url: "#profil"
+    - link "Informasi":
+      - /url: "#informasi"
+    - link "Agenda":
+      - /url: "#agenda"
+    - link "Regulasi":
+      - /url: "#regulasi"
+    - link "Media Center":
+      - /url: "#media"
+    - link "Web GIS City":
+      - /url: "#gis"
+    - link "ID/EN":
+      - /url: "#bahasa"
+    - button "Cari"
+  - paragraph: SELAMAT DATANG DI SITUS RESMI
+  - heading "PEMKAB BOJONEGORO" [level=1]
+  - button "Buka percakapan Gov-Agent"
+  - textbox "Tanyakan layanan publik"
+  - button "Lampirkan berkas"
+  - button "Kirim pertanyaan" [disabled]
+- dialog "Gov-Agent":
+  - banner:
+    - heading "Gov-Agent" [level=2]
+    - button "Buat chat baru"
+    - button "Tutup Gov-Agent"
+  - tabpanel:
+    - region "Percakapan":
+      - paragraph: Saya ingin mencari informasi publik lewat PPID
+      - paragraph:
+        - text: Terdapat beberapa layanan dari
+        - strong: PPID
+        - text: "yang dapat membantu Anda:"
+      - list:
+        - listitem:
+          - strong: Informasi Publik
+          - text: ": Digunakan untuk mencari arsip informasi publik yang sudah tersedia (seperti laporan anggaran atau dokumen yang sudah dipublikasikan) dan melihat statistik layanan."
+        - listitem:
+          - strong: Permohonan Informasi
+          - text: ": Digunakan jika Anda ingin mengajukan permohonan resmi untuk mendapatkan salinan dokumen pemerintah tertentu yang belum tersedia di arsip publik."
+        - listitem:
+          - strong: Status PPID
+          - text: ": Digunakan jika Anda sudah pernah mengajukan permohonan atau keberatan dan ingin mengecek statusnya (sudah diproses atau selesai)."
+        - listitem:
+          - strong: Keberatan Informasi
+          - text: ": Digunakan jika permohonan informasi Anda tidak ditanggapi, ditolak, atau tanggapannya tidak sesuai."
+      - paragraph: Apakah Anda ingin mencari arsip yang sudah tersedia terlebih dahulu, atau ingin langsung mengajukan permohonan informasi baru?
+      - paragraph: Saya ingin mencari arsip yang sudah ada
+      - region "Pilih layanan":
+        - heading "Pilih layanan" [level=3]
+        - paragraph: PPID · Informasi Publik
+        - text: 14 Des, 22.41
+        - paragraph: "Cari arsip informasi publik PPID dan statistik layanan: ada arsip laporan anggaran, dokumen yang sudah dipublikasikan, atau ringkasan jumlah permohonan. Jika arsip kosong, tawarkan permohonan resmi. Nol transaksi pengajuan."
+        - button "Aktifkan Informasi Publik"
+        - button "Tolak"
+        - button "Tutup"
+    - textbox "Ketik pertanyaan Anda":
+      - /placeholder: Ketik pertanyaan Anda di sini…
+    - button "Lampirkan berkas"
+    - text: 0/500
+    - button "Kirim pesan" [disabled]
+- region "Notifications alt+T"
+- alert
+```

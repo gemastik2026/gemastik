@@ -13,6 +13,7 @@ function row(overrides: Record<string, unknown> = {}) {
     institution_status: "active",
     connection_status: "healthy",
     discovery_revision: 4,
+    published_revision: 4,
     uri: "skill://ppid/informasi/SKILL.md",
     name: "informasi",
     description: "Panduan informasi",
@@ -30,7 +31,7 @@ function serviceFor(rows: unknown[]) {
   const dataSource = {
     query: vi.fn(async (sql: string, params: unknown[] = []) => {
       calls.push({ sql, params });
-      if (sql.includes("count(*)")) return [{ count: rows.length }];
+      if (/^select count\(\*\)/.test(sql.trim())) return [{ count: rows.length }];
       return rows;
     }),
   };
@@ -156,5 +157,24 @@ describe("MCP connection ownership", () => {
     expect(lookup[0]).toContain("c.institution_id = $2");
     expect(lookup[0]).toContain("c.owner_scope = 'institution'");
     expect(lookup[1]).toEqual([connectionId, dukcapilId]);
+  });
+
+  it("rejects publish and withdraw in a mismatched workspace before the mutation RPC", async () => {
+    for (const published of [true, false]) {
+      const { service, dataSource } = serviceFor([]);
+      await expect(
+        service.setPublication({
+          actorId,
+          institutionId: dpmptspId,
+          connectionId,
+          published,
+          expectedDiscoveryRevision: 1,
+          expectedPublishedRevision: 1,
+        }),
+      ).rejects.toMatchObject({ status: 404, code: "MCP_CONNECTION_NOT_FOUND" });
+      expect(dataSource.query).toHaveBeenCalledTimes(1);
+      expect(dataSource.query.mock.calls[0]?.[0]).toContain("c.institution_id = $2");
+      expect(dataSource.query.mock.calls[0]?.[1]).toEqual([connectionId, dpmptspId]);
+    }
   });
 });

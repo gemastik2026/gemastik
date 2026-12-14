@@ -1,0 +1,135 @@
+# E05-A-disabled-call
+
+URL: http://localhost:3000/workspace/dukcapil/mcp/7a87f47f-49e3-4eb0-a7f7-3c5e818ee55e
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo Dukcapil Dukcapil Workspace instansi":
+  - /url: /workspace/dukcapil
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dukcapil
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dukcapil/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dukcapil/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dukcapil/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "Dukcapil":
+          - /url: /workspace/dukcapil
+      - listitem:
+        - link "Integrasi MCP":
+          - /url: /workspace/dukcapil/mcp
+      - listitem:
+        - link "Detail" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil": Admin Dukcapil
+  - heading "QA-1409-X7-A" [level=1]
+  - paragraph: Periksa kesehatan, discovery, schema, pemetaan, dan hasil uji MCP.
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dukcapil/skills
+  - link "Kembali ke daftar koneksi":
+    - /url: /workspace/dukcapil/mcp
+  - button "Periksa kesehatan"
+  - button "Jalankan discovery"
+  - button "Publikasikan revisi 1"
+  - button "Hapus koneksi"
+  - text: Detail koneksi Kredensial hanya ditampilkan sebagai status penyimpanan.
+  - term: Endpoint
+  - definition: http://host.docker.internal:9101/mcp
+  - term: Autentikasi
+  - definition: none
+  - term: Kredensial
+  - definition: Belum diatur
+  - term: Status
+  - definition: Sehat
+  - term: Protokol
+  - definition: 2025-11-25
+  - term: Revisi discovery
+  - definition: "1"
+  - term: Publikasi
+  - definition: Draf — belum tersedia bagi warga
+  - term: Tool & Skill
+  - definition: 1/1 tool aktif · 1/1 skill aktif
+  - term: Pemilik
+  - definition: Dukcapil · Aktif
+  - term: Alasan kesehatan
+  - definition: —
+  - text: Katalog Skill instansi Skill dibaca dari MCP pemiliknya saat sinkronisasi. Nama yang sama pada instansi berbeda tetap memiliki identitas terpisah.
+  - list:
+    - listitem:
+      - link "Fixture A":
+        - /url: /workspace/dukcapil/skills/e9da527c-568e-4294-a41e-35c37a8d395a
+      - paragraph: Layanan fixture A
+      - paragraph: Revisi 1
+      - paragraph: Aktif
+      - term: "URI:"
+      - definition: skill://fixture/shared/SKILL.md
+      - term: "Digest:"
+      - definition: Tidak dilaporkan
+  - text: Edit koneksi Token yang sudah disimpan tidak pernah dikirim kembali ke formulir.
+  - paragraph: Instansi
+  - paragraph: Dukcapil
+  - paragraph: Pemilik koneksi dicatat otomatis dari keanggotaan aktif Anda pada instansi ini.
+  - paragraph: Pemilik
+  - paragraph: Dukcapil
+  - paragraph: Pemilik terkunci. Pemindahan pemilik hanya dilakukan melalui migrasi data resmi.
+  - group:
+    - text: Nama koneksi
+    - textbox "Nama koneksi": QA-1409-X7-A
+  - group:
+    - text: Endpoint
+    - textbox "Endpoint":
+      - /placeholder: https://mcp.example.go.id/mcp
+      - text: http://host.docker.internal:9101/mcp
+  - group:
+    - text: Autentikasi
+    - combobox "Autentikasi": none
+  - group:
+    - switch "Mode adapter referensi loopback"
+    - text: Mode adapter referensi loopback
+  - button "Simpan koneksi"
+  - text: Tool discovery Tool dari revisi discovery terbaru. Schema ditampilkan sebagai JSON terformat dan selalu di-escape.
+  - table:
+    - rowgroup:
+      - row "Tool Nama kualifikasi Schema input Aktif Pengujian":
+        - columnheader "Tool"
+        - columnheader "Nama kualifikasi"
+        - columnheader "Schema input"
+        - columnheader "Aktif"
+        - columnheader "Pengujian"
+    - rowgroup:
+      - row "fixture.status Status contoh dari server A. dukcapil/7a87f47f-49e3-4eb0-a7f7-3c5e818ee55e/fixture.status Schema input fixture.status Aktifkan fixture.status Uji fixture.status":
+        - cell "fixture.status Status contoh dari server A.":
+          - strong: fixture.status
+          - paragraph: Status contoh dari server A.
+        - cell "dukcapil/7a87f47f-49e3-4eb0-a7f7-3c5e818ee55e/fixture.status"
+        - cell "Schema input fixture.status": "{ \"type\": \"object\", \"$schema\": \"https://json-schema.org/draft/2020-12/schema\", \"properties\": { \"query\": { \"type\": \"string\", \"maxLength\": 80 } } }"
+        - cell "Aktifkan fixture.status":
+          - switch "Aktifkan fixture.status" [checked]
+        - cell "Uji fixture.status":
+          - button "Uji fixture.status"
+- region "Notifications alt+T"
+- alert
+```

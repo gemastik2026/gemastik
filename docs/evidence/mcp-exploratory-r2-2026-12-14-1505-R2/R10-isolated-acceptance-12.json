@@ -1,0 +1,142 @@
+{
+  "startedAt": "2026-12-14T18:53:46.816Z",
+  "services": [
+    {
+      "institution": "PPID",
+      "service": "Permohonan Informasi",
+      "ticket": "071/PPID/XII/2026"
+    },
+    {
+      "institution": "PPID",
+      "service": "Keberatan Informasi",
+      "ticket": "033/KBR/XII/2026"
+    },
+    {
+      "institution": "PPID",
+      "service": "Informasi Publik",
+      "items": 10
+    },
+    {
+      "institution": "PPID",
+      "service": "Status",
+      "items": 2
+    },
+    {
+      "institution": "Dukcapil",
+      "service": "KTP Elektronik",
+      "ticket": "DKP-2026-2AE4EA76"
+    },
+    {
+      "institution": "Dukcapil",
+      "service": "Akta Kelahiran",
+      "ticket": "DKP-2026-12F375B5"
+    },
+    {
+      "institution": "Dukcapil",
+      "service": "Pindah Domisili",
+      "ticket": "DKP-2026-3097FF43"
+    },
+    {
+      "institution": "Dukcapil",
+      "service": "Status Pengajuan",
+      "items": 10
+    },
+    {
+      "institution": "DPMPTSP",
+      "service": "Rekomendasi Penelitian",
+      "ticket": "DPM-2026-B70B16BF"
+    },
+    {
+      "institution": "DPMPTSP",
+      "service": "Izin Reklame",
+      "ticket": "DPM-2026-ACAACC20"
+    },
+    {
+      "institution": "DPMPTSP",
+      "service": "Izin Tenaga Kesehatan",
+      "ticket": "DPM-2026-F497DB7C"
+    },
+    {
+      "institution": "DPMPTSP",
+      "service": "Status Pengajuan",
+      "items": 3
+    }
+  ],
+  "checks": [
+    {
+      "name": "PPID Permohonan Informasi: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=071/PPID/XII/2026 status=duplicate"
+    },
+    {
+      "name": "PPID Keberatan Informasi: induk tervalidasi tanpa lampiran",
+      "passed": true,
+      "detail": "ticket=033/KBR/XII/2026"
+    },
+    {
+      "name": "PPID Informasi Publik: pencarian dan statistik tersedia",
+      "passed": true,
+      "detail": "items=10 total=68"
+    },
+    {
+      "name": "PPID Status: tiket induk dan keberatan terbaca",
+      "passed": true,
+      "detail": "items=information_request,objection"
+    },
+    {
+      "name": "PPID rekonsiliasi mengembalikan tiket semula",
+      "passed": true,
+      "detail": "items=1"
+    },
+    {
+      "name": "Dukcapil KTP Elektronik: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=DKP-2026-2AE4EA76 status=duplicate"
+    },
+    {
+      "name": "Dukcapil Akta Kelahiran: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=DKP-2026-12F375B5 status=duplicate"
+    },
+    {
+      "name": "Dukcapil Pindah Domisili: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=DKP-2026-3097FF43 status=duplicate"
+    },
+    {
+      "name": "Dukcapil Status Pengajuan: tiket dan paginasi",
+      "passed": true,
+      "detail": "total=22"
+    },
+    {
+      "name": "Dukcapil rekonsiliasi kunci tak dikenal tidak membuat tiket",
+      "passed": true,
+      "detail": "items=0"
+    },
+    {
+      "name": "DPMPTSP Rekomendasi Penelitian: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=DPM-2026-B70B16BF status=duplicate"
+    },
+    {
+      "name": "DPMPTSP Izin Reklame: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=DPM-2026-ACAACC20 status=duplicate"
+    },
+    {
+      "name": "DPMPTSP Izin Tenaga Kesehatan: satu tiket per operasi",
+      "passed": true,
+      "detail": "ticket=DPM-2026-F497DB7C status=duplicate"
+    },
+    {
+      "name": "DPMPTSP Status Pengajuan: rincian izin milik warga",
+      "passed": true,
+      "detail": "tickets=3 nik=7"
+    }
+  ],
+  "finishedAt": "2026-12-14T18:53:48.005Z",
+  "summary": {
+    "passed": 14,
+    "failed": 0
+  }
+}

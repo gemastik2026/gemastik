@@ -10,6 +10,7 @@ import {
   RemoteSkillSection,
 } from "@/components/mcp/connection-detail-sections";
 import { McpTabs } from "@/components/mcp/mcp-tabs";
+import { PublicationControls } from "@/components/mcp/publication-controls";
 import { ToolTable } from "@/components/mcp/tool-table";
 import {
   AlertDialog,
@@ -29,6 +30,7 @@ import {
   discoverToolsAction,
   healthCheckAction,
   saveConnectionAction,
+  setPublicationAction,
   setToolActiveAction,
   deleteConnectionAction,
   testToolAction,
@@ -78,6 +80,33 @@ export default async function McpConnectionPage({
         >
           <Button type="submit">Jalankan discovery</Button>
         </form>
+        {
+          <PublicationControls
+            isPublished={Boolean(connection.publication?.isPublished)}
+            publishedRevision={connection.publication?.publishedRevision ?? null}
+            discoveryRevision={connection.discoveryRevision}
+            hasActiveTools={(connection.counts?.activeTools ?? 0) > 0}
+            onPublish={async () => {
+              "use server";
+              return setPublicationAction(
+                institutionSlug,
+                connection.id,
+                true,
+                connection.discoveryRevision,
+              );
+            }}
+            onUnpublish={async () => {
+              "use server";
+              return setPublicationAction(
+                institutionSlug,
+                connection.id,
+                false,
+                connection.discoveryRevision,
+                connection.publication?.publishedRevision ?? undefined,
+              );
+            }}
+          />
+        }
         <AlertDialog>
           <AlertDialogTrigger render={<Button variant="destructive" />}>
             Hapus koneksi
@@ -98,7 +127,7 @@ export default async function McpConnectionPage({
                   await deleteConnectionAction(institutionSlug, connection.id);
                 }}
               >
-                <AlertDialogAction render={<Button type="submit" variant="destructive" />}>
+                <AlertDialogAction type="submit" variant="destructive">
                   Hapus koneksi
                 </AlertDialogAction>
               </form>
@@ -116,12 +145,14 @@ export default async function McpConnectionPage({
           connection={connection}
           allowReferenceAdapter={process.env.NODE_ENV === "development"}
           institutionName={membership.institutionName}
+          ownerName={membership.institutionName}
           onSubmit={saveConnectionAction.bind(null, institutionSlug)}
         />
       </ConnectionEditSection>
       {tools.length ? (
         <ToolTable
           tools={tools}
+          connectionId={connection.id}
           onSetActive={setToolActiveAction.bind(null, institutionSlug, connection.id)}
           onTest={testToolAction.bind(null, institutionSlug)}
         />

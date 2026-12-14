@@ -31,6 +31,20 @@ export type ConnectionFormInput = {
   owner?: PlatformOwnerRequest;
 };
 
+/** Save actions return this shape so a rejected endpoint, name conflict or
+ * permission failure can be shown inline instead of surfacing as a 500. */
+export type ConnectionSaveResult = { ok: true; id: string } | { ok: false; message: string };
+
+export function isFailedSave(value: unknown): value is { ok: false; message: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ok" in value &&
+    (value as { ok?: unknown }).ok === false &&
+    typeof (value as { message?: unknown }).message === "string"
+  );
+}
+
 export type EditableConnection = Omit<ConnectionFormInput, "bearerToken" | "owner"> & {
   id: string;
   credentialStored: boolean;
@@ -47,14 +61,18 @@ export function ConnectionForm({
   allowReferenceAdapter = false,
   ownerOptions = [],
   institutionName,
+  ownerName,
 }: {
   connection?: EditableConnection;
   onSubmit: (input: ConnectionFormInput) => unknown;
   allowReferenceAdapter?: boolean;
   ownerOptions?: PlatformOwnerOption[];
   institutionName?: string;
+  ownerName?: string;
 }) {
-  const [owner, setOwner] = useState<PlatformOwnerRequest>({ kind: "platform" });
+  const [owner, setOwner] = useState<PlatformOwnerRequest | null>(null);
+  const [name, setName] = useState(connection?.name ?? "");
+  const [endpoint, setEndpoint] = useState(connection?.endpoint ?? "");
   const [authType, setAuthType] = useState<ConnectionFormInput["authType"]>(
     connection?.authType ?? "none",
   );
@@ -66,10 +84,14 @@ export function ConnectionForm({
   const bearerRef = useRef<HTMLInputElement>(null);
 
   function submit() {
-    const name = nameRef.current?.value.trim() ?? "";
-    const endpoint = endpointRef.current?.value.trim() ?? "";
-    if (!name || !endpoint) {
+    const trimmedName = name.trim();
+    const trimmedEndpoint = endpoint.trim();
+    if (!trimmedName || !trimmedEndpoint) {
       setError("Nama dan endpoint wajib diisi.");
+      return;
+    }
+    if (!connection && ownerOptions.length > 0 && !owner) {
+      setError("Pilih pemilik koneksi (instansi atau platform).");
       return;
     }
     const token = bearerRef.current?.value.trim();
@@ -79,17 +101,21 @@ export function ConnectionForm({
     }
     const payload: ConnectionFormInput = {
       ...(connection ? { id: connection.id } : {}),
-      name,
-      endpoint,
+      name: trimmedName,
+      endpoint: trimmedEndpoint,
       authType,
       referenceAdapter: allowReferenceAdapter ? referenceAdapter : false,
-      ...(!connection && ownerOptions.length ? { owner } : {}),
+      ...(!connection && ownerOptions.length && owner ? { owner } : {}),
       ...(token ? { bearerToken: token } : {}),
     };
     setError("");
     startTransition(async () => {
       try {
-        await onSubmit(payload);
+        const result = await onSubmit(payload);
+        if (isFailedSave(result)) {
+          setError(result.message);
+          return;
+        }
         toast.success(
           connection ? "Koneksi MCP berhasil diperbarui." : "Koneksi MCP berhasil disimpan.",
         );
@@ -116,19 +142,45 @@ export function ConnectionForm({
             </FieldDescription>
           </div>
         ) : null}
+        {connection && ownerName ? (
+          <div className="rounded-lg border border-border bg-muted/40 p-3">
+            <p className="text-xs text-muted-foreground">Pemilik</p>
+            <p className="text-sm font-medium">{ownerName}</p>
+            <FieldDescription>
+              Pemilik terkunci. Pemindahan pemilik hanya dilakukan melalui migrasi data resmi.
+            </FieldDescription>
+          </div>
+        ) : null}
         {!connection && ownerOptions.length ? (
-          <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} />
+          <PlatformOwnerSelect
+            value={owner}
+            options={ownerOptions}
+            onChange={setOwner}
+            placeholder="Pilih pemilik koneksi"
+            description="Pilih instansi pemilik atau Platform untuk utilitas platform. Pilihan ini tidak dapat diubah lewat formulir edit."
+          />
         ) : null}
         <Field>
           <FieldLabel htmlFor="mcp-name">Nama koneksi</FieldLabel>
-          <Input id="mcp-name" ref={nameRef} defaultValue={connection?.name} required />
+          <Input
+            id="mcp-name"
+            ref={nameRef}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+            required
+          />
         </Field>
         <Field>
           <FieldLabel htmlFor="mcp-endpoint">Endpoint</FieldLabel>
           <Input
             id="mcp-endpoint"
             ref={endpointRef}
-            defaultValue={connection?.endpoint}
+            value={endpoint}
+            onChange={(event) => {
+              setEndpoint(event.target.value);
+            }}
             type="url"
             required
             placeholder="https://mcp.example.go.id/mcp"

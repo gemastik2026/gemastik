@@ -174,7 +174,7 @@ describe.skipIf(!url)("database schema invariants", () => {
       expect(byName.get(name), name).toContain("mcp_skills");
       expect(byName.get(name), name).not.toContain("public.skills");
     }
-    expect(byName.get("decide_agent_service_offer")).toContain("discovery_revision");
+    expect(byName.get("decide_agent_service_offer")).toContain("published_revision");
   });
 
   it("keeps every storage bucket private and enforces binding hash shape", async () => {

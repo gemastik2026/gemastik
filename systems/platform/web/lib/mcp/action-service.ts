@@ -16,6 +16,24 @@ const errorMap: Record<string, string> = {
   MCP_SCOPE_FORBIDDEN: "Koneksi MCP tidak ditemukan.",
   MCP_CREDENTIAL_REQUIRED: "Bearer token diperlukan.",
   MCP_TOOL_NOT_FOUND: "Tool MCP tidak ditemukan.",
+  MCP_OWNER_REQUIRED: "Pilih pemilik koneksi (instansi atau platform).",
+  MCP_OWNER_FORBIDDEN: "Pemilik koneksi tidak boleh diubah dari workspace.",
+  MCP_ENDPOINT_ALREADY_REGISTERED:
+    "Endpoint sudah terdaftar pada pemilik lain. Gunakan koneksi yang ada atau endpoint resmi berbeda.",
+  MCP_CONNECTION_NAME_CONFLICT: "Nama koneksi sudah dipakai pada pemilik ini.",
+  MCP_URL_INVALID: "Format endpoint MCP tidak valid.",
+  MCP_URL_CREDENTIALS: "Endpoint MCP tidak boleh memuat kredensial di URL.",
+  MCP_URL_FRAGMENT: "Endpoint MCP tidak boleh memuat fragmen (#).",
+  MCP_LOOPBACK_FORBIDDEN: "Endpoint MCP harus HTTPS dan tidak boleh mengarah ke loopback.",
+  MCP_PORT_FORBIDDEN: "Port endpoint MCP tidak diizinkan.",
+  MCP_DNS: "Hostname endpoint MCP tidak dapat diresolusikan.",
+  MCP_DNS_TIMEOUT: "Pemeriksaan hostname endpoint MCP melebihi batas waktu.",
+  MCP_PRIVATE_ADDRESS: "Endpoint MCP mengarah ke alamat privat yang diblokir.",
+  MCP_REDIRECT_FORBIDDEN: "Endpoint MCP mengalihkan ke alamat lain. Gunakan URL akhir langsung.",
+  MCP_UNAVAILABLE: "Server MCP tidak dapat dihubungi.",
+  MCP_PUBLICATION_REVISION_CONFLICT:
+    "Revisi publikasi sudah berubah di tab lain. Muat ulang data sebelum melanjutkan.",
+  MCP_PUBLICATION_DISCOVERY_REQUIRED: "Discovery yang valid diperlukan sebelum publikasi.",
   TOOL_INACTIVE: "Tool MCP sedang tidak aktif.",
   TOOL_SCHEMA_INVALID: "Input tool tidak sesuai schema.",
   PLATFORM_OWNER_INVALID: "Instansi tujuan tidak ditemukan.",
@@ -109,8 +127,10 @@ export async function saveConnection(
       method: id ? "PATCH" : "POST",
       body: {
         ...connection,
-        ...(!id && ctx.management.kind === "platform_admin" && targetScope?.kind === "institution"
-          ? { institutionId: targetScope.institutionId }
+        ...(!id && ctx.management.kind === "platform_admin"
+          ? targetScope?.kind === "institution"
+            ? { institutionId: targetScope.institutionId }
+            : { ownerScope: "platform" }
           : {}),
       },
     },
@@ -147,10 +167,41 @@ export async function setToolActive(
   ctx: McpAdminContext,
   input: { connectionId: string; toolId: string; active: boolean },
 ): Promise<void> {
-  await request(`${mcpApiPath(ctx.management)}/tools/${encodeURIComponent(input.toolId)}/active`, {
-    body: { connectionId: input.connectionId, isActive: input.active },
-  });
+  await request(
+    `${connectionPath(ctx, input.connectionId)}/tools/${encodeURIComponent(input.toolId)}/active`,
+    { body: { isActive: input.active } },
+  );
   await revalidateMcpConnection(ctx, input.connectionId);
+}
+
+export async function setPublication(
+  ctx: McpAdminContext,
+  input: {
+    connectionId: string;
+    published: boolean;
+    expectedDiscoveryRevision?: number;
+    expectedPublishedRevision?: number;
+  },
+): Promise<{ isPublished: boolean; publishedRevision: number | null }> {
+  const result = await request<{
+    connection: McpConnectionDetail["connection"];
+  }>(`${connectionPath(ctx, input.connectionId)}/publication`, {
+    method: "PUT",
+    body: {
+      published: input.published,
+      ...(input.expectedDiscoveryRevision !== undefined
+        ? { expectedDiscoveryRevision: input.expectedDiscoveryRevision }
+        : {}),
+      ...(input.expectedPublishedRevision !== undefined
+        ? { expectedPublishedRevision: input.expectedPublishedRevision }
+        : {}),
+    },
+  });
+  await revalidateMcpConnection(ctx, input.connectionId, result.connection.owner);
+  return {
+    isPublished: result.connection.publication?.isPublished ?? false,
+    publishedRevision: result.connection.publication?.publishedRevision ?? null,
+  };
 }
 
 export async function deleteConnection(
@@ -164,10 +215,13 @@ export async function deleteConnection(
 
 export async function testTool(
   ctx: McpAdminContext,
-  input: { toolId: string; input: unknown; idempotencyKey?: string },
+  input: { connectionId: string; toolId: string; input: unknown; idempotencyKey?: string },
 ): Promise<McpCallResult> {
-  return request(`${mcpApiPath(ctx.management)}/tools/${encodeURIComponent(input.toolId)}/test`, {
-    body: { arguments: input.input },
-    headers: input.idempotencyKey ? { "idempotency-key": input.idempotencyKey } : undefined,
-  });
+  return request(
+    `${connectionPath(ctx, input.connectionId)}/tools/${encodeURIComponent(input.toolId)}/test`,
+    {
+      body: { arguments: input.input },
+      headers: input.idempotencyKey ? { "idempotency-key": input.idempotencyKey } : undefined,
+    },
+  );
 }

@@ -54,6 +54,10 @@ import {
 } from "./ppid-operations.service";
 import {
   SkillRuntimeLoader,
+  clarificationMessage,
+  messageNamesService,
+  mergeNamedServices,
+  resolveRequestedService,
   type SkillCatalogEntry,
   type SkillSearchResult,
 } from "./skill-runtime";
@@ -180,12 +184,26 @@ type FormState = {
 const NO_EVIDENCE_TEXT =
   "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.";
 
+/**
+ * A citizen who states the action they want ("ingin mengurus KTP yang hilang")
+ * is asking to start a service, unlike a requirements question. The model's
+ * answer still has to name the service before the platform offers a card.
+ */
+const serviceIntentPattern =
+  /\b(ingin|mau)\b[^.!?]{0,60}\b(mengurus|urus|membuat|buat|mengajukan|ajukan|memperbaiki|mengganti|mendaftar|daftar|mengambil|ambil|mencari|cari)\b/i;
+
+/** The assistant admitted it had no published evidence for the answer. */
+const noEvidencePattern = /belum menjawab pertanyaan itu|tidak menemukan bukti resmi/i;
+
 const SERVICE_SEARCH_RULES = [
   "## Pencarian layanan",
   "- Percakapan ini belum memiliki layanan aktif.",
   "- Gunakan search_services untuk menemukan layanan yang tersedia berdasarkan nama atau kebutuhan warga.",
   "- Panggil search_services lebih dahulu untuk setiap permintaan layanan. Jangan menanyakan klarifikasi tanpa mencari kandidat terlebih dahulu.",
-  "- Sebutkan nama layanan dan instansinya persis seperti hasil search_services; jangan mengganti nama dengan istilah umum.",
+  "- Sebutkan nama layanan, instansinya, dan nama koneksi bila ada, persis seperti hasil search_services; jangan mengganti nama dengan istilah umum.",
+  "- Jika beberapa koneksi menawarkan nama layanan yang sama, bedakan dengan nama koneksi dan instansinya. Jangan memilih berdasarkan nomor revisi.",
+  "- Jika warga tidak menyebut koneksi/instansi pembeda saat ada beberapa koneksi dengan nama layanan sama, tanyakan satu klarifikasi koneksi atau instansi sebelum menawarkan kartu.",
+  "- Jika warga menyebut nama layanan secara eksplisit, masukkan nama itu apa adanya ke query search_services; jangan menggantinya dengan istilah umum.",
   "- Jika layanan pengajuan dan status sama-sama relevan, tanyakan satu pembeda: mengajukan baru atau mengecek status yang sudah ada.",
   "- Hasil pencarian hanya memuat identitas publik layanan. Jangan menebak instruksi, dokumen, atau tool instansi.",
   '- Jika maksud warga ambigu, tanyakan satu pembeda sebelum menawarkan satu layanan. Contoh: "urus surat penelitian" dapat berarti permintaan data publik atau rekomendasi kegiatan.',
@@ -751,6 +769,127 @@ export class AgentRuntimeService {
     });
   }
 
+  /**
+   * The model is free to paraphrase a citizen request into a generic query
+   * such as "status pengajuan", which can drop the service name the citizen
+   * typed. When the current message names a catalog service explicitly
+   * ("melalui Fixture A"), keep that service at the top of the tool result so
+   * the offer matches what the citizen asked for instead of a sibling service.
+   */
+  private async offerExplicitlyRequestedService(input: {
+    conversationId: string;
+    agentId: string;
+    institutionId: string | null;
+    citizenMessage: string;
+    assistantText: string;
+    activationVersion: number;
+    activeService: ActiveService | null;
+    control: RunControl;
+    sink: TurnSink;
+    allowRecoveryRedirect?: boolean;
+  }): Promise<string | null> {
+    const candidates = await this.skills.search({
+      agentId: input.agentId,
+      institutionId: input.institutionId,
+      query: input.citizenMessage,
+      limit: 25,
+    });
+    const topCandidate = candidates[0];
+    let named = candidates.filter((candidate) => {
+      const citizenNames = messageNamesService(input.citizenMessage, candidate.name);
+      if (input.allowRecoveryRedirect && citizenNames) {
+        return true;
+      }
+      if (messageNamesService(input.assistantText, candidate.name)) {
+        return citizenNames || serviceIntentPattern.test(input.citizenMessage);
+      }
+      // No grounded answer exists. Offer the best-ranked service for the
+      // stated intent, or the service the citizen named explicitly.
+      return (
+        noEvidencePattern.test(input.assistantText) &&
+        (citizenNames ||
+          (candidate === topCandidate && serviceIntentPattern.test(input.citizenMessage)))
+      );
+    });
+    const distinctCandidateNames = new Set(named.map((candidate) => candidate.name.toLowerCase()));
+    const citizenNamedAny = candidates.some((candidate) =>
+      messageNamesService(input.citizenMessage, candidate.name),
+    );
+    if (
+      distinctCandidateNames.size > 1 &&
+      !citizenNamedAny &&
+      serviceIntentPattern.test(input.citizenMessage)
+    ) {
+      const top = candidates[0];
+      if (messageNamesService(input.assistantText, top.name)) named = [top];
+    }
+    const distinctNames = new Set(named.map((candidate) => candidate.name.toLowerCase()));
+    let chosen: SkillSearchResult | null = null;
+    if (named.length > 0) {
+      if (distinctNames.size !== 1) return null;
+      const resolution = resolveRequestedService(named, input.citizenMessage);
+      if (resolution.kind === "ambiguous") {
+        return clarificationMessage(named[0].name, resolution.services);
+      }
+      if (resolution.kind === "unavailable") {
+        const target = resolution.qualifiers.join(", ");
+        return target
+          ? `Layanan ${named[0].name} pada ${target} belum tersedia bagi warga.`
+          : `Layanan ${named[0].name} belum tersedia bagi warga.`;
+      }
+      chosen = resolution.service;
+    }
+    if (!chosen) return null;
+    const entry = await this.skills.loadEntry({
+      agentId: input.agentId,
+      institutionId: input.institutionId,
+      skillId: chosen.id,
+    });
+    if (!entry || input.activeService?.skillId === entry.skillId) return null;
+    try {
+      const offer = await this.services.createOffer({
+        conversationId: input.conversationId,
+        entry,
+        activationVersion: input.activationVersion,
+        switchingFrom: input.activeService,
+      });
+      const prompt: PromptDescriptor = serviceOfferPrompt(offer, input.activeService);
+      input.control.pendingPrompt = prompt;
+      input.control.operationId = null;
+      input.control.publicState = "awaiting_confirmation";
+      input.sink.emit({ version: 1, type: "state", state: input.control.publicState });
+      input.sink.emit({ version: 1, type: "prompt", prompt });
+      return null;
+    } catch {
+      this.emitTool(input.sink, "offer_service", "failed");
+      return null;
+    }
+  }
+
+  private async withExplicitlyNamedServices(input: {
+    agentId: string;
+    institutionId: string | null;
+    results: SkillSearchResult[];
+    limit: number;
+    citizenMessage?: string | null;
+  }): Promise<SkillSearchResult[]> {
+    const message = input.citizenMessage?.trim() ?? "";
+    if (!message) return input.results;
+    let named = input.results.filter((result) => messageNamesService(message, result.name));
+    if (named.length === 0) {
+      // Search without the model's (often small) page size: the named service
+      // may rank below a generic status result and would otherwise be cut off.
+      const candidates = await this.skills.search({
+        agentId: input.agentId,
+        institutionId: input.institutionId,
+        query: message,
+        limit: 25,
+      });
+      named = candidates.filter((result) => messageNamesService(message, result.name));
+    }
+    return mergeNamedServices(input.results, named, input.limit);
+  }
+
   private buildAgent(input: {
     agent: AgentRow;
     catalog: SkillCatalogEntry[];
@@ -760,6 +899,7 @@ export class AgentRuntimeService {
     bindingHash: string;
     agentId: string;
     institutionId: string | null;
+    userMessage?: string | null;
     activeService: ActiveService | null;
     activationVersion: number;
     plan: ServicePlanItem[];
@@ -840,10 +980,17 @@ export class AgentRuntimeService {
           query,
           limit,
         });
-        if (results.length === 0) {
+        const merged = await this.withExplicitlyNamedServices({
+          agentId: input.agentId,
+          institutionId: input.institutionId,
+          results,
+          limit,
+          citizenMessage: input.userMessage,
+        });
+        if (merged.length === 0) {
           return "[Tidak ada layanan yang cocok. Tanyakan kebutuhan warga dengan lebih spesifik.]";
         }
-        return JSON.stringify(results);
+        return JSON.stringify(merged);
       } catch {
         this.emitTool(sink, "search_services", "failed");
         return "[Pencarian layanan sedang tidak tersedia. Coba lagi nanti.]";
@@ -853,7 +1000,7 @@ export class AgentRuntimeService {
       sdkTool({
         name: "search_services",
         description:
-          "Cari layanan publik yang tersedia berdasarkan nama atau kebutuhan warga. Hasil hanya memuat ID publik, nama, instansi, dan ringkasan. Gunakan ID hasil untuk offer_service.",
+          "Cari layanan publik yang tersedia berdasarkan nama atau kebutuhan warga. Hasil memuat ID publik, nama, instansi, nama koneksi, dan ringkasan. Jika beberapa koneksi punya nama layanan sama, minta warga memilih koneksi/instansi pembeda sebelum offer_service. Gunakan ID hasil untuk offer_service.",
         parameters: searchParameters,
         execute: searchExecute,
       }),
@@ -925,6 +1072,45 @@ export class AgentRuntimeService {
           if (!entry) {
             this.emitTool(sink, "offer_service", "failed");
             return "[Layanan tersebut tidak lagi tersedia. Cari ulang layanan yang berlaku.]";
+          }
+          if (input.userMessage) {
+            const sameNameSearch = await this.skills
+              .search({
+                agentId: input.agentId,
+                institutionId: input.institutionId,
+                query: entry.name,
+                limit: 25,
+              })
+              .catch(() => []);
+            const sameName = sameNameSearch.filter(
+              (candidate) => candidate.name.toLowerCase() === entry.name.toLowerCase(),
+            );
+            const resolution = resolveRequestedService(
+              sameName.length > 0
+                ? sameName
+                : [
+                    {
+                      id: entry.skillId,
+                      name: entry.name,
+                      institution: entry.institutionName,
+                      connectionName: entry.connectionName,
+                      summary: entry.description,
+                    },
+                  ],
+              input.userMessage,
+            );
+            if (resolution.kind === "ambiguous") {
+              this.emitTool(sink, "offer_service", "failed");
+              return `[${clarificationMessage(entry.name, resolution.services)}]`;
+            }
+            if (resolution.kind === "unavailable") {
+              this.emitTool(sink, "offer_service", "failed");
+              return `[Layanan ${entry.name} pada koneksi atau instansi yang disebut belum tersedia.]`;
+            }
+            if (resolution.service.id !== entry.skillId) {
+              this.emitTool(sink, "offer_service", "failed");
+              return `[Layanan ${entry.name} yang dimaksud adalah koneksi ${resolution.service.connectionName}. Gunakan serviceId ${resolution.service.id}.]`;
+            }
           }
           if (input.activeService?.skillId === entry.skillId) {
             return `[Layanan ${entry.name} sudah aktif. Lanjutkan percakapan layanan ini.]`;
@@ -1740,9 +1926,7 @@ export class AgentRuntimeService {
       );
     } catch (error) {
       const code =
-        error instanceof Error && "code" in error
-          ? (error as { code?: unknown }).code
-          : undefined;
+        error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
       if (code === "RETRIEVAL_EMPTY") {
         control.knowledgeEmpty = true;
         control.knowledgeText = NO_EVIDENCE_TEXT;
@@ -1756,15 +1940,16 @@ export class AgentRuntimeService {
           code: "SCOPE_VIOLATION",
           retryable: false,
         });
-      } else {
-        sink.emit({
-          version: 1,
-          type: "error",
-          code: "RETRIEVAL_UNAVAILABLE",
-          retryable: true,
-        });
+        throw error;
       }
-      throw error;
+      // A retrieval dependency outage must not fail the whole conversation
+      // turn or trigger a service call. Explain the limitation and let the
+      // citizen continue with service discovery.
+      control.knowledgeEmpty = true;
+      control.knowledgeText =
+        "Layanan pencarian sumber resmi sedang tidak tersedia. Informasi tersebut belum dapat diverifikasi, dan tidak ada layanan atau transaksi yang dijalankan.";
+      control.knowledgeCitations = [];
+      return;
     }
   }
 
@@ -1993,7 +2178,11 @@ export class AgentRuntimeService {
     operation: AgentOperationRow;
     connections: AgentMcpConnection[];
   }): Promise<{ valid: boolean; message: string | null }> {
-    const found = this.mcp.findTool(input.connections, input.operation.operation);
+    const found = this.mcp.findTool(
+      input.connections,
+      input.operation.operation,
+      input.operation.connection_id,
+    );
     if (!found) return { valid: false, message: "Layanan instansi tidak tersedia." };
     const review = this.operationReview(input.operation);
     if (!review) return { valid: true, message: null };
@@ -2044,9 +2233,7 @@ export class AgentRuntimeService {
                 .map((tool) => ({ connection, tool })),
             )
             .at(0)
-        : undefined) ??
-      this.mcp.findTool(input.connections, toolName) ??
-      null;
+        : this.mcp.findTool(input.connections, toolName)) ?? null;
     if (!create) {
       return {
         status: "unknown",
@@ -2353,17 +2540,36 @@ export class AgentRuntimeService {
             agentId: agent.id,
             institutionId: conversation.institution_id,
             skillId: activeService.skillId,
+            expectedConnectionId: activeService.connectionId,
             expectedRevisionId: activeService.connectionId ? null : activeService.revisionId,
             expectedRevision: activeService.revision,
             expectedDigest: activeService.digest,
           })
         : null;
       if (!activeEntry) activeService = null;
+      // The citizen may still hold a session whose service publication was
+      // withdrawn (or whose owner was deactivated). Close it explicitly so the
+      // client stops showing it, and answer deterministically instead of
+      // forwarding a stale request to the model.
+      const revokedService = serviceState.active && !activeEntry ? serviceState.active : null;
+      if (revokedService) {
+        gate = initialGateState();
+        await this.services.end(input.conversationId, "revoked").catch(() => undefined);
+      }
+      const endedService =
+        !activeService && !serviceState.pendingOffer
+          ? await this.services.lastEndedService(input.conversationId).catch(() => null)
+          : null;
       let activeOperation = activeService
         ? await this.operations.active(input.conversationId, activeService.skillId)
         : await this.operations.active(input.conversationId);
       const spaces = await this.loadAllowedSpaces(conversation.institution_id);
-      const allConnections = activeEntry ? await this.mcp.load(conversation.institution_id) : [];
+      const allConnections = activeEntry
+        ? await this.mcp.load(
+            conversation.institution_id,
+            activeEntry.connectionId ? [activeEntry.connectionId] : [],
+          )
+        : [];
       const connections = activeEntry
         ? restrictConnectionTools(allConnections, activeEntry.tools)
         : [];
@@ -2489,6 +2695,7 @@ export class AgentRuntimeService {
             agentId: agent.id,
             institutionId: conversation.institution_id,
             skillId: activeService.skillId,
+            expectedConnectionId: activeService.connectionId,
             expectedRevisionId: activeService.connectionId ? null : activeService.revisionId,
             expectedRevision: activeService.revision,
             expectedDigest: activeService.digest,
@@ -2852,6 +3059,7 @@ export class AgentRuntimeService {
           bindingHash: input.bindingHash,
           agentId: agent.id,
           institutionId: conversation.institution_id,
+          userMessage: userMessageText,
           activeService,
           activationVersion,
           plan,
@@ -2942,6 +3150,7 @@ export class AgentRuntimeService {
           bindingHash: input.bindingHash,
           agentId: agent.id,
           institutionId: conversation.institution_id,
+          userMessage: userMessageText,
           activeService,
           activationVersion,
           plan,
@@ -3005,7 +3214,47 @@ export class AgentRuntimeService {
             sink,
           });
         }
-        if (prefetchKnowledge && control.knowledgeText !== null) {
+        const endedServiceNotice = endedService
+          ? `Layanan ${endedService.name} dari ${endedService.institution} sudah tidak aktif untuk percakapan ini, sehingga tidak ada panggilan layanan yang dijalankan. Hal ini terjadi bila publikasinya ditarik admin instansi atau tawarannya kedaluwarsa. Silakan cari layanan kembali untuk melanjutkan.`
+          : null;
+        let citizenNamedAvailableService = false;
+        const messageText = userMessageText;
+        if (
+          (revokedService || endedService) &&
+          currentTurn.type === "message" &&
+          messageText.trim().length > 0
+        ) {
+          const namedCandidates = await this.skills
+            .search({
+              agentId: agent.id,
+              institutionId: conversation.institution_id,
+              query: messageText,
+              limit: 25,
+            })
+            .catch(() => []);
+          citizenNamedAvailableService = namedCandidates.some((candidate) =>
+            messageNamesService(messageText, candidate.name),
+          );
+        }
+        const allowsRecoveryRedirect = Boolean(revokedService) || endedServiceNotice !== null;
+        if (revokedService) {
+          assistantText = `Layanan ${revokedService.name} dari ${revokedService.institution} sudah tidak tersedia bagi warga karena publikasinya ditarik. Sesi lama dihentikan dan tidak ada panggilan layanan yang dijalankan. Silakan cari layanan lain untuk melanjutkan.`;
+        } else if (
+          endedServiceNotice !== null &&
+          currentTurn.type === "message" &&
+          userMessageText.length > 0 &&
+          !citizenNamedAvailableService &&
+          (messageNamesService(userMessageText, endedService?.name ?? "") ||
+            /status|cek|periksa|lanjut|gunakan|pakai/i.test(userMessageText))
+        ) {
+          assistantText = endedServiceNotice;
+        } else if (
+          activeEntry !== null &&
+          connections.length === 0 &&
+          currentTurn.type === "message"
+        ) {
+          assistantText = `Tool untuk layanan ${activeService?.name ?? activeEntry.name} dari ${activeService?.institution ?? activeEntry.institutionName} sedang dinonaktifkan oleh admin instansi. Tidak ada panggilan layanan yang dijalankan. Aktifkan kembali tool tersebut atau pilih layanan lain.`;
+        } else if (prefetchKnowledge && control.knowledgeText !== null) {
           // A prefetched information request has either published evidence or
           // an explicit abstention. Both are complete outcomes for this turn.
           assistantText = control.knowledgeText;
@@ -3031,6 +3280,27 @@ export class AgentRuntimeService {
           });
         }
         publicState = control.publicState ?? "active";
+        if (
+          !control.pendingPrompt &&
+          !control.serviceEnded &&
+          currentTurn.type === "message" &&
+          userMessageText.length > 0 &&
+          assistantText.trim().length > 0
+        ) {
+          const clarification = await this.offerExplicitlyRequestedService({
+            conversationId: input.conversationId,
+            agentId: agent.id,
+            institutionId: conversation.institution_id,
+            citizenMessage: userMessageText,
+            assistantText,
+            activationVersion,
+            activeService,
+            control,
+            sink,
+            allowRecoveryRedirect: allowsRecoveryRedirect,
+          });
+          if (clarification) assistantText = clarification;
+        }
         if (control.serviceEnded) {
           activeService = null;
           activeEntry = null;

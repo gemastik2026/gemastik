@@ -1,0 +1,21 @@
+PEMKAB BOJONEGORO
+Beranda
+Berita
+Profil
+Informasi
+Agenda
+Regulasi
+Media Center
+Web GIS City
+ID/EN
+
+SELAMAT DATANG DI SITUS RESMI
+
+PEMKAB BOJONEGORO
+Gov-Agent
+
+Saya ingin cek Status Loket Uji.
+
+Ada beberapa layanan Status Loket Uji yang tersedia: Status Loket Uji pada koneksi QA-1505-R2-Melati (Dukcapil); Status Loket Uji pada koneksi QA-1505-R2-Kenanga (DPMPTSP). Sebutkan nama koneksi atau instansi yang Anda maksud agar saya dapat menawarkan layanan yang tepat.
+
+0/500
