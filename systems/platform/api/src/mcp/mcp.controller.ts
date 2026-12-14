@@ -7,12 +7,14 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   ParseUUIDPipe,
 } from "@nestjs/common";
 import {
   IsBoolean,
   IsIn,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
@@ -58,15 +60,28 @@ class CreateOwnedConnectionDto extends CreateConnectionDto {
   @IsOptional()
   @IsUUID()
   institutionId?: string;
+
+  @IsOptional()
+  @IsIn(["platform", "institution"])
+  ownerScope?: "platform" | "institution";
+}
+
+class PublicationDto {
+  @IsBoolean()
+  published!: boolean;
+
+  @IsOptional()
+  @IsInt()
+  expectedDiscoveryRevision?: number;
+
+  @IsOptional()
+  @IsInt()
+  expectedPublishedRevision?: number;
 }
 
 class ToolActiveDto {
   @IsBoolean()
   isActive!: boolean;
-
-  @IsOptional()
-  @IsUUID()
-  connectionId?: string;
 }
 
 class SkillActiveDto {
@@ -158,6 +173,12 @@ export class McpManagementController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const scope = this.scope(actor, slug);
+    if (slug !== undefined && (body.institutionId || body.ownerScope === "platform")) {
+      throw new AppError(400, "MCP_OWNER_FORBIDDEN");
+    }
+    if (slug === undefined && !body.institutionId && body.ownerScope !== "platform") {
+      throw new AppError(400, "MCP_OWNER_REQUIRED");
+    }
     const institution =
       slug === undefined
         ? await this.mcp.resolveInstitution(body.institutionId)
@@ -222,19 +243,36 @@ export class McpManagementController {
     return this.mcp.testConnection({ ...this.scope(actor, slug), connectionId });
   }
 
-  @Post("tools/:toolId/active")
+  @Put("connections/:connectionId/publication")
+  setPublication(
+    @Param("slug") slug: string | undefined,
+    @Param("connectionId", ParseUUIDPipe) connectionId: string,
+    @Body() body: PublicationDto,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.mcp.setPublication({
+      ...this.scope(actor, slug),
+      connectionId,
+      published: body.published,
+      expectedDiscoveryRevision: body.expectedDiscoveryRevision,
+      expectedPublishedRevision: body.expectedPublishedRevision,
+    });
+  }
+
+  @Post("connections/:connectionId/tools/:toolId/active")
   @HttpCode(200)
   setActive(
     @Param("slug") slug: string | undefined,
+    @Param("connectionId", ParseUUIDPipe) connectionId: string,
     @Param("toolId", ParseUUIDPipe) toolId: string,
     @Body() body: ToolActiveDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     return this.mcp.setToolActive({
       ...this.scope(actor, slug),
+      connectionId,
       toolId,
       isActive: body.isActive,
-      connectionId: body.connectionId,
     });
   }
 
@@ -255,15 +293,21 @@ export class McpManagementController {
     });
   }
 
-  @Post("tools/:toolId/test")
+  @Post("connections/:connectionId/tools/:toolId/test")
   @HttpCode(200)
   testTool(
     @Param("slug") slug: string | undefined,
+    @Param("connectionId", ParseUUIDPipe) connectionId: string,
     @Param("toolId", ParseUUIDPipe) toolId: string,
     @Body() body: CallToolDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.mcp.testTool({ ...this.scope(actor, slug), toolId, args: body.arguments });
+    return this.mcp.testTool({
+      ...this.scope(actor, slug),
+      connectionId,
+      toolId,
+      args: body.arguments,
+    });
   }
 }
 
@@ -291,7 +335,7 @@ export class McpController {
     @Body() body: CallToolDto,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    const { membership } = requireWorkspace(actor, slug);
+    const { membership } = requireInstitutionAdmin(actor, slug);
     return this.mcp.callToolById({
       institutionId: membership.institutionId,
       toolId,

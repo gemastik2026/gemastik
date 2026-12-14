@@ -10,6 +10,7 @@ import {
   RemoteSkillSection,
 } from "@/components/mcp/connection-detail-sections";
 import { ToolTable } from "@/components/mcp/tool-table";
+import { PublicationControls } from "@/components/mcp/publication-controls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +30,7 @@ import {
   discoverToolsAction,
   healthCheckAction,
   saveConnectionAction,
+  setPublicationAction,
   setToolActiveAction,
   deleteConnectionAction,
   testToolAction,
@@ -78,6 +80,25 @@ export default async function PlatformMcpConnectionPage({
         >
           <Button type="submit">Jalankan discovery</Button>
         </form>
+        <PublicationControls
+          isPublished={Boolean(connection.publication?.isPublished)}
+          publishedRevision={connection.publication?.publishedRevision ?? null}
+          discoveryRevision={connection.discoveryRevision}
+          hasActiveTools={(connection.counts?.activeTools ?? 0) > 0}
+          onPublish={async () => {
+            "use server";
+            return setPublicationAction(connection.id, true, connection.discoveryRevision);
+          }}
+          onUnpublish={async () => {
+            "use server";
+            return setPublicationAction(
+              connection.id,
+              false,
+              connection.discoveryRevision,
+              connection.publication?.publishedRevision ?? undefined,
+            );
+          }}
+        />
         <AlertDialog>
           <AlertDialogTrigger render={<Button variant="destructive" />}>
             Hapus koneksi
@@ -98,7 +119,7 @@ export default async function PlatformMcpConnectionPage({
                   await deleteConnectionAction(connection.id);
                 }}
               >
-                <AlertDialogAction render={<Button type="submit" variant="destructive" />}>
+                <AlertDialogAction type="submit" variant="destructive">
                   Hapus koneksi
                 </AlertDialogAction>
               </form>
@@ -112,6 +133,7 @@ export default async function PlatformMcpConnectionPage({
         <ConnectionForm
           connection={connection}
           allowReferenceAdapter={process.env.NODE_ENV === "development"}
+          ownerName={connection.owner.institutionName ?? "Platform"}
           onSubmit={saveConnectionAction}
         />
       </ConnectionEditSection>
@@ -119,6 +141,7 @@ export default async function PlatformMcpConnectionPage({
         <>
           <ToolTable
             tools={tools}
+            connectionId={connection.id}
             onSetActive={setToolActiveAction.bind(null, connection.id)}
             onTest={testToolAction}
           />

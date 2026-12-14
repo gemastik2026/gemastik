@@ -1,0 +1,42 @@
+{
+  "dukcapil-search-PPID": {
+    "url": "http://localhost:3000/workspace/dukcapil/mcp?search=PPID&health=",
+    "rows": []
+  },
+  "dukcapil-search-DPMPTSP": {
+    "url": "http://localhost:3000/workspace/dukcapil/mcp?search=DPMPTSP&health=",
+    "rows": []
+  },
+  "dukcapil-search-Dukcapil": {
+    "url": "http://localhost:3000/workspace/dukcapil/mcp?search=Dukcapil&health=",
+    "rows": [
+      "Dukcapil\tDukcapil · Aktif\thttp://dukcapil-mcp-server:8101/mcp\t16/16 tool · 4/4 skill\t\nSehat\tTerbit r13\t14 Des 2026, 18.17\tKelola"
+    ]
+  },
+  "dukcapil-search-Antrean": {
+    "url": "http://localhost:3000/workspace/dukcapil/mcp?search=Antrean&health=",
+    "rows": [
+      "Antrean\tDukcapil · Aktif\thttp://dukcapil-mcp-server:8101/mcp\t16/16 tool · 4/4 skill\t\nSehat\tTerbit r1\t14 Des 2026, 17.25\tKelola"
+    ]
+  },
+  "dukcapil-logs": [],
+  "dpmptsp-search-PPID": {
+    "url": "http://localhost:3000/workspace/dpmptsp/mcp?search=PPID&health=",
+    "rows": []
+  },
+  "dpmptsp-search-DPMPTSP": {
+    "url": "http://localhost:3000/workspace/dpmptsp/mcp?search=DPMPTSP&health=",
+    "rows": [
+      "DPMPTSP\tDPMPTSP · Aktif\thttp://dpmptsp-mcp-server:8201/mcp\t16/16 tool · 4/4 skill\t\nSehat\tTerbit r10\t13 Des 2026, 15.26\tKelola"
+    ]
+  },
+  "dpmptsp-search-Dukcapil": {
+    "url": "http://localhost:3000/workspace/dpmptsp/mcp?search=Dukcapil&health=",
+    "rows": []
+  },
+  "dpmptsp-search-Antrean": {
+    "url": "http://localhost:3000/workspace/dpmptsp/mcp?search=Antrean&health=",
+    "rows": []
+  },
+  "dpmptsp-logs": []
+}

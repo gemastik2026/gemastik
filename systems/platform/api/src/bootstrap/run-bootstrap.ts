@@ -128,7 +128,7 @@ async function main() {
               adminId,
               institutionId,
               config.BOOTSTRAP_INSTITUTION_SLUG,
-              "PPID Adapter",
+              config.BOOTSTRAP_INSTITUTION_NAME,
               config.BOOTSTRAP_MCP_ENDPOINT,
             ],
           );

@@ -27,6 +27,7 @@ export type SkillCatalogEntry = {
   resources: SkillResource[];
   origin: "mcp";
   connectionId: string;
+  connectionName: string;
   uri: string;
   digest: string;
   revision: number;
@@ -37,17 +38,21 @@ export type SkillCatalogEntry = {
 /**
  * Public projection returned to the model (and the search endpoint). Resource
  * URIs, revisions, connection identities, and tool names stay server-side.
+ * The connection display name is public so same-named services from two
+ * connections can be told apart in an offer card.
  */
 export type SkillSearchResult = {
   id: string;
   name: string;
   institution: string;
+  connectionName: string;
   summary: string;
 };
 
 type McpSkillRow = {
   id: string;
   connection_id: string;
+  connection_name: string;
   uri: string;
   name: string;
   description: string;
@@ -64,12 +69,6 @@ type McpSkillRow = {
   institution_name: string | null;
 };
 
-type PermissionRow = {
-  connection_id: string;
-  tool_name: string;
-  is_shared: boolean;
-};
-
 type DerivedPermissionRow = {
   name: string;
   is_shared: boolean;
@@ -80,6 +79,7 @@ type SearchRow = {
   name: string;
   description: string;
   institution_name: string | null;
+  connection_name: string;
 };
 
 const SEARCH_STOPWORDS = new Set([
@@ -138,18 +138,173 @@ export function relevanceScore(input: {
   tokens: string[];
   name: string;
   description: string;
+  institution?: string;
+  connectionName?: string;
 }): number {
   const phrase = input.query.toLowerCase().trim();
   const name = input.name.toLowerCase();
   const description = input.description.toLowerCase();
+  const institution = (input.institution ?? "").toLowerCase();
+  const connectionName = (input.connectionName ?? "").toLowerCase();
   let score = 0;
   if (phrase && name.includes(phrase)) score += 12;
   if (phrase && description.includes(phrase)) score += 6;
+  if (phrase && connectionName.includes(phrase)) score += 6;
+  if (phrase && institution.includes(phrase)) score += 6;
   for (const token of input.tokens) {
     if (name.includes(token)) score += 3;
     if (description.includes(token)) score += 1;
+    if (connectionName.includes(token)) score += 2;
+    if (institution.includes(token)) score += 2;
   }
   return score;
+}
+
+/**
+ * True when the citizen's message mentions the service name as a whole word,
+ * e.g. "melalui Fixture A" names "Fixture A" but not "Fixtures".
+ */
+export function messageNamesService(message: string | undefined, serviceName: string): boolean {
+  const text = message?.trim().toLowerCase() ?? "";
+  const name = serviceName.trim().toLowerCase();
+  if (!text || !name) return false;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
+}
+
+/** Put explicitly named services first and never drop them, even when the
+ * caller asked for a smaller page. */
+export function mergeNamedServices(
+  results: SkillSearchResult[],
+  named: SkillSearchResult[],
+  limit: number,
+): SkillSearchResult[] {
+  if (named.length === 0) return results;
+  const seen = new Set<string>();
+  return [...named, ...results]
+    .filter((result) => {
+      if (seen.has(result.id)) return false;
+      seen.add(result.id);
+      return true;
+    })
+    .slice(0, Math.max(limit, named.length));
+}
+
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function stripNegatedTerms(message: string): string {
+  return message.replace(/\b(?:bukan|jangan|tidak)\s+[a-z0-9-]+\b/gi, " ");
+}
+
+function serviceMatchesTerm(service: SkillSearchResult, term: string): boolean {
+  const normalized = normalizeText(term).trim();
+  if (!normalized) return false;
+  const fields = [service.name, service.institution, service.summary, service.connectionName].map(
+    normalizeText,
+  );
+  return fields.some((field) => messageNamesService(field, normalized));
+}
+
+function extractExplicitQualifiers(message: string): string[] {
+  const cleaned = stripNegatedTerms(message);
+  const qualifiers: string[] = [];
+  const pattern = /\b(?:di|pada|koneksi|instansi)\s+([A-Za-z0-9][A-Za-z0-9-]{2,})\b/gi;
+  for (const match of cleaned.matchAll(pattern)) {
+    const token = match[1];
+    const lower = token.toLowerCase();
+    if (
+      ["sini", "sana", "aplikasi", "web", "situs", "layanan", "loket", "halaman"].includes(lower)
+    ) {
+      continue;
+    }
+    if (!qualifiers.some((existing) => existing.toLowerCase() === lower)) qualifiers.push(token);
+  }
+  return qualifiers;
+}
+
+export type RequestedServiceResolution =
+  | { kind: "selected"; service: SkillSearchResult }
+  | { kind: "ambiguous"; services: SkillSearchResult[] }
+  | { kind: "unavailable"; qualifiers: string[] };
+
+/**
+ * Resolve which of several same-named public services the citizen means.
+ * Connection display label and institution are the public disambiguators; the
+ * revision number is never used because a newer revision says nothing about
+ * which institution or connection the citizen asked for.
+ */
+export function resolveRequestedService(
+  services: SkillSearchResult[],
+  message: string,
+): RequestedServiceResolution {
+  if (services.length === 0) return { kind: "unavailable", qualifiers: [] };
+  const cleaned = stripNegatedTerms(message);
+  const qualifiers = extractExplicitQualifiers(message);
+  let pool = services;
+  if (qualifiers.length > 0) {
+    pool = services.filter((service) =>
+      qualifiers.every((qualifier) => serviceMatchesTerm(service, qualifier)),
+    );
+    if (pool.length === 0) return { kind: "unavailable", qualifiers };
+  }
+  if (pool.length === 1) return { kind: "selected", service: pool[0] };
+  const connectionMatches = pool.filter((service) => {
+    const name = service.connectionName;
+    if (!name) return false;
+    const segments = name
+      .split(/[^A-Za-z0-9]+/)
+      .filter((segment) => segment.length >= 4 && !/^\d+$/.test(segment));
+    return (
+      messageNamesService(cleaned, name) ||
+      segments.some((segment) => messageNamesService(cleaned, segment))
+    );
+  });
+  if (connectionMatches.length === 1) {
+    return { kind: "selected", service: connectionMatches[0] };
+  }
+  if (connectionMatches.length > 1) pool = connectionMatches;
+  const institutionMatches = pool.filter((service) =>
+    messageNamesService(cleaned, service.institution),
+  );
+  if (institutionMatches.length === 1) {
+    return { kind: "selected", service: institutionMatches[0] };
+  }
+  if (institutionMatches.length > 1) pool = institutionMatches;
+  if (pool.length === 1) return { kind: "selected", service: pool[0] };
+  // Legacy installations can expose the exact same service descriptor from two
+  // connections of one institution (for example Antrean and Dukcapil). They
+  // are interchangeable public duplicates, so pick a stable canonical one
+  // instead of forcing the citizen to choose between identical labels.
+  const signatures = new Set(
+    pool.map((service) =>
+      [service.name, service.institution, service.summary].map(normalizeText).join("\u0000"),
+    ),
+  );
+  if (signatures.size === 1) {
+    const canonical = [...pool].sort(
+      (left, right) =>
+        left.connectionName.localeCompare(right.connectionName, "id") ||
+        left.id.localeCompare(right.id),
+    )[0];
+    return { kind: "selected", service: canonical };
+  }
+  return { kind: "ambiguous", services: pool };
+}
+
+export function clarificationMessage(serviceName: string, services: SkillSearchResult[]): string {
+  const labels = services
+    .map((service) =>
+      service.connectionName
+        ? `${service.name} pada koneksi ${service.connectionName} (${service.institution})`
+        : `${service.name} (${service.institution})`,
+    )
+    .join("; ");
+  return `Ada beberapa layanan ${serviceName} yang tersedia: ${labels}. Sebutkan nama koneksi atau instansi yang Anda maksud agar saya dapat menawarkan layanan yang tepat.`;
 }
 
 @Injectable()
@@ -179,28 +334,29 @@ export class SkillRuntimeLoader {
     const patterns = tokens.length > 0 ? tokens.map(likePattern) : [likePattern(phrase)];
     const limit = Math.min(Math.max(input.limit ?? 10, 1), 25);
     const rows = await this.dataSource.query<SearchRow[]>(
-      `select distinct on (s.id) s.id, s.name, s.description,
-              coalesce(i.name, c.name) as institution_name
-         from public.mcp_skills s
-         join public.mcp_connections c on c.id = s.connection_id
-         left join public.institutions i on i.id = c.institution_id
+      `select distinct on (s.id) s.id, sr.name, sr.description,
+              coalesce(i.name, c.name) as institution_name,
+              c.name as connection_name
+         from public.mcp_skill_revisions sr
+         join public.mcp_skills s on s.id = sr.skill_id
+         join public.mcp_runtime_connections c on c.id = s.connection_id
+         join public.institutions i on i.id = c.institution_id
         where s.is_active
-          and s.revision = c.discovery_revision
-          and (
-            c.owner_scope = 'platform'
-            or ($1::uuid is null and (i.status is null or i.status = 'active'))
-            or c.institution_id = $1
-          )
+          and not s.admin_disabled
+          and sr.revision = c.published_revision
+          and ($1::uuid is null or c.institution_id = $1)
           and (
             $2::text = '%%'
             or exists (
               select 1
                 from unnest($3::text[]) as term(pattern)
-               where s.name ilike term.pattern
-                  or s.description ilike term.pattern
+               where sr.name ilike term.pattern
+                  or sr.description ilike term.pattern
+                  or c.name ilike term.pattern
+                  or i.name ilike term.pattern
             )
           )
-        order by s.id, s.name
+        order by s.id, sr.name
         limit 200`,
       [input.institutionId, `%${phrase.replace(/[\\%_]/g, "\\$&")}%`, patterns],
     );
@@ -212,6 +368,8 @@ export class SkillRuntimeLoader {
           tokens,
           name: row.name,
           description: row.description,
+          institution: row.institution_name ?? undefined,
+          connectionName: row.connection_name,
         }),
       }))
       .filter((candidate) => candidate.score > 0)
@@ -226,6 +384,7 @@ export class SkillRuntimeLoader {
         id: row.id,
         name: row.name,
         institution: row.institution_name ?? "Platform",
+        connectionName: row.connection_name,
         summary: row.description,
       }));
   }
@@ -239,33 +398,34 @@ export class SkillRuntimeLoader {
     agentId: string;
     institutionId: string | null;
     skillId: string;
+    expectedConnectionId?: string | null;
     expectedRevisionId?: string | null;
     expectedRevision?: number | null;
     expectedDigest?: string | null;
   }): Promise<SkillCatalogEntry | null> {
     const remote = await this.dataSource.query<McpSkillRow[]>(
-      `select s.id, s.connection_id, s.uri, s.name, s.description, s.instructions,
-              s.digest, s.revision, s.resources,
+      `select s.id, s.connection_id, c.name as connection_name, sr.uri, sr.name, sr.description,
+              sr.instructions, sr.digest, sr.revision, sr.resources,
               coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
-         join public.mcp_connections c on c.id = s.connection_id
-         left join public.institutions i on i.id = c.institution_id
+         join public.mcp_skill_revisions sr on sr.skill_id = s.id
+         join public.mcp_runtime_connections c on c.id = s.connection_id
+         join public.institutions i on i.id = c.institution_id
         where s.id = $1
           and s.is_active
-          and s.revision = c.discovery_revision
-          and (
-            c.owner_scope = 'platform'
-            or ($2::uuid is null and (i.status is null or i.status = 'active'))
-            or c.institution_id = $2
-          )
-          and ($3::integer is null or s.revision = $3)
-          and ($4::text is null or $4::text = '' or s.digest = $4)
+          and not s.admin_disabled
+          and sr.revision = c.published_revision
+          and ($2::uuid is null or c.institution_id = $2)
+          and ($5::uuid is null or c.id = $5)
+          and ($3::integer is null or sr.revision = $3)
+          and ($4::text is null or $4::text = '' or sr.digest = $4)
         limit 1`,
       [
         input.skillId,
         input.institutionId,
         input.expectedRevision ?? null,
         input.expectedDigest ?? null,
+        input.expectedConnectionId ?? null,
       ],
     );
     if (remote[0]) return this.remoteEntry(remote[0]);
@@ -282,69 +442,55 @@ export class SkillRuntimeLoader {
     institutionId: string | null;
   }): Promise<SkillCatalogEntry[]> {
     const remote = await this.dataSource.query<McpSkillRow[]>(
-      `select s.id, s.connection_id, s.uri, s.name, s.description, s.instructions,
-              s.digest, s.revision, s.resources,
+      `select s.id, s.connection_id, c.name as connection_name, sr.uri, sr.name, sr.description,
+              sr.instructions, sr.digest, sr.revision, sr.resources,
               coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
-         join public.mcp_connections c on c.id = s.connection_id
-         left join public.institutions i on i.id = c.institution_id
+         join public.mcp_skill_revisions sr on sr.skill_id = s.id
+         join public.mcp_runtime_connections c on c.id = s.connection_id
+         join public.institutions i on i.id = c.institution_id
         where s.is_active
-          and s.revision = c.discovery_revision
-          and (
-            c.owner_scope = 'platform'
-            or ($1::uuid is null and (i.status is null or i.status = 'active'))
-            or c.institution_id = $1
-          )
-        order by s.name, s.uri`,
+          and not s.admin_disabled
+          and sr.revision = c.published_revision
+          and ($1::uuid is null or c.institution_id = $1)
+        order by sr.name, sr.uri`,
       [input.institutionId],
     );
     return Promise.all(remote.map((row) => this.remoteEntry(row)));
   }
 
   private async remoteEntry(row: McpSkillRow): Promise<SkillCatalogEntry> {
-    const stored = await this.dataSource
-      .query<PermissionRow[]>(
-        `select connection_id, tool_name, is_shared
-           from public.skill_tool_permissions
-          where skill_id = $1 and revision_id = $1
-          order by tool_name`,
-        [row.id],
+    // Derive grants from the published revision of this exact connection. The
+    // stored permission table follows the newest draft revision, so using it
+    // here would let an unpublished discovery widen a published service.
+    const derived = await this.dataSource
+      .query<DerivedPermissionRow[]>(
+        `select t.name,
+                (coalesce(t.capability_metadata->>'gov.gemastik/skillUri', '') = ''
+                 and jsonb_typeof(t.capability_metadata->'gov.gemastik/skillUri') is distinct from 'array') as is_shared
+           from public.mcp_tools t
+           join public.mcp_connections c on c.id = t.connection_id
+          where t.connection_id = $1
+            and t.is_active
+            and not t.admin_disabled
+            and t.discovery_revision = c.published_revision
+            and (
+              coalesce(t.capability_metadata->>'gov.gemastik/skillUri', '') = ''
+              or t.capability_metadata->>'gov.gemastik/skillUri' = $2
+              or (
+                jsonb_typeof(t.capability_metadata->'gov.gemastik/skillUri') = 'array'
+                and t.capability_metadata->'gov.gemastik/skillUri' ? $2
+              )
+            )
+          order by t.name`,
+        [row.connection_id, row.uri],
       )
-      .catch(() => [] as PermissionRow[]);
-    let permissions: SkillToolPermission[] = stored.map((permission) => ({
-      connectionId: permission.connection_id,
-      toolName: permission.tool_name,
+      .catch(() => [] as DerivedPermissionRow[]);
+    const permissions: SkillToolPermission[] = derived.map((permission) => ({
+      connectionId: row.connection_id,
+      toolName: permission.name,
       shared: permission.is_shared,
     }));
-    if (permissions.length === 0) {
-      const derived = await this.dataSource
-        .query<DerivedPermissionRow[]>(
-          `select t.name,
-                  (coalesce(t.capability_metadata->>'gov.gemastik/skillUri', '') = ''
-                   and jsonb_typeof(t.capability_metadata->'gov.gemastik/skillUri') is distinct from 'array') as is_shared
-             from public.mcp_tools t
-             join public.mcp_connections c on c.id = t.connection_id
-            where t.connection_id = $1
-              and t.is_active
-              and t.discovery_revision = c.discovery_revision
-              and (
-                coalesce(t.capability_metadata->>'gov.gemastik/skillUri', '') = ''
-                or t.capability_metadata->>'gov.gemastik/skillUri' = $2
-                or (
-                  jsonb_typeof(t.capability_metadata->'gov.gemastik/skillUri') = 'array'
-                  and t.capability_metadata->'gov.gemastik/skillUri' ? $2
-                )
-              )
-            order by t.name`,
-          [row.connection_id, row.uri],
-        )
-        .catch(() => [] as DerivedPermissionRow[]);
-      permissions = derived.map((permission) => ({
-        connectionId: row.connection_id,
-        toolName: permission.name,
-        shared: permission.is_shared,
-      }));
-    }
     return {
       skillId: row.id,
       // Remote revisions keep the stable catalogue row id so an offer can be
@@ -365,6 +511,7 @@ export class SkillRuntimeLoader {
         : [],
       origin: "mcp" as const,
       connectionId: row.connection_id,
+      connectionName: row.connection_name,
       uri: row.uri,
       digest: row.digest,
       revision: row.revision,

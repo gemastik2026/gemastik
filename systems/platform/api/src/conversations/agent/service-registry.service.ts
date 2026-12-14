@@ -21,6 +21,7 @@ export type PendingServiceOffer = {
   revisionId: string;
   connectionId: string | null;
   serviceName: string;
+  connectionName: string;
   institution: string;
   summary: string;
   activationVersion: number;
@@ -69,6 +70,7 @@ type OfferRow = {
   skill_id: string;
   revision_id: string;
   connection_id: string | null;
+  connection_name: string | null;
   service_name: string;
   institution_name: string;
   summary: string;
@@ -122,6 +124,7 @@ export function serviceOfferPrompt(
     offerId: offer.offerId,
     serviceId: offer.skillId,
     serviceName: offer.serviceName,
+    connectionName: offer.connectionName,
     institution: offer.institution,
     summary: offer.summary,
     switchingFrom: active?.name ?? null,
@@ -132,6 +135,34 @@ export function serviceOfferPrompt(
 @Injectable()
 export class ServiceRegistryService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  /**
+   * The most recent service this conversation activated and that is no longer
+   * active. Publication withdrawal and owner deactivation end the session
+   * immediately, so this lets the next turn explain why the service vanished
+   * instead of answering as if the citizen never chose one.
+   */
+  async lastEndedService(
+    conversationId: string,
+  ): Promise<{ name: string; institution: string } | null> {
+    const rows = await this.dataSource.query<
+      Array<{ service_name: string; institution_name: string }>
+    >(
+      `select o.service_name, o.institution_name
+         from public.agent_service_offers o
+         join public.agent_service_sessions s on s.conversation_id = o.conversation_id
+        where o.conversation_id = $1
+          and o.state = 'accepted'
+          and s.active_skill_id is null
+          and s.end_reason = 'revoked'
+          and o.decided_at > now() - interval '30 minutes'
+        order by o.decided_at desc
+        limit 1`,
+      [conversationId],
+    );
+    const row = rows.at(0);
+    return row ? { name: row.service_name, institution: row.institution_name } : null;
+  }
 
   async loadState(conversationId: string): Promise<ServiceState> {
     const [sessions, offers] = await Promise.all([
@@ -145,10 +176,12 @@ export class ServiceRegistryService {
         [conversationId],
       ),
       this.dataSource.query<OfferRow[]>(
-        `select id, skill_id, revision_id, connection_id, service_name,
-                institution_name, summary, activation_version, expires_at
-           from public.agent_service_offers
-          where conversation_id = $1 and state = 'pending'
+        `select o.id, o.skill_id, o.revision_id, o.connection_id,
+                c.name as connection_name, o.service_name,
+                o.institution_name, o.summary, o.activation_version, o.expires_at
+           from public.agent_service_offers o
+           left join public.mcp_connections c on c.id = o.connection_id
+          where o.conversation_id = $1 and o.state = 'pending'
           limit 1`,
         [conversationId],
       ),
@@ -176,6 +209,7 @@ export class ServiceRegistryService {
             revisionId: offer.revision_id,
             connectionId: offer.connection_id,
             serviceName: offer.service_name,
+            connectionName: offer.connection_name ?? "Koneksi",
             institution: offer.institution_name,
             summary: offer.summary,
             activationVersion: offer.activation_version,
@@ -219,6 +253,7 @@ export class ServiceRegistryService {
       revisionId: offer.revision_id,
       connectionId: offer.connection_id,
       serviceName: offer.service_name,
+      connectionName: input.entry.connectionName,
       institution: offer.institution_name,
       summary: offer.summary,
       activationVersion: offer.activation_version,
@@ -254,12 +289,15 @@ export class ServiceRegistryService {
     };
   }
 
-  async end(conversationId: string): Promise<number> {
-    const rows = await this.dataSource.query<Array<{ end_agent_service: number }>>(
-      `select public.end_agent_service($1::uuid) as end_agent_service`,
-      [conversationId],
+  async end(
+    conversationId: string,
+    reason: "voluntary" | "revoked" = "voluntary",
+  ): Promise<number> {
+    const rows = await this.dataSource.query<Array<{ end_agent_service_with_reason: number }>>(
+      `select public.end_agent_service_with_reason($1::uuid, $2::text) as end_agent_service_with_reason`,
+      [conversationId, reason],
     );
-    return rows.at(0)?.end_agent_service ?? 0;
+    return rows.at(0)?.end_agent_service_with_reason ?? 0;
   }
 
   async loadPlan(conversationId: string): Promise<ServicePlanItem[]> {

@@ -70,6 +70,14 @@ async function removeExisting() {
 }
 
 async function createConnection() {
+  const institutions = await adminRequest("/platform/institutions");
+  if (!institutions.ok) throw new Error(`institutions ${institutions.status}`);
+  const bodyInstitutions = await institutions.json();
+  const list = Array.isArray(bodyInstitutions)
+    ? bodyInstitutions
+    : (bodyInstitutions.institutions ?? []);
+  const institution = list.find((entry) => entry.slug === "ppid");
+  if (!institution) throw new Error("PPID institution missing");
   const response = await adminRequest("/platform/mcp/connections", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -78,11 +86,23 @@ async function createConnection() {
       endpoint: env.PPID_ADAPTER_ENDPOINT || "http://ppid-mcp-server:8001/mcp",
       authType: "bearer_token",
       bearerToken: env.PPID_ADAPTER_BEARER_TOKEN || env.PPID_MCP_ACCESS_TOKEN,
+      ownerScope: "institution",
+      institutionId: institution.id,
     }),
   });
   if (!response.ok) throw new Error(`create ${response.status} ${await response.text()}`);
   const body = await response.json();
   return body.connection ?? body;
+}
+
+async function publishConnection(connectionId, revision) {
+  const response = await adminRequest(`/platform/mcp/connections/${connectionId}/publication`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ published: true, expectedDiscoveryRevision: revision }),
+  });
+  if (!response.ok) throw new Error(`publish ${response.status} ${await response.text()}`);
+  return response.json();
 }
 
 async function discover(connectionId) {
@@ -120,7 +140,6 @@ await db.connect();
 
 let connectionId = null;
 let conversationId = null;
-let suspendedConnectionId = null;
 const startedAt = new Date().toISOString();
 try {
   mkdirSync(EVIDENCE, { recursive: true });
@@ -134,24 +153,8 @@ try {
   });
 
   // The shared PPID server publishes the same tool names as the existing
-  // connection. Qualified names are unique while active, so the original
-  // connection's tools are suspended only for the duration of this isolated
-  // discovery test and restored in the cleanup block.
-  const original = (
-    await db.query(
-      `select id from public.mcp_connections
-        where endpoint ilike '%ppid-mcp-server%' and id <> $1
-        order by created_at limit 1`,
-      [connectionId],
-    )
-  ).rows[0];
-  suspendedConnectionId = original?.id ?? null;
-  if (suspendedConnectionId) {
-    await db.query(`update public.mcp_tools set is_active = false where connection_id = $1`, [
-      suspendedConnectionId,
-    ]);
-  }
-
+  // connection. Each connection keeps its own published revision; both can be
+  // active at the same time without a qualified-name collision.
   const discovery = await discover(connectionId);
   const tools = discovery.tools ?? discovery.result?.tools ?? [];
   const skills = discovery.skills ?? discovery.result?.skills ?? [];
@@ -161,6 +164,10 @@ try {
       skills.some((skill) => skill.uri === "skill://ppid/status-ppid/SKILL.md"),
     { tools: tools.length, skills: skills.length },
   );
+  await publishConnection(connectionId, discovery.revision);
+  record("Koneksi baru dipublikasikan langsung oleh admin instansi", true, {
+    revision: discovery.revision,
+  });
 
   const catalog = await listConnections();
   record(
@@ -266,25 +273,6 @@ try {
       await adminRequest(`/platform/mcp/connections/${connectionId}`, { method: "DELETE" });
     } catch {
       // best-effort cleanup
-    }
-  }
-  if (suspendedConnectionId) {
-    const restore = new pg.Client({
-      connectionString: `postgres://${PLATFORM_DB.user}:${PLATFORM_DB.password}@${PLATFORM_DB.host}:${PLATFORM_DB.port}/${PLATFORM_DB.database}`,
-    });
-    try {
-      await restore.connect();
-      await restore.query(
-        `update public.mcp_tools set is_active = true
-          where connection_id = $1 and discovery_revision = (
-            select discovery_revision from public.mcp_connections where id = $1
-          )`,
-        [suspendedConnectionId],
-      );
-    } catch {
-      // best-effort cleanup
-    } finally {
-      await restore.end().catch(() => undefined);
     }
   }
 }

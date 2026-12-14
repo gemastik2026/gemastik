@@ -49,6 +49,8 @@ type McpConnectionListRow = {
   auth_type: "none" | "bearer_token";
   status: string | null;
   discovery_revision: number;
+  published_revision: number | null;
+  published_at: Date | null;
   last_checked_at: Date | null;
   owner_scope: "platform" | "institution";
   institution_id: string | null;
@@ -65,6 +67,7 @@ type McpToolDetailRow = {
   capabilityMetadata: unknown;
   discoveryRevision: number;
   active: boolean;
+  adminDisabled?: boolean;
   operationClass?: string;
 };
 
@@ -114,6 +117,7 @@ type McpSkillCatalogRow = {
   institution_status: "active" | "inactive" | null;
   connection_status: string | null;
   discovery_revision: number;
+  published_revision: number | null;
   uri: string;
   name: string;
   description: string;
@@ -170,6 +174,8 @@ function catalogItem(row: McpSkillCatalogRow) {
       name: row.connection_name,
       status: row.connection_status,
       discoveryRevision: row.discovery_revision,
+      publishedRevision: row.published_revision,
+      isPublished: row.published_revision !== null,
     },
     owner: {
       ownerScope: row.connection_owner_scope,
@@ -196,11 +202,14 @@ const catalogSelect = `
          c.institution_id as connection_institution_id,
          i.slug::text as institution_slug, i.name as institution_name,
          i.status::text as institution_status, c.status::text as connection_status,
-         c.discovery_revision, s.uri, s.name, s.description, s.digest, s.revision,
-         s.is_active, jsonb_array_length(s.resources) as resource_count,
+         c.discovery_revision, c.published_revision,
+         sr.uri, sr.name, sr.description, sr.digest, sr.revision,
+         s.is_active, jsonb_array_length(sr.resources) as resource_count,
          s.updated_at
     from public.mcp_skills s
     join public.mcp_connections c on c.id = s.connection_id
+    join public.mcp_skill_revisions sr
+      on sr.skill_id = s.id and sr.revision = c.discovery_revision
     left join public.institutions i on i.id = c.institution_id`;
 
 type ManagedConnectionRow = Omit<
@@ -214,6 +223,13 @@ type ManagedConnectionRow = Omit<
   protocol_revision: string | null;
   server_capabilities: Record<string, unknown>;
   skills_revision: number;
+  published_revision: number | null;
+  published_at: Date | null;
+  published_by: string | null;
+  tool_count: number;
+  active_tool_count: number;
+  skill_count: number;
+  active_skill_count: number;
 };
 
 const managedConnections = `
@@ -221,13 +237,25 @@ const managedConnections = `
          c.discovery_revision, c.last_checked_at, c.owner_scope, c.institution_id,
          c.created_at, c.updated_at, c.health_metadata,
          c.protocol_revision, c.server_capabilities, c.skills_revision,
+         c.published_revision, c.published_at, c.published_by,
          c.encrypted_credential is not null as credential_stored,
          i.slug::text as institution_slug, i.name as institution_name,
-         i.status as institution_status
+         i.status as institution_status,
+         (select count(*)::int from public.mcp_tools t
+           where t.connection_id = c.id and t.discovery_revision = c.discovery_revision) as tool_count,
+         (select count(*)::int from public.mcp_tools t
+           where t.connection_id = c.id and t.discovery_revision = c.discovery_revision
+             and t.is_active and not t.admin_disabled) as active_tool_count,
+         (select count(*)::int from public.mcp_skills s
+           where s.connection_id = c.id and s.revision = c.discovery_revision) as skill_count,
+         (select count(*)::int from public.mcp_skills s
+           where s.connection_id = c.id and s.revision = c.discovery_revision
+             and s.is_active and not s.admin_disabled) as active_skill_count
     from public.mcp_connections c
     left join public.institutions i on i.id = c.institution_id`;
 
 function connectionItem(row: ManagedConnectionRow) {
+  const isPublished = row.published_revision !== null;
   return {
     id: row.id,
     name: row.name,
@@ -239,6 +267,21 @@ function connectionItem(row: ManagedConnectionRow) {
     serverCapabilities: row.server_capabilities,
     skillsRevision: row.skills_revision,
     lastCheckedAt: row.last_checked_at,
+    publication: {
+      isPublished,
+      publishedRevision: row.published_revision,
+      publishedAt: row.published_at,
+      publishedBy: row.published_by,
+      pendingRevision:
+        row.discovery_revision > 0 &&
+        (row.published_revision === null || row.published_revision !== row.discovery_revision),
+    },
+    counts: {
+      tools: row.tool_count,
+      activeTools: row.active_tool_count,
+      skills: row.skill_count,
+      activeSkills: row.active_skill_count,
+    },
     owner: {
       ownerScope: row.owner_scope,
       institutionId: row.institution_id,
@@ -378,8 +421,8 @@ export class McpService {
     if (query.status === "active") filters.push("s.is_active = true");
     if (query.search) {
       filters.push(
-        `(s.name ilike ${bind("%" + query.search.replace(/[\\%_]/g, "\\$&") + "%")}
-          or s.description ilike $${String(params.length)})`,
+        `(sr.name ilike ${bind("%" + query.search.replace(/[\\%_]/g, "\\$&") + "%")}
+          or sr.description ilike $${String(params.length)})`,
       );
     }
     const where = filters.length ? `where ${filters.join(" and ")}` : "";
@@ -388,6 +431,8 @@ export class McpService {
       `select count(*)::int as count
          from public.mcp_skills s
          join public.mcp_connections c on c.id = s.connection_id
+         join public.mcp_skill_revisions sr
+           on sr.skill_id = s.id and sr.revision = c.discovery_revision
          ${where}`,
       params,
     );
@@ -424,11 +469,13 @@ export class McpService {
               c.institution_id as connection_institution_id,
               i.slug::text as institution_slug, i.name as institution_name,
               i.status::text as institution_status, c.status::text as connection_status,
-              c.discovery_revision, s.uri, s.name, s.description,
-              s.instructions, s.digest, s.revision, s.is_active, s.resources,
-              jsonb_array_length(s.resources) as resource_count, s.updated_at
+              c.discovery_revision, c.published_revision, sr.uri, sr.name, sr.description,
+              sr.instructions, sr.digest, sr.revision, s.is_active, sr.resources,
+              jsonb_array_length(sr.resources) as resource_count, s.updated_at
          from public.mcp_skills s
          join public.mcp_connections c on c.id = s.connection_id
+         join public.mcp_skill_revisions sr
+           on sr.skill_id = s.id and sr.revision = c.discovery_revision
          left join public.institutions i on i.id = c.institution_id
         where s.id = $1 ${scope}
         limit 1`,
@@ -462,11 +509,14 @@ export class McpService {
           resources: unknown;
         }>
       >(
-        `select id, uri, name, description, digest, revision, is_active, resources
-           from public.mcp_skills
-          where connection_id = $1
-          order by name, uri`,
-        [connectionId],
+        `select s.id, sr.uri, sr.name, sr.description, sr.digest, sr.revision,
+                s.is_active, sr.resources
+           from public.mcp_skills s
+           join public.mcp_skill_revisions sr
+             on sr.skill_id = s.id and sr.revision = $2
+          where s.connection_id = $1
+          order by sr.name, sr.uri`,
+        [connectionId, row.discovery_revision],
       )
       .catch(() => []);
     if (!input) {
@@ -474,7 +524,7 @@ export class McpService {
         `select id, name, qualified_name as "qualifiedName", description,
                 input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
                 discovery_revision as "discoveryRevision", is_active as active,
-                operation_class as "operationClass"
+                admin_disabled as "adminDisabled", operation_class as "operationClass"
            from public.mcp_tools
           where connection_id = $1 and discovery_revision = $2
           order by name, id`,
@@ -505,7 +555,7 @@ export class McpService {
       `select id, name, qualified_name as "qualifiedName", description,
               input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
               discovery_revision as "discoveryRevision", is_active as active,
-              operation_class as "operationClass"
+              admin_disabled as "adminDisabled", operation_class as "operationClass"
          from public.mcp_tools
         where connection_id = $1 and discovery_revision = $2
         order by name, id
@@ -528,7 +578,8 @@ export class McpService {
   async listConnections(institutionId: string): Promise<McpConnectionListRow[]> {
     return this.dataSource.query<McpConnectionListRow[]>(
       `select id, name, endpoint, reference_adapter, auth_type::text as auth_type,
-              status::text as status, discovery_revision, last_checked_at,
+              status::text as status, discovery_revision, published_revision,
+              published_at, last_checked_at,
               owner_scope::text as owner_scope, institution_id, created_at, updated_at
          from public.mcp_connections
         where owner_scope = 'institution' and institution_id = $1
@@ -567,10 +618,9 @@ export class McpService {
               c.owner_scope::text as owner_scope, c.institution_id,
               i.slug::text as institution_slug, i.name as institution_name,
               i.status::text as institution_status
-         from public.mcp_connections c
-         left join public.institutions i on i.id = c.institution_id
-        where $1::uuid is null
-           or (c.owner_scope = 'institution' and c.institution_id = $1::uuid)
+         from public.mcp_runtime_connections c
+         join public.institutions i on i.id = c.institution_id
+        where ($1::uuid is null or c.institution_id = $1::uuid)
         order by c.name`,
       [institutionId],
     );
@@ -584,10 +634,13 @@ export class McpService {
         connection_id: string;
       }>
     >(
-      `select id, name, description, input_schema, connection_id
-         from public.mcp_tools
-        where is_active = true and connection_id = any($1::uuid[])
-        order by name`,
+      `select t.id, t.name, t.description, t.input_schema, t.connection_id
+         from public.mcp_tools t
+         join public.mcp_connections c on c.id = t.connection_id
+        where t.is_active and not t.admin_disabled
+          and t.connection_id = any($1::uuid[])
+          and t.discovery_revision = c.published_revision
+        order by t.name`,
       [connections.map((connection) => connection.id)],
     );
     const toolsByConnection = new Map<
@@ -649,26 +702,31 @@ export class McpService {
       input.authType === "bearer_token" && input.bearerToken
         ? encryptCredential(input.bearerToken, this.key)
         : null;
-    const rows = await this.dataSource.query<Array<{ create_mcp_connection: string }>>(
-      `select public.create_mcp_connection(
-         $1::uuid, $11::text, $2::uuid, $3::text, $4::text, $5::text,
-         $6::boolean, $7::public.mcp_auth_type, $8::bytea, $9::bytea, $10::bytea
-       ) as create_mcp_connection`,
-      [
-        input.actorId,
-        input.institutionId,
-        input.institutionSlug,
-        input.name,
-        endpoint,
-        input.referenceAdapter,
-        input.authType,
-        encrypted?.ciphertext ?? null,
-        encrypted?.iv ?? null,
-        encrypted?.tag ?? null,
-        input.portal ?? "workspace",
-      ],
-    );
-    const id = rows[0]?.create_mcp_connection;
+    let id: string;
+    try {
+      const rows = await this.dataSource.query<Array<{ create_mcp_connection: string }>>(
+        `select public.create_mcp_connection(
+           $1::uuid, $11::text, $2::uuid, $3::text, $4::text, $5::text,
+           $6::boolean, $7::public.mcp_auth_type, $8::bytea, $9::bytea, $10::bytea
+         ) as create_mcp_connection`,
+        [
+          input.actorId,
+          input.institutionId,
+          input.institutionSlug,
+          input.name,
+          endpoint,
+          input.referenceAdapter,
+          input.authType,
+          encrypted?.ciphertext ?? null,
+          encrypted?.iv ?? null,
+          encrypted?.tag ?? null,
+          input.portal ?? "workspace",
+        ],
+      );
+      id = rows[0]?.create_mcp_connection;
+    } catch (error) {
+      throw this.mutationError(error);
+    }
     return this.getConnection(input.institutionId, id);
   }
 
@@ -686,25 +744,31 @@ export class McpService {
     const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
     const bearerToken = input.authType === "bearer_token" ? input.bearerToken : undefined;
     const encrypted = bearerToken ? encryptCredential(bearerToken, this.key) : null;
-    const replace = encrypted !== null;
-    await this.dataSource.query(
-      `select public.update_mcp_connection(
-         $1::uuid, $2::uuid, $3::text, $4::text, $5::boolean,
-         $6::public.mcp_auth_type, $7::boolean, $8::bytea, $9::bytea, $10::bytea
-       )`,
-      [
-        input.actorId,
-        input.connectionId,
-        input.name,
-        endpoint,
-        input.referenceAdapter,
-        input.authType,
-        replace,
-        encrypted?.ciphertext ?? null,
-        encrypted?.iv ?? null,
-        encrypted?.tag ?? null,
-      ],
-    );
+    // Switching to `none` must clear a stored credential; leaving it would
+    // violate the connection credential shape check.
+    const replace = input.authType === "none" || encrypted !== null;
+    try {
+      await this.dataSource.query(
+        `select public.update_mcp_connection(
+           $1::uuid, $2::uuid, $3::text, $4::text, $5::boolean,
+           $6::public.mcp_auth_type, $7::boolean, $8::bytea, $9::bytea, $10::bytea
+         )`,
+        [
+          input.actorId,
+          input.connectionId,
+          input.name,
+          endpoint,
+          input.referenceAdapter,
+          input.authType,
+          replace,
+          encrypted?.ciphertext ?? null,
+          encrypted?.iv ?? null,
+          encrypted?.tag ?? null,
+        ],
+      );
+    } catch (error) {
+      throw this.mutationError(error);
+    }
     return this.getConnection(input.institutionId, input.connectionId);
   }
 
@@ -718,6 +782,64 @@ export class McpService {
       input.actorId,
       input.connectionId,
     ]);
+  }
+
+  async setPublication(input: {
+    actorId: string;
+    institutionId: string | null;
+    connectionId: string;
+    published: boolean;
+    expectedDiscoveryRevision?: number | null;
+    expectedPublishedRevision?: number | null;
+  }) {
+    // Bind the requested workspace context to the connection owner before any
+    // mutation. An actor with rights in two institutions must not be able to
+    // publish or withdraw an object owned by the other workspace.
+    await this.managedConnection(input.institutionId, input.connectionId);
+    const expectedRevision = input.published
+      ? input.expectedDiscoveryRevision
+      : (input.expectedPublishedRevision ?? input.expectedDiscoveryRevision);
+    try {
+      const rows = await this.dataSource.query<
+        Array<{ set_mcp_connection_publication: Record<string, unknown> }>
+      >(
+        `select public.set_mcp_connection_publication(
+           $1::uuid, $2::uuid, $3::boolean, $4::integer
+         ) as set_mcp_connection_publication`,
+        [input.actorId, input.connectionId, input.published, expectedRevision ?? null],
+      );
+      const result = rows.at(0)?.set_mcp_connection_publication;
+      if (!result) throw new AppError(500, "MCP_PUBLICATION_FAILED");
+      return {
+        connection: await this.getConnection(input.institutionId, input.connectionId),
+      };
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      const message = (error as { message?: string }).message ?? "";
+      if (code === "40001" || message.includes("MCP_PUBLICATION_REVISION_CONFLICT")) {
+        throw new AppError(409, "MCP_PUBLICATION_REVISION_CONFLICT");
+      }
+      if (message.includes("MCP_PUBLICATION_DISCOVERY_REQUIRED")) {
+        throw new AppError(409, "MCP_PUBLICATION_DISCOVERY_REQUIRED");
+      }
+      if (code === "42501") throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
+      if (message.includes("MCP_CONNECTION_NOT_FOUND")) {
+        throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
+      }
+      throw error;
+    }
+  }
+
+  private mutationError(error: unknown): unknown {
+    const code = (error as { code?: string }).code;
+    const message = (error as { message?: string }).message ?? "";
+    if (code === "23505" && message.includes("MCP_ENDPOINT_ALREADY_REGISTERED")) {
+      return new AppError(409, "MCP_ENDPOINT_ALREADY_REGISTERED");
+    }
+    if (code === "23505" && /mcp_connections_(institution|platform)_name_key/.test(message)) {
+      return new AppError(409, "MCP_CONNECTION_NAME_CONFLICT");
+    }
+    return error;
   }
 
   async discover(input: { actorId: string; institutionId: string | null; connectionId: string }) {
@@ -784,7 +906,7 @@ export class McpService {
     actorId: string;
     institutionId: string | null;
     toolId: string;
-    connectionId?: string;
+    connectionId: string;
     isActive: boolean;
   }) {
     const rows = await this.dataSource.query<Array<{ connection_id: string }>>(
@@ -793,9 +915,9 @@ export class McpService {
          join public.mcp_connections c on c.id = t.connection_id
         where t.id = $1
           and t.discovery_revision = c.discovery_revision
-          and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))
-          and ($3::uuid is null or c.id = $3)`,
-      [input.toolId, input.institutionId, input.connectionId ?? null],
+          and c.id = $3
+          and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))`,
+      [input.toolId, input.institutionId, input.connectionId],
     );
     if (!rows[0]) throw new AppError(404, "MCP_TOOL_NOT_FOUND");
     await this.dataSource.query(
@@ -823,6 +945,7 @@ export class McpService {
   async testTool(input: {
     institutionId: string | null;
     toolId: string;
+    connectionId: string;
     args: Record<string, unknown>;
   }) {
     const tools = await this.dataSource.query<
@@ -830,19 +953,21 @@ export class McpService {
         name: string;
         connection_id: string;
         is_active: boolean;
+        admin_disabled: boolean;
         input_schema: Record<string, unknown>;
       }>
     >(
-      `select t.name, t.connection_id, t.is_active, t.input_schema
+      `select t.name, t.connection_id, t.is_active, t.admin_disabled, t.input_schema
          from public.mcp_tools t
          join public.mcp_connections c on c.id = t.connection_id
         where t.id = $1 and t.discovery_revision = c.discovery_revision
+          and c.id = $3
           and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))`,
-      [input.toolId, input.institutionId],
+      [input.toolId, input.institutionId, input.connectionId],
     );
     const tool = tools.at(0);
     if (!tool) throw new AppError(404, "MCP_TOOL_NOT_FOUND");
-    if (!tool.is_active) throw new AppError(409, "TOOL_INACTIVE");
+    if (!tool.is_active || tool.admin_disabled) throw new AppError(409, "TOOL_INACTIVE");
     try {
       const { AjvJsonSchemaValidator } =
         await import("@modelcontextprotocol/server/validators/ajv");
@@ -872,8 +997,11 @@ export class McpService {
     const rows = await this.dataSource.query<Array<{ name: string; connection_id: string }>>(
       `select t.name, t.connection_id
          from public.mcp_tools t
-         join public.mcp_connections c on c.id = t.connection_id
-        where t.id = $1 and c.institution_id = $2 and c.owner_scope = 'institution'`,
+         join public.mcp_runtime_connections c on c.id = t.connection_id
+        where t.id = $1 and c.institution_id = $2
+          and t.is_active
+          and not t.admin_disabled
+          and t.discovery_revision = c.published_revision`,
       [input.toolId, input.institutionId],
     );
     if (!rows[0]) throw new AppError(404, "MCP_TOOL_NOT_FOUND");

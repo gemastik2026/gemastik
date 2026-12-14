@@ -9,11 +9,12 @@ import {
   checkConnection,
   discoverConnectionTools,
   setToolActive,
+  setPublication,
   deleteConnection,
   testTool,
 } from "@/lib/mcp/action-service";
-import type { ConnectionFormInput } from "@/components/mcp/connection-form";
-import type { TestToolInput } from "@/components/mcp/test-tool-dialog";
+import type { ConnectionFormInput, ConnectionSaveResult } from "@/components/mcp/connection-form";
+import type { TestToolInput, ToolTestOutcome } from "@/components/mcp/test-tool-dialog";
 
 const uuid = z.uuid();
 const connectionSchema = z.object({
@@ -25,6 +26,7 @@ const connectionSchema = z.object({
   referenceAdapter: z.boolean(),
 });
 const testInputSchema = z.object({
+  connectionId: uuid,
   toolId: uuid,
   input: z.record(z.string(), z.unknown()),
 });
@@ -34,12 +36,25 @@ function refresh(institutionSlug: string, connectionId?: string) {
   if (connectionId) revalidatePath(`/workspace/${institutionSlug}/mcp/${connectionId}`);
 }
 
-export async function saveConnectionAction(institutionSlug: string, input: ConnectionFormInput) {
+export async function saveConnectionAction(
+  institutionSlug: string,
+  input: ConnectionFormInput,
+): Promise<ConnectionSaveResult> {
   const management = await requireInstitutionManagementContext(institutionSlug);
-  const parsed = connectionSchema.parse(input);
-  const result = await saveConnection({ management }, parsed);
-  refresh(institutionSlug, result.id);
-  return result;
+  const parsed = connectionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Nama dan endpoint wajib diisi dengan format yang benar." };
+  }
+  try {
+    const result = await saveConnection({ management }, parsed.data);
+    refresh(institutionSlug, result.id);
+    return { ok: true, id: result.id };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "Koneksi MCP tidak dapat disimpan.",
+    };
+  }
 }
 
 export async function healthCheckAction(institutionSlug: string, connectionId: string) {
@@ -81,13 +96,58 @@ export async function deleteConnectionAction(institutionSlug: string, connection
   refresh(institutionSlug);
 }
 
-export async function testToolAction(institutionSlug: string, input: TestToolInput) {
+export async function setPublicationAction(
+  institutionSlug: string,
+  connectionId: string,
+  published: boolean,
+  expectedDiscoveryRevision: number,
+  expectedPublishedRevision?: number,
+): Promise<{ ok: true } | { ok: false; message: string }> {
   const management = await requireInstitutionManagementContext(institutionSlug);
-  const parsed = testInputSchema.parse(input);
-  const explicitKey = parsed.input.idempotencyKey;
+  try {
+    await setPublication(
+      { management },
+      { connectionId, published, expectedDiscoveryRevision, expectedPublishedRevision },
+    );
+    refresh(institutionSlug, connectionId);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "Publikasi tidak dapat diubah.",
+    };
+  }
+}
+
+export async function testToolAction(
+  institutionSlug: string,
+  input: TestToolInput,
+): Promise<ToolTestOutcome> {
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  const parsed = testInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Input pengujian tool tidak valid." };
+  }
+  const explicitKey = parsed.data.input.idempotencyKey;
   const idempotencyKey =
     typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
       ? explicitKey
       : randomUUID();
-  return testTool({ management }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
+  try {
+    const call = await testTool(
+      { management },
+      {
+        connectionId: parsed.data.connectionId,
+        toolId: parsed.data.toolId,
+        input: parsed.data.input,
+        idempotencyKey,
+      },
+    );
+    return { ok: true, call };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "Pengujian tool gagal.",
+    };
+  }
 }

@@ -1,0 +1,32 @@
+PEMKAB BOJONEGORO
+Beranda
+Berita
+Profil
+Informasi
+Agenda
+Regulasi
+Media Center
+Web GIS City
+ID/EN
+
+SELAMAT DATANG DI SITUS RESMI
+
+PEMKAB BOJONEGORO
+Gov-Agent
+
+Saya ingin cek Status Loket Uji di Melati.
+
+Pilih layanan
+
+Dukcapil · Status Loket Uji
+
+Koneksi: QA-1505-R2-Melati
+
+15 Des, 02.02
+
+Cek status loket Melati, katalog restored
+
+Aktifkan Status Loket Uji
+Tolak
+Tutup
+0/500

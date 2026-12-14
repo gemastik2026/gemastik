@@ -129,13 +129,17 @@ export class McpAppSessionService {
       agentId: conversation.agent_id,
       institutionId: conversation.institution_id,
       skillId: state.active.skillId,
+      expectedConnectionId: state.active.connectionId,
       expectedRevisionId: state.active.connectionId ? null : state.active.revisionId,
       expectedRevision: state.active.revision,
       expectedDigest: state.active.digest,
     });
     if (!entry) throw new AppError(409, "MCP_APP_SERVICE_CHANGED");
     const connections = restrictConnectionTools(
-      await this.mcp.load(conversation.institution_id),
+      await this.mcp.load(
+        conversation.institution_id,
+        entry.connectionId ? [entry.connectionId] : [],
+      ),
       entry.tools,
     );
     const found = this.mcp.findTool(connections, input.openerTool);

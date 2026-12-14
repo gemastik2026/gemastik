@@ -1,0 +1,64 @@
+# E08-A-unavailable-new-conversation
+
+URL: http://localhost:3000/
+
+```yaml
+- main:
+  - link "Pemkab Bojonegoro":
+    - /url: "#beranda"
+    - img "Lambang Kabupaten Bojonegoro"
+    - text: PEMKAB BOJONEGORO
+  - navigation "Navigasi utama":
+    - link "Beranda":
+      - /url: "#beranda"
+    - link "Berita":
+      - /url: "#berita"
+    - link "Profil":
+      - /url: "#profil"
+    - link "Informasi":
+      - /url: "#informasi"
+    - link "Agenda":
+      - /url: "#agenda"
+    - link "Regulasi":
+      - /url: "#regulasi"
+    - link "Media Center":
+      - /url: "#media"
+    - link "Web GIS City":
+      - /url: "#gis"
+    - link "ID/EN":
+      - /url: "#bahasa"
+    - button "Cari"
+  - paragraph: SELAMAT DATANG DI SITUS RESMI
+  - heading "PEMKAB BOJONEGORO" [level=1]
+  - button "Buka percakapan Gov-Agent"
+  - textbox "Tanyakan layanan publik"
+  - button "Lampirkan berkas"
+  - button "Kirim pertanyaan" [disabled]
+- dialog "Gov-Agent":
+  - banner:
+    - heading "Gov-Agent" [level=2]
+    - button "Buat chat baru"
+    - button "Tutup Gov-Agent"
+  - tabpanel:
+    - region "Percakapan":
+      - paragraph: Cek status contoh melalui Fixture A dengan kata uji-warga
+      - paragraph: "Saya menemukan beberapa layanan untuk mengecek status pengajuan. Mohon informasikan layanan mana yang Anda maksud:"
+      - list:
+        - listitem:
+          - strong: Status Pengajuan DPMPTSP
+          - text: "(Instansi: DPMPTSP) - Untuk mengecek izin reklame, rekomendasi penelitian, izin tenaga kesehatan, atau melacak nomor tiket DPMPTSP."
+        - listitem:
+          - strong: Status Pengajuan Dukcapil
+          - text: "(Instansi: Dukcapil) - Untuk mengecek status pengajuan KTP, akta kelahiran, atau pindah domisili."
+        - listitem:
+          - strong: Status PPID
+          - text: "(Instansi: PPID) - Untuk mengecek nomor keberatan atau status permohonan informasi publik."
+      - paragraph: Silakan pilih salah satu layanan di atas agar saya dapat membantu Anda lebih lanjut.
+    - textbox "Ketik pertanyaan Anda":
+      - /placeholder: Ketik pertanyaan Anda di sini…
+    - button "Lampirkan berkas"
+    - text: 0/500
+    - button "Kirim pesan" [disabled]
+- region "Notifications alt+T"
+- alert
+```

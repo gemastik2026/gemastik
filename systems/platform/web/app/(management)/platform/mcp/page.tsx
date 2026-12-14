@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
 import { ConnectionForm } from "@/components/mcp/connection-form";
 import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 import { McpCollection } from "@/components/mcp/mcp-collection";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -77,7 +78,7 @@ export default async function PlatformMcpConnectionsPage({
         description="Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan."
         action={addAction}
       />
-      {page.items.length ? (
+      {page.items.length || page.filtered ? (
         <McpCollection
           page={page}
           basePath="/platform/mcp"
@@ -89,12 +90,21 @@ export default async function PlatformMcpConnectionsPage({
             label: `${String(option.owner.institutionName ?? option.owner.institutionSlug)} · ${option.owner.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}`,
           }))}
           showSinglePage
-        />
-      ) : page.filtered ? (
-        <PageState
-          kind="filtered-empty"
-          title="Pencarian tidak cocok"
-          description="Coba ubah kata kunci pencarian atau atur ulang filter."
+          empty={
+            <PageState
+              kind="filtered-empty"
+              title="Pencarian tidak cocok"
+              description="Ubah kata kunci pencarian atau atur ulang filter untuk melihat seluruh koneksi."
+              action={
+                <Link
+                  href="/platform/mcp"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Atur ulang filter
+                </Link>
+              }
+            />
+          }
         />
       ) : (
         <PageState

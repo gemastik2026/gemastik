@@ -1,0 +1,9 @@
+[
+  {
+    "connectionId": "33970125-631c-4bea-94b2-06191dbb57a2",
+    "institutionSlug": "ppid",
+    "expectedName": "PPID SALAH",
+    "expectedEndpoint": "http://ppid-mcp-server:8001/mcp",
+    "publish": false
+  }
+]

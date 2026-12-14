@@ -1,0 +1,40 @@
+PEMKAB BOJONEGORO
+Beranda
+Berita
+Profil
+Informasi
+Agenda
+Regulasi
+Media Center
+Web GIS City
+ID/EN
+
+SELAMAT DATANG DI SITUS RESMI
+
+PEMKAB BOJONEGORO
+Gov-Agent
+
+Saya ingin mencari informasi publik lewat PPID
+
+Terdapat beberapa layanan terkait PPID yang dapat membantu Anda. Silakan pilih salah satu sesuai dengan kebutuhan Anda:
+
+Informasi Publik (Instansi: PPID, Koneksi: PPID): Digunakan untuk mencari arsip informasi publik yang sudah tersedia atau melihat statistik layanan (seperti laporan anggaran atau dokumen yang sudah dipublikasikan).
+Permohonan Informasi (Instansi: PPID, Koneksi: PPID): Digunakan jika Anda ingin mengajukan permohonan resmi untuk mendapatkan salinan dokumen pemerintah atau laporan tertentu.
+
+Apakah Anda ingin mencari arsip yang sudah tersedia terlebih dahulu, atau langsung mengajukan permohonan informasi baru?
+
+Saya ingin mencari arsip informasi yang sudah ada
+
+Setujui pemilihan layanan.
+
+Layanan Informasi Publik dari PPID aktif. Halo! Layanan Informasi Publik PPID hadir untuk membantu Anda mencari arsip dokumen yang telah dipublikasikan, seperti laporan anggaran, dokumen resmi, atau melihat statistik layanan kami.
+
+Perlu diketahui bahwa layanan ini hanya berfungsi untuk mencari dan menampilkan data yang sudah tersedia, bukan untuk membuat draf atau mengirimkan permohonan informasi. Jika dokumen yang Anda cari belum tersedia di arsip, kami dapat mengarahkan Anda ke layanan permohonan informasi secara terpisah.
+
+Untuk memulai, silakan sebutkan kata kunci atau nama dokumen yang ingin Anda cari.
+
+Akhiri layanan.
+
+Layanan Informasi Publik telah diakhiri. Riwayat percakapan tetap tersimpan dan pencarian layanan kembali tersedia.
+
+0/500

@@ -71,6 +71,24 @@ describe("ConnectionForm", () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ bearerToken: "token-baru" }));
   });
 
+  it("shows the action failure inline and does not announce success", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue({
+      ok: false,
+      message: "Endpoint MCP harus HTTPS dan tidak boleh mengarah ke loopback.",
+    });
+    render(<ConnectionForm onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText("Nama koneksi"), "QA-1409-X7-A");
+    await user.type(screen.getByLabelText("Endpoint"), "http://example.com/bukan-mcp");
+    await user.click(screen.getByRole("button", { name: "Simpan koneksi" }));
+
+    expect(
+      await screen.findByText("Endpoint MCP harus HTTPS dan tidak boleh mengarah ke loopback."),
+    ).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it("reports success only after an asynchronous save completes", async () => {
     const user = userEvent.setup();
     let finishSave: (() => void) | undefined;

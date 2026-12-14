@@ -1,0 +1,68 @@
+# E12-delete-flow-console-clean
+
+URL: http://localhost:3000/workspace/dukcapil/mcp?search=QA-1409-X7-TEMP&health=
+
+```yaml
+- link "Lewati ke konten utama":
+  - /url: "#management-content"
+- link "Logo Dukcapil Dukcapil Workspace instansi":
+  - /url: /workspace/dukcapil
+  - img "Logo Dukcapil"
+  - strong: Dukcapil
+  - text: Workspace instansi
+- text: Manajemen
+- navigation "Navigasi workspace":
+  - list:
+    - listitem:
+      - link "Beranda":
+        - /url: /workspace/dukcapil
+    - listitem:
+      - link "Integrasi MCP":
+        - /url: /workspace/dukcapil/mcp
+    - listitem:
+      - link "Basis Pengetahuan":
+        - /url: /workspace/dukcapil/knowledge
+- text: Riwayat
+- navigation "Navigasi sekunder workspace":
+  - list:
+    - listitem:
+      - link "Audit":
+        - /url: /workspace/dukcapil/audit
+- main:
+  - button "Buka navigasi": Toggle Sidebar
+  - navigation "Breadcrumb":
+    - list:
+      - listitem:
+        - link "Dukcapil":
+          - /url: /workspace/dukcapil
+      - listitem:
+        - link "Integrasi MCP" [disabled]
+  - button "Bantuan"
+  - button "Menu akun Admin Dukcapil": Admin Dukcapil
+  - heading "Integrasi MCP" [level=1]
+  - paragraph: Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan.
+  - button "Tambah koneksi"
+  - navigation "Navigasi Integrasi MCP":
+    - link "Koneksi":
+      - /url: /workspace/dukcapil/mcp
+    - link "Katalog Skill":
+      - /url: /workspace/dukcapil/skills
+  - search:
+    - text: Cari koneksi
+    - textbox "Cari koneksi": QA-1409-X7-TEMP
+    - text: Status
+    - combobox "Status":
+      - option "Semua" [selected]
+      - option "Sehat"
+      - option "Bermasalah"
+      - option "Tidak pasti"
+    - button "Terapkan"
+  - paragraph: Menampilkan 0 dari 0 koneksi.
+  - status:
+    - paragraph: Pencarian tidak cocok
+    - paragraph: Ubah kata kunci pencarian atau atur ulang filter untuk melihat seluruh koneksi.
+    - link "Atur ulang filter":
+      - /url: /workspace/dukcapil/mcp
+- region "Notifications alt+T"
+- alert
+```

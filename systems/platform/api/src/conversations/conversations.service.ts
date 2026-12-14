@@ -177,10 +177,15 @@ export class ConversationsService {
       >(
         `select t.capability_metadata->'gov.gemastik/mcpApp' as app
            from public.mcp_skills s
+           join public.mcp_skill_revisions sr on sr.skill_id = s.id
+           join public.mcp_connections c on c.id = s.connection_id
            join public.mcp_tools t on t.connection_id = s.connection_id
-          where s.id = $1 and s.is_active and t.is_active
+          where s.id = $1 and s.is_active and not s.admin_disabled
+            and sr.revision = c.published_revision
+            and t.is_active and not t.admin_disabled
+            and t.discovery_revision = c.published_revision
             and t.capability_metadata->'gov.gemastik/mcpApp' is not null
-            and t.capability_metadata->'gov.gemastik/mcpApp'->>'skillUri' = s.uri
+            and t.capability_metadata->'gov.gemastik/mcpApp'->>'skillUri' = sr.uri
             and t.capability_metadata->'gov.gemastik/mcpApp'->>'openerTool' = t.name
             and t.capability_metadata->'gov.gemastik/mcpApp'->>'view' in ('search', 'status')
           limit 1`,

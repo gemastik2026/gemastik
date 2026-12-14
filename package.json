@@ -50,6 +50,8 @@
     "test:ppid-cross-plane": "node scripts/test-ppid-cross-plane.mjs",
     "test:instansi-cross-plane": "node scripts/test-instansi-cross-plane.mjs",
     "seed:mcp-connections": "node scripts/seed-mcp-connections.mjs",
+    "test:mcp-ownership": "node scripts/acceptance-mcp-ownership.mjs",
+    "migrate:mcp-ownership": "node scripts/migrate-mcp-ownership.mjs",
     "bench:knowledge": "node scripts/knowledge-benchmark.mjs",
     "test:acceptance-12": "node scripts/acceptance-mcp-12-layanan.mjs",
     "test:sdk2-lifecycle": "node scripts/acceptance-sdk2-lifecycle.mjs",
