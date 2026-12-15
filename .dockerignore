@@ -5,6 +5,8 @@
 !**/.env.example
 **/node_modules
 **/.next
+**/*.tsbuildinfo
+**/*.log
 **/dist
 **/build
 **/coverage
@@ -17,5 +19,7 @@
 !**/uploads/.gitkeep
 !systems/ppid/api/src/uploads/**
 .data
+.playwright
+.playwright-cli
 playwright-report
 test-results

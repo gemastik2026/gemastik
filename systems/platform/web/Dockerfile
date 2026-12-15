@@ -3,57 +3,36 @@ FROM node:22-alpine AS base
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
-
 COPY systems/platform/web/package.json systems/platform/web/
-COPY systems/platform/api/package.json systems/platform/api/
-COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
-COPY systems/ppid/web/package.json systems/ppid/web/
 
-RUN npm ci --legacy-peer-deps --include=optional
-
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace @gemastik/platform-web --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
 
 FROM base AS development
 
 ENV NODE_ENV=development
 
-COPY systems/platform/web/public systems/platform/web/public
-COPY systems/platform/web/tsconfig.json systems/platform/web/
-COPY systems/platform/web/next.config.ts systems/platform/web/
-COPY systems/platform/web/postcss.config.mjs systems/platform/web/
-COPY systems/platform/web/components.json systems/platform/web/
-COPY systems/platform/web/eslint.config.mjs systems/platform/web/
-COPY systems/platform/web/app systems/platform/web/app
-COPY systems/platform/web/components systems/platform/web/components
-COPY systems/platform/web/hooks systems/platform/web/hooks
-COPY systems/platform/web/lib systems/platform/web/lib
-COPY systems/platform/web/tests systems/platform/web/tests
-COPY systems/platform/web/vitest.config.ts systems/platform/web/
-COPY systems/platform/web/vitest.integration.config.ts systems/platform/web/
-COPY systems/platform/web/vitest.setup.ts systems/platform/web/
-COPY systems/platform/web/scripts systems/platform/web/scripts
-COPY systems/platform/web/proxy.ts systems/platform/web/
-COPY systems/platform/web/atlassian.design.md systems/platform/web/
-
+COPY --chown=1000:1000 systems/platform/web systems/platform/web
 COPY .env.example .env.example
 
-# Make the copied app tree writable for Next's dev cache and npm install.
+# Next writes its cache under the workspace in development.
 RUN mkdir -p /usr/src/app/systems/platform/web/.next \
- && chown -R 1000:1000 /usr/src/app
+ && chown 1000:1000 /usr/src/app/systems/platform/web /usr/src/app/systems/platform/web/.next
 USER 1000:1000
 
 WORKDIR /usr/src/app/systems/platform/web
-CMD ["sh", "-c", "npm install --legacy-peer-deps --include=optional && npm run dev --workspace @gemastik/platform-web -- --hostname 0.0.0.0"]
+CMD ["npm", "run", "dev", "--workspace", "@gemastik/platform-web", "--", "--hostname", "0.0.0.0"]
 
 EXPOSE 3000
-
 
 FROM base AS builder
 
 COPY systems/platform/web systems/platform/web
 
 WORKDIR /usr/src/app/systems/platform/web
-RUN npm run build --workspace @gemastik/platform-web
-
+ENV API_INTERNAL_URL=http://platform-api:4000
+RUN --mount=type=cache,target=/usr/src/app/systems/platform/web/.next/cache \
+    npm run build --workspace @gemastik/platform-web
 
 FROM node:22-alpine AS production
 
@@ -74,5 +53,3 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
 CMD ["node", "systems/platform/web/server.js"]
-
-

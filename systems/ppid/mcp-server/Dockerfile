@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS base
+FROM node:22-bookworm-slim AS dependencies
 
 WORKDIR /usr/src/app
 
@@ -6,15 +6,21 @@ COPY package.json package-lock.json ./
 COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY packages/mcp-apps/package.json packages/mcp-apps/
 
-RUN npm ci --workspace @gemastik/ppid-mcp-server --legacy-peer-deps --include=optional
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace @gemastik/ppid-mcp-server --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+
+FROM dependencies AS runtime-deps
+
+RUN --mount=type=cache,target=/root/.npm \
+    npm prune --workspace @gemastik/ppid-mcp-server --omit=dev --legacy-peer-deps --no-audit --no-fund
+
+FROM dependencies AS base
 
 COPY packages/mcp-apps packages/mcp-apps
+RUN npm run build --workspace @gemastik/mcp-apps
+
 COPY systems/ppid/mcp-server systems/ppid/mcp-server
 COPY systems/ppid/contracts systems/ppid/contracts
-
-RUN npm run build --workspace @gemastik/mcp-apps \
- && npm run build --workspace @gemastik/ppid-mcp-server
-
 
 FROM base AS development
 
@@ -26,6 +32,8 @@ EXPOSE 8001
 
 CMD ["npm", "run", "dev", "--workspace", "@gemastik/ppid-mcp-server"]
 
+FROM base AS builder
+RUN npm run build --workspace @gemastik/ppid-mcp-server
 
 FROM node:22-bookworm-slim AS production
 
@@ -33,21 +41,18 @@ WORKDIR /usr/src/app
 
 ENV NODE_ENV=production
 
-COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY --from=runtime-deps /usr/src/app/node_modules ./node_modules
 COPY --from=base /usr/src/app/package.json ./package.json
 COPY --from=base /usr/src/app/systems/ppid/mcp-server/package.json ./systems/ppid/mcp-server/package.json
-COPY --from=base /usr/src/app/systems/ppid/mcp-server/dist ./systems/ppid/mcp-server/dist
+COPY --from=builder /usr/src/app/systems/ppid/mcp-server/dist ./systems/ppid/mcp-server/dist
 COPY --from=base /usr/src/app/packages/mcp-apps/dist ./packages/mcp-apps/dist
 COPY --from=base /usr/src/app/packages/mcp-apps/package.json ./packages/mcp-apps/package.json
 COPY --from=base /usr/src/app/systems/ppid/contracts ./systems/ppid/contracts
 
 RUN groupadd --system appgroup \
- && useradd --system --uid 10001 --gid appgroup --create-home appuser \
- && chown -R appuser:appgroup /usr/src/app
+ && useradd --system --uid 10001 --gid appgroup --create-home appuser
 
 USER 10001:10001
-
-WORKDIR /usr/src/app
 
 EXPOSE 8001
 
