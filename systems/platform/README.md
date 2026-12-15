@@ -88,12 +88,11 @@ Lihat [API dan penyimpanan](api/README.md) untuk menjalankan proses di host.
 
 ## Produksi
 
-**Tahan rilis web melalui Compose bawaan.** Perintah `npm run up:platform`
-dan `npm run up` menggunakan [Compose Platform](compose.yml) yang memilih
-`build.target: development` dan `NODE_ENV: development` untuk `platform-web`.
-[Dockerfile web](web/Dockerfile) menyediakan tahap `production`.
-Pastikan konfigurasi rilis memilih tahap tersebut dan `NODE_ENV=production`,
-lalu periksa image dan health web sebelum membuka akses.
+Perintah `npm run up:platform` dan `npm run up` menggunakan tahap `production`
+di [Dockerfile web](web/Dockerfile). Next.js menyimpan tujuan proxy
+`http://platform-api:4000` saat build. Periksa `/api/health` melalui port web
+untuk memastikan koneksi ke API. Untuk pengembangan dengan hot reload,
+gunakan konfigurasi tambahan `compose.dev.yml`.
 
 Gunakan HTTPS, batasi akses langsung ke API, ganti semua kredensial bawaan,
 dan nonaktifkan `PLATFORM_MCP_AGGREGATE_DEV`. Pastikan worker menggunakan

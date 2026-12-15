@@ -101,9 +101,9 @@ Gunakan konfigurasi terpisah, secret unik, HTTPS, dan origin yang sesuai.
 Fixture serta akun dan data uji dilarang di produksi. Jangan sertakan
 `compose.dev.yml`. Periksa batas integrasi tiap instansi sebelum membuka akses.
 
-**Batasan rilis** — `npm run up` dan `npm run up:platform` masih memilih
-target development untuk `platform-web`. Ikuti [pemeriksaan rilis Platform](systems/platform/README.md#produksi)
-sebelum menggunakan stack tersebut untuk produksi.
+Compose bawaan menggunakan image Next.js standalone untuk `platform-web`.
+Ikuti [pemeriksaan rilis Platform](systems/platform/README.md#produksi)
+sebelum membuka akses.
 
 ## Berkontribusi
 

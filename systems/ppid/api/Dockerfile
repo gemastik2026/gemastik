@@ -1,16 +1,21 @@
-FROM node:22-bookworm-slim AS base
+FROM node:22-bookworm-slim AS dependencies
 
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
 COPY systems/ppid/api/package.json systems/ppid/api/
 
-RUN npm ci --workspace @gemastik/ppid-api --legacy-peer-deps --include=optional
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace @gemastik/ppid-api --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+
+FROM dependencies AS runtime-deps
+
+RUN --mount=type=cache,target=/root/.npm \
+    npm prune --workspace @gemastik/ppid-api --omit=dev --legacy-peer-deps --no-audit --no-fund
+
+FROM dependencies AS base
 
 COPY systems/ppid/api systems/ppid/api
-
-RUN npm run build --workspace @gemastik/ppid-api
-
 
 FROM base AS development
 
@@ -22,6 +27,8 @@ EXPOSE 8000
 
 CMD ["npm", "run", "dev", "--workspace", "@gemastik/ppid-api"]
 
+FROM base AS builder
+RUN npm run build --workspace @gemastik/ppid-api
 
 FROM node:22-bookworm-slim AS production
 
@@ -29,19 +36,17 @@ WORKDIR /usr/src/app
 
 ENV NODE_ENV=production
 
-COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY --from=runtime-deps /usr/src/app/node_modules ./node_modules
 COPY --from=base /usr/src/app/package.json ./package.json
 COPY --from=base /usr/src/app/systems/ppid/api/package.json ./systems/ppid/api/package.json
-COPY --from=base /usr/src/app/systems/ppid/api/dist ./systems/ppid/api/dist
+COPY --from=builder /usr/src/app/systems/ppid/api/dist ./systems/ppid/api/dist
 
 RUN groupadd --system appgroup \
  && useradd --system --uid 10001 --gid appgroup --create-home appuser \
  && mkdir -p /app/uploads \
- && chown -R appuser:appgroup /usr/src/app /app/uploads
+ && chown appuser:appgroup /app/uploads
 
 USER 10001:10001
-
-WORKDIR /usr/src/app
 
 EXPOSE 8000
 
