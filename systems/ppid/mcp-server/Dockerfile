@@ -11,7 +11,6 @@ RUN npm ci --workspace @gemastik/ppid-mcp-server --legacy-peer-deps --include=op
 COPY packages/mcp-apps packages/mcp-apps
 COPY systems/ppid/mcp-server systems/ppid/mcp-server
 COPY systems/ppid/contracts systems/ppid/contracts
-COPY contracts contracts
 
 RUN npm run build --workspace @gemastik/mcp-apps \
  && npm run build --workspace @gemastik/ppid-mcp-server
@@ -41,7 +40,6 @@ COPY --from=base /usr/src/app/systems/ppid/mcp-server/dist ./systems/ppid/mcp-se
 COPY --from=base /usr/src/app/packages/mcp-apps/dist ./packages/mcp-apps/dist
 COPY --from=base /usr/src/app/packages/mcp-apps/package.json ./packages/mcp-apps/package.json
 COPY --from=base /usr/src/app/systems/ppid/contracts ./systems/ppid/contracts
-COPY --from=base /usr/src/app/contracts ./contracts
 
 RUN groupadd --system appgroup \
  && useradd --system --uid 10001 --gid appgroup --create-home appuser \

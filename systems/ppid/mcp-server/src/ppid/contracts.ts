@@ -6,10 +6,8 @@ import { PpidError } from "./errors.js";
 
 export type PpidContractValidators = {
   operationIds(): readonly string[];
-  toolNames(): readonly string[];
   assertIntegrationRequest(operationId: string, value: unknown): void;
   assertIntegrationResponse(operationId: string, value: unknown): void;
-  assertMcpOutput(toolName: string, value: unknown): void;
 };
 
 function createAjv(): AjvInstance {
@@ -27,13 +25,8 @@ function registerDefs(ajv: AjvInstance, defs: Record<string, unknown> | undefine
 }
 
 export function createContractValidators(options: {
-  mcpContractPath: string;
   integrationContractPath: string;
 }): PpidContractValidators {
-  const mcpRaw = JSON.parse(fs.readFileSync(options.mcpContractPath, "utf8")) as {
-    tools?: Array<{ name: string; outputSchema: Record<string, unknown> }>;
-    $defs?: Record<string, unknown>;
-  };
   const integrationRaw = JSON.parse(fs.readFileSync(options.integrationContractPath, "utf8")) as {
     operations?: Array<{
       operationId: string;
@@ -43,17 +36,8 @@ export function createContractValidators(options: {
     $defs?: Record<string, unknown>;
   };
 
-  const mcpAjv = createAjv();
-  registerDefs(mcpAjv, mcpRaw.$defs);
-
   const integrationAjv = createAjv();
   registerDefs(integrationAjv, integrationRaw.$defs);
-
-  const toolValidators = new Map<string, ReturnType<(typeof mcpAjv)["compile"]>>();
-  for (const tool of mcpRaw.tools ?? []) {
-    const validate = mcpAjv.compile(tool.outputSchema as object);
-    toolValidators.set(tool.name, validate);
-  }
 
   const requestValidators = new Map<string, ReturnType<(typeof integrationAjv)["compile"]>>();
   const responseValidators = new Map<string, ReturnType<(typeof integrationAjv)["compile"]>>();
@@ -82,21 +66,15 @@ export function createContractValidators(options: {
     }
   }
 
-  const toolNames = () => (mcpRaw.tools ?? []).map((t) => t.name).sort();
-
   const operationIds = () => (integrationRaw.operations ?? []).map((o) => o.operationId).sort();
 
   return {
-    toolNames,
     operationIds,
     assertIntegrationRequest(operationId: string, value: unknown) {
       assert(requestValidators.get(operationId), value);
     },
     assertIntegrationResponse(operationId: string, value: unknown) {
       assert(responseValidators.get(operationId), value);
-    },
-    assertMcpOutput(toolName: string, value: unknown) {
-      assert(toolValidators.get(toolName), value);
     },
   };
 }

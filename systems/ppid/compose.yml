@@ -98,7 +98,6 @@ services:
       PPID_MCP_ALLOWED_ORIGINS: ${PPID_MCP_ALLOWED_ORIGINS:-}
       PPID_API_INTERNAL_URL: http://ppid-api:8000
       PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:?Set PPID_INTEGRATION_TOKEN (minimum 32 characters)}
-      PPID_MCP_CONTRACT_PATH: /usr/src/app/contracts/ppid-mcp-v2.json
       PPID_INTEGRATION_CONTRACT_PATH: /usr/src/app/systems/ppid/contracts/ppid-integration-v1.json
     expose:
       - "8001"
