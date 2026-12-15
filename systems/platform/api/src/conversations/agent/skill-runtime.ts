@@ -32,14 +32,16 @@ export type SkillCatalogEntry = {
   digest: string;
   revision: number;
   institutionName: string;
+  /** Public operational facts separated from instructions and tool grants. */
+  publicFacts: Record<string, unknown>;
   tools: SkillToolPermission[];
 };
 
 /**
- * Public projection returned to the model (and the search endpoint). Resource
- * URIs, revisions, connection identities, and tool names stay server-side.
- * The connection display name is public so same-named services from two
- * connections can be told apart in an offer card.
+ * Single public projection returned by both list_services and search_services.
+ * Resource URIs, internal instructions, revisions and tool names stay
+ * server-side. Connection identity stays visible so same-named services from
+ * two connections can be distinguished.
  */
 export type SkillSearchResult = {
   id: string;
@@ -47,6 +49,13 @@ export type SkillSearchResult = {
   institution: string;
   connectionName: string;
   summary: string;
+  publicFacts: Record<string, unknown>;
+};
+
+export type SkillListPage = {
+  scope: { institutionId: string | null; allInstitutions: boolean };
+  items: SkillSearchResult[];
+  nextCursor: string | null;
 };
 
 type McpSkillRow = {
@@ -59,6 +68,7 @@ type McpSkillRow = {
   instructions: string;
   digest: string;
   revision: number;
+  public_metadata?: Record<string, unknown> | null;
   resources: Array<{
     uri: string;
     path: string;
@@ -80,7 +90,25 @@ type SearchRow = {
   description: string;
   institution_name: string | null;
   connection_name: string;
+  public_metadata?: Record<string, unknown> | null;
 };
+
+function publicFactsOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function publicProjection(row: SearchRow): SkillSearchResult {
+  return {
+    id: row.id,
+    name: row.name,
+    institution: row.institution_name ?? "Platform",
+    connectionName: row.connection_name,
+    summary: row.description,
+    publicFacts: publicFactsOf(row.public_metadata),
+  };
+}
 
 const SEARCH_STOPWORDS = new Set([
   "ada",
@@ -190,123 +218,6 @@ export function mergeNamedServices(
     .slice(0, Math.max(limit, named.length));
 }
 
-function normalizeText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "");
-}
-
-function stripNegatedTerms(message: string): string {
-  return message.replace(/\b(?:bukan|jangan|tidak)\s+[a-z0-9-]+\b/gi, " ");
-}
-
-function serviceMatchesTerm(service: SkillSearchResult, term: string): boolean {
-  const normalized = normalizeText(term).trim();
-  if (!normalized) return false;
-  const fields = [service.name, service.institution, service.summary, service.connectionName].map(
-    normalizeText,
-  );
-  return fields.some((field) => messageNamesService(field, normalized));
-}
-
-function extractExplicitQualifiers(message: string): string[] {
-  const cleaned = stripNegatedTerms(message);
-  const qualifiers: string[] = [];
-  const pattern = /\b(?:di|pada|koneksi|instansi)\s+([A-Za-z0-9][A-Za-z0-9-]{2,})\b/gi;
-  for (const match of cleaned.matchAll(pattern)) {
-    const token = match[1];
-    const lower = token.toLowerCase();
-    if (
-      ["sini", "sana", "aplikasi", "web", "situs", "layanan", "loket", "halaman"].includes(lower)
-    ) {
-      continue;
-    }
-    if (!qualifiers.some((existing) => existing.toLowerCase() === lower)) qualifiers.push(token);
-  }
-  return qualifiers;
-}
-
-export type RequestedServiceResolution =
-  | { kind: "selected"; service: SkillSearchResult }
-  | { kind: "ambiguous"; services: SkillSearchResult[] }
-  | { kind: "unavailable"; qualifiers: string[] };
-
-/**
- * Resolve which of several same-named public services the citizen means.
- * Connection display label and institution are the public disambiguators; the
- * revision number is never used because a newer revision says nothing about
- * which institution or connection the citizen asked for.
- */
-export function resolveRequestedService(
-  services: SkillSearchResult[],
-  message: string,
-): RequestedServiceResolution {
-  if (services.length === 0) return { kind: "unavailable", qualifiers: [] };
-  const cleaned = stripNegatedTerms(message);
-  const qualifiers = extractExplicitQualifiers(message);
-  let pool = services;
-  if (qualifiers.length > 0) {
-    pool = services.filter((service) =>
-      qualifiers.every((qualifier) => serviceMatchesTerm(service, qualifier)),
-    );
-    if (pool.length === 0) return { kind: "unavailable", qualifiers };
-  }
-  if (pool.length === 1) return { kind: "selected", service: pool[0] };
-  const connectionMatches = pool.filter((service) => {
-    const name = service.connectionName;
-    if (!name) return false;
-    const segments = name
-      .split(/[^A-Za-z0-9]+/)
-      .filter((segment) => segment.length >= 4 && !/^\d+$/.test(segment));
-    return (
-      messageNamesService(cleaned, name) ||
-      segments.some((segment) => messageNamesService(cleaned, segment))
-    );
-  });
-  if (connectionMatches.length === 1) {
-    return { kind: "selected", service: connectionMatches[0] };
-  }
-  if (connectionMatches.length > 1) pool = connectionMatches;
-  const institutionMatches = pool.filter((service) =>
-    messageNamesService(cleaned, service.institution),
-  );
-  if (institutionMatches.length === 1) {
-    return { kind: "selected", service: institutionMatches[0] };
-  }
-  if (institutionMatches.length > 1) pool = institutionMatches;
-  if (pool.length === 1) return { kind: "selected", service: pool[0] };
-  // Legacy installations can expose the exact same service descriptor from two
-  // connections of one institution (for example Antrean and Dukcapil). They
-  // are interchangeable public duplicates, so pick a stable canonical one
-  // instead of forcing the citizen to choose between identical labels.
-  const signatures = new Set(
-    pool.map((service) =>
-      [service.name, service.institution, service.summary].map(normalizeText).join("\u0000"),
-    ),
-  );
-  if (signatures.size === 1) {
-    const canonical = [...pool].sort(
-      (left, right) =>
-        left.connectionName.localeCompare(right.connectionName, "id") ||
-        left.id.localeCompare(right.id),
-    )[0];
-    return { kind: "selected", service: canonical };
-  }
-  return { kind: "ambiguous", services: pool };
-}
-
-export function clarificationMessage(serviceName: string, services: SkillSearchResult[]): string {
-  const labels = services
-    .map((service) =>
-      service.connectionName
-        ? `${service.name} pada koneksi ${service.connectionName} (${service.institution})`
-        : `${service.name} (${service.institution})`,
-    )
-    .join("; ");
-  return `Ada beberapa layanan ${serviceName} yang tersedia: ${labels}. Sebutkan nama koneksi atau instansi yang Anda maksud agar saya dapat menawarkan layanan yang tepat.`;
-}
-
 @Injectable()
 export class SkillRuntimeLoader {
   constructor(
@@ -335,6 +246,7 @@ export class SkillRuntimeLoader {
     const limit = Math.min(Math.max(input.limit ?? 10, 1), 25);
     const rows = await this.dataSource.query<SearchRow[]>(
       `select distinct on (s.id) s.id, sr.name, sr.description,
+              sr.public_metadata,
               coalesce(i.name, c.name) as institution_name,
               c.name as connection_name
          from public.mcp_skill_revisions sr
@@ -343,6 +255,8 @@ export class SkillRuntimeLoader {
          join public.institutions i on i.id = c.institution_id
         where s.is_active
           and not s.admin_disabled
+          and i.status = 'active'
+          and c.published_revision is not null
           and sr.revision = c.published_revision
           and ($1::uuid is null or c.institution_id = $1)
           and (
@@ -380,13 +294,54 @@ export class SkillRuntimeLoader {
           left.row.id.localeCompare(right.row.id),
       )
       .slice(0, limit)
-      .map(({ row }) => ({
-        id: row.id,
-        name: row.name,
-        institution: row.institution_name ?? "Platform",
-        connectionName: row.connection_name,
-        summary: row.description,
-      }));
+      .map(({ row }) => publicProjection(row));
+  }
+
+  /**
+   * List every servable public service with stable keyset pagination. The
+   * caller must only claim "all services" after following nextCursor to null.
+   */
+  async list(input: {
+    agentId: string;
+    institutionId: string | null;
+    cursor?: string | null;
+    limit?: number;
+  }): Promise<SkillListPage> {
+    const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
+    const cursor = input.cursor?.trim() || null;
+    if (cursor && !/^[0-9a-f-]{36}$/i.test(cursor)) {
+      throw new Error("SERVICE_CURSOR_INVALID");
+    }
+    const rows = await this.dataSource.query<SearchRow[]>(
+      `select distinct on (s.id) s.id, sr.name, sr.description,
+              sr.public_metadata,
+              coalesce(i.name, c.name) as institution_name,
+              c.name as connection_name
+         from public.mcp_skill_revisions sr
+         join public.mcp_skills s on s.id = sr.skill_id
+         join public.mcp_runtime_connections c on c.id = s.connection_id
+         join public.institutions i on i.id = c.institution_id
+        where s.is_active
+          and not s.admin_disabled
+          and i.status = 'active'
+          and c.published_revision is not null
+          and sr.revision = c.published_revision
+          and ($1::uuid is null or c.institution_id = $1)
+          and ($2::uuid is null or s.id > $2::uuid)
+        order by s.id, sr.name
+        limit $3`,
+      [input.institutionId, cursor, limit + 1],
+    );
+    const pageRows = rows.slice(0, limit);
+    const nextCursor = rows.length > limit ? (pageRows.at(-1)?.id ?? null) : null;
+    return {
+      scope: {
+        institutionId: input.institutionId,
+        allInstitutions: input.institutionId === null,
+      },
+      items: pageRows.map((row) => publicProjection(row)),
+      nextCursor,
+    };
   }
 
   /**
@@ -405,7 +360,7 @@ export class SkillRuntimeLoader {
   }): Promise<SkillCatalogEntry | null> {
     const remote = await this.dataSource.query<McpSkillRow[]>(
       `select s.id, s.connection_id, c.name as connection_name, sr.uri, sr.name, sr.description,
-              sr.instructions, sr.digest, sr.revision, sr.resources,
+              sr.instructions, sr.digest, sr.revision, sr.public_metadata, sr.resources,
               coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
          join public.mcp_skill_revisions sr on sr.skill_id = s.id
@@ -414,6 +369,8 @@ export class SkillRuntimeLoader {
         where s.id = $1
           and s.is_active
           and not s.admin_disabled
+          and i.status = 'active'
+          and c.published_revision is not null
           and sr.revision = c.published_revision
           and ($2::uuid is null or c.institution_id = $2)
           and ($5::uuid is null or c.id = $5)
@@ -443,7 +400,7 @@ export class SkillRuntimeLoader {
   }): Promise<SkillCatalogEntry[]> {
     const remote = await this.dataSource.query<McpSkillRow[]>(
       `select s.id, s.connection_id, c.name as connection_name, sr.uri, sr.name, sr.description,
-              sr.instructions, sr.digest, sr.revision, sr.resources,
+              sr.instructions, sr.digest, sr.revision, sr.public_metadata, sr.resources,
               coalesce(i.name, c.name) as institution_name
          from public.mcp_skills s
          join public.mcp_skill_revisions sr on sr.skill_id = s.id
@@ -451,6 +408,8 @@ export class SkillRuntimeLoader {
          join public.institutions i on i.id = c.institution_id
         where s.is_active
           and not s.admin_disabled
+          and i.status = 'active'
+          and c.published_revision is not null
           and sr.revision = c.published_revision
           and ($1::uuid is null or c.institution_id = $1)
         order by sr.name, sr.uri`,
@@ -516,6 +475,7 @@ export class SkillRuntimeLoader {
       digest: row.digest,
       revision: row.revision,
       institutionName: row.institution_name ?? "Instansi",
+      publicFacts: publicFactsOf(row.public_metadata),
       tools: permissions,
     };
   }

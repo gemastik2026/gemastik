@@ -108,6 +108,12 @@ async function seedOffer(conversationId) {
     )
   ).rows[0];
   await db.query(
+    `insert into public.agent_service_candidates (conversation_id, skill_id, connection_id)
+     values ($1::uuid, $2::uuid, $3::uuid)
+     on conflict do nothing`,
+    [conversationId, skill.id, connection.id],
+  );
+  await db.query(
     `select public.create_agent_service_offer(
        $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4, $5,
        'Status PPID', 'PPID',

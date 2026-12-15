@@ -1,4 +1,4 @@
-﻿import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
+import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import type { InformationRequestDraft, ObjectionDraft, PpidClient } from "./client.js";
 import { projectSafeStatus, projectSafeStatusPage, assertSafeOutput } from "./projection.js";
 import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
@@ -359,6 +359,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/operationClass": "draft",
         "gov.gemastik/skillUri": PPID_INFORMATION_SKILL_URI,
       },
     },
@@ -406,6 +407,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "submission",
+        "gov.gemastik/operationClass": "transaction",
         "gov.gemastik/validationTool": "ppid.validate_information_request",
         "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": informationRequestDocumentPolicy,
@@ -465,6 +467,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/operationClass": "draft",
         "gov.gemastik/skillUri": PPID_OBJECTION_SKILL_URI,
       },
     },
@@ -513,6 +516,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "submission",
+        "gov.gemastik/operationClass": "transaction",
         "gov.gemastik/validationTool": "ppid.validate_objection",
         "gov.gemastik/reconcileTool": "ppid.reconcile_information_request",
         "gov.gemastik/documentPolicy": objectionDocumentPolicy,
@@ -578,6 +582,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "status",
+        "gov.gemastik/operationClass": "read",
         "gov.gemastik/skillUri": PPID_STATUS_SKILL_URI,
       },
     },
@@ -611,6 +616,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "read",
+        "gov.gemastik/operationClass": "read",
         "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
       },
     },
@@ -646,6 +652,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "read",
+        "gov.gemastik/operationClass": "read",
         "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
       },
     },
@@ -681,6 +688,7 @@ function registerPpidTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "reconciliation",
+        "gov.gemastik/operationClass": "read",
         "gov.gemastik/skillUri": [PPID_INFORMATION_SKILL_URI, PPID_OBJECTION_SKILL_URI],
       },
     },

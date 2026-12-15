@@ -1,0 +1,68 @@
+[
+    {
+        "case":  "R01",
+        "baselinePass":  true,
+        "finalPass":  true,
+        "baselineTotalMs":  76242,
+        "finalTotalMs":  11024,
+        "baselineFirstMs":  17,
+        "finalFirstMs":  28,
+        "baselineTools":  2,
+        "finalTools":  5
+    },
+    {
+        "case":  "R02",
+        "baselinePass":  false,
+        "finalPass":  true,
+        "baselineTotalMs":  5454,
+        "finalTotalMs":  11635,
+        "baselineFirstMs":  11,
+        "finalFirstMs":  13,
+        "baselineTools":  2,
+        "finalTools":  2
+    },
+    {
+        "case":  "R03",
+        "baselinePass":  false,
+        "finalPass":  true,
+        "baselineTotalMs":  83,
+        "finalTotalMs":  9134,
+        "baselineFirstMs":  12,
+        "finalFirstMs":  14,
+        "baselineTools":  0,
+        "finalTools":  2
+    },
+    {
+        "case":  "R05",
+        "baselinePass":  true,
+        "finalPass":  true,
+        "baselineTotalMs":  7413,
+        "finalTotalMs":  6558,
+        "baselineFirstMs":  14,
+        "finalFirstMs":  12,
+        "baselineTools":  2,
+        "finalTools":  2
+    },
+    {
+        "case":  "R10",
+        "baselinePass":  true,
+        "finalPass":  true,
+        "baselineTotalMs":  4769,
+        "finalTotalMs":  16765,
+        "baselineFirstMs":  11,
+        "finalFirstMs":  13,
+        "baselineTools":  0,
+        "finalTools":  4
+    },
+    {
+        "case":  "R14",
+        "baselinePass":  false,
+        "finalPass":  true,
+        "baselineTotalMs":  4254,
+        "finalTotalMs":  15580,
+        "baselineFirstMs":  9,
+        "finalFirstMs":  13,
+        "baselineTools":  2,
+        "finalTools":  6
+    }
+]

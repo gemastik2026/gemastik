@@ -147,55 +147,7 @@ function nativeToolsFromOpenAi(value: unknown): unknown {
   });
 }
 
-function nativeToolNames(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const list: unknown[] = value;
-  return list.flatMap((candidate) => {
-    if (
-      !isRecord(candidate) ||
-      !isRecord(candidate.function) ||
-      typeof candidate.function.name !== "string"
-    ) {
-      return [];
-    }
-    return [candidate.function.name];
-  });
-}
-
-function differsByAtMostOneCharacter(left: string, right: string): boolean {
-  if (Math.abs(left.length - right.length) > 1) return false;
-  let differences = 0;
-  let leftIndex = 0;
-  let rightIndex = 0;
-  while (leftIndex < left.length && rightIndex < right.length) {
-    if (left[leftIndex] === right[rightIndex]) {
-      leftIndex += 1;
-      rightIndex += 1;
-      continue;
-    }
-    differences += 1;
-    if (differences > 1) return false;
-    if (left.length > right.length) leftIndex += 1;
-    else if (right.length > left.length) rightIndex += 1;
-    else {
-      leftIndex += 1;
-      rightIndex += 1;
-    }
-  }
-  return differences + (left.length - leftIndex) + (right.length - rightIndex) <= 1;
-}
-
-function canonicalToolName(rawName: string, availableNames: string[]): string {
-  if (availableNames.includes(rawName)) return rawName;
-  const asciiName = rawName.normalize("NFKC").replace(/[^\x20-\x7e]/g, "");
-  if (availableNames.includes(asciiName)) return asciiName;
-  const closeMatches = availableNames.filter((name) =>
-    differsByAtMostOneCharacter(asciiName, name),
-  );
-  return closeMatches.length === 1 ? (closeMatches[0] ?? asciiName) : asciiName;
-}
-
-function toolCallsFromNative(value: unknown, availableNames: string[] = []): JsonRecord[] {
+function toolCallsFromNative(value: unknown): JsonRecord[] {
   if (!Array.isArray(value)) return [];
   const list: unknown[] = value;
   return list.flatMap((candidate, index) => {
@@ -212,19 +164,17 @@ function toolCallsFromNative(value: unknown, availableNames: string[] = []): Jso
             ? candidate.id
             : `ollama-tool-call-${String(index + 1)}`,
         type: "function",
-        function: { name: canonicalToolName(fn.name, availableNames), arguments: args },
+        // Tool names are never corrected or fuzzy-matched. An unknown name is
+        // rejected with a structured error so the agent can retry explicitly.
+        function: { name: fn.name, arguments: args },
       },
     ];
   });
 }
 
-function openAiResponseFromNative(
-  body: JsonRecord,
-  model: string,
-  availableNames: string[] = [],
-): JsonRecord {
+function openAiResponseFromNative(body: JsonRecord, model: string): JsonRecord {
   const message = isRecord(body.message) ? body.message : {};
-  const toolCalls = toolCallsFromNative(message.tool_calls, availableNames);
+  const toolCalls = toolCallsFromNative(message.tool_calls);
   const content = typeof message.content === "string" ? message.content : null;
   const thinking = typeof message.thinking === "string" ? message.thinking : undefined;
   const finishReason =
@@ -267,7 +217,12 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
   if (typeof message.reasoning === "string" && message.reasoning.length > 0) {
     delta.reasoning = message.reasoning;
   }
-  if (toolCalls.length > 0) delta.tool_calls = toolCalls;
+  if (toolCalls.length > 0) {
+    delta.tool_calls = toolCalls.map((toolCall, index) => ({
+      ...(isRecord(toolCall) ? toolCall : {}),
+      index,
+    }));
+  }
   const chunk = {
     id: response.id,
     object: "chat.completion.chunk",
@@ -367,11 +322,7 @@ export function createBoundedOllamaFetch(
         },
       );
     }
-    const openAiResponse = openAiResponseFromNative(
-      nativeBodyResponse,
-      String(body.model),
-      nativeToolNames(body.tools),
-    );
+    const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body.model));
     if (body.stream === true) {
       return new Response(openAiStreamFromNative(openAiResponse, String(body.model)), {
         status: 200,

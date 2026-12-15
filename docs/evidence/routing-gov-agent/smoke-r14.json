@@ -1,0 +1,189 @@
+{
+  "startedAt": "2026-12-14T20:38:27.095Z",
+  "finishedAt": "2026-12-14T20:38:41.285Z",
+  "revision": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+  "config": {
+    "baseUrl": "http://127.0.0.1:4000/api",
+    "appOrigin": "http://localhost:3000",
+    "revision": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+    "model": "gemma4:26b",
+    "embeddingModel": "bge-m3",
+    "formEnabled": "true",
+    "formAiEnabled": "true",
+    "mcpAppsEnabled": "true",
+    "maxToolSteps": "8",
+    "catalog": [
+      {
+        "id": "8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4",
+        "name": "Antrean",
+        "published_revision": 2,
+        "active_tools": 16
+      },
+      {
+        "id": "3aaaf4b4-300f-4087-a5ad-70d116e65618",
+        "name": "DPMPTSP",
+        "published_revision": 11,
+        "active_tools": 16
+      },
+      {
+        "id": "d5e124e0-6f35-4ee7-b7da-683bc1b84880",
+        "name": "Dukcapil",
+        "published_revision": 14,
+        "active_tools": 16
+      },
+      {
+        "id": "33970125-631c-4bea-94b2-06191dbb57a2",
+        "name": "PPID",
+        "published_revision": 42,
+        "active_tools": 12
+      }
+    ]
+  },
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "id": "R14",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "reloadedMessages": 4,
+        "liveMessages": 4
+      },
+      "turns": [
+        {
+          "elapsedMs": 5934,
+          "firstEventMs": 21,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 8132,
+          "firstEventMs": 19,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            },
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        716,
+        820
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        },
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 14139,
+      "error": null
+    }
+  ]
+}

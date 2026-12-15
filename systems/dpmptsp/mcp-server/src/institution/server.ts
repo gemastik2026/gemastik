@@ -282,6 +282,7 @@ function registerServiceTools(
       _meta: {
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/operationRole": "validation",
+        "gov.gemastik/operationClass": "draft",
         "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
     },
@@ -311,6 +312,7 @@ function registerServiceTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "submission",
+        "gov.gemastik/operationClass": "transaction",
         "gov.gemastik/validationTool": validateName,
         "gov.gemastik/reconcileTool": reconcileName,
         "gov.gemastik/documentPolicy": documentPolicy(service),
@@ -353,6 +355,7 @@ function registerServiceTools(
       },
       _meta: {
         "gov.gemastik/operationRole": "reconciliation",
+        "gov.gemastik/operationClass": "read",
         "gov.gemastik/serviceCode": service.code,
         "gov.gemastik/skillUri": serviceSkillUri(config, service),
       },
@@ -419,6 +422,10 @@ export function createInstitutionMcpServer(
         idempotentHint: true,
         openWorldHint: false,
       },
+      _meta: {
+        "gov.gemastik/operationRole": "read",
+        "gov.gemastik/operationClass": "read",
+      },
     },
     async (_input, ctx) => {
       const signal = ctx.mcpReq.signal;
@@ -441,6 +448,10 @@ export function createInstitutionMcpServer(
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/operationRole": "read",
+        "gov.gemastik/operationClass": "read",
       },
     },
     async (input, ctx) => {
@@ -468,6 +479,7 @@ export function createInstitutionMcpServer(
       },
       _meta: {
         "gov.gemastik/operationRole": "status",
+        "gov.gemastik/operationClass": "read",
         "gov.gemastik/skillUri": statusSkillUri(config),
       },
     },

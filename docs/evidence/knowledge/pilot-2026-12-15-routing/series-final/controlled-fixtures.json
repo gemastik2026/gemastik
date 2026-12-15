@@ -1,0 +1,92 @@
+{
+  "documents": {
+    "P1": {
+      "id": "P1",
+      "sourceId": "P1",
+      "revisionId": "P1",
+      "state": "published",
+      "space": "platform",
+      "title": "Simulasi pelacakan pengajuan"
+    },
+    "P2": {
+      "id": "P2",
+      "sourceId": "P2",
+      "revisionId": "P2",
+      "state": "published",
+      "space": "platform",
+      "title": "Simulasi pengambilan bukti digital"
+    },
+    "D1": {
+      "id": "D1",
+      "sourceId": "D1",
+      "revisionId": "D1",
+      "state": "published",
+      "space": "dukcapil",
+      "title": "Simulasi pindah domisili"
+    },
+    "D2": {
+      "id": "D2",
+      "sourceId": "D2",
+      "revisionId": "D2",
+      "state": "published",
+      "space": "dukcapil",
+      "title": "Simulasi pembaruan alamat Seruni"
+    },
+    "M1": {
+      "id": "M1",
+      "sourceId": "M1",
+      "revisionId": "M1",
+      "state": "published",
+      "space": "dpmptsp",
+      "title": "Simulasi izin reklame reguler"
+    },
+    "M2": {
+      "id": "M2",
+      "sourceId": "M2",
+      "revisionId": "M2",
+      "state": "published",
+      "space": "dpmptsp",
+      "title": "Simulasi izin reklame jalur Lazuardi"
+    },
+    "I1": {
+      "id": "I1",
+      "sourceId": "I1",
+      "revisionId": "I1",
+      "state": "published",
+      "space": "ppid",
+      "title": "Simulasi keberatan informasi"
+    },
+    "I2": {
+      "id": "I2",
+      "sourceId": "I2",
+      "revisionId": "I2",
+      "state": "published",
+      "space": "ppid",
+      "title": "Simulasi pencarian arsip reklame"
+    },
+    "X1": {
+      "id": "X1",
+      "sourceId": "X1",
+      "revisionId": "X1",
+      "state": "published",
+      "space": "instansi-terbatas-uji",
+      "title": "Simulasi arsip terbatas"
+    },
+    "X2": {
+      "id": "X2",
+      "sourceId": "X2",
+      "revisionId": "X2",
+      "state": "draft",
+      "space": "ppid",
+      "title": "Simulasi draf arsip reklame"
+    },
+    "N1": {
+      "id": "N1",
+      "sourceId": "N1",
+      "revisionId": "N1",
+      "state": "published",
+      "space": "dinkes",
+      "title": "Simulasi izin tenaga kesehatan"
+    }
+  }
+}

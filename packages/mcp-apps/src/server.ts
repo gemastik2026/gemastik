@@ -107,6 +107,7 @@ export function registerUiApp(options: UiAppOptions): void {
         [MCP_APP_META]: app,
         "gov.gemastik/skillUri": app.skillUri,
         "gov.gemastik/operationRole": app.view === "status" ? "status" : "read",
+        "gov.gemastik/operationClass": "read",
         ...(app.view === "form" ? { [FORM_UI_RESOURCE_META]: resourceUri } : {}),
         ui: { resourceUri, visibility: ["model", "app"] },
       },
@@ -169,6 +170,7 @@ export function formOpenMetadata(input: {
     [FORM_META]: input.form,
     [DOCUMENT_POLICY_META]: input.policy,
     "gov.gemastik/operationRole": "read",
+    "gov.gemastik/operationClass": "read",
     [MCP_APP_META]: input.app,
   };
 }

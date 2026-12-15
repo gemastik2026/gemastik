@@ -127,9 +127,7 @@ function claimingClient(documentKey = DOCUMENT_KEY, text = "Jawaban resmi.") {
 }
 
 describe("KnowledgeRetrievalService adaptive path", () => {
-  it("emits citations before the final text and releases the lease", async () => {
-    const tokens: string[] = [];
-    const citations: Array<Record<string, unknown>> = [];
+  it("returns structured claims and citations without streaming the final text", async () => {
     const { retrieval, released } = service(claimingClient());
 
     const result = await retrieval.answer({
@@ -137,12 +135,11 @@ describe("KnowledgeRetrievalService adaptive path", () => {
       query: "Apa itu layanan resmi?",
       correlationId: CORRELATION,
       signal: new AbortController().signal,
-      onToken: (delta) => tokens.push(delta),
-      onCitation: (citation) => citations.push(citation),
     });
 
-    expect(tokens).toEqual([result.text]);
-    expect(citations).toEqual([
+    expect(result.status).toBe("answered");
+    expect(result.sections[0]?.claims[0]?.text).toBe("Jawaban berdasarkan bukti.");
+    expect(result.citations).toEqual([
       expect.objectContaining({
         sourceId: SOURCE_ID,
         referenceId: "1",

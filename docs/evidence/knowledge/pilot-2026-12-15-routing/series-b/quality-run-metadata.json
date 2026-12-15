@@ -1,0 +1,76 @@
+{
+  "seriesId": "pilot-2026-12-14-802876c3",
+  "mode": "federated_multihop",
+  "phase": "load",
+  "startedAt": "2026-12-14T23:03:39.702Z",
+  "code": {
+    "commit": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+    "dirty": true,
+    "diffSha256": "296c41060c644b2b182c82d4b5929eb324c22cd72b70544aa89ea8b42e431068"
+  },
+  "dataset": {
+    "path": "C:\\Users\\faishal\\Documents\\gemastik\\docs\\quality\\benchmark-knowledge-pilot.json",
+    "version": "pilot-v1",
+    "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+  },
+  "model": "gemma4:26b",
+  "seed": 20261214,
+  "repeats": 3,
+  "warmup": 0,
+  "baseUrl": "http://127.0.0.1:4000",
+  "endpointAlias": "federated_multihop",
+  "initialConditions": {
+    "manifestChecks": {
+      "problems": [],
+      "x1RestrictedOnly": true,
+      "x2DraftExcluded": true
+    }
+  },
+  "config": {
+    "knowledgeMaxRounds": "3",
+    "knowledgeMaxSpaces": "5",
+    "knowledgeMaxCalls": "16",
+    "retrievalConcurrency": null,
+    "aiPlaneConcurrency": null,
+    "retrieveTopK": null,
+    "rerankTopK": null,
+    "contextChunks": null,
+    "deadlineMs": null,
+    "synthesisReserveMs": null
+  },
+  "run": {
+    "seriesId": "pilot-2026-12-14-802876c3",
+    "mode": "federated_multihop",
+    "phase": "run",
+    "startedAt": "2026-12-14T23:09:13.572Z",
+    "code": {
+      "commit": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+      "dirty": true,
+      "diffSha256": "296c41060c644b2b182c82d4b5929eb324c22cd72b70544aa89ea8b42e431068"
+    },
+    "dataset": {
+      "path": "C:\\Users\\faishal\\Documents\\gemastik\\docs\\quality\\benchmark-knowledge-pilot.json",
+      "version": "pilot-v1",
+      "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+    },
+    "model": "gemma4:26b",
+    "seed": 20261214,
+    "repeats": 3,
+    "warmup": 0,
+    "baseUrl": "http://127.0.0.1:4000",
+    "endpointAlias": "federated_multihop",
+    "initialConditions": null,
+    "config": {
+      "knowledgeMaxRounds": "3",
+      "knowledgeMaxSpaces": "5",
+      "knowledgeMaxCalls": "16",
+      "retrievalConcurrency": null,
+      "aiPlaneConcurrency": null,
+      "retrieveTopK": null,
+      "rerankTopK": null,
+      "contextChunks": null,
+      "deadlineMs": null,
+      "synthesisReserveMs": null
+    }
+  }
+}

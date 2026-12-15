@@ -22,18 +22,23 @@ const ppidReview = {
 };
 
 describe("service contract", () => {
-  it("classifies explicit metadata before legacy name patterns", () => {
+  it("uses only explicit operation-class metadata", () => {
     expect(
       classifyTool({
         name: "ppid.validate_information_request",
-        metadata: { "gov.gemastik/operationRole": "validation" },
+        metadata: {
+          "gov.gemastik/operationRole": "validation",
+          "gov.gemastik/operationClass": "draft",
+        },
       }),
     ).toBe("draft");
     expect(
       classifyTool({
         name: "dukcapil.submit_birth_certificate",
-        metadata: { "gov.gemastik/operationRole": "submission" },
-        readOnlyHint: true,
+        metadata: {
+          "gov.gemastik/operationRole": "submission",
+          "gov.gemastik/operationClass": "transaction",
+        },
       }),
     ).toBe("transaction");
     expect(
@@ -42,6 +47,8 @@ describe("service contract", () => {
         metadata: {},
       }),
     ).toBe("unknown");
+    // A name that looks mutating is never used as a fallback class.
+    expect(classifyTool({ name: "create_something", metadata: {} })).toBe("unknown");
   });
 
   it("removes file arguments and the idempotency key from the model schema", () => {

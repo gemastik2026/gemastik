@@ -1,0 +1,11 @@
+{
+  "empty": {
+    "samples": 12,
+    "zeroCitations": 12,
+    "totalCitations": 0,
+    "forbiddenHits": 0,
+    "technicalErrors": 0,
+    "responseSuccess": 12,
+    "isolationCompliant": 12
+  }
+}

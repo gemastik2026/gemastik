@@ -21,6 +21,12 @@ import {
 } from "./mcp.gateway";
 import { credentialKeyFromBase64, encryptCredential } from "./mcp.crypto";
 import { validateMcpEndpoint, mcpEndpointOptions, McpEndpointError } from "./mcp.endpoint";
+import {
+  operationClassSchema,
+  readStringMetadata,
+  validateToolContract,
+  validateToolReferences,
+} from "../conversations/agent/service-contract";
 
 type ConnectionRow = {
   id: string;
@@ -795,7 +801,61 @@ export class McpService {
     // Bind the requested workspace context to the connection owner before any
     // mutation. An actor with rights in two institutions must not be able to
     // publish or withdraw an object owned by the other workspace.
-    await this.managedConnection(input.institutionId, input.connectionId);
+    const managed = await this.managedConnection(input.institutionId, input.connectionId);
+    if (input.published) {
+      const rows = await this.dataSource.query<
+        Array<{
+          name: string;
+          input_schema: Record<string, unknown> | null;
+          capability_metadata: Record<string, unknown> | null;
+          operation_class: string | null;
+          is_active: boolean;
+          admin_disabled: boolean;
+        }>
+      >(
+        `select name, input_schema, capability_metadata, operation_class, is_active, admin_disabled
+           from public.mcp_tools
+          where connection_id = $1 and discovery_revision = $2
+          order by name`,
+        [input.connectionId, managed.discovery_revision],
+      );
+      const activeRows = rows.filter((row) => row.is_active && !row.admin_disabled);
+      if (activeRows.length === 0) {
+        throw new AppError(409, "MCP_PUBLICATION_DISCOVERY_REQUIRED");
+      }
+      const issues: Array<{ tool: string; issues: string[] }> = [];
+      const contractTools = activeRows.map((row) => {
+        const metadata =
+          row.capability_metadata && typeof row.capability_metadata === "object"
+            ? row.capability_metadata
+            : {};
+        const storedClass = operationClassSchema.safeParse(row.operation_class);
+        const toolIssues = validateToolContract({
+          name: row.name,
+          metadata,
+          inputSchema:
+            row.input_schema && typeof row.input_schema === "object" ? row.input_schema : {},
+          operationClass: storedClass.success ? storedClass.data : "unknown",
+        });
+        if (toolIssues.length > 0) issues.push({ tool: row.name, issues: toolIssues });
+        return {
+          name: row.name,
+          operationClass: storedClass.success ? storedClass.data : ("unknown" as const),
+          operationRole: readStringMetadata(metadata, "gov.gemastik/operationRole"),
+          validationTool: readStringMetadata(metadata, "gov.gemastik/validationTool"),
+          reconcileTool: readStringMetadata(metadata, "gov.gemastik/reconcileTool"),
+        };
+      });
+      const referenceIssues = validateToolReferences(contractTools);
+      for (const entry of referenceIssues) {
+        const existing = issues.find((item) => item.tool === entry.name);
+        if (existing) existing.issues.push(...entry.issues);
+        else issues.push({ tool: entry.name, issues: entry.issues });
+      }
+      if (issues.length > 0) {
+        throw new AppError(409, "MCP_PUBLICATION_CONTRACT_INVALID", { issues });
+      }
+    }
     const expectedRevision = input.published
       ? input.expectedDiscoveryRevision
       : (input.expectedPublishedRevision ?? input.expectedDiscoveryRevision);
@@ -821,6 +881,9 @@ export class McpService {
       }
       if (message.includes("MCP_PUBLICATION_DISCOVERY_REQUIRED")) {
         throw new AppError(409, "MCP_PUBLICATION_DISCOVERY_REQUIRED");
+      }
+      if (message.includes("MCP_PUBLICATION_CONTRACT_INVALID")) {
+        throw new AppError(409, "MCP_PUBLICATION_CONTRACT_INVALID");
       }
       if (code === "42501") throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
       if (message.includes("MCP_CONNECTION_NOT_FOUND")) {
