@@ -20,7 +20,6 @@ next-env.d.ts
 
 # Python virtual environments and tooling caches
 .venv/
-systems/ppid/api/.venv/
 __pycache__/
 *.pyc
 .ruff_cache/

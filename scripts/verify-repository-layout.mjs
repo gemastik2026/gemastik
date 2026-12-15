@@ -22,7 +22,15 @@ const legacyPaths = [
   "ppid/frontend/my-app",
   "ppid/backend",
   "adapters/ppid",
+  "systems/__init__.py",
   "systems/platform/mcp-runtime",
+  "systems/dukcapil/web/package.json",
+  "systems/dpmptsp/web/package.json",
+  ...["ppid", "dukcapil", "dpmptsp"].flatMap((system) =>
+    ["app/main.py", "alembic.ini", "requirements.txt", "requirements-dev.txt"].map(
+      (file) => `systems/${system}/api/${file}`,
+    ),
+  ),
 ];
 
 function walk(root, relative = "") {
