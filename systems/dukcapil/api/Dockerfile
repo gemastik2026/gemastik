@@ -34,6 +34,11 @@ WORKDIR /usr/src/app
 ENV NODE_ENV=production
 
 COPY --from=base /usr/src/app/node_modules ./node_modules
+# The workspace pins better-sqlite3 12.x while the monorepo root carries 13.x.
+# TypeORM resolves the driver from the root node_modules, so expose the pinned
+# workspace copy there in the production image.
+COPY --from=base /usr/src/app/systems/dukcapil/api/node_modules/better-sqlite3 ./node_modules/better-sqlite3
+COPY --from=base /usr/src/app/systems/dukcapil/api/node_modules ./systems/dukcapil/api/node_modules
 COPY --from=base /usr/src/app/package.json ./package.json
 COPY --from=base /usr/src/app/systems/dukcapil/api/package.json ./systems/dukcapil/api/package.json
 COPY --from=base /usr/src/app/systems/dukcapil/api/dist ./systems/dukcapil/api/dist
