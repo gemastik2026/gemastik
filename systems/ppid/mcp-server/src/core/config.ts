@@ -10,7 +10,6 @@ export type PpidMcpConfig = {
   allowedOrigins: readonly string[];
   ppidApiInternalUrl: string;
   ppidIntegrationToken: string;
-  mcpContractPath: string;
   integrationContractPath: string;
 };
 
@@ -27,7 +26,6 @@ const schema = z
     allowedOrigins: z.array(z.url()).default([]),
     ppidApiInternalUrl: z.url(),
     ppidIntegrationToken: token,
-    mcpContractPath: z.string().min(1).default("../../../contracts/ppid-mcp-v2.json"),
     integrationContractPath: z.string().min(1).default("../contracts/ppid-integration-v1.json"),
   })
   .superRefine((value, context) => {
@@ -60,7 +58,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .filter(Boolean),
     ppidApiInternalUrl: env.PPID_API_INTERNAL_URL,
     ppidIntegrationToken: env.PPID_INTEGRATION_TOKEN,
-    mcpContractPath: env.PPID_MCP_CONTRACT_PATH,
     integrationContractPath: env.PPID_INTEGRATION_CONTRACT_PATH,
   });
   return {

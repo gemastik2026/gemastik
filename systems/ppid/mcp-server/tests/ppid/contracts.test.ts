@@ -3,13 +3,11 @@ import { resolve } from "node:path";
 import { createContractValidators } from "../../src/ppid/contracts.js";
 
 const contracts = createContractValidators({
-  mcpContractPath: resolve(__dirname, "../../../../../contracts/ppid-mcp-v2.json"),
   integrationContractPath: resolve(__dirname, "../../../contracts/ppid-integration-v1.json"),
 });
 
 describe("PpidContractValidators", () => {
-  it("loads cross-plane MCP and private Integration contracts from separate owners", () => {
-    expect(contracts.toolNames()).toHaveLength(12);
+  it("loads all private Integration API operations", () => {
     expect(contracts.operationIds()).toHaveLength(8);
   });
 
@@ -30,23 +28,5 @@ describe("PpidContractValidators", () => {
         missing_fields: [],
       });
     }).not.toThrow();
-  });
-
-  it("accepts a valid MCP tool output envelope", () => {
-    expect(() => {
-      contracts.assertMcpOutput("ppid.validate_information_request", {
-        success: true,
-        data: { valid: true, missing_fields: [] },
-      });
-    }).not.toThrow();
-  });
-
-  it("rejects invalid MCP output", () => {
-    expect(() => {
-      contracts.assertMcpOutput("ppid.validate_information_request", {
-        success: true,
-        data: { valid: "not-a-boolean" },
-      });
-    }).toThrow();
   });
 });

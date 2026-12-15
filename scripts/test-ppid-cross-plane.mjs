@@ -152,7 +152,6 @@ try {
       PPID_MCP_ALLOWED_ORIGINS: "",
       PPID_API_INTERNAL_URL: `http://127.0.0.1:${String(apiPort)}`,
       PPID_INTEGRATION_TOKEN: integrationToken,
-      PPID_MCP_CONTRACT_PATH: path.join(root, "contracts", "ppid-mcp-v2.json"),
       PPID_INTEGRATION_CONTRACT_PATH: path.join(
         root,
         "systems",

@@ -5,18 +5,9 @@ import { z } from "zod";
 import { createPpidMcpServer } from "../../src/ppid/server.js";
 import { PPID_INFORMATION_REVIEW_METADATA, PPID_SKILLS } from "../../src/ppid/skill.js";
 import type { PpidClient } from "../../src/ppid/client.js";
-import type { PpidContractValidators } from "../../src/ppid/contracts.js";
-
-const contracts: PpidContractValidators = {
-  operationIds: () => [],
-  toolNames: () => [],
-  assertIntegrationRequest: () => {},
-  assertIntegrationResponse: () => {},
-  assertMcpOutput: () => {},
-};
 
 async function connect() {
-  const server = createPpidMcpServer({} as PpidClient, contracts);
+  const server = createPpidMcpServer({} as PpidClient);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "ppid-skill-test", version: "1.0.0" });
   await server.connect(serverTransport);

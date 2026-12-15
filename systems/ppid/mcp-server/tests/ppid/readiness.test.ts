@@ -12,15 +12,6 @@ import {
   PPID_STATUS_SKILL_URI,
 } from "../../src/ppid/skill.js";
 import type { PpidClient } from "../../src/ppid/client.js";
-import type { PpidContractValidators } from "../../src/ppid/contracts.js";
-
-const contracts: PpidContractValidators = {
-  operationIds: () => [],
-  toolNames: () => [],
-  assertIntegrationRequest: () => {},
-  assertIntegrationResponse: () => {},
-  assertMcpOutput: () => {},
-};
 
 function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
   return {
@@ -59,7 +50,7 @@ function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
 }
 
 async function connected(client: PpidClient) {
-  const server = createPpidMcpServer(client, contracts);
+  const server = createPpidMcpServer(client);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const mcp = new Client({ name: "ppid-readiness-test", version: "1.0.0" });
   await server.connect(serverTransport);

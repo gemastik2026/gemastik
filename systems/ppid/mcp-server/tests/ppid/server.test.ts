@@ -3,7 +3,6 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { createPpidMcpServer } from "../../src/ppid/server.js";
 import type { PpidClient } from "../../src/ppid/client.js";
-import type { PpidContractValidators } from "../../src/ppid/contracts.js";
 import { PpidError } from "../../src/ppid/errors.js";
 import { createHash } from "node:crypto";
 
@@ -58,21 +57,10 @@ function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
   } as unknown as PpidClient;
 }
 
-function mockContracts(): PpidContractValidators {
-  return {
-    operationIds: () => [],
-    toolNames: () => [],
-    assertIntegrationRequest: () => {},
-    assertIntegrationResponse: () => {},
-    assertMcpOutput: () => {},
-  };
-}
-
 describe("createPpidMcpServer", () => {
-  it("creates a server with all ten PPID v2 tools", async () => {
+  it("creates a server with all twelve PPID tools", async () => {
     const client = mockClient();
-    const contracts = mockContracts();
-    const server = createPpidMcpServer(client, contracts);
+    const server = createPpidMcpServer(client);
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
@@ -126,9 +114,47 @@ describe("createPpidMcpServer", () => {
     }
   });
 
+  it.each([
+    { unexpected: "private-value" },
+    { years: [2101] },
+    { page_size: 51 },
+    { total: "invalid" },
+  ])("rejects invalid search output without exposing it (%j)", async (invalid) => {
+    const client = mockClient({
+      searchPublicInformation: vi.fn().mockResolvedValue({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 10,
+        years: [],
+        ...invalid,
+      }),
+    });
+    const server = createPpidMcpServer(client);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcp = new Client({ name: "ppid-output-test", version: "1.0.0" });
+    try {
+      await server.connect(serverTransport);
+      await mcp.connect(clientTransport);
+      const response = await mcp.callTool({
+        name: "ppid.search_public_information",
+        arguments: {},
+      });
+      expect(response.isError).toBe(true);
+      expect(response.structuredContent).toMatchObject({
+        success: false,
+        error: { code: "UPSTREAM_CONTRACT_INVALID", retryable: false },
+      });
+      expect(JSON.stringify(response)).not.toContain("private-value");
+    } finally {
+      await mcp.close();
+      await server.close();
+    }
+  });
+
   it("returns a paginated safe page for NIK status lookups", async () => {
     const client = mockClient();
-    const server = createPpidMcpServer(client, mockContracts());
+    const server = createPpidMcpServer(client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     try {
@@ -167,7 +193,7 @@ describe("createPpidMcpServer", () => {
 
   it("create_information_request input schema accepts required fields", async () => {
     const client = mockClient();
-    const server = createPpidMcpServer(client, mockContracts());
+    const server = createPpidMcpServer(client);
     const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -219,7 +245,7 @@ describe("createPpidMcpServer", () => {
 
   it("validates partial information drafts in MCP before the draft is complete", async () => {
     const client = mockClient();
-    const server = createPpidMcpServer(client, mockContracts());
+    const server = createPpidMcpServer(client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     try {
@@ -249,7 +275,7 @@ describe("createPpidMcpServer", () => {
         issues: ["email: Alamat email tidak valid"],
       }),
     });
-    const server = createPpidMcpServer(client, mockContracts());
+    const server = createPpidMcpServer(client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
@@ -295,7 +321,7 @@ describe("createPpidMcpServer", () => {
         issues: ["Permohonan tidak ditemukan"],
       }),
     });
-    const server = createPpidMcpServer(client, mockContracts());
+    const server = createPpidMcpServer(client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     try {

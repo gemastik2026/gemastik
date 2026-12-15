@@ -29,15 +29,14 @@ export const ppidMcpProviders = [
     useFactory: (configService: ConfigService): PpidContractValidators => {
       const config = configService.getOrThrow<PpidMcpConfig>("app");
       return createContractValidators({
-        mcpContractPath: config.mcpContractPath,
         integrationContractPath: config.integrationContractPath,
       });
     },
   },
   {
     provide: PPID_MCP_SERVER_FACTORY,
-    inject: [PpidClient, PPID_CONTRACTS],
-    useFactory: (client: PpidClient, contracts: PpidContractValidators) => (): Promise<McpServer> =>
-      Promise.resolve(createPpidMcpServer(client, contracts)),
+    inject: [PpidClient],
+    useFactory: (client: PpidClient) => (): Promise<McpServer> =>
+      Promise.resolve(createPpidMcpServer(client)),
   },
 ];
