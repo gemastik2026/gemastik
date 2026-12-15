@@ -63,8 +63,11 @@ services:
       - ./api:/usr/src/app/systems/platform/api
 
   platform-web:
+    build:
+      target: development
     user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
     environment:
+      NODE_ENV: development
       # Bind mounts on Docker Desktop for Windows do not always emit inotify
       # events. Polling keeps the running dev server in sync after a pull so a
       # fix cannot be masked by an old webpack module.
