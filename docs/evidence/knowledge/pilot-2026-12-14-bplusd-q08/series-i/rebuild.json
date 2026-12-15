@@ -1,7 +1,0 @@
-{
-  "commit": "7e6e02b640be468ed41d3e3901cd3e7092d7ab47",
-  "changedComment": {
-    "systems/platform/api/src/knowledge/knowledge-retrieval.service.ts": "6eb31f788ce45fd00f8ec21ef44dc3ad18c4eec9272cfa5011ace0b9fb770ce7"
-  },
-  "matchedJavaScript": 102
-}

@@ -1,9 +1,0 @@
-
- RUN  v4.1.10 C:/Users/faishal/Documents/gemastik/systems/platform/api
-
-
- Test Files  1 passed (1)
-      Tests  7 passed (7)
-   Start at  13:38:59
-   Duration  1.42s (transform 58ms, setup 0ms, import 527ms, tests 703ms, environment 0ms)
-
