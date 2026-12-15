@@ -24,11 +24,13 @@ import {
 import {
   KnowledgeRetrievalError,
   KnowledgeRetrievalService,
+  type KnowledgeTurnBudget,
 } from "../../knowledge/knowledge-retrieval.service";
 import { KnowledgeAccessService } from "../../knowledge/knowledge-access.service";
 import type { ParsedAttachmentArtifact } from "../../workers/attachment-worker.service";
 import {
   gateStateSchema,
+  publicWorkflowStateSchema,
   type Citation,
   type GateState,
   type PromptDescriptor,
@@ -54,10 +56,6 @@ import {
 } from "./ppid-operations.service";
 import {
   SkillRuntimeLoader,
-  clarificationMessage,
-  messageNamesService,
-  mergeNamedServices,
-  resolveRequestedService,
   type SkillCatalogEntry,
   type SkillSearchResult,
 } from "./skill-runtime";
@@ -137,10 +135,39 @@ type TurnSink = {
   flush(): Promise<void>;
 };
 
+type KnowledgeClaim = {
+  id: string;
+  text: string;
+  evidenceIds: string[];
+  citations: Citation[];
+};
+
+type KnowledgeSection = {
+  id: string;
+  heading: string;
+  claims: KnowledgeClaim[];
+};
+
+type KnowledgeToolResult = {
+  status: "answered" | "partial" | "no_evidence" | "unavailable" | "forbidden" | "budget_exhausted";
+  sections: KnowledgeSection[];
+  unanswered: string[];
+  message?: string;
+};
+
+type TurnTrace = {
+  correlationId: string;
+  turnId: string;
+  inputType: string;
+  startedAt: number;
+  tools: Array<{ name: string; status: string }>;
+  rejections: Array<{ code: string }>;
+  stateChanges: string[];
+};
+
 type RunControl = {
-  knowledgeText: string | null;
-  knowledgeCitations: Citation[];
-  knowledgeEmpty: boolean;
+  knowledgeResults: KnowledgeToolResult[];
+  knowledgeBudget: KnowledgeTurnBudget;
   knowledgeCalls: number;
   streamedChars: number;
   handoff: { reason: string } | null;
@@ -184,95 +211,19 @@ type FormState = {
 const NO_EVIDENCE_TEXT =
   "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.";
 
-/**
- * A citizen who states the action they want ("ingin mengurus KTP yang hilang")
- * is asking to start a service, unlike a requirements question. The model's
- * answer still has to name the service before the platform offers a card.
- */
-const serviceIntentPattern =
-  /\b(ingin|mau)\b[^.!?]{0,60}\b(mengurus|urus|membuat|buat|mengajukan|ajukan|memperbaiki|mengganti|mendaftar|daftar|mengambil|ambil|mencari|cari)\b/i;
-
-/** The assistant admitted it had no published evidence for the answer. */
-const noEvidencePattern = /belum menjawab pertanyaan itu|tidak menemukan bukti resmi/i;
-
 const SERVICE_SEARCH_RULES = [
-  "## Pencarian layanan",
+  "## Katalog dan penawaran layanan",
   "- Percakapan ini belum memiliki layanan aktif.",
-  "- Gunakan search_services untuk menemukan layanan yang tersedia berdasarkan nama atau kebutuhan warga.",
-  "- Panggil search_services lebih dahulu untuk setiap permintaan layanan. Jangan menanyakan klarifikasi tanpa mencari kandidat terlebih dahulu.",
-  "- Sebutkan nama layanan, instansinya, dan nama koneksi bila ada, persis seperti hasil search_services; jangan mengganti nama dengan istilah umum.",
-  "- Jika beberapa koneksi menawarkan nama layanan yang sama, bedakan dengan nama koneksi dan instansinya. Jangan memilih berdasarkan nomor revisi.",
-  "- Jika warga tidak menyebut koneksi/instansi pembeda saat ada beberapa koneksi dengan nama layanan sama, tanyakan satu klarifikasi koneksi atau instansi sebelum menawarkan kartu.",
-  "- Jika warga menyebut nama layanan secara eksplisit, masukkan nama itu apa adanya ke query search_services; jangan menggantinya dengan istilah umum.",
-  "- Jika layanan pengajuan dan status sama-sama relevan, tanyakan satu pembeda: mengajukan baru atau mengecek status yang sudah ada.",
-  "- Hasil pencarian hanya memuat identitas publik layanan. Jangan menebak instruksi, dokumen, atau tool instansi.",
-  '- Jika maksud warga ambigu, tanyakan satu pembeda sebelum menawarkan satu layanan. Contoh: "urus surat penelitian" dapat berarti permintaan data publik atau rekomendasi kegiatan.',
-  "- Jika tidak ada layanan yang sesuai, jelaskan batas cakupan katalog dan jangan mengarang layanan, syarat, atau nomor tiket.",
-  "- Pertanyaan syarat tidak sama dengan niat mengajukan. Jawab syarat tanpa meminta NIK atau unggahan sampai warga menyatakan ingin mengajukan.",
-  "- Bedakan layanan pengajuan dari layanan status atau arsip; tawarkan layanan yang benar sesuai maksud warga.",
-  "- Jika warga mencari data atau arsip, tawarkan layanan informasi publik atau arsip lebih dahulu. Tawarkan permohonan resmi hanya jika warga memilihnya atau arsip tidak ditemukan, dan minta persetujuan sebelum beralih.",
-  "- Jika warga menyebut beberapa kebutuhan sekaligus, sebutkan setiap layanan kandidat yang relevan beserta instansinya, jelaskan perbedaannya, dan minta warga menentukan urutan. Jangan hanya memilih satu kebutuhan tanpa menjelaskan yang lain.",
-  "- Jangan menyatakan urutan sebagai kewajiban instansi; urutan adalah pilihan warga.",
-  "- Gunakan offer_service hanya dengan ID layanan yang berasal dari hasil search_services.",
-  "- Untuk pertanyaan informasi (prosedur, syarat, menu, kode, biaya), utamakan knowledge_search. search_services hanya untuk memilih atau mengajukan layanan, bukan untuk menjawab pertanyaan informasi.",
+  "- Gunakan list_services untuk daftar katalog yang lengkap dan berhalaman. Ikuti nextCursor sampai null sebelum menyatakan daftar itu lengkap. Gunakan search_services untuk pencarian berbobot ketika warga menyebut kebutuhan atau nama.",
+  "- Proyeksi publik memuat ID, nama, ringkasan, instansi, nama koneksi dan fakta operasional publik. Jangan menebak instruksi internal, dokumen sensitif, atau tool instansi di luar proyeksi itu.",
+  "- Sebutkan nama, instansi, dan koneksi persis seperti hasil tool. Jika beberapa koneksi menawarkan layanan bernama sama, jelaskan pilihannya dan minta warga menentukan; jangan memilih berdasarkan urutan, revisi, atau potongan kata.",
+  "- Menjawab daftar, perbedaan, syarat, biaya, atau prosedur tidak memerlukan kartu. Kartu hanya dibuat dengan memanggil offer_service ketika warga menunjukkan kebutuhan untuk memulai atau beralih layanan.",
+  "- Nama layanan yang disebut warga atau skor pencarian tertinggi bukan perintah untuk menawarkan. Jika maksud masih ambigu, ajukan satu pertanyaan pembeda.",
+  "- Pertanyaan syarat bukan niat mengajukan. Jangan meminta NIK, unggahan, atau identitas hanya untuk menjawab pertanyaan.",
+  "- Jika warga menyebut beberapa kebutuhan, jelaskan setiap kandidat, bedakan tujuannya, dan ikuti urutan yang dipilih warga. Urutan adalah pilihan warga, bukan kewajiban instansi.",
+  "- Jika tidak ada layanan yang sesuai, jelaskan batas cakupan katalog. Jangan mengarang layanan, syarat, biaya, atau nomor tiket.",
+  "- Gunakan offer_service hanya dengan serviceId yang baru saja disajikan oleh list_services atau search_services pada percakapan ini.",
 ].join("\n");
-
-const LEGACY_PPID_REVIEW: ReviewMetadata = {
-  schemaVersion: 1,
-  serviceName: "Permohonan informasi",
-  action: "Kirim permohonan",
-  consequence: "Setelah dikirim, PPID mencatat permohonan resmi dan menerbitkan nomor registrasi.",
-  draftShape: "flat",
-  fields: [
-    { path: "nama_lengkap", label: "Nama lengkap" },
-    { path: "nik", label: "NIK" },
-    { path: "alamat", label: "Alamat" },
-    { path: "pekerjaan", label: "Pekerjaan" },
-    { path: "no_telpon", label: "Nomor telepon" },
-    { path: "email", label: "Email" },
-    { path: "rincian_informasi", label: "Rincian informasi" },
-    { path: "tujuan_penggunaan", label: "Tujuan penggunaan" },
-    { path: "cara_memperoleh", label: "Cara memperoleh" },
-    { path: "cara_mendapatkan_salinan", label: "Cara mendapatkan salinan" },
-  ],
-  documents: [{ fieldKey: "ktp", label: "Identitas pemohon", required: true }],
-  expiresInSeconds: 1_800,
-};
-
-/**
- * Connections discovered before the review contract was published keep a
- * compatible gate. The fallback is derived from the tool contract already in
- * the database and never executes without the platform review flow.
- */
-function legacyReviewMetadata(tool: AgentMcpTool): ReviewMetadata | null {
-  if (tool.reviewMetadata) return tool.reviewMetadata;
-  if (tool.name === "ppid.create_information_request") return LEGACY_PPID_REVIEW;
-  if (!tool.validationTool) return null;
-  const documents = Object.entries(tool.documentPolicy).map(([fieldKey, policy]) => ({
-    fieldKey,
-    label: humanizeFieldKey(fieldKey),
-    required: policy.required,
-  }));
-  const nested =
-    tool.inputSchema.properties &&
-    typeof tool.inputSchema.properties === "object" &&
-    "payload" in (tool.inputSchema.properties as Record<string, unknown>);
-  return {
-    schemaVersion: 1,
-    serviceName: humanizeFieldKey(
-      tool.name
-        .split(".")
-        .at(-1)
-        ?.replace(/^submit_/, "") ?? tool.name,
-    ),
-    action: "Kirim pengajuan",
-    consequence: `Setelah dikirim, ${tool.connectionName} mencatat pengajuan resmi dan menerbitkan nomor tiket.`,
-    draftShape: nested ? "payload_documents" : "flat",
-    fields: [],
-    documents,
-    expiresInSeconds: 1_800,
-  };
-}
 
 type TransactionTool = {
   connection: AgentMcpConnection;
@@ -282,20 +233,9 @@ type TransactionTool = {
   platformToolName: string;
 };
 
-function isPlainConfirmation(text: string): boolean {
-  return /^(ya|iya|yaa|yes|ok|oke|setuju|lanjut|benar|sudah|siap)$/i.test(
-    text
-      .trim()
-      .replace(/[.!?]+$/g, "")
-      .toLowerCase(),
-  );
-}
-
-function platformToolNameFor(tool: AgentMcpTool): string {
-  if (tool.name === "ppid.create_information_request") return "submit_ppid_information_request";
-  if (tool.name === "ppid.create_objection") return "submit_ppid_objection";
+function platformToolNameFor(_tool: AgentMcpTool): string {
   // The service is already the active selection, so one short generic name is
-  // enough and avoids model-invented prefixes such as `dpmptsp.prepare_...`.
+  // enough. Names are checked for uniqueness before the agent is built.
   return "susun_draf_pengajuan";
 }
 
@@ -595,7 +535,7 @@ export class AgentRuntimeService {
     const text = [
       input.text,
       attachmentIndex.length > 0
-        ? `[Lampiran percakapan]\n${attachmentIndex.join("\n")}\nGunakan id lampiran di atas hanya untuk argumen attachments pada tool persiapan; jangan mengarang id.`
+        ? `[Lampiran percakapan]\n${attachmentIndex.join("\n")}\nGunakan id lampiran di atas hanya untuk argumen attachments pada tool persiapan. Sertakan pasangan attachmentId dan fieldKey yang diminta. Jangan mengarang id dan jangan memakai urutan berkas sebagai pemetaan.`
         : "",
       ...textBlocks,
     ]
@@ -631,21 +571,33 @@ export class AgentRuntimeService {
     const skillInstructions = active?.instructions.trim()
       ? `## Instruksi layanan: ${active.name} (${active.institutionName})\n${active.instructions}`
       : "";
+    const publicFacts =
+      active && Object.keys(active.publicFacts).length > 0
+        ? [
+            `## Fakta operasional publik: ${active.name}`,
+            "Fakta ini berasal dari katalog publik instansi. Sampaikan apa adanya; jangan menambah syarat, biaya, atau waktu yang tidak tercantum.",
+            JSON.stringify(active.publicFacts),
+          ].join("\n")
+        : "";
     const transactionTools = input.tools.filter((tool) => tool.operationClass === "transaction");
     const transactionLines = transactionTools.map((tool) => {
-      const serviceName = legacyReviewMetadata(tool)?.serviceName ?? tool.name;
+      const serviceName = tool.reviewMetadata?.serviceName ?? tool.name;
       return `- ${platformToolNameFor(tool)} untuk ${serviceName} di ${tool.connectionName}. Panggil untuk memeriksa isian; jika berkas wajib belum dipilih, minta berkas lalu panggil lagi dengan attachments.`;
     });
     return [
       input.agent.instructions,
       `Fallback: ${input.agent.fallback_message}`,
       [
-        "## Aturan sumber",
-        "- Untuk setiap pertanyaan faktual tentang prosedur, syarat, berkas, menu, kode, biaya, atau alamat layanan, WAJIB panggil knowledge_search pada giliran ini sebelum menjawab atau meminta klarifikasi. Jangan menebak dan jangan mengandalkan pengetahuan umum.",
-        "- Panggil knowledge_search satu kali per pertanyaan. Pencarian lintas sumber, putaran lanjutan, dan sintesis dilakukan di dalam tool itu; jangan memanggilnya lagi.",
-        "- Jawaban dan sitasi knowledge_search sudah ditampilkan kepada warga kata demi kata; jangan mengulang, merangkum ulang, atau menambah fakta.",
+        "## Aturan sumber dan jawaban",
+        "- WAJIB panggil knowledge_search pada giliran ini untuk setiap pertanyaan atau permintaan faktual tentang prosedur, syarat, berkas, menu, kode, biaya, aturan, atau layanan—termasuk kalimat seperti 'Saya ingin mengurus ...' dan beberapa kebutuhan sekaligus—sebelum memanggil tool lain, menjawab, atau meminta klarifikasi. Jangan mengganti bukti knowledge dengan jawaban katalog.",
+        "- Gunakan pertanyaan lengkap warga sebagai kueri knowledge_search. Salin seluruh maksud dan istilah pentingnya persis, termasuk nama layanan, nama menu, kode, 'kata sandi', 'terbatas', dan beberapa kebutuhan sekaligus; jangan memecahnya menjadi beberapa panggilan atau mengganti topiknya. Satu panggilan sudah menangani multi-sumber, rantai prasyarat, dan pertanyaan lanjutan; panggil ulang hanya jika hasil pertama belum menjawab dan anggaran masih tersedia.",
+        "- search_services dan list_services hanya untuk menemukan, memilih, atau menawarkan layanan, bukan untuk menjawab pertanyaan informasi. Setelah bukti knowledge dikumpulkan, keduanya boleh dipakai untuk melengkapi fakta operasional publik katalog yang tidak dicakup knowledge; jangan berhenti pada hasil katalog saja.",
+        "- knowledge_search mengembalikan bukti terstruktur, bukan jawaban akhir. Pilih dan susun klaim yang relevan. Untuk mengutip klaim, tulis penanda persis [[idKlaim]] (misalnya [[K1.1.1]]) di posisi yang diinginkan; server akan menggantinya dengan klaim tervalidasi dan sitasi bernomor. Jangan menulis nomor sitasi sendiri. Jika tidak menulis penanda, server menyusun klaim tervalidasi sesuai urutan hasil.",
+        "- Bedakan status answered, partial, no_evidence, unavailable, forbidden dan budget_exhausted; hasil kosong bukan izin untuk mengarang atau otomatis menawarkan layanan.",
+        "- Setiap fakta layanan harus dapat ditelusuri ke katalog, knowledge, atau hasil tool instansi. Jangan mengisi kekosongan dengan pengetahuan umum.",
+        "- Jika dua sumber bertentangan atau sebagian pertanyaan belum terjawab, sebutkan bagian yang belum dapat dipastikan dan minta klarifikasi atau tawarkan bantuan petugas. Hindari menyimpulkan kewajiban hukum dari kolom wajib formulir.",
+        `- Jika tidak ada bukti terbit untuk fakta yang diminta, sampaikan: "${NO_EVIDENCE_TEXT}"`,
         "- Jangan mengarang sumber, nomor registrasi, status layanan, biaya, atau kewajiban antarlangkah.",
-        `- Jika tidak ada bukti terbit, sampaikan: "${NO_EVIDENCE_TEXT}"`,
       ].join("\n"),
       active
         ? [
@@ -653,9 +605,8 @@ export class AgentRuntimeService {
             `- Layanan: ${active.name}`,
             `- Instansi: ${active.institutionName}`,
             "- Instruksi dan tool di bawah hanya berlaku untuk layanan aktif ini.",
-            "- Gunakan search_services bila warga ingin mencari layanan lain; gunakan offer_service untuk menawarkan layanan tersebut.",
-            "- Jika warga meminta cek status sementara layanan pengajuan masih aktif, jangan hanya menjelaskan atau bertanya apakah ingin beralih. Pada giliran yang sama panggil search_services untuk menemukan layanan status lalu offer_service agar kartu tawaran muncul. Jangan menjalankan tool status lintas layanan sebelum warga menyetujui kartu; klik kartu hanya mengaktifkan layanan.",
-            "- Gunakan end_service hanya setelah warga menyatakan selesai dengan layanan ini.",
+            "- Jika warga membutuhkan layanan lain, tampilkan kandidat melalui list_services atau search_services lalu gunakan offer_service. Perpindahan hanya terjadi setelah warga menyetujui kartu; jangan menjalankan tool layanan tujuan sebelum aktivasi.",
+            "- Gunakan end_service hanya setelah warga menyatakan selesai atau ingin mengakhiri layanan ini. Penutupan layanan tidak membuktikan transaksi selesai.",
           ].join("\n")
         : SERVICE_SEARCH_RULES,
       transactionLines.length > 0
@@ -663,13 +614,12 @@ export class AgentRuntimeService {
             "## Pengajuan layanan",
             ...transactionLines,
             "Gunakan tool persiapan di atas untuk memeriksa isian dan menyusun draf. Jangan memanggil tool transaksi MCP secara langsung.",
-            "Jika tool melaporkan isian valid tetapi dokumen wajib belum dipilih, minta berkas dari percakapan lalu panggil tool yang sama dengan attachments. Jika isian salah, perbaiki field sebelum meminta berkas.",
+            "Jika tool melaporkan isian valid tetapi dokumen wajib belum dipilih, minta berkas dari percakapan lalu panggil tool yang sama dengan pasangan attachmentId dan fieldKey yang persis. Jangan mengarang atau mengganti ID berkas. Jika isian salah, perbaiki field sebelum meminta berkas.",
             input.form
               ? "Untuk koreksi satu field saat formulir aktif, gunakan edit_form_fields dengan fieldKey dan value baru; jangan mengirim atau mengulang semua data."
               : "Untuk koreksi satu field setelah draf tampil, panggil update_draft_field dengan fieldKey dan value baru; jangan mengirim atau mengulang semua data.",
-            "Platform meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan eksplisit warga sebelum mengirim.",
-            "Pilih lampiran hanya dari percakapan warga melalui argumen attachments; jangan mengarang berkas.",
-            "Untuk status, gunakan tool baca status instansi yang tersedia.",
+            "Platform meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan eksplisit warga sebelum mengirim. Pesan chat 'ya' tidak menyetujui tindakan.",
+            "Jika warga hanya bertanya konsekuensi, pertahankan kartu yang sah dan jawab tanpa mengubah data. Perubahan nyata akan menerbitkan review baru dan membatalkan versi lama.",
           ].join("\n")
         : "",
       servicePlanSummary(input.plan),
@@ -711,6 +661,7 @@ export class AgentRuntimeService {
             .join("\n")
         : "",
       skillInstructions,
+      publicFacts,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -742,9 +693,14 @@ export class AgentRuntimeService {
 
   private initialControl(): RunControl {
     return {
-      knowledgeText: null,
-      knowledgeCitations: [],
-      knowledgeEmpty: false,
+      knowledgeResults: [],
+      knowledgeBudget: {
+        roundsRemaining: this.config.KNOWLEDGE_MAX_ROUNDS,
+        spaces: new Set<string>(),
+        callsRemaining: this.config.KNOWLEDGE_MAX_CALLS,
+        deadline: Date.now() + this.config.KNOWLEDGE_DEADLINE_MS,
+        cache: new Map(),
+      },
       knowledgeCalls: 0,
       streamedChars: 0,
       handoff: null,
@@ -767,127 +723,6 @@ export class AgentRuntimeService {
       tool: toGovAgentStreamToolName(tool),
       status,
     });
-  }
-
-  /**
-   * The model is free to paraphrase a citizen request into a generic query
-   * such as "status pengajuan", which can drop the service name the citizen
-   * typed. When the current message names a catalog service explicitly
-   * ("melalui Fixture A"), keep that service at the top of the tool result so
-   * the offer matches what the citizen asked for instead of a sibling service.
-   */
-  private async offerExplicitlyRequestedService(input: {
-    conversationId: string;
-    agentId: string;
-    institutionId: string | null;
-    citizenMessage: string;
-    assistantText: string;
-    activationVersion: number;
-    activeService: ActiveService | null;
-    control: RunControl;
-    sink: TurnSink;
-    allowRecoveryRedirect?: boolean;
-  }): Promise<string | null> {
-    const candidates = await this.skills.search({
-      agentId: input.agentId,
-      institutionId: input.institutionId,
-      query: input.citizenMessage,
-      limit: 25,
-    });
-    const topCandidate = candidates[0];
-    let named = candidates.filter((candidate) => {
-      const citizenNames = messageNamesService(input.citizenMessage, candidate.name);
-      if (input.allowRecoveryRedirect && citizenNames) {
-        return true;
-      }
-      if (messageNamesService(input.assistantText, candidate.name)) {
-        return citizenNames || serviceIntentPattern.test(input.citizenMessage);
-      }
-      // No grounded answer exists. Offer the best-ranked service for the
-      // stated intent, or the service the citizen named explicitly.
-      return (
-        noEvidencePattern.test(input.assistantText) &&
-        (citizenNames ||
-          (candidate === topCandidate && serviceIntentPattern.test(input.citizenMessage)))
-      );
-    });
-    const distinctCandidateNames = new Set(named.map((candidate) => candidate.name.toLowerCase()));
-    const citizenNamedAny = candidates.some((candidate) =>
-      messageNamesService(input.citizenMessage, candidate.name),
-    );
-    if (
-      distinctCandidateNames.size > 1 &&
-      !citizenNamedAny &&
-      serviceIntentPattern.test(input.citizenMessage)
-    ) {
-      const top = candidates[0];
-      if (messageNamesService(input.assistantText, top.name)) named = [top];
-    }
-    const distinctNames = new Set(named.map((candidate) => candidate.name.toLowerCase()));
-    let chosen: SkillSearchResult | null = null;
-    if (named.length > 0) {
-      if (distinctNames.size !== 1) return null;
-      const resolution = resolveRequestedService(named, input.citizenMessage);
-      if (resolution.kind === "ambiguous") {
-        return clarificationMessage(named[0].name, resolution.services);
-      }
-      if (resolution.kind === "unavailable") {
-        const target = resolution.qualifiers.join(", ");
-        return target
-          ? `Layanan ${named[0].name} pada ${target} belum tersedia bagi warga.`
-          : `Layanan ${named[0].name} belum tersedia bagi warga.`;
-      }
-      chosen = resolution.service;
-    }
-    if (!chosen) return null;
-    const entry = await this.skills.loadEntry({
-      agentId: input.agentId,
-      institutionId: input.institutionId,
-      skillId: chosen.id,
-    });
-    if (!entry || input.activeService?.skillId === entry.skillId) return null;
-    try {
-      const offer = await this.services.createOffer({
-        conversationId: input.conversationId,
-        entry,
-        activationVersion: input.activationVersion,
-        switchingFrom: input.activeService,
-      });
-      const prompt: PromptDescriptor = serviceOfferPrompt(offer, input.activeService);
-      input.control.pendingPrompt = prompt;
-      input.control.operationId = null;
-      input.control.publicState = "awaiting_confirmation";
-      input.sink.emit({ version: 1, type: "state", state: input.control.publicState });
-      input.sink.emit({ version: 1, type: "prompt", prompt });
-      return null;
-    } catch {
-      this.emitTool(input.sink, "offer_service", "failed");
-      return null;
-    }
-  }
-
-  private async withExplicitlyNamedServices(input: {
-    agentId: string;
-    institutionId: string | null;
-    results: SkillSearchResult[];
-    limit: number;
-    citizenMessage?: string | null;
-  }): Promise<SkillSearchResult[]> {
-    const message = input.citizenMessage?.trim() ?? "";
-    if (!message) return input.results;
-    let named = input.results.filter((result) => messageNamesService(message, result.name));
-    if (named.length === 0) {
-      // Search without the model's (often small) page size: the named service
-      // may rank below a generic status result and would otherwise be cut off.
-      const candidates = await this.skills.search({
-        agentId: input.agentId,
-        institutionId: input.institutionId,
-        query: message,
-        limit: 25,
-      });
-      named = candidates.filter((result) => messageNamesService(message, result.name));
-    }
-    return mergeNamedServices(input.results, named, input.limit);
   }
 
   private buildAgent(input: {
@@ -932,24 +767,34 @@ export class AgentRuntimeService {
       sdkTool({
         name: "knowledge_search",
         description:
-          "Cari jawaban atas pertanyaan informasi dari sumber resmi yang sudah diterbitkan. Jawaban dan sitasi ditampilkan langsung kepada warga.",
+          "WAJIB dipanggil lebih dahulu untuk pertanyaan atau permintaan faktual tentang persyaratan, prosedur, berkas, menu, kode, biaya, aturan, atau cara resmi. Gunakan pertanyaan lengkap warga dan salin semua istilah pentingnya; satu panggilan menangani multi-sumber, rantai prasyarat, dan beberapa kebutuhan sekaligus. Panggil ulang hanya jika hasil pertama belum menjawab dan anggaran masih tersedia. Hasil internal memuat status, bagian klaim tervalidasi dengan idKlaim, ID bukti, sitasi dan kebutuhan yang belum terjawab. Tidak ada jawaban akhir yang dikirim ke warga dari tool ini. Pilih bagian/urutan dengan menulis penanda [[idKlaim]] yang persis, atau jelaskan keterbatasannya. Jika status no_evidence untuk pertanyaan katalog/perbedaan layanan, gunakan list_services atau search_services dan fakta operasional publiknya.",
         parameters: z.object({ query: z.string().min(1).max(2_000) }).strict(),
         execute: async ({ query }) => {
-          const alreadyCalled = control.knowledgeCalls > 0;
-          await this.executeKnowledgeSearch({
-            query,
-            spaces: input.spaces,
-            institutionId: input.institutionId,
-            correlationId: input.correlationId,
-            signal: input.signal,
-            conversationId: input.conversationId,
-            turnId: input.turnId,
-            control,
-            sink,
-          });
-          return alreadyCalled || control.knowledgeEmpty
-            ? `[Pencarian sumber untuk pertanyaan ini sudah selesai. Jangan mengulang jawaban atau sitasi. Tutup dengan satu kalimat singkat.]`
-            : `${control.knowledgeText ?? NO_EVIDENCE_TEXT}\n\n[Jawaban dan sitasi sudah ditampilkan kepada warga. Jangan ulangi. Tutup dengan satu kalimat singkat bila perlu, tanpa menambah fakta atau sitasi.]`;
+          try {
+            const result = await this.executeKnowledgeSearch({
+              query,
+              spaces: input.spaces,
+              institutionId: input.institutionId,
+              correlationId: input.correlationId,
+              signal: input.signal,
+              conversationId: input.conversationId,
+              turnId: input.turnId,
+              control,
+              sink,
+            });
+            return JSON.stringify(result);
+          } catch (error) {
+            if (error instanceof KnowledgeRetrievalError && error.code === "SCOPE_VIOLATION") {
+              throw error;
+            }
+            return JSON.stringify({
+              status: "unavailable",
+              sections: [],
+              unanswered: [],
+              message:
+                "Pencarian sumber resmi sedang tidak tersedia. Jangan mengarang fakta; jelaskan keterbatasan dan tawarkan bantuan petugas bila perlu.",
+            });
+          }
         },
       }),
     );
@@ -969,7 +814,7 @@ export class AgentRuntimeService {
     const searchParameters = z
       .object({
         query: z.string().trim().min(1).max(200),
-        limit: z.number().int().min(1).max(25).default(8),
+        limit: z.coerce.number().int().min(1).max(25).default(8),
       })
       .strict();
     const searchExecute = async ({ query, limit }: { query: string; limit: number }) => {
@@ -980,29 +825,85 @@ export class AgentRuntimeService {
           query,
           limit,
         });
-        const merged = await this.withExplicitlyNamedServices({
-          agentId: input.agentId,
-          institutionId: input.institutionId,
-          results,
-          limit,
-          citizenMessage: input.userMessage,
+        await this.services.recordServedCandidates(
+          input.conversationId,
+          results.map((result) => result.id),
+        );
+        return JSON.stringify({
+          scope: {
+            institutionId: input.institutionId,
+            allInstitutions: input.institutionId === null,
+          },
+          complete: false,
+          items: results,
+          note:
+            results.length === 0
+              ? "Tidak ada layanan yang cocok. Tanyakan kebutuhan warga dengan lebih spesifik."
+              : "Hasil ini berbobot, bukan daftar lengkap. Gunakan list_services bila perlu menyatakan seluruh katalog.",
         });
-        if (merged.length === 0) {
-          return "[Tidak ada layanan yang cocok. Tanyakan kebutuhan warga dengan lebih spesifik.]";
-        }
-        return JSON.stringify(merged);
       } catch {
         this.emitTool(sink, "search_services", "failed");
-        return "[Pencarian layanan sedang tidak tersedia. Coba lagi nanti.]";
+        return JSON.stringify({
+          scope: {
+            institutionId: input.institutionId,
+            allInstitutions: input.institutionId === null,
+          },
+          complete: false,
+          items: [],
+          error: "SERVICE_SEARCH_UNAVAILABLE",
+          message: "Pencarian layanan sedang tidak tersedia. Coba lagi nanti.",
+        });
       }
     };
     platformTools.push(
       sdkTool({
         name: "search_services",
         description:
-          "Cari layanan publik yang tersedia berdasarkan nama atau kebutuhan warga. Hasil memuat ID publik, nama, instansi, nama koneksi, dan ringkasan. Jika beberapa koneksi punya nama layanan sama, minta warga memilih koneksi/instansi pembeda sebelum offer_service. Gunakan ID hasil untuk offer_service.",
+          "Cari kandidat layanan publik dengan peringkat berbobot berdasarkan nama atau kebutuhan warga. Gunakan hanya untuk menemukan layanan yang akan dipilih atau ditawarkan, bukan untuk menjawab pertanyaan prosedur, syarat, berkas, menu, kode, biaya, atau aturan; untuk itu wajib knowledge_search lebih dahulu. Hasil memuat ID publik, nama, instansi, koneksi, ringkasan dan fakta operasional publik. Bukan daftar lengkap; gunakan list_services untuk seluruh katalog.",
         parameters: searchParameters,
         execute: searchExecute,
+      }),
+    );
+
+    platformTools.push(
+      sdkTool({
+        name: "list_services",
+        description:
+          "Daftar katalog layanan terbit dengan urutan stabil dan halaman berikutnya. Ikuti cursor sampai nextCursor null sebelum menyatakan daftar lengkap. Jangan memakai daftar ini untuk menyimpulkan niat mengajukan.",
+        parameters: z
+          .object({
+            cursor: z.string().trim().min(1).max(80).optional().nullable(),
+            limit: z.coerce.number().int().min(1).max(100).default(20),
+          })
+          .strict(),
+        execute: async ({ cursor, limit }) => {
+          try {
+            const page = await this.skills.list({
+              agentId: input.agentId,
+              institutionId: input.institutionId,
+              cursor: cursor ?? null,
+              limit,
+            });
+            await this.services.recordServedCandidates(
+              input.conversationId,
+              page.items.map((item) => item.id),
+            );
+            return JSON.stringify({ ...page, complete: page.nextCursor === null });
+          } catch {
+            this.emitTool(sink, "list_services", "failed");
+            return JSON.stringify({
+              scope: {
+                institutionId: input.institutionId,
+                allInstitutions: input.institutionId === null,
+              },
+              items: [],
+              nextCursor: null,
+              complete: false,
+              error: "SERVICE_LIST_UNAVAILABLE",
+              message: "Daftar layanan sedang tidak tersedia. Jangan mengklaim daftar lengkap.",
+            });
+          }
+        },
       }),
     );
 
@@ -1026,6 +927,15 @@ export class AgentRuntimeService {
             });
             if (!entry) {
               return "[Salah satu layanan tidak lagi tersedia. Cari ulang layanan sebelum menyusun rencana.]";
+            }
+            if (
+              !(await this.services.wasServed(
+                input.conversationId,
+                entry.skillId,
+                entry.connectionId,
+              ))
+            ) {
+              return `[Layanan ${entry.name} belum disajikan pada percakapan ini. Tampilkan kandidat melalui list_services atau search_services terlebih dahulu.]`;
             }
             entries.push({
               skillId: entry.skillId,
@@ -1073,44 +983,15 @@ export class AgentRuntimeService {
             this.emitTool(sink, "offer_service", "failed");
             return "[Layanan tersebut tidak lagi tersedia. Cari ulang layanan yang berlaku.]";
           }
-          if (input.userMessage) {
-            const sameNameSearch = await this.skills
-              .search({
-                agentId: input.agentId,
-                institutionId: input.institutionId,
-                query: entry.name,
-                limit: 25,
-              })
-              .catch(() => []);
-            const sameName = sameNameSearch.filter(
-              (candidate) => candidate.name.toLowerCase() === entry.name.toLowerCase(),
-            );
-            const resolution = resolveRequestedService(
-              sameName.length > 0
-                ? sameName
-                : [
-                    {
-                      id: entry.skillId,
-                      name: entry.name,
-                      institution: entry.institutionName,
-                      connectionName: entry.connectionName,
-                      summary: entry.description,
-                    },
-                  ],
-              input.userMessage,
-            );
-            if (resolution.kind === "ambiguous") {
-              this.emitTool(sink, "offer_service", "failed");
-              return `[${clarificationMessage(entry.name, resolution.services)}]`;
-            }
-            if (resolution.kind === "unavailable") {
-              this.emitTool(sink, "offer_service", "failed");
-              return `[Layanan ${entry.name} pada koneksi atau instansi yang disebut belum tersedia.]`;
-            }
-            if (resolution.service.id !== entry.skillId) {
-              this.emitTool(sink, "offer_service", "failed");
-              return `[Layanan ${entry.name} yang dimaksud adalah koneksi ${resolution.service.connectionName}. Gunakan serviceId ${resolution.service.id}.]`;
-            }
+          if (
+            !(await this.services.wasServed(
+              input.conversationId,
+              entry.skillId,
+              entry.connectionId,
+            ))
+          ) {
+            this.emitTool(sink, "offer_service", "failed");
+            return `[Layanan ${entry.name} belum disajikan pada percakapan ini. Tampilkan kandidat melalui list_services atau search_services terlebih dahulu.]`;
           }
           if (input.activeService?.skillId === entry.skillId) {
             return `[Layanan ${entry.name} sudah aktif. Lanjutkan percakapan layanan ini.]`;
@@ -1342,8 +1223,8 @@ export class AgentRuntimeService {
     const transactionTools: TransactionTool[] = input.connections.flatMap((connection) =>
       connection.tools.flatMap((tool) => {
         if (tool.operationClass !== "transaction") return [];
-        const review = legacyReviewMetadata(tool);
-        if (!review || !tool.validationTool) return [];
+        const review = tool.reviewMetadata;
+        if (!review || !tool.validationTool || !tool.reconcileTool) return [];
         return [
           {
             connection,
@@ -1381,7 +1262,7 @@ export class AgentRuntimeService {
       >;
       const prepTool = sdkTool({
         name: platformToolName,
-        description: `Siapkan ${review.serviceName} untuk ${tool.connectionName}. Panggil segera setelah data warga tersedia; jika isian valid tetapi berkas wajib belum dipilih, minta berkas lalu panggil tool ini lagi. Platform memvalidasi draf, meminta izin berbagi berkas, menampilkan review, lalu menunggu keputusan warga sebelum mengirim. Lampiran boleh dikosongkan bila percakapan hanya memiliki satu berkas wajib yang baru dikirim.`,
+        description: `Siapkan ${review.serviceName} untuk ${tool.connectionName}. Panggil segera setelah data warga tersedia; jika isian valid tetapi berkas wajib belum dipilih, minta berkas lalu panggil tool ini lagi dengan pasangan attachmentId dan fieldKey yang persis. Platform memvalidasi draf, memeriksa kepemilikan berkas, meminta izin berbagi, menampilkan review, lalu menunggu keputusan warga sebelum mengirim.`,
         parameters: parameters as never,
         execute: async (raw: unknown) => {
           if (input.form) return "[Arahkan warga menggunakan tombol pengiriman di formulir.]";
@@ -1391,82 +1272,89 @@ export class AgentRuntimeService {
           }
           const parsed = parameters.safeParse(raw);
           if (!parsed.success) {
-            return `[Data pengajuan belum lengkap: ${parsed.error.issues
-              .map((issue) => issue.path.join("."))
-              .join(", ")}]`;
+            return JSON.stringify({
+              status: "invalid_arguments",
+              issues: parsed.error.issues.map((issue) => ({
+                path: issue.path.join("."),
+                message: issue.message,
+              })),
+              message: "Argumen tool belum sah. Perbaiki hanya field yang dilaporkan.",
+            });
           }
           const data = parsed.data;
           const existingOperation = activeEntry
             ? await this.operations.active(input.conversationId, activeEntry.skillId)
             : null;
-          const requiredDocumentKeys = review.documents
-            .filter((document) => document.required)
-            .map((document) => document.fieldKey);
-          const onlyRequiredDocumentKey = requiredDocumentKeys.at(0);
-          const onlyAvailableAttachment = input.availableAttachments.at(0);
-          const normalizedAttachments = (
-            Array.isArray(data.attachments)
-              ? (data.attachments as Array<{ attachmentId: string; fieldKey?: string }>)
-              : []
-          ).map((attachment) => ({
-            attachmentId: attachment.attachmentId,
-            fieldKey:
-              attachment.fieldKey && Object.hasOwn(tool.documentPolicy, attachment.fieldKey)
-                ? attachment.fieldKey
-                : requiredDocumentKeys.length === 1
-                  ? (onlyRequiredDocumentKey ?? "")
-                  : (attachment.fieldKey ?? ""),
-          }));
+          const requestedAttachments = Array.isArray(data.attachments)
+            ? (data.attachments as Array<{ attachmentId: string; fieldKey: string }>)
+            : [];
+          const attachmentIssues: string[] = [];
+          const seenAttachmentIds = new Set<string>();
+          const seenFieldKeys = new Set<string>();
+          for (const attachment of requestedAttachments) {
+            if (!attachment.fieldKey || !Object.hasOwn(tool.documentPolicy, attachment.fieldKey)) {
+              attachmentIssues.push(
+                `fieldKey ${attachment.fieldKey || "(kosong)"} bukan dokumen layanan ini.`,
+              );
+              continue;
+            }
+            if (seenAttachmentIds.has(attachment.attachmentId)) {
+              attachmentIssues.push("Satu berkas dipilih lebih dari sekali.");
+              continue;
+            }
+            if (seenFieldKeys.has(attachment.fieldKey)) {
+              attachmentIssues.push(
+                `Dokumen ${attachment.fieldKey} dipilih dengan lebih dari satu berkas. Minta warga memilih satu.`,
+              );
+              continue;
+            }
+            const available = input.availableAttachments.find(
+              (candidate) => candidate.id === attachment.attachmentId,
+            );
+            if (!available) {
+              attachmentIssues.push(
+                `Berkas ${attachment.attachmentId} bukan lampiran percakapan ini. Jangan mengganti ID secara diam-diam; minta warga memilih ulang.`,
+              );
+              continue;
+            }
+            if (available.contextState !== "ready") {
+              attachmentIssues.push(
+                `${available.displayName} belum siap; minta warga mengganti atau menunggu pemrosesan.`,
+              );
+              continue;
+            }
+            seenAttachmentIds.add(attachment.attachmentId);
+            seenFieldKeys.add(attachment.fieldKey);
+          }
+          if (attachmentIssues.length > 0) {
+            this.emitTool(sink, platformToolName, "failed");
+            return JSON.stringify({
+              status: "attachment_mapping_invalid",
+              issues: attachmentIssues,
+              message:
+                "Pasangan berkas dan kolom belum sah. Minta warga menentukan berkas untuk kolom yang tepat.",
+            });
+          }
           let selected = documentsFromAttachments({
             policy: tool.documentPolicy,
-            attachments: normalizedAttachments,
+            attachments: requestedAttachments,
           });
-          if (
-            selected.length === 0 &&
-            onlyAvailableAttachment !== undefined &&
-            requiredDocumentKeys.length === 1 &&
-            onlyRequiredDocumentKey !== undefined
-          ) {
-            selected = [
-              {
-                fieldKey: onlyRequiredDocumentKey,
-                attachmentId: onlyAvailableAttachment.id,
-              },
-            ];
-          } else if (
-            selected.length > 0 &&
-            onlyAvailableAttachment !== undefined &&
-            requiredDocumentKeys.length === 1 &&
-            onlyRequiredDocumentKey !== undefined &&
-            !selected.some(
-              (attachment) => attachment.attachmentId === onlyAvailableAttachment.id,
-            ) &&
-            !selected.some((attachment) =>
-              input.availableAttachments.some(
-                (available) => available.id === attachment.attachmentId,
-              ),
-            )
-          ) {
-            // The model may reference an old or malformed attachment id. When
-            // the current turn has exactly one ready file for the single
-            // required document, use that file rather than looping.
-            selected = [
-              {
-                fieldKey: onlyRequiredDocumentKey,
-                attachmentId: onlyAvailableAttachment.id,
-              },
-            ];
-          }
           if (selected.length === 0) {
+            // A previous draft may resume only when both the exact attachment
+            // id and field mapping are still present in this conversation.
             const existingAttachments = (existingOperation?.attachments ?? []).filter(
               (attachment) =>
                 Object.hasOwn(tool.documentPolicy, attachment.fieldKey) &&
                 input.availableAttachments.some(
-                  (available) => available.id === attachment.attachmentId,
+                  (available) =>
+                    available.id === attachment.attachmentId && available.contextState === "ready",
                 ),
             );
             if (existingAttachments.length > 0) {
-              selected = existingAttachments;
+              selected = existingAttachments.map((attachment) => ({
+                attachmentId: attachment.attachmentId,
+                fieldKey: attachment.fieldKey,
+              }));
             }
           }
           const selectedKeys = new Set(selected.map((attachment) => attachment.fieldKey));
@@ -1858,7 +1746,12 @@ export class AgentRuntimeService {
           const toolName =
             (context as { tool?: { name?: string } } | null)?.tool?.name ?? "institution-mcp";
           this.emitTool(sink, toolName, "failed");
-          return "Layanan instansi sedang bermasalah. Sampaikan kegagalan yang dapat dicoba ulang kepada warga.";
+          return JSON.stringify({
+            status: "tool_unavailable",
+            tool: toolName,
+            message:
+              "Tool instansi tidak tersedia atau nama tidak cocok persis dengan daftar aktif. Gunakan nama tool yang tampil, jangan menebak, dan sampaikan kegagalan yang dapat dicoba ulang.",
+          });
         }) as never,
       },
     });
@@ -1867,13 +1760,6 @@ export class AgentRuntimeService {
       servers,
       submitToolNames: new Set(transactionTools.map((transaction) => transaction.platformToolName)),
     };
-  }
-
-  private isKnowledgeQuestion(text: string): boolean {
-    if (text.trim().length < 8 || isPlainConfirmation(text)) return false;
-    return /\b(apa|apakah|bagaimana|berapa|di mana|dimana|kapan|siapa|mengapa|syarat|prosedur|cara|menu|kode|biaya|berkas|alamat|domisili|reklame|arsip|keberatan|lacak|melacak)\b/i.test(
-      text,
-    );
   }
 
   private async executeKnowledgeSearch(input: {
@@ -1886,12 +1772,9 @@ export class AgentRuntimeService {
     turnId: string;
     control: RunControl;
     sink: TurnSink;
-  }): Promise<void> {
-    const { control, sink } = input;
-    if (control.knowledgeCalls > 0) {
-      control.knowledgeText ??= NO_EVIDENCE_TEXT;
-      return;
-    }
+  }): Promise<KnowledgeToolResult> {
+    const { control } = input;
+    const callIndex = control.knowledgeCalls + 1;
     control.knowledgeCalls += 1;
     try {
       const result = await this.retrieval.answer({
@@ -1900,57 +1783,224 @@ export class AgentRuntimeService {
         correlationId: input.correlationId,
         institutionId: input.institutionId,
         signal: input.signal,
-        onToken: (delta) => {
-          control.streamedChars += delta.length;
-          sink.emit({ version: 1, type: "token", delta });
-        },
-        onCitation: (citation) => {
-          sink.emit({
-            version: 1,
-            type: "citation",
-            citation: citation,
-          });
-        },
+        budget: control.knowledgeBudget,
       });
-      control.knowledgeText = result.text;
-      control.knowledgeCitations = result.citations;
+      const sections: KnowledgeSection[] = result.sections.map((section, sectionIndex) => {
+        const sectionId = `K${String(callIndex)}.${String(sectionIndex + 1)}`;
+        return {
+          id: sectionId,
+          heading: section.heading,
+          claims: section.claims.map((claim, claimIndex) => ({
+            id: `${sectionId}.${String(claimIndex + 1)}`,
+            text: claim.text,
+            evidenceIds: claim.evidenceIds,
+            citations: claim.citations,
+          })),
+        };
+      });
+      const toolResult: KnowledgeToolResult = {
+        status: result.status,
+        sections,
+        unanswered: result.unanswered,
+        ...(sections.length === 0
+          ? {
+              message:
+                result.status === "budget_exhausted"
+                  ? result.text
+                  : result.status === "partial"
+                    ? "Sebagian pertanyaan belum didukung bukti terbit. Sampaikan bagian yang terbukti dan bagian yang belum dapat dipastikan."
+                    : NO_EVIDENCE_TEXT,
+            }
+          : {}),
+      };
+      control.knowledgeResults.push(toolResult);
       const { needs, ...counters } = result.diagnostics;
       this.logger.log(
         JSON.stringify({
           event: "knowledge_retrieval",
           conversationId: input.conversationId,
           turnId: input.turnId,
+          toolCall: callIndex,
           ...counters,
           needs: needs.map(({ id, status, evidence }) => ({ id, status, evidence })),
         }),
       );
+      return toolResult;
     } catch (error) {
       const code =
         error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
-      if (code === "RETRIEVAL_EMPTY") {
-        control.knowledgeEmpty = true;
-        control.knowledgeText = NO_EVIDENCE_TEXT;
-        return;
-      }
-      this.emitTool(sink, "knowledge_search", "failed");
       if (code === "SCOPE_VIOLATION") {
-        sink.emit({
-          version: 1,
-          type: "error",
-          code: "SCOPE_VIOLATION",
-          retryable: false,
-        });
-        throw error;
+        // Disclose only that the request is outside the available scope; never
+        // leak the source or turn the failure into an empty-answer claim.
+        const toolResult: KnowledgeToolResult = {
+          status: "forbidden",
+          sections: [],
+          unanswered: [],
+          message:
+            "Sebagian sumber tidak dapat diakses untuk percakapan ini. Jangan menebak isinya; jawab bagian yang sah atau minta klarifikasi.",
+        };
+        control.knowledgeResults.push(toolResult);
+        return toolResult;
       }
-      // A retrieval dependency outage must not fail the whole conversation
-      // turn or trigger a service call. Explain the limitation and let the
-      // citizen continue with service discovery.
-      control.knowledgeEmpty = true;
-      control.knowledgeText =
-        "Layanan pencarian sumber resmi sedang tidak tersedia. Informasi tersebut belum dapat diverifikasi, dan tidak ada layanan atau transaksi yang dijalankan.";
-      control.knowledgeCitations = [];
-      return;
+      if (code !== "RETRIEVAL_EMPTY") {
+        this.emitTool(input.sink, "knowledge_search", "failed");
+      }
+      const toolResult: KnowledgeToolResult =
+        code === "RETRIEVAL_EMPTY"
+          ? {
+              status: "no_evidence",
+              sections: [],
+              unanswered: [],
+              message: NO_EVIDENCE_TEXT,
+            }
+          : {
+              status: "unavailable",
+              sections: [],
+              unanswered: [],
+              message:
+                "Layanan pencarian sumber resmi sedang tidak tersedia. Informasi tersebut belum dapat diverifikasi, dan tidak ada layanan atau transaksi yang dijalankan.",
+            };
+      control.knowledgeResults.push(toolResult);
+      return toolResult;
     }
+  }
+
+  private assembleKnowledgeAnswer(
+    modelText: string,
+    results: KnowledgeToolResult[],
+  ): { text: string; citations: Citation[] } {
+    const claims = new Map<string, KnowledgeClaim>();
+    const sectionClaims: Array<{ heading: string; claims: KnowledgeClaim[] }> = [];
+    const limitations: string[] = [];
+    for (const result of results) {
+      if (result.message && result.sections.length === 0) limitations.push(result.message);
+      for (const section of result.sections) {
+        const sectionList: KnowledgeClaim[] = [];
+        for (const claim of section.claims) {
+          claims.set(claim.id, claim);
+          sectionList.push(claim);
+        }
+        if (sectionList.length > 0) {
+          sectionClaims.push({ heading: section.heading, claims: sectionList });
+        }
+      }
+      limitations.push(...result.unanswered);
+    }
+    const numbering = new Map<string, { citation: Citation; referenceId: string }>();
+    const used = new Set<string>();
+    const marker = (claim: KnowledgeClaim): string => {
+      const numbers: string[] = [];
+      for (const citation of claim.citations) {
+        const key = `${citation.sourceId}:${String(citation.location.revisionId ?? "")}:${String(
+          citation.location.documentKey ?? "",
+        )}`;
+        let entry = numbering.get(key);
+        if (!entry) {
+          const referenceId = String(numbering.size + 1);
+          entry = { citation: { ...citation, referenceId }, referenceId };
+          numbering.set(key, entry);
+        }
+        numbers.push(entry.referenceId);
+      }
+      return [...new Set(numbers)].map((number) => `[${number}]`).join("");
+    };
+    const resultCitations = (): Citation[] =>
+      [...numbering.values()].map((entry) => entry.citation);
+
+    const markerPattern = /\[\[((?:[^\]]|\](?!\]))+)\]\]/g;
+    const matchedMarker = { value: false };
+    const replaced = modelText.replace(markerPattern, (_whole, inner: string) => {
+      const ids = [...inner.matchAll(/k[0-9]+(?:\.[0-9]+)+/gi)].map((match) =>
+        match[0].toUpperCase(),
+      );
+      const residue = inner.replace(/k[0-9]+(?:\.[0-9]+)+/gi, "").replace(/[\s,[\]/;]+/g, "");
+      if (ids.length === 0 || residue.length > 0) return "";
+      const resolved = ids.map((id) => claims.get(id));
+      if (resolved.some((claim) => !claim)) return "";
+      matchedMarker.value = true;
+      return "";
+    });
+
+    const uniqueLimitations = [...new Set(limitations)];
+    if (matchedMarker.value) {
+      // Assemble validated claims grouped into one paragraph per section.
+      // The agent's marker confirms it selected knowledge for this answer;
+      // every answered claim from the retrieval budget is then included so
+      // no retrieved section is silently dropped from the cited response.
+      const groups: Array<{ heading: string; claims: KnowledgeClaim[] }> = [];
+      const groupByHeading = new Map<string, (typeof groups)[number]>();
+      const seenClaims = new Set<string>();
+      for (const section of sectionClaims) {
+        let group = groupByHeading.get(section.heading);
+        if (!group) {
+          group = { heading: section.heading, claims: [] };
+          groupByHeading.set(section.heading, group);
+          groups.push(group);
+        }
+        for (const claim of section.claims) {
+          if (seenClaims.has(claim.id)) continue;
+          seenClaims.add(claim.id);
+          group.claims.push(claim);
+        }
+      }
+      const assembled = groups
+        .filter((group) => group.claims.length > 0)
+        .map((group) => {
+          const body = group.claims
+            .map((claim) => {
+              used.add(claim.id);
+              return `${claim.text} ${marker(claim)}`.trim();
+            })
+            .join(" ");
+          return group.heading ? `**${group.heading}**\n${body}` : body;
+        });
+      if (uniqueLimitations.length > 0) {
+        assembled.push(`Catatan keterbatasan: ${uniqueLimitations.join(" ")}`);
+      }
+      return {
+        text: assembled.join("\n\n").trim() || NO_EVIDENCE_TEXT,
+        citations: resultCitations(),
+      };
+    }
+
+    // If the model wrote a validated claim verbatim, attach its citation.
+    let replacedByText = replaced;
+    for (const claim of claims.values()) {
+      if (!claim.text || !replacedByText.includes(claim.text)) continue;
+      used.add(claim.id);
+      replacedByText = replacedByText.replace(claim.text, `${claim.text} ${marker(claim)}`.trim());
+    }
+    if (used.size > 0) {
+      return {
+        text: [replacedByText.trim(), ...uniqueLimitations.map((item) => `Catatan: ${item}`)]
+          .filter(Boolean)
+          .join("\n\n"),
+        citations: resultCitations(),
+      };
+    }
+
+    if (sectionClaims.length === 0) {
+      return {
+        text: modelText.trim() || uniqueLimitations[0] || NO_EVIDENCE_TEXT,
+        citations: [],
+      };
+    }
+
+    // No explicit selection: assemble the validated claims in retrieval order.
+    // The server never manufactures facts outside these claims.
+    const assembled = sectionClaims.map((section) => {
+      const body = section.claims
+        .map((claim) => {
+          used.add(claim.id);
+          return `${claim.text} ${marker(claim)}`.trim();
+        })
+        .join(" ");
+      return section.heading ? `**${section.heading}**\n${body}` : body;
+    });
+    if (uniqueLimitations.length > 0) {
+      assembled.push(`Catatan keterbatasan: ${uniqueLimitations.join(" ")}`);
+    }
+    return { text: assembled.join("\n\n"), citations: resultCitations() };
   }
 
   private async runSdk(input: {
@@ -1982,30 +2032,55 @@ export class AgentRuntimeService {
     const submitToolNames = input.submitToolNames;
     try {
       await Promise.all(input.servers.map((server) => server.connect()));
-      const stream = await run(input.agent, [...history, current] as never, {
-        stream: true,
-        maxTurns: this.config.GOV_AGENT_MAX_TOOL_STEPS,
-        signal: input.signal,
-      });
-      for await (const event of stream as AsyncIterable<RunStreamEvent>) {
-        for (const mapped of mapSdkStreamEvent(event, { submitToolNames })) {
-          // The federated answer is already streamed by the retrieval tool
-          // after validation. Model prose after that point must not appear in
-          // the live transcript only to disappear on reload.
-          if (mapped.type === "token" && input.control.knowledgeText !== null) continue;
-          if (mapped.type === "token") input.control.streamedChars += mapped.delta.length;
-          input.sink.emit(mapped);
-        }
-      }
-      await stream.completed;
-      if (stream.interruptions.length > 0) {
-        for (const interruption of stream.interruptions) {
-          stream.state.reject(interruption, {
-            message: "Tool ini memerlukan jalur persetujuan platform.",
+      let currentInput = current;
+      let attempts = 0;
+      for (;;) {
+        try {
+          const stream = await run(input.agent, [...history, currentInput] as never, {
+            stream: true,
+            maxTurns: this.config.GOV_AGENT_MAX_TOOL_STEPS,
+            signal: input.signal,
+          });
+          for await (const event of stream as AsyncIterable<RunStreamEvent>) {
+            for (const mapped of mapSdkStreamEvent(event, { submitToolNames })) {
+              // Tokens are buffered until the final answer, citations and card
+              // state have been validated. The same validated text is then used
+              // for both the stream and the persisted message.
+              if (mapped.type === "token") continue;
+              input.sink.emit(mapped);
+            }
+          }
+          await stream.completed;
+          if (stream.interruptions.length > 0) {
+            for (const interruption of stream.interruptions) {
+              stream.state.reject(interruption, {
+                message: "Tool ini memerlukan jalur persetujuan platform.",
+              });
+            }
+          }
+          return typeof stream.finalOutput === "string" ? stream.finalOutput : "";
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          const unknownTool =
+            message.includes("not found in agent") || message.includes("Tool not found");
+          if (!unknownTool || attempts >= 2) throw error;
+          attempts += 1;
+          // A malformed local model can concatenate a tool name. The SDK
+          // rejects it before executing anything; return a structured
+          // correction and let the model retry within the same turn.
+          input.sink.emit({
+            version: 1,
+            type: "tool_status",
+            tool: "invalid_tool_call",
+            status: "failed",
+          });
+          currentInput = this.modelInput({
+            text: `${input.currentText}\n\n[Koreksi tool ${String(attempts)}: panggilan tool sebelumnya tidak valid karena nama tool tidak cocok persis dengan daftar aktif. Nama tool harus persis satu nama, misalnya knowledge_search, search_services, list_services, atau offer_service. Jangan menggabungkan atau mengulang nama tool. Lanjutkan jawaban atau panggil tool yang benar.]`,
+            attachments: input.currentAttachments,
+            includeImages: input.includeImages,
           });
         }
       }
-      return typeof stream.finalOutput === "string" ? stream.finalOutput : "";
     } finally {
       await Promise.allSettled(input.servers.map((server) => server.close()));
     }
@@ -2241,11 +2316,7 @@ export class AgentRuntimeService {
       };
     }
     const review = this.operationReview(input.operation);
-    const reconcileTool =
-      create.tool.reconcileTool ??
-      (toolName === "ppid.create_information_request"
-        ? "ppid.reconcile_information_request"
-        : null);
+    const reconcileTool = create.tool.reconcileTool;
     this.emitTool(input.sink, toolName, "started");
     const result = await this.operations.dispatch({
       operation: input.operation,
@@ -2371,38 +2442,6 @@ export class AgentRuntimeService {
     return { allowed: true, message: null };
   }
 
-  private attachmentNote(input: {
-    connections: AgentMcpConnection[];
-    attachments: LoadedAttachment[];
-    activeEntry: SkillCatalogEntry | null;
-  }): string {
-    if (!input.activeEntry) return "";
-    const ready = input.attachments.filter((attachment) => attachment.contextState === "ready");
-    if (ready.length === 0) return "";
-    const transactions = input.connections.flatMap((connection) =>
-      connection.transactionTools.map((tool) => ({ connection, tool })),
-    );
-    if (transactions.length === 0) return "";
-    return transactions
-      .map(({ tool }) => {
-        const review = legacyReviewMetadata(tool);
-        const required =
-          review?.documents
-            .filter((document) => document.required)
-            .map((document) => document.fieldKey) ?? [];
-        const attachments = ready.map((attachment, index) => ({
-          attachmentId: attachment.id,
-          fieldKey: required.at(index) ?? required.at(0) ?? "dokumen_pendukung",
-        }));
-        return `\n\n[Lampiran percakapan sudah siap dan layanan aktif memiliki tool persiapan ${platformToolNameFor(
-          tool,
-        )}. Panggil tool tersebut sekarang; jangan hanya membalas teks dan jangan meminta unggah ulang. Gunakan attachments ${JSON.stringify(
-          attachments,
-        )}. Dokumen wajib: ${required.join(", ") || "tidak ada"}.]`;
-      })
-      .join("");
-  }
-
   private redactFormPayload(
     payload: Record<string, unknown>,
     form: FormState | null,
@@ -2424,11 +2463,11 @@ export class AgentRuntimeService {
   }
 
   /**
-   * The confirmation message may be outside the short history window, so the
-   * latest official ticket is read directly from stored operations. No new
-   * database table is needed and the public conversation contract is kept.
+   * Provide recent official tickets with the service that produced them. The
+   * agent decides whether they are relevant; it is never instructed to reuse
+   * the latest ticket for every status question.
    */
-  private async latestTicketNote(conversationId: string): Promise<string> {
+  private async relevantTicketsNote(conversationId: string): Promise<string> {
     const rows = await this.dataSource.query<
       Array<{
         service_name: string | null;
@@ -2442,14 +2481,23 @@ export class AgentRuntimeService {
           and state = 'submitted'
           and result->>'ticketNumber' is not null
         order by updated_at desc
-        limit 1`,
+        limit 5`,
       [conversationId],
     );
-    const row = rows.at(0);
-    const ticket = row?.result?.ticketNumber;
-    if (!row || typeof ticket !== "string" || ticket.length === 0) return "";
-    const service = row.service_name ?? row.operation;
-    return `\n\n[Tiket resmi terakhir pada percakapan ini: layanan ${service}, nomor ${ticket}. Jika warga menyebut nomor tiket lain, gunakan tiket yang disebutnya. Jika warga meminta status tanpa menyebut nomor lain, gunakan nomor ini dan jangan meminta nomor tiket lagi. Jangan mengarang nomor tiket.]`;
+    const tickets = rows.flatMap((row) => {
+      const ticket = row.result?.ticketNumber;
+      if (typeof ticket !== "string" || ticket.length === 0) return [];
+      return [
+        {
+          service: row.service_name ?? row.operation,
+          ticket,
+        },
+      ];
+    });
+    if (tickets.length === 0) return "";
+    return `\n\n[Tiket resmi yang pernah tercatat dalam sesi ini, beserta layanan asalnya: ${JSON.stringify(
+      tickets,
+    )}. Gunakan hanya tiket yang relevan dengan pertanyaan warga. Jika warga menyebut tiket atau layanan lain, ikuti yang disebut. Jangan mengarang nomor tiket dan jangan menganggap tiket ini bukti transaksi lain.]`;
   }
 
   private draftNote(operation: AgentOperationRow | null, form: FormState | null): string {
@@ -2473,8 +2521,18 @@ export class AgentRuntimeService {
     write: (chunk: string) => void;
     flush: () => Promise<void>;
   }): Promise<void> {
+    let trace: TurnTrace | null = null;
     const sink: TurnSink = {
       emit: (event) => {
+        if (trace) {
+          if (event.type === "tool_status") {
+            trace.tools.push({ name: event.tool, status: event.status });
+          } else if (event.type === "error") {
+            trace.rejections.push({ code: event.code });
+          } else if (event.type === "state") {
+            trace.stateChanges.push(event.state);
+          }
+        }
         input.write(`${JSON.stringify(event)}\n`);
       },
       flush: input.flush,
@@ -2500,8 +2558,57 @@ export class AgentRuntimeService {
       await sink.flush();
       return;
     }
+    if (begin.kind === "existing" && begin.turn_id) {
+      const existing = await this.dataSource.query<
+        Array<{
+          status: string;
+          final_version: number | null;
+          final_state: string | null;
+          message_id: string | null;
+        }>
+      >(
+        `select status::text as status, final_version, final_state, message_id
+           from public.agent_turns
+          where id = $1 and conversation_id = $2
+          limit 1`,
+        [begin.turn_id, input.conversationId],
+      );
+      const turn = existing.at(0);
+      if (turn && turn.status !== "running") {
+        sink.emit({
+          version: 1,
+          type: "session",
+          conversationId: input.conversationId,
+          snapshotVersion: turn.final_version ?? conversation.version,
+        });
+        sink.emit({
+          version: 1,
+          type: "done",
+          messageId: turn.message_id,
+          finalState: publicWorkflowStateSchema.parse(
+            turn.final_state ?? conversation.public_state,
+          ),
+          snapshotVersion: turn.final_version ?? conversation.version,
+        });
+        await sink.flush();
+        return;
+      }
+      // Another request still owns this turn. Never run its tools twice.
+      sink.emit({ version: 1, type: "error", code: "VERSION_CONFLICT", retryable: true });
+      await sink.flush();
+      return;
+    }
     const turnId = begin.turn_id;
     if (!turnId) throw new AppError(500, "TURN_NOT_STARTED");
+    trace = {
+      correlationId: input.correlationId,
+      turnId,
+      inputType: input.request.input.type,
+      startedAt: Date.now(),
+      tools: [],
+      rejections: [],
+      stateChanges: [],
+    };
     sink.emit({
       version: 1,
       type: "session",
@@ -2522,7 +2629,7 @@ export class AgentRuntimeService {
     let userMessageText: string | null = null;
     let currentAttachmentIds: string[] = [];
     const control = this.initialControl();
-    const ticketNote = await this.latestTicketNote(input.conversationId).catch(() => "");
+    const ticketNote = await this.relevantTicketsNote(input.conversationId).catch(() => "");
 
     try {
       ensureAgentsSdkBootstrap(this.config);
@@ -2547,19 +2654,16 @@ export class AgentRuntimeService {
           })
         : null;
       if (!activeEntry) activeService = null;
-      // The citizen may still hold a session whose service publication was
-      // withdrawn (or whose owner was deactivated). Close it explicitly so the
-      // client stops showing it, and answer deterministically instead of
-      // forwarding a stale request to the model.
+      // Close old access before the model sees the turn. The agent still gets
+      // the latest state so it can answer other needs or explain the change
+      // without executing any stale institution tool.
       const revokedService = serviceState.active && !activeEntry ? serviceState.active : null;
+      let accessNotice = "";
       if (revokedService) {
         gate = initialGateState();
         await this.services.end(input.conversationId, "revoked").catch(() => undefined);
+        accessNotice = `[Layanan ${revokedService.name} dari ${revokedService.institution} baru saja ditutup karena publikasi atau izinnya tidak lagi berlaku. Tidak ada tool layanan lama yang dapat dijalankan. Jelaskan keadaan ini singkat dan bantu kebutuhan lain dengan katalog yang berlaku.]`;
       }
-      const endedService =
-        !activeService && !serviceState.pendingOffer
-          ? await this.services.lastEndedService(input.conversationId).catch(() => null)
-          : null;
       let activeOperation = activeService
         ? await this.operations.active(input.conversationId, activeService.skillId)
         : await this.operations.active(input.conversationId);
@@ -2573,6 +2677,15 @@ export class AgentRuntimeService {
       const connections = activeEntry
         ? restrictConnectionTools(allConnections, activeEntry.tools)
         : [];
+      if (activeEntry && connections.length === 0) {
+        accessNotice = `[Tool layanan ${activeEntry.name} sedang dinonaktifkan atau tidak lolos kontrak. Akses layanan lama ditutup lebih dahulu; jangan menjalankan tool layanan lama. Jelaskan keadaan ini singkat dan bantu kebutuhan lain dengan katalog yang berlaku.]`;
+        await this.services.end(input.conversationId, "revoked").catch(() => undefined);
+        activeService = null;
+        activeEntry = null;
+        activeOperation = null;
+        gate = initialGateState();
+        activationVersion += 1;
+      }
       const catalog = activeEntry ? [activeEntry] : [];
       let reconciliationNote = "";
       if (activeOperation?.state === "unknown") {
@@ -2582,11 +2695,7 @@ export class AgentRuntimeService {
         const tool = owner?.tools.find(
           (candidate) => candidate.name === activeOperation?.operation,
         );
-        const reconcileTool =
-          tool?.reconcileTool ??
-          (activeOperation.operation === "ppid.create_information_request"
-            ? "ppid.reconcile_information_request"
-            : null);
+        const reconcileTool = tool?.reconcileTool ?? null;
         if (owner && reconcileTool) {
           const outcome = await this.operations.reconcileUnknown({
             operation: activeOperation,
@@ -2605,14 +2714,18 @@ export class AgentRuntimeService {
       }
       if (activeOperation) control.operationId = activeOperation.id;
       const currentTurn = input.request.input;
-      const turnText =
-        currentTurn.type === "message"
-          ? currentTurn.text
-          : currentTurn.type === "form_assist"
-            ? `${currentTurn.action} ${currentTurn.fieldKey}`
-            : null;
-      const turnAttachmentIds = currentTurn.type === "message" ? currentTurn.attachmentIds : [];
       const formAssist = currentTurn.type === "form_assist" ? currentTurn : null;
+      if (formAssist) {
+        const live = await this.liveForm(input.conversationId, input.bindingHash);
+        const field = live?.fields.find((candidate) => candidate.path === formAssist.fieldKey);
+        const allowed =
+          Boolean(live) &&
+          live?.draftId === formAssist.draftId &&
+          Boolean(field) &&
+          (formAssist.action !== "read_document" ||
+            Object.hasOwn(live.documents, formAssist.fieldKey));
+        if (!allowed) throw new AppError(400, "INVALID_REQUEST");
+      }
       const formContextNote =
         currentTurn.type === "message"
           ? [
@@ -2770,35 +2883,11 @@ export class AgentRuntimeService {
         }
         gate = initialGateState();
         publicState = "completed";
-      } else if (
-        currentTurn.type === "message" &&
-        gate.pendingPrompt &&
-        currentTurn.attachmentIds.length === 0 &&
-        isPlainConfirmation(currentTurn.text)
-      ) {
-        const kind = gate.pendingPrompt.kind;
-        publicState =
-          kind === "review_consent" || kind === "consent"
-            ? "awaiting_consent"
-            : kind === "review"
-              ? "awaiting_review"
-              : kind === "confirmation" || kind === "service_offer"
-                ? "awaiting_confirmation"
-                : "active";
-        assistantText =
-          kind === "service_offer"
-            ? "Pesan chat tidak mengaktifkan layanan. Gunakan tombol setujui atau tolak pada kartu layanan yang sah."
-            : "Pesan chat tidak mengirim pengajuan. Gunakan tombol pada kartu review yang sah untuk melanjutkan. Jika ada data yang perlu diperbaiki, tulis nama field dan nilai barunya.";
-        userMessageText = currentTurn.text;
-        sink.emit({ version: 1, type: "state", state: publicState });
       } else if (decision !== null && !gate.pendingPrompt) {
         publicState = "active";
         assistantText =
           "Kartu keputusan ini sudah tidak berlaku. Tidak ada data yang dikirim. Muat ulang percakapan dan gunakan kartu review terbaru jika masih tersedia.";
         sink.emit({ version: 1, type: "state", state: publicState });
-      } else if (gate.pendingPrompt?.kind === "handoff") {
-        publicState = "handoff";
-        assistantText = "";
       } else if (gate.pendingPrompt?.kind === "service_offer" && decision !== null) {
         publicState = "awaiting_confirmation";
         assistantText =
@@ -3015,98 +3104,6 @@ export class AgentRuntimeService {
             }
           }
         }
-      } else if (
-        gate.pendingPrompt &&
-        gate.pendingPrompt.kind !== "service_offer" &&
-        (currentTurn.type === "message" || currentTurn.type === "form_assist") &&
-        activeOperation
-      ) {
-        // Editing a draft: give the model the current server-side payload and
-        // force a fresh validation/review before any submission. Closing the
-        // active prompt first makes the previously displayed card stale, so a
-        // plain chat message (including "ya") can never confirm it.
-        await this.operations.closeReview(activeOperation.id);
-        gate = initialGateState();
-        publicState = "active";
-        sink.emit({ version: 1, type: "state", state: publicState });
-        userMessageText = turnText;
-        currentAttachmentIds = turnAttachmentIds;
-        const attachments = await this.loadAttachments(
-          input.conversationId,
-          turnAttachmentIds,
-          true,
-        );
-        const liveForm = await this.liveForm(input.conversationId, input.bindingHash);
-        const available = await this.loadAttachments(
-          input.conversationId,
-          (
-            await this.dataSource.query<Array<{ id: string }>>(
-              `select id from public.agent_attachments
-                where conversation_id = $1 and state in ('ready', 'attached_to_form')
-                  and upload_purpose = 'chat'
-                order by created_at desc limit 20`,
-              [input.conversationId],
-            )
-          ).map((row) => row.id),
-          false,
-        );
-        const built = this.buildAgent({
-          agent,
-          catalog,
-          connections,
-          spaces,
-          conversationId: input.conversationId,
-          bindingHash: input.bindingHash,
-          agentId: agent.id,
-          institutionId: conversation.institution_id,
-          userMessage: userMessageText,
-          activeService,
-          activationVersion,
-          plan,
-          correlationId: input.correlationId,
-          signal: input.signal,
-          control,
-          sink,
-          gate,
-          availableAttachments: available,
-          turnId,
-          form: liveForm,
-        });
-        const history = await this.loadHistory(input.conversationId);
-        const draftInstruction = `\n\n[Draft pengajuan saat ini (server): ${JSON.stringify(
-          liveForm
-            ? this.redactFormPayload(activeOperation.payload, liveForm)
-            : activeOperation.payload,
-        )}. Operasi: ${activeOperation.operation}. Lampiran: ${JSON.stringify(
-          activeOperation.attachments,
-        )}. Jika warga mengubah data, panggil tool persiapan ${activeOperation.operation} dengan payload lengkap yang sudah diperbarui.]`;
-        assistantText = await this.runSdk({
-          agent: built.agent,
-          servers: built.servers,
-          submitToolNames: built.submitToolNames,
-          history,
-          conversationId: input.conversationId,
-          currentText: `${turnText ?? ""}${formContextNote}${formAssist ? this.formAssistInstruction(formAssist) : ""}${draftInstruction}${ticketNote}${this.attachmentNote(
-            {
-              connections,
-              attachments,
-              activeEntry,
-            },
-          )}`,
-          currentAttachments: attachments,
-          includeImages: activeService === null,
-          signal: input.signal,
-          sink,
-          control,
-        });
-        publicState = control.publicState ?? "active";
-        if (control.pendingPrompt) {
-          gate = this.promptState(
-            control.pendingPrompt,
-            control.operationId,
-            await this.operations.active(input.conversationId, activeService?.skillId ?? null),
-          );
-        }
       } else {
         if (currentTurn.type === "message") {
           userMessageText = currentTurn.text;
@@ -3178,128 +3175,31 @@ export class AgentRuntimeService {
                 : "Jika warga mengoreksi satu field, panggil update_draft_field dengan fieldKey dan value baru"
             }; jangan panggil tool persiapan. Jika warga meminta layanan lain atau beralih layanan, panggil search_services lalu offer_service untuk layanan yang diminta; jangan menahan warga pada kartu review. Kartu lama akan ditolak setelah peralihan.]`
           : "";
-        const serviceNote = activeEntry
-          ? gate.pendingPrompt?.kind === "service_offer"
+        const pendingOfferNote =
+          gate.pendingPrompt?.kind === "service_offer"
             ? `\n\n[Ada tawaran layanan ${gate.pendingPrompt.serviceName} yang menunggu keputusan tombol. Pesan chat tidak mengaktifkan layanan.]`
-            : `${this.draftNote(activeOperation, liveForm)}${gateNote}`
-          : "";
-        const statusIntent =
-          currentTurn.type === "message" &&
-          /cek status|status (nomor )?tiket|status permohonan|cek tiket/i.test(currentTurn.text);
-        const statusOfferNote =
-          statusIntent && activeService && !/status/i.test(activeService.name)
-            ? `\n\n[Warga meminta status. Pada giliran ini panggil search_services untuk layanan status PPID lalu offer_service dengan serviceId hasilnya. Jangan hanya bertanya; kartu tawaran adalah konfirmasi peralihan. Jangan panggil tool status sebelum kartu diterima.]`
             : "";
-        const prefetchKnowledge =
-          currentTurn.type === "message" &&
-          activeService === null &&
-          liveForm === null &&
-          !gate.pendingPrompt &&
-          !control.pendingPrompt &&
-          currentTurn.attachmentIds.length === 0 &&
-          this.isKnowledgeQuestion(userMessageText);
-        if (prefetchKnowledge && userMessageText) {
-          // Deterministic retrieval for clear information questions: the
-          // citizen gets one public knowledge_search-equivalent call even when
-          // the model would otherwise ask an unnecessary clarification.
-          await this.executeKnowledgeSearch({
-            query: userMessageText,
-            spaces,
-            institutionId: conversation.institution_id,
-            correlationId: input.correlationId,
-            signal: input.signal,
-            conversationId: input.conversationId,
-            turnId,
-            control,
-            sink,
-          });
-        }
-        const endedServiceNotice = endedService
-          ? `Layanan ${endedService.name} dari ${endedService.institution} sudah tidak aktif untuk percakapan ini, sehingga tidak ada panggilan layanan yang dijalankan. Hal ini terjadi bila publikasinya ditarik admin instansi atau tawarannya kedaluwarsa. Silakan cari layanan kembali untuk melanjutkan.`
-          : null;
-        let citizenNamedAvailableService = false;
-        const messageText = userMessageText;
-        if (
-          (revokedService || endedService) &&
-          currentTurn.type === "message" &&
-          messageText.trim().length > 0
-        ) {
-          const namedCandidates = await this.skills
-            .search({
-              agentId: agent.id,
-              institutionId: conversation.institution_id,
-              query: messageText,
-              limit: 25,
-            })
-            .catch(() => []);
-          citizenNamedAvailableService = namedCandidates.some((candidate) =>
-            messageNamesService(messageText, candidate.name),
-          );
-        }
-        const allowsRecoveryRedirect = Boolean(revokedService) || endedServiceNotice !== null;
-        if (revokedService) {
-          assistantText = `Layanan ${revokedService.name} dari ${revokedService.institution} sudah tidak tersedia bagi warga karena publikasinya ditarik. Sesi lama dihentikan dan tidak ada panggilan layanan yang dijalankan. Silakan cari layanan lain untuk melanjutkan.`;
-        } else if (
-          endedServiceNotice !== null &&
-          currentTurn.type === "message" &&
-          userMessageText.length > 0 &&
-          !citizenNamedAvailableService &&
-          (messageNamesService(userMessageText, endedService?.name ?? "") ||
-            /status|cek|periksa|lanjut|gunakan|pakai/i.test(userMessageText))
-        ) {
-          assistantText = endedServiceNotice;
-        } else if (
-          activeEntry !== null &&
-          connections.length === 0 &&
-          currentTurn.type === "message"
-        ) {
-          assistantText = `Tool untuk layanan ${activeService?.name ?? activeEntry.name} dari ${activeService?.institution ?? activeEntry.institutionName} sedang dinonaktifkan oleh admin instansi. Tidak ada panggilan layanan yang dijalankan. Aktifkan kembali tool tersebut atau pilih layanan lain.`;
-        } else if (prefetchKnowledge && control.knowledgeText !== null) {
-          // A prefetched information request has either published evidence or
-          // an explicit abstention. Both are complete outcomes for this turn.
-          assistantText = control.knowledgeText;
-        } else {
-          assistantText = await this.runSdk({
-            agent: built.agent,
-            servers: built.servers,
-            submitToolNames: built.submitToolNames,
-            history,
-            conversationId: input.conversationId,
-            currentText: `${userMessageText}${formContextNote}${formAssist ? this.formAssistInstruction(formAssist) : ""}${serviceNote}${reconciliationNote}${ticketNote}${statusOfferNote}${this.attachmentNote(
-              {
-                connections,
-                attachments,
-                activeEntry,
-              },
-            )}`,
-            currentAttachments: attachments,
-            includeImages: activeService === null,
-            signal: input.signal,
-            sink,
-            control,
-          });
-        }
+        const serviceNote = activeEntry
+          ? `${pendingOfferNote}${this.draftNote(activeOperation, liveForm)}${gateNote}`
+          : pendingOfferNote;
+        assistantText = await this.runSdk({
+          agent: built.agent,
+          servers: built.servers,
+          submitToolNames: built.submitToolNames,
+          history,
+          conversationId: input.conversationId,
+          currentText: `${userMessageText}${formContextNote}${
+            formAssist ? this.formAssistInstruction(formAssist) : ""
+          }${serviceNote}${accessNotice ? `\n\n${accessNotice}` : ""}${reconciliationNote}${ticketNote}`,
+          currentAttachments: attachments,
+          includeImages: activeService === null,
+          signal: input.signal,
+          sink,
+          control,
+        });
         publicState = control.publicState ?? "active";
-        if (
-          !control.pendingPrompt &&
-          !control.serviceEnded &&
-          currentTurn.type === "message" &&
-          userMessageText.length > 0 &&
-          assistantText.trim().length > 0
-        ) {
-          const clarification = await this.offerExplicitlyRequestedService({
-            conversationId: input.conversationId,
-            agentId: agent.id,
-            institutionId: conversation.institution_id,
-            citizenMessage: userMessageText,
-            assistantText,
-            activationVersion,
-            activeService,
-            control,
-            sink,
-            allowRecoveryRedirect: allowsRecoveryRedirect,
-          });
-          if (clarification) assistantText = clarification;
+        if (!control.pendingPrompt && gate.pendingPrompt) {
+          publicState = publicStateForPrompt(gate.pendingPrompt);
         }
         if (control.serviceEnded) {
           activeService = null;
@@ -3312,15 +3212,10 @@ export class AgentRuntimeService {
             control.operationId,
             await this.operations.active(input.conversationId, activeService?.skillId ?? null),
           );
-        } else if (
-          control.knowledgeText !== null &&
-          (!control.knowledgeEmpty || assistantText.trim().length === 0)
-        ) {
-          // A published knowledge answer is authoritative when one exists. When
-          // retrieval found no evidence, keep the model's skill-grounded reply
-          // instead of replacing it with the empty-retrieval notice.
-          assistantText = control.knowledgeText;
-          citations = control.knowledgeCitations;
+        } else if (control.knowledgeResults.length > 0) {
+          const assembled = this.assembleKnowledgeAnswer(assistantText, control.knowledgeResults);
+          assistantText = assembled.text;
+          citations = assembled.citations;
         } else if (control.handoff) {
           publicState = "handoff";
           gate = initialGateState();
@@ -3396,17 +3291,17 @@ export class AgentRuntimeService {
       }
     }
 
-    if (
-      !failed &&
-      !control.pendingPrompt &&
-      control.streamedChars === 0 &&
-      assistantText.trim().length > 0
-    ) {
-      // The live transcript must equal the stored answer. This covers a
-      // skill-grounded reply or the explicit empty-retrieval notice that no
-      // streaming path produced.
-      sink.emit({ version: 1, type: "token", delta: assistantText });
-      control.streamedChars += assistantText.length;
+    if (!failed && !control.pendingPrompt && assistantText.trim().length > 0) {
+      // Citations and text are emitted only after final validation, so the live
+      // transcript is byte-identical to the stored message.
+      for (const citation of citations) {
+        sink.emit({ version: 1, type: "citation", citation });
+      }
+      for (let offset = 0; offset < assistantText.length; offset += 4_096) {
+        const delta = assistantText.slice(offset, offset + 4_096);
+        sink.emit({ version: 1, type: "token", delta });
+        control.streamedChars += delta.length;
+      }
     }
     if (control.pendingPrompt) {
       // The workflow prompt is rendered separately; do not persist a model
@@ -3503,7 +3398,46 @@ export class AgentRuntimeService {
         ])
         .catch(() => undefined);
     }
+    this.logger.log(
+      JSON.stringify({
+        event: "agent_turn_trace",
+        correlationId: trace.correlationId,
+        turnId: trace.turnId,
+        inputType: trace.inputType,
+        tools: trace.tools,
+        rejectionCodes: trace.rejections,
+        stateChanges: [...new Set(trace.stateChanges)],
+        knowledge: {
+          calls: control.knowledgeCalls,
+          statuses: control.knowledgeResults.map((result) => result.status),
+          budget: {
+            roundsRemaining: control.knowledgeBudget.roundsRemaining,
+            callsRemaining: control.knowledgeBudget.callsRemaining,
+            spacesUsed: control.knowledgeBudget.spaces.size,
+          },
+        },
+        finalState: publicState,
+        failed,
+        failureCode,
+        elapsedMs: Date.now() - trace.startedAt,
+      }),
+    );
     await sink.flush();
+  }
+}
+
+function publicStateForPrompt(prompt: PromptDescriptor): PublicWorkflowState {
+  switch (prompt.kind) {
+    case "review_consent":
+    case "consent":
+      return "awaiting_consent";
+    case "review":
+      return "awaiting_review";
+    case "confirmation":
+    case "service_offer":
+      return "awaiting_confirmation";
+    case "handoff":
+      return "handoff";
   }
 }
 

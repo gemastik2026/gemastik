@@ -1,0 +1,1533 @@
+{
+  "startedAt": "2026-12-14T20:46:36.210Z",
+  "finishedAt": "2026-12-14T20:48:52.867Z",
+  "revision": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+  "config": {
+    "baseUrl": "http://127.0.0.1:4000/api",
+    "appOrigin": "http://localhost:3000",
+    "revision": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+    "model": "gemma4:26b",
+    "embeddingModel": "bge-m3",
+    "formEnabled": "true",
+    "formAiEnabled": "true",
+    "mcpAppsEnabled": "true",
+    "maxToolSteps": "8",
+    "catalog": [
+      {
+        "id": "8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4",
+        "name": "Antrean",
+        "published_revision": 2,
+        "active_tools": 16
+      },
+      {
+        "id": "3aaaf4b4-300f-4087-a5ad-70d116e65618",
+        "name": "DPMPTSP",
+        "published_revision": 11,
+        "active_tools": 16
+      },
+      {
+        "id": "d5e124e0-6f35-4ee7-b7da-683bc1b84880",
+        "name": "Dukcapil",
+        "published_revision": 14,
+        "active_tools": 16
+      },
+      {
+        "id": "33970125-631c-4bea-94b2-06191dbb57a2",
+        "name": "PPID",
+        "published_revision": 42,
+        "active_tools": 12
+      }
+    ]
+  },
+  "total": 14,
+  "passed": 13,
+  "failed": 1,
+  "results": [
+    {
+      "id": "R01",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "noCard": true,
+        "noOperations": true,
+        "textLengths": [
+          422,
+          1016
+        ]
+      },
+      "turns": [
+        {
+          "elapsedMs": 6307,
+          "firstEventMs": 9,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "list_services",
+              "status": "started"
+            },
+            {
+              "tool": "list_services",
+              "status": "failed"
+            },
+            {
+              "tool": "list_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 5078,
+          "firstEventMs": 21,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "list_services",
+              "status": "started"
+            },
+            {
+              "tool": "list_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        422,
+        1016
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "list_services",
+          "status": "started"
+        },
+        {
+          "tool": "list_services",
+          "status": "failed"
+        },
+        {
+          "tool": "list_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "list_services",
+          "status": "started"
+        },
+        {
+          "tool": "list_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 11475,
+      "error": null
+    },
+    {
+      "id": "R02",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "noCard": true,
+        "noOperations": true,
+        "mentionsNikOrUpload": false
+      },
+      "turns": [
+        {
+          "elapsedMs": 6073,
+          "firstEventMs": 11,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 8188,
+          "firstEventMs": 19,
+          "eventTypes": [
+            "session",
+            "state",
+            "token",
+            "done"
+          ],
+          "toolEvents": [],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        710,
+        737
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 14301,
+      "error": null
+    },
+    {
+      "id": "R03",
+      "repeat": 0,
+      "pass": false,
+      "detail": {
+        "mentionsBoth": false,
+        "noCard": true
+      },
+      "turns": [
+        {
+          "elapsedMs": 5443,
+          "firstEventMs": 13,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        331
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 5485,
+      "error": null
+    },
+    {
+      "id": "R04",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "mentionsKtp": true,
+        "card": null,
+        "connectionName": null
+      },
+      "turns": [
+        {
+          "elapsedMs": 6814,
+          "firstEventMs": 12,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 8928,
+          "firstEventMs": 14,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        800,
+        883
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 15793,
+      "error": null
+    },
+    {
+      "id": "R05",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "card": null,
+        "institution": null,
+        "connectionName": null
+      },
+      "turns": [
+        {
+          "elapsedMs": 4540,
+          "firstEventMs": 11,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        519
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 4581,
+      "error": null
+    },
+    {
+      "id": "R06",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "card": null,
+        "mentionsStatus": true
+      },
+      "turns": [
+        {
+          "elapsedMs": 5634,
+          "firstEventMs": 12,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        557
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 5672,
+      "error": null
+    },
+    {
+      "id": "R07",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "planChanged": true,
+        "card": null
+      },
+      "turns": [
+        {
+          "elapsedMs": 8945,
+          "firstEventMs": 12,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 8581,
+          "firstEventMs": 16,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            },
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            },
+            {
+              "tool": "plan_services",
+              "status": "started"
+            },
+            {
+              "tool": "plan_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        1292,
+        209
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        },
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "plan_services",
+          "status": "started"
+        },
+        {
+          "tool": "plan_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 17583,
+      "error": null
+    },
+    {
+      "id": "R08",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "knowledgeCalls": 3,
+        "citationCount": 0,
+        "mentionsBiaya": true
+      },
+      "turns": [
+        {
+          "elapsedMs": 7289,
+          "firstEventMs": 13,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 5536,
+          "firstEventMs": 17,
+          "eventTypes": [
+            "session",
+            "state",
+            "token",
+            "done"
+          ],
+          "toolEvents": [],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        1062,
+        491
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 12872,
+      "error": null
+    },
+    {
+      "id": "R09",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "state": "active",
+        "citeCount": 0
+      },
+      "turns": [
+        {
+          "elapsedMs": 4637,
+          "firstEventMs": 10,
+          "eventTypes": [
+            "session",
+            "state",
+            "token",
+            "done"
+          ],
+          "toolEvents": [],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        405
+      ],
+      "citationCount": 0,
+      "toolEvents": [],
+      "elapsedMs": 4681,
+      "error": null
+    },
+    {
+      "id": "R10",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "operations": 0,
+        "card": null
+      },
+      "turns": [
+        {
+          "elapsedMs": 3926,
+          "firstEventMs": 11,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "list_services",
+              "status": "started"
+            },
+            {
+              "tool": "list_services",
+              "status": "failed"
+            },
+            {
+              "tool": "list_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 2312,
+          "firstEventMs": 9,
+          "eventTypes": [
+            "session",
+            "state",
+            "token",
+            "done"
+          ],
+          "toolEvents": [],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        },
+        {
+          "elapsedMs": 4541,
+          "firstEventMs": 12,
+          "eventTypes": [
+            "session",
+            "state",
+            "token",
+            "done"
+          ],
+          "toolEvents": [],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 6
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 6
+      },
+      "textLengths": [
+        358,
+        448,
+        695
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "list_services",
+          "status": "started"
+        },
+        {
+          "tool": "list_services",
+          "status": "failed"
+        },
+        {
+          "tool": "list_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 10842,
+      "error": null
+    },
+    {
+      "id": "R11",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "card": null
+      },
+      "turns": [
+        {
+          "elapsedMs": 6714,
+          "firstEventMs": 14,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        1118
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 6752,
+      "error": null
+    },
+    {
+      "id": "R12",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "operations": 0,
+        "card": null
+      },
+      "turns": [
+        {
+          "elapsedMs": 5324,
+          "firstEventMs": 13,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        619
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 5361,
+      "error": null
+    },
+    {
+      "id": "R13",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "turns": [
+        {
+          "elapsedMs": 6420,
+          "firstEventMs": 15,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "list_services",
+              "status": "started"
+            },
+            {
+              "tool": "list_services",
+              "status": "failed"
+            },
+            {
+              "tool": "list_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 2
+      },
+      "textLengths": [
+        422
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "list_services",
+          "status": "started"
+        },
+        {
+          "tool": "list_services",
+          "status": "failed"
+        },
+        {
+          "tool": "list_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 6458,
+      "error": null
+    },
+    {
+      "id": "R14",
+      "repeat": 0,
+      "pass": true,
+      "detail": {
+        "reloadedMessages": 4,
+        "liveMessages": 4
+      },
+      "turns": [
+        {
+          "elapsedMs": 7971,
+          "firstEventMs": 13,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 0
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            }
+          }
+        },
+        {
+          "elapsedMs": 6737,
+          "firstEventMs": 19,
+          "eventTypes": [
+            "session",
+            "state",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "tool_status",
+            "token",
+            "done"
+          ],
+          "toolEvents": [
+            {
+              "tool": "knowledge_search",
+              "status": "started"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "failed"
+            },
+            {
+              "tool": "knowledge_search",
+              "status": "succeeded"
+            },
+            {
+              "tool": "search_services",
+              "status": "started"
+            },
+            {
+              "tool": "search_services",
+              "status": "succeeded"
+            }
+          ],
+          "citationCount": 0,
+          "error": null,
+          "db": {
+            "before": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 2
+            },
+            "after": {
+              "operations": 0,
+              "offers": 0,
+              "messages": 4
+            }
+          }
+        }
+      ],
+      "state": "active",
+      "promptKind": null,
+      "counts": {
+        "operations": 0,
+        "offers": 0,
+        "messages": 4
+      },
+      "textLengths": [
+        846,
+        983
+      ],
+      "citationCount": 0,
+      "toolEvents": [
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "started"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "failed"
+        },
+        {
+          "tool": "knowledge_search",
+          "status": "succeeded"
+        },
+        {
+          "tool": "search_services",
+          "status": "started"
+        },
+        {
+          "tool": "search_services",
+          "status": "succeeded"
+        }
+      ],
+      "elapsedMs": 14761,
+      "error": null
+    }
+  ]
+}

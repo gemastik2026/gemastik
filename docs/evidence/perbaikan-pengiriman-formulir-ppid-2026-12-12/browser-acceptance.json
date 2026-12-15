@@ -1,11 +1,11 @@
 {
-  "conversationId": "c45fffb2-12a2-46ac-864a-c88371ecc1fc",
-  "initialDraftId": "6c98f2d8-a6ae-4870-880e-77870d80e1b4",
+  "conversationId": "6e9afc87-e0d4-4a7c-9638-45072baec517",
+  "initialDraftId": "04041899-b887-475f-a89b-d26aa867ee16",
   "values": {
-    "nik": "3520811192817461",
-    "suffix": "80da06e5"
+    "nik": "3520890992575507",
+    "suffix": "cadc9870"
   },
-  "ticket": "046/PPID/XII/2026",
+  "ticket": "082/PPID/XII/2026",
   "desktopErrors": [],
   "checks": [
     {
@@ -15,44 +15,44 @@
         "origin": "null",
         "crossOrigin": true
       },
-      "at": "2026-12-12T22:46:15.519Z"
+      "at": "2026-12-15T00:55:13.267Z"
     },
     {
       "name": "Pengiriman kosong memfokuskan kolom pertama",
       "ok": true,
       "detail": {
         "activeField": "f-nama_lengkap",
-        "draftId": "6c98f2d8-a6ae-4870-880e-77870d80e1b4"
+        "draftId": "04041899-b887-475f-a89b-d26aa867ee16"
       },
-      "at": "2026-12-12T22:46:15.803Z"
+      "at": "2026-12-15T00:55:13.595Z"
     },
     {
       "name": "Pesan kolom hilang setelah nilainya diperbaiki",
       "ok": true,
       "detail": null,
-      "at": "2026-12-12T22:46:16.372Z"
+      "at": "2026-12-15T00:55:13.869Z"
     },
     {
       "name": "Modal Pengiriman berhasil menampilkan tiket resmi",
       "ok": true,
       "detail": {
-        "ticket": "046/PPID/XII/2026"
+        "ticket": "082/PPID/XII/2026"
       },
-      "at": "2026-12-12T22:46:19.082Z"
+      "at": "2026-12-15T00:55:19.574Z"
     },
     {
       "name": "Salin nomor tiket menyalin persis dan modal tetap terbuka",
       "ok": true,
       "detail": {
-        "clip": "046/PPID/XII/2026"
+        "clip": "082/PPID/XII/2026"
       },
-      "at": "2026-12-12T22:46:19.510Z"
+      "at": "2026-12-15T00:55:19.809Z"
     },
     {
       "name": "Clipboard gagal menampilkan pesan dan nomor tetap terlihat",
       "ok": true,
       "detail": null,
-      "at": "2026-12-12T22:46:19.606Z"
+      "at": "2026-12-15T00:55:19.873Z"
     },
     {
       "name": "Pesan konfirmasi asisten memuat tiket",
@@ -60,15 +60,15 @@
       "detail": {
         "ticketMessages": 2
       },
-      "at": "2026-12-12T22:46:19.615Z"
+      "at": "2026-12-15T00:55:19.880Z"
     },
     {
       "name": "OK membuka draf aktif baru yang kosong",
       "ok": true,
       "detail": {
-        "nextDraftId": "91669c1a-e782-441d-9cab-64847542dcf2"
+        "nextDraftId": "5e8e42a0-cb4d-491c-ba8d-7a0e6f15d93b"
       },
-      "at": "2026-12-12T22:46:22.755Z"
+      "at": "2026-12-15T00:55:22.996Z"
     },
     {
       "name": "Reload tetap memperlihatkan pesan konfirmasi",
@@ -76,7 +76,7 @@
       "detail": {
         "afterReload": 1
       },
-      "at": "2026-12-12T22:46:27.394Z"
+      "at": "2026-12-15T00:55:28.164Z"
     },
     {
       "name": "Tidak ada page error pada alur desktop",
@@ -84,7 +84,7 @@
       "detail": {
         "errors": []
       },
-      "at": "2026-12-12T22:46:27.638Z"
+      "at": "2026-12-15T00:55:28.323Z"
     },
     {
       "name": "Tampilan ponsel menampilkan tab Formulir tanpa luapan horizontal",
@@ -92,7 +92,7 @@
       "detail": {
         "overflow": false
       },
-      "at": "2026-12-12T22:46:31.051Z"
+      "at": "2026-12-15T00:55:32.037Z"
     }
   ],
   "summary": "11/11"

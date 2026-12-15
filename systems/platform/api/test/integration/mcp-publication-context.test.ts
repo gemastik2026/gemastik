@@ -31,7 +31,11 @@ describe.skipIf(!url)("MCP publication workspace context isolation", () => {
       description: "Cek status konteks",
       inputSchema: { type: "object", properties: {} },
       operationClass: "read",
-      capabilityMetadata: { "gov.gemastik/skillUri": skillUri },
+      capabilityMetadata: {
+        "gov.gemastik/skillUri": skillUri,
+        "gov.gemastik/operationClass": "read",
+        "gov.gemastik/operationRole": "read",
+      },
     },
   ];
   const skills = [

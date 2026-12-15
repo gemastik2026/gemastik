@@ -7,11 +7,13 @@ import type { AppConfig } from "../../config/configuration";
 import { decryptCredential } from "../../mcp/mcp.crypto";
 import { callTool, type McpConnectionSecret } from "../../mcp/mcp.gateway";
 import {
-  classifyTool,
-  isMutationTool,
+  META_OPERATION_CLASS,
+  operationClassSchema,
   readDocumentPolicy,
   readReviewMetadata,
   readStringMetadata,
+  validateToolContract,
+  validateToolReferences,
   type DocumentPolicy,
   type OperationClass,
   type ReviewMetadata,
@@ -54,6 +56,7 @@ type SkillRow = {
   instructions: string;
   digest: string;
   revision: number;
+  public_metadata?: Record<string, unknown> | null;
   resources: AgentMcpSkillResource[];
   is_active: boolean;
 };
@@ -76,6 +79,7 @@ export type AgentMcpSkill = {
   instructions: string;
   digest: string;
   revision: number;
+  publicMetadata: Record<string, unknown>;
   resources: AgentMcpSkillResource[];
 };
 
@@ -125,8 +129,6 @@ export type AgentMcpConnection = {
   skills: AgentMcpSkill[];
   secret: McpConnectionSecret;
 };
-
-export { isMutationTool };
 
 export function toolName(name: string): string {
   return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
@@ -222,7 +224,8 @@ export class AgentMcpLoader {
     const skills = await this.dataSource
       .query<SkillRow[]>(
         `select s.id, s.connection_id, sr.uri, sr.name, sr.description,
-                sr.instructions, sr.digest, sr.revision, sr.resources, s.is_active
+                sr.instructions, sr.digest, sr.revision, sr.public_metadata,
+                sr.resources, s.is_active
            from public.mcp_skills s
            join public.mcp_skill_revisions sr on sr.skill_id = s.id
            join public.mcp_connections c on c.id = s.connection_id
@@ -240,6 +243,17 @@ export class AgentMcpLoader {
       if (!connection) continue;
       const list = toolsByConnection.get(tool.connection_id) ?? [];
       const metadata = tool.capability_metadata;
+      const parsedClass = operationClassSchema.safeParse(metadata[META_OPERATION_CLASS]);
+      const operationClass = parsedClass.success ? parsedClass.data : ("unknown" as const);
+      const issues = validateToolContract({
+        name: tool.name,
+        metadata,
+        inputSchema: tool.input_schema,
+        operationClass,
+      });
+      // A tool that does not pass the published contract never enters the
+      // runtime, even if a stored row predates publication validation.
+      if (issues.length > 0 || operationClass === "unknown") continue;
       const operationRole = readStringMetadata(metadata, "gov.gemastik/operationRole");
       list.push({
         id: tool.id,
@@ -249,7 +263,7 @@ export class AgentMcpLoader {
         description: tool.description,
         inputSchema: tool.input_schema,
         capabilityMetadata: metadata,
-        operationClass: classifyTool({ name: tool.name, metadata }),
+        operationClass,
         operationRole,
         platformOnly: operationRole === "reconciliation",
         reviewMetadata: readReviewMetadata(metadata),
@@ -261,6 +275,19 @@ export class AgentMcpLoader {
         mcpApp: readMcpApp(metadata),
       });
       toolsByConnection.set(tool.connection_id, list);
+    }
+    for (const list of toolsByConnection.values()) {
+      const invalid = new Map(
+        validateToolReferences(list).map((entry) => [entry.name, entry.issues]),
+      );
+      const valid = list.filter((tool) => !invalid.has(tool.name));
+      const names = new Set<string>();
+      const unique = valid.filter((tool) => {
+        if (names.has(tool.name)) return false;
+        names.add(tool.name);
+        return true;
+      });
+      list.splice(0, list.length, ...unique);
     }
     const skillsByConnection = new Map<string, AgentMcpSkill[]>();
     for (const skill of skills) {
@@ -277,6 +304,12 @@ export class AgentMcpLoader {
         instructions: skill.instructions,
         digest: skill.digest,
         revision: skill.revision,
+        publicMetadata:
+          skill.public_metadata &&
+          typeof skill.public_metadata === "object" &&
+          !Array.isArray(skill.public_metadata)
+            ? skill.public_metadata
+            : {},
         resources: Array.isArray(skill.resources) ? skill.resources : [],
       });
       skillsByConnection.set(skill.connection_id, list);
@@ -379,7 +412,15 @@ export class AgentMcpLoader {
       };
     };
     server.callTool = async (toolName, args, meta, options) => {
-      if (!permitted.has(toolName)) throw new Error("MCP_TOOL_NOT_PERMITTED");
+      if (!permitted.has(toolName)) {
+        throw new Error(
+          JSON.stringify({
+            error: "MCP_TOOL_NOT_AVAILABLE",
+            tool: toolName,
+            availableTools: allowed,
+          }),
+        );
+      }
       const repeated = duplicate(
         callCounts,
         callToolCounts,
@@ -390,7 +431,15 @@ export class AgentMcpLoader {
       return callTool(toolName, args, meta, options);
     };
     server.callToolResult = async (toolName, args, meta, options) => {
-      if (!permitted.has(toolName)) throw new Error("MCP_TOOL_NOT_PERMITTED");
+      if (!permitted.has(toolName)) {
+        throw new Error(
+          JSON.stringify({
+            error: "MCP_TOOL_NOT_AVAILABLE",
+            tool: toolName,
+            availableTools: allowed,
+          }),
+        );
+      }
       const repeated = duplicate(
         resultCounts,
         resultToolCounts,

@@ -1,0 +1,70 @@
+{
+  "seriesId": "pilot-2026-12-14-802876c3",
+  "mode": "federated_multihop",
+  "phase": "run",
+  "startedAt": "2026-12-15T00:33:00.488Z",
+  "code": {
+    "commit": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+    "dirty": true,
+    "diffSha256": "4dd8f75117e98ecb2c54fd44bd8e72d49978a52d25b0fe38171d064d96aea94e"
+  },
+  "dataset": {
+    "path": "C:\\Users\\faishal\\Documents\\gemastik\\docs\\quality\\benchmark-knowledge-pilot.json",
+    "version": "pilot-v1",
+    "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+  },
+  "model": "gemma4:26b",
+  "seed": 20261214,
+  "repeats": 3,
+  "warmup": 0,
+  "baseUrl": "http://127.0.0.1:4000",
+  "endpointAlias": "federated_multihop",
+  "initialConditions": null,
+  "config": {
+    "knowledgeMaxRounds": null,
+    "knowledgeMaxSpaces": null,
+    "knowledgeMaxCalls": null,
+    "retrievalConcurrency": null,
+    "aiPlaneConcurrency": null,
+    "retrieveTopK": null,
+    "rerankTopK": null,
+    "contextChunks": null,
+    "deadlineMs": null,
+    "synthesisReserveMs": null
+  },
+  "run": {
+    "seriesId": "pilot-2026-12-14-802876c3",
+    "mode": "federated_multihop",
+    "phase": "run",
+    "startedAt": "2026-12-15T00:43:34.732Z",
+    "code": {
+      "commit": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+      "dirty": true,
+      "diffSha256": "797b49e9c012a877c7957cc35d2575c18ceec3d7e3e1eecf3b405df7948bf826"
+    },
+    "dataset": {
+      "path": "C:\\Users\\faishal\\Documents\\gemastik\\docs\\quality\\benchmark-knowledge-pilot.json",
+      "version": "pilot-v1",
+      "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279"
+    },
+    "model": "gemma4:26b",
+    "seed": 20261214,
+    "repeats": 3,
+    "warmup": 0,
+    "baseUrl": "http://127.0.0.1:4000",
+    "endpointAlias": "federated_multihop",
+    "initialConditions": null,
+    "config": {
+      "knowledgeMaxRounds": null,
+      "knowledgeMaxSpaces": null,
+      "knowledgeMaxCalls": null,
+      "retrievalConcurrency": null,
+      "aiPlaneConcurrency": null,
+      "retrieveTopK": null,
+      "rerankTopK": null,
+      "contextChunks": null,
+      "deadlineMs": null,
+      "synthesisReserveMs": null
+    }
+  }
+}

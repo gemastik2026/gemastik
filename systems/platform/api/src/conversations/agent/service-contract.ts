@@ -8,10 +8,13 @@ import { z } from "zod";
  * - `draft` validates or prepares a draft and never commits a transaction.
  * - `transaction` mutates institution state and always requires the platform
  *   review gate before dispatch.
- * - `unknown` is held back from direct execution until an operator verifies it.
+ * - `unknown` is only a discovery placeholder. It can never be published or
+ *   loaded into the conversation runtime.
  */
 export const operationClassSchema = z.enum(["read", "draft", "transaction", "unknown"]);
 export type OperationClass = z.infer<typeof operationClassSchema>;
+export const publishedOperationClassSchema = z.enum(["read", "draft", "transaction"]);
+export type PublishedOperationClass = z.infer<typeof publishedOperationClassSchema>;
 
 export const operationRoleSchema = z.enum([
   "read",
@@ -78,14 +81,16 @@ export const META_RECONCILE_TOOL = "gov.gemastik/reconcileTool";
 export const META_DOCUMENT_POLICY = "gov.gemastik/documentPolicy";
 export const META_REVIEW = "gov.gemastik/review";
 
-const MUTATION_PATTERN =
-  /(^|[._])(create|update|delete|submit|cancel|approve|reject|verify|remove|patch|replace|purge)_/i;
-const DRAFT_PATTERN = /(^|[._])(validate|draft|preview|prepare|check)_/i;
-const READ_PATTERN = /(^|[._])(list|get|search|lookup|status|statistics|read|describe)_/i;
+const ROLE_CLASS: Record<OperationRole, PublishedOperationClass> = {
+  read: "read",
+  status: "read",
+  reconciliation: "read",
+  validation: "draft",
+  draft: "draft",
+  submission: "transaction",
+};
 
-export function isMutationTool(name: string): boolean {
-  return MUTATION_PATTERN.test(name);
-}
+const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.:-]{1,120}$/;
 
 function declaredRole(metadata: Record<string, unknown>): OperationRole | null {
   const parsed = operationRoleSchema.safeParse(metadata[META_OPERATION_ROLE]);
@@ -98,32 +103,16 @@ function declaredClass(metadata: Record<string, unknown>): OperationClass | null
 }
 
 /**
- * Resolve an operation class from explicit server metadata first, then from
- * role metadata and annotations, and only then from the legacy name pattern.
- * The pattern-based fallback exists for connections discovered before the
- * operation-class contract was introduced.
+ * Read the explicit operation class. Tool names and MCP annotations are never
+ * used as a fallback: a missing or unknown declaration stays `unknown` and is
+ * rejected before publication or runtime loading.
  */
 export function classifyTool(input: {
   name: string;
   metadata?: Record<string, unknown>;
-  readOnlyHint?: boolean;
-  destructiveHint?: boolean;
 }): OperationClass {
-  const metadata = input.metadata ?? {};
-  const explicit = declaredClass(metadata);
-  if (explicit) return explicit;
-
-  const role = declaredRole(metadata);
-  if (role === "read" || role === "status") return "read";
-  if (role === "validation" || role === "draft") return "draft";
-  if (role === "submission") return "transaction";
-  if (role === "reconciliation") return "read";
-
-  if (input.readOnlyHint === true && input.destructiveHint !== true) return "read";
-  if (DRAFT_PATTERN.test(input.name)) return "draft";
-  if (isMutationTool(input.name) || input.destructiveHint === true) return "transaction";
-  if (READ_PATTERN.test(input.name)) return "read";
-  return "unknown";
+  const declared = declaredClass(input.metadata ?? {});
+  return declared ?? "unknown";
 }
 
 export function readReviewMetadata(metadata: Record<string, unknown>): ReviewMetadata | null {
@@ -139,6 +128,157 @@ export function readDocumentPolicy(metadata: Record<string, unknown>): DocumentP
 export function readStringMetadata(metadata: Record<string, unknown>, key: string): string | null {
   const value = metadata[key];
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export type ToolContractInput = {
+  name: string;
+  metadata: Record<string, unknown>;
+  inputSchema: Record<string, unknown>;
+  operationClass?: OperationClass;
+};
+
+/**
+ * Validate a discovered tool against the published contract. Every issue is a
+ * stable code so discovery, publication and runtime can reject the same tool
+ * consistently. A tool with any issue must not be published or executed.
+ */
+export function validateToolContract(input: ToolContractInput): string[] {
+  const issues: string[] = [];
+  if (!TOOL_NAME_PATTERN.test(input.name)) issues.push("tool_name_invalid");
+
+  const metadataClass = declaredClass(input.metadata);
+  if (!metadataClass || metadataClass === "unknown") {
+    issues.push("operation_class_missing_or_unknown");
+  }
+  if (
+    input.operationClass !== undefined &&
+    metadataClass !== null &&
+    input.operationClass !== metadataClass
+  ) {
+    issues.push("operation_class_mismatch");
+  }
+  const role = declaredRole(input.metadata);
+  if (!role) issues.push("operation_role_missing_or_invalid");
+
+  const effectiveClass =
+    metadataClass && metadataClass !== "unknown"
+      ? metadataClass
+      : input.operationClass && input.operationClass !== "unknown"
+        ? input.operationClass
+        : null;
+  if (role && effectiveClass && ROLE_CLASS[role] !== effectiveClass) {
+    issues.push("operation_class_role_mismatch");
+  }
+
+  if (typeof input.inputSchema !== "object" || Array.isArray(input.inputSchema)) {
+    issues.push("input_schema_invalid");
+  } else {
+    if ("type" in input.inputSchema && input.inputSchema.type !== "object") {
+      issues.push("input_schema_not_object");
+    }
+    if (
+      "properties" in input.inputSchema &&
+      (typeof input.inputSchema.properties !== "object" ||
+        input.inputSchema.properties === null ||
+        Array.isArray(input.inputSchema.properties))
+    ) {
+      issues.push("input_schema_properties_invalid");
+    }
+  }
+
+  if (effectiveClass === "transaction") {
+    const review = readReviewMetadata(input.metadata);
+    if (!review) issues.push("review_metadata_missing_or_invalid");
+    const validationTool = readStringMetadata(input.metadata, META_VALIDATION_TOOL);
+    const reconcileTool = readStringMetadata(input.metadata, META_RECONCILE_TOOL);
+    if (!validationTool) issues.push("validation_tool_missing");
+    if (!reconcileTool) issues.push("reconcile_tool_missing");
+    if (validationTool && !TOOL_NAME_PATTERN.test(validationTool)) {
+      issues.push("validation_tool_invalid");
+    }
+    if (reconcileTool && !TOOL_NAME_PATTERN.test(reconcileTool)) {
+      issues.push("reconcile_tool_invalid");
+    }
+    const rawPolicy = input.metadata[META_DOCUMENT_POLICY];
+    if (rawPolicy !== undefined) {
+      const parsedPolicy = documentPolicySchema.safeParse(rawPolicy);
+      if (!parsedPolicy.success) {
+        issues.push("document_policy_invalid");
+      } else if (review) {
+        for (const document of review.documents) {
+          if (!Object.hasOwn(parsedPolicy.data, document.fieldKey)) {
+            issues.push(`document_policy_missing:${document.fieldKey}`);
+          }
+        }
+        if (review.draftShape === "flat") {
+          const properties =
+            input.inputSchema.properties &&
+            typeof input.inputSchema.properties === "object" &&
+            !Array.isArray(input.inputSchema.properties)
+              ? (input.inputSchema.properties as Record<string, unknown>)
+              : {};
+          for (const key of Object.keys(parsedPolicy.data)) {
+            if (!Object.hasOwn(properties, key)) {
+              issues.push(`document_policy_unknown_field:${key}`);
+            }
+          }
+        }
+      }
+    } else if (review && review.documents.length > 0) {
+      issues.push("document_policy_missing");
+    }
+  }
+
+  if (effectiveClass === "read" || effectiveClass === "draft") {
+    if (readReviewMetadata(input.metadata)) issues.push("review_metadata_not_allowed");
+    if (readStringMetadata(input.metadata, META_VALIDATION_TOOL)) {
+      issues.push("validation_tool_not_allowed");
+    }
+  }
+
+  return issues;
+}
+
+/**
+ * Validate references between tools of one published connection revision.
+ * Validation tools must be draft operations and reconciliation tools must be
+ * read reconciliation operations of the same connection.
+ */
+export function validateToolReferences(
+  tools: Array<{
+    name: string;
+    operationClass: OperationClass;
+    operationRole?: string | null;
+    validationTool?: string | null;
+    reconcileTool?: string | null;
+  }>,
+): Array<{ name: string; issues: string[] }> {
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  const issues = new Map<string, string[]>();
+  const add = (name: string, issue: string) => {
+    const list = issues.get(name) ?? [];
+    list.push(issue);
+    issues.set(name, list);
+  };
+  for (const tool of tools) {
+    if (tool.operationClass === "transaction") {
+      if (tool.validationTool) {
+        const validation = byName.get(tool.validationTool);
+        if (!validation) add(tool.name, "validation_tool_not_found");
+        else if (validation.operationClass !== "draft") {
+          add(tool.name, "validation_tool_not_draft");
+        }
+      }
+      if (tool.reconcileTool) {
+        const reconcile = byName.get(tool.reconcileTool);
+        if (!reconcile) add(tool.name, "reconcile_tool_not_found");
+        else if (reconcile.operationClass !== "read") {
+          add(tool.name, "reconcile_tool_not_read");
+        }
+      }
+    }
+  }
+  return [...issues].map(([name, list]) => ({ name, issues: list }));
 }
 
 /** Resolve a dotted path in a draft without evaluating arbitrary expressions. */
@@ -236,7 +376,7 @@ export function draftInputSchema(input: {
     type: "array",
     maxItems: 12,
     description:
-      "Lampiran percakapan yang dipilih warga. Hanya berkas yang tercantum di sini yang boleh dibagikan ke instansi.",
+      "Pasangan lampiran percakapan dan kolom dokumen yang dipilih warga. Setiap attachmentId harus berasal dari konteks lampiran yang diberikan dan fieldKey harus ada pada dokumen wajib layanan.",
     items: {
       type: "object",
       properties: {

@@ -1,4 +1,4 @@
-﻿import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { KnowledgeRetrievalService } from "../../src/knowledge/knowledge-retrieval.service";
 import type { KnowledgeSpaceDescriptor } from "../../src/knowledge/knowledge-access.service";
@@ -271,7 +271,7 @@ function collect() {
 }
 
 describe("federated knowledge retrieval", () => {
-  it("synthesizes multiple spaces once and emits citations before the final text", async () => {
+  it("synthesizes multiple spaces once and returns structured claims without streaming", async () => {
     const client = fakeClient({});
     const { retrieval, released } = service({ client });
     const sink = collect();
@@ -293,8 +293,8 @@ describe("federated knowledge retrieval", () => {
     expect(result.text).toContain("[2]");
     expect(result.diagnostics.rounds).toBe(1);
     expect(result.diagnostics.uniqueSpaces).toBe(2);
-    expect(sink.events[0].kind).toBe("citation");
-    expect(sink.events.filter((event) => event.kind === "token").length).toBeGreaterThan(0);
+    expect(sink.events).toHaveLength(0);
+    expect(result.sections.length).toBeGreaterThan(0);
     expect(released).toHaveLength(2);
   });
 

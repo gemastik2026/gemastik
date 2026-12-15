@@ -1,0 +1,82 @@
+{
+  "generatedAt": "2026-12-15T00:46:44.835Z",
+  "seriesId": "pilot-2026-12-14-802876c3",
+  "mode": "federated_multihop",
+  "code": {
+    "commit": "db1ddcc20c75713db2ba2b8684a2248d46a71f57",
+    "dirty": true,
+    "diffSha256": "943978c9c827b2b940a0cca9b7e40c8a3cf114c61f92f6c466df5c72d4894a5d"
+  },
+  "dataset": {
+    "path": "docs/quality/benchmark-knowledge-pilot.json",
+    "sha256": "bc8b16658cc3e88289a36f69118cc2eb8009513ad229a2822705684409e28279",
+    "version": "pilot-v1"
+  },
+  "evaluator": "knowledge-evaluator-v3",
+  "model": "gemma4:26b",
+  "embeddingModel": "bge-m3",
+  "config": {
+    "knowledgeMaxRounds": 3,
+    "knowledgeMaxSpaces": 5,
+    "knowledgeMaxCalls": 16,
+    "retrievalConcurrency": 2,
+    "aiPlaneConcurrency": 2,
+    "retrieveTopK": 10,
+    "rerankTopK": 8,
+    "contextChunks": 18,
+    "contextCharBudget": 24000,
+    "deadlineMs": 120000,
+    "synthesisReserveMs": 30000,
+    "maxToolSteps": 8
+  },
+  "knowledgeEnvironment": {
+    "OLLAMA_BASE_URL": "http://host.docker.internal:21434",
+    "LIGHTRAG_SIGNING_SECRET": "<redacted>",
+    "GOV_AGENT_COOKIE_HASH_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "LIGHTRAG_SERVICE_TOKEN": "<redacted>",
+    "GOV_AGENT_MAX_TOOL_STEPS": "8",
+    "GOV_AGENT_FORM_AI_ENABLED": "true",
+    "GOV_AGENT_MCP_APPS_ENABLED": "true",
+    "GOV_AGENT_FORM_ENABLED": "true",
+    "LIGHTRAG_ADAPTER_URL": "http://host.docker.internal:19622",
+    "GOV_AGENT_ATTACHMENT_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "OLLAMA_EMBEDDING_MODEL": "bge-m3",
+    "LIGHTRAG_WORKSPACE_SECRET": "<redacted>",
+    "OLLAMA_MODEL": "gemma4:26b"
+  },
+  "fixturesSha256": "1ab97ee470bf892e482b1497195bbf7b846d2712ee560c52a187d8755e925739",
+  "fixtureSpaces": {
+    "platform": "dfd00ce2-7b1a-48ad-8be7-9a32d0c30f9c",
+    "dukcapil": "00000000-0000-4000-8000-000000000100",
+    "dpmptsp": "23909ea5-69e4-482a-a3f2-18dfc6bc073a",
+    "ppid": "5778de3b-65fd-4fe2-bf3e-7086e1fd3db3",
+    "instansi-terbatas-uji": "30e96962-24cc-428f-a3dd-0ed6d2893b60",
+    "dinkes": "f3f4c1ae-064c-4a5d-a79d-884d3b2b1cc7"
+  },
+  "harnessConfig": {
+    "KNOWLEDGE_MAX_ROUNDS": 3,
+    "KNOWLEDGE_MAX_SPACES": 5,
+    "KNOWLEDGE_MAX_CALLS": 16,
+    "KNOWLEDGE_RETRIEVAL_CONCURRENCY": 2,
+    "KNOWLEDGE_AI_PLANE_CONCURRENCY": 2,
+    "KNOWLEDGE_RETRIEVE_TOP_K": 10,
+    "KNOWLEDGE_RERANK_TOP_K": 8,
+    "KNOWLEDGE_CONTEXT_CHUNKS": 18,
+    "KNOWLEDGE_CONTEXT_CHAR_BUDGET": 24000,
+    "KNOWLEDGE_DEADLINE_MS": 120000,
+    "KNOWLEDGE_SYNTHESIS_RESERVE_MS": 30000
+  },
+  "evidenceFiles": [
+    "results-empty.json",
+    "summary-empty.json",
+    "results-federated_multihop.json",
+    "evaluation-full.json",
+    "evaluations-full.json",
+    "five-source.json",
+    "controlled-release.json",
+    "evaluation-controlled.json",
+    "evaluations-controlled.json",
+    "diagnostics-summary.json",
+    "audit.json"
+  ]
+}

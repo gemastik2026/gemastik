@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { mcpEndpointOptions, prepareMcpEndpoint } from "./mcp.endpoint";
 import { decryptCredential } from "./mcp.crypto";
-import { classifyTool, type OperationClass } from "../conversations/agent/service-contract";
+import { META_OPERATION_CLASS, type OperationClass } from "../conversations/agent/service-contract";
 
 export type McpConnectionSecret = {
   id: string;
@@ -38,6 +38,8 @@ export type DiscoveredSkill = {
   description: string;
   digest: string;
   instructions: string;
+  /** Public operational facts separated from internal instructions and tool grants. */
+  publicMetadata: Record<string, unknown>;
   resources: DiscoveredSkillResource[];
 };
 
@@ -70,6 +72,7 @@ const skillListSchema = z.object({
         name: z.string().min(1).optional(),
         description: z.string().optional(),
         digest: z.string().optional(),
+        publicMetadata: z.record(z.string(), z.unknown()).optional(),
       }),
     )
     .default([]),
@@ -84,6 +87,7 @@ const skillGetSchema = z.looseObject({
     digest: z.string().optional(),
     instructions: z.string().optional(),
     content: z.string().optional(),
+    publicMetadata: z.record(z.string(), z.unknown()).optional(),
     resources: z
       .array(
         z.looseObject({
@@ -177,7 +181,6 @@ function metadataWithOperationClass(input: {
   name: string;
   metadata: Record<string, unknown>;
   inputSchema: Record<string, unknown>;
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 }): Record<string, unknown> {
   const metadata = { ...input.metadata };
   if (!metadata["gov.gemastik/documentPolicy"]) {
@@ -186,12 +189,14 @@ function metadataWithOperationClass(input: {
       metadata["gov.gemastik/documentPolicy"] = derived;
     }
   }
-  metadata["gov.gemastik/operationClass"] = classifyTool({
-    name: input.name,
-    metadata,
-    readOnlyHint: input.annotations?.readOnlyHint,
-    destructiveHint: input.annotations?.destructiveHint,
-  });
+  // Never infer the operation class from the tool name or MCP annotations.
+  // Missing/unknown values stay `unknown` and are rejected by publication and
+  // runtime validation.
+  const declared = metadata[META_OPERATION_CLASS];
+  metadata[META_OPERATION_CLASS] =
+    declared === "read" || declared === "draft" || declared === "transaction"
+      ? declared
+      : "unknown";
   return metadata;
 }
 
@@ -202,7 +207,13 @@ function resourceText(contents: Array<{ uri?: string; mimeType?: string; text?: 
 async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
   const skills: DiscoveredSkill[] = [];
   type SkillListPage = {
-    skills: Array<{ uri: string; name?: string; description?: string; digest?: string }>;
+    skills: Array<{
+      uri: string;
+      name?: string;
+      description?: string;
+      digest?: string;
+      publicMetadata?: Record<string, unknown>;
+    }>;
     nextCursor?: string;
   };
   type SkillDetail = {
@@ -213,6 +224,7 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
       digest?: string;
       instructions?: string;
       content?: string;
+      publicMetadata?: Record<string, unknown>;
       resources?: Array<{
         uri: string;
         path?: string;
@@ -257,6 +269,10 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
           description: skill?.description ?? entry.description ?? "",
           digest: skill?.digest ?? entry.digest ?? "",
           instructions,
+          publicMetadata: {
+            ...(entry.publicMetadata ?? {}),
+            ...(skill?.publicMetadata ?? {}),
+          },
           resources: (skill?.resources ?? []).flatMap((resource) => {
             if (typeof resource.content !== "string") return [];
             return [
@@ -295,6 +311,7 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
         description: resource.description ?? "",
         digest: "",
         instructions: text,
+        publicMetadata: {},
         resources: [],
       });
       if (skills.length >= MAX_SKILLS) break;
@@ -344,7 +361,6 @@ export async function discoverConnection(
           name: tool.name,
           metadata: rawMetadata,
           inputSchema: inputSchema,
-          annotations: tool.annotations,
         });
         tools.push({
           name: tool.name,

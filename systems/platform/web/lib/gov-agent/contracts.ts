@@ -328,36 +328,6 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   z
     .object({
       version: z.literal(1),
-      type: z.literal("form_proposal"),
-      proposal: z
-        .object({
-          proposalId: z.uuid(),
-          draftId: z.uuid(),
-          baseRevision: z.number().int().nonnegative(),
-          changes: z
-            .array(
-              z
-                .object({
-                  fieldKey: z.string().min(1).max(200),
-                  value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
-                  previousValue: z
-                    .union([z.string(), z.number(), z.boolean(), z.null()])
-                    .optional(),
-                  reason: z.string().max(500).optional(),
-                })
-                .strict(),
-            )
-            .min(1)
-            .max(10),
-          reason: z.string().max(500).nullable(),
-          verified: z.boolean(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      version: z.literal(1),
       type: z.literal("error"),
       code: z.enum([
         "INVALID_REQUEST",

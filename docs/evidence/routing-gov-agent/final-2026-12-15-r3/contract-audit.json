@@ -1,0 +1,731 @@
+{
+  "auditedAt": "2026-12-14T20:36:18.714Z",
+  "model": "gemma4:26b",
+  "apply": true,
+  "raw": [
+    {
+      "connectionId": "8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4",
+      "name": "Antrean",
+      "endpoint": "http://dukcapil-mcp-server:8101/mcp",
+      "discoveryRevision": 1,
+      "publishedRevision": 1,
+      "toolCount": 16,
+      "missingClass": 0,
+      "unknownClass": 0,
+      "missingRole": 0,
+      "classes": {
+        "read": 10,
+        "draft": 3,
+        "transaction": 3
+      },
+      "tools": [
+        {
+          "name": "dukcapil.list_services",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.get_requirements",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.get_application_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_e_ktp",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.validate_e_ktp",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.submit_e_ktp",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dukcapil.validate_e_ktp",
+          "reconcileTool": "dukcapil.reconcile_e_ktp",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.reconcile_e_ktp",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_birth_certificate",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.validate_birth_certificate",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.submit_birth_certificate",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dukcapil.validate_birth_certificate",
+          "reconcileTool": "dukcapil.reconcile_birth_certificate",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.reconcile_birth_certificate",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_migration",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.validate_migration",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.submit_migration",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dukcapil.validate_migration",
+          "reconcileTool": "dukcapil.reconcile_migration",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.reconcile_migration",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        }
+      ]
+    },
+    {
+      "connectionId": "3aaaf4b4-300f-4087-a5ad-70d116e65618",
+      "name": "DPMPTSP",
+      "endpoint": "http://dpmptsp-mcp-server:8201/mcp",
+      "discoveryRevision": 10,
+      "publishedRevision": 10,
+      "toolCount": 16,
+      "missingClass": 0,
+      "unknownClass": 0,
+      "missingRole": 0,
+      "classes": {
+        "read": 10,
+        "draft": 3,
+        "transaction": 3
+      },
+      "tools": [
+        {
+          "name": "dpmptsp.list_services",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.get_requirements",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.get_application_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.open_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.open_research_clearance",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dpmptsp.validate_research_clearance",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.submit_research_clearance",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dpmptsp.validate_research_clearance",
+          "reconcileTool": "dpmptsp.reconcile_research_clearance",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dpmptsp.reconcile_research_clearance",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.open_advertisement_permit",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dpmptsp.validate_advertisement_permit",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.submit_advertisement_permit",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dpmptsp.validate_advertisement_permit",
+          "reconcileTool": "dpmptsp.reconcile_advertisement_permit",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dpmptsp.reconcile_advertisement_permit",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.open_health_worker_permit",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dpmptsp.validate_health_worker_permit",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dpmptsp.submit_health_worker_permit",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dpmptsp.validate_health_worker_permit",
+          "reconcileTool": "dpmptsp.reconcile_health_worker_permit",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dpmptsp.reconcile_health_worker_permit",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        }
+      ]
+    },
+    {
+      "connectionId": "d5e124e0-6f35-4ee7-b7da-683bc1b84880",
+      "name": "Dukcapil",
+      "endpoint": "http://dukcapil-mcp-server:8101/mcp",
+      "discoveryRevision": 13,
+      "publishedRevision": 13,
+      "toolCount": 16,
+      "missingClass": 0,
+      "unknownClass": 0,
+      "missingRole": 0,
+      "classes": {
+        "read": 10,
+        "draft": 3,
+        "transaction": 3
+      },
+      "tools": [
+        {
+          "name": "dukcapil.list_services",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.get_requirements",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.get_application_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_e_ktp",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.validate_e_ktp",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.submit_e_ktp",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dukcapil.validate_e_ktp",
+          "reconcileTool": "dukcapil.reconcile_e_ktp",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.reconcile_e_ktp",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_birth_certificate",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.validate_birth_certificate",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.submit_birth_certificate",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dukcapil.validate_birth_certificate",
+          "reconcileTool": "dukcapil.reconcile_birth_certificate",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.reconcile_birth_certificate",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.open_migration",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.validate_migration",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "dukcapil.submit_migration",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "dukcapil.validate_migration",
+          "reconcileTool": "dukcapil.reconcile_migration",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "dukcapil.reconcile_migration",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        }
+      ]
+    },
+    {
+      "connectionId": "33970125-631c-4bea-94b2-06191dbb57a2",
+      "name": "PPID",
+      "endpoint": "http://ppid-mcp-server:8001/mcp",
+      "discoveryRevision": 41,
+      "publishedRevision": 41,
+      "toolCount": 12,
+      "missingClass": 0,
+      "unknownClass": 0,
+      "missingRole": 0,
+      "classes": {
+        "read": 8,
+        "draft": 2,
+        "transaction": 2
+      },
+      "tools": [
+        {
+          "name": "ppid.open_information_form",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "ppid.open_objection_form",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "ppid.validate_information_request",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.create_information_request",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "ppid.validate_information_request",
+          "reconcileTool": "ppid.reconcile_information_request",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "ppid.validate_objection",
+          "operationClass": "draft",
+          "operationRole": "validation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.create_objection",
+          "operationClass": "transaction",
+          "operationRole": "submission",
+          "validationTool": "ppid.validate_objection",
+          "reconcileTool": "ppid.reconcile_information_request",
+          "hasReview": true,
+          "hasDocumentPolicy": true
+        },
+        {
+          "name": "ppid.lookup_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.search_public_information",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.get_service_statistics",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.reconcile_information_request",
+          "operationClass": "read",
+          "operationRole": "reconciliation",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.open_public_information",
+          "operationClass": "read",
+          "operationRole": "read",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        },
+        {
+          "name": "ppid.open_status",
+          "operationClass": "read",
+          "operationRole": "status",
+          "validationTool": null,
+          "reconcileTool": null,
+          "hasReview": false,
+          "hasDocumentPolicy": false
+        }
+      ]
+    }
+  ],
+  "stored": [
+    {
+      "name": "Antrean",
+      "operation_class": "draft",
+      "tools": 3,
+      "metadata_matches": 3,
+      "roles_present": 3
+    },
+    {
+      "name": "Antrean",
+      "operation_class": "read",
+      "tools": 10,
+      "metadata_matches": 10,
+      "roles_present": 10
+    },
+    {
+      "name": "Antrean",
+      "operation_class": "transaction",
+      "tools": 3,
+      "metadata_matches": 3,
+      "roles_present": 3
+    },
+    {
+      "name": "DPMPTSP",
+      "operation_class": "draft",
+      "tools": 3,
+      "metadata_matches": 3,
+      "roles_present": 3
+    },
+    {
+      "name": "DPMPTSP",
+      "operation_class": "read",
+      "tools": 10,
+      "metadata_matches": 10,
+      "roles_present": 10
+    },
+    {
+      "name": "DPMPTSP",
+      "operation_class": "transaction",
+      "tools": 3,
+      "metadata_matches": 3,
+      "roles_present": 3
+    },
+    {
+      "name": "Dukcapil",
+      "operation_class": "draft",
+      "tools": 3,
+      "metadata_matches": 3,
+      "roles_present": 3
+    },
+    {
+      "name": "Dukcapil",
+      "operation_class": "read",
+      "tools": 10,
+      "metadata_matches": 10,
+      "roles_present": 10
+    },
+    {
+      "name": "Dukcapil",
+      "operation_class": "transaction",
+      "tools": 3,
+      "metadata_matches": 3,
+      "roles_present": 3
+    },
+    {
+      "name": "PPID",
+      "operation_class": "draft",
+      "tools": 2,
+      "metadata_matches": 2,
+      "roles_present": 2
+    },
+    {
+      "name": "PPID",
+      "operation_class": "read",
+      "tools": 8,
+      "metadata_matches": 8,
+      "roles_present": 8
+    },
+    {
+      "name": "PPID",
+      "operation_class": "transaction",
+      "tools": 2,
+      "metadata_matches": 2,
+      "roles_present": 2
+    }
+  ],
+  "applied": [
+    {
+      "connectionId": "8d9d6bdc-505d-4ce7-9a65-4d5b038c32b4",
+      "name": "Antrean",
+      "revision": 2,
+      "published": true
+    },
+    {
+      "connectionId": "3aaaf4b4-300f-4087-a5ad-70d116e65618",
+      "name": "DPMPTSP",
+      "revision": 11,
+      "published": true
+    },
+    {
+      "connectionId": "d5e124e0-6f35-4ee7-b7da-683bc1b84880",
+      "name": "Dukcapil",
+      "revision": 14,
+      "published": true
+    },
+    {
+      "connectionId": "33970125-631c-4bea-94b2-06191dbb57a2",
+      "name": "PPID",
+      "revision": 42,
+      "published": true
+    }
+  ]
+}

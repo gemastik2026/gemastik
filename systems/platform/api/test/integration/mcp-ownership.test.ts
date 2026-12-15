@@ -35,7 +35,11 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       description: "Cek status KTP",
       inputSchema: { type: "object", properties: {} },
       operationClass: "read",
-      capabilityMetadata: { "gov.gemastik/skillUri": skillUri },
+      capabilityMetadata: {
+        "gov.gemastik/skillUri": skillUri,
+        "gov.gemastik/operationClass": "read",
+        "gov.gemastik/operationRole": "read",
+      },
     },
   ];
   const skills = [
@@ -124,6 +128,15 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     await runner?.release();
     await dataSource?.destroy();
   });
+
+  async function seedCandidate(conversationId: string, skillId: string, connectionId: string) {
+    await runner.query(
+      `insert into public.agent_service_candidates (conversation_id, skill_id, connection_id)
+       values ($1::uuid, $2::uuid, $3::uuid)
+       on conflict do nothing`,
+      [conversationId, skillId, connectionId],
+    );
+  }
 
   let savepoint = 0;
   const q = <T = Record<string, unknown>>(sql: string, params?: unknown[]) =>
@@ -251,6 +264,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
 
     // Published offer for the owning institution and for a global citizen.
     for (const conversationId of [ids.conversationA, ids.conversationGlobal]) {
+      await seedCandidate(conversationId, skillA, ids.connectionA);
       const offer = await q<{ id: string }>(
         `select (public.create_agent_service_offer(
            $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, 'digest-1',
@@ -523,6 +537,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [conversationId],
       );
       const activationVersion = versionRows[0]?.activation_version ?? 0;
+      await seedCandidate(conversationId, skill.id, ids.connectionC);
       const offer = (
         await q<{ id: string }>(
           `select (public.create_agent_service_offer(

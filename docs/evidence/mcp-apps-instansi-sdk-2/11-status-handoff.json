@@ -1,8 +1,8 @@
 {
-  "startedAt": "2026-12-12T22:49:14.149Z",
-  "finishedAt": "2026-12-12T22:49:17.425Z",
+  "startedAt": "2026-12-15T00:54:58.152Z",
+  "finishedAt": "2026-12-15T00:55:06.274Z",
   "ticket": "039/PPID/XII/2026",
-  "conversationId": "05621cd9-9b2a-46db-8df5-fba0b2a0202e",
+  "conversationId": "651cbc0c-7c4a-4085-b328-6cc85a9df964",
   "checks": [
     {
       "name": "Kartu tawaran Status PPID tampil dari pengajuan",
@@ -10,7 +10,7 @@
       "detail": {
         "ticket": "039/PPID/XII/2026"
       },
-      "at": "2026-12-12T22:49:16.305Z"
+      "at": "2026-12-15T00:55:00.471Z"
     },
     {
       "name": "Menerima tawaran hanya mengaktifkan Status PPID tanpa lookup baru",
@@ -22,7 +22,7 @@
         "lookupsBefore": 0,
         "lookupsAfter": 0
       },
-      "at": "2026-12-12T22:49:16.699Z"
+      "at": "2026-12-15T00:55:05.686Z"
     },
     {
       "name": "Perpindahan ke status membaca tiket pengajuan yang sama",
@@ -30,7 +30,7 @@
       "detail": {
         "ticket": "039/PPID/XII/2026"
       },
-      "at": "2026-12-12T22:49:17.167Z"
+      "at": "2026-12-15T00:55:06.102Z"
     }
   ],
   "summary": {

@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-12-15T00:46:58.387Z",
+  "empty": {
+    "samples": 12,
+    "zeroCitations": 12,
+    "isolationCompliant": 12
+  },
+  "full": {
+    "samples": 36,
+    "passed": 36,
+    "technicalErrors": 0,
+    "isolationCompliant": 36,
+    "claimedCoverageMean": 1,
+    "citationPrecisionMean": 1,
+    "p50Ms": 7588,
+    "p95Ms": 31915,
+    "agentToolStartEvents": 48
+  },
+  "fiveSourceApi": {
+    "samples": 3,
+    "passed": 3
+  },
+  "harness": {
+    "samples": 15,
+    "evaluated": 12,
+    "passed": 12,
+    "fiveSourcePassed": 3,
+    "retrievalCalls": 42,
+    "plannerCalls": 0
+  }
+}

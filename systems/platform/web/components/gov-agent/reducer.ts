@@ -42,7 +42,12 @@ export type ClientAction =
   | { type: "prompt"; prompt: PromptDescriptor }
   | { type: "tool_status"; tool: string; status: string }
   | { type: "error"; code: string; retryable: boolean }
-  | { type: "done"; messageId: string | null; snapshotVersion: number }
+  | {
+      type: "done";
+      messageId: string | null;
+      snapshotVersion: number;
+      finalState: ConversationView["state"];
+    }
   | {
       type: "message_sent";
       text: string;
@@ -153,6 +158,7 @@ export function govAgentReducer(
             ? {
                 ...state.conversation,
                 version: action.snapshotVersion,
+                state: action.finalState,
                 messages: [
                   ...state.conversation.messages,
                   {
@@ -164,13 +170,12 @@ export function govAgentReducer(
                     attachments: [],
                   },
                 ],
-                prompt: null,
               }
             : state.conversation
               ? {
                   ...state.conversation,
                   version: action.snapshotVersion,
-                  prompt: null,
+                  state: action.finalState,
                 }
               : null,
       };

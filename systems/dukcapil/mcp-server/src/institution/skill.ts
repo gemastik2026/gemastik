@@ -71,6 +71,7 @@ export type InstitutionSkill = {
   description: string;
   instructions: string;
   digest: string;
+  publicMetadata: Record<string, unknown>;
   resources: InstitutionSkillResource[];
   kind: "application" | "status";
   serviceCode: string | null;
@@ -252,6 +253,24 @@ ${listLines(service.sourceLimits ?? [], "")}
     description: service.description,
     instructions,
     digest: digest(instructions),
+    publicMetadata: {
+      summary: service.description,
+      kind: "application",
+      requirements: service.fields.map((field) => ({
+        label: field.label,
+        required: field.required,
+        type: field.type,
+        ...(field.optionLabels ? { options: Object.values(field.optionLabels) } : {}),
+      })),
+      documents: service.documents.map((document) => ({
+        label: document.label,
+        required: document.required,
+        formats: document.format,
+        maxBytes: document.maxBytes,
+      })),
+      operationalNotes: service.sourceLimits ?? [],
+      ...(service.externalHandoff ? { externalHandoff: service.externalHandoff } : {}),
+    },
     resources: [
       {
         uri: referenceUri,
@@ -317,6 +336,12 @@ ${listLines(status.resultNotes, "Gunakan status yang dikembalikan instansi.")}
     description: status.description,
     instructions,
     digest: digest(instructions),
+    publicMetadata: {
+      summary: status.description,
+      kind: "status",
+      lookupKeys: ["nomor tiket", "NIK"],
+      operations: ["membaca status pengajuan", "tidak membuat atau mengirim pengajuan"],
+    },
     resources: [
       {
         uri: referenceUri,
@@ -361,6 +386,7 @@ const skillRefSchema = z.looseObject({
   name: z.string().optional(),
   description: z.string().optional(),
   digest: z.string().optional(),
+  publicMetadata: z.record(z.string(), z.unknown()).optional(),
 });
 const skillListResultSchema = z.looseObject({
   skills: z.array(skillRefSchema),
@@ -422,6 +448,7 @@ export function registerInstitutionSkills(server: McpServer, config: Institution
         name: skill.name,
         description: skill.description,
         digest: skill.digest,
+        publicMetadata: skill.publicMetadata,
       })),
     }),
   );
@@ -438,6 +465,7 @@ export function registerInstitutionSkills(server: McpServer, config: Institution
           description: skill.description,
           digest: skill.digest,
           instructions: skill.instructions,
+          publicMetadata: skill.publicMetadata,
           resources: skill.resources,
         },
       };
