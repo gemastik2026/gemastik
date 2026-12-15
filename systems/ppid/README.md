@@ -1,120 +1,68 @@
-# PPID
+# PPID Kabupaten Bojonegoro
 
-Portal Layanan PPID Kabupaten Bojonegoro — permohonan informasi publik, keberatan
-informasi, arsip data permohonan, dan server MCP untuk integrasi Gov-Agent.
+[Gemastik](../../README.md) · [Portal web](web/README.md) · [Artefak desain](docs/artefak/README.md) · [Skenario BDD](docs/bdd/README.md)
 
-Seluruh backend PPID berjalan sebagai dua aplikasi NestJS dengan PostgreSQL
-mandiri. Tidak ada akun, endpoint, role, atau kredensial Supabase yang
-dibutuhkan. Database dan lampiran privat disimpan pada volume Compose PPID.
-
-## Komponen
-
-| Komponen   | Teknologi           | Port container | Akses publik                                          |
-| ---------- | ------------------- | -------------: | ----------------------------------------------------- |
-| PostgreSQL | PostgreSQL 17       |           5432 | jaringan privat PPID                                  |
-| API        | NestJS 11           |           8000 | jaringan privat PPID                                  |
-| Web portal | Vite/React          |           8080 | ingress PPID                                          |
-| MCP server | NestJS 11 + MCP SDK |           8001 | ingress PPID `/mcp`; port host hanya saat development |
-
-## Mulai cepat
-
-```bash
-cp systems/ppid/.env.example systems/ppid/.env
-# isi SECRET_KEY, PPID_POSTGRES_PASSWORD, PPID_INTEGRATION_TOKEN,
-# PPID_MCP_ACCESS_TOKEN, FIRST_ADMIN_PASSWORD, dan CORS_ORIGINS
-
-npm run dev:ppid
-```
-
-Perintah tersebut menjalankan PostgreSQL PPID, migrasi TypeORM, bootstrap admin
-pertama, API, portal, dan MCP server. Untuk mode produksi:
-
-```bash
-npm run up:ppid
-```
-
-### Instalasi baru dari volume kosong
-
-1. Salin `.env.example` menjadi `.env` dan isi nilai acak yang kuat.
-2. Jalankan `npm run up:ppid`.
-3. Compose membuat volume PostgreSQL dan upload baru, menjalankan
-   `run-migrations.js`, lalu `run-bootstrap.js`, lalu API dan MCP.
-4. Login admin pertama dengan `FIRST_ADMIN_USERNAME` dan
-   `FIRST_ADMIN_PASSWORD`.
-5. Periksa `http://localhost:8001/readyz` melalui jaringan privat MCP atau
-   ingress PPID.
-
-Menjalankan ulang migrasi dan bootstrap aman: migrasi yang sudah diterapkan
-dilewati, dan bootstrap tidak mengubah akun yang sudah ada.
-
-## URL penting
-
-| Layanan           | URL                                |
-| ----------------- | ---------------------------------- |
-| API health        | `http://localhost:8000/api/health` |
-| Portal web (dev)  | `http://localhost:5173`            |
-| Portal web (prod) | `http://localhost:8080`            |
-| MCP server (dev)  | `http://localhost:8001`            |
-| MCP readiness     | `http://localhost:8001/readyz`     |
-| PostgreSQL (dev)  | `127.0.0.1:5433`                   |
+Portal PPID melayani permohonan informasi publik, keberatan, dan arsip
+permohonan. Warga juga dapat mengakses layanan melalui Gov-Agent.
 
 ## Arsitektur
 
-```text
-HTTPS /mcp (PPID_MCP_ACCESS_TOKEN)
-  -> ppid-mcp-server (NestJS, port 8001)
-  -> private /integration/v1/* (PPID_INTEGRATION_TOKEN)
-  -> ppid-api (NestJS, port 8000)
-  -> ppid-db (PostgreSQL, schema ppid)
-  -> ppid_uploads (volume privat)
+```mermaid
+flowchart LR
+  platform[Platform] -->|HTTPS /mcp| mcp[ppid-mcp-server]
+  mcp -->|/integration/v1| api[ppid-api]
+  portal[ppid-web] -->|/api| api
+  api --> db[(PostgreSQL)]
+  api --> uploads[Volume privat]
 ```
 
-- `ppid-api` adalah satu-satunya pemilik kredensial database dan direktori upload.
-- `ppid-mcp-server` tidak menerima kredensial database; ia hanya memanggil
+- `ppid-api` adalah layanan aplikasi yang mengakses database dan direktori unggahan.
+- `ppid-mcp-server` tidak menerima kredensial database. Layanan ini memanggil
   `/integration/v1` lewat HTTP menggunakan token integrasi.
 - Portal React tetap memakai kontrak HTTP `/api/...` yang sama.
 
-## Database dan migrasi
+## Komponen
 
-Semua objek domain berada di schema `ppid`. TypeORM berjalan dengan
-`synchronize: false`; tabel `ppid_migrations` mencatat migrasi yang sudah
-diterapkan. Migrasi awal ada di
-`systems/ppid/api/src/database/sql/0001-baseline.sql`.
+| Komponen   | Teknologi           | Port container | Akses publik                                            |
+| ---------- | ------------------- | -------------: | ------------------------------------------------------- |
+| PostgreSQL | PostgreSQL 17       |           5432 | jaringan privat PPID                                    |
+| API        | NestJS 11           |           8000 | jaringan privat PPID                                    |
+| Web portal | Vite/React          |           8080 | ingress PPID                                            |
+| MCP server | NestJS 11 + MCP SDK |           8001 | ingress PPID `/mcp` (port host hanya saat pengembangan) |
 
-Compose menjalankan migrasi otomatis sebelum API. Untuk one-shot:
+## Mulai cepat
 
-```bash
-docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env \
-  run --rm ppid-api node systems/ppid/api/dist/database/run-migrations.js
+Untuk pengembangan mandiri, salin [.env.example](.env.example) ke
+`systems/ppid/.env` jika belum ada. Isi konfigurasi di bawah, lalu jalankan
+dari root repositori.
+
+```sh
+npm run dev:ppid
 ```
 
-Bootstrap admin (idempoten):
+Compose menjalankan database, migrasi, bootstrap admin, API, portal, dan
+server MCP. Buka [portal](http://localhost:5173) lalu periksa
+[health API](http://localhost:8000/api/health) dan
+[kesiapan MCP](http://localhost:8001/readyz). PostgreSQL pengembangan memakai
+port host 5433 secara bawaan.
 
-```bash
-docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env \
-  run --rm ppid-api node systems/ppid/api/dist/bootstrap/run-bootstrap.js
-```
+## Konfigurasi
 
-Untuk pengembangan langsung di host:
+| Variabel                                                           | Pemakaian                                                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `PPID_POSTGRES_USER`, `PPID_POSTGRES_PASSWORD`, `PPID_POSTGRES_DB` | PostgreSQL privat dan koneksi API                          |
+| `SECRET_KEY`, `CORS_ORIGINS`                                       | Kunci sesi dan origin yang diizinkan                       |
+| `FIRST_ADMIN_USERNAME`, `FIRST_ADMIN_PASSWORD`                     | Akun admin pertama, bootstrap mempertahankan akun yang ada |
+| `PPID_MCP_ACCESS_TOKEN`                                            | Akses klien Platform ke MCP                                |
+| `PPID_INTEGRATION_TOKEN`                                           | Akses privat dari MCP ke API                               |
 
-```bash
-npm run migration:run --workspace @gemastik/ppid-api
-npm run bootstrap --workspace @gemastik/ppid-api
-```
-
-### Reset database development
-
-Database PPID sekarang mandiri, sehingga reset cukup menghapus volume proyek
-Compose. Jangan lakukan pada produksi.
-
-```bash
-docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env down -v
-```
+Gunakan nilai acak yang berbeda, minimal 32 karakter untuk `SECRET_KEY`
+dan masing-masing token.
 
 ## Integration API
 
 Integration API tersedia di bawah `/integration/v1/` dan tidak diekspos oleh
-ingress portal. Akses memerlukan:
+ingress portal. Sertakan header berikut.
 
 ```
 Authorization: Bearer <PPID_INTEGRATION_TOKEN>
@@ -125,15 +73,21 @@ Rate limit memakai `PPID_INTEGRATION_RATE_PER_MINUTE` dan
 `PPID_INTEGRATION_BURST`.
 
 Operasi idempoten mewajibkan header `Idempotency-Key`. Permintaan ulang dengan
-payload dan lampiran identik mengembalikan `200` dengan status `duplicate`;
-payload berbeda mengembalikan `409 IDEMPOTENCY_CONFLICT`. Ledger idempotensi
+payload dan lampiran identik mengembalikan `200` dengan status `duplicate`.
+Payload berbeda mengembalikan `409 IDEMPOTENCY_CONFLICT`. Ledger idempotensi
 disimpan di `ppid.integration_idempotency`.
 
-Kontrak: `systems/ppid/contracts/ppid-integration-v1.json`.
+Lihat [kontrak Integration API](contracts/ppid-integration-v1.json).
 
 ## MCP server
 
-MCP v2 menyediakan 8 tool:
+Server PPID menyediakan 12 tool. Klien membaca skema dan metadata melalui
+`tools/list`. Skema Zod di [server.ts](mcp-server/src/ppid/server.ts) juga
+dipakai untuk memvalidasi hasil operasi sebelum dikirim ke klien.
+
+Empat tool membuka tampilan [MCP Apps](../../packages/mcp-apps/README.md), yaitu `ppid.open_information_form`,
+`ppid.open_objection_form`, `ppid.open_public_information`, dan `ppid.open_status`.
+Delapan tool lainnya terhubung ke Integration API.
 
 | MCP tool                             | Integration API                                       |
 | ------------------------------------ | ----------------------------------------------------- |
@@ -146,8 +100,6 @@ MCP v2 menyediakan 8 tool:
 | `ppid.get_service_statistics`        | `POST /integration/v1/statistics`                     |
 | `ppid.reconcile_information_request` | `POST /integration/v1/information-requests/reconcile` |
 
-Kontrak: `contracts/ppid-mcp-v2.json`.
-
 MCP server memakai port `8001`, menyajikan `/mcp`, `/healthz`, dan `/readyz`.
 Autentikasi Bearer, pembatasan Origin, rate limit per kredensial, serta rotasi
 token aktif/next dipertahankan. Shutdown menunggu sesi yang sedang berjalan.
@@ -155,12 +107,86 @@ token aktif/next dipertahankan. Shutdown menunggu sesi yang sedang berjalan.
 ### Rotasi token MCP
 
 1. Isi `PPID_MCP_ACCESS_TOKEN_NEXT` dengan token baru.
-2. Deploy ulang `ppid-mcp-server`; token aktif dan next sama-sama diterima.
+2. Deploy ulang `ppid-mcp-server` agar token aktif dan next sama-sama diterima.
 3. Ubah kredensial koneksi MCP di Platform.
 4. Jalankan health dan discovery.
 5. Pindahkan token baru ke `PPID_MCP_ACCESS_TOKEN` dan kosongkan
    `PPID_MCP_ACCESS_TOKEN_NEXT`.
-6. Pastikan token lama mendapat `401`.
+6. Deploy ulang dan pastikan token lama mendapat `401`.
+
+## Database dan migrasi
+
+Semua objek domain berada di schema `ppid`. TypeORM berjalan dengan
+`synchronize: false`. Tabel `ppid_migrations` mencatat migrasi yang sudah
+diterapkan. Migrasi awal ada di
+[baseline SQL](api/src/database/sql/0001-baseline.sql).
+
+Compose menjalankan migrasi otomatis sebelum API. Untuk menjalankannya secara terpisah, gunakan perintah ini.
+
+```bash
+docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env run --rm ppid-api node systems/ppid/api/dist/database/run-migrations.js
+```
+
+Bootstrap admin dapat dijalankan berulang kali.
+
+```bash
+docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env run --rm ppid-api node systems/ppid/api/dist/bootstrap/run-bootstrap.js
+```
+
+Jika menjalankan API di host, atur koneksi database dan kredensial admin terlebih dahulu.
+
+```bash
+npm run migration:run --workspace @gemastik/ppid-api
+npm run bootstrap --workspace @gemastik/ppid-api
+```
+
+## Penyimpanan lampiran
+
+- Lampiran permohonan di `UPLOAD_DIR/applications/<id>/`
+- Lampiran keberatan di `UPLOAD_DIR/objections/<id>/`
+- `storage_path` selalu relatif terhadap `UPLOAD_DIR`.
+- Volume Compose `ppid_uploads` dipasang di `/app/uploads`.
+- Tidak ada direktori upload yang disajikan sebagai static files.
+
+## Pengujian dan verifikasi
+
+Siapkan [dependensi dan MCP Apps](../../CONTRIBUTING.md) terlebih dahulu.
+
+```bash
+# API dengan PostgreSQL nyata (Docker mulai otomatis bila perlu)
+npm run test:ppid-api
+
+# Portal React
+npm run test --workspace @gemastik/ppid-web
+
+# Kontrak integrasi dan skema tool MCP
+npm run test --workspace @gemastik/ppid-mcp-server
+
+# Lintas layanan: klien MCP -> MCP NestJS -> API NestJS -> PostgreSQL
+npm run test:ppid-cross-plane
+```
+
+Uji API mencakup pengajuan, pelacakan, persetujuan/penolakan, unduh hasil,
+keberatan, arsip publik, dasbor, akses tanpa izin, validasi berkas, dan
+permintaan integrasi berulang. Uji lintas layanan menguji pengajuan melalui MCP hingga API dengan PostgreSQL nyata.
+
+Untuk menguji stack Compose dari volume kosong, gunakan `npm run test:ppid-compose`.
+[Skrip uji](../../scripts/test-ppid-compose.mjs) membuat proyek sementara dengan
+port terpisah dan membersihkan volume uji setelah selesai.
+
+## Produksi
+
+Siapkan secret khusus produksi dan origin HTTPS. Jalankan dari root repositori.
+
+```sh
+npm run up:ppid
+docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env ps
+```
+
+Periksa portal melalui ingress (port web bawaan 8080) dan login admin awal.
+Periksa `/readyz` dari jaringan privat MCP pada port 8001. Publikasikan `/mcp`
+melalui ingress HTTPS. Batasi API integrasi, database, dan volume unggahan
+pada jaringan atau layanan privat. Cadangkan database dan unggahan bersama-sama.
 
 ## Rute API
 
@@ -197,57 +223,3 @@ token aktif/next dipertahankan. Shutdown menunggu sesi yang sedang berjalan.
 
 Operasi admin memerlukan cookie HttpOnly `access_token` dan Origin yang
 diizinkan. Unduhan KTP, ToR, hasil, dan lampiran keberatan selalu privat.
-
-## Penyimpanan lampiran
-
-- Lampiran permohonan: `UPLOAD_DIR/applications/<id>/`
-- Lampiran keberatan: `UPLOAD_DIR/objections/<id>/`
-- `storage_path` selalu relatif terhadap `UPLOAD_DIR`.
-- Volume Compose `ppid_uploads` dipasang di `/app/uploads`.
-- Tidak ada direktori upload yang disajikan sebagai static files.
-
-## Pengujian dan verifikasi
-
-```bash
-# API dengan PostgreSQL nyata (Docker mulai otomatis bila perlu)
-npm run test:ppid-api
-
-# Portal React
-npm run test --workspace @gemastik/ppid-web
-
-# Kontrak integration v1 dan MCP v2
-npm run test --workspace @gemastik/ppid-mcp-server
-
-# Lintas layanan: klien MCP -> MCP NestJS -> API NestJS -> PostgreSQL
-npm run test:ppid-cross-plane
-```
-
-Uji API mencakup pengajuan, pelacakan, persetujuan/penolakan, unduh hasil,
-keberatan, arsip publik, dasbor, akses tanpa izin, validasi berkas, dan
-permintaan integrasi berulang. Uji lintas layanan memverifikasi baris database
-langsung setelah alur MCP.
-
-Untuk menguji stack Compose lengkap dengan volume terisolasi, gunakan nama
-proyek Compose tersendiri:
-
-```bash
-docker compose -p ppid-test-$(date +%s) \
-  -f systems/ppid/compose.yml --env-file systems/ppid/.env up -d --build --wait
-docker compose -p ppid-test-$(date +%s) \
-  -f systems/ppid/compose.yml --env-file systems/ppid/.env down -v
-```
-
-Nama proyek berbeda menghasilkan volume `*_ppid_postgres_data` dan
-`*_ppid_uploads` yang terpisah dari stack development/produksi.
-
-Pemeriksaan statis:
-
-```bash
-npm run lint --workspace @gemastik/ppid-api
-npm run typecheck --workspace @gemastik/ppid-api
-npm run lint --workspace @gemastik/ppid-mcp-server
-npm run typecheck --workspace @gemastik/ppid-mcp-server
-npm run build --workspace @gemastik/ppid-api
-npm run build --workspace @gemastik/ppid-mcp-server
-npm run verify:compose
-```

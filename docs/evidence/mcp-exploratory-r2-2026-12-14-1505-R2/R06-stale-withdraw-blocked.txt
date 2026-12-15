@@ -1,7 +1,0 @@
-Masuk ke Gov-Agent
-Gunakan akun administrator Anda.
-Akses ditolak
-Akun ini tidak memiliki akses ke halaman tersebut.
-Email
-Password
-Masuk

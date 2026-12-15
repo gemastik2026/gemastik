@@ -1,9 +1,11 @@
 # Artefak Desain Portal Layanan PPID
 
-Artefak ini menggambarkan portal PPID yang berfokus pada tiga layanan:
+[PPID](../../README.md) · [Skenario BDD](../bdd/README.md)
 
-1. Permohonan Informasi;
-2. Keberatan Informasi; dan
+Artefak ini menggambarkan portal PPID yang mencakup tiga layanan berikut.
+
+1. Permohonan Informasi,
+2. Keberatan Informasi, dan
 3. Data Permohonan Informasi selesai untuk transparansi publik.
 
 Masyarakat mengakses seluruh layanan tanpa akun. Admin yang terautentikasi
@@ -13,19 +15,15 @@ identitas, kontak, atau dokumen pemohon.
 
 Frontend/Nginx hanya berkomunikasi dengan API NestJS. API NestJS menyimpan
 metadata di PostgreSQL PPID mandiri (schema `ppid`) serta dokumen privat di
-volume upload. Tidak ada Data API atau layanan database terkelola eksternal;
-seluruh akses database melewati TypeORM di dalam proses API.
+volume upload. Akses database menggunakan TypeORM di dalam API.
 
-Tidak ada CMS artikel, chatbot, AI/RAG, vector database, cache sesi, atau
-pengambil konten otomatis dalam arsitektur runtime.
+## Daftar artefak
 
-Isi folder:
-
-- `architecture/system-architecture.puml`: batas container dan aliran data;
-- `use-case/use-case-diagram.puml`: layanan masyarakat dan admin;
-- `activity-diagram/portal-ppid.puml`: pilihan alur tiga layanan;
-- `sequence-diagram/request-processing.puml`: pemrosesan permohonan;
-- `sequence-diagram/objection-and-archive.puml`: keberatan dan arsip aman;
-- `class-diagram/class-diagram.puml`: entitas domain;
-- `database-design/schema.md`: tabel, relasi, dan aturan privasi;
-- `user-story/user-stories.md`: kebutuhan pengguna.
+- [batas container dan aliran data](architecture/system-architecture.puml)
+- [layanan masyarakat dan admin](use-case/use-case-diagram.puml)
+- [pilihan alur tiga layanan](activity-diagram/portal-ppid.puml)
+- [pemrosesan permohonan](sequence-diagram/request-processing.puml)
+- [keberatan dan arsip aman](sequence-diagram/objection-and-archive.puml)
+- [entitas domain](class-diagram/class-diagram.puml)
+- [tabel, relasi, dan aturan privasi](database-design/schema.md)
+- [kebutuhan pengguna](user-story/user-stories.md)

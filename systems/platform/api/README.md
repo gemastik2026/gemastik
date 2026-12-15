@@ -1,56 +1,62 @@
-# GovAgent Platform API (NestJS)
+# API Platform
 
-NestJS + PostgreSQL + S3-compatible storage backend for GovAgent. The Next.js
-UI keeps the same `/api/*` same-origin contract; `next.config.ts` proxies those
-paths to this service through `API_INTERNAL_URL`.
+[Platform](../README.md) · [Pengujian](../docs/testing.md)
 
-## Local run
+API NestJS melayani `/api/*`. Next.js meneruskan permintaan dari origin
+aplikasi melalui `API_INTERNAL_URL`. Untuk menjalankan stack lengkap, ikuti
+[mulai cepat Platform](../README.md#mulai-cepat).
+
+## Menjalankan API di host
+
+Siapkan [dependensi](../../../CONTRIBUTING.md) dan `systems/platform/.env`.
+Dari root repositori, jalankan PostgreSQL serta kedua proses SeaweedFS dengan
+port pengembangan. Pastikan port belum dipakai stack lain.
 
 ```sh
-# from the repository root
-docker compose -f systems/platform/compose.yml --env-file systems/platform/.env up -d platform-db platform-seaweedfs platform-seaweedfs-s3
+docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.yml --env-file systems/platform/.env up -d --wait platform-db platform-seaweedfs platform-seaweedfs-s3
+```
 
-export DATABASE_URL=postgres://govagent:govagent@localhost:5432/govagent
-export STORAGE_ENDPOINT=http://localhost:8333
-export STORAGE_ACCESS_KEY=govagent
-export STORAGE_SECRET_KEY=govagent-secret
+Atur variabel pada proses host sesuai [konfigurasi API](src/config/configuration.ts).
+Compose membaca berkas env untuk container. Ekspor nilai yang dibutuhkan
+secara terpisah untuk proses npm di terminal.
 
+- Arahkan `DATABASE_URL` ke PostgreSQL lokal (port 5432) menggunakan user,
+  password, dan nama database dari konfigurasi Platform.
+- Atur `STORAGE_ENDPOINT` dan `STORAGE_PUBLIC_ENDPOINT` ke `http://localhost:8333`,
+  lalu samakan `STORAGE_ACCESS_KEY` dan `STORAGE_SECRET_KEY` dengan gateway.
+- Gunakan [alamat AI untuk host](../../ai-plane/README.md#tunnel-ssh) dan
+  [kunci Platform](../README.md#konfigurasi) yang sesuai lingkungan pengembangan.
+
+```sh
 npm run migration:run --workspace @gemastik/platform-api
 npm run bootstrap --workspace @gemastik/platform-api
 npm run dev --workspace @gemastik/platform-api
 ```
 
-Useful checks:
+Periksa [health API](http://localhost:4000/api/health). Migrasi berada di
+[direktori migrasi TypeORM](src/database/migrations/). Jalankan bootstrap
+setelah migrasi, termasuk saat membuat database baru.
+
+## Worker
+
+Jalankan build sekali lalu gunakan satu terminal per worker jika menguji
+pemrosesan asinkron di host. Pakai konfigurasi database, penyimpanan dan
+enkripsi yang sama dengan API.
 
 ```sh
-npm run typecheck --workspace @gemastik/platform-api
 npm run build --workspace @gemastik/platform-api
-npm test --workspace @gemastik/platform-api
-DATABASE_URL_TEST=... npm test --workspace @gemastik/platform-api
+npm run start:knowledge-worker --workspace @gemastik/platform-api
+npm run start:attachment-worker --workspace @gemastik/platform-api
+npm run start:scraping-worker --workspace @gemastik/platform-api
 ```
 
-## Processes
+## Penyimpanan objek
 
-| Command                             | Purpose                                             |
-| ----------------------------------- | --------------------------------------------------- |
-| `dist/main.js`                      | HTTP API (`/api/*`)                                 |
-| `dist/workers/attachment-worker.js` | attachment scan/parse jobs                          |
-| `dist/workers/knowledge-worker.js`  | knowledge parse/index jobs                          |
-| `dist/workers/scraping-worker.js`   | web scrape acquisition jobs                         |
-| `dist/database/run-migrations.js`   | explicit migrations (never `synchronize`)           |
-| `dist/bootstrap/run-bootstrap.js`   | idempotent seed (admin, institution, agent, spaces) |
+Bucket untuk staging, lampiran, Knowledge, hasil scraping, paket Skill, dan
+logo instansi bersifat privat. API memeriksa kepemilikan sebelum menerbitkan
+URL sementara melalui `STORAGE_PUBLIC_ENDPOINT`. Worker memakai `STORAGE_ENDPOINT`.
+Hindari menampilkan object key mentah di browser.
 
-All workers share the same configuration and S3 storage adapter as the API.
-
-## Storage
-
-- Every bucket is private (`attachments`, `attachments-staging`, `knowledge`,
-  `skill-packages`, `institution-logos`).
-- The API signs short-lived URLs with `STORAGE_PUBLIC_ENDPOINT`; workers read
-  and write through `STORAGE_ENDPOINT`.
-- Authorize ownership before signing. Never expose raw object keys to the
-  browser.
-- SeaweedFS needs two processes in Compose: `server -filer` and a separate
-  `s3 -config=... -filer=...` gateway. The gateway renders
-  `seaweedfs/s3.json.template` from `STORAGE_ACCESS_KEY`/`STORAGE_SECRET_KEY`,
-  which puts it in authentication-required mode, so anonymous reads return 403.
+SeaweedFS menjalankan filer dan gateway S3 secara terpisah. Gateway memakai
+[templat kredensial](../seaweedfs/s3.json.template). Periksa keduanya jika
+database sehat tetapi unggahan gagal.

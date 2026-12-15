@@ -1,7 +1,0 @@
-Backup and restore exercise (2026-12-14)
-- Source: gemastik-platform-db-1 / govagent (custom format dump, copied to .data/govagent-backup-2026-12-14.dump)
-- Restore target: govagent_restore_test
-- Migration run on restore target: No pending migrations.
-- Connections: 4 (4 published)
-- mcp_skill_revisions: 22
-- No credentials or form content exported to docs/evidence.

@@ -1,1 +1,0 @@
-Attempt 1 with prompt that asked one knowledge_search per need. Result 25/36: Q01 clarification without tool, Q07/Q08 prerequisite chain cut by shared budget, Q11 public citation instead of abstain. Kept as failure record; final code now instructs one complete knowledge_search query per turn.
