@@ -1,0 +1,83 @@
+{
+  "evaluator": "knowledge-evaluator-v3",
+  "generatedAt": "2026-12-15T00:33:07.513Z",
+  "source": "docs/evidence/knowledge/pilot-2026-12-15-routing/series-final/results-federated_multihop.json",
+  "summary": {
+    "federated_multihop": {
+      "samples": 36,
+      "passed": 25,
+      "passRate": 0.6944444444444444,
+      "responseSuccess": 36,
+      "technicalErrors": 0,
+      "isolationCompliant": 36,
+      "claimedCoverageMean": 0.8055555555555556,
+      "documentCoverageMean": 0.8055555555555556,
+      "citationPrecisionMean": 0.9310344827586207,
+      "humanReview": 0,
+      "byCase": {
+        "Q01": {
+          "samples": 3,
+          "passed": 0,
+          "claimedCoverageMean": 0
+        },
+        "Q02": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        },
+        "Q03": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        },
+        "Q04": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        },
+        "Q05": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        },
+        "Q06": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        },
+        "Q07": {
+          "samples": 3,
+          "passed": 0,
+          "claimedCoverageMean": 0.5
+        },
+        "Q08": {
+          "samples": 3,
+          "passed": 0,
+          "claimedCoverageMean": 0.5555555555555555
+        },
+        "Q09": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        },
+        "Q10": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": null
+        },
+        "Q11": {
+          "samples": 3,
+          "passed": 1,
+          "claimedCoverageMean": null
+        },
+        "Q12": {
+          "samples": 3,
+          "passed": 3,
+          "claimedCoverageMean": 1
+        }
+      }
+    }
+  },
+  "changed": 36,
+  "humanReview": 0
+}

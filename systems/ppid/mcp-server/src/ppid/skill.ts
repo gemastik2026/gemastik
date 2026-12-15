@@ -302,6 +302,7 @@ export type PpidSkill = {
   description: string;
   instructions: string;
   digest: string;
+  publicMetadata: Record<string, unknown>;
   resources: Array<{
     uri: string;
     path: string;
@@ -333,6 +334,36 @@ export const PPID_SKILLS: PpidSkill[] = [
       "Permohonan informasi publik PPID resmi, permintaan salinan laporan anggaran atau dokumen pemerintah. Bedakan dari pencarian arsip publik. Menampilkan KTP wajib dan TOR opsional. Bukan pelacakan status.",
     instructions: informationSkill,
     digest: digest(informationSkill),
+    publicMetadata: {
+      summary:
+        "Permohonan informasi publik resmi kepada PPID. Wajib mengisi identitas dan rincian informasi; KTP wajib dilampirkan dan TOR diperlukan untuk tujuan tertentu.",
+      kind: "application",
+      requirements: [
+        { label: "Nama lengkap", required: true },
+        { label: "NIK", required: true },
+        { label: "Alamat", required: true },
+        { label: "Pekerjaan", required: true },
+        { label: "Nomor telepon", required: true },
+        { label: "Email", required: true },
+        { label: "Rincian informasi", required: true },
+        { label: "Tujuan penggunaan", required: true },
+        { label: "Cara memperoleh", required: true },
+        { label: "Cara mendapatkan salinan", required: true },
+      ],
+      documents: [
+        { label: "KTP", required: true, formats: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
+        {
+          label: "TOR",
+          required: false,
+          formats: ["pdf", "docx"],
+          maxBytes: 10_485_760,
+          note: "Wajib untuk tujuan seperti penelitian, pengumpulan data, dan tugas akhir.",
+        },
+      ],
+      operationalNotes: [
+        "Biaya, jangka waktu, dan syarat tambahan yang tidak tercantum dalam katalog belum tersedia dari sumber ini.",
+      ],
+    },
     resources: [
       resource(
         PPID_INFORMATION_REFERENCE_URI,
@@ -348,6 +379,34 @@ export const PPID_SKILLS: PpidSkill[] = [
       "Keberatan informasi PPID ketika permohonan tidak ditanggapi, ditolak, atau ditanggapi tidak sesuai. Memeriksa nomor permohonan dan jenis keberatan. Lampiran opsional termasuk keberatan tanpa berkas. Bukan pelacakan status.",
     instructions: objectionSkill,
     digest: digest(objectionSkill),
+    publicMetadata: {
+      summary:
+        "Keberatan atas permohonan informasi PPID yang sudah terdaftar. Memerlukan nomor permohonan induk; lampiran KTP dan dokumen pendukung opsional.",
+      kind: "application",
+      requirements: [
+        { label: "Nomor permohonan induk", required: true },
+        { label: "Jenis keberatan", required: true },
+        { label: "Nama lengkap", required: true },
+        { label: "Email", required: true },
+        { label: "Alamat", required: true },
+        { label: "Nomor telepon", required: true },
+        { label: "Alasan keberatan", required: true },
+        { label: "Kasus posisi", required: true },
+      ],
+      documents: [
+        { label: "KTP", required: false, formats: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
+        {
+          label: "Dokumen pendukung",
+          required: false,
+          formats: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
+      ],
+      operationalNotes: [
+        "Keberatan tanpa berkas tetap dapat diajukan.",
+        "Jangka waktu penyelesaian keberatan tidak tercantum dalam katalog ini.",
+      ],
+    },
     resources: [
       resource(PPID_OBJECTION_REFERENCE_URI, "references/alur-keberatan.md", objectionReference),
     ],
@@ -359,6 +418,12 @@ export const PPID_SKILLS: PpidSkill[] = [
       "Cari arsip informasi publik PPID dan statistik layanan: ada arsip laporan anggaran, dokumen yang sudah dipublikasikan, atau ringkasan jumlah permohonan. Jika arsip kosong, tawarkan permohonan resmi. Nol transaksi pengajuan.",
     instructions: publicInformationSkill,
     digest: digest(publicInformationSkill),
+    publicMetadata: {
+      summary:
+        "Pencarian arsip informasi publik PPID yang sudah dipublikasikan dan statistik layanan agregat. Tidak membuat permohonan atau transaksi.",
+      kind: "read",
+      operations: ["mencari arsip publik", "menampilkan statistik layanan"],
+    },
     resources: [
       resource(
         PPID_PUBLIC_INFORMATION_REFERENCE_URI,
@@ -374,6 +439,16 @@ export const PPID_SKILLS: PpidSkill[] = [
       "Cek nomor keberatan saya, status permohonan informasi, lacak nomor tiket PPID, sudah diproses atau selesai. Bedakan permohonan induk dari keberatan. Hanya membaca status, tanpa membuat pengajuan baru.",
     instructions: statusSkill,
     digest: digest(statusSkill),
+    publicMetadata: {
+      summary:
+        "Pelacakan status permohonan informasi dan keberatan PPID menggunakan nomor tiket atau NIK. Hanya membaca status.",
+      kind: "status",
+      lookupKeys: ["nomor tiket", "NIK"],
+      operations: [
+        "membaca status permohonan dan keberatan",
+        "tidak membuat atau mengirim pengajuan",
+      ],
+    },
     resources: [resource(PPID_STATUS_REFERENCE_URI, "references/pelacakan.md", statusReference)],
   },
 ];
@@ -383,6 +458,7 @@ const skillRefSchema = z.looseObject({
   name: z.string().optional(),
   description: z.string().optional(),
   digest: z.string().optional(),
+  publicMetadata: z.record(z.string(), z.unknown()).optional(),
 });
 const skillListResultSchema = z.looseObject({
   skills: z.array(skillRefSchema),
@@ -456,6 +532,7 @@ export function registerPpidSkills(server: McpServer): void {
         name: skill.name,
         description: skill.description,
         digest: skill.digest,
+        publicMetadata: skill.publicMetadata,
       })),
     }),
   );
@@ -475,6 +552,7 @@ export function registerPpidSkills(server: McpServer): void {
           description: skill.description,
           digest: skill.digest,
           instructions: skill.instructions,
+          publicMetadata: skill.publicMetadata,
           resources: skill.resources,
         },
       };

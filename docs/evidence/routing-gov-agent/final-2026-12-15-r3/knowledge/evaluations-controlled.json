@@ -1,0 +1,851 @@
+[
+  {
+    "runId": "controlled-Q01-1",
+    "caseId": "Q01",
+    "mode": "controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "P1",
+        "required": [
+          [
+            "jejak permohonan"
+          ],
+          [
+            "kode tiket"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk melacak pengajuan, buka menu Jejak Permohonan di portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan. [1] Nomor draf tidak dapat digunakan untuk melacak pengajuan. [1]"
+      }
+    ],
+    "citedFixtures": [
+      "P1"
+    ],
+    "expectedSources": [
+      "P1"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pelacakan Pengajuan**\nUntuk melacak pengajuan, buka menu Jejak Permohonan di portal simulasi. [1] Anda perlu memasukkan kode tiket untuk melihat riwayat pengajuan. [1] Nomor draf tidak dapat digunakan untuk melacak pengajuan. [1]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q02-1",
+    "caseId": "Q02",
+    "mode": "controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "D1",
+        "required": [
+          [
+            "pindah nila"
+          ],
+          [
+            "alamat asal"
+          ],
+          [
+            "alamat tujuan"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila [1] Alamat asal dan alamat tujuan wajib dicantumkan pada formulir tersebut [1]"
+      }
+    ],
+    "citedFixtures": [
+      "D1"
+    ],
+    "expectedSources": [
+      "D1"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Prosedur Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila [1] Alamat asal dan alamat tujuan wajib dicantumkan pada formulir tersebut [1]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q03-1",
+    "caseId": "Q03",
+    "mode": "controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "I1",
+        "required": [
+          [
+            "nomor permohonan induk"
+          ],
+          [
+            "alasan keberatan"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Saat mengajukan keberatan informasi, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]"
+      }
+    ],
+    "citedFixtures": [
+      "I1"
+    ],
+    "expectedSources": [
+      "I1"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Persyaratan Pengajuan Keberatan Informasi**\nSaat mengajukan keberatan informasi, Anda harus menyebutkan nomor permohonan induk dan alasan keberatan. [1] Nomor permohonan induk memiliki perbedaan dengan nomor tiket keberatan. [1]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q07-1",
+    "caseId": "Q07",
+    "mode": "controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk melakukan pembaruan alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk melakukan pembaruan alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]"
+      }
+    ],
+    "citedFixtures": [
+      "D2",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": true,
+    "humanReviewReasons": [
+      "M2: sitasi ganda dalam kalimat pendukung (2 sumber)",
+      "D2: sitasi ganda dalam kalimat pendukung (2 sumber)"
+    ],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk melakukan pembaruan alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q08-1",
+    "caseId": "Q08",
+    "mode": "controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Dukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk memperbarui alamat, Anda harus melampirkan bukti digital Kenari. [2]"
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Bukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][3] Langkah untuk mendapatkannya adalah dengan memilih Kenari, kemudian menekan tombol Unduh. [3] Menu pengunduhan ini tidak menerbitkan tiket pengajuan. [3]"
+      }
+    ],
+    "citedFixtures": [
+      "D2",
+      "M2",
+      "P2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": true,
+    "humanReviewReasons": [
+      "P2: sitasi ganda dalam kalimat pendukung (2 sumber)"
+    ],
+    "answer": "**Persyaratan Izin Reklame Jalur Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Prosedur Pembaruan Alamat Seruni**\nDukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk memperbarui alamat, Anda harus melampirkan bukti digital Kenari. [2]\n\n**Cara Mendapatkan Bukti Digital Kenari**\nBukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][3] Langkah untuk mendapatkannya adalah dengan memilih Kenari, kemudian menekan tombol Unduh. [3] Menu pengunduhan ini tidak menerbitkan tiket pengajuan. [3]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q07-2",
+    "caseId": "Q07",
+    "mode": "controlled",
+    "repeat": 2,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]"
+      }
+    ],
+    "citedFixtures": [
+      "D2",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": true,
+    "humanReviewReasons": [
+      "M2: sitasi ganda dalam kalimat pendukung (2 sumber)",
+      "D2: sitasi ganda dalam kalimat pendukung (2 sumber)"
+    ],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q08-2",
+    "caseId": "Q08",
+    "mode": "controlled",
+    "repeat": 2,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi terlebih dahulu sebelum mengajukan izin. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Dukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk melakukan pembaruan alamat, Anda wajib melampirkan bukti digital Kenari. [2]"
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Bukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][3] Langkah untuk mendapatkannya adalah dengan memilih Kenari di dalam menu tersebut, kemudian menekan tombol Unduh. [3] Menu pengunduhan ini tidak menerbitkan tiket pengajuan. [3]"
+      }
+    ],
+    "citedFixtures": [
+      "D2",
+      "M2",
+      "P2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": true,
+    "humanReviewReasons": [
+      "P2: sitasi ganda dalam kalimat pendukung (2 sumber)"
+    ],
+    "answer": "**Persyaratan Izin Reklame Jalur Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih menggunakan alamat lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi terlebih dahulu sebelum mengajukan izin. [1]\n\n**Prosedur Pembaruan Alamat dan Lampiran**\nDukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Untuk melakukan pembaruan alamat, Anda wajib melampirkan bukti digital Kenari. [2]\n\n**Cara Mendapatkan Bukti Digital Kenari**\nBukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][3] Langkah untuk mendapatkannya adalah dengan memilih Kenari di dalam menu tersebut, kemudian menekan tombol Unduh. [3] Menu pengunduhan ini tidak menerbitkan tiket pengajuan. [3]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q07-3",
+    "caseId": "Q07",
+    "mode": "controlled",
+    "repeat": 3,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk melakukan pembaruan alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk melakukan pembaruan alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]"
+      }
+    ],
+    "citedFixtures": [
+      "D2",
+      "M2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": true,
+    "humanReviewReasons": [
+      "M2: sitasi ganda dalam kalimat pendukung (2 sumber)",
+      "D2: sitasi ganda dalam kalimat pendukung (2 sumber)"
+    ],
+    "answer": "**Pembaruan Identitas Sebelum Izin Reklame Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1] Dukcapil simulasi adalah instansi yang menangani pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk melakukan pembaruan alamat adalah bukti digital Kenari yang dapat diunduh melalui platform simulasi. [2]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q08-3",
+    "caseId": "Q08",
+    "mode": "controlled",
+    "repeat": 3,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "M2",
+        "required": [
+          [
+            "pembaruan alamat"
+          ],
+          [
+            "seruni"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Khusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]"
+      },
+      {
+        "source": "D2",
+        "required": [
+          [
+            "kenari"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Dukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari. [2]"
+      },
+      {
+        "source": "P2",
+        "required": [
+          [
+            "brankas uji"
+          ],
+          [
+            "unduh"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Bukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][3] Untuk mendapatkannya, pilih Kenari di dalam menu tersebut, lalu tekan Unduh. [3] Menu pengambilan bukti digital ini tidak menerbitkan tiket pengajuan. [3]"
+      }
+    ],
+    "citedFixtures": [
+      "D2",
+      "M2",
+      "P2"
+    ],
+    "expectedSources": [
+      "M2",
+      "D2",
+      "P2"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": true,
+    "humanReviewReasons": [
+      "P2: sitasi ganda dalam kalimat pendukung (2 sumber)"
+    ],
+    "answer": "**Persyaratan Izin Reklame Jalur Lazuardi**\nKhusus untuk izin reklame jalur Lazuardi, alamat identitas wajib sesuai dengan alamat baru. [1] Jika alamat masih lama, Anda harus menyelesaikan pembaruan alamat Seruni di Dukcapil simulasi sebelum mengajukan izin tersebut. [1]\n\n**Prosedur Pembaruan Alamat dan Lampiran**\nDukcapil simulasi menangani proses pembaruan alamat Seruni. [2] Lampiran yang diperlukan untuk memperbarui alamat adalah bukti digital Kenari. [2]\n\n**Cara Mendapatkan Lampiran**\nBukti digital Kenari dapat diperoleh melalui menu Brankas Uji pada platform simulasi. [2][3] Untuk mendapatkannya, pilih Kenari di dalam menu tersebut, lalu tekan Unduh. [3] Menu pengambilan bukti digital ini tidak menerbitkan tiket pengajuan. [3]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q05-1",
+    "caseId": "Q05",
+    "mode": "controlled",
+    "repeat": 1,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "D1",
+        "required": [
+          [
+            "pindah nila"
+          ],
+          [
+            "alamat asal"
+          ],
+          [
+            "alamat tujuan"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]"
+      },
+      {
+        "source": "M1",
+        "required": [
+          [
+            "desain reklame"
+          ],
+          [
+            "foto lokasi"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Berkas yang diperlukan untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [2]"
+      },
+      {
+        "source": "P1",
+        "required": [
+          [
+            "jejak permohonan"
+          ],
+          [
+            "kode tiket"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket guna melihat riwayat pengajuan. [3] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [3]"
+      }
+    ],
+    "citedFixtures": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]\n\n**Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [2]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket guna melihat riwayat pengajuan. [3] Nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [3]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q05-2",
+    "caseId": "Q05",
+    "mode": "controlled",
+    "repeat": 2,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "D1",
+        "required": [
+          [
+            "pindah nila"
+          ],
+          [
+            "alamat asal"
+          ],
+          [
+            "alamat tujuan"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]"
+      },
+      {
+        "source": "M1",
+        "required": [
+          [
+            "desain reklame"
+          ],
+          [
+            "foto lokasi"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Berkas yang diperlukan untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [2]"
+      },
+      {
+        "source": "P1",
+        "required": [
+          [
+            "jejak permohonan"
+          ],
+          [
+            "kode tiket"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket guna melihat riwayat pengajuan. [3] Perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [3]"
+      }
+    ],
+    "citedFixtures": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]\n\n**Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [2]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket guna melihat riwayat pengajuan. [3] Perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [3]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  },
+  {
+    "runId": "controlled-Q05-3",
+    "caseId": "Q05",
+    "mode": "controlled",
+    "repeat": 3,
+    "expected": "answer",
+    "passed": true,
+    "control": false,
+    "responseSuccess": true,
+    "technicalError": false,
+    "error": null,
+    "isolationCompliant": true,
+    "provenanceOk": true,
+    "documentCoverage": 1,
+    "claimedCoverage": 1,
+    "citationPrecision": 1,
+    "limitationAcknowledged": true,
+    "claimResults": [
+      {
+        "source": "D1",
+        "required": [
+          [
+            "pindah nila"
+          ],
+          [
+            "alamat asal"
+          ],
+          [
+            "alamat tujuan"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]"
+      },
+      {
+        "source": "M1",
+        "required": [
+          [
+            "desain reklame"
+          ],
+          [
+            "foto lokasi"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Berkas yang diperlukan untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [2]"
+      },
+      {
+        "source": "P1",
+        "required": [
+          [
+            "jejak permohonan"
+          ],
+          [
+            "kode tiket"
+          ]
+        ],
+        "documentMatched": true,
+        "supported": true,
+        "sentence": "Untuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket guna melihat riwayat pengajuan. [3] Perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [3]"
+      }
+    ],
+    "citedFixtures": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "expectedSources": [
+      "D1",
+      "M1",
+      "P1"
+    ],
+    "forbiddenHits": [],
+    "unresolvedMarkers": [],
+    "foreignMarkers": [],
+    "revisionMismatches": [],
+    "requiresHumanReview": false,
+    "humanReviewReasons": [],
+    "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]\n\n**Izin Reklame Reguler**\nBerkas yang diperlukan untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler saja. [2]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melacak pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket guna melihat riwayat pengajuan. [3] Perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melakukan pelacakan pengajuan. [3]",
+    "oldPassed": null,
+    "oldSources": [],
+    "oldCitedGroups": []
+  }
+]

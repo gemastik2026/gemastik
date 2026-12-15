@@ -220,12 +220,59 @@ export class ServiceRegistryService {
     };
   }
 
+  /**
+   * Record every public service presented to the citizen. A later offer and
+   * activation must resolve back to one of these rows, so a model-invented ID
+   * or a service never shown in this conversation cannot be activated.
+   */
+  async recordServedCandidates(conversationId: string, skillIds: string[]): Promise<void> {
+    const unique = [...new Set(skillIds.filter(Boolean))];
+    if (unique.length === 0) return;
+    await this.dataSource.query(
+      `insert into public.agent_service_candidates (
+         conversation_id, skill_id, connection_id
+       )
+       select $1::uuid, s.id, s.connection_id
+         from public.mcp_skills s
+         join public.mcp_connections c on c.id = s.connection_id
+        where s.id = any($2::uuid[])
+          and s.is_active
+          and not s.admin_disabled
+          and c.published_revision is not null
+       on conflict (conversation_id, skill_id, connection_id) do update
+         set last_served_at = now()`,
+      [conversationId, unique],
+    );
+  }
+
+  async wasServed(
+    conversationId: string,
+    skillId: string,
+    connectionId?: string | null,
+  ): Promise<boolean> {
+    const rows = await this.dataSource.query<Array<{ served: boolean }>>(
+      `select exists (
+         select 1 from public.agent_service_candidates
+          where conversation_id = $1
+            and skill_id = $2
+            and ($3::uuid is null or connection_id = $3)
+       ) as served`,
+      [conversationId, skillId, connectionId ?? null],
+    );
+    return rows.at(0)?.served === true;
+  }
+
   async createOffer(input: {
     conversationId: string;
     entry: SkillCatalogEntry;
     activationVersion: number;
     switchingFrom: ActiveService | null;
   }): Promise<PendingServiceOffer> {
+    if (
+      !(await this.wasServed(input.conversationId, input.entry.skillId, input.entry.connectionId))
+    ) {
+      throw new Error("SERVICE_OFFER_NOT_SERVED");
+    }
     const rows = await this.dataSource.query<OfferRow[]>(
       `select * from public.create_agent_service_offer(
          $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::integer, $6::text,

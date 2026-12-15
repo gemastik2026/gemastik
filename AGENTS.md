@@ -5,5 +5,5 @@ AI Plane berjalan di server `ai-server`. Agen dapat terhubung dengan `ssh ai-ser
 ### Rules
 
 - Jika belum uji dan verifikasi end to end belum dianggap selesai.
-- Semua desain dan spesifikasi harus siap dirilis ke produksi tanpa masa transisi.
-- fixtures tidak boleh masuk produksi.
+- Semua desain dan spesifikasi harus siap dirilis ke production tanpa masa transisi.
+- fixtures tidak boleh aktif di production.

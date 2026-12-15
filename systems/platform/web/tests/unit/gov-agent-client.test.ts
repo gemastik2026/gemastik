@@ -36,6 +36,7 @@ describe("sendTurn", () => {
       type: "done",
       messageId: null,
       snapshotVersion: 0,
+      finalState: "failed",
     });
 
     vi.unstubAllGlobals();

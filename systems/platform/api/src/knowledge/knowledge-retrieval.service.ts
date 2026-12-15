@@ -128,9 +128,33 @@ type RetrievalTrace =
       sources: Array<{ evidenceId: string; sourceId: string }>;
     };
 
+export type KnowledgeAnswerStatus =
+  "answered" | "partial" | "no_evidence" | "unavailable" | "forbidden" | "budget_exhausted";
+
+export type KnowledgeAnswerSection = {
+  heading: string;
+  claims: Array<{
+    text: string;
+    evidenceIds: string[];
+    citations: KnowledgeCitation[];
+  }>;
+};
+
+export type KnowledgeTurnBudget = {
+  roundsRemaining: number;
+  spaces: Set<string>;
+  callsRemaining: number;
+  deadline: number;
+  /** Reuse validated retrieval results for equivalent query/scope/revision. */
+  cache: Map<string, unknown>;
+};
+
 export type KnowledgeAnswer = {
+  status: KnowledgeAnswerStatus;
   text: string;
+  sections: KnowledgeAnswerSection[];
   citations: KnowledgeCitation[];
+  unanswered: string[];
   diagnostics: KnowledgeDiagnostics;
 };
 
@@ -297,9 +321,12 @@ function scoreText(need: string, space: KnowledgeSpaceDescriptor): number {
   const haystack = `${space.name} ${space.institution} ${space.topic}`.toLowerCase();
   let score = 0;
   for (const token of needTokens) {
-    if (haystack.includes(token)) score += 3;
+    if (hasStem(haystack, token)) score += 3;
   }
-  if (space.alias !== "platform" && new RegExp(`\\b${space.alias}\\b`, "i").test(need)) {
+  if (space.ownerScope === "platform") {
+    if (/\b(?:portal|platform|aplikasi)\b/i.test(need)) score += 9;
+    if (/\b(?:lacak|melacak|pelacakan|riwayat)\b/i.test(need)) score += 3;
+  } else if (new RegExp(`\\b${space.alias}\\b`, "i").test(need)) {
     score += 6;
   }
   if (
@@ -489,9 +516,12 @@ export class KnowledgeRetrievalService {
     correlationId: string;
     institutionId?: string | null;
     signal: AbortSignal;
+    budget?: KnowledgeTurnBudget;
     observe?(event: RetrievalTrace): void;
-    onToken(delta: string): void;
-    onCitation(citation: KnowledgeCitation): void;
+    /** Retained as a no-op for older callers; final text is not streamed here. */
+    onToken?(delta: string): void;
+    /** Retained as a no-op for older callers; citations are returned structurally. */
+    onCitation?(citation: KnowledgeCitation): void;
   }): Promise<KnowledgeAnswer> {
     this.assertConfigured();
     return this.answerAdaptive(input);
@@ -503,23 +533,61 @@ export class KnowledgeRetrievalService {
     correlationId: string;
     institutionId?: string | null;
     signal: AbortSignal;
+    budget?: KnowledgeTurnBudget;
     observe?(event: RetrievalTrace): void;
-    onToken(delta: string): void;
-    onCitation(citation: KnowledgeCitation): void;
   }): Promise<KnowledgeAnswer> {
     input.signal.throwIfAborted();
     const started = Date.now();
-    const deadline = started + this.config.KNOWLEDGE_DEADLINE_MS;
+    const budget: KnowledgeTurnBudget = input.budget ?? {
+      roundsRemaining: this.config.KNOWLEDGE_MAX_ROUNDS,
+      spaces: new Set<string>(),
+      callsRemaining: this.config.KNOWLEDGE_MAX_CALLS,
+      deadline: started + this.config.KNOWLEDGE_DEADLINE_MS,
+      cache: new Map<string, unknown>(),
+    };
+    const deadline = Math.min(started + this.config.KNOWLEDGE_DEADLINE_MS, budget.deadline);
+    const spacesBefore = budget.spaces.size;
     const reserve = this.config.KNOWLEDGE_SYNTHESIS_RESERVE_MS;
+    const maxRounds = Math.min(this.config.KNOWLEDGE_MAX_ROUNDS, budget.roundsRemaining);
+    const maxSpaces = Math.min(
+      this.config.KNOWLEDGE_MAX_SPACES,
+      this.config.KNOWLEDGE_MAX_SPACES - budget.spaces.size,
+    );
     const retrievalSignal = AbortSignal.any([
       input.signal,
-      AbortSignal.timeout(Math.max(1, this.config.KNOWLEDGE_DEADLINE_MS - reserve)),
+      AbortSignal.timeout(Math.max(1, deadline - started - reserve)),
     ]);
     const synthesisSignal = AbortSignal.any([
       input.signal,
-      AbortSignal.timeout(this.config.KNOWLEDGE_DEADLINE_MS),
+      AbortSignal.timeout(Math.max(1, deadline - started)),
     ]);
     const failures: string[] = [];
+    const budgetResult = (): KnowledgeAnswer => ({
+      status: "budget_exhausted",
+      text: "Anggaran pencarian sumber untuk giliran ini sudah habis. Sebagian informasi belum dapat diverifikasi.",
+      sections: [],
+      citations: [],
+      unanswered: [],
+      diagnostics: {
+        mode: "federated_multihop",
+        stopReason: "call_budget",
+        rounds: 0,
+        uniqueSpaces: budget.spaces.size,
+        retrievalCalls: 0,
+        plannerCalls: 0,
+        rerankCalls: 0,
+        synthesisCalls: 0,
+        contextChunks: 0,
+        elapsedMs: Date.now() - started,
+        rerankFailed: false,
+        extractiveFallback: false,
+        failures: ["BUDGET_EXHAUSTED"],
+        needs: [],
+      },
+    });
+    if (maxRounds <= 0 || maxSpaces <= 0 || budget.callsRemaining <= 0) {
+      return budgetResult();
+    }
     const descriptors = await this.access.authorizedSpaces(input.institutionId ?? null);
     const requested = new Set(input.knowledgeSpaceIds);
     const readable = descriptors.filter((space) => requested.has(space.id));
@@ -529,7 +597,7 @@ export class KnowledgeRetrievalService {
 
     const pinnedSpaceIds =
       this.routeSelector?.select({ query: input.query, spaces: readable }) ?? undefined;
-    const needs = this.deriveNeeds(input.query, readable, pinnedSpaceIds);
+    const needs = this.deriveNeeds(input.query, readable, pinnedSpaceIds, maxSpaces);
     if (needs.length === 0) {
       throw new KnowledgeRetrievalError("RETRIEVAL_EMPTY", false);
     }
@@ -556,10 +624,16 @@ export class KnowledgeRetrievalService {
     let extractiveFallback = false;
 
     const addLeases = async (spaceIds: string[]): Promise<void> => {
-      const fresh = mergeUnique(spaceIds).filter((spaceId) => !leases.has(spaceId));
+      const availableSlots = Math.max(0, maxSpaces - (budget.spaces.size - spacesBefore));
+      const fresh = mergeUnique(spaceIds)
+        .filter((spaceId) => !leases.has(spaceId))
+        .slice(0, availableSlots);
       if (fresh.length === 0) return;
       const rows = await this.acquireLeases(fresh, input.correlationId);
-      for (const row of rows) acquiredIds.add(row.lease_id);
+      for (const row of rows) {
+        acquiredIds.add(row.lease_id);
+        budget.spaces.add(row.knowledge_space_id);
+      }
       const manifestByGeneration = await this.manifests(rows.map((row) => row.generation_id));
       for (const row of rows) {
         const descriptor = descriptorById.get(row.knowledge_space_id);
@@ -659,14 +733,25 @@ export class KnowledgeRetrievalService {
         this.config.KNOWLEDGE_RETRIEVAL_CONCURRENCY,
         async (lease) => {
           input.signal.throwIfAborted();
-          const key = JSON.stringify([lease.spaceId, lease.generationId, query]);
-          const cached = queryResults.get(key);
+          const key = JSON.stringify([
+            lease.spaceId,
+            lease.generationId,
+            normalizeQuery(query) || query.toLowerCase(),
+          ]);
+          const cached =
+            (budget.cache.get(key) as
+              Awaited<ReturnType<LightRagClient["retrieve"]>>["chunks"] | undefined) ??
+            queryResults.get(key);
           if (cached) return { lease, chunks: cached, remainingBefore: null };
           const call: { remainingBefore?: number } = {};
           try {
             const response = await this.withAiPlane(retrievalSignal, () => {
-              if (retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) return Promise.resolve(null);
-              call.remainingBefore = this.config.KNOWLEDGE_MAX_CALLS - retrievalCalls++;
+              if (budget.callsRemaining <= 0 || retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) {
+                return Promise.resolve(null);
+              }
+              call.remainingBefore = budget.callsRemaining;
+              budget.callsRemaining -= 1;
+              retrievalCalls += 1;
               return this.client.retrieve({
                 workspaceKey: lease.workspaceKey,
                 query,
@@ -681,6 +766,7 @@ export class KnowledgeRetrievalService {
             );
             if (unknown) throw new KnowledgeRetrievalError("SCOPE_VIOLATION", false);
             queryResults.set(key, response.chunks);
+            budget.cache.set(key, response.chunks);
             return {
               lease,
               chunks: response.chunks,
@@ -791,7 +877,7 @@ export class KnowledgeRetrievalService {
     try {
       rounds = 1;
       const initialIds = mergeUnique(needs.flatMap((need) => [...need.targets]));
-      await addLeases(initialIds.slice(0, this.config.KNOWLEDGE_MAX_SPACES));
+      await addLeases(initialIds.slice(0, maxSpaces));
       const spaceNeeds = new Map<string, string[]>();
       for (const need of needs) {
         for (const spaceId of need.targets) {
@@ -843,7 +929,12 @@ export class KnowledgeRetrievalService {
       for (let variant = 0; variant < 3; variant += 1) {
         for (const job of initial) {
           const title = job.titles[variant];
-          if (!title || retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) continue;
+          if (
+            !title ||
+            budget.callsRemaining <= 0 ||
+            retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS
+          )
+            continue;
           const localEvidence = evidence.filter((item) => item.spaceId === job.spaceId);
           const linked = localEvidence.some(
             (item) => this.referencedSpaces(item.text, readable, item.spaceId, false).length > 0,
@@ -861,10 +952,7 @@ export class KnowledgeRetrievalService {
       }
       this.updateNeedStatuses(needs, evidence);
 
-      while (
-        needs.some((need) => need.status !== "answered") &&
-        rounds < this.config.KNOWLEDGE_MAX_ROUNDS
-      ) {
+      while (needs.some((need) => need.status !== "answered") && rounds < maxRounds) {
         // Evidence that explicitly names another readable institution is a
         // deterministic prerequisite. Fetch it directly before asking the
         // model planner, so a clear cross-institution link never depends on
@@ -878,11 +966,11 @@ export class KnowledgeRetrievalService {
             stopReason = "time_reserve";
             break;
           }
-          if (retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) {
+          if (budget.callsRemaining <= 0 || retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) {
             stopReason = "call_budget";
             break;
           }
-          const available = this.config.KNOWLEDGE_MAX_SPACES - visitedSpaces.size;
+          const available = Math.max(0, maxSpaces - (budget.spaces.size - spacesBefore));
           const newSpaceIds = mergeUnique(direct.map(({ space }) => space.id))
             .filter((id) => !leases.has(id))
             .slice(0, available);
@@ -929,6 +1017,7 @@ export class KnowledgeRetrievalService {
               if (
                 job.resolved ||
                 !job.queries[variant] ||
+                budget.callsRemaining <= 0 ||
                 retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS
               )
                 continue;
@@ -996,7 +1085,7 @@ export class KnowledgeRetrievalService {
           directJobs();
           this.updateNeedStatuses(needs, evidence);
           if (
-            retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS &&
+            (budget.callsRemaining <= 0 || retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) &&
             needs.some((need) => need.status !== "answered")
           ) {
             stopReason = "call_budget";
@@ -1018,7 +1107,7 @@ export class KnowledgeRetrievalService {
           stopReason = "time_reserve";
           break;
         }
-        if (retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) {
+        if (budget.callsRemaining <= 0 || retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) {
           stopReason = "call_budget";
           break;
         }
@@ -1055,8 +1144,8 @@ export class KnowledgeRetrievalService {
                 })),
                 history,
                 budget: {
-                  remainingRounds: this.config.KNOWLEDGE_MAX_ROUNDS - rounds,
-                  remainingCalls: Math.max(0, this.config.KNOWLEDGE_MAX_CALLS - retrievalCalls),
+                  remainingRounds: Math.max(0, maxRounds - rounds),
+                  remainingCalls: Math.max(0, budget.callsRemaining),
                   remainingMs: Math.max(0, remainingMs - reserve),
                 },
               },
@@ -1108,7 +1197,7 @@ export class KnowledgeRetrievalService {
         );
         const addedSpaceIds = [...allowed]
           .filter((spaceId) => !leases.has(spaceId))
-          .slice(0, this.config.KNOWLEDGE_MAX_SPACES - visitedSpaces.size);
+          .slice(0, Math.max(0, maxSpaces - (budget.spaces.size - spacesBefore)));
         if (addedSpaceIds.length > 0) await addLeases(addedSpaceIds);
 
         const before = evidence.length;
@@ -1142,7 +1231,7 @@ export class KnowledgeRetrievalService {
       }
       if (
         stopReason === "evidence_enough" &&
-        rounds >= this.config.KNOWLEDGE_MAX_ROUNDS &&
+        rounds >= maxRounds &&
         needs.some((n) => n.status !== "answered")
       ) {
         stopReason = "round_budget";
@@ -1336,8 +1425,9 @@ export class KnowledgeRetrievalService {
       const cited = new Set<Evidence>();
       const used: KnowledgeCitation[] = [];
       const claimParts: string[] = [];
-      const markerFor = (claim: SynthesisClaim): string => {
-        const numbers: string[] = [];
+      const answerSections: KnowledgeAnswerSection[] = [];
+      const citationsFor = (claim: SynthesisClaim): KnowledgeCitation[] => {
+        const result: KnowledgeCitation[] = [];
         for (const evidenceId of claim.evidenceIds) {
           const item = contextById.get(evidenceId);
           if (!item) throw new KnowledgeRetrievalError("SCOPE_VIOLATION", false);
@@ -1351,17 +1441,31 @@ export class KnowledgeRetrievalService {
             numbering.set(key, entry);
             used.push(citation);
           }
-          numbers.push(entry.referenceId);
+          result.push(entry.citation);
         }
-        return mergeUnique(numbers)
+        return result.filter(
+          (citation, index, all) =>
+            all.findIndex(
+              (candidate) =>
+                candidate.sourceId === citation.sourceId &&
+                candidate.referenceId === citation.referenceId,
+            ) === index,
+        );
+      };
+      const markerFor = (claim: SynthesisClaim): string =>
+        mergeUnique(citationsFor(claim).map((citation) => citation.referenceId ?? ""))
+          .filter(Boolean)
           .map((number) => `[${number}]`)
           .join("");
-      };
       for (const section of synthesis.sections) {
-        const claimText = section.claims
-          .map((claim) => `${claim.text} ${markerFor(claim)}`)
-          .join(" ");
+        const claims = section.claims.map((claim) => ({
+          text: claim.text,
+          evidenceIds: claim.evidenceIds,
+          citations: citationsFor(claim),
+        }));
+        const claimText = claims.map((claim) => `${claim.text} ${markerFor(claim)}`).join(" ");
         claimParts.push(section.heading ? `**${section.heading}**\n${claimText}` : claimText);
+        answerSections.push({ heading: section.heading, claims });
       }
       const limitations =
         unresolved.length === 0
@@ -1379,8 +1483,8 @@ export class KnowledgeRetrievalService {
         throw new KnowledgeRetrievalError("DEPENDENCY_UNAVAILABLE", true);
       }
 
-      // Emission happens only after the final answer and every citation have
-      // been validated. The citizen never sees a token from a rejected attempt.
+      // Validation happens before any output. Final text is intentionally not
+      // streamed from this service; the agent selects and the runtime assembles.
       input.signal.throwIfAborted();
       const finalAllowed = await this.access.authorize(
         [...leases.keys()],
@@ -1390,14 +1494,24 @@ export class KnowledgeRetrievalService {
         throw new KnowledgeRetrievalError("SCOPE_VIOLATION", false);
       input.signal.throwIfAborted();
       observeEvidence("cited", [...cited]);
-      for (const citation of used) input.onCitation(citation);
-      for (let offset = 0; offset < text.length; offset += 4_096) {
-        input.onToken(text.slice(offset, offset + 4_096));
-      }
+      const answeredNeeds = needs.filter((need) => need.status === "answered").length;
+      const status: KnowledgeAnswerStatus =
+        answeredNeeds === 0
+          ? stopReason === "call_budget" ||
+            stopReason === "round_budget" ||
+            stopReason === "time_reserve"
+            ? "budget_exhausted"
+            : "partial"
+          : unresolved.length === 0
+            ? "answered"
+            : "partial";
 
       return {
+        status,
         text,
+        sections: answerSections,
         citations: used,
+        unanswered: unresolved,
         diagnostics: {
           mode: "federated_multihop",
           stopReason,
@@ -1422,6 +1536,7 @@ export class KnowledgeRetrievalService {
       };
     } finally {
       clearInterval(renewTimer);
+      budget.roundsRemaining = Math.max(0, budget.roundsRemaining - rounds);
       await this.release(leaseIds());
     }
   }
@@ -1473,6 +1588,7 @@ export class KnowledgeRetrievalService {
     query: string,
     spaces: KnowledgeSpaceDescriptor[],
     routeSpaceIds?: string[],
+    maxSpaces = this.config.KNOWLEDGE_MAX_SPACES,
   ): Need[] {
     const pinned = routeSpaceIds && routeSpaceIds.length > 0;
     const source = pinned ? spaces.filter((space) => routeSpaceIds.includes(space.id)) : spaces;
@@ -1497,10 +1613,29 @@ export class KnowledgeRetrievalService {
       .sort((left, right) => right.score - left.score);
     let selected: KnowledgeSpaceDescriptor[];
     if (pinned) {
-      selected = source.slice(0, this.config.KNOWLEDGE_MAX_SPACES);
+      selected = source.slice(0, maxSpaces);
     } else {
-      if (scored.length === 0) return [];
-      selected = scored.slice(0, this.config.KNOWLEDGE_MAX_SPACES).map((entry) => entry.space);
+      if (scored.length === 0) {
+        // A pronoun or follow-up question can have zero lexical overlap with
+        // every space descriptor. Search the authorized readable spaces
+        // within budget so the planner can narrow using retrieved evidence
+        // instead of failing with an empty result.
+        const fallback = source.slice(0, maxSpaces);
+        if (fallback.length === 0) return [];
+        const text = query.trim().slice(0, 600);
+        if (!normalizeQuery(text)) return [];
+        return [
+          {
+            id: "n1",
+            text,
+            status: "missing",
+            evidenceIds: [],
+            missing: [],
+            targets: new Set(fallback.map((space) => space.id)),
+          },
+        ];
+      }
+      selected = scored.slice(0, maxSpaces).map((entry) => entry.space);
     }
 
     const needs: Need[] = [];

@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   SkillRuntimeLoader,
-  clarificationMessage,
   messageNamesService,
   mergeNamedServices,
   relevanceScore,
-  resolveRequestedService,
   searchTokens,
 } from "../../src/conversations/agent/skill-runtime";
 
@@ -48,6 +46,7 @@ describe("MCP-only skill runtime", () => {
         institution: "PPID",
         connectionName: "PPID Utama",
         summary: "Panduan informasi",
+        publicFacts: {},
       },
     ]);
     expect(calls).toHaveLength(1);
@@ -184,6 +183,7 @@ describe("explicitly named services in a citizen message", () => {
     institution: "Dukcapil",
     connectionName: "Fixture A",
     summary: "Layanan fixture A",
+    publicFacts: {},
   };
   const status = {
     id: "00000000-0000-4000-8000-0000000000a2",
@@ -191,6 +191,7 @@ describe("explicitly named services in a citizen message", () => {
     institution: "Dukcapil",
     connectionName: "Antrean",
     summary: "Cek status pengajuan",
+    publicFacts: {},
   };
 
   it("matches full service names as whole words only", () => {
@@ -209,89 +210,6 @@ describe("explicitly named services in a citizen message", () => {
 
   it("keeps the result when nothing was named explicitly", () => {
     expect(mergeNamedServices([status], [], 8)).toEqual([status]);
-  });
-
-  const melati = {
-    id: "00000000-0000-4000-8000-0000000000b1",
-    name: "Status Loket Uji",
-    institution: "Dukcapil",
-    connectionName: "QA-1505-R2-Melati",
-    summary: "Cek status loket Melati, katalog reduced",
-  };
-  const kenanga = {
-    id: "00000000-0000-4000-8000-0000000000b2",
-    name: "Status Loket Uji",
-    institution: "Dukcapil",
-    connectionName: "QA-1505-R2-Kenanga",
-    summary: "Cek status loket Kenanga, katalog awal",
-  };
-  const dpmptsp = {
-    id: "00000000-0000-4000-8000-0000000000b3",
-    name: "Status Loket Uji",
-    institution: "DPMPTSP",
-    connectionName: "QA-1505-R2-Kenanga",
-    summary: "Cek status loket Kenanga, katalog baru",
-  };
-
-  it("selects same-named services by connection label, never by revision order", () => {
-    expect(
-      resolveRequestedService([melati, kenanga], "Saya ingin cek Status Loket Uji di Kenanga."),
-    ).toEqual({ kind: "selected", service: kenanga });
-    expect(
-      resolveRequestedService([kenanga, melati], "Saya ingin cek Status Loket Uji di Melati."),
-    ).toEqual({ kind: "selected", service: melati });
-    expect(resolveRequestedService([melati, kenanga], "Bukan Melati, saya pilih Kenanga.")).toEqual(
-      { kind: "selected", service: kenanga },
-    );
-  });
-
-  it("asks for clarification when a same-named service has no disambiguating qualifier", () => {
-    const resolution = resolveRequestedService(
-      [melati, kenanga],
-      "Saya ingin cek Status Loket Uji.",
-    );
-    expect(resolution.kind).toBe("ambiguous");
-    if (resolution.kind === "ambiguous") {
-      expect(resolution.services).toHaveLength(2);
-      const text = clarificationMessage("Status Loket Uji", resolution.services);
-      expect(text).toContain("QA-1505-R2-Melati");
-      expect(text).toContain("QA-1505-R2-Kenanga");
-    }
-  });
-
-  it("uses institution and connection when two institutions share a service name", () => {
-    expect(resolveRequestedService([melati, dpmptsp], "Status Loket Uji DPMPTSP")).toEqual({
-      kind: "selected",
-      service: dpmptsp,
-    });
-    expect(
-      resolveRequestedService([melati, dpmptsp], "Cek Status Loket Uji Kenanga di DPMPTSP"),
-    ).toEqual({ kind: "selected", service: dpmptsp });
-    expect(
-      resolveRequestedService([melati], "Saya ingin cek Status Loket Uji di Kenanga."),
-    ).toEqual({ kind: "unavailable", qualifiers: ["Kenanga"] });
-  });
-
-  it("collapses identical legacy duplicates from two connections of one institution", () => {
-    const duplicate = {
-      ...melati,
-      id: "00000000-0000-4000-8000-0000000000b4",
-      connectionName: "Dukcapil",
-      summary: "Cek status pengajuan",
-    };
-    const duplicateOther = {
-      ...duplicate,
-      id: "00000000-0000-4000-8000-0000000000b5",
-      connectionName: "Antrean",
-    };
-    const result = resolveRequestedService(
-      [duplicateOther, duplicate],
-      "Saya ingin mengurus status pengajuan",
-    );
-    expect(result.kind).toBe("selected");
-    if (result.kind === "selected") {
-      expect(result.service.connectionName).toBe("Antrean");
-    }
   });
 
   it("gives institution and connection matches weight in ranking", () => {

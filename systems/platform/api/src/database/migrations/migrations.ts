@@ -351,6 +351,33 @@ export class McpDraftIsolationAndSessionLifecycle1700000000019 implements Migrat
   }
 }
 
+export class RoutingContractsCatalog1700000000020 implements MigrationInterface {
+  name = "RoutingContractsCatalog1700000000020";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0020-routing-contracts-catalog.sql"));
+  }
+
+  down(queryRunner: QueryRunner): Promise<void> {
+    return queryRunner.query(`
+      drop table if exists public.agent_service_candidates;
+      alter table public.mcp_skill_revisions drop column if exists public_metadata;
+    `);
+  }
+}
+
+export class TurnIdempotency1700000000021 implements MigrationInterface {
+  name = "TurnIdempotency1700000000021";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0021-turn-idempotency.sql"));
+  }
+
+  async down(_queryRunner: QueryRunner): Promise<void> {
+    return Promise.reject(new Error("Turn idempotency repair is not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -371,4 +398,6 @@ export const migrations = [
   McpPublicationAndOwnership1700000000017,
   McpPublishedToolset1700000000018,
   McpDraftIsolationAndSessionLifecycle1700000000019,
+  RoutingContractsCatalog1700000000020,
+  TurnIdempotency1700000000021,
 ];

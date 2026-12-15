@@ -185,6 +185,7 @@ export async function sendTurn(
                 type: "done",
                 messageId: event.messageId,
                 snapshotVersion: event.snapshotVersion,
+                finalState: event.finalState,
               });
               break;
           }

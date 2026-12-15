@@ -70,7 +70,7 @@ vi.mock("@/components/gov-agent/client", () => ({
       dispatch({ type: "session_started" });
       await new Promise((r) => setTimeout(r, 50));
       dispatch({ type: "token", delta: "Berdasarkan informasi dari layanan Dukcapil" });
-      dispatch({ type: "done", messageId: "a-1", snapshotVersion: 1 });
+      dispatch({ type: "done", messageId: "a-1", snapshotVersion: 1, finalState: "active" });
       return "done";
     },
   ),

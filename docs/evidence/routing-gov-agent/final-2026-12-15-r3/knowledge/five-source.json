@@ -1,0 +1,82 @@
+{
+  "seriesId": "pilot-2026-12-14-802876c3",
+  "mode": "federated_multihop",
+  "spaceId": "f3f4c1ae-064c-4a5d-a79d-884d3b2b1cc7",
+  "sourceId": "2d2ed088-c4ce-4f4a-a599-8ac89f43d705",
+  "revisionId": "d14c9b85-854e-440c-956c-58a7a8be21ac",
+  "publicationWaitMs": 2,
+  "concurrency": 2,
+  "repeats": 3,
+  "passed": 3,
+  "runs": [
+    {
+      "repeat": 1,
+      "conversationId": "dc0aaef9-12d9-4d07-b0d5-0496ab37c66e",
+      "readyAt": "2026-12-15T00:44:03.420Z",
+      "totalMs": 17515,
+      "firstTokenMs": 17508,
+      "citations": 5,
+      "fixtureIds": [
+        "D1",
+        "M1",
+        "I2",
+        "P1",
+        "N1"
+      ],
+      "missing": [],
+      "passed": true,
+      "parity": {
+        "text": true,
+        "citations": true
+      },
+      "error": null,
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler. [2]\n\n**Arsip Laporan Reklame PPID**\nPencarian arsip laporan reklame di PPID simulasi dilakukan dengan menggunakan kode arsip Arunika, yang mana kode tersebut hanya diperuntukkan bagi pencarian arsip. [3]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melihat riwayat pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melacak pengajuan. [4]\n\n**Izin Tenaga Kesehatan**\nPengajuan izin tenaga kesehatan di wilayah simulasi dilakukan melalui menu izin tenaga kesehatan dan memerlukan surat kompetensi Tenaga Sehat. [5]"
+    },
+    {
+      "repeat": 2,
+      "conversationId": "47736009-dded-4a11-a208-fa3344d35797",
+      "readyAt": "2026-12-15T00:44:19.920Z",
+      "totalMs": 16478,
+      "firstTokenMs": 16474,
+      "citations": 5,
+      "fixtureIds": [
+        "D1",
+        "M1",
+        "I2",
+        "P1",
+        "N1"
+      ],
+      "missing": [],
+      "passed": true,
+      "parity": {
+        "text": true,
+        "citations": true
+      },
+      "error": null,
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan. [1]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler pada simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini khusus berlaku untuk jalur reguler. [2]\n\n**Arsip Laporan Reklame PPID**\nPencarian arsip laporan reklame di PPID simulasi dilakukan dengan menggunakan kode arsip Arunika, yang mana kode tersebut hanya diperuntukkan bagi pencarian arsip. [3]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melihat riwayat pengajuan pada portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melacak pengajuan. [4]\n\n**Izin Tenaga Kesehatan**\nPengajuan izin tenaga kesehatan di wilayah simulasi dilakukan melalui menu izin tenaga kesehatan dan memerlukan surat kompetensi Tenaga Sehat. [5]"
+    },
+    {
+      "repeat": 3,
+      "conversationId": "9aced800-3cdf-48f6-a55a-f209ee24b5a1",
+      "readyAt": "2026-12-15T00:44:37.628Z",
+      "totalMs": 17683,
+      "firstTokenMs": 17680,
+      "citations": 5,
+      "fixtureIds": [
+        "D1",
+        "M1",
+        "I2",
+        "P1",
+        "N1"
+      ],
+      "missing": [],
+      "passed": true,
+      "parity": {
+        "text": true,
+        "citations": true
+      },
+      "error": null,
+      "answer": "**Pindah Domisili**\nUntuk pindah domisili di wilayah simulasi, Anda harus mengisi formulir Pindah Nila dengan mencantumkan alamat asal dan alamat tujuan pada formulir tersebut. [1]\n\n**Izin Reklame Reguler**\nBerkas untuk izin reklame reguler dalam simulasi ini meliputi desain reklame dan foto lokasi, di mana panduan ini hanya berlaku untuk jalur reguler. [2]\n\n**Arsip Laporan Reklame PPID**\nPencarian arsip laporan reklame di PPID simulasi dilakukan dengan menggunakan kode arsip Arunika, yang khusus digunakan untuk pencarian arsip. [3]\n\n**Pelacakan Pengajuan di Portal**\nUntuk melihat riwayat pengajuan di portal simulasi, buka menu Jejak Permohonan dan masukkan kode tiket; perlu diperhatikan bahwa nomor draf tidak dapat digunakan untuk melacak pengajuan. [4]\n\n**Izin Tenaga Kesehatan**\nPengajuan izin tenaga kesehatan dilakukan melalui menu izin tenaga kesehatan dan memerlukan surat kompetensi Tenaga Sehat. [5]"
+    }
+  ]
+}

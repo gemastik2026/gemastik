@@ -1,0 +1,27 @@
+{
+  "appOrigin": "http://localhost:3000",
+  "apiBase": "http://127.0.0.1:4000/api",
+  "model": "gemma4:26b",
+  "checks": [
+    {
+      "name": "R01 katalog dijawab tanpa kartu",
+      "ok": true,
+      "detail": {
+        "textLength": 1219,
+        "cards": 0
+      },
+      "at": "2026-12-15T00:53:53.313Z"
+    },
+    {
+      "name": "R14 teks dan layanan aktif identik setelah muat ulang",
+      "ok": true,
+      "detail": {
+        "textEqual": true,
+        "stateEqual": true
+      },
+      "at": "2026-12-15T00:53:55.362Z"
+    }
+  ],
+  "passed": 2,
+  "failed": 0
+}
