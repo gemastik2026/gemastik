@@ -2,7 +2,6 @@ import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import type { InformationRequestDraft, ObjectionDraft, PpidClient } from "./client.js";
 import { projectSafeStatus, projectSafeStatusPage, assertSafeOutput } from "./projection.js";
 import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
-import type { PpidContractValidators } from "./contracts.js";
 import {
   PPID_INFORMATION_FORM_METADATA,
   PPID_INFORMATION_REVIEW_METADATA,
@@ -179,25 +178,43 @@ function invalidValidationError(output: {
   );
 }
 
-const validationOutputSchema = z.object({
-  success: z.literal(true),
-  data: z.object({
-    valid: z.boolean(),
-    missing_fields: z.array(z.string()).max(20),
-    required_documents: z.array(z.string()).max(20).optional(),
-    issues: z.array(z.string()).max(20).optional(),
+const validationFieldsSchema = z.array(z.string().max(100)).max(20);
+const validationIssuesSchema = z.array(z.string().max(240)).max(20);
+
+const errorOutputSchema = z.strictObject({
+  success: z.literal(false),
+  error: z.strictObject({
+    code: z.enum(Object.keys(SAFE_ERROR_MESSAGES)),
+    message: z.string().max(500),
+    retryable: z.boolean(),
+    details: z
+      .strictObject({
+        fields: validationFieldsSchema,
+        issues: validationIssuesSchema,
+      })
+      .optional(),
   }),
 });
 
-const createOutputSchema = z.object({
+const validationOutputSchema = z.strictObject({
   success: z.literal(true),
-  data: z.object({
+  data: z.strictObject({
+    valid: z.boolean(),
+    missing_fields: validationFieldsSchema,
+    required_documents: z.array(z.string()).max(20).optional(),
+    issues: validationIssuesSchema.optional(),
+  }),
+});
+
+const createOutputSchema = z.strictObject({
+  success: z.literal(true),
+  data: z.strictObject({
     status: z.enum(["submitted", "duplicate", "unknown"]),
     ticket_number: z.string().min(1).max(50),
   }),
 });
 
-const safeStatusOutputItemSchema = z.object({
+const safeStatusOutputItemSchema = z.strictObject({
   record_type: z.enum(["information_request", "objection"]),
   ticket_number: z.string(),
   parent_ticket_number: z.string().nullable(),
@@ -205,18 +222,18 @@ const safeStatusOutputItemSchema = z.object({
   objection_type: z.string().nullable(),
   objection_reason: z.string().nullable(),
   status: z.string(),
-  created_at: z.string(),
-  first_responded_at: z.string().nullable(),
-  processed_at: z.string().nullable(),
+  created_at: z.iso.datetime({ offset: true }),
+  first_responded_at: z.iso.datetime({ offset: true }).nullable(),
+  processed_at: z.iso.datetime({ offset: true }).nullable(),
   admin_response: z.string().nullable(),
   rejection_reason: z.string().nullable(),
 });
 
-const statusOutputSchema = z.object({
+const statusOutputSchema = z.strictObject({
   success: z.literal(true),
-  data: z.object({
+  data: z.strictObject({
     items: z.array(safeStatusOutputItemSchema).max(10),
-    server_now: z.string(),
+    server_now: z.iso.datetime({ offset: true }),
     page: z.number().int().positive(),
     page_size: z.number().int().positive().max(10),
     total_items: z.number().int().nonnegative(),
@@ -224,36 +241,38 @@ const statusOutputSchema = z.object({
   }),
 });
 
-const publicInformationOutputSchema = z.object({
+const publicInformationOutputSchema = z.strictObject({
   success: z.literal(true),
-  data: z.object({
-    items: z.array(
-      z.object({
-        ticket_number: z.string(),
-        rincian_informasi: z.string(),
-        status: z.enum(["approved", "rejected"]),
-        created_at: z.string(),
-        processed_at: z.string(),
-      }),
-    ),
+  data: z.strictObject({
+    items: z
+      .array(
+        z.strictObject({
+          ticket_number: z.string(),
+          rincian_informasi: z.string(),
+          status: z.enum(["approved", "rejected"]),
+          created_at: z.iso.datetime({ offset: true }),
+          processed_at: z.iso.datetime({ offset: true }),
+        }),
+      )
+      .max(50),
     total: z.number().int().nonnegative(),
     page: z.number().int().positive(),
-    page_size: z.number().int().positive(),
-    years: z.array(z.number().int()),
+    page_size: z.number().int().positive().max(50),
+    years: z.array(z.number().int().min(2000).max(2100)),
   }),
 });
 
-const statisticsOutputSchema = z.object({
+const statisticsOutputSchema = z.strictObject({
   success: z.literal(true),
-  data: z.object({
-    information_requests: z.object({
+  data: z.strictObject({
+    information_requests: z.strictObject({
       total: z.number().int().nonnegative(),
       pending: z.number().int().nonnegative(),
       in_progress: z.number().int().nonnegative(),
       approved: z.number().int().nonnegative(),
       rejected: z.number().int().nonnegative(),
     }),
-    objections: z.object({
+    objections: z.strictObject({
       total: z.number().int().nonnegative(),
       pending: z.number().int().nonnegative(),
       in_progress: z.number().int().nonnegative(),
@@ -277,72 +296,44 @@ const reconcileInputSchema = z.object({
   idempotency_key: z.uuid(),
 });
 
-const NOOP_CONTRACTS: PpidContractValidators = {
-  operationIds: () => [],
-  toolNames: () => [],
-  assertIntegrationRequest: () => {},
-  assertIntegrationResponse: () => {},
-  assertMcpOutput: () => {},
-};
-
-function result(
-  contracts: PpidContractValidators,
-  toolName: string,
-  envelope: Record<string, unknown>,
-  isError = false,
-) {
+function result(schema: z.ZodObject, envelope: Record<string, unknown>) {
   try {
     assertSafeOutput(envelope);
-    contracts.assertMcpOutput(toolName, envelope);
-  } catch (err) {
-    if (isError) throw err;
-    return result(
-      contracts,
-      toolName,
-      {
-        success: false,
-        error: {
-          code: "UPSTREAM_CONTRACT_INVALID",
-          message: SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
-          retryable: false,
-        },
+    schema.parse(envelope);
+  } catch {
+    envelope = {
+      success: false,
+      error: {
+        code: "UPSTREAM_CONTRACT_INVALID",
+        message: SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        retryable: false,
       },
-      true,
-    );
+    };
   }
   return {
-    isError,
+    isError: envelope.success === false,
     content: [{ type: "text" as const, text: JSON.stringify(envelope) }],
     structuredContent: envelope,
   };
 }
 
-function errorResult(contracts: PpidContractValidators, toolName: string, error: PpidError) {
-  return result(
-    contracts,
-    toolName,
-    {
-      success: false,
-      error: {
-        code: error.code,
-        message: SAFE_ERROR_MESSAGES[error.code],
-        retryable: error.retryable,
-        ...(error.validation ? { details: error.validation } : {}),
-      },
+function errorResult(error: PpidError) {
+  return result(errorOutputSchema, {
+    success: false,
+    error: {
+      code: error.code,
+      message: SAFE_ERROR_MESSAGES[error.code],
+      retryable: error.retryable,
+      ...(error.validation ? { details: error.validation } : {}),
     },
-    true,
-  );
+  });
 }
 
 function toRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function registerPpidTools(
-  server: McpServer,
-  client: PpidClient,
-  contracts: PpidContractValidators,
-) {
+function registerPpidTools(server: McpServer, client: PpidClient) {
   server.registerTool(
     "ppid.validate_information_request",
     {
@@ -368,19 +359,19 @@ function registerPpidTools(
       try {
         const local = localPartialValidation(input, partialDraftSchema, draftFields);
         if (!local.valid) {
-          return result(contracts, "ppid.validate_information_request", {
+          return result(validationOutputSchema, {
             success: true,
             data: local,
           });
         }
         const data = await client.validate(input as InformationRequestDraft, signal);
-        return result(contracts, "ppid.validate_information_request", {
+        return result(validationOutputSchema, {
           success: true,
           data: toRecord(data),
         });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.validate_information_request", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -438,13 +429,13 @@ function registerPpidTools(
         );
         if (!validation.valid) throw invalidValidationError(validation);
         const data = await client.createWithDocuments(input, signal);
-        return result(contracts, "ppid.create_information_request", {
+        return result(createOutputSchema, {
           success: true,
           data: toRecord(data),
         });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.create_information_request", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -480,16 +471,16 @@ function registerPpidTools(
           objectionDraftFields,
         );
         if (!local.valid) {
-          return result(contracts, "ppid.validate_objection", { success: true, data: local });
+          return result(validationOutputSchema, { success: true, data: local });
         }
         const data = await client.validateObjection(input as ObjectionDraft, signal);
-        return result(contracts, "ppid.validate_objection", {
+        return result(validationOutputSchema, {
           success: true,
           data: toRecord(data),
         });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.validate_objection", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -556,10 +547,10 @@ function registerPpidTools(
           input.ktp || input.dokumen_pendukung
             ? await client.createObjectionWithDocuments(input, requestSignal)
             : await client.createObjection(input, requestSignal);
-        return result(contracts, "ppid.create_objection", { success: true, data: toRecord(data) });
+        return result(createOutputSchema, { success: true, data: toRecord(data) });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.create_objection", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -591,10 +582,10 @@ function registerPpidTools(
       try {
         const data = await client.lookup(input, signal);
         const safe = projectSafeStatusPage(data);
-        return result(contracts, "ppid.lookup_status", { success: true, data: toRecord(safe) });
+        return result(statusOutputSchema, { success: true, data: toRecord(safe) });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.lookup_status", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -624,13 +615,13 @@ function registerPpidTools(
       const signal = ctx.mcpReq.signal;
       try {
         const data = await client.searchPublicInformation(input, signal);
-        return result(contracts, "ppid.search_public_information", {
+        return result(publicInformationOutputSchema, {
           success: true,
           data: toRecord(data),
         });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.search_public_information", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -642,7 +633,7 @@ function registerPpidTools(
     {
       title: "Get PPID Service Statistics",
       description: "Tampilkan statistik agregat permohonan dan keberatan",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       outputSchema: statisticsOutputSchema,
       annotations: {
         readOnlyHint: true,
@@ -660,13 +651,13 @@ function registerPpidTools(
       const signal = ctx.mcpReq.signal;
       try {
         const data = await client.getServiceStatistics(signal);
-        return result(contracts, "ppid.get_service_statistics", {
+        return result(statisticsOutputSchema, {
           success: true,
           data: toRecord(data),
         });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.get_service_statistics", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -697,7 +688,7 @@ function registerPpidTools(
       try {
         const data = await client.reconcile(input, signal);
         const safe = data.map(projectSafeStatus);
-        return result(contracts, "ppid.reconcile_information_request", {
+        return result(statusOutputSchema, {
           success: true,
           data: {
             items: safe,
@@ -710,7 +701,7 @@ function registerPpidTools(
         });
       } catch (err) {
         if (err instanceof PpidError) {
-          return errorResult(contracts, "ppid.reconcile_information_request", err);
+          return errorResult(err);
         }
         throw err;
       }
@@ -718,10 +709,7 @@ function registerPpidTools(
   );
 }
 
-export function createPpidMcpServer(
-  client: PpidClient,
-  contracts: PpidContractValidators,
-): McpServer {
+export function createPpidMcpServer(client: PpidClient): McpServer {
   const server = new McpServer(
     { name: "ppid-mcp-server", version: "2.0.0" },
     {
@@ -796,7 +784,7 @@ export function createPpidMcpServer(
       app: objectionApp,
     }),
   });
-  registerPpidTools(server, client, contracts);
+  registerPpidTools(server, client);
   const publicInformationApp = buildAppMetadata({
     view: "search",
     skillUri: PPID_PUBLIC_INFORMATION_SKILL_URI,
@@ -846,7 +834,7 @@ export function createPpidMcpServer(
 export function createPpidServer(client: PpidClient) {
   return {
     createServer() {
-      return Promise.resolve(createPpidMcpServer(client, NOOP_CONTRACTS));
+      return Promise.resolve(createPpidMcpServer(client));
     },
     async readiness(signal: AbortSignal) {
       return client.ready(signal);

@@ -2,7 +2,7 @@
   "name": "@gemastik/ppid-mcp-server",
   "version": "0.1.0",
   "private": true,
-  "description": "NestJS PPID MCP server exposing the ppid-mcp-v2 tools over Streamable HTTP",
+  "description": "NestJS PPID MCP server exposing PPID tools over Streamable HTTP",
   "scripts": {
     "dev": "nest start --watch",
     "build": "nest build",

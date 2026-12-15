@@ -52,7 +52,6 @@ services:
     volumes:
       - ./mcp-server:/usr/src/app/systems/ppid/mcp-server
       - ./contracts:/usr/src/app/systems/ppid/contracts
-      - ../../contracts:/usr/src/app/contracts
       - ppid_mcp_node_modules:/usr/src/app/node_modules
 
 volumes:

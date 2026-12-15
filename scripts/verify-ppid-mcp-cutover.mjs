@@ -104,9 +104,6 @@ export function verifyPpidMcpCutover(root) {
     failures.push("unable to read root package.json");
   }
 
-  if (!fs.existsSync(path.join(root, "contracts", "ppid-mcp-v2.json"))) {
-    failures.push("contracts/ppid-mcp-v2.json must exist");
-  }
   if (!fs.existsSync(path.join(root, "systems", "ppid", "contracts", "ppid-integration-v1.json"))) {
     failures.push("systems/ppid/contracts/ppid-integration-v1.json must exist");
   }

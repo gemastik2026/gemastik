@@ -7,7 +7,6 @@ import { createContractValidators } from "../../src/ppid/contracts.js";
 import { assertSafeOutput, projectSafeStatus } from "../../src/ppid/projection.js";
 
 const contracts = createContractValidators({
-  mcpContractPath: resolve(__dirname, "../../../../../contracts/ppid-mcp-v2.json"),
   integrationContractPath: resolve(__dirname, "../../../contracts/ppid-integration-v1.json"),
 });
 
