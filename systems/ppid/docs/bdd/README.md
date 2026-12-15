@@ -1,17 +1,14 @@
-# Spesifikasi BDD Portal Layanan PPID
+# Skenario penerimaan portal PPID
 
-Folder ini memuat skenario penerimaan tingkat produk untuk portal publik dan
-dashboard admin. Pengujian API yang dapat dieksekusi berada di
-`backend/tests/`; skenario di sini sengaja tidak bergantung pada browser atau
-service eksternal.
+[PPID](../../README.md) · [Artefak desain](../artefak/README.md)
 
-Ruang lingkup BDD berfokus pada tiga layanan:
+Skenario Gherkin mendeskripsikan perilaku yang diharapkan pada portal dan
+dasbor admin. Gunakan [tes API](../../api/test/) serta [panduan verifikasi PPID](../../README.md#pengujian-dan-verifikasi)
+untuk memeriksa implementasi.
 
-1. Permohonan Informasi;
-2. Keberatan Informasi; dan
-3. Data Permohonan Informasi yang telah selesai diproses.
+| Pengguna | Skenario                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Warga    | [Portal publik](features/portal_publik.feature) · [Keberatan](features/keberatan_informasi.feature) · [Arsip publik](features/data_permohonan_informasi.feature) |
+| Admin    | [Autentikasi](features/autentikasi_admin.feature) · [Dasbor](features/dashboard.feature) · [Pemrosesan permohonan](features/pemrosesan_permohonan.feature)       |
 
-Skenario juga mencakup autentikasi admin, dashboard, pemrosesan permohonan,
-tanggapan keberatan, validasi berkas, serta perlindungan data pribadi pada
-arsip transparansi. Portal tidak memiliki publikasi artikel atau CMS Informasi
-Publik.
+Periksa juga validasi berkas dan perlindungan data pribadi dalam arsip publik.

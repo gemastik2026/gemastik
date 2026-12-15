@@ -1,9 +1,0 @@
-{
-  "capturedAt": "2026-12-15T03:20:00+07:00",
-  "revision": "db1ddcc",
-  "activeTools": 60,
-  "storedClassCounts": { "read": 38, "draft": 11, "transaction": 11 },
-  "originOfStoredClasses": "gateway inferred from legacy operationRole/name before explicit operationClass contract",
-  "rawProviderMetadataBeforeChange": "providers PPID/Dukcapil/DPMPTSP/mcp-apps exposed operationRole without operationClass; gateway filled class",
-  "publishedRevisions": { "PPID": 41, "DPMPTSP": 10, "Dukcapil": 13, "Antrean": 1 }
-}
