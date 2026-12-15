@@ -39,6 +39,14 @@ for (const [serviceName, service] of Object.entries(config.services ?? {})) {
   }
 }
 
+const platformWeb = config.services?.["platform-web"];
+if (platformWeb) {
+  const mode = development ? "development" : "production";
+  if (platformWeb.build?.target !== mode || platformWeb.environment?.NODE_ENV !== mode) {
+    failures.push(`platform-web must use the ${mode} build target and NODE_ENV=${mode}`);
+  }
+}
+
 if (development && config.services?.["ppid-web"]) {
   const ports = (config.services["ppid-web"].ports ?? []).map((port) => port.target);
   if (ports.length !== 1 || ports[0] !== 5173) {

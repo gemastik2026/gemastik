@@ -1,14 +1,15 @@
-FROM node:22-alpine AS development
+FROM node:22-alpine AS dependencies
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 
-COPY systems/platform/web/package.json systems/platform/web/
-COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY systems/ppid/web/package.json systems/ppid/web/
 
-RUN npm ci --legacy-peer-deps --include=optional
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace @gemastik/ppid-web --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+
+FROM dependencies AS development
 
 COPY systems/ppid/web systems/ppid/web
 
@@ -20,23 +21,9 @@ CMD ["sh", "-c", "npm run dev --workspace @gemastik/ppid-web -- --host 0.0.0.0"]
 
 EXPOSE 5173
 
-
-FROM node:22-alpine AS builder
-
+FROM development AS builder
 WORKDIR /app
-
-COPY package.json package-lock.json ./
-
-COPY systems/platform/web/package.json systems/platform/web/
-COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
-COPY systems/ppid/web/package.json systems/ppid/web/
-
-RUN npm ci --legacy-peer-deps --include=optional
-
-COPY systems/ppid/web systems/ppid/web
-
 RUN npm run build --workspace @gemastik/ppid-web
-
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
 

@@ -194,7 +194,7 @@ services:
     build:
       context: ../..
       dockerfile: systems/platform/web/Dockerfile
-      target: development
+      target: production
     restart: unless-stopped
     depends_on:
       platform-api:
@@ -202,7 +202,7 @@ services:
     ports:
       - "${PLATFORM_WEB_PORT:-3000}:3000"
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       APP_URL: ${APP_URL:-http://localhost:3000}
       API_INTERNAL_URL: http://platform-api:4000
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:21434}
