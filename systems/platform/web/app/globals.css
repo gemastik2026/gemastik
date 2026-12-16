@@ -628,13 +628,16 @@ textarea:focus-visible {
   min-height: 76px;
   flex: 0 0 auto;
   padding: 0 32px;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "brand service actions";
   align-items: center;
-  justify-content: space-between;
+  column-gap: 14px;
   border-bottom: 1px solid #e9eff8;
 }
 
 .gov-agent-dialog__header-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -712,6 +715,7 @@ textarea:focus-visible {
 }
 
 .gov-agent-brand {
+  grid-area: brand;
   display: flex;
   min-width: 0;
   align-items: center;
@@ -739,39 +743,48 @@ textarea:focus-visible {
 }
 
 .gov-agent-brand__service {
-  max-width: 220px;
+  grid-area: service;
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  color: #475569;
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: #eef4ff;
+  max-width: 100%;
+  align-items: flex-start;
+  justify-self: start;
+  gap: 7px;
+  color: #0f2a52;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  padding: 6px 12px;
+  border: 1px solid #c9defc;
+  border-radius: 14px;
+  background: #e8f2ff;
 }
 
-.gov-agent-service-end {
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid #d8e3f5;
-  border-radius: 999px;
-  color: #1e3a8a;
-  background: #f7faff;
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
+.gov-agent-brand__service-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  margin-top: 0.4em;
+  border-radius: 50%;
+  background: #1868db;
 }
 
-.gov-agent-service-end:hover:not(:disabled) {
-  background: #eef4ff;
+.gov-agent-brand__service-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.gov-agent-service-end:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+.gov-agent-brand__service-name {
+  color: #0f2a52;
+  font-weight: 700;
+}
+
+.gov-agent-brand__service-separator {
+  color: #4b6386;
+}
+
+.gov-agent-brand__service-institution {
+  color: #31496e;
+  font-weight: 500;
 }
 
 .icon-button {
@@ -1870,7 +1883,18 @@ textarea:focus-visible {
   }
 
   .gov-agent-dialog__header {
-    padding: 0 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand actions"
+      "service service";
+    row-gap: 10px;
+    column-gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .gov-agent-brand__service {
+    width: 100%;
+    justify-self: stretch;
   }
 
   .gov-agent-confirmation__header {
