@@ -3,7 +3,7 @@ import ipaddr from "ipaddr.js";
 import { Agent, fetch as undiciFetch } from "undici";
 
 type DnsAddress = { address: string; family: number };
-type DnsLookup = (
+export type DnsLookup = (
   hostname: string,
   options: { all: true; verbatim: true },
 ) => Promise<DnsAddress[]>;
