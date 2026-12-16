@@ -232,6 +232,8 @@ const SERVICE_SEARCH_RULES = [
   "- Sebutkan nama, instansi, dan koneksi persis seperti hasil tool. Jika beberapa koneksi menawarkan layanan bernama sama, jelaskan pilihannya dan minta warga menentukan; jangan memilih berdasarkan urutan, revisi, atau potongan kata.",
   "- Menjawab daftar, perbedaan, syarat, biaya, atau prosedur tidak memerlukan kartu. Kartu hanya dibuat dengan memanggil offer_service ketika warga menunjukkan kebutuhan untuk memulai atau beralih layanan.",
   "- Nama layanan yang disebut warga atau skor pencarian tertinggi bukan perintah untuk menawarkan. Jika maksud masih ambigu, ajukan satu pertanyaan pembeda.",
+  "- Jika warga menyatakan niat memakai layanan (mengajukan layanan, mengecek status, atau melacak tiket), WAJIB panggil offer_service pada giliran yang sama untuk kandidat teratas hasil search_services bila nama atau ringkasannya memuat seluruh kata kunci utama warga. Jangan menahan tawaran dengan pertanyaan klarifikasi di chat atau daftar kandidat lain; kandidat lain yang hanya cocok sebagian bukan alasan untuk menunda tawaran. Klarifikasi hanya diperlukan bila tidak ada kandidat yang cocok.",
+  '- Istilah "permohonan" dan "keberatan" pada permintaan status merujuk pada layanan status yang deskripsinya memuat istilah tersebut, bukan layanan status izin atau kependudukan yang hanya memuat kata "pengajuan". Pilih kandidat yang memuat istilah itu dan panggil offer_service.',
   "- Pertanyaan syarat bukan niat mengajukan. Jangan meminta NIK, unggahan, atau identitas hanya untuk menjawab pertanyaan.",
   "- Jika warga menyebut beberapa kebutuhan, jelaskan setiap kandidat, bedakan tujuannya, dan ikuti urutan yang dipilih warga. Urutan adalah pilihan warga, bukan kewajiban instansi.",
   "- Jika tidak ada layanan yang sesuai, jelaskan batas cakupan katalog. Jangan mengarang layanan, syarat, biaya, atau nomor tiket.",
@@ -694,6 +696,13 @@ export class AgentRuntimeService {
         : "",
       skillInstructions,
       publicFacts,
+      !active
+        ? [
+            "## Aturan wajib penawaran layanan",
+            '- Bila warga menyatakan niat memakai layanan (mengajukan layanan, mengecek status, atau melacak tiket) dan search_services mengembalikan hasil, WAJIB panggil offer_service untuk item pertama pada giliran yang sama. Jangan membalas dengan daftar kandidat atau pertanyaan "instansi mana"; kartu tawaran sendiri yang meminta persetujuan warga.',
+            '- Kata "permohonan" dan "keberatan" pada permintaan status menunjuk kandidat status yang deskripsinya memuat istilah tersebut; jangan menawarkan layanan status izin atau kependudukan yang hanya cocok pada kata umum "status" atau "pengajuan".',
+          ].join("\n")
+        : "",
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -873,7 +882,7 @@ export class AgentRuntimeService {
           note:
             results.length === 0
               ? "Tidak ada layanan yang cocok. Tanyakan kebutuhan warga dengan lebih spesifik."
-              : "Hasil ini berbobot, bukan daftar lengkap. Gunakan list_services bila perlu menyatakan seluruh katalog.",
+              : "Hasil sudah terurut dari kandidat paling relevan dan berbobot, bukan daftar lengkap. Jika item pertama cocok dengan maksud warga, gunakan item pertama untuk offer_service tanpa meminta warga memilih di antara kandidat lain yang hanya cocok pada kata umum. Gunakan list_services bila perlu menyatakan seluruh katalog.",
         });
       } catch {
         this.emitTool(sink, "search_services", "failed");
@@ -893,7 +902,7 @@ export class AgentRuntimeService {
       sdkTool({
         name: "search_services",
         description:
-          "Cari kandidat layanan publik dengan peringkat berbobot berdasarkan nama atau kebutuhan warga. Gunakan hanya untuk menemukan layanan yang akan dipilih atau ditawarkan, bukan untuk menjawab pertanyaan prosedur, syarat, berkas, menu, kode, biaya, atau aturan; untuk itu wajib knowledge_search lebih dahulu. Hasil memuat ID publik, nama, instansi, koneksi, ringkasan dan fakta operasional publik. serviceId dan skillId hanya untuk argumen tool; saat menjawab warga sebutkan nama layanan dan instansi, jangan pernah menyalin atau menampilkan ID layanan dalam bentuk apa pun, termasuk [[UUID]]. Untuk informasi katalog jawab tanpa sitasi; penanda [[idKlaim]] hanya boleh berasal dari knowledge_search. Bukan daftar lengkap; gunakan list_services untuk seluruh katalog.",
+          "Cari kandidat layanan publik dengan peringkat berbobot berdasarkan nama atau kebutuhan warga. Item pertama adalah kandidat paling relevan. Gunakan hanya untuk menemukan layanan yang akan dipilih atau ditawarkan, bukan untuk menjawab pertanyaan prosedur, syarat, berkas, menu, kode, biaya, atau aturan; untuk itu wajib knowledge_search lebih dahulu. Hasil memuat ID publik, nama, instansi, koneksi, ringkasan dan fakta operasional publik. serviceId dan skillId hanya untuk argumen tool; saat menjawab warga sebutkan nama layanan dan instansi, jangan pernah menyalin atau menampilkan ID layanan dalam bentuk apa pun, termasuk [[UUID]]. Untuk informasi katalog jawab tanpa sitasi; penanda [[idKlaim]] hanya boleh berasal dari knowledge_search. Bukan daftar lengkap; gunakan list_services untuk seluruh katalog.",
         parameters: searchParameters,
         execute: searchExecute,
       }),

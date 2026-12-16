@@ -79,4 +79,36 @@ describe("read app MCP adapter", () => {
       await server.close();
     }
   });
+
+  it("rejects retired archive search arguments", async () => {
+    const service = fakeService({
+      kind: "status",
+      status: "empty",
+      items: [],
+      page: 1,
+      page_size: 5,
+      total_items: 0,
+      total_pages: 0,
+    });
+    const server = createReadAppMcpServer({
+      app: service,
+      conversationId: "conversation",
+      bindingHash: "binding",
+      openerTool: "ppid.open_status",
+      resourceUri: "ui://ppid/status.html",
+      title: "Status PPID",
+    });
+    const client = await connect(server);
+    try {
+      const result = await client.callTool({
+        name: "read_app_state",
+        arguments: { search: "anggaran" },
+      });
+      expect(result.isError).toBe(true);
+      expect(service.state).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
 });

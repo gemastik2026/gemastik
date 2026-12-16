@@ -6,7 +6,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
 
 type ReadAppDescriptor = {
-  view: "search" | "status";
+  view: "status";
   openerTool: string;
   resourceUri: string;
   title: string;
@@ -32,7 +32,7 @@ function withSandboxCsp(html: string): string {
 }
 
 /**
- * Host for read-only MCP Apps (status and public search).
+ * Host for read-only status MCP Apps.
  *
  * The iframe is sandboxed without same-origin access. The adapter connection is
  * bound to the citizen cookie and only exposes `read_app_state`; no draft,

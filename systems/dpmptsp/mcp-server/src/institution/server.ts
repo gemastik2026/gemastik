@@ -537,7 +537,7 @@ export const DPMPTSP_CONFIG: InstitutionConfig = {
       ],
       boundaries: [
         "Layanan ini untuk rekomendasi kegiatan penelitian, bukan permintaan data publik atau arsip.",
-        "Jika warga meminta data atau arsip, arahkan ke layanan informasi publik PPID.",
+        "Jika warga meminta data atau arsip, gunakan alur pengetahuan untuk mencari dokumen yang sudah dipublikasikan. Tawarkan layanan Permohonan Informasi PPID hanya jika warga ingin mengajukan permohonan resmi dan layanan itu tersedia di katalog.",
       ],
       fields: [
         { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },

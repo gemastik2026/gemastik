@@ -1,9 +1,9 @@
 /**
- * Desktop/narrow UI matrix for all 12 MCP App services.
+ * Desktop/narrow UI matrix for all 11 MCP App services.
  *
  * Seeds one citizen conversation per opener with an active service session and,
  * for submission apps, an awaiting-consent draft. The browser then verifies the
- * shared form or read-app renderer at 1280px and 430px and captures a screenshot
+ * shared form or status renderer at 1280px and 430px and captures a screenshot
  * for each row.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -93,6 +93,28 @@ async function activateSkill(conversationId, connectionId, connectionName, skill
     ],
   );
   return skill;
+}
+
+async function openPanelTab(page, label) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      await page.waitForFunction(
+        (text) => {
+          const element = [...document.querySelectorAll('[role="tab"]')].find((candidate) =>
+            new RegExp(text, "i").test(candidate.textContent ?? ""),
+          );
+          return Boolean(element) && !element.disabled;
+        },
+        label,
+        { timeout: 30_000 },
+      );
+      await page.getByRole("tab", { name: label }).click({ timeout: 15_000 });
+      return;
+    } catch {
+      await page.waitForTimeout(500);
+    }
+  }
+  throw new Error(`Tab ${label} tidak dapat dibuka`);
 }
 
 async function seedDraft(conversationId, connectionId, connectionName, tool, skill, review) {
@@ -185,20 +207,42 @@ try {
       from public.mcp_tools t
       join public.mcp_connections c on c.id = t.connection_id
      where t.is_active
+       and c.name in ('PPID', 'Dukcapil', 'DPMPTSP')
+       and c.published_revision is not null
+       and t.discovery_revision = c.published_revision
        and t.capability_metadata->'gov.gemastik/mcpApp' is not null
        and t.capability_metadata->'gov.gemastik/mcpApp'->>'openerTool' = t.name
      order by c.name, t.name
   `);
-  record("Dua belas tool pembuka tersedia", rows.length === 12, { count: rows.length });
+  record("Sebelas tool pembuka tersedia", rows.length === 11, { count: rows.length });
+  const expectedOpeners = { PPID: 3, Dukcapil: 4, DPMPTSP: 4 };
+  for (const [connectionName, expectedCount] of Object.entries(expectedOpeners)) {
+    const actualCount = rows.filter(
+      (row) => String(row.connection_name).trim().toLowerCase() === connectionName.toLowerCase(),
+    ).length;
+    record(
+      `${connectionName} memiliki ${expectedCount} tool pembuka`,
+      actualCount === expectedCount,
+      { connectionName, expectedCount, actualCount },
+    );
+  }
+  const retiredOpeners = rows.filter((row) => ["ppid.open_public_information"].includes(row.tool));
+  record("Tool pembuka arsip PPID lama tidak tersedia", retiredOpeners.length === 0, {
+    retired: retiredOpeners.map((row) => row.tool),
+  });
 
   const submitNames = rows
     .filter((row) => row.metadata["gov.gemastik/mcpApp"].view === "form")
     .map((row) => row.metadata["gov.gemastik/mcpApp"].operations?.submit)
     .filter((name) => typeof name === "string");
   const submitRows = await db.query(
-    `select name, capability_metadata from public.mcp_tools
-      where name = any($1::text[]) and is_active
-      order by discovery_revision desc`,
+    `select t.name, t.capability_metadata
+       from public.mcp_tools t
+       join public.mcp_connections c on c.id = t.connection_id
+      where t.name = any($1::text[]) and t.is_active
+        and c.published_revision is not null
+        and t.discovery_revision = c.published_revision
+      order by t.discovery_revision desc`,
     [submitNames],
   );
   const submitByName = new Map();
@@ -267,12 +311,11 @@ try {
             .first()
             .click();
           await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
+          await page.getByTestId("conversation-id").waitFor({ state: "attached", timeout: 30_000 });
 
           if (view === "form") {
             if (viewport.width <= 900) {
-              const tab = page.getByRole("tab", { name: "Formulir" });
-              await tab.waitFor({ timeout: 30_000 });
-              await tab.click({ timeout: 30_000 });
+              await openPanelTab(page, "Formulir");
             }
             await page.getByTestId("form-panel").waitFor({ timeout: 30_000 });
             const title = await page.locator("#form-panel-title").innerText();
@@ -282,20 +325,19 @@ try {
               { title, tool: row.tool },
             );
           } else {
+            record(
+              `${row.connection_name}/status ${viewport.name}: tampilan status valid`,
+              view === "status",
+              { tool: row.tool, view },
+            );
             if (viewport.width <= 900) {
-              const label = view === "search" ? "Informasi" : "Status";
-              const tab = page.getByRole("tab", { name: label });
-              await tab.waitFor({ timeout: 20_000 });
-              await tab.click();
+              await openPanelTab(page, "Status");
             }
             const frame = page.frameLocator("iframe.mcp-app__frame");
-            const selector = view === "search" ? "#search-query" : "#status-query";
-            await frame.locator(selector).waitFor({ timeout: 30_000 });
-            record(
-              `${row.connection_name}/${view === "search" ? "Informasi Publik" : "Status"} ${viewport.name}: aplikasi baca tampil`,
-              true,
-              { tool: row.tool },
-            );
+            await frame.locator("#status-query").waitFor({ timeout: 30_000 });
+            record(`${row.connection_name}/Status ${viewport.name}: aplikasi status tampil`, true, {
+              tool: row.tool,
+            });
           }
           await page.screenshot({
             path: `${EVIDENCE}/${slug(row.connection_name)}-${slug(row.tool)}-${viewport.name}.png`,
