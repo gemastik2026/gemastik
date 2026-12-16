@@ -236,6 +236,7 @@ const SERVICE_SEARCH_RULES = [
   "- Jika warga menyebut beberapa kebutuhan, jelaskan setiap kandidat, bedakan tujuannya, dan ikuti urutan yang dipilih warga. Urutan adalah pilihan warga, bukan kewajiban instansi.",
   "- Jika tidak ada layanan yang sesuai, jelaskan batas cakupan katalog. Jangan mengarang layanan, syarat, biaya, atau nomor tiket.",
   "- Gunakan offer_service hanya dengan serviceId yang baru saja disajikan oleh list_services atau search_services pada percakapan ini.",
+  "- Jika warga meminta mengakhiri layanan padahal percakapan ini belum memiliki layanan aktif, jelaskan bahwa tidak ada layanan aktif dan jangan memanggil tool apa pun. Permintaan berulang tidak mengubah status apa pun.",
 ].join("\n");
 
 const SERVICE_FAILURE_RULES = [
@@ -632,7 +633,12 @@ export class AgentRuntimeService {
             `- Instansi: ${active.institutionName}`,
             "- Instruksi dan tool di bawah hanya berlaku untuk layanan aktif ini.",
             "- Jika warga membutuhkan layanan lain, tampilkan kandidat melalui list_services atau search_services lalu gunakan offer_service. Perpindahan hanya terjadi setelah warga menyetujui kartu; jangan menjalankan tool layanan tujuan sebelum aktivasi.",
-            "- Gunakan end_service hanya setelah warga menyatakan selesai atau ingin mengakhiri layanan ini. Penutupan layanan tidak membuktikan transaksi selesai.",
+            "- Panggil end_service hanya setelah warga secara jelas meminta mengakhiri, menutup, atau menghentikan layanan aktif ini untuk dirinya (misalnya “Tolong akhiri layanan ini” atau “Akhiri layanan saya”).",
+            "- Jika maksud warga ambigu, tanyakan lebih dahulu apakah warga ingin mengakhiri layanan aktif tanpa memanggil end_service.",
+            "- Pertanyaan seperti “Bagaimana cara mengakhiri layanan?” atau larangan seperti “Jangan akhiri dulu” bukan permintaan penutupan; jangan panggil end_service dan pertahankan layanan aktif.",
+            "- Jika warga meminta mengakhiri layanan saat tidak ada layanan aktif, jelaskan bahwa tidak ada layanan aktif dan jangan memanggil end_service. Permintaan berulang tidak boleh mengubah status lagi.",
+            "- Setelah end_service berhasil, sampaikan bahwa layanan sudah diakhiri dan warga dapat mencari layanan lain di chat ini. Jika tool melaporkan layanan masih aktif, jangan menyatakan layanan berakhir; sampaikan kegagalan dan tawarkan percobaan ulang.",
+            "- Penutupan layanan tidak membuktikan transaksi selesai dan tidak mengirim atau membatalkan pengajuan yang sudah dikirim.",
           ].join("\n")
         : SERVICE_SEARCH_RULES,
       transactionLines.length > 0
@@ -1092,31 +1098,83 @@ export class AgentRuntimeService {
         sdkTool({
           name: "end_service",
           description:
-            "Kosongkan layanan aktif setelah warga menyatakan selesai atau ingin mengakhiri layanan ini.",
+            "Akhiri layanan aktif hanya setelah warga secara jelas meminta mengakhiri atau menutup layanan ini. Jangan panggil untuk pertanyaan cara mengakhiri, larangan mengakhiri, atau maksud yang ambigu. Tool ini tidak mengirim atau membatalkan pengajuan.",
           parameters: z.object({}).strict(),
           execute: async () => {
             if (control.serviceEnded) {
-              return "[Layanan sudah diakhiri.]";
+              return "[Layanan sudah diakhiri. Jangan mengubah status lagi.]";
             }
+            const activeService = input.activeService;
+            if (!activeService) {
+              return "[Tidak ada layanan aktif yang dapat diakhiri.]";
+            }
+            const serviceLabel = `Layanan ${activeService.name} dari ${activeService.institution}`;
+            let closed = false;
+            try {
+              const endedVersion = await this.services.end(input.conversationId);
+              if (typeof endedVersion === "number" && endedVersion <= 0) {
+                const current = await this.services.loadState(input.conversationId);
+                closed = current.active === null;
+              } else {
+                closed = true;
+              }
+            } catch (error) {
+              // The RPC may have committed even when the response failed. Read
+              // the persisted session back before deciding what to tell the citizen.
+              try {
+                const current = await this.services.loadState(input.conversationId);
+                closed = current.active === null;
+              } catch {
+                closed = false;
+              }
+              if (!closed) {
+                this.logger.warn(
+                  JSON.stringify({
+                    event: "service_end_failed",
+                    conversationId: input.conversationId,
+                    turnId: input.turnId,
+                    serviceName: activeService.name,
+                    institutionName: activeService.institution,
+                    error: error instanceof Error ? error.message : String(error),
+                  }),
+                );
+              }
+            }
+            if (!closed) {
+              this.emitTool(sink, "end_service", "failed");
+              return `[Penutupan ${serviceLabel} belum berhasil dan layanan masih aktif. Jangan menyatakan layanan sudah diakhiri. Pertahankan layanan aktif dan formulir, jelaskan kegagalan, lalu tawarkan warga mencoba lagi.]`;
+            }
+            // Only clear the pending card and mark the service ended after the
+            // persisted session closure is confirmed.
             control.serviceEnded = true;
             control.pendingPrompt = null;
-            try {
-              await this.services.end(input.conversationId);
-              const endedSkillId = input.activeService?.skillId;
-              if (endedSkillId && input.plan.some((item) => item.skillId === endedSkillId)) {
+            let planUpdated = true;
+            const endedSkillId = activeService.skillId;
+            if (input.plan.some((item) => item.skillId === endedSkillId)) {
+              try {
                 await this.services.setPlanStatus({
                   conversationId: input.conversationId,
                   skillId: endedSkillId,
                   status: "completed",
                 });
+              } catch (error) {
+                planUpdated = false;
+                this.logger.warn(
+                  JSON.stringify({
+                    event: "service_plan_status_update_failed",
+                    conversationId: input.conversationId,
+                    turnId: input.turnId,
+                    skillId: endedSkillId,
+                    error: error instanceof Error ? error.message : String(error),
+                  }),
+                );
               }
-            } catch {
-              this.emitTool(sink, "end_service", "failed");
-              return "[Layanan belum dapat diakhiri. Coba lagi.]";
             }
             control.publicState = "active";
             sink.emit({ version: 1, type: "state", state: "active" });
-            return "[Layanan diakhiri. Akses instansi ditutup; warga dapat mencari layanan berikutnya.]";
+            return planUpdated
+              ? `[${serviceLabel} sudah diakhiri dan penutupan sesi tersimpan. Akses instansi ditutup, kartu layanan serta formulir layanan lama ditutup, dan pengajuan yang sudah dikirim tidak dibatalkan atau dikirim ulang. Sampaikan kepada warga bahwa layanan sudah diakhiri dan ia dapat mencari layanan lain di chat ini.]`
+              : `[${serviceLabel} sudah diakhiri dan penutupan sesi tersimpan. Pembaruan status rencana layanan gagal, tetapi tidak mengubah hasil penutupan sesi. Akses instansi ditutup dan warga dapat mencari layanan lain di chat ini.]`;
           },
         }),
       );
