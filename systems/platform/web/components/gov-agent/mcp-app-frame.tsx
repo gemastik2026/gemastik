@@ -13,6 +13,29 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+export type MCPAppFailureStage =
+  "connection" | "tools_list" | "resources_list" | "resource_read" | "iframe_init" | "draft_read";
+
+const SAFE_CODE = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+function errorCode(error: unknown): string {
+  if (error && typeof error === "object") {
+    const entry = error as Record<string, unknown>;
+    for (const key of ["code", "status", "statusCode"]) {
+      const value = entry[key];
+      if (typeof value === "string" && SAFE_CODE.test(value)) return value;
+      if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    }
+    if (error instanceof Error && error.name && SAFE_CODE.test(error.name)) return error.name;
+  }
+  return "UNKNOWN";
+}
+
+/** Log only the failing stage and a stable code; never draft values or credentials. */
+function logStageFailure(stage: MCPAppFailureStage, code: string): void {
+  console.warn(`[MCPAppFrame] stage=${stage} code=${SAFE_CODE.test(code) ? code : "UNKNOWN"}`);
+}
+
 type MCPAppFrameProps = {
   conversationId: string;
   view: FormDraftView;
@@ -63,23 +86,151 @@ export function MCPAppFrame({
   const clientRef = useRef<Client | null>(null);
   const appToolsRef = useRef<Set<string>>(new Set());
   const latest = useRef({ view, values, fieldErrors, onSaveField, onModelContext, onFallback });
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  const [readyKey, setReadyKey] = useState(0);
-  const [resource, setResource] = useState<{ draftId: string; html: string } | null>(null);
+  const lastRefreshKeyRef = useRef<string | null>(null);
+  const [frameState, setFrameState] = useState<{
+    draftId: string;
+    status: "loading" | "ready" | "failed";
+    resource: { draftId: string; html: string } | null;
+  }>({ draftId: view.draftId, status: "loading", resource: null });
+  const currentFrame =
+    frameState.draftId === view.draftId
+      ? frameState
+      : { draftId: view.draftId, status: "loading" as const, resource: null };
+  const status = currentFrame.status;
+  const resource = currentFrame.resource;
+  const uiResource = view.definition.uiResource;
 
   useEffect(() => {
     latest.current = { view, values, fieldErrors, onSaveField, onModelContext, onFallback };
   }, [view, values, fieldErrors, onSaveField, onModelContext, onFallback]);
 
+  // Phase 1: discover the session-bound adapter tools and load the published
+  // UI resource. Each failure has its own stage so connection, resource, and
+  // draft problems can be diagnosed without logging citizen input.
   useEffect(() => {
-    const frame = iframeRef.current?.contentWindow;
-    if (!frame) return;
-    let closed = false;
+    let cancelled = false;
+    const isCancelled = () => cancelled;
+    const controller = new AbortController();
     const client = new Client({ name: "Gov-Agent", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(
       new URL(`/api/gov-agent/mcp/${conversationId}/${view.draftId}`, window.location.origin),
-      { requestInit: { credentials: "same-origin" } },
+      {
+        requestInit: { credentials: "same-origin", signal: controller.signal },
+      },
     );
+
+    const fail = (stage: MCPAppFailureStage, error: unknown, code?: string) => {
+      if (isCancelled()) return;
+      const resolved = code ?? errorCode(error);
+      logStageFailure(stage, resolved);
+      setFrameState({ draftId: view.draftId, status: "failed", resource: null });
+      latest.current.onFallback("Formulir tidak dapat dimuat saat ini.");
+    };
+
+    void (async () => {
+      try {
+        await client.connect(transport);
+      } catch (error) {
+        fail("connection", error);
+        return;
+      }
+      if (isCancelled()) return;
+      clientRef.current = client;
+
+      try {
+        const listed = await client.listTools();
+        if (isCancelled()) return;
+        appToolsRef.current = new Set(
+          listed.tools
+            .filter((tool) => {
+              const ui = record(tool._meta)?.ui;
+              const visibility = record(ui)?.visibility;
+              return Array.isArray(visibility) && visibility.includes("app");
+            })
+            .map((tool) => tool.name),
+        );
+      } catch (error) {
+        fail("tools_list", error);
+        return;
+      }
+      if (isCancelled()) return;
+
+      if (!uiResource || !uiResource.startsWith("ui://") || uiResource.length > 2_048) {
+        fail("resource_read", null, "RESOURCE_URI_INVALID");
+        return;
+      }
+
+      let descriptorUri: string | null = null;
+      try {
+        const resources = await client.listResources();
+        if (isCancelled()) return;
+        descriptorUri = resources.resources.find((entry) => entry.uri === uiResource)?.uri ?? null;
+      } catch (error) {
+        fail("resources_list", error);
+        return;
+      }
+      if (isCancelled()) return;
+      if (!descriptorUri) {
+        fail("resources_list", null, "RESOURCE_NOT_LISTED");
+        return;
+      }
+
+      try {
+        const read = await client.readResource({ uri: descriptorUri });
+        if (isCancelled()) return;
+        const html = read.contents.find(
+          (entry): entry is { uri: string; text: string; mimeType?: string } =>
+            "text" in entry && typeof entry.text === "string",
+        )?.text;
+        if (html === undefined) {
+          fail("resource_read", null, "RESOURCE_MISSING");
+          return;
+        }
+        if (html.trim().length === 0) {
+          fail("resource_read", null, "RESOURCE_EMPTY");
+          return;
+        }
+        if (new TextEncoder().encode(html).byteLength > 512 * 1024) {
+          fail("resource_read", null, "RESOURCE_TOO_LARGE");
+          return;
+        }
+        setFrameState({
+          draftId: view.draftId,
+          status: "loading",
+          resource: { draftId: view.draftId, html: withSandboxCsp(html) },
+        });
+      } catch (error) {
+        fail("resource_read", error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      appToolsRef.current.clear();
+      if (clientRef.current === client) clientRef.current = null;
+      void client.close().catch(() => undefined);
+      void transport.close().catch(() => undefined);
+    };
+  }, [conversationId, uiResource, view.draftId]);
+
+  // Phase 2: connect the bridge to the iframe after the real resource is in
+  // place. The form only becomes ready once the iframe has acknowledged the
+  // initial saved draft state through refresh_form.
+  useEffect(() => {
+    if (!resource || resource.draftId !== view.draftId) return;
+    const frame = iframeRef.current?.contentWindow;
+    const client = clientRef.current;
+    if (!frame || !client) {
+      logStageFailure("iframe_init", "FRAME_NOT_READY");
+      setFrameState({ draftId: view.draftId, status: "failed", resource });
+      latest.current.onFallback("Formulir tidak dapat dimuat saat ini.");
+      return;
+    }
+
+    let closed = false;
+    let failed = false;
+    const isInactive = () => closed || failed;
     const bridge = new AppBridge(
       null,
       { name: "Gov-Agent", version: "1.0.0" },
@@ -89,83 +240,28 @@ export function MCPAppFrame({
         updateModelContext: { structuredContent: {} },
       },
     );
-    const fail = () => {
-      if (closed) return;
-      setStatus("failed");
+    let flush: (() => Promise<boolean>) | null = null;
+
+    const fail = (stage: MCPAppFailureStage, error: unknown, code?: string) => {
+      if (isInactive()) return;
+      failed = true;
+      const resolved = code ?? errorCode(error);
+      logStageFailure(stage, resolved);
+      setFrameState({ draftId: view.draftId, status: "failed", resource });
       latest.current.onFallback("Formulir tidak dapat dimuat saat ini.");
     };
-    const timer = setTimeout(fail, 10_000);
-    const clientReady = (async () => {
-      await client.connect(transport);
-      const listed = await client.listTools();
-      appToolsRef.current = new Set(
-        listed.tools
-          .filter((tool) => {
-            const ui = record(tool._meta)?.ui;
-            const visibility = record(ui)?.visibility;
-            return Array.isArray(visibility) && visibility.includes("app");
-          })
-          .map((tool) => tool.name),
-      );
-      // Resource discovery is part of the MCP Apps lifecycle. The iframe is
-      // served by the same session-bound adapter so the resource and draft
-      // tools always belong to one connection.
-      const resources = await client.listResources().catch(() => ({ resources: [] }));
-      const descriptor = resources.resources.find(
-        (entry) => entry.uri === latest.current.view.definition.uiResource,
-      );
-      if (descriptor) {
-        const read = await client.readResource({ uri: descriptor.uri }).catch(() => null);
-        const html = read?.contents.find(
-          (entry): entry is { uri: string; text: string; mimeType?: string } =>
-            "text" in entry && typeof entry.text === "string",
-        )?.text;
-        if (html) setResource({ draftId: view.draftId, html: withSandboxCsp(html) });
-      }
-    })();
-    clientReady.catch(fail);
 
-    const sendInitialState = async () => {
-      const current = latest.current;
-      await bridge.sendToolInput({
-        arguments: originalToolArguments(current.view),
-      });
-      const read = await client.callTool({ name: "read_form_draft", arguments: {} });
-      const structured = record(read.structuredContent) ?? { form: current.view };
-      const form = record(structured.form) ?? current.view;
-      await bridge.sendToolResult({
-        content: Array.isArray(read.content)
-          ? read.content
-          : [{ type: "text", text: "Formulir dimuat." }],
-        structuredContent: {
-          ...structured,
-          form: {
-            ...form,
-            values: current.values,
-            fieldErrors: current.fieldErrors,
-          },
-        },
-        isError: read.isError === true,
-      });
+    const refreshKey = (current: typeof latest.current) =>
+      `${current.view.draftId}:${String(current.view.revision)}:${JSON.stringify(current.fieldErrors)}`;
+    const markReady = () => {
+      if (isInactive()) return;
+      lastRefreshKeyRef.current = refreshKey(latest.current);
+      setFrameState({ draftId: view.draftId, status: "ready", resource });
     };
 
-    bridge.addEventListener("initialized", () => {
-      if (closed) return;
-      clearTimeout(timer);
-      bridgeRef.current = bridge;
-      clientRef.current = client;
-      flushRef.current = async () => {
-        try {
-          const result = await bridge.callTool({ name: "flush_form_fields", arguments: {} });
-          return !result.isError;
-        } catch {
-          return false;
-        }
-      };
-      setStatus("ready");
-      setReadyKey((previous) => previous + 1);
-      void clientReady.then(sendInitialState).catch(fail);
-    });
+    const timeout = setTimeout(() => {
+      fail("iframe_init", null, "IFRAME_INIT_TIMEOUT");
+    }, 10_000);
 
     bridge.oncalltool = async ({ name, arguments: args }) => {
       // Only tools discovered on the resource-owning Gov-Agent connection and
@@ -191,29 +287,99 @@ export function MCPAppFrame({
       return Promise.resolve({});
     };
 
-    void bridge.connect(new PostMessageTransport(frame, frame)).catch(fail);
+    bridge.addEventListener("initialized", () => {
+      if (isInactive()) return;
+      clearTimeout(timeout);
+      bridgeRef.current = bridge;
+      flush = async () => {
+        try {
+          const result = await bridge.callTool({ name: "flush_form_fields", arguments: {} });
+          return !result.isError;
+        } catch {
+          return false;
+        }
+      };
+      flushRef.current = flush;
+
+      void (async () => {
+        try {
+          const current = latest.current;
+          await bridge.sendToolInput({
+            arguments: originalToolArguments(current.view),
+          });
+          if (isInactive()) return;
+
+          let read: Awaited<ReturnType<Client["callTool"]>>;
+          try {
+            read = await client.callTool({ name: "read_form_draft", arguments: {} });
+          } catch (error) {
+            fail("draft_read", error);
+            return;
+          }
+          if (isInactive()) return;
+          if (read.isError === true) {
+            fail("draft_read", null, "DRAFT_READ_FAILED");
+            return;
+          }
+          const structured = record(read.structuredContent) ?? { form: current.view };
+          const form = record(structured.form) ?? current.view;
+          const serverValues = record(form.values) ? form.values : current.values;
+          await bridge.sendToolResult({
+            content: Array.isArray(read.content)
+              ? read.content
+              : [{ type: "text", text: "Formulir dimuat." }],
+            structuredContent: {
+              ...structured,
+              form: {
+                ...form,
+                values: serverValues,
+                fieldErrors: current.fieldErrors,
+              },
+            },
+            isError: false,
+          });
+          if (isInactive()) return;
+
+          const applied = await bridge.callTool({
+            name: "refresh_form",
+            arguments: { fieldErrors: current.fieldErrors },
+          });
+          if (isInactive()) return;
+          if (applied.isError) {
+            fail("iframe_init", null, "INITIAL_DATA_NOT_RECEIVED");
+            return;
+          }
+          markReady();
+        } catch (error) {
+          fail("iframe_init", error);
+        }
+      })();
+    });
+
+    void bridge.connect(new PostMessageTransport(frame, frame)).catch((error: unknown) => {
+      fail("iframe_init", error);
+    });
 
     return () => {
       closed = true;
-      clearTimeout(timer);
-      bridgeRef.current = null;
-      clientRef.current = null;
-      appToolsRef.current.clear();
-      flushRef.current = null;
+      clearTimeout(timeout);
+      if (bridgeRef.current === bridge) bridgeRef.current = null;
+      if (flushRef.current === flush) flushRef.current = null;
       void bridge.close().catch(() => undefined);
-      void client.close().catch(() => undefined);
-      void transport.close().catch(() => undefined);
     };
-  }, [conversationId, view.draftId, flushRef]);
+  }, [flushRef, resource, view.draftId, view.operation]);
 
   useEffect(() => {
     if (status !== "ready" || !bridgeRef.current) return;
+    const key = `${view.draftId}:${String(view.revision)}:${JSON.stringify(fieldErrors)}`;
+    if (lastRefreshKeyRef.current === key) return;
+    lastRefreshKeyRef.current = key;
     // After a manual or AI save, reload state through the app-only draft read
     // tool. The view keeps unsaved citizen typing when the revision conflicts.
     void bridgeRef.current
       .callTool({ name: "refresh_form", arguments: { fieldErrors } })
       .catch(() => undefined);
-  }, [readyKey, view.revision, fieldErrors, status]);
+  }, [view.draftId, view.revision, fieldErrors, status]);
 
   if (status === "failed") {
     return (
@@ -255,8 +421,9 @@ export function MCPAppFrame({
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         onError={() => {
-          setStatus("failed");
-          onFallback("Formulir tidak dapat dimuat saat ini.");
+          logStageFailure("iframe_init", "IFRAME_LOAD_FAILED");
+          setFrameState({ draftId: view.draftId, status: "failed", resource });
+          latest.current.onFallback("Formulir tidak dapat dimuat saat ini.");
         }}
       />
     </div>

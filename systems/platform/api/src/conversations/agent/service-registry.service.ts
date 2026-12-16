@@ -78,6 +78,36 @@ type OfferRow = {
   expires_at: Date;
 };
 
+type OfferDecisionRow = {
+  id: string;
+  skill_id: string;
+  revision_id: string;
+  connection_id: string | null;
+  connection_name: string | null;
+  skill_revision: number | null;
+  digest: string | null;
+  service_name: string;
+  institution_name: string;
+  state: string;
+  activation_version: number;
+  expires_at: Date;
+};
+
+export type PendingOfferForDecision = {
+  offerId: string;
+  skillId: string;
+  revisionId: string;
+  connectionId: string | null;
+  connectionName: string;
+  skillRevision: number | null;
+  digest: string | null;
+  serviceName: string;
+  institution: string;
+  state: string;
+  activationVersion: number;
+  expiresAt: Date;
+};
+
 type DecisionRow = {
   outcome: ServiceDecisionOutcome;
   activation_version: number;
@@ -305,6 +335,67 @@ export class ServiceRegistryService {
       summary: offer.summary,
       activationVersion: offer.activation_version,
       expiresAt: offer.expires_at.toISOString(),
+    };
+  }
+
+  /**
+   * Load a specific offer for the activation probe. The runtime still calls
+   * the atomic decide/mark RPC afterwards, so a concurrent decision or expiry
+   * remains authoritative.
+   */
+  async loadOfferForDecision(
+    conversationId: string,
+    offerId: string,
+  ): Promise<PendingOfferForDecision | null> {
+    const rows = await this.dataSource.query<OfferDecisionRow[]>(
+      `select o.id, o.skill_id, o.revision_id, o.connection_id,
+              c.name as connection_name, o.skill_revision, o.digest,
+              o.service_name, o.institution_name, o.state::text as state,
+              o.activation_version, o.expires_at
+         from public.agent_service_offers o
+         left join public.mcp_connections c on c.id = o.connection_id
+        where o.id = $1 and o.conversation_id = $2
+        limit 1`,
+      [offerId, conversationId],
+    );
+    const row = rows.at(0);
+    if (!row) return null;
+    return {
+      offerId: row.id,
+      skillId: row.skill_id,
+      revisionId: row.revision_id,
+      connectionId: row.connection_id,
+      connectionName: row.connection_name ?? "Koneksi",
+      skillRevision: row.skill_revision,
+      digest: row.digest,
+      serviceName: row.service_name,
+      institution: row.institution_name,
+      state: row.state,
+      activationVersion: row.activation_version,
+      expiresAt: row.expires_at,
+    };
+  }
+
+  /**
+   * Atomically close only the checked offer as unavailable. Rejections,
+   * active-service changes, activation versions, and drafts are untouched.
+   */
+  async markOfferUnavailable(input: {
+    conversationId: string;
+    offerId: string;
+    activationVersion: number;
+  }): Promise<ServiceDecision> {
+    const rows = await this.dataSource.query<DecisionRow[]>(
+      `select * from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, $3::integer)`,
+      [input.conversationId, input.offerId, input.activationVersion],
+    );
+    const row = rows.at(0);
+    if (!row) {
+      return { outcome: "stale", state: await this.loadState(input.conversationId) };
+    }
+    return {
+      outcome: row.outcome,
+      state: await this.loadState(input.conversationId),
     };
   }
 
