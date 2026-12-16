@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { mcpEndpointOptions, prepareMcpEndpoint } from "./mcp.endpoint";
+import { mcpEndpointOptions, prepareMcpEndpoint, type DnsLookup } from "./mcp.endpoint";
 import { decryptCredential } from "./mcp.crypto";
 import { META_OPERATION_CLASS, type OperationClass } from "../conversations/agent/service-contract";
 
@@ -192,7 +192,7 @@ export async function probeServiceEndpoint(
   connection: McpConnectionSecret,
   key: Buffer,
   input: { requiredTools: string[]; uiResourceUri: string | null },
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; dnsLookup?: DnsLookup } = {},
 ): Promise<ServiceProbeResult> {
   const timeout = options.timeoutMs ?? HEALTH_TIMEOUT_MS;
   let stage: ServiceProbeStage = "connection";
@@ -200,10 +200,10 @@ export async function probeServiceEndpoint(
   let client: Client | null = null;
   let transport: StreamableHTTPClientTransport | null = null;
   try {
-    prepared = await prepareMcpEndpoint(
-      connection.endpoint,
-      mcpEndpointOptions(connection.referenceAdapter, timeout),
-    );
+    prepared = await prepareMcpEndpoint(connection.endpoint, {
+      ...mcpEndpointOptions(connection.referenceAdapter, timeout),
+      ...(options.dnsLookup ? { dnsLookup: options.dnsLookup } : {}),
+    });
     const bearer =
       connection.authType === "bearer_token" &&
       connection.encryptedCredential &&
