@@ -64,6 +64,7 @@ import {
   serviceOfferPrompt,
   servicePlanSummary,
   type ActiveService,
+  type ServiceDecision,
   type ServicePlanItem,
   type ServicePlanStatus,
 } from "./service-registry.service";
@@ -155,6 +156,16 @@ type KnowledgeToolResult = {
   message?: string;
 };
 
+type ServiceUnavailableResult = {
+  ok: false;
+  code: "SERVICE_UNREACHABLE";
+  serviceName: string;
+  institutionName: string;
+  stage: string;
+  reason: string;
+  retryable: boolean;
+};
+
 type TurnTrace = {
   correlationId: string;
   turnId: string;
@@ -176,6 +187,8 @@ type RunControl = {
   publicState: PublicWorkflowState | null;
   mutationResult: { status: "submitted" | "unknown"; ticketNumber?: string } | null;
   serviceEnded: boolean;
+  serviceFailure: ServiceUnavailableResult | null;
+  serviceFailurePreviousName: string | null;
 };
 
 type FormFieldState = {
@@ -215,7 +228,7 @@ const SERVICE_SEARCH_RULES = [
   "## Katalog dan penawaran layanan",
   "- Percakapan ini belum memiliki layanan aktif.",
   "- Gunakan list_services untuk daftar katalog yang lengkap dan berhalaman. Ikuti nextCursor sampai null sebelum menyatakan daftar itu lengkap. Gunakan search_services untuk pencarian berbobot ketika warga menyebut kebutuhan atau nama.",
-  "- Proyeksi publik memuat ID, nama, ringkasan, instansi, nama koneksi dan fakta operasional publik. Jangan menebak instruksi internal, dokumen sensitif, atau tool instansi di luar proyeksi itu.",
+  "- Proyeksi publik memuat ID, nama, ringkasan, instansi, nama koneksi dan fakta operasional publik. serviceId dan skillId hanya untuk argumen tool. Saat berbicara kepada warga, sebutkan nama layanan dan instansi; jangan menyalin ID layanan dalam bentuk apa pun, termasuk [[UUID]], meskipun muncul di riwayat chat. Jangan menebak instruksi internal, dokumen sensitif, atau tool instansi di luar proyeksi itu.",
   "- Sebutkan nama, instansi, dan koneksi persis seperti hasil tool. Jika beberapa koneksi menawarkan layanan bernama sama, jelaskan pilihannya dan minta warga menentukan; jangan memilih berdasarkan urutan, revisi, atau potongan kata.",
   "- Menjawab daftar, perbedaan, syarat, biaya, atau prosedur tidak memerlukan kartu. Kartu hanya dibuat dengan memanggil offer_service ketika warga menunjukkan kebutuhan untuk memulai atau beralih layanan.",
   "- Nama layanan yang disebut warga atau skor pencarian tertinggi bukan perintah untuk menawarkan. Jika maksud masih ambigu, ajukan satu pertanyaan pembeda.",
@@ -223,6 +236,14 @@ const SERVICE_SEARCH_RULES = [
   "- Jika warga menyebut beberapa kebutuhan, jelaskan setiap kandidat, bedakan tujuannya, dan ikuti urutan yang dipilih warga. Urutan adalah pilihan warga, bukan kewajiban instansi.",
   "- Jika tidak ada layanan yang sesuai, jelaskan batas cakupan katalog. Jangan mengarang layanan, syarat, biaya, atau nomor tiket.",
   "- Gunakan offer_service hanya dengan serviceId yang baru saja disajikan oleh list_services atau search_services pada percakapan ini.",
+].join("\n");
+
+const SERVICE_FAILURE_RULES = [
+  "## Kegagalan layanan",
+  '- Jika offer_service atau aktivasi layanan mengembalikan hasil {"ok":false,"code":"SERVICE_UNREACHABLE",...}, sampaikan kegagalan itu kepada warga pada giliran yang sama.',
+  "- Sebutkan nama layanan dan instansi yang terdampak, jelaskan bahwa aktivasi belum berhasil dan formulir belum dapat dibuka, lalu tawarkan warga mengetik “coba lagi” untuk mencoba lagi.",
+  "- Jika warga sedang beralih layanan, sebutkan layanan sebelumnya yang tetap aktif dan tidak berubah.",
+  "- Jangan menyebut kode teknis, nama tahap, reason, detail koneksi, atau kredensial. Jangan menjanjikan waktu pemulihan. Jangan memanggil tool layanan tujuan otomatis untuk mencoba ulang.",
 ].join("\n");
 
 type TransactionTool = {
@@ -593,12 +614,17 @@ export class AgentRuntimeService {
         "- Gunakan pertanyaan lengkap warga sebagai kueri knowledge_search. Salin seluruh maksud dan istilah pentingnya persis, termasuk nama layanan, nama menu, kode, 'kata sandi', 'terbatas', dan beberapa kebutuhan sekaligus; jangan memecahnya menjadi beberapa panggilan atau mengganti topiknya. Satu panggilan sudah menangani multi-sumber, rantai prasyarat, dan pertanyaan lanjutan; panggil ulang hanya jika hasil pertama belum menjawab dan anggaran masih tersedia.",
         "- search_services dan list_services hanya untuk menemukan, memilih, atau menawarkan layanan, bukan untuk menjawab pertanyaan informasi. Setelah bukti knowledge dikumpulkan, keduanya boleh dipakai untuk melengkapi fakta operasional publik katalog yang tidak dicakup knowledge; jangan berhenti pada hasil katalog saja.",
         "- knowledge_search mengembalikan bukti terstruktur, bukan jawaban akhir. Pilih dan susun klaim yang relevan. Untuk mengutip klaim, tulis penanda persis [[idKlaim]] (misalnya [[K1.1.1]]) di posisi yang diinginkan; server akan menggantinya dengan klaim tervalidasi dan sitasi bernomor. Jangan menulis nomor sitasi sendiri. Jika tidak menulis penanda, server menyusun klaim tervalidasi sesuai urutan hasil.",
+        "- Bedakan hasil katalog dari klaim knowledge_search. Untuk informasi katalog, jawab tanpa membuat sitasi. Gunakan penanda [[idKlaim]] hanya jika ID tersebut diberikan oleh knowledge_search untuk klaim yang dikutip. Jangan mengarang nomor sumber atau memakai ID layanan sebagai penanda sitasi.",
+        "- serviceId dan skillId hanya digunakan sebagai argumen tool. Saat berbicara kepada warga, sebutkan nama layanan dan instansi. Jangan menyalin ID layanan dalam bentuk apa pun, termasuk [[UUID]], meskipun ID itu muncul di riwayat chat atau hasil tool.",
+        '- Contoh jawaban katalog tanpa sitasi resmi: "Saya menemukan layanan **Permohonan Informasi** dari instansi PPID. Layanan ini digunakan untuk mengajukan permohonan informasi publik resmi, seperti permintaan salinan laporan anggaran atau dokumen pemerintah."',
+        "- Sebelum mengirim jawaban, periksa kembali jawabanmu: jangan menyalin UUID/serviceId/skillId, jangan menulis penanda [[...]] selain idKlaim yang diberikan knowledge_search, dan jangan mengarang nomor sumber.",
         "- Bedakan status answered, partial, no_evidence, unavailable, forbidden dan budget_exhausted; hasil kosong bukan izin untuk mengarang atau otomatis menawarkan layanan.",
         "- Setiap fakta layanan harus dapat ditelusuri ke katalog, knowledge, atau hasil tool instansi. Jangan mengisi kekosongan dengan pengetahuan umum.",
         "- Jika dua sumber bertentangan atau sebagian pertanyaan belum terjawab, sebutkan bagian yang belum dapat dipastikan dan minta klarifikasi atau tawarkan bantuan petugas. Hindari menyimpulkan kewajiban hukum dari kolom wajib formulir.",
         `- Jika tidak ada bukti terbit untuk fakta yang diminta, sampaikan: "${NO_EVIDENCE_TEXT}"`,
         "- Jangan mengarang sumber, nomor registrasi, status layanan, biaya, atau kewajiban antarlangkah.",
       ].join("\n"),
+      SERVICE_FAILURE_RULES,
       active
         ? [
             "## Layanan aktif",
@@ -709,6 +735,8 @@ export class AgentRuntimeService {
       publicState: null,
       mutationResult: null,
       serviceEnded: false,
+      serviceFailure: null,
+      serviceFailurePreviousName: null,
     };
   }
 
@@ -767,7 +795,7 @@ export class AgentRuntimeService {
       sdkTool({
         name: "knowledge_search",
         description:
-          "WAJIB dipanggil lebih dahulu untuk pertanyaan atau permintaan faktual tentang persyaratan, prosedur, berkas, menu, kode, biaya, aturan, atau cara resmi. Gunakan pertanyaan lengkap warga dan salin semua istilah pentingnya; satu panggilan menangani multi-sumber, rantai prasyarat, dan beberapa kebutuhan sekaligus. Panggil ulang hanya jika hasil pertama belum menjawab dan anggaran masih tersedia. Hasil internal memuat status, bagian klaim tervalidasi dengan idKlaim, ID bukti, sitasi dan kebutuhan yang belum terjawab. Tidak ada jawaban akhir yang dikirim ke warga dari tool ini. Pilih bagian/urutan dengan menulis penanda [[idKlaim]] yang persis, atau jelaskan keterbatasannya. Jika status no_evidence untuk pertanyaan katalog/perbedaan layanan, gunakan list_services atau search_services dan fakta operasional publiknya.",
+          "WAJIB dipanggil lebih dahulu untuk pertanyaan atau permintaan faktual tentang persyaratan, prosedur, berkas, menu, kode, biaya, aturan, atau cara resmi. Gunakan pertanyaan lengkap warga dan salin semua istilah pentingnya; satu panggilan menangani multi-sumber, rantai prasyarat, dan beberapa kebutuhan sekaligus. Panggil ulang hanya jika hasil pertama belum menjawab dan anggaran masih tersedia. Hasil internal memuat status, bagian klaim tervalidasi dengan idKlaim, ID bukti, sitasi dan kebutuhan yang belum terjawab. Tidak ada jawaban akhir yang dikirim ke warga dari tool ini. Pilih bagian/urutan dengan menulis penanda [[idKlaim]] yang persis, atau jelaskan keterbatasannya; jangan pernah memakai ID layanan atau [[UUID]] sebagai penanda sitasi. Jika status no_evidence untuk pertanyaan katalog/perbedaan layanan, gunakan list_services atau search_services dan fakta operasional publiknya; jawaban katalog tidak memerlukan sitasi.",
         parameters: z.object({ query: z.string().min(1).max(2_000) }).strict(),
         execute: async ({ query }) => {
           try {
@@ -859,7 +887,7 @@ export class AgentRuntimeService {
       sdkTool({
         name: "search_services",
         description:
-          "Cari kandidat layanan publik dengan peringkat berbobot berdasarkan nama atau kebutuhan warga. Gunakan hanya untuk menemukan layanan yang akan dipilih atau ditawarkan, bukan untuk menjawab pertanyaan prosedur, syarat, berkas, menu, kode, biaya, atau aturan; untuk itu wajib knowledge_search lebih dahulu. Hasil memuat ID publik, nama, instansi, koneksi, ringkasan dan fakta operasional publik. Bukan daftar lengkap; gunakan list_services untuk seluruh katalog.",
+          "Cari kandidat layanan publik dengan peringkat berbobot berdasarkan nama atau kebutuhan warga. Gunakan hanya untuk menemukan layanan yang akan dipilih atau ditawarkan, bukan untuk menjawab pertanyaan prosedur, syarat, berkas, menu, kode, biaya, atau aturan; untuk itu wajib knowledge_search lebih dahulu. Hasil memuat ID publik, nama, instansi, koneksi, ringkasan dan fakta operasional publik. serviceId dan skillId hanya untuk argumen tool; saat menjawab warga sebutkan nama layanan dan instansi, jangan pernah menyalin atau menampilkan ID layanan dalam bentuk apa pun, termasuk [[UUID]]. Untuk informasi katalog jawab tanpa sitasi; penanda [[idKlaim]] hanya boleh berasal dari knowledge_search. Bukan daftar lengkap; gunakan list_services untuk seluruh katalog.",
         parameters: searchParameters,
         execute: searchExecute,
       }),
@@ -869,7 +897,7 @@ export class AgentRuntimeService {
       sdkTool({
         name: "list_services",
         description:
-          "Daftar katalog layanan terbit dengan urutan stabil dan halaman berikutnya. Ikuti cursor sampai nextCursor null sebelum menyatakan daftar lengkap. Jangan memakai daftar ini untuk menyimpulkan niat mengajukan.",
+          "Daftar katalog layanan terbit dengan urutan stabil dan halaman berikutnya. Ikuti cursor sampai nextCursor null sebelum menyatakan daftar lengkap. Jangan memakai daftar ini untuk menyimpulkan niat mengajukan. serviceId dan skillId hanya untuk argumen tool; saat menjawab warga sebutkan nama layanan dan instansi, jangan menyalin atau menampilkan ID layanan dalam bentuk apa pun, termasuk [[UUID]]. Untuk informasi katalog jawab tanpa sitasi; penanda [[idKlaim]] hanya boleh berasal dari knowledge_search.",
         parameters: z
           .object({
             cursor: z.string().trim().min(1).max(80).optional().nullable(),
@@ -968,7 +996,7 @@ export class AgentRuntimeService {
       sdkTool({
         name: "offer_service",
         description:
-          "Tawarkan satu layanan kepada warga menggunakan ID publik dari search_services. Jika ada layanan lain yang sedang aktif, tanyakan apakah warga ingin beralih.",
+          'Tawarkan satu layanan kepada warga menggunakan serviceId publik dari search_services. serviceId dan skillId hanya untuk argumen tool; jangan pernah menyalin atau menampilkan ID layanan dalam bentuk apa pun kepada warga, termasuk [[UUID]]—sebutkan nama layanan dan instansi. Jika ada layanan lain yang sedang aktif, tanyakan apakah warga ingin beralih. Jika tool mengembalikan { ok: false, code: "SERVICE_UNREACHABLE" }, sampaikan kegagalannya kepada warga tanpa kode teknis, sebut layanan yang terdampak dan layanan sebelumnya yang tetap aktif, lalu tawarkan percobaan ulang.',
         parameters: z.object({ serviceId: z.uuid() }).strict(),
         execute: async ({ serviceId }) => {
           if (control.serviceEnded) {
@@ -995,6 +1023,36 @@ export class AgentRuntimeService {
           }
           if (input.activeService?.skillId === entry.skillId) {
             return `[Layanan ${entry.name} sudah aktif. Lanjutkan percakapan layanan ini.]`;
+          }
+          const probe = await this.mcp.probeService(entry);
+          if (!probe.ok) {
+            const failure: ServiceUnavailableResult = {
+              ok: false,
+              code: "SERVICE_UNREACHABLE",
+              serviceName: entry.name,
+              institutionName: entry.institutionName,
+              stage: probe.stage,
+              reason: probe.reason,
+              retryable: probe.retryable,
+            };
+            control.serviceFailure = failure;
+            control.serviceFailurePreviousName = input.activeService?.name ?? null;
+            this.logger.warn(
+              JSON.stringify({
+                event: "service_probe_failed",
+                tool: "offer_service",
+                conversationId: input.conversationId,
+                turnId: input.turnId,
+                serviceName: entry.name,
+                institutionName: entry.institutionName,
+                stage: probe.stage,
+                reason: probe.reason,
+                retryable: probe.retryable,
+                technicalCode: probe.technicalCode,
+              }),
+            );
+            this.emitTool(sink, "offer_service", "failed");
+            return JSON.stringify(failure);
           }
           try {
             const offer = await this.services.createOffer({
@@ -2116,6 +2174,58 @@ export class AgentRuntimeService {
     return entry.description;
   }
 
+  private serviceFailureFallback(
+    failure: ServiceUnavailableResult,
+    previousServiceName: string | null,
+  ): string {
+    const base = `Layanan **${failure.serviceName}** dari ${failure.institutionName} sedang tidak dapat dijangkau, jadi aktivasi belum berhasil dan formulir belum dapat dibuka.`;
+    const previous = previousServiceName ? ` Layanan ${previousServiceName} tetap aktif.` : "";
+    return `${base}${previous} Jika Anda ingin saya mencoba lagi, ketik “coba lagi”.`;
+  }
+
+  private async composeServiceFailureAnswer(input: {
+    failure: ServiceUnavailableResult;
+    previousServiceName: string | null;
+    signal: AbortSignal;
+  }): Promise<string> {
+    const fallback = this.serviceFailureFallback(input.failure, input.previousServiceName);
+    try {
+      const agent = new Agent({
+        name: "gov-service-unavailable",
+        model: govAgentModelInstance(),
+        instructions: [
+          "Susun satu jawaban bahasa Indonesia yang ramah dan singkat kepada warga.",
+          "Sebutkan nama layanan dan instansi yang terdampak.",
+          "Jelaskan bahwa aktivasi layanan belum berhasil dan formulir belum dapat dibuka.",
+          input.previousServiceName
+            ? `Sebutkan bahwa layanan ${input.previousServiceName} tetap aktif dan tidak berubah.`
+            : "",
+          "Jika layanan dapat dicoba ulang, tawarkan warga mengetik “coba lagi” untuk mencoba lagi. Jangan menjanjikan waktu pemulihan dan jangan mengulang tool otomatis.",
+          "Jangan sebutkan kode SERVICE_UNREACHABLE, reason, stage, nama koneksi, kredensial, ID layanan, UUID, atau penanda [[...]]. Jangan mengklaim formulir, draf, atau pengajuan sudah dibuat atau dikirim.",
+          "Contoh: Layanan **Permohonan Informasi** dari PPID sedang tidak dapat dijangkau, jadi saya belum bisa membuka formulirnya. Jika Anda ingin saya mencoba lagi, ketik “coba lagi”.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      });
+      const result = await run(
+        agent,
+        JSON.stringify({
+          kegagalan: input.failure,
+          layananSebelumnya: input.previousServiceName ?? null,
+        }),
+        {
+          maxTurns: 1,
+          signal: AbortSignal.any([input.signal, AbortSignal.timeout(8_000)]),
+        },
+      );
+      const text = typeof result.finalOutput === "string" ? result.finalOutput.trim() : "";
+      if (text.length > 0) return text;
+    } catch {
+      // Fall through to the deterministic safe answer below.
+    }
+    return fallback;
+  }
+
   private promptState(
     prompt: PromptDescriptor,
     operationId: string | null,
@@ -2623,6 +2733,8 @@ export class AgentRuntimeService {
     let gate: GateState = savedGate;
     let publicState: PublicWorkflowState = "active";
     let assistantText = "";
+    let rawUuidCount = 0;
+    let rawBracketUuidCount = 0;
     let citations: Citation[] = [];
     let failed = false;
     let failureCode: string | null = null;
@@ -2759,13 +2871,108 @@ export class AgentRuntimeService {
         const previousName = activeService?.name ?? null;
         const offeredSkillId =
           gate.pendingPrompt?.kind === "service_offer" ? gate.pendingPrompt.serviceId : null;
-        const result = await this.services.decide({
-          conversationId: input.conversationId,
-          offerId: currentTurn.offerId,
-          accepted: currentTurn.accepted,
-        });
+        let result: ServiceDecision | null = null;
+        let activationFailure: ServiceUnavailableResult | null = null;
+        let failureSkillId: string | null = null;
+
+        if (currentTurn.accepted) {
+          const offer = await this.services.loadOfferForDecision(
+            input.conversationId,
+            currentTurn.offerId,
+          );
+          const probeValid =
+            offer !== null &&
+            offer.state === "pending" &&
+            offer.expiresAt.getTime() > Date.now() &&
+            offer.activationVersion === activationVersion &&
+            serviceState.activationVersion === activationVersion;
+          if (offer && probeValid) {
+            let probe:
+              | { ok: true }
+              | {
+                  ok: false;
+                  reason: string;
+                  stage: string;
+                  retryable: boolean;
+                  technicalCode: string;
+                };
+            if (!offer.connectionId) {
+              probe = {
+                ok: false,
+                reason: "publication_changed",
+                stage: "connection",
+                retryable: false,
+                technicalCode: "CONNECTION_MISSING",
+              };
+            } else {
+              const entry = await this.skills.loadEntry({
+                agentId: agent.id,
+                institutionId: conversation.institution_id,
+                skillId: offer.skillId,
+                expectedConnectionId: offer.connectionId,
+                expectedRevisionId: null,
+                expectedRevision: offer.skillRevision,
+                expectedDigest: offer.digest,
+              });
+              probe = entry
+                ? await this.mcp.probeService(entry)
+                : {
+                    ok: false,
+                    reason: "publication_changed",
+                    stage: "connection",
+                    retryable: false,
+                    technicalCode: "SERVICE_PUBLICATION_CHANGED",
+                  };
+            }
+            if (!probe.ok) {
+              const failure: ServiceUnavailableResult = {
+                ok: false,
+                code: "SERVICE_UNREACHABLE",
+                serviceName: offer.serviceName,
+                institutionName: offer.institution,
+                stage: probe.stage,
+                reason: probe.reason,
+                retryable: probe.retryable,
+              };
+              this.logger.warn(
+                JSON.stringify({
+                  event: "service_probe_failed",
+                  tool: "service_selection",
+                  conversationId: input.conversationId,
+                  turnId,
+                  serviceName: offer.serviceName,
+                  institutionName: offer.institution,
+                  stage: probe.stage,
+                  reason: probe.reason,
+                  retryable: probe.retryable,
+                  technicalCode: probe.technicalCode,
+                }),
+              );
+              const closed = await this.services.markOfferUnavailable({
+                conversationId: input.conversationId,
+                offerId: currentTurn.offerId,
+                activationVersion: offer.activationVersion,
+              });
+              result = closed;
+              if (closed.outcome === "unavailable") {
+                activationFailure = failure;
+                failureSkillId = offer.skillId;
+                control.serviceFailure = failure;
+                control.serviceFailurePreviousName = previousName;
+              }
+            }
+          }
+        }
+        if (!result) {
+          result = await this.services.decide({
+            conversationId: input.conversationId,
+            offerId: currentTurn.offerId,
+            accepted: currentTurn.accepted,
+          });
+        }
         const planSkillId =
           offeredSkillId ??
+          failureSkillId ??
           result.state.active?.skillId ??
           result.state.pendingOffer?.skillId ??
           null;
@@ -2838,10 +3045,19 @@ export class AgentRuntimeService {
             : `Tawaran ${offeredName ?? "layanan"} sudah kedaluwarsa. Silakan cari layanan kembali.`;
           userMessageText = "Keputusan pemilihan layanan kedaluwarsa.";
         } else if (result.outcome === "unavailable") {
-          assistantText = activeService
-            ? `Layanan ${offeredName ?? "yang ditawarkan"} sudah berubah atau tidak tersedia. Layanan ${activeService.name} tetap aktif.`
-            : `Layanan ${offeredName ?? "yang ditawarkan"} sudah berubah atau tidak tersedia. Silakan cari layanan kembali.`;
-          userMessageText = "Pemilihan layanan tidak tersedia.";
+          if (activationFailure) {
+            assistantText = await this.composeServiceFailureAnswer({
+              failure: activationFailure,
+              previousServiceName: previousName,
+              signal: input.signal,
+            });
+            userMessageText = "Setujui pemilihan layanan.";
+          } else {
+            assistantText = activeService
+              ? `Layanan ${offeredName ?? "yang ditawarkan"} sudah berubah atau tidak tersedia. Layanan ${activeService.name} tetap aktif.`
+              : `Layanan ${offeredName ?? "yang ditawarkan"} sudah berubah atau tidak tersedia. Silakan cari layanan kembali.`;
+            userMessageText = "Pemilihan layanan tidak tersedia.";
+          }
         } else {
           assistantText = activeService
             ? `Keputusan ini sudah tidak berlaku. Layanan ${activeService.name} tetap aktif.`
@@ -3197,6 +3413,15 @@ export class AgentRuntimeService {
           sink,
           control,
         });
+        // Diagnostic only: count service UUIDs in the raw model answer before
+        // citation processing. Never stored or returned to the citizen.
+        const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+        rawUuidCount = (assistantText.match(uuidPattern) ?? []).length;
+        rawBracketUuidCount = (
+          assistantText.match(
+            /\[\[\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*\]\]/gi,
+          ) ?? []
+        ).length;
         publicState = control.publicState ?? "active";
         if (!control.pendingPrompt && gate.pendingPrompt) {
           publicState = publicStateForPrompt(gate.pendingPrompt);
@@ -3212,6 +3437,14 @@ export class AgentRuntimeService {
             control.operationId,
             await this.operations.active(input.conversationId, activeService?.skillId ?? null),
           );
+        } else if (control.serviceFailure) {
+          citations = [];
+          if (!assistantText.trim()) {
+            assistantText = this.serviceFailureFallback(
+              control.serviceFailure,
+              control.serviceFailurePreviousName,
+            );
+          }
         } else if (control.knowledgeResults.length > 0) {
           const assembled = this.assembleKnowledgeAnswer(assistantText, control.knowledgeResults);
           assistantText = assembled.text;
@@ -3230,7 +3463,22 @@ export class AgentRuntimeService {
 
       if (control.mutationResult?.status === "unknown") publicState = "handoff";
     } catch (error) {
-      if (error instanceof MaxTurnsExceededError) {
+      if (
+        control.serviceFailure &&
+        !(error instanceof Error && (error.name === "AbortError" || input.signal.aborted))
+      ) {
+        this.logger.warn(
+          `Turn ${turnId} model answer failed after service probe failure; using safe fallback.`,
+        );
+        failed = false;
+        failureCode = null;
+        publicState = control.publicState ?? "active";
+        citations = [];
+        assistantText = this.serviceFailureFallback(
+          control.serviceFailure,
+          control.serviceFailurePreviousName,
+        );
+      } else if (error instanceof MaxTurnsExceededError) {
         failed = true;
         failureCode = "TOOL_LIMIT_REACHED";
         publicState = "failed";
@@ -3403,6 +3651,7 @@ export class AgentRuntimeService {
         event: "agent_turn_trace",
         correlationId: trace.correlationId,
         turnId: trace.turnId,
+        conversationId: input.conversationId,
         inputType: trace.inputType,
         tools: trace.tools,
         rejectionCodes: trace.rejections,
@@ -3416,6 +3665,8 @@ export class AgentRuntimeService {
             spacesUsed: control.knowledgeBudget.spaces.size,
           },
         },
+        rawAnswerUuidCount: rawUuidCount,
+        rawAnswerBracketUuidCount: rawBracketUuidCount,
         finalState: publicState,
         failed,
         failureCode,

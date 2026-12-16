@@ -64,6 +64,264 @@ const HEALTH_TIMEOUT_MS = 10_000;
 const CALL_TIMEOUT_MS = 30_000;
 const MAX_SKILLS = 50;
 
+export type ServiceProbeStage = "connection" | "tools_list" | "resources_list" | "resource_read";
+
+export type ServiceProbeReason =
+  "network" | "timeout" | "permission" | "publication_changed" | "invalid_resource";
+
+export type ServiceProbeFailure = {
+  reason: ServiceProbeReason;
+  stage: ServiceProbeStage;
+  retryable: boolean;
+  technicalCode: string;
+};
+
+export type ServiceProbeResult = { ok: true } | ({ ok: false } & ServiceProbeFailure);
+
+const TIMEOUT_CODES = new Set([
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "MCP_DNS_TIMEOUT",
+]);
+
+const NETWORK_CODES = new Set([
+  "ENOTFOUND",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EAI_AGAIN",
+  "EPIPE",
+  "UND_ERR_SOCKET",
+  "MCP_DNS",
+  "ABORT_ERR",
+]);
+
+function errorChain(error: unknown): Array<Record<string, unknown>> {
+  const chain: Array<Record<string, unknown>> = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current; depth += 1) {
+    if (typeof current !== "object") break;
+    const entry = current as Record<string, unknown>;
+    if (chain.includes(entry)) break;
+    chain.push(entry);
+    current = entry.cause;
+  }
+  return chain;
+}
+
+function stringField(entry: Record<string, unknown>, key: string): string | null {
+  const value = entry[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function numberField(entry: Record<string, unknown>, key: string): number | null {
+  const value = entry[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Classify a direct MCP probe failure using only stable codes and statuses.
+ * Never return provider messages or endpoints to the model: those can contain
+ * internal hostnames and are kept out of the citizen-facing flow.
+ */
+export function classifyServiceProbeError(
+  error: unknown,
+  stage: ServiceProbeStage,
+): ServiceProbeFailure {
+  const chain = errorChain(error);
+  const codes = chain.flatMap((entry) => {
+    const code = stringField(entry, "code");
+    const name = stringField(entry, "name");
+    const message = stringField(entry, "message");
+    return [code, name, message].filter((value): value is string => value !== null);
+  });
+  const technicalCode =
+    chain.map((entry) => stringField(entry, "code")).find((value) => value !== null) ??
+    (error instanceof Error && error.name ? error.name : "UNKNOWN");
+
+  if (
+    chain.some((entry) => {
+      const status = numberField(entry, "status") ?? numberField(entry, "statusCode");
+      return status === 401 || status === 403;
+    }) ||
+    codes.some(
+      (code) =>
+        code === "CLIENT_HTTP_AUTHENTICATION" ||
+        code === "MCP_AUTHENTICATION_FAILED" ||
+        code === "MCP_UNAUTHORIZED" ||
+        code === "MCP_FORBIDDEN",
+    )
+  ) {
+    return { reason: "permission", stage, retryable: false, technicalCode };
+  }
+
+  if (
+    codes.some(
+      (code) =>
+        TIMEOUT_CODES.has(code.toUpperCase()) ||
+        /timeout/i.test(code) ||
+        /timed out/i.test(code) ||
+        /aborted/i.test(code),
+    ) ||
+    (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
+  ) {
+    return { reason: "timeout", stage, retryable: true, technicalCode };
+  }
+
+  if (codes.some((code) => NETWORK_CODES.has(code.toUpperCase()) || /fetch failed/i.test(code))) {
+    return { reason: "network", stage, retryable: true, technicalCode };
+  }
+
+  // A syntactically valid endpoint that rejects the request, or a tool list
+  // that no longer contains the published toolset, is a publication change.
+  if (stage === "connection" || stage === "tools_list" || stage === "resources_list") {
+    return { reason: "publication_changed", stage, retryable: false, technicalCode };
+  }
+  return { reason: "invalid_resource", stage, retryable: false, technicalCode };
+}
+
+/**
+ * Probe an institution MCP connection without running any tool call. The
+ * probe verifies the published toolset through tools/list and, for form
+ * services, that the published UI resource can be listed and read.
+ */
+export async function probeServiceEndpoint(
+  connection: McpConnectionSecret,
+  key: Buffer,
+  input: { requiredTools: string[]; uiResourceUri: string | null },
+  options: { timeoutMs?: number } = {},
+): Promise<ServiceProbeResult> {
+  const timeout = options.timeoutMs ?? HEALTH_TIMEOUT_MS;
+  let stage: ServiceProbeStage = "connection";
+  let prepared: Awaited<ReturnType<typeof prepareMcpEndpoint>> | null = null;
+  let client: Client | null = null;
+  let transport: StreamableHTTPClientTransport | null = null;
+  try {
+    prepared = await prepareMcpEndpoint(
+      connection.endpoint,
+      mcpEndpointOptions(connection.referenceAdapter, timeout),
+    );
+    const bearer =
+      connection.authType === "bearer_token" &&
+      connection.encryptedCredential &&
+      connection.credentialIv &&
+      connection.credentialTag
+        ? decryptCredential(
+            {
+              ciphertext: connection.encryptedCredential,
+              iv: connection.credentialIv,
+              tag: connection.credentialTag,
+            },
+            key,
+          )
+        : undefined;
+    transport = new StreamableHTTPClientTransport(prepared.endpoint, {
+      fetch: prepared.fetch,
+      requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
+      reconnectionOptions: {
+        maxRetries: 0,
+        initialReconnectionDelay: 1000,
+        maxReconnectionDelay: 1000,
+        reconnectionDelayGrowFactor: 1,
+      },
+    });
+    client = new Client(
+      { name: "govagent-platform-api-probe", version: "0.1.0" },
+      { versionNegotiation: { mode: "auto" } },
+    );
+    await client.connect(transport, { timeout });
+
+    stage = "tools_list";
+    const listed = await client.listTools();
+    const available = new Set(listed.tools.map((tool) => tool.name));
+    for (const required of input.requiredTools) {
+      if (!available.has(required)) {
+        return {
+          ok: false,
+          reason: "publication_changed",
+          stage: "tools_list",
+          retryable: false,
+          technicalCode: "TOOL_NOT_PUBLISHED",
+        };
+      }
+    }
+
+    if (input.uiResourceUri) {
+      if (!input.uiResourceUri.startsWith("ui://") || input.uiResourceUri.length > 2_048) {
+        return {
+          ok: false,
+          reason: "invalid_resource",
+          stage: "resources_list",
+          retryable: false,
+          technicalCode: "RESOURCE_URI_INVALID",
+        };
+      }
+      stage = "resources_list";
+      const resources = await client.listResources();
+      if (!resources.resources.some((resource) => resource.uri === input.uiResourceUri)) {
+        return {
+          ok: false,
+          reason: "invalid_resource",
+          stage: "resources_list",
+          retryable: false,
+          technicalCode: "RESOURCE_NOT_LISTED",
+        };
+      }
+      stage = "resource_read";
+      const read = await client.readResource({ uri: input.uiResourceUri });
+      const content = read.contents.find(
+        (entry): entry is { uri: string; text: string; mimeType?: string } =>
+          "text" in entry && typeof entry.text === "string",
+      );
+      if (!content) {
+        return {
+          ok: false,
+          reason: "invalid_resource",
+          stage: "resource_read",
+          retryable: false,
+          technicalCode: "RESOURCE_MISSING",
+        };
+      }
+      if (content.text.trim().length === 0) {
+        return {
+          ok: false,
+          reason: "invalid_resource",
+          stage: "resource_read",
+          retryable: false,
+          technicalCode: "RESOURCE_EMPTY",
+        };
+      }
+      if (content.mimeType && !content.mimeType.toLowerCase().includes("html")) {
+        return {
+          ok: false,
+          reason: "invalid_resource",
+          stage: "resource_read",
+          retryable: false,
+          technicalCode: "RESOURCE_TYPE_INVALID",
+        };
+      }
+      if (Buffer.byteLength(content.text, "utf8") > 512 * 1024) {
+        return {
+          ok: false,
+          reason: "invalid_resource",
+          stage: "resource_read",
+          retryable: false,
+          technicalCode: "RESOURCE_TOO_LARGE",
+        };
+      }
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, ...classifyServiceProbeError(error, stage) };
+  } finally {
+    await client?.close().catch(() => undefined);
+    await prepared?.close().catch(() => undefined);
+  }
+}
+
 const skillListSchema = z.object({
   skills: z
     .array(

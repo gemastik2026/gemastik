@@ -5,7 +5,12 @@ import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
 import type { AppConfig } from "../../config/configuration";
 import { decryptCredential } from "../../mcp/mcp.crypto";
-import { callTool, type McpConnectionSecret } from "../../mcp/mcp.gateway";
+import {
+  callTool,
+  probeServiceEndpoint,
+  type McpConnectionSecret,
+  type ServiceProbeResult,
+} from "../../mcp/mcp.gateway";
 import {
   META_OPERATION_CLASS,
   operationClassSchema,
@@ -19,6 +24,7 @@ import {
   type ReviewMetadata,
 } from "./service-contract";
 import { readFormContract, readFormUiResource, type FormContract } from "./form-contract";
+import type { SkillCatalogEntry } from "./skill-runtime";
 
 type ConnectionRow = {
   id: string;
@@ -458,6 +464,62 @@ export class AgentMcpLoader {
     args: Record<string, unknown>,
   ): Promise<unknown> {
     return callTool(connection.secret, this.key, name, args);
+  }
+
+  /**
+   * Directly verify the connection and published toolset of a service before
+   * it is offered or activated. No institution tool is executed, and stored
+   * health status is intentionally ignored.
+   */
+  async probeService(
+    entry: SkillCatalogEntry,
+    options: { timeoutMs?: number } = {},
+  ): Promise<ServiceProbeResult> {
+    if (!entry.connectionId) {
+      return {
+        ok: false,
+        reason: "publication_changed",
+        stage: "connection",
+        retryable: false,
+        technicalCode: "CONNECTION_MISSING",
+      };
+    }
+    const connections = await this.load(null, [entry.connectionId]);
+    const connection = connections.find((candidate) => candidate.id === entry.connectionId);
+    if (!connection) {
+      return {
+        ok: false,
+        reason: "publication_changed",
+        stage: "connection",
+        retryable: false,
+        technicalCode: "CONNECTION_NOT_PUBLISHED",
+      };
+    }
+    const restricted = restrictConnectionTools([connection], entry.tools).find(
+      (candidate) => candidate.id === entry.connectionId,
+    );
+    if (!restricted) {
+      return {
+        ok: false,
+        reason: "publication_changed",
+        stage: "tools_list",
+        retryable: false,
+        technicalCode: "TOOLS_NOT_PUBLISHED",
+      };
+    }
+    const uiResourceUri =
+      restricted.tools
+        .map((tool) => tool.formUiResource)
+        .find((uri): uri is string => typeof uri === "string" && uri.length > 0) ?? null;
+    return probeServiceEndpoint(
+      connection.secret,
+      this.key,
+      {
+        requiredTools: entry.tools.map((permission) => permission.toolName),
+        uiResourceUri,
+      },
+      options,
+    );
   }
 
   credentialKey(): Buffer {

@@ -50,10 +50,26 @@ vi.mock("@modelcontextprotocol/client", () => ({
       });
     }
     listResources() {
-      return Promise.resolve({ resources: [] });
+      return Promise.resolve({
+        resources: [
+          {
+            uri: "ui://ppid/permohonan-informasi.html",
+            name: "Formulir",
+            mimeType: "text/html;profile=mcp-app",
+          },
+        ],
+      });
     }
     readResource() {
-      return Promise.resolve({ contents: [] });
+      return Promise.resolve({
+        contents: [
+          {
+            uri: "ui://ppid/permohonan-informasi.html",
+            mimeType: "text/html;profile=mcp-app",
+            text: "<!doctype html><html><body>Formulir</body></html>",
+          },
+        ],
+      });
     }
     callTool() {
       return Promise.resolve({
