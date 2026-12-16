@@ -4,14 +4,11 @@ import { z } from "zod";
 
 export const PPID_INFORMATION_SKILL_URI = "skill://ppid/permohonan-informasi/SKILL.md";
 export const PPID_OBJECTION_SKILL_URI = "skill://ppid/keberatan-informasi/SKILL.md";
-export const PPID_PUBLIC_INFORMATION_SKILL_URI = "skill://ppid/informasi-publik/SKILL.md";
 export const PPID_STATUS_SKILL_URI = "skill://ppid/status-ppid/SKILL.md";
 const PPID_INFORMATION_REFERENCE_URI =
   "skill://ppid/permohonan-informasi/references/alur-pengajuan.md";
 const PPID_OBJECTION_REFERENCE_URI =
   "skill://ppid/keberatan-informasi/references/alur-keberatan.md";
-const PPID_PUBLIC_INFORMATION_REFERENCE_URI =
-  "skill://ppid/informasi-publik/references/pencarian-arsip.md";
 const PPID_STATUS_REFERENCE_URI = "skill://ppid/status-ppid/references/pelacakan.md";
 
 const informationSkill = `# Permohonan Informasi PPID
@@ -22,15 +19,18 @@ Bojonegoro. Panduan ini milik MCP PPID; platform hanya memuat dan menampilkan
 isinya.
 
 ## Pemicu
-- Mau minta salinan laporan anggaran atau dokumen resmi
-- Ingin mengajukan permohonan informasi resmi, bukan sekadar mencari arsip
+- Mau mengajukan permohonan informasi resmi
+- Ingin meminta salinan laporan anggaran atau dokumen resmi melalui PPID
 - Menanyakan syarat permohonan informasi PPID
 
 ## Batas layanan
-- Bedakan pencarian arsip publik dari permohonan resmi. Jika warga hanya mencari
-  arsip, gunakan layanan informasi publik yang terpisah.
+- Untuk mencari dokumen yang sudah dipublikasikan, gunakan alur pengetahuan
+  (knowledge_search) yang tersedia di platform. Jangan menganggap layanan ini
+  sebagai pencarian arsip atau statistik.
 - Layanan ini untuk pengajuan permohonan, bukan pengecekan status. Status
   ditangani layanan status PPID terpisah.
+- Tawarkan pengajuan resmi hanya jika maksud warga mendukung pengajuan dan
+  layanan tersedia di katalog.
 - Jangan meminta unggahan atau memulai pengajuan hanya karena warga bertanya.
 
 ## Langkah percakapan
@@ -137,41 +137,6 @@ Panduan ini milik MCP PPID.
 Baca \`references/alur-keberatan.md\`.
 `;
 
-const publicInformationSkill = `# Informasi Publik PPID
-
-## Peran
-Bantu warga mencari arsip informasi publik yang sudah dipublikasikan PPID.
-Layanan ini hanya membaca arsip dan statistik; tidak membuat permohonan.
-
-## Pemicu
-- Ada arsip laporan anggaran?
-- Mencari informasi publik yang sudah dipublikasikan
-- Menanyakan statistik layanan informasi PPID
-
-## Batas layanan
-- Layanan ini tidak membuat draf dan tidak mengirim permohonan.
-- Bedakan arsip publik dari permohonan resmi. Jika arsip kosong atau warga ingin
-  dokumen yang belum dipublikasikan, tawarkan layanan permohonan informasi secara
-  terpisah dan minta persetujuan warga sebelum beralih.
-- Jangan menampilkan data pribadi dari arsip.
-
-## Urutan
-1. Panggil ppid.search_public_information dengan kata kunci kebutuhan warga.
-2. Panggil ppid.get_service_statistics bila warga meminta ringkasan statistik.
-3. Tampilkan judul, tahun, dan status arsip apa adanya.
-4. Jika hasil kosong, jelaskan arsip tidak ditemukan lalu tawarkan permohonan
-   informasi jika relevan. Jangan mengarang arsip atau nomor tiket.
-5. Untuk status permohonan atau keberatan, gunakan layanan status PPID terpisah.
-
-## Hasil
-- Hasil kosong: tidak ada arsip yang cocok.
-- Gangguan instansi: sampaikan layanan sedang bermasalah dan dapat dicoba ulang.
-- Jangan memakai tool pengajuan dari layanan baca ini.
-
-## Rujukan
-Baca \`references/pencarian-arsip.md\`.
-`;
-
 const statusSkill = `# Status PPID
 
 ## Peran
@@ -229,9 +194,11 @@ idempotency key yang sama dan menampilkan status belum pasti sampai PPID
 mengembalikan hasil.
 
 ## Contoh
-- Warga: "Mau minta salinan laporan anggaran" — Agen: bedakan arsip publik dari
-  permohonan resmi, lalu tawarkan permohonan informasi bila warga ingin dokumen
-  resmi.
+- Warga: "Apakah ada arsip laporan anggaran 2025?" — Agen: cari dokumen melalui
+  alur pengetahuan; jangan otomatis membuka permohonan resmi.
+- Warga: "Saya ingin mengajukan permohonan salinan laporan anggaran 2025" —
+  Agen: tawarkan Permohonan Informasi hanya jika maksud warga mendukung
+  pengajuan resmi dan layanan tersedia di katalog.
 - Warga: "Syaratnya apa?" — Agen: jelaskan KTP wajib dan TOR diperlukan untuk tujuan tertentu; jangan
   meminta unggahan sebelum warga menyatakan ingin mengajukan.
 - Warga: "Pakai TOR yang tadi" — Agen: tampilkan nama berkas dan penerima,
@@ -257,17 +224,6 @@ opsional -> izin berbagi -> review -> konfirmasi -> nomor tiket keberatan.
 
 ## Batas sumber
 Jangka waktu penyelesaian keberatan tidak tercantum dalam katalog ini.
-`;
-
-const publicInformationReference = `# Pencarian arsip PPID
-
-Gunakan ppid.search_public_information untuk arsip yang sudah dipublikasikan.
-Gunakan ppid.get_service_statistics untuk ringkasan agregat.
-
-## Hasil kosong
-Sampaikan arsip tidak ditemukan. Jika kebutuhan warga memerlukan dokumen resmi,
-tawarkan permohonan informasi sebagai layanan terpisah dan tunggu persetujuan
-warga sebelum beralih. Jangan mengarang arsip atau nomor tiket.
 `;
 
 const statusReference = `# Pelacakan status PPID
@@ -331,7 +287,7 @@ export const PPID_SKILLS: PpidSkill[] = [
     uri: PPID_INFORMATION_SKILL_URI,
     name: "Permohonan Informasi",
     description:
-      "Permohonan informasi publik PPID resmi, permintaan salinan laporan anggaran atau dokumen pemerintah. Bedakan dari pencarian arsip publik. Menampilkan KTP wajib dan TOR opsional. Bukan pelacakan status.",
+      "Permohonan informasi publik PPID resmi, permintaan salinan laporan anggaran atau dokumen pemerintah. Menampilkan KTP wajib dan TOR opsional. Bukan pelacakan status.",
     instructions: informationSkill,
     digest: digest(informationSkill),
     publicMetadata: {
@@ -409,27 +365,6 @@ export const PPID_SKILLS: PpidSkill[] = [
     },
     resources: [
       resource(PPID_OBJECTION_REFERENCE_URI, "references/alur-keberatan.md", objectionReference),
-    ],
-  },
-  {
-    uri: PPID_PUBLIC_INFORMATION_SKILL_URI,
-    name: "Informasi Publik",
-    description:
-      "Cari arsip informasi publik PPID dan statistik layanan: ada arsip laporan anggaran, dokumen yang sudah dipublikasikan, atau ringkasan jumlah permohonan. Jika arsip kosong, tawarkan permohonan resmi. Nol transaksi pengajuan.",
-    instructions: publicInformationSkill,
-    digest: digest(publicInformationSkill),
-    publicMetadata: {
-      summary:
-        "Pencarian arsip informasi publik PPID yang sudah dipublikasikan dan statistik layanan agregat. Tidak membuat permohonan atau transaksi.",
-      kind: "read",
-      operations: ["mencari arsip publik", "menampilkan statistik layanan"],
-    },
-    resources: [
-      resource(
-        PPID_PUBLIC_INFORMATION_REFERENCE_URI,
-        "references/pencarian-arsip.md",
-        publicInformationReference,
-      ),
     ],
   },
   {

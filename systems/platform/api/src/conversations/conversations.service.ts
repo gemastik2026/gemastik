@@ -187,18 +187,17 @@ export class ConversationsService {
             and t.capability_metadata->'gov.gemastik/mcpApp' is not null
             and t.capability_metadata->'gov.gemastik/mcpApp'->>'skillUri' = sr.uri
             and t.capability_metadata->'gov.gemastik/mcpApp'->>'openerTool' = t.name
-            and t.capability_metadata->'gov.gemastik/mcpApp'->>'view' in ('search', 'status')
+            and t.capability_metadata->'gov.gemastik/mcpApp'->>'view' = 'status'
           limit 1`,
         [skillId],
       )
       .catch(() => []);
     const app = rows.at(0)?.app;
     if (!app) return null;
-    const view = app.view;
-    if (view !== "search" && view !== "status") return null;
+    if (app.view !== "status") return null;
     if (typeof app.openerTool !== "string" || typeof app.resourceUri !== "string") return null;
     return {
-      view,
+      view: "status",
       openerTool: app.openerTool,
       resourceUri: app.resourceUri,
       title,
@@ -279,9 +278,32 @@ export class ConversationsService {
       [conversationId],
     );
     const pendingPrompt = snapshot[0]?.gate_state?.pendingPrompt;
-    const serviceState = await this.services.loadState(conversationId);
+    let serviceState = await this.services.loadState(conversationId);
+    let revoked = false;
+    if (serviceState.active) {
+      const entry = await this.skills.loadEntry({
+        agentId: conversation.agent_id,
+        institutionId: conversation.institution_id,
+        skillId: serviceState.active.skillId,
+        expectedConnectionId: serviceState.active.connectionId,
+        expectedRevisionId: serviceState.active.connectionId
+          ? null
+          : serviceState.active.revisionId,
+        expectedRevision: serviceState.active.revision,
+        expectedDigest: serviceState.active.digest,
+      });
+      if (!entry) {
+        revoked = true;
+        await this.services.end(conversationId, "revoked").catch(() => undefined);
+        serviceState = await this.services.loadState(conversationId).catch(() => ({
+          active: null,
+          pendingOffer: null,
+          activationVersion: serviceState.activationVersion + 1,
+        }));
+      }
+    }
     const savedPrompt =
-      pendingPrompt && typeof pendingPrompt === "object"
+      !revoked && pendingPrompt && typeof pendingPrompt === "object"
         ? (pendingPrompt as ConversationView["prompt"])
         : null;
     const restoredPrompt = serviceState.pendingOffer

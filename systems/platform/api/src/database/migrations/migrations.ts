@@ -392,6 +392,20 @@ export class ServiceOfferUnavailable1700000000022 implements MigrationInterface 
   }
 }
 
+export class McpPublicationRevisionValidation1700000000023 implements MigrationInterface {
+  name = "McpPublicationRevisionValidation1700000000023";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0023-mcp-publication-revision-validation.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(
+      new Error("Restoring publication without revision cleanup is not reversible."),
+    );
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -415,4 +429,5 @@ export const migrations = [
   RoutingContractsCatalog1700000000020,
   TurnIdempotency1700000000021,
   ServiceOfferUnavailable1700000000022,
+  McpPublicationRevisionValidation1700000000023,
 ];

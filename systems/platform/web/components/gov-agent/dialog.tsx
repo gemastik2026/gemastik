@@ -200,7 +200,7 @@ export function GovAgentDialog({
   const readApp = conversation?.mcpApp ?? null;
   const hasPanel = hasForm || Boolean(readApp);
   const effectiveView = hasPanel ? view : "chat";
-  const panelLabel = hasForm ? "Formulir" : readApp?.view === "search" ? "Informasi" : "Status";
+  const panelLabel = hasForm ? "Formulir" : "Status";
 
   function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;

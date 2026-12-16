@@ -9,19 +9,19 @@ masing-masing instansi dan tidak membutuhkan server terpisah.
 
 ## Komponen
 
-| Sumber                     | Kegunaan                                     |
-| -------------------------- | -------------------------------------------- |
-| [Kontrak](src/contract.ts) | Bentuk data yang dipakai aplikasi            |
-| [Server](src/server.ts)    | Registrasi resource dan tool MCP             |
-| [UI](src/ui.ts)            | Akses ke tampilan yang sudah dikemas         |
-| [Browser](src/browser/)    | Implementasi formulir, status, dan pencarian |
+| Sumber                     | Kegunaan                             |
+| -------------------------- | ------------------------------------ |
+| [Kontrak](src/contract.ts) | Bentuk data yang dipakai aplikasi    |
+| [Server](src/server.ts)    | Registrasi resource dan tool MCP     |
+| [UI](src/ui.ts)            | Akses ke tampilan yang sudah dikemas |
+| [Browser](src/browser/)    | Implementasi formulir dan status     |
 
 ## Build dan pengujian
 
 Setelah memasang dependensi, jalankan dari root repositori. Jalankan
 `build:ui` ketika mengubah tampilan. [Skrip build](scripts/build-ui.mjs)
-membuat ulang `src/ui-generated.ts` dari tiga entry HTML. Jangan menyunting
-berkas hasil generasi secara manual.
+membuat ulang `src/ui-generated.ts` dari dua entry HTML (formulir dan status).
+Jangan menyunting berkas hasil generasi secara manual.
 
 ```sh
 npm run build:ui --workspace @gemastik/mcp-apps

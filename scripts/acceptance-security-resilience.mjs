@@ -87,17 +87,22 @@ async function createConversation() {
   };
 }
 
-async function activate(conversationId, db, skillUri) {
+async function activate(conversationId, db, skillUri, endpointPattern = "%ppid-mcp-server%") {
   const connection = (
-    await db.query(
-      `select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`,
-    )
+    await db.query(`select id, name from public.mcp_connections where endpoint ilike $1 limit 1`, [
+      endpointPattern,
+    ])
   ).rows[0];
   const skill = (
     await db.query(
-      `select id, revision, digest, name from public.mcp_skills
-        where connection_id = $1 and uri = $2 and is_active
-        order by revision desc limit 1`,
+      `select s.id, sr.revision, sr.digest, sr.name
+         from public.mcp_skills s
+         join public.mcp_connections c on c.id = s.connection_id
+         join public.mcp_skill_revisions sr
+           on sr.skill_id = s.id and sr.revision = c.published_revision
+        where s.connection_id = $1 and sr.uri = $2
+          and s.is_active and not s.admin_disabled
+        order by sr.revision desc limit 1`,
       [connection.id, skillUri],
     )
   ).rows[0];
@@ -107,7 +112,7 @@ async function activate(conversationId, db, skillUri) {
        conversation_id, active_skill_id, active_revision_id, active_connection_id,
        active_skill_name, active_institution_name, active_skill_revision,
        active_digest, activation_version
-     ) values ($1, $2, $2, $3, $4, 'PPID', $5, $6, 1)
+     ) values ($1, $2, $2, $3, $4, $5, $6, $7, 1)
      on conflict (conversation_id) do update set
        active_skill_id = excluded.active_skill_id,
        active_revision_id = excluded.active_revision_id,
@@ -118,7 +123,15 @@ async function activate(conversationId, db, skillUri) {
        active_digest = excluded.active_digest,
        activation_version = 1,
        updated_at = now()`,
-    [conversationId, skill.id, connection.id, skill.name, skill.revision, skill.digest],
+    [
+      conversationId,
+      skill.id,
+      connection.id,
+      skill.name,
+      connection.name,
+      skill.revision,
+      skill.digest,
+    ],
   );
 }
 
@@ -169,13 +182,14 @@ try {
   const ticket = await createTicket();
   const first = await createConversation();
   const second = await createConversation();
-  const searchOnly = await createConversation();
+  const otherReadSkill = await createConversation();
   await activate(first.conversation.conversationId, db, "skill://ppid/status-ppid/SKILL.md");
   await activate(second.conversation.conversationId, db, "skill://ppid/status-ppid/SKILL.md");
   await activate(
-    searchOnly.conversation.conversationId,
+    otherReadSkill.conversation.conversationId,
     db,
-    "skill://ppid/informasi-publik/SKILL.md",
+    "skill://dukcapil/status-dukcapil/SKILL.md",
+    "%dukcapil-mcp-server%",
   );
 
   // A different citizen cookie cannot open the first citizen's app session.
@@ -235,12 +249,12 @@ try {
     await own.transport.close().catch(() => undefined);
   }
 
-  // A status opener is not part of the public-search skill grant.
+  // A PPID status opener is not part of another institution's read-skill grant.
   let wrongSkillDenied = false;
   try {
     const session = await connectAdapter(
-      adapterUrl(searchOnly.conversation.conversationId, "ppid.open_status"),
-      searchOnly.cookie,
+      adapterUrl(otherReadSkill.conversation.conversationId, "ppid.open_status"),
+      otherReadSkill.cookie,
     );
     await session.client.close().catch(() => undefined);
     await session.transport.close().catch(() => undefined);
@@ -324,7 +338,7 @@ try {
     conversations: {
       first: first.conversation.conversationId,
       second: second.conversation.conversationId,
-      searchOnly: searchOnly.conversation.conversationId,
+      otherReadSkill: otherReadSkill.conversation.conversationId,
     },
     checks,
     summary: {

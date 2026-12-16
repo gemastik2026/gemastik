@@ -40,17 +40,6 @@ function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
       total_items: 1,
       total_pages: 1,
     }),
-    searchPublicInformation: vi.fn().mockResolvedValue({
-      items: [],
-      total: 0,
-      page: 1,
-      page_size: 10,
-      years: [],
-    }),
-    getServiceStatistics: vi.fn().mockResolvedValue({
-      information_requests: { total: 0, pending: 0, in_progress: 0, approved: 0, rejected: 0 },
-      objections: { total: 0, pending: 0, in_progress: 0, responded: 0 },
-    }),
     reconcile: vi.fn().mockResolvedValue([]),
     ready: vi.fn().mockResolvedValue(true),
     ...overrides,
@@ -58,7 +47,7 @@ function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
 }
 
 describe("createPpidMcpServer", () => {
-  it("creates a server with all twelve PPID tools", async () => {
+  it("creates a server with nine PPID tools including three app openers", async () => {
     const client = mockClient();
     const server = createPpidMcpServer(client);
 
@@ -71,14 +60,11 @@ describe("createPpidMcpServer", () => {
       expect(listed.tools.map((tool) => tool.name).sort()).toEqual([
         "ppid.create_information_request",
         "ppid.create_objection",
-        "ppid.get_service_statistics",
         "ppid.lookup_status",
         "ppid.open_information_form",
         "ppid.open_objection_form",
-        "ppid.open_public_information",
         "ppid.open_status",
         "ppid.reconcile_information_request",
-        "ppid.search_public_information",
         "ppid.validate_information_request",
         "ppid.validate_objection",
       ]);
@@ -96,13 +82,8 @@ describe("createPpidMcpServer", () => {
             "Tampilkan formulir Permohonan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim permohonan.",
           "ppid.open_objection_form":
             "Tampilkan formulir Keberatan Informasi PPID pada host MCP Apps. Tool ini hanya membuka tampilan dan tidak mengirim keberatan.",
-          "ppid.open_public_information":
-            "Buka pencarian arsip informasi publik PPID pada host MCP Apps. Tool ini hanya membaca arsip yang tersedia.",
           "ppid.open_status":
             "Buka pelacakan status permohonan dan keberatan PPID. Tool ini hanya membaca status dari instansi.",
-          "ppid.search_public_information":
-            "Cari arsip publik permohonan informasi PPID yang telah selesai",
-          "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
           "ppid.reconcile_information_request":
             "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
         },
@@ -115,37 +96,17 @@ describe("createPpidMcpServer", () => {
   });
 
   it.each([
-    { unexpected: "private-value" },
-    { years: [2101] },
-    { page_size: 51 },
-    { total: "invalid" },
-  ])("rejects invalid search output without exposing it (%j)", async (invalid) => {
-    const client = mockClient({
-      searchPublicInformation: vi.fn().mockResolvedValue({
-        items: [],
-        total: 0,
-        page: 1,
-        page_size: 10,
-        years: [],
-        ...invalid,
-      }),
-    });
-    const server = createPpidMcpServer(client);
+    { name: "ppid.search_public_information", args: { search: "anggaran" } },
+    { name: "ppid.get_service_statistics", args: {} },
+    { name: "ppid.open_public_information", args: {} },
+  ])("rejects the retired tool $name", async ({ name, args }) => {
+    const server = createPpidMcpServer(mockClient());
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    const mcp = new Client({ name: "ppid-output-test", version: "1.0.0" });
+    const mcp = new Client({ name: "ppid-retired-tool-test", version: "1.0.0" });
     try {
       await server.connect(serverTransport);
       await mcp.connect(clientTransport);
-      const response = await mcp.callTool({
-        name: "ppid.search_public_information",
-        arguments: {},
-      });
-      expect(response.isError).toBe(true);
-      expect(response.structuredContent).toMatchObject({
-        success: false,
-        error: { code: "UPSTREAM_CONTRACT_INVALID", retryable: false },
-      });
-      expect(JSON.stringify(response)).not.toContain("private-value");
+      await expect(mcp.callTool({ name, arguments: args })).rejects.toThrow();
     } finally {
       await mcp.close();
       await server.close();

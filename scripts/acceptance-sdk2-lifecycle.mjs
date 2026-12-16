@@ -105,8 +105,8 @@ async function lifecycle(target) {
     const readCall =
       target.name === "PPID"
         ? {
-            name: "ppid.search_public_information",
-            arguments: { decision: "all", page: 1, page_size: 1 },
+            name: "ppid.lookup_status",
+            arguments: { nik: "3515000000000000", page: 1, page_size: 1 },
           }
         : {
             name: tools.find((tool) => tool.name.endsWith("list_services"))?.name,

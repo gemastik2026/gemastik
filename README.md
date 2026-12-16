@@ -13,7 +13,7 @@ DPMPTSP melalui Model Context Protocol (MCP). PPID juga menyediakan portal publi
 | [PPID](systems/ppid/README.md)          | Permohonan informasi, keberatan, dan arsip publik                   |
 | [Dukcapil](systems/dukcapil/README.md)  | Akta kelahiran, KTP elektronik, dan pindah domisili                 |
 | [DPMPTSP](systems/dpmptsp/README.md)    | Rekomendasi penelitian, izin reklame, dan izin tenaga kesehatan     |
-| [MCP Apps](packages/mcp-apps/README.md) | Komponen formulir, pencarian, dan status yang dipakai bersama       |
+| [MCP Apps](packages/mcp-apps/README.md) | Komponen formulir dan status yang dipakai bersama                   |
 
 ## Arsitektur
 

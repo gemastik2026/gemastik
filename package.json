@@ -53,7 +53,7 @@
     "test:mcp-ownership": "node scripts/acceptance-mcp-ownership.mjs",
     "migrate:mcp-ownership": "node scripts/migrate-mcp-ownership.mjs",
     "bench:knowledge": "node scripts/knowledge-benchmark.mjs",
-    "test:acceptance-12": "node scripts/acceptance-mcp-12-layanan.mjs",
+    "test:acceptance-layanan": "node scripts/acceptance-mcp-layanan.mjs",
     "test:sdk2-lifecycle": "node scripts/acceptance-sdk2-lifecycle.mjs",
     "test:new-connection": "node scripts/acceptance-new-connection.mjs",
     "test:resilience": "node scripts/acceptance-security-resilience.mjs",

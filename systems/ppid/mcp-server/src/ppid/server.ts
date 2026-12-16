@@ -9,7 +9,6 @@ import {
   PPID_OBJECTION_FORM_METADATA,
   PPID_OBJECTION_REVIEW_METADATA,
   PPID_OBJECTION_SKILL_URI,
-  PPID_PUBLIC_INFORMATION_SKILL_URI,
   PPID_STATUS_SKILL_URI,
   registerPpidSkills,
 } from "./skill.js";
@@ -22,7 +21,7 @@ import {
 
 import { formOpenMetadata, registerAppAwareTool, registerUiApp } from "@gemastik/mcp-apps/server";
 import { buildAppMetadata, type FormMetadata } from "@gemastik/mcp-apps/contract";
-import { SEARCH_APP_HTML, STATUS_APP_HTML } from "@gemastik/mcp-apps/ui";
+import { STATUS_APP_HTML } from "@gemastik/mcp-apps/ui";
 
 const draftSchema = z.object({
   nama_lengkap: z.string().min(1).max(255),
@@ -239,57 +238,6 @@ const statusOutputSchema = z.strictObject({
     total_items: z.number().int().nonnegative(),
     total_pages: z.number().int().nonnegative(),
   }),
-});
-
-const publicInformationOutputSchema = z.strictObject({
-  success: z.literal(true),
-  data: z.strictObject({
-    items: z
-      .array(
-        z.strictObject({
-          ticket_number: z.string(),
-          rincian_informasi: z.string(),
-          status: z.enum(["approved", "rejected"]),
-          created_at: z.iso.datetime({ offset: true }),
-          processed_at: z.iso.datetime({ offset: true }),
-        }),
-      )
-      .max(50),
-    total: z.number().int().nonnegative(),
-    page: z.number().int().positive(),
-    page_size: z.number().int().positive().max(50),
-    years: z.array(z.number().int().min(2000).max(2100)),
-  }),
-});
-
-const statisticsOutputSchema = z.strictObject({
-  success: z.literal(true),
-  data: z.strictObject({
-    information_requests: z.strictObject({
-      total: z.number().int().nonnegative(),
-      pending: z.number().int().nonnegative(),
-      in_progress: z.number().int().nonnegative(),
-      approved: z.number().int().nonnegative(),
-      rejected: z.number().int().nonnegative(),
-    }),
-    objections: z.strictObject({
-      total: z.number().int().nonnegative(),
-      pending: z.number().int().nonnegative(),
-      in_progress: z.number().int().nonnegative(),
-      responded: z.number().int().nonnegative(),
-    }),
-  }),
-});
-
-const publicInformationSearchSchema = z.object({
-  search: z.string().max(500).optional(),
-  decision: z.enum(["all", "approved", "rejected"]).default("all"),
-  page: z.number().int().min(1).default(1),
-  page_size: z.number().int().min(1).max(50).default(10),
-  year: z
-    .string()
-    .regex(/^\d{4}$/)
-    .optional(),
 });
 
 const reconcileInputSchema = z.object({
@@ -593,78 +541,6 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
   );
 
   server.registerTool(
-    "ppid.search_public_information",
-    {
-      title: "Search Public Information",
-      description: "Cari arsip publik permohonan informasi PPID yang telah selesai",
-      inputSchema: publicInformationSearchSchema,
-      outputSchema: publicInformationOutputSchema,
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      _meta: {
-        "gov.gemastik/operationRole": "read",
-        "gov.gemastik/operationClass": "read",
-        "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
-      },
-    },
-    async (input, ctx) => {
-      const signal = ctx.mcpReq.signal;
-      try {
-        const data = await client.searchPublicInformation(input, signal);
-        return result(publicInformationOutputSchema, {
-          success: true,
-          data: toRecord(data),
-        });
-      } catch (err) {
-        if (err instanceof PpidError) {
-          return errorResult(err);
-        }
-        throw err;
-      }
-    },
-  );
-
-  server.registerTool(
-    "ppid.get_service_statistics",
-    {
-      title: "Get PPID Service Statistics",
-      description: "Tampilkan statistik agregat permohonan dan keberatan",
-      inputSchema: z.strictObject({}),
-      outputSchema: statisticsOutputSchema,
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      _meta: {
-        "gov.gemastik/operationRole": "read",
-        "gov.gemastik/operationClass": "read",
-        "gov.gemastik/skillUri": PPID_PUBLIC_INFORMATION_SKILL_URI,
-      },
-    },
-    async (_input, ctx) => {
-      const signal = ctx.mcpReq.signal;
-      try {
-        const data = await client.getServiceStatistics(signal);
-        return result(statisticsOutputSchema, {
-          success: true,
-          data: toRecord(data),
-        });
-      } catch (err) {
-        if (err instanceof PpidError) {
-          return errorResult(err);
-        }
-        throw err;
-      }
-    },
-  );
-
-  server.registerTool(
     "ppid.reconcile_information_request",
     {
       title: "Reconcile Information Request",
@@ -785,29 +661,6 @@ export function createPpidMcpServer(client: PpidClient): McpServer {
     }),
   });
   registerPpidTools(server, client);
-  const publicInformationApp = buildAppMetadata({
-    view: "search",
-    skillUri: PPID_PUBLIC_INFORMATION_SKILL_URI,
-    openerTool: "ppid.open_public_information",
-    resourceUri: "ui://ppid/informasi-publik.html",
-    operations: {
-      search: "ppid.search_public_information",
-      statistics: "ppid.get_service_statistics",
-    },
-    appTools: ["read_app_state"],
-  });
-  registerUiApp({
-    server,
-    toolName: "ppid.open_public_information",
-    title: "Open Public Information",
-    description:
-      "Buka pencarian arsip informasi publik PPID pada host MCP Apps. Tool ini hanya membaca arsip yang tersedia.",
-    resourceUri: "ui://ppid/informasi-publik.html",
-    resourceTitle: "Informasi Publik PPID",
-    html: SEARCH_APP_HTML,
-    app: publicInformationApp,
-    summary: "Pencarian arsip informasi publik PPID siap digunakan.",
-  });
   const statusApp = buildAppMetadata({
     view: "status",
     skillUri: PPID_STATUS_SKILL_URI,
