@@ -47,7 +47,6 @@ type GovAgentDialogProps = {
   onRetryAttachment?: (clientId: string) => void;
   onCancelReview?: (operationId: string) => void;
   onDecidePrompt?: (prompt: PromptDescriptor, accepted: boolean) => void;
-  onEndService?: () => void;
   onSaveAppField: (fieldKey: string, value: string) => Promise<boolean>;
   onAppContext: (text: string) => void;
   onClearFormFocus: () => void;
@@ -148,7 +147,6 @@ export function GovAgentDialog({
   onRetryAttachment,
   onCancelReview,
   onDecidePrompt,
-  onEndService,
   onSaveAppField,
   onAppContext,
 }: GovAgentDialogProps) {
@@ -304,24 +302,24 @@ export function GovAgentDialog({
               <MessageSquareText aria-hidden="true" size={22} />
             </span>
             <h2 id="gov-agent-title">Gov-Agent</h2>
-            {conversation?.activeService ? (
-              <span className="gov-agent-brand__service" data-testid="active-service">
-                {conversation.activeService.name} · {conversation.activeService.institution}
-              </span>
-            ) : null}
           </div>
+          {conversation?.activeService ? (
+            <span className="gov-agent-brand__service" data-testid="active-service">
+              <span className="gov-agent-brand__service-dot" aria-hidden="true" />
+              <span className="gov-agent-brand__service-text">
+                <span className="gov-agent-brand__service-name">
+                  {conversation.activeService.name}
+                </span>{" "}
+                <span className="gov-agent-brand__service-separator" aria-hidden="true">
+                  ·
+                </span>{" "}
+                <span className="gov-agent-brand__service-institution">
+                  {conversation.activeService.institution}
+                </span>
+              </span>
+            </span>
+          ) : null}
           <div className="gov-agent-dialog__header-actions">
-            {conversation?.activeService ? (
-              <button
-                className="gov-agent-service-end"
-                type="button"
-                aria-label="Akhiri layanan"
-                disabled={isStreaming}
-                onClick={onEndService}
-              >
-                Akhiri layanan
-              </button>
-            ) : null}
             <button
               className="icon-button"
               type="button"

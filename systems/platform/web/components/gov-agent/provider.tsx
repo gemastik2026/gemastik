@@ -49,7 +49,6 @@ type GovAgentContextValue = {
   retryAttachment: (clientId: string) => void;
   cancelReview: (operationId: string) => void;
   decidePrompt: (prompt: PromptDescriptor, accepted: boolean) => void;
-  endService: () => void;
 };
 
 const GovAgentContext = createContext<GovAgentContextValue | null>(null);
@@ -635,10 +634,6 @@ export function GovAgentProvider({
     [doSend],
   );
 
-  const endService = useCallback(() => {
-    void doSend({ type: "end_service" });
-  }, [doSend]);
-
   const ctxValue: GovAgentContextValue = {
     state,
     form,
@@ -651,7 +646,6 @@ export function GovAgentProvider({
     retryAttachment: retryAttachmentAction,
     cancelReview,
     decidePrompt,
-    endService,
   };
 
   return (
@@ -674,7 +668,6 @@ export function GovAgentProvider({
           onRetryAttachment={retryAttachmentAction}
           onCancelReview={cancelReview}
           onDecidePrompt={decidePrompt}
-          onEndService={endService}
           onSaveAppField={saveAppField}
           onAppContext={appModelContext}
           onClearFormFocus={() => {
