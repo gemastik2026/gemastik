@@ -258,7 +258,14 @@ describe("direct MCP service probe", () => {
       connection("https://nonexistent-host-xyz.invalid/mcp", false),
       key,
       { requiredTools: ["service.read"], uiResourceUri: null },
-      { timeoutMs: 500 },
+      {
+        timeoutMs: 500,
+        dnsLookup: async () => {
+          throw Object.assign(new Error("getaddrinfo ENOTFOUND nonexistent-host-xyz.invalid"), {
+            code: "ENOTFOUND",
+          });
+        },
+      },
     );
     expect(dns).toMatchObject({
       ok: false,
