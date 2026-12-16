@@ -378,6 +378,20 @@ export class TurnIdempotency1700000000021 implements MigrationInterface {
   }
 }
 
+export class ServiceOfferUnavailable1700000000022 implements MigrationInterface {
+  name = "ServiceOfferUnavailable1700000000022";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0022-service-offer-unavailable.sql"));
+  }
+
+  down(queryRunner: QueryRunner): Promise<void> {
+    return queryRunner.query(
+      `drop function if exists public.close_agent_service_offer_unavailable(uuid, uuid, integer);`,
+    );
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -400,4 +414,5 @@ export const migrations = [
   McpDraftIsolationAndSessionLifecycle1700000000019,
   RoutingContractsCatalog1700000000020,
   TurnIdempotency1700000000021,
+  ServiceOfferUnavailable1700000000022,
 ];

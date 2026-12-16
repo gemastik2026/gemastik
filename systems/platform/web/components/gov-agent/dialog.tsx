@@ -596,6 +596,7 @@ export function GovAgentDialog({
                 <button
                   type="button"
                   onClick={() => {
+                    void form.refresh();
                     setFailedDraftId(null);
                   }}
                 >
