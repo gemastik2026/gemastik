@@ -15,16 +15,10 @@ const APP_VISIBILITY_META = { ui: { visibility: ["app"] } } as const;
 
 const stateInputSchema = z
   .object({
-    search: z.string().max(500).optional(),
-    decision: z.enum(["all", "approved", "rejected"]).optional(),
-    year: z
-      .string()
-      .regex(/^\d{4}$/)
-      .optional(),
     ticket_number: z.string().min(1).max(50).optional(),
     nik: z.string().min(1).max(32).optional(),
     page: z.number().int().min(1).max(100).optional(),
-    page_size: z.number().int().min(1).max(50).optional(),
+    page_size: z.number().int().min(1).max(10).optional(),
   })
   .strict();
 
@@ -45,7 +39,7 @@ export function createReadAppMcpServer(input: {
     "read_app_state",
     {
       title: "Baca data aplikasi",
-      description: "Baca status atau arsip publik untuk sesi warga ini. Hanya untuk aplikasi.",
+      description: "Baca status untuk sesi warga ini. Hanya untuk aplikasi.",
       inputSchema: stateInputSchema,
       outputSchema: z.object({ state: z.record(z.string(), z.unknown()) }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

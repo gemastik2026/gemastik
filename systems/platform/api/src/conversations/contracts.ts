@@ -323,7 +323,7 @@ export const conversationViewSchema = z
       .default(null),
     mcpApp: z
       .object({
-        view: z.enum(["search", "status"]),
+        view: z.enum(["status"]),
         openerTool: z.string().min(1).max(200),
         resourceUri: z.string().min(1).max(2048),
         title: z.string().min(1).max(200),

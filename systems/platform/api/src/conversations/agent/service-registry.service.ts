@@ -210,8 +210,25 @@ export class ServiceRegistryService {
                 c.name as connection_name, o.service_name,
                 o.institution_name, o.summary, o.activation_version, o.expires_at
            from public.agent_service_offers o
-           left join public.mcp_connections c on c.id = o.connection_id
-          where o.conversation_id = $1 and o.state = 'pending'
+           join public.agent_conversations ac on ac.id = o.conversation_id
+           join public.mcp_connections c on c.id = o.connection_id
+           join public.mcp_skills s
+             on s.id = o.skill_id and s.connection_id = o.connection_id
+           join public.mcp_skill_revisions sr
+             on sr.skill_id = s.id and sr.revision = c.published_revision
+           join public.institutions i on i.id = c.institution_id
+          where o.conversation_id = $1
+            and o.state = 'pending'
+            and s.is_active
+            and not s.admin_disabled
+            and c.published_revision is not null
+            and (o.skill_revision is null or sr.revision = o.skill_revision)
+            and (o.digest is null or o.digest = '' or sr.digest = o.digest)
+            and i.status = 'active'
+            and (
+              (ac.institution_id is not null and c.institution_id = ac.institution_id)
+              or ac.institution_id is null
+            )
           limit 1`,
         [conversationId],
       ),
@@ -265,10 +282,14 @@ export class ServiceRegistryService {
        select $1::uuid, s.id, s.connection_id
          from public.mcp_skills s
          join public.mcp_connections c on c.id = s.connection_id
+         join public.mcp_skill_revisions sr
+           on sr.skill_id = s.id and sr.revision = c.published_revision
+         join public.institutions i on i.id = c.institution_id
         where s.id = any($2::uuid[])
           and s.is_active
           and not s.admin_disabled
           and c.published_revision is not null
+          and i.status = 'active'
        on conflict (conversation_id, skill_id, connection_id) do update
          set last_served_at = now()`,
       [conversationId, unique],

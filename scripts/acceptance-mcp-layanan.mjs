@@ -1,10 +1,10 @@
 /**
- * Transport-level acceptance for all 12 services in the isolated stack.
+ * Transport-level acceptance for all 11 services in the isolated stack.
  *
  * It connects to the real institution MCP servers, validates and submits all
  * eight application services exactly once per idempotency key, then verifies
- * the four read services create no transaction. Browser evidence is captured
- * separately by the Playwright scripts.
+ * the three read status services create no transaction. Browser evidence is
+ * captured separately by the Playwright scripts.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ function sha(bytes) {
 }
 
 async function connect(base, token) {
-  const client = new Client({ name: "acceptance-12", version: "1.0.0" });
+  const client = new Client({ name: "acceptance-layanan", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   });
@@ -63,9 +63,36 @@ async function main() {
     `http://127.0.0.1:${env.DPMPTSP_MCP_PORT ?? "8201"}`,
     env.DPMPTSP_MCP_ACCESS_TOKEN,
   );
+  const expectedServices = {
+    PPID: ["Permohonan Informasi", "Keberatan Informasi", "Status PPID"],
+    Dukcapil: ["KTP Elektronik", "Akta Kelahiran", "Pindah Domisili", "Status Pengajuan"],
+    DPMPTSP: [
+      "Rekomendasi Penelitian",
+      "Izin Reklame",
+      "Izin Tenaga Kesehatan",
+      "Status Pengajuan",
+    ],
+  };
   try {
     if (ppid) {
       // ---------------------------------------------------------------- PPID
+      const expectedPpidTools = [
+        "ppid.create_information_request",
+        "ppid.create_objection",
+        "ppid.lookup_status",
+        "ppid.open_information_form",
+        "ppid.open_objection_form",
+        "ppid.open_status",
+        "ppid.reconcile_information_request",
+        "ppid.validate_information_request",
+        "ppid.validate_objection",
+      ].sort();
+      const ppidTools = (await ppid.client.listTools()).tools.map((tool) => tool.name).sort();
+      check(
+        "PPID menyediakan 9 tool MCP tanpa tool arsip lama",
+        JSON.stringify(ppidTools) === JSON.stringify(expectedPpidTools),
+        ppidTools.join(", "),
+      );
       const infoKey = randomUUID();
       const infoDraft = {
         nama_lengkap: "Siti Rahma",
@@ -144,28 +171,6 @@ async function main() {
         ticket: objection.ticket_number,
       });
 
-      const search = envelope(
-        await ppid.client.callTool({
-          name: "ppid.search_public_information",
-          arguments: { search: "anggaran", decision: "all", page: 1, page_size: 10 },
-        }),
-        "ppid search",
-      );
-      const stats = envelope(
-        await ppid.client.callTool({ name: "ppid.get_service_statistics", arguments: {} }),
-        "ppid statistics",
-      );
-      check(
-        "PPID Informasi Publik: pencarian dan statistik tersedia",
-        Array.isArray(search.items) && stats.information_requests.total >= 1,
-        `items=${search.items.length} total=${stats.information_requests.total}`,
-      );
-      evidence.services.push({
-        institution: "PPID",
-        service: "Informasi Publik",
-        items: search.items.length,
-      });
-
       const ppidStatus = envelope(
         await ppid.client.callTool({
           name: "ppid.lookup_status",
@@ -180,7 +185,7 @@ async function main() {
       );
       evidence.services.push({
         institution: "PPID",
-        service: "Status",
+        service: "Status PPID",
         items: ppidStatus.items.length,
       });
 
@@ -453,6 +458,19 @@ async function main() {
     }
   }
 
+  const actualServices = evidence.services.map((item) => `${item.institution}:${item.service}`);
+  const expectedFlat = Object.entries(expectedServices).flatMap(([institution, services]) =>
+    services.map((service) => `${institution}:${service}`),
+  );
+  check(
+    "Daftar layanan eksplisit per instansi memuat 11 layanan",
+    expectedFlat.length === 11 &&
+      actualServices.length === expectedFlat.length &&
+      expectedFlat.every((service) => actualServices.includes(service)),
+    actualServices.join(", "),
+  );
+  evidence.expectedServices = expectedServices;
+  evidence.totalServices = expectedFlat.length;
   evidence.finishedAt = new Date().toISOString();
   evidence.summary = {
     passed: evidence.checks.filter((item) => item.passed).length,
@@ -460,7 +478,7 @@ async function main() {
   };
   mkdirSync(`${ROOT}test-results`, { recursive: true });
   writeFileSync(
-    `${ROOT}test-results/acceptance-12-layanan.json`,
+    `${ROOT}test-results/acceptance-mcp-layanan.json`,
     `${JSON.stringify(evidence, null, 2)}\n`,
   );
   console.log(`\nSUMMARY ${evidence.summary.passed} passed, ${evidence.summary.failed} failed`);

@@ -510,6 +510,171 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     expect(withdrawn[0].published_revision).toBeNull();
   });
 
+  it("retires sessions and pending offers for skills removed by a new publication", async () => {
+    const connectionId = "30000000-0000-4000-8000-000000000004";
+    const keepUri = "skill://dukcapil/keep/SKILL.md";
+    const removedUri = "skill://dukcapil/removed/SKILL.md";
+    const keepConversation = "40000000-0000-4000-8000-000000000004";
+    const removedConversation = "40000000-0000-4000-8000-000000000005";
+    const pendingConversation = "40000000-0000-4000-8000-000000000006";
+    const keepTool = {
+      name: "probe.keep",
+      description: "Simpan",
+      inputSchema: { type: "object", properties: {} },
+      operationClass: "read",
+      capabilityMetadata: {
+        "gov.gemastik/skillUri": keepUri,
+        "gov.gemastik/operationClass": "read",
+        "gov.gemastik/operationRole": "read",
+      },
+    };
+    const removedTool = {
+      ...keepTool,
+      name: "probe.removed",
+      capabilityMetadata: {
+        ...keepTool.capabilityMetadata,
+        "gov.gemastik/skillUri": removedUri,
+      },
+    };
+    const keepSkill = {
+      uri: keepUri,
+      name: "Layanan Tetap",
+      description: "Tetap tersedia",
+      instructions: "Gunakan probe.keep.",
+      digest: "digest-keep",
+      resources: [],
+    };
+    const removedSkill = {
+      uri: removedUri,
+      name: "Layanan Hapus",
+      description: "Akan dihapus",
+      instructions: "Gunakan probe.removed.",
+      digest: "digest-removed",
+      resources: [],
+    };
+    const discover = (tools: unknown[], skills: unknown[]) =>
+      q<{ replace_mcp_discovery_v2: number }>(
+        `select public.replace_mcp_discovery_v2(
+           $1::uuid, $2::uuid, $3::jsonb, $4::jsonb, '2025-11-25', '{}'::jsonb, '{}'::jsonb
+         )`,
+        [ids.platformAdmin, connectionId, JSON.stringify(tools), JSON.stringify(skills)],
+      );
+    await runner.query(
+      `select public.create_mcp_connection(
+         $1::uuid, 'platform', $2::uuid, $3::text, $4::text, $5::text,
+         false, 'none'::public.mcp_auth_type, null, null, null
+       )`,
+      [
+        ids.platformAdmin,
+        ids.institutionA,
+        "dukcapil-sql",
+        "Revision",
+        "https://d.example.test/mcp",
+      ],
+    );
+    await runner.query(
+      `update public.mcp_connections set id = $2 where name = $1 and institution_id = $3`,
+      ["Revision", connectionId, ids.institutionA],
+    );
+    for (const [id, binding] of [
+      [keepConversation, "d".repeat(64)],
+      [removedConversation, "e".repeat(64)],
+      [pendingConversation, "f".repeat(64)],
+    ]) {
+      await runner.query(
+        `insert into public.agent_conversations
+           (id, binding_hash, institution_id, agent_id, public_state, expires_at)
+         values ($1, $2, $3, $4, 'active', now() + interval '1 day')`,
+        [id, binding, ids.institutionA, ids.agent],
+      );
+    }
+    const r1 = (await discover([keepTool, removedTool], [keepSkill, removedSkill]))[0]
+      .replace_mcp_discovery_v2;
+    await runner.query(
+      `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
+      [ids.platformAdmin, connectionId, r1],
+    );
+    const skillRows = await q<{ id: string; uri: string }>(
+      `select id, uri from public.mcp_skills
+        where connection_id = $1 and uri = any($2::text[])`,
+      [connectionId, [keepUri, removedUri]],
+    );
+    const keepId = skillRows.find((row) => row.uri === keepUri)!.id;
+    const removedId = skillRows.find((row) => row.uri === removedUri)!.id;
+    for (const [conversationId, skillId, digest] of [
+      [keepConversation, keepId, "digest-keep"],
+      [removedConversation, removedId, "digest-removed"],
+    ]) {
+      await seedCandidate(conversationId, skillId, connectionId);
+      const offer = await q<{ id: string }>(
+        `select (public.create_agent_service_offer(
+           $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, $5::text,
+           $6::text, 'Dukcapil', '', 0
+         )).id`,
+        [
+          conversationId,
+          skillId,
+          connectionId,
+          r1,
+          digest,
+          skillId === keepId ? "Layanan Tetap" : "Layanan Hapus",
+        ],
+      );
+      const decision = await q<{ outcome: string }>(
+        `select outcome from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
+        [conversationId, offer[0].id],
+      );
+      expect(decision[0].outcome).toBe("accepted");
+    }
+    await seedCandidate(pendingConversation, removedId, connectionId);
+    const pendingOffer = await q<{ id: string }>(
+      `select (public.create_agent_service_offer(
+         $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, 'digest-removed',
+         'Layanan Hapus', 'Dukcapil', '', 0
+       )).id`,
+      [pendingConversation, removedId, connectionId, r1],
+    );
+
+    const r2 = (await discover([keepTool], [keepSkill]))[0].replace_mcp_discovery_v2;
+    await runner.query(
+      `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
+      [ids.platformAdmin, connectionId, r2],
+    );
+
+    const sessions = await q<{
+      conversation_id: string;
+      active_skill_id: string | null;
+      active_skill_revision: number | null;
+      end_reason: string | null;
+    }>(
+      `select conversation_id, active_skill_id, active_skill_revision, end_reason
+         from public.agent_service_sessions
+        where conversation_id = any($1::uuid[])
+        order by conversation_id`,
+      [[keepConversation, removedConversation]],
+    );
+    const keepSession = sessions.find((row) => row.conversation_id === keepConversation);
+    const removedSession = sessions.find((row) => row.conversation_id === removedConversation);
+    expect(keepSession).toMatchObject({
+      active_skill_id: keepId,
+      active_skill_revision: r2,
+      end_reason: null,
+    });
+    expect(removedSession?.active_skill_id).toBeNull();
+    expect(removedSession?.end_reason).toBe("revoked");
+
+    const offerState = await q<{ state: string }>(
+      `select state::text as state from public.agent_service_offers where id = $1`,
+      [pendingOffer[0].id],
+    );
+    expect(offerState[0].state).toBe("unavailable");
+    const removedSkillState = await q<{ is_active: boolean; admin_disabled: boolean }>(
+      `select is_active, admin_disabled from public.mcp_skills where id = $1`,
+      [removedId],
+    );
+    expect(removedSkillState[0]).toEqual({ is_active: false, admin_disabled: false });
+  });
+
   it("records voluntary vs revoked session endings for recovery notices", async () => {
     const discover = await q<{ replace_mcp_discovery_v2: number }>(
       `select public.replace_mcp_discovery_v2(

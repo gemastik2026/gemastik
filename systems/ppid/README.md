@@ -81,13 +81,15 @@ Lihat [kontrak Integration API](contracts/ppid-integration-v1.json).
 
 ## MCP server
 
-Server PPID menyediakan 12 tool. Klien membaca skema dan metadata melalui
-`tools/list`. Skema Zod di [server.ts](mcp-server/src/ppid/server.ts) juga
-dipakai untuk memvalidasi hasil operasi sebelum dikirim ke klien.
-
-Empat tool membuka tampilan [MCP Apps](../../packages/mcp-apps/README.md), yaitu `ppid.open_information_form`,
-`ppid.open_objection_form`, `ppid.open_public_information`, dan `ppid.open_status`.
-Delapan tool lainnya terhubung ke Integration API.
+Server PPID menyediakan tiga skill, yaitu **Permohonan Informasi**,
+**Keberatan Informasi**, dan **Status PPID**, serta sembilan tool MCP.
+Tiga tool membuka tampilan [MCP Apps](../../packages/mcp-apps/README.md),
+yaitu `ppid.open_information_form`, `ppid.open_objection_form`, dan
+`ppid.open_status`. Enam tool MCP lainnya terhubung ke Integration API.
+Pencarian dokumen yang sudah dipublikasikan tidak lagi menjadi layanan chat
+tersendiri; pertanyaan dokumen memakai alur pengetahuan platform. Integrasi
+pendataan arsip dan statistik tetap tersedia sebagai endpoint API internal,
+bukan sebagai tool MCP.
 
 | MCP tool                             | Integration API                                       |
 | ------------------------------------ | ----------------------------------------------------- |
@@ -96,9 +98,19 @@ Delapan tool lainnya terhubung ke Integration API.
 | `ppid.validate_objection`            | `POST /integration/v1/objections/validate`            |
 | `ppid.create_objection`              | `POST /integration/v1/objections`                     |
 | `ppid.lookup_status`                 | `POST /integration/v1/information-requests/lookup`    |
-| `ppid.search_public_information`     | `POST /integration/v1/public-information/search`      |
-| `ppid.get_service_statistics`        | `POST /integration/v1/statistics`                     |
 | `ppid.reconcile_information_request` | `POST /integration/v1/information-requests/reconcile` |
+
+Endpoint Integration API yang tetap tersedia untuk kebutuhan internal dan
+portal, meskipun bukan tool MCP:
+
+| Endpoint internal                                | Kegunaan                                     |
+| ------------------------------------------------ | -------------------------------------------- |
+| `POST /integration/v1/public-information/search` | Pencarian catatan permohonan yang diputuskan |
+| `POST /integration/v1/statistics`                | Statistik agregat layanan PPID               |
+
+Klien membaca skema dan metadata melalui `tools/list`. Skema Zod di
+[server.ts](mcp-server/src/ppid/server.ts) juga dipakai untuk memvalidasi hasil
+operasi sebelum dikirim ke klien.
 
 MCP server memakai port `8001`, menyajikan `/mcp`, `/healthz`, dan `/readyz`.
 Autentikasi Bearer, pembatasan Origin, rate limit per kredensial, serta rotasi
@@ -167,8 +179,11 @@ npm run test:ppid-cross-plane
 ```
 
 Uji API mencakup pengajuan, pelacakan, persetujuan/penolakan, unduh hasil,
-keberatan, arsip publik, dasbor, akses tanpa izin, validasi berkas, dan
-permintaan integrasi berulang. Uji lintas layanan menguji pengajuan melalui MCP hingga API dengan PostgreSQL nyata.
+keberatan, pencarian arsip dan statistik melalui endpoint Integration API
+internal, dasbor, akses tanpa izin, validasi berkas, dan permintaan integrasi
+berulang. Uji lintas layanan menguji pengajuan melalui MCP hingga API dengan
+PostgreSQL nyata. Test MCP memeriksa tiga skill, sembilan tool, resource yang
+tersisa, serta penolakan tool dan URI layanan Informasi Publik yang dihapus.
 
 Untuk menguji stack Compose dari volume kosong, gunakan `npm run test:ppid-compose`.
 [Skrip uji](../../scripts/test-ppid-compose.mjs) membuat proyek sementara dengan

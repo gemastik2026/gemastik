@@ -7,7 +7,6 @@ import {
   PPID_INFORMATION_SKILL_URI,
   PPID_OBJECTION_REVIEW_METADATA,
   PPID_OBJECTION_SKILL_URI,
-  PPID_PUBLIC_INFORMATION_SKILL_URI,
   PPID_SKILLS,
   PPID_STATUS_SKILL_URI,
 } from "../../src/ppid/skill.js";
@@ -33,17 +32,6 @@ function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
       total_items: 0,
       total_pages: 0,
     }),
-    searchPublicInformation: vi.fn().mockResolvedValue({
-      items: [],
-      total: 0,
-      page: 1,
-      page_size: 10,
-      years: [],
-    }),
-    getServiceStatistics: vi.fn().mockResolvedValue({
-      information_requests: { total: 0, pending: 0, approved: 0, rejected: 0 },
-      objections: { total: 0, pending: 0, responded: 0 },
-    }),
     reconcile: vi.fn().mockResolvedValue([]),
     ...overrides,
   } as unknown as PpidClient;
@@ -59,19 +47,39 @@ async function connected(client: PpidClient) {
 }
 
 describe("PPID readiness skills", () => {
-  it("publishes four target skills, including read-only archive and status", () => {
+  it("publishes three target skills without the retired public information skill", () => {
     expect(PPID_SKILLS.map((skill) => skill.uri)).toEqual([
       PPID_INFORMATION_SKILL_URI,
       PPID_OBJECTION_SKILL_URI,
-      PPID_PUBLIC_INFORMATION_SKILL_URI,
       PPID_STATUS_SKILL_URI,
     ]);
     expect(PPID_SKILLS.map((skill) => skill.name)).toEqual([
       "Permohonan Informasi",
       "Keberatan Informasi",
-      "Informasi Publik",
       "Status PPID",
     ]);
+    expect(PPID_SKILLS.some((skill) => skill.uri.includes("informasi-publik"))).toBe(false);
+    expect(
+      PPID_SKILLS.every(
+        (skill) => !skill.resources.some((resource) => resource.path.includes("pencarian-arsip")),
+      ),
+    ).toBe(true);
+    const information = PPID_SKILLS.find((skill) => skill.uri === PPID_INFORMATION_SKILL_URI);
+    expect(information?.instructions).toContain("knowledge_search");
+    expect(information?.description).toContain("informasi publik");
+  });
+
+  it("describes archived-document lookup through knowledge instead of a separate skill", () => {
+    const information = PPID_SKILLS.find((skill) => skill.uri === PPID_INFORMATION_SKILL_URI);
+    const reference = information?.resources[0]?.content ?? "";
+    for (const text of [information?.instructions ?? "", reference]) {
+      expect(text).not.toContain("layanan informasi publik yang terpisah");
+      expect(text).not.toContain("pencarian arsip publik");
+      expect(text).not.toContain("search_public_information");
+      expect(text).not.toContain("get_service_statistics");
+    }
+    expect(reference).toContain("alur pengetahuan");
+    expect(reference).toContain("layanan tersedia di katalog");
   });
 
   it("shows KTP as required and TOR as optional in the information review", () => {
@@ -104,12 +112,18 @@ describe("PPID readiness skills", () => {
       expect(byName.get("ppid.lookup_status")?._meta?.["gov.gemastik/skillUri"]).toBe(
         PPID_STATUS_SKILL_URI,
       );
-      expect(byName.get("ppid.search_public_information")?._meta?.["gov.gemastik/skillUri"]).toBe(
-        PPID_PUBLIC_INFORMATION_SKILL_URI,
+      expect(byName.get("ppid.open_information_form")?._meta?.["gov.gemastik/skillUri"]).toBe(
+        PPID_INFORMATION_SKILL_URI,
       );
-      expect(byName.get("ppid.get_service_statistics")?._meta?.["gov.gemastik/skillUri"]).toBe(
-        PPID_PUBLIC_INFORMATION_SKILL_URI,
+      expect(byName.get("ppid.open_objection_form")?._meta?.["gov.gemastik/skillUri"]).toBe(
+        PPID_OBJECTION_SKILL_URI,
       );
+      expect(byName.get("ppid.open_status")?._meta?.["gov.gemastik/skillUri"]).toBe(
+        PPID_STATUS_SKILL_URI,
+      );
+      expect(byName.has("ppid.search_public_information")).toBe(false);
+      expect(byName.has("ppid.get_service_statistics")).toBe(false);
+      expect(byName.has("ppid.open_public_information")).toBe(false);
       expect(
         byName.get("ppid.reconcile_information_request")?._meta?.["gov.gemastik/skillUri"],
       ).toEqual([PPID_INFORMATION_SKILL_URI, PPID_OBJECTION_SKILL_URI]);

@@ -36,3 +36,9 @@ Gunakan akun sesuai peran dalam skenario. Simpan bukti yang disanitasi di
 
 Untuk pengujian yang menulis data melalui MCP gunakan
 [tes lintas layanan](../../../CONTRIBUTING.md#pengujian-lintas-layanan).
+
+Katalog warga dan pencarian layanan hanya memuat skill dari revisi terbit.
+Publikasi revisi baru mengakhiri sesi dan menutup tawaran yang tertunda untuk
+skill yang dihapus atau berubah, sementara sesi skill yang identitas dan
+digest-nya tetap sama dilanjutkan pada revisi terbit baru. Uji regresi
+mekanisme ini ada di `test/integration/mcp-ownership.test.ts`.

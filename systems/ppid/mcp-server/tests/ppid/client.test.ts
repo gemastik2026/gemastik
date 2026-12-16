@@ -224,55 +224,6 @@ describe("PpidClient", () => {
       expect(capturedUrl).toContain("/integration/v1/information-requests/lookup");
     });
 
-    it("search uses /integration/v1/public-information/search", async () => {
-      let capturedUrl: string | undefined;
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: async () =>
-              JSON.stringify({ items: [], total: 0, page: 1, page_size: 10, years: [] }),
-          });
-        }),
-      );
-
-      await client.searchPublicInformation({}, signal);
-      expect(capturedUrl).toContain("/integration/v1/public-information/search");
-    });
-
-    it("statistics uses /integration/v1/statistics", async () => {
-      let capturedUrl: string | undefined;
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: async () =>
-              JSON.stringify({
-                information_requests: {
-                  total: 0,
-                  pending: 0,
-                  in_progress: 0,
-                  approved: 0,
-                  rejected: 0,
-                },
-                objections: { total: 0, pending: 0, in_progress: 0, responded: 0 },
-              }),
-          });
-        }),
-      );
-
-      await client.getServiceStatistics(signal);
-      expect(capturedUrl).toContain("/integration/v1/statistics");
-    });
-
     it("reconcile uses /integration/v1/information-requests/reconcile", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
@@ -554,27 +505,6 @@ describe("PpidClient", () => {
         signal,
       );
       expect(result).toEqual([informationStatus]);
-    });
-
-    it("returns public information search results", async () => {
-      const output = {
-        items: [],
-        total: 0,
-        page: 1,
-        page_size: 10,
-        years: [2026],
-      };
-      vi.stubGlobal("fetch", mockFetch(200, output));
-      await expect(client.searchPublicInformation({}, signal)).resolves.toEqual(output);
-    });
-
-    it("returns service statistics", async () => {
-      const output = {
-        information_requests: { total: 4, pending: 1, in_progress: 0, approved: 2, rejected: 1 },
-        objections: { total: 2, pending: 1, in_progress: 0, responded: 1 },
-      };
-      vi.stubGlobal("fetch", mockFetch(200, output));
-      await expect(client.getServiceStatistics(signal)).resolves.toEqual(output);
     });
   });
 

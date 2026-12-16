@@ -15,7 +15,7 @@ export const MCP_APP_META = "gov.gemastik/mcpApp";
 export const FORM_UI_RESOURCE_META = "gov.gemastik/formUiResource";
 export const DOCUMENT_POLICY_META = "gov.gemastik/documentPolicy";
 
-export const APP_VIEWS = ["form", "search", "status"] as const;
+export const APP_VIEWS = ["form", "status"] as const;
 export type AppView = (typeof APP_VIEWS)[number];
 
 export type FormControl =
@@ -113,8 +113,6 @@ export type McpAppMetadata = {
     submit?: string;
     reconcile?: string;
     status?: string;
-    search?: string;
-    statistics?: string;
   };
   /** Explicit allowlist for app-only helper tools on the host connection. */
   appTools?: string[];
