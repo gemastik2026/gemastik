@@ -91,14 +91,12 @@ export type AgentMcpSkill = {
 
 export type AgentMcpAppProjection = {
   schemaVersion: 1;
-  view: "search" | "status";
+  view: "status";
   skillUri: string;
   openerTool: string;
   resourceUri: string;
   operations: {
     status?: string;
-    search?: string;
-    statistics?: string;
   };
   appTools: string[];
 };
@@ -149,7 +147,7 @@ function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | 
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
   if (value.schemaVersion !== 1) return null;
-  if (value.view !== "search" && value.view !== "status") return null;
+  if (value.view !== "status") return null;
   for (const key of ["skillUri", "openerTool", "resourceUri"] as const) {
     if (typeof value[key] !== "string" || value[key].length === 0) return null;
   }
@@ -172,8 +170,6 @@ function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | 
     resourceUri: value.resourceUri as string,
     operations: {
       ...(operation("status") ? { status: operation("status") } : {}),
-      ...(operation("search") ? { search: operation("search") } : {}),
-      ...(operation("statistics") ? { statistics: operation("statistics") } : {}),
     },
     appTools,
   };

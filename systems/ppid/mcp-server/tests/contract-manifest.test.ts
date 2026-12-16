@@ -18,7 +18,6 @@ describe("PPID MCP tool discovery", () => {
   const validInputs: Record<string, Record<string, unknown>> = {
     "ppid.open_information_form": {},
     "ppid.open_objection_form": {},
-    "ppid.open_public_information": {},
     "ppid.open_status": {},
     "ppid.validate_information_request": {
       nama_lengkap: "John Doe",
@@ -70,8 +69,6 @@ describe("PPID MCP tool discovery", () => {
         "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
     },
     "ppid.lookup_status": { ticket_number: "PPID-001" },
-    "ppid.search_public_information": { search: "anggaran", page: 1, page_size: 10 },
-    "ppid.get_service_statistics": {},
     "ppid.reconcile_information_request": {
       idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
     },
@@ -80,15 +77,12 @@ describe("PPID MCP tool discovery", () => {
   const invalidInputs: Record<string, Record<string, unknown>> = {
     "ppid.open_information_form": { unexpected: true },
     "ppid.open_objection_form": { unexpected: true },
-    "ppid.open_public_information": { unexpected: true },
     "ppid.open_status": { unexpected: true },
     "ppid.validate_information_request": { nik: "123" },
     "ppid.create_information_request": { nik: "123" },
     "ppid.create_objection": { nomor_permohonan: "" },
     "ppid.validate_objection": { nomor_permohonan: "" },
     "ppid.lookup_status": { nik: "123" },
-    "ppid.search_public_information": { page_size: 100 },
-    "ppid.get_service_statistics": { unexpected: true },
     "ppid.reconcile_information_request": { idempotency_key: "not-a-uuid" },
   };
 

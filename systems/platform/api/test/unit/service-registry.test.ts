@@ -265,7 +265,7 @@ describe("service plan", () => {
       {
         skillId: "skill-b",
         position: 1,
-        serviceName: "Informasi Publik",
+        serviceName: "Status PPID",
         institution: "PPID",
         status: "planned",
         draftOperationId: null,
@@ -273,7 +273,7 @@ describe("service plan", () => {
       },
     ]);
     expect(summary).toContain("1. Rekomendasi Penelitian (DPMPTSP) · active");
-    expect(summary).toContain("2. Informasi Publik (PPID) · planned");
+    expect(summary).toContain("2. Status PPID (PPID) · planned");
     expect(summary).not.toMatch(/\d{16}/);
     expect(summary).not.toContain("NIK");
   });
@@ -311,7 +311,7 @@ describe("service plan", () => {
         },
         {
           skillId: "00000000-0000-4000-8000-000000000012",
-          serviceName: "Informasi Publik",
+          serviceName: "Status PPID",
           institution: "PPID",
         },
       ],
@@ -329,10 +329,46 @@ describe("service plan", () => {
       {
         skillId: "00000000-0000-4000-8000-000000000012",
         position: 1,
-        serviceName: "Informasi Publik",
+        serviceName: "Status PPID",
         institutionName: "PPID",
       },
     ]);
     expect(JSON.stringify(stored)).not.toMatch(/\d{16}/);
+  });
+});
+
+describe("published revision validation", () => {
+  it("records served candidates only when the skill exists in the published revision", async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const dataSource = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        return [];
+      }),
+    };
+    const service = new ServiceRegistryService(dataSource as never);
+    await service.recordServedCandidates("00000000-0000-4000-8000-000000000001", [
+      "00000000-0000-4000-8000-000000000011",
+    ]);
+    expect(calls[0]?.sql).toContain("mcp_skill_revisions");
+    expect(calls[0]?.sql).toContain("sr.revision = c.published_revision");
+  });
+
+  it("hides pending offers whose skill is no longer in the published revision or digest", async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const dataSource = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        if (sql.includes("from public.agent_service_sessions")) return [];
+        return [];
+      }),
+    };
+    const service = new ServiceRegistryService(dataSource as never);
+    const state = await service.loadState("00000000-0000-4000-8000-000000000001");
+    expect(state.pendingOffer).toBeNull();
+    const offerCall = calls.find((call) => call.sql.includes("from public.agent_service_offers o"));
+    expect(offerCall?.sql).toContain("mcp_skill_revisions");
+    expect(offerCall?.sql).toContain("sr.revision = c.published_revision");
+    expect(offerCall?.sql).toContain("sr.digest = o.digest");
   });
 });

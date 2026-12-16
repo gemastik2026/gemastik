@@ -20,17 +20,15 @@ type ConversationRow = {
 };
 
 export type ReadAppState = {
-  kind: "search" | "status";
+  kind: "status";
   status: "ok" | "empty" | "denied" | "unavailable";
   message?: string;
   items: Array<Record<string, unknown>>;
-  statistics?: Record<string, unknown>;
   server_now?: string;
   page: number;
   page_size: number;
   total_items: number;
   total_pages: number;
-  years?: number[];
   query?: Record<string, string | number>;
 };
 
@@ -87,7 +85,7 @@ function unwrap(value: unknown): Record<string, unknown> {
 }
 
 /**
- * Session-bound connection for read-only MCP Apps (status and public search).
+ * Session-bound connection for read-only status MCP Apps.
  *
  * No draft or transaction is created here. Every request re-resolves the
  * citizen binding, the active service revision, and the tools granted to that
@@ -191,19 +189,16 @@ export class McpAppSessionService {
   }): Promise<ReadAppState> {
     const open = await this.open(input);
     const base: ReadAppState = {
-      kind: open.app.view,
+      kind: "status",
       status: "unavailable",
       items: [],
       page: 1,
-      page_size: 10,
+      page_size: 5,
       total_items: 0,
       total_pages: 0,
     };
     try {
-      if (open.app.view === "status") {
-        return await this.statusState(open, input.args, base);
-      }
-      return await this.searchState(open, input.args, base);
+      return await this.statusState(open, input.args, base);
     } catch (error) {
       return {
         ...base,
@@ -278,70 +273,6 @@ export class McpAppSessionService {
         text(item.admin_response) ??
         (typeof last?.reason === "string" && last.reason ? last.reason : null),
       rejection_reason: text(item.rejection_reason) ?? null,
-    };
-  }
-
-  private async searchState(
-    open: OpenApp,
-    args: Record<string, unknown>,
-    base: ReadAppState,
-  ): Promise<ReadAppState> {
-    const searchTool = this.grantedTool(open, open.app.operations.search);
-    const statisticsTool = open.app.operations.statistics
-      ? this.grantedTool(open, open.app.operations.statistics)
-      : null;
-    const requestedDecision = text(args.decision);
-    const decision =
-      requestedDecision && ["all", "approved", "rejected"].includes(requestedDecision)
-        ? requestedDecision
-        : "all";
-    const requestedYear = text(args.year);
-    const year = requestedYear && /^\d{4}$/.test(requestedYear) ? requestedYear : undefined;
-    const page = positiveInt(args.page, 1, 100);
-    const pageSize = positiveInt(args.page_size, 10, 50);
-    const query = text(args.search);
-    const callArgs = {
-      ...(query ? { search: query } : {}),
-      decision,
-      ...(year ? { year } : {}),
-      page,
-      page_size: pageSize,
-    };
-    const [searchRaw, statsRaw] = await Promise.all([
-      this.mcp.call(open.connection, searchTool.name, callArgs),
-      statisticsTool
-        ? this.mcp.call(open.connection, statisticsTool.name, {})
-        : Promise.resolve(null),
-    ]);
-    const data = unwrap(searchRaw);
-    const items = Array.isArray(data.items) ? (data.items as Array<Record<string, unknown>>) : [];
-    const statistics = statsRaw ? unwrap(statsRaw) : undefined;
-    return {
-      ...base,
-      status: items.length > 0 ? "ok" : "empty",
-      items: items.slice(0, 50).map((item) => ({
-        ticket_number: text(item.ticket_number),
-        rincian_informasi: text(item.rincian_informasi) ?? "",
-        status: text(item.status) ?? "unknown",
-        created_at: text(item.created_at) ?? "",
-        processed_at: text(item.processed_at) ?? "",
-      })),
-      ...(statistics ? { statistics } : {}),
-      page: typeof data.page === "number" ? data.page : page,
-      page_size: typeof data.page_size === "number" ? data.page_size : pageSize,
-      total_items: typeof data.total === "number" ? data.total : items.length,
-      total_pages:
-        typeof data.total_pages === "number"
-          ? data.total_pages
-          : Math.ceil((typeof data.total === "number" ? data.total : items.length) / pageSize),
-      years: Array.isArray(data.years)
-        ? (data.years as number[]).filter((entry) => typeof entry === "number")
-        : [],
-      query: {
-        ...(query ? { search: query } : {}),
-        decision,
-        ...(year ? { year } : {}),
-      },
     };
   }
 }

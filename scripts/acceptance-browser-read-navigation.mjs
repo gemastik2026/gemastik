@@ -1,7 +1,8 @@
 /**
- * Stage 5 browser acceptance for read apps: search, reload, result navigation,
- * and ticket -> status hand-off. Seeds synthetic PPID archive data, drives the
- * shared read renderer, and proves read apps create no drafts or transactions.
+ * Stage 5 browser acceptance for read apps: status navigation, reload, result
+ * pagination, and ticket/NIK lookup on desktop and narrow viewports. Seeds
+ * synthetic PPID data, drives the shared read renderer, and proves read apps
+ * create no drafts or transactions.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -28,7 +29,7 @@ const PNG = Buffer.from(
   "base64",
 );
 const NIK = `35150000${String(Date.now()).slice(-8)}`;
-const KEYWORD = `arsip navigasi ${String(Date.now()).slice(-5)}`;
+const KEYWORD = `permohonan navigasi ${String(Date.now()).slice(-5)}`;
 
 async function seedTickets() {
   const client = new Client({ name: "read-navigation-seed", version: "1.0.0" });
@@ -49,7 +50,7 @@ async function seedTickets() {
           no_telpon: "081234567890",
           email: "siti.rahma@example.com",
           rincian_informasi: index === 0 ? KEYWORD : `Permohonan navigasi ${String(index)}`,
-          tujuan_penggunaan: "Memeriksa arsip publik",
+          tujuan_penggunaan: "Memeriksa status pengajuan",
           cara_memperoleh: "salinan",
           cara_mendapatkan_salinan: "email",
           idempotency_key: randomUUID(),
@@ -72,24 +73,7 @@ async function seedTickets() {
   return tickets;
 }
 
-async function publish(tickets) {
-  const db = new pg.Client({
-    connectionString: `postgres://${env.PPID_POSTGRES_USER}:${env.PPID_POSTGRES_PASSWORD}@127.0.0.1:${env.PPID_DB_PORT}/${env.PPID_POSTGRES_DB}`,
-  });
-  await db.connect();
-  try {
-    await db.query(
-      `update ppid.permohonan_informasi
-          set status = 'approved', processed_at = now(), admin_response = 'Arsip disetujui untuk uji.'
-        where ticket_number = any($1::text[])`,
-      [tickets],
-    );
-  } finally {
-    await db.end();
-  }
-}
-
-async function createConversation(skillUri) {
+async function createConversation() {
   const response = await fetch(`${API_BASE}/gov-agent/conversations`, {
     method: "POST",
     headers: { Origin: APP_ORIGIN },
@@ -112,14 +96,20 @@ async function createConversation(skillUri) {
 async function activate(conversationId, db, skillUri, institutionName) {
   const connection = (
     await db.query(
-      `select id from public.mcp_connections where endpoint ilike '%ppid-mcp-server%' limit 1`,
+      `select id, name from public.mcp_connections
+        where endpoint ilike '%ppid-mcp-server%' limit 1`,
     )
   ).rows[0];
   const skill = (
     await db.query(
-      `select id, revision, digest, name from public.mcp_skills
-        where connection_id = $1 and uri = $2 and is_active
-        order by revision desc limit 1`,
+      `select s.id, sr.revision, sr.digest, sr.name
+         from public.mcp_skills s
+         join public.mcp_connections c on c.id = s.connection_id
+         join public.mcp_skill_revisions sr
+           on sr.skill_id = s.id and sr.revision = c.published_revision
+        where s.connection_id = $1 and sr.uri = $2
+          and s.is_active and not s.admin_disabled
+        order by sr.revision desc limit 1`,
       [connection.id, skillUri],
     )
   ).rows[0];
@@ -145,7 +135,7 @@ async function activate(conversationId, db, skillUri, institutionName) {
       skill.id,
       connection.id,
       skill.name,
-      institutionName,
+      institutionName ?? connection.name,
       skill.revision,
       skill.digest,
     ],
@@ -182,24 +172,13 @@ const platformDb = new pg.Client({
 await platformDb.connect();
 
 const startedAt = new Date().toISOString();
-let searchConversationId = null;
 let statusConversationId = null;
 try {
   mkdirSync(EVIDENCE, { recursive: true });
   const tickets = await seedTickets();
-  await publish(tickets);
   const ticket = tickets[0];
 
-  const search = await createConversation("skill://ppid/informasi-publik/SKILL.md");
-  searchConversationId = search.conversation.conversationId;
-  await activate(
-    searchConversationId,
-    platformDb,
-    "skill://ppid/informasi-publik/SKILL.md",
-    "PPID",
-  );
-
-  const status = await createConversation("skill://ppid/status-ppid/SKILL.md");
+  const status = await createConversation();
   statusConversationId = status.conversation.conversationId;
   await activate(statusConversationId, platformDb, "skill://ppid/status-ppid/SKILL.md", "PPID");
 
@@ -211,7 +190,7 @@ try {
              where conversation_id = any($1::uuid[])) as operations,
            (select count(*)::int from public.agent_workflow_snapshots
              where conversation_id = any($1::uuid[])) as drafts`,
-        [[searchConversationId, statusConversationId]],
+        [[statusConversationId]],
       )
     ).rows[0];
   const before = await countReadWrites();
@@ -222,52 +201,6 @@ try {
       { name: "desktop", width: 1280, height: 950, narrow: false },
       { name: "narrow", width: 430, height: 900, narrow: true },
     ]) {
-      const searchChat = await openChat(browser, search, {
-        width: viewport.width,
-        height: viewport.height,
-      });
-      try {
-        let frame = await openReadTab(searchChat.page, "Informasi", viewport.narrow);
-        await frame.locator("#search-query").waitFor({ timeout: 30_000 });
-        await frame.locator("#search-query").fill(KEYWORD);
-        await frame.getByRole("button", { name: "Cari arsip" }).click();
-        await frame
-          .locator(".card")
-          .filter({ hasText: ticket })
-          .first()
-          .waitFor({ timeout: 20_000 });
-        record(`${viewport.name}: pencarian Informasi Publik menampilkan arsip`, true, {
-          keyword: KEYWORD,
-          ticket,
-        });
-        await searchChat.page.screenshot({
-          path: `${EVIDENCE}/09-search-${viewport.name}.png`,
-          fullPage: true,
-        });
-
-        await searchChat.page.reload({ waitUntil: "networkidle", timeout: 60_000 });
-        await searchChat.page.waitForTimeout(1_000);
-        await searchChat.page
-          .getByRole("button", { name: /buka percakapan gov-agent/i })
-          .first()
-          .click();
-        await searchChat.page
-          .getByRole("dialog", { name: /gov-agent/i })
-          .waitFor({ timeout: 30_000 });
-        frame = await openReadTab(searchChat.page, "Informasi", viewport.narrow);
-        await frame.locator("#search-query").waitFor({ timeout: 30_000 });
-        await frame.locator("#search-query").fill(KEYWORD);
-        await frame.getByRole("button", { name: "Cari arsip" }).click();
-        await frame
-          .locator(".card")
-          .filter({ hasText: ticket })
-          .first()
-          .waitFor({ timeout: 20_000 });
-        record(`${viewport.name}: pencarian tetap benar setelah muat ulang`, true, { ticket });
-      } finally {
-        await searchChat.context.close();
-      }
-
       const statusChat = await openChat(browser, status, {
         width: viewport.width,
         height: viewport.height,
@@ -275,6 +208,10 @@ try {
       try {
         let frame = await openReadTab(statusChat.page, "Status", viewport.narrow);
         await frame.locator("#status-query").waitFor({ timeout: 30_000 });
+        await frame
+          .locator(".notice--empty")
+          .waitFor({ timeout: 30_000 })
+          .catch(() => undefined);
         await frame.locator("#status-query").fill(ticket);
         await frame.getByRole("button", { name: "Cari" }).click();
         await frame
@@ -312,6 +249,10 @@ try {
           .waitFor({ timeout: 30_000 });
         frame = await openReadTab(statusChat.page, "Status", viewport.narrow);
         await frame.locator("#status-query").waitFor({ timeout: 30_000 });
+        await frame
+          .locator(".notice--empty")
+          .waitFor({ timeout: 30_000 })
+          .catch(() => undefined);
         await frame.locator("#status-query").fill(ticket);
         await frame.getByRole("button", { name: "Cari" }).click();
         await frame
@@ -330,7 +271,7 @@ try {
 
   const after = await countReadWrites();
   record(
-    "Pencarian dan status tidak membuat draf atau transaksi baru",
+    "Status tidak membuat draf atau transaksi baru",
     after.operations === before.operations && after.drafts === before.drafts,
     { before, after },
   );
@@ -342,7 +283,7 @@ try {
     keyword: KEYWORD,
     tickets,
     ticket,
-    conversations: { search: searchConversationId, status: statusConversationId },
+    conversations: { status: statusConversationId },
     checks,
     summary: {
       passed: checks.filter((check) => check.ok).length,

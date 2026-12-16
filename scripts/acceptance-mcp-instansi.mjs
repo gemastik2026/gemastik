@@ -379,13 +379,17 @@ check(
   capabilities.map((row) => `${row.name}:${row.protocol_revision}`).join(", "),
 );
 const { rows: skillRows } = await db.query(
-  `select c.name as connection, s.name as skill, s.uri, s.digest, s.revision
-     from public.mcp_skills s join public.mcp_connections c on c.id = s.connection_id
-    where s.is_active order by c.name, s.name`,
+  `select c.name as connection, sr.name as skill, sr.uri, sr.digest, sr.revision
+     from public.mcp_skill_revisions sr
+     join public.mcp_skills s on s.id = sr.skill_id
+     join public.mcp_connections c on c.id = s.connection_id
+    where c.name in ('PPID', 'Dukcapil', 'DPMPTSP')
+      and s.is_active and not s.admin_disabled and sr.revision = c.published_revision
+    order by c.name, sr.name`,
 );
 check(
-  "Skill remote tersedia dan memiliki identitas koneksi + URI",
-  skillRows.length >= 4 &&
+  "Skill remote terbit tersedia dan memiliki identitas koneksi + URI",
+  skillRows.length === 11 &&
     new Set(skillRows.map((row) => `${row.connection}:${row.skill}`)).size === skillRows.length,
   skillRows.map((row) => `${row.connection}/${row.skill}`).join(", "),
 );
@@ -405,14 +409,13 @@ const targetSkills = {
   PPID: [
     "skill://ppid/permohonan-informasi/SKILL.md",
     "skill://ppid/keberatan-informasi/SKILL.md",
-    "skill://ppid/informasi-publik/SKILL.md",
     "skill://ppid/status-ppid/SKILL.md",
   ],
 };
 for (const [connection, uris] of Object.entries(targetSkills)) {
   const actual = skillRows.filter((row) => row.connection === connection).map((row) => row.uri);
   check(
-    `${connection} menampilkan empat skill sasaran`,
+    `${connection} menampilkan ${uris.length} skill sasaran`,
     uris.every((uri) => actual.includes(uri)) && actual.length === uris.length,
     actual.join(", "),
   );
@@ -432,11 +435,10 @@ const { rows: bindingRows } = await db.query(
           t.capability_metadata->>'gov.gemastik/operationRole' as role
      from public.mcp_tools t join public.mcp_connections c on c.id = t.connection_id
     where t.is_active
+      and t.discovery_revision = c.published_revision
       and (t.name like '%.validate\\_%' or t.name like '%.submit\\_%'
            or t.name like '%.get\\_application\\_status'
-           or t.name like '%.lookup\\_status'
-           or t.name like '%.search\\_public\\_information'
-           or t.name like '%.get\\_service\\_statistics')
+           or t.name like '%.lookup\\_status')
     order by c.name, t.name`,
 );
 check(
@@ -451,9 +453,27 @@ check(
     .map((row) => row.tool)
     .join(", "),
 );
+const { rows: retiredPpidTools } = await db.query(
+  `select t.name
+     from public.mcp_tools t join public.mcp_connections c on c.id = t.connection_id
+    where c.name = 'PPID'
+      and t.is_active
+      and t.discovery_revision = c.published_revision
+      and t.name in (
+        'ppid.search_public_information',
+        'ppid.get_service_statistics',
+        'ppid.open_public_information'
+      )`,
+);
+check(
+  "Tool arsip PPID lama tidak lagi terbit",
+  retiredPpidTools.length === 0,
+  retiredPpidTools.map((row) => row.name).join(", "),
+);
 evidence.capabilities = capabilities;
 evidence.skills = skillRows;
 evidence.bindings = bindingRows;
+evidence.retiredPpidTools = retiredPpidTools;
 
 // ---------------------------------------------------------------------------
 section("2. PPID: consent, review, single transaction");

@@ -67,21 +67,18 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     await pg?.end();
   });
 
-  it("discovers the twelve MCP v2 tools over HTTP with bearer auth", async () => {
+  it("discovers the nine MCP v2 tools over HTTP with bearer auth", async () => {
     await client.ping();
     const tools = (await client.listTools()).tools;
-    expect(tools).toHaveLength(12);
+    expect(tools).toHaveLength(9);
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "ppid.create_information_request",
       "ppid.create_objection",
-      "ppid.get_service_statistics",
       "ppid.lookup_status",
       "ppid.open_information_form",
       "ppid.open_objection_form",
-      "ppid.open_public_information",
       "ppid.open_status",
       "ppid.reconcile_information_request",
-      "ppid.search_public_information",
       "ppid.validate_information_request",
       "ppid.validate_objection",
     ]);
@@ -157,24 +154,6 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     expect(objectionPage.items[0]?.parent_ticket_number).toBe(ticketNumber);
     expect(objectionPage.items[0]?.first_responded_at).toBeNull();
     expect(objectionPage.server_now).toBeTruthy();
-
-    const searched = await callTool(client, "ppid.search_public_information", {
-      page: 1,
-      page_size: 10,
-      decision: "all",
-    });
-    allTexts.push(JSON.stringify(searched));
-    expect(searched.success).toBe(true);
-
-    const stats = await callTool(client, "ppid.get_service_statistics", {});
-    allTexts.push(JSON.stringify(stats));
-    expect(stats.success).toBe(true);
-    const statisticsData = stats.data as {
-      information_requests: { in_progress: number };
-      objections: { in_progress: number };
-    };
-    expect(statisticsData.information_requests.in_progress).toBeTypeOf("number");
-    expect(statisticsData.objections.in_progress).toBeTypeOf("number");
 
     for (const text of allTexts) {
       expect(text).not.toContain(draft.nik);

@@ -99,54 +99,12 @@ export interface LookupOutput {
 export type ReconcileInput = { idempotency_key: string };
 export type ReconcileOutput = SafeStatus[];
 
-export interface PublicInformationSearchInput {
-  search?: string;
-  decision?: "all" | "approved" | "rejected";
-  page?: number;
-  page_size?: number;
-  year?: string;
-}
-
-export interface PublicInformationItem {
-  ticket_number: string;
-  rincian_informasi: string;
-  status: "approved" | "rejected";
-  created_at: string;
-  processed_at: string;
-}
-
-export interface PublicInformationSearchOutput {
-  items: PublicInformationItem[];
-  total: number;
-  page: number;
-  page_size: number;
-  years: number[];
-}
-
-export interface ServiceStatisticsOutput {
-  information_requests: {
-    total: number;
-    pending: number;
-    in_progress: number;
-    approved: number;
-    rejected: number;
-  };
-  objections: {
-    total: number;
-    pending: number;
-    in_progress: number;
-    responded: number;
-  };
-}
-
 const OPERATIONS = {
   validate: ["validateInformationRequest", "/integration/v1/information-requests/validate", false],
   validateObjection: ["validateObjection", "/integration/v1/objections/validate", false],
   create: ["createInformationRequest", "/integration/v1/information-requests", true],
   createObjection: ["createObjection", "/integration/v1/objections", true],
   lookup: ["lookupInformationRequestStatus", "/integration/v1/information-requests/lookup", false],
-  search: ["searchPublicInformation", "/integration/v1/public-information/search", false],
-  statistics: ["getServiceStatistics", "/integration/v1/statistics", false],
   reconcile: [
     "reconcileInformationRequest",
     "/integration/v1/information-requests/reconcile",
@@ -618,17 +576,6 @@ export class PpidClient {
 
   async lookup(input: LookupInput, signal: AbortSignal): Promise<LookupOutput> {
     return this.#request("lookup", input, signal) as Promise<LookupOutput>;
-  }
-
-  async searchPublicInformation(
-    input: PublicInformationSearchInput,
-    signal: AbortSignal,
-  ): Promise<PublicInformationSearchOutput> {
-    return this.#request("search", input, signal) as Promise<PublicInformationSearchOutput>;
-  }
-
-  async getServiceStatistics(signal: AbortSignal): Promise<ServiceStatisticsOutput> {
-    return this.#request("statistics", {}, signal) as Promise<ServiceStatisticsOutput>;
   }
 
   async reconcile(input: ReconcileInput, signal: AbortSignal): Promise<ReconcileOutput> {

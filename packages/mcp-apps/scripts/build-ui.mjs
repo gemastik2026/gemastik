@@ -10,7 +10,6 @@ const root = resolve(here, "..");
 const views = [
   { name: "form", html: "form.html", exportName: "FORM_APP_HTML" },
   { name: "status", html: "status.html", exportName: "STATUS_APP_HTML" },
-  { name: "search", html: "search.html", exportName: "SEARCH_APP_HTML" },
 ];
 
 const outputs = [];
