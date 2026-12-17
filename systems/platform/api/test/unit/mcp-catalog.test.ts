@@ -159,6 +159,36 @@ describe("MCP connection ownership", () => {
     expect(lookup[1]).toEqual([connectionId, dukcapilId]);
   });
 
+  it("maps endpoint identity unique violations to 409 without changing name conflicts", () => {
+    const { service } = serviceFor([]);
+    const mapError = (
+      service as unknown as { mutationError(error: unknown): unknown }
+    ).mutationError.bind(service);
+
+    expect(
+      mapError({
+        code: "23505",
+        constraint: "mcp_connections_endpoint_identity_key",
+        message:
+          'duplicate key value violates unique constraint "mcp_connections_endpoint_identity_key"',
+      }),
+    ).toMatchObject({ status: 409, code: "MCP_ENDPOINT_ALREADY_REGISTERED" });
+    expect(
+      mapError({
+        code: "23505",
+        message: "MCP_ENDPOINT_ALREADY_REGISTERED",
+      }),
+    ).toMatchObject({ status: 409, code: "MCP_ENDPOINT_ALREADY_REGISTERED" });
+    expect(
+      mapError({
+        code: "23505",
+        constraint: "mcp_connections_institution_name_key",
+        message:
+          'duplicate key value violates unique constraint "mcp_connections_institution_name_key"',
+      }),
+    ).toMatchObject({ status: 409, code: "MCP_CONNECTION_NAME_CONFLICT" });
+  });
+
   it("rejects publish and withdraw in a mismatched workspace before the mutation RPC", async () => {
     for (const published of [true, false]) {
       const { service, dataSource } = serviceFor([]);

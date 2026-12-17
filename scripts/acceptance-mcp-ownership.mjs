@@ -243,23 +243,30 @@ try {
   );
   record(
     "A01",
-    "Dukcapil memiliki dua koneksi terpisah",
-    all.filter((row) => row.owner.institutionSlug === "dukcapil").length >= 2,
+    "Seed standar menghasilkan tepat satu koneksi Dukcapil",
+    all.filter((row) => row.owner.institutionSlug === "dukcapil").length === 1,
     {
       connections: all
         .filter((row) => row.owner.institutionSlug === "dukcapil")
         .map((row) => ({ id: row.id, name: row.name, revision: row.discoveryRevision })),
     },
   );
+  const seededDukcapil = all.find((row) => row.owner.institutionSlug === "dukcapil");
 
   const dukcapilWorkspaceBase = "/workspaces/dukcapil/mcp";
   const dukcapilRows = await collection(dukcapil, dukcapilWorkspaceBase, dukcapilInstitution.id);
   record(
     "A03",
-    "Admin Dukcapil melihat semua koneksi miliknya",
-    dukcapilRows.length >= 2 &&
-      dukcapilRows.every((row) => row.owner.institutionId === dukcapilInstitution.id),
-    dukcapilRows.map((row) => row.name),
+    "Admin Dukcapil melihat tepat satu koneksi Dukcapil dengan ID yang sama",
+    dukcapilRows.length === 1 &&
+      seededDukcapil?.name === "Dukcapil" &&
+      dukcapilRows[0]?.id === seededDukcapil?.id &&
+      dukcapilRows[0]?.owner.institutionId === dukcapilInstitution.id,
+    {
+      platformId: seededDukcapil?.id ?? null,
+      workspaceId: dukcapilRows[0]?.id ?? null,
+      names: dukcapilRows.map((row) => row.name),
+    },
   );
   record(
     "A03",
@@ -302,25 +309,132 @@ try {
       bearerToken: env.DUKCAPIL_ADAPTER_BEARER_TOKEN || env.DUKCAPIL_MCP_ACCESS_TOKEN,
     }),
   });
-  const endpointConflict = { status: endpointConflictResponse.status };
-  record("A04", "Endpoint instansi lain ditolak", endpointConflict.status === 409, {
-    status: endpointConflict.status,
+  const endpointConflictBody = await endpointConflictResponse.json().catch(() => ({}));
+  const endpointConflict = {
+    status: endpointConflictResponse.status,
+    error: endpointConflictBody.error,
+  };
+  record(
+    "A04",
+    "Endpoint instansi lain ditolak sebagai endpoint terdaftar",
+    endpointConflict.status === 409 && endpointConflict.error === "MCP_ENDPOINT_ALREADY_REGISTERED",
+    endpointConflict,
+  );
+
+  // A04: the same owner cannot register an equivalent canonical endpoint either.
+  const sameOwnerConflictResponse = await dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: `Duplikat Dukcapil ${Date.now()}`,
+      endpoint: "http://DUKCAPIL-MCP-SERVER:8101/mcp?source=acceptance",
+      authType: "bearer_token",
+      bearerToken: env.DUKCAPIL_ADAPTER_BEARER_TOKEN || env.DUKCAPIL_MCP_ACCESS_TOKEN,
+    }),
   });
+  const sameOwnerConflictBody = await sameOwnerConflictResponse.json().catch(() => ({}));
+  record(
+    "A04",
+    "Endpoint setara milik instansi yang sama ditolak",
+    sameOwnerConflictResponse.status === 409 &&
+      sameOwnerConflictBody.error === "MCP_ENDPOINT_ALREADY_REGISTERED",
+    { status: sameOwnerConflictResponse.status, error: sameOwnerConflictBody.error },
+  );
 
   // A04: same name with different casing inside one institution is rejected.
   const nameConflictResponse = await dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      name: "antrean",
+      name: "dukcapil",
       endpoint: "http://host.docker.internal:9102/mcp",
       authType: "none",
     }),
   });
-  const nameConflict = { status: nameConflictResponse.status };
-  record("A04", "Nama beda kapital pada instansi sama ditolak", nameConflict.status === 409, {
-    status: nameConflict.status,
+  const nameConflictBody = await nameConflictResponse.json().catch(() => ({}));
+  const nameConflict = { status: nameConflictResponse.status, error: nameConflictBody.error };
+  record(
+    "A04",
+    "Nama beda kapital pada instansi sama ditolak",
+    nameConflict.status === 409 && nameConflict.error === "MCP_CONNECTION_NAME_CONFLICT",
+    nameConflict,
+  );
+
+  // A04: editing an owned connection keeps the same endpoint valid.
+  const editableName = `Fixture Edit ${Date.now()}`;
+  const editable = await createOwned(dukcapil, dukcapilWorkspaceBase, {
+    name: editableName,
+    endpoint: "http://host.docker.internal:9103/mcp",
+    authType: "none",
   });
+  const editableConnection = editable.connection ?? editable;
+  created.push(["dukcapil", editableConnection.id]);
+  const editResponse = await dukcapil.request(
+    `${dukcapilWorkspaceBase}/connections/${editableConnection.id}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: `${editableName} Diperbarui`,
+        endpoint: "http://HOST.DOCKER.INTERNAL:9103/mcp?source=edit",
+        authType: "none",
+        referenceAdapter: false,
+      }),
+    },
+  );
+  record("A04", "Mengedit koneksi sendiri dengan endpoint setara tetap berhasil", editResponse.ok, {
+    status: editResponse.status,
+  });
+  await remove(dukcapil, dukcapilWorkspaceBase, editableConnection.id).catch(() => undefined);
+  const editableIndex = created.findIndex(([, id]) => id === editableConnection.id);
+  if (editableIndex >= 0) created.splice(editableIndex, 1);
+
+  // A04: two concurrent registrations of the same new endpoint yield one connection.
+  const concurrentEndpoint = "http://host.docker.internal:9104/mcp";
+  const concurrentPrefix = `Serentak ${Date.now()}`;
+  const concurrentResponses = await Promise.all(
+    ["A", "B"].map((suffix) =>
+      dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: `${concurrentPrefix} ${suffix}`,
+          endpoint: concurrentEndpoint,
+          authType: "none",
+        }),
+      }),
+    ),
+  );
+  const concurrentSuccess = concurrentResponses.filter((response) => response.ok);
+  const concurrentConflict = concurrentResponses.filter((response) => response.status === 409);
+  let concurrentConflictCode = null;
+  if (concurrentConflict[0]) {
+    const body = await concurrentConflict[0].json().catch(() => ({}));
+    concurrentConflictCode = body.error ?? null;
+  }
+  let concurrentId = null;
+  if (concurrentSuccess[0]) {
+    const body = await concurrentSuccess[0].json().catch(() => ({}));
+    concurrentId = body.connection?.id ?? body.id ?? null;
+    if (concurrentId) created.push(["dukcapil", concurrentId]);
+  }
+  record(
+    "A04",
+    "Dua registrasi serentak hanya menghasilkan satu koneksi",
+    concurrentSuccess.length === 1 &&
+      concurrentConflict.length === 1 &&
+      concurrentConflictCode === "MCP_ENDPOINT_ALREADY_REGISTERED" &&
+      Boolean(concurrentId),
+    {
+      statuses: concurrentResponses.map((response) => response.status),
+      error: concurrentConflictCode,
+    },
+  );
+  if (concurrentId) {
+    await remove(dukcapil, dukcapilWorkspaceBase, concurrentId).catch(() => undefined);
+    const concurrentIndex = created.findIndex(([, id]) => id === concurrentId);
+    if (concurrentIndex >= 0) created.splice(concurrentIndex, 1);
+  }
 
   // A05: draft, publish, withdraw, republish (fixture server A).
   resetCounters();
