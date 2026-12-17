@@ -420,6 +420,20 @@ export class ServiceOfferHistory1700000000024 implements MigrationInterface {
   }
 }
 
+export class McpEndpointConsolidation1700000000025 implements MigrationInterface {
+  name = "McpEndpointConsolidation1700000000025";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0025-mcp-endpoint-consolidation.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(
+      new Error("Consolidating duplicate MCP connections and endpoint identity is not reversible."),
+    );
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -445,4 +459,5 @@ export const migrations = [
   ServiceOfferUnavailable1700000000022,
   McpPublicationRevisionValidation1700000000023,
   ServiceOfferHistory1700000000024,
+  McpEndpointConsolidation1700000000025,
 ];

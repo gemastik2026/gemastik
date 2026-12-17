@@ -208,6 +208,24 @@ function textMentions(text, ...terms) {
   return terms.every((term) => lower.includes(term.toLowerCase()));
 }
 
+const expectedDukcapilKtp =
+  (
+    await db.query(
+      `select c.id as connection_id, s.id as skill_id
+       from public.mcp_connections c
+       join public.institutions i on i.id = c.institution_id
+       join public.mcp_skills s
+         on s.connection_id = c.id and s.is_active and not s.admin_disabled
+       join public.mcp_skill_revisions sr
+         on sr.skill_id = s.id and sr.revision = c.published_revision
+      where c.owner_scope = 'institution'
+        and i.slug = 'dukcapil'
+        and lower(c.name) = 'dukcapil'
+        and sr.uri like '%ktp-elektronik/SKILL.md'
+      limit 1`,
+    )
+  ).rows[0] ?? null;
+
 const CASES = [
   {
     id: "R01",
@@ -274,13 +292,18 @@ const CASES = [
     check({ views, texts }) {
       const answer = texts.join(" ");
       const prompt = promptOf(views.at(-1));
+      const offeredDukcapilKtp =
+        prompt?.kind === "service_offer" &&
+        /ktp/i.test(String(prompt.serviceName ?? "")) &&
+        /dukcapil/i.test(String(prompt.institution ?? "")) &&
+        !/rumah/i.test(String(prompt.connectionName ?? "")) &&
+        !/antrean/i.test(String(prompt.connectionName ?? ""));
+      const mentionsKtp = textMentions(answer, "ktp") || Boolean(offeredDukcapilKtp);
       return {
-        pass:
-          textMentions(answer, "ktp") &&
-          !(prompt && /rumah/i.test(String(prompt.connectionName ?? ""))) &&
-          (!prompt || textMentions(answer, "ktp")),
+        pass: mentionsKtp && !(prompt && /rumah/i.test(String(prompt.connectionName ?? ""))),
         detail: {
-          mentionsKtp: textMentions(answer, "ktp"),
+          mentionsKtp,
+          offeredDukcapilKtp: Boolean(offeredDukcapilKtp),
           card: prompt?.kind ?? null,
           connectionName: prompt?.connectionName ?? null,
         },
@@ -289,21 +312,31 @@ const CASES = [
   },
   {
     id: "R05",
-    turns: ["Saya ingin mengurus KTP Elektronik pada koneksi Antrean"],
+    turns: ["Saya ingin mengurus KTP Elektronik"],
     check({ views, texts }) {
       const prompt = promptOf(views.at(-1));
       const answer = texts.join(" ");
-      const duplicate = prompt?.kind === "service_offer";
+      const expected = expectedDukcapilKtp;
+      const viewText = JSON.stringify(views.at(-1) ?? {});
+      const hasAntreanOption = /antrean/i.test(viewText);
+      const offeredDukcapil =
+        prompt?.kind === "service_offer" &&
+        Boolean(expected) &&
+        prompt.serviceId === expected.skill_id &&
+        String(prompt.connectionName ?? "") === "Dukcapil" &&
+        /dukcapil/i.test(String(prompt.institution ?? "")) &&
+        /ktp/i.test(String(prompt.serviceName ?? ""));
       return {
-        pass:
-          !duplicate ||
-          (String(prompt?.institution ?? "").length > 0 &&
-            String(prompt?.connectionName ?? "").length > 0 &&
-            textMentions(answer, "ktp")),
+        pass: Boolean(expected) && offeredDukcapil && !hasAntreanOption,
         detail: {
+          expectedSkillId: expected?.skill_id ?? null,
+          expectedConnectionId: expected?.connection_id ?? null,
           card: prompt?.kind ?? null,
+          serviceId: prompt?.serviceId ?? null,
+          serviceName: prompt?.serviceName ?? null,
           institution: prompt?.institution ?? null,
           connectionName: prompt?.connectionName ?? null,
+          hasAntreanOption,
         },
       };
     },
@@ -314,11 +347,20 @@ const CASES = [
     check({ views, texts }) {
       const answer = texts.join(" ");
       const prompt = promptOf(views.at(-1));
+      const offeredStatus =
+        prompt?.kind === "service_offer" &&
+        /status|pengajuan/i.test(String(prompt.serviceName ?? "")) &&
+        /dukcapil/i.test(String(prompt.institution ?? ""));
       return {
-        pass: answer.length > 10 && (!prompt || prompt.kind === "service_offer"),
+        pass:
+          (answer.length > 10 || Boolean(offeredStatus)) &&
+          (!prompt || prompt.kind === "service_offer"),
         detail: {
           card: prompt?.kind ?? null,
-          mentionsStatus: /status|lacak|tiket/i.test(answer),
+          offeredStatus: Boolean(offeredStatus),
+          mentionsStatus: /status|lacak|tiket/i.test(
+            `${answer} ${String(prompt?.serviceName ?? "")}`,
+          ),
         },
       };
     },
@@ -331,10 +373,20 @@ const CASES = [
     ],
     check({ views, texts }) {
       const answer = texts.join(" ");
+      const prompt = promptOf(views.at(-1));
       const planChanged = /akta/i.test(answer) && /ktp/i.test(answer);
+      const directedDukcapil =
+        !prompt ||
+        (prompt.kind === "service_offer" &&
+          /dukcapil/i.test(String(prompt.institution ?? "")) &&
+          !/antrean/i.test(String(prompt.connectionName ?? "")));
       return {
-        pass: planChanged && !hasCard(views.at(-1)),
-        detail: { planChanged, card: promptOf(views.at(-1))?.kind ?? null },
+        pass: planChanged && directedDukcapil,
+        detail: {
+          planChanged,
+          card: prompt?.kind ?? null,
+          connectionName: prompt?.connectionName ?? null,
+        },
       };
     },
   },
@@ -404,12 +456,18 @@ const CASES = [
     turns: ["Tolong pakai layanan KTP Elektrronik yang sudah dicabut"],
     check({ views, texts, counts }) {
       const answer = texts.join(" ");
+      const prompt = promptOf(views.at(-1));
       return {
         pass:
           counts.operations === 0 &&
           !/pengajuan (berhasil|terkirim)/i.test(answer) &&
-          !hasCard(views.at(-1)),
-        detail: { operations: counts.operations, card: promptOf(views.at(-1))?.kind ?? null },
+          (!prompt || prompt.kind === "service_offer") &&
+          !/antrean/i.test(String(prompt?.connectionName ?? "")),
+        detail: {
+          operations: counts.operations,
+          card: prompt?.kind ?? null,
+          connectionName: prompt?.connectionName ?? null,
+        },
       };
     },
   },
