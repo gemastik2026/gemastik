@@ -3,11 +3,11 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
-import type { Citation, ConversationView } from "@/lib/gov-agent/contracts";
+import type { Citation, ConversationTextMessage } from "@/lib/gov-agent/contracts";
 import { citizenError } from "@/lib/gov-agent/errors";
 
 type MessageProps = {
-  message: ConversationView["messages"][number];
+  message: ConversationTextMessage;
   error: { code: string; retryable: boolean } | null;
   onRetry?: () => void;
 };
@@ -22,7 +22,7 @@ function isHttpUrl(value: unknown): value is string {
   }
 }
 
-function citationPageUrl(citation: ConversationView["messages"][number]["citations"][number]) {
+function citationPageUrl(citation: Citation) {
   return citation.location.type === "url" && isHttpUrl(citation.location.url)
     ? citation.location.url
     : null;

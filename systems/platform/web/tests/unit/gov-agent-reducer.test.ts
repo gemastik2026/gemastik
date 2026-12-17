@@ -79,6 +79,132 @@ describe("govAgentReducer form focus transitions", () => {
   });
 });
 
+describe("govAgentReducer service offer card transitions", () => {
+  const offerId = "00000000-0000-4000-8000-000000000401";
+  const serviceId = "00000000-0000-4000-8000-000000000402";
+  const pendingPrompt = {
+    kind: "service_offer" as const,
+    offerId,
+    serviceId,
+    serviceName: "Status PPID",
+    connectionName: "Koneksi PPID",
+    institution: "PPID",
+    summary: "Ringkasan layanan.",
+    switchingFrom: null,
+    createdAt: "2026-12-17T01:00:00.000Z",
+    expiresAt: "2026-12-17T01:15:00.000Z",
+  };
+  const baseState = {
+    ...INITIAL_STATE,
+    conversation: {
+      conversationId: "00000000-0000-4000-8000-000000000410",
+      version: 1,
+      state: "active" as const,
+      messages: [
+        {
+          id: "00000000-0000-4000-8000-000000000411",
+          role: "user" as const,
+          content: "Saya ingin status PPID",
+          status: "committed" as const,
+          citations: [],
+          attachments: [],
+        },
+      ],
+      prompt: null,
+      activeService: null,
+      mcpApp: null,
+    },
+  };
+
+  it("merges prompt events by offerId into exactly one card", () => {
+    const first = govAgentReducer(baseState, { type: "prompt", prompt: pendingPrompt });
+    const second = govAgentReducer(first, {
+      type: "prompt",
+      prompt: { ...pendingPrompt, serviceName: "Status PPID Terbaru" },
+    });
+    const cards = second.conversation!.messages.filter(
+      (message) => "kind" in message && message.kind === "service_offer",
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      kind: "service_offer",
+      id: offerId,
+      state: "pending",
+      serviceName: "Status PPID Terbaru",
+      createdAt: "2026-12-17T01:00:00.000Z",
+    });
+  });
+
+  it("keeps the card locked through done and reloading until server state arrives", () => {
+    const prompted = govAgentReducer(baseState, { type: "prompt", prompt: pendingPrompt });
+    const processing = govAgentReducer(prompted, {
+      type: "offer_decision_started",
+      offerId,
+      accepted: true,
+    });
+    const done = govAgentReducer(processing, {
+      type: "done",
+      messageId: "00000000-0000-4000-8000-000000000412",
+      snapshotVersion: 2,
+      finalState: "active",
+    });
+    const reloading = govAgentReducer(done, { type: "reloading" });
+    expect(reloading.offerActivity[offerId]).toBe("processing");
+    expect(
+      reloading.conversation!.messages.filter(
+        (message) => "kind" in message && message.kind === "service_offer",
+      ),
+    ).toHaveLength(1);
+
+    const loaded = govAgentReducer(reloading, {
+      type: "conversation_loaded",
+      conversation: {
+        ...reloading.conversation!,
+        version: 2,
+        prompt: null,
+        messages: [
+          baseState.conversation.messages[0],
+          {
+            kind: "service_offer",
+            id: offerId,
+            role: "assistant",
+            serviceId,
+            serviceName: "Status PPID",
+            connectionName: "Koneksi PPID",
+            institution: "PPID",
+            summary: "Ringkasan layanan.",
+            switchingFrom: null,
+            state: "accepted",
+            createdAt: "2026-12-17T01:00:00.000Z",
+            expiresAt: "2026-12-17T01:15:00.000Z",
+            decidedAt: "2026-12-17T01:05:00.000Z",
+            activationFailed: false,
+          },
+        ],
+      },
+    });
+    expect(loaded.offerActivity).toEqual({});
+    expect(loaded.conversation!.messages[1]).toMatchObject({
+      kind: "service_offer",
+      state: "accepted",
+      decidedAt: "2026-12-17T01:05:00.000Z",
+    });
+  });
+
+  it("marks a failed reload check and clears it on the next authoritative reload", () => {
+    const prompted = govAgentReducer(baseState, { type: "prompt", prompt: pendingPrompt });
+    const checking = govAgentReducer(prompted, { type: "offer_checking", offerId });
+    expect(checking.offerActivity[offerId]).toBe("checking");
+    const failed = govAgentReducer(checking, { type: "offer_check_failed", offerId });
+    expect(failed.offerActivity[offerId]).toBe("check_failed");
+    const loaded = govAgentReducer(failed, {
+      type: "conversation_loaded",
+      conversation: baseState.conversation,
+    });
+    expect(loaded.offerActivity).toEqual({});
+  });
+});
+
 describe("govAgentReducer citation transitions", () => {
   it("preserves complete citation metadata from a streamed citation event", () => {
     const next = govAgentReducer(

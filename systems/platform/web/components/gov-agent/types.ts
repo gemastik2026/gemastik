@@ -1,4 +1,9 @@
-import type { ConversationView, PromptDescriptor, TurnInput } from "@/lib/gov-agent/contracts";
+import type {
+  Citation,
+  ConversationView,
+  PromptDescriptor,
+  TurnInput,
+} from "@/lib/gov-agent/contracts";
 
 export type { ConversationView, PromptDescriptor, TurnInput };
 
@@ -7,7 +12,7 @@ export type GovAgentViewState = {
   conversation: ConversationView | null;
   draftAssistant: {
     content: string;
-    citations: ConversationView["messages"][number]["citations"];
+    citations: Citation[];
   } | null;
   toolStatuses: Record<string, string>;
   status: "idle" | "creating" | "streaming" | "reloading" | "error";

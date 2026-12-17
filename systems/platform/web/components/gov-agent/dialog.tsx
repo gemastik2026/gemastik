@@ -23,8 +23,12 @@ import {
   readyAttachmentIds as getReadyAttachmentIds,
 } from "./attachment-readiness";
 import { ServiceIcon } from "@/components/icons";
-import type { PromptDescriptor } from "@/lib/gov-agent/contracts";
-import { ReviewCard } from "./review-card";
+import type {
+  ConversationMessage,
+  PromptDescriptor,
+  ServiceOfferMessage,
+} from "@/lib/gov-agent/contracts";
+import { ReviewCard, ServiceOfferCard } from "./review-card";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
 import { FormPanel } from "./form-panel";
@@ -54,6 +58,10 @@ type GovAgentDialogProps = {
 
 const FOCUSABLE =
   'button:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+function isServiceOfferMessage(message: ConversationMessage): message is ServiceOfferMessage {
+  return "kind" in message;
+}
 
 function toolStatusLabel(tool: string, status: string) {
   const readableTool = tool.split(".").at(-1)?.replaceAll("_", " ") ?? tool;
@@ -166,6 +174,14 @@ export function GovAgentDialog({
     Boolean(conversation?.prompt) ||
     isStreaming;
   const latestToolStatus = Object.entries(state.toolStatuses).at(-1);
+  const offerCardIds = new Set(
+    (conversation?.messages ?? [])
+      .filter((message): message is ServiceOfferMessage => "kind" in message)
+      .map((message) => message.id),
+  );
+  const promptCardAlreadyRendered =
+    conversation?.prompt?.kind === "service_offer" &&
+    offerCardIds.has(conversation.prompt.offerId);
   const readyAttachmentIds = getReadyAttachmentIds(attachments);
   const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
   const hasReadyAttachment = readyAttachmentIds.length > 0;
@@ -475,9 +491,30 @@ export function GovAgentDialog({
               {hasConversation ? (
                 <section className="conversation" aria-label="Percakapan">
                   <div className="conversation__messages" aria-live="polite">
-                    {conversation?.messages.map((msg) => (
+                    {conversation?.messages.map((msg: ConversationMessage) => (
                       <div key={msg.id}>
-                        {msg.role === "user" ? (
+                        {isServiceOfferMessage(msg) ? (
+                          <ServiceOfferCard
+                            offer={msg}
+                            prompt={
+                              conversation.prompt?.kind === "service_offer"
+                                ? conversation.prompt
+                                : null
+                            }
+                            activity={state.offerActivity[msg.id] ?? null}
+                            disabled={isStreaming && !state.offerActivity[msg.id]}
+                            onDecision={(accepted) => {
+                              if (
+                                conversation.prompt?.kind === "service_offer" &&
+                                conversation.prompt.offerId === msg.id
+                              ) {
+                                onDecidePrompt?.(conversation.prompt, accepted);
+                              }
+                            }}
+                            onCheckAgain={onReload}
+                            onReload={onReload}
+                          />
+                        ) : msg.role === "user" ? (
                           <div className="message message--user" data-testid="user-message">
                             {msg.attachments.map((attachment) => (
                               <MessageAttachment key={attachment.id} attachment={attachment} />
@@ -489,7 +526,7 @@ export function GovAgentDialog({
                         )}
                       </div>
                     ))}
-                    {conversation?.prompt && (
+                    {conversation?.prompt && !promptCardAlreadyRendered && (
                       <div data-testid="workflow-prompt">
                         {conversation.prompt.kind === "review_consent" ||
                         conversation.prompt.kind === "review" ||
@@ -503,9 +540,7 @@ export function GovAgentDialog({
                             }
                             onCancel={() => {
                               const prompt = conversation.prompt as PromptDescriptor;
-                              if (prompt.kind === "service_offer") {
-                                onDecidePrompt?.(prompt, false);
-                              } else if ("operationId" in prompt && prompt.operationId) {
+                              if ("operationId" in prompt && prompt.operationId) {
                                 onCancelReview?.(prompt.operationId);
                               }
                             }}
