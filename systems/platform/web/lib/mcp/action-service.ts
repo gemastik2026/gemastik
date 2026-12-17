@@ -19,7 +19,7 @@ const errorMap: Record<string, string> = {
   MCP_OWNER_REQUIRED: "Pilih pemilik koneksi (instansi atau platform).",
   MCP_OWNER_FORBIDDEN: "Pemilik koneksi tidak boleh diubah dari workspace.",
   MCP_ENDPOINT_ALREADY_REGISTERED:
-    "Endpoint sudah terdaftar pada pemilik lain. Gunakan koneksi yang ada atau endpoint resmi berbeda.",
+    "Endpoint ini sudah terdaftar. Gunakan koneksi yang ada atau pilih endpoint lain.",
   MCP_CONNECTION_NAME_CONFLICT: "Nama koneksi sudah dipakai pada pemilik ini.",
   MCP_URL_INVALID: "Format endpoint MCP tidak valid.",
   MCP_URL_CREDENTIALS: "Endpoint MCP tidak boleh memuat kredensial di URL.",

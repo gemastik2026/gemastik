@@ -895,8 +895,14 @@ export class McpService {
 
   private mutationError(error: unknown): unknown {
     const code = (error as { code?: string }).code;
+    const constraint = (error as { constraint?: string }).constraint ?? "";
     const message = (error as { message?: string }).message ?? "";
-    if (code === "23505" && message.includes("MCP_ENDPOINT_ALREADY_REGISTERED")) {
+    if (
+      code === "23505" &&
+      (message.includes("MCP_ENDPOINT_ALREADY_REGISTERED") ||
+        constraint === "mcp_connections_endpoint_identity_key" ||
+        message.includes("mcp_connections_endpoint_identity_key"))
+    ) {
       return new AppError(409, "MCP_ENDPOINT_ALREADY_REGISTERED");
     }
     if (code === "23505" && /mcp_connections_(institution|platform)_name_key/.test(message)) {

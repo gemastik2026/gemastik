@@ -86,6 +86,11 @@ function fixtureServer(label, key) {
       description: `Status contoh dari server ${label}.`,
       inputSchema: z.object({ query: z.string().max(80).optional() }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      _meta: {
+        "gov.gemastik/skillUri": skillUri,
+        "gov.gemastik/operationClass": "read",
+        "gov.gemastik/operationRole": "read",
+      },
     },
     async ({ query }) => {
       counters[key] += 1;

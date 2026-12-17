@@ -34,7 +34,7 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
   it("saves a draft artifact and promotes that artifact into the Knowledge revision", async () => {
     await withRollback(async (queryRunner) => {
       const actorId = randomUUID();
-      const spaceId = randomUUID();
+      let spaceId = randomUUID();
       const jobId = randomUUID();
       const runId = randomUUID();
       const itemId = randomUUID();
@@ -52,11 +52,18 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
          values ($1, $2, 'Draft Admin', 'platform_admin')`,
         [actorId, `draft-${actorId}@example.test`],
       );
-      await queryRunner.query(
-        `insert into public.knowledge_spaces (id, owner_scope, institution_id)
-         values ($1, 'platform', null)`,
-        [spaceId],
+      const existingPlatformSpace = await queryRunner.query(
+        `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
       );
+      if (existingPlatformSpace[0]) {
+        spaceId = existingPlatformSpace[0].id;
+      } else {
+        await queryRunner.query(
+          `insert into public.knowledge_spaces (id, owner_scope, institution_id)
+           values ($1, 'platform', null)`,
+          [spaceId],
+        );
+      }
       await queryRunner.query(
         `insert into public.web_scrape_jobs (
            id, created_by, operation, source_url, state, request_options, counts,
@@ -163,7 +170,9 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
       const knowledgeRevision = await queryRunner.query(
         `select content_storage_path, content_checksum
            from public.knowledge_source_revisions
-          where knowledge_space_id = $1`,
+          where knowledge_space_id = $1
+          order by created_at desc, id desc
+          limit 1`,
         [spaceId],
       );
       expect(knowledgeRevision[0]).toMatchObject({
@@ -174,7 +183,9 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
       const indexedDocument = await queryRunner.query(
         `select artifact_storage_key, artifact_checksum
            from public.knowledge_indexed_documents
-          where knowledge_space_id = $1`,
+          where knowledge_space_id = $1
+          order by created_at desc, id desc
+          limit 1`,
         [spaceId],
       );
       expect(indexedDocument[0]).toMatchObject({
