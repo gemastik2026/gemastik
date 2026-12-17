@@ -264,10 +264,11 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
       offerId: z.uuid(),
       serviceId: z.uuid(),
       serviceName: z.string().min(1).max(200),
-      connectionName: z.string().min(1).max(200).optional(),
+      connectionName: z.string().min(1).max(200).nullable().optional(),
       institution: z.string().min(1).max(200),
       summary: z.string().max(1_024).default(""),
       switchingFrom: z.string().min(1).max(200).nullable().default(null),
+      createdAt: z.iso.datetime().optional(),
       expiresAt: z.iso.datetime().optional(),
     })
     .strict(),
@@ -373,23 +374,59 @@ export const conversationAttachmentSummarySchema = z
   .strict();
 export type ConversationAttachmentSummary = z.infer<typeof conversationAttachmentSummarySchema>;
 
+export const conversationTextMessageSchema = z
+  .object({
+    id: z.uuid(),
+    role: z.enum(["user", "assistant"]),
+    content: z.string(),
+    status: z.enum(["committed", "failed"]),
+    citations: z.array(citationSchema),
+    attachments: z.array(conversationAttachmentSummarySchema).default([]),
+  })
+  .strict();
+export type ConversationTextMessage = z.infer<typeof conversationTextMessageSchema>;
+
+export const serviceOfferStateSchema = z.enum([
+  "pending",
+  "accepted",
+  "rejected",
+  "expired",
+  "superseded",
+  "unavailable",
+]);
+export type ServiceOfferState = z.infer<typeof serviceOfferStateSchema>;
+
+export const serviceOfferMessageSchema = z
+  .object({
+    kind: z.literal("service_offer"),
+    id: z.uuid(),
+    role: z.literal("assistant"),
+    serviceId: z.uuid(),
+    serviceName: z.string().min(1).max(200),
+    connectionName: z.string().min(1).max(200).nullable().default(null),
+    institution: z.string().min(1).max(200),
+    summary: z.string().max(1_024).default(""),
+    switchingFrom: z.string().min(1).max(200).nullable().default(null),
+    state: serviceOfferStateSchema,
+    createdAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+    decidedAt: z.iso.datetime().nullable().default(null),
+    activationFailed: z.boolean().default(false),
+  })
+  .strict();
+export type ServiceOfferMessage = z.infer<typeof serviceOfferMessageSchema>;
+export const conversationMessageSchema = z.union([
+  conversationTextMessageSchema,
+  serviceOfferMessageSchema,
+]);
+export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
+
 export const conversationViewSchema = z
   .object({
     conversationId: z.uuid(),
     version: z.number().int().nonnegative(),
     state: publicWorkflowStateSchema,
-    messages: z.array(
-      z
-        .object({
-          id: z.uuid(),
-          role: z.enum(["user", "assistant"]),
-          content: z.string(),
-          status: z.enum(["committed", "failed"]),
-          citations: z.array(citationSchema),
-          attachments: z.array(conversationAttachmentSummarySchema).default([]),
-        })
-        .strict(),
-    ),
+    messages: z.array(conversationMessageSchema),
     prompt: promptDescriptorSchema.nullable(),
     activeService: z
       .object({

@@ -15,14 +15,16 @@ describe("service offer card connection label", () => {
           institution: "DPMPTSP",
           summary: "Cek status loket Kenanga, katalog awal",
           switchingFrom: null,
-          expiresAt: "2026-12-15T00:00:00.000Z",
+          createdAt: "2026-12-14T23:45:00.000Z",
+          expiresAt: "2099-12-15T00:00:00.000Z",
         }}
         onDecision={() => undefined}
         onCancel={() => undefined}
       />,
     );
 
-    expect(screen.getByText("DPMPTSP · Status Loket Uji")).toBeInTheDocument();
+    expect(screen.getByText("DPMPTSP")).toBeInTheDocument();
+    expect(screen.getByText("Status Loket Uji")).toBeInTheDocument();
     expect(screen.getByText("Koneksi: QA-1505-R2-Kenanga")).toBeInTheDocument();
   });
 });

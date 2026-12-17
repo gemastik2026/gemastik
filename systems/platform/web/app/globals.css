@@ -3137,6 +3137,176 @@ body:has(.management-theme--workspace)
   opacity: 0.55;
 }
 
+.service-offer-card {
+  min-width: 0;
+  transition:
+    gap 160ms ease,
+    padding 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.service-offer-card:focus {
+  outline: 2px solid #1868db;
+  outline-offset: 2px;
+}
+
+.service-offer-card[data-state="accepted"],
+.service-offer-card[data-state="rejected"],
+.service-offer-card[data-state="expired"],
+.service-offer-card[data-state="superseded"],
+.service-offer-card[data-state="unavailable"] {
+  gap: 10px;
+  padding: 14px 16px;
+  box-shadow: none;
+}
+
+.service-offer-card__heading {
+  min-width: 0;
+}
+
+.service-offer-card__heading .review-card__title,
+.service-offer-card__heading .review-card__subtitle {
+  overflow-wrap: anywhere;
+}
+
+.service-offer-card__icon--accepted,
+.service-offer-card__status--accepted {
+  color: #17693f;
+}
+
+.service-offer-card__icon--accepted {
+  background: #e5f6ec;
+}
+
+.service-offer-card__icon--rejected,
+.service-offer-card__status--rejected,
+.service-offer-card__icon--neutral,
+.service-offer-card__status--neutral,
+.service-offer-card__icon--expired,
+.service-offer-card__status--expired {
+  color: #5c6069;
+}
+
+.service-offer-card__icon--rejected,
+.service-offer-card__icon--neutral,
+.service-offer-card__icon--expired {
+  background: #eef0f4;
+}
+
+.service-offer-card__icon--warning,
+.service-offer-card__status--warning {
+  color: #7a5300;
+}
+
+.service-offer-card__icon--warning {
+  background: #fff3cf;
+}
+
+.service-offer-card__icon--danger,
+.service-offer-card__status--danger {
+  color: #9f2d2d;
+}
+
+.service-offer-card__icon--danger {
+  background: #fde9e9;
+}
+
+.service-offer-card__icon--pending,
+.service-offer-card__icon--processing,
+.service-offer-card__status--pending,
+.service-offer-card__status--processing {
+  color: #1868db;
+}
+
+.service-offer-card__icon--processing {
+  background: #e6f0ff;
+}
+
+.service-offer-card__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.service-offer-card__status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.service-offer-card__pending-copy {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.service-offer-card__notice {
+  margin: 0;
+  color: #6b6e76;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.service-offer-card__check {
+  display: flex;
+}
+
+.service-offer-card__check button,
+.service-offer-card__detail-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.service-offer-card__detail {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.service-offer-card__detail-toggle {
+  justify-self: start;
+  padding: 0;
+  color: #1868db;
+  background: transparent;
+}
+
+.service-offer-card__detail-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.service-offer-card__detail-body .review-card__facts dd {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 420px) {
+  .service-offer-card__detail-body .review-card__facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .service-offer-card,
+  .service-offer-card * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 /* Interactive service form and parallel chat layout. */
 .gov-agent-tabs {
   display: none;
