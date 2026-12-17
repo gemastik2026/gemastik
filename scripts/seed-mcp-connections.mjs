@@ -140,21 +140,6 @@ const connections = [
   },
 ];
 
-if (env.MCP_SEED_SECOND_CONNECTION_SLUG) {
-  connections.push({
-    institutionSlug: env.MCP_SEED_SECOND_CONNECTION_SLUG,
-    name: env.MCP_SEED_SECOND_CONNECTION_NAME || "Antrean",
-    endpoint:
-      env.MCP_SEED_SECOND_CONNECTION_ENDPOINT ||
-      env.DUKCAPIL_ADAPTER_ENDPOINT ||
-      "http://dukcapil-mcp-server:8101/mcp",
-    bearerToken:
-      env.MCP_SEED_SECOND_CONNECTION_TOKEN ||
-      env.DUKCAPIL_ADAPTER_BEARER_TOKEN ||
-      env.DUKCAPIL_MCP_ACCESS_TOKEN,
-  });
-}
-
 const summary = [];
 await login();
 const allInstitutions = await institutions();
@@ -163,16 +148,30 @@ for (const connection of connections) {
   const institution = resolveInstitution(allInstitutions, connection.institutionSlug);
   const owned = await listOwned(institution.id);
   const identity = canonicalMcpEndpoint(connection.endpoint);
-  const byName = owned.find(
+  const byNameMatches = owned.filter(
     (entry) => entry.name.trim().toLowerCase() === connection.name.trim().toLowerCase(),
   );
+  const endpointMatches = owned.filter(
+    (entry) => canonicalMcpEndpoint(entry.endpoint) === identity,
+  );
+  if (byNameMatches.length > 1) {
+    throw new Error(
+      `name ${connection.name} matched ${byNameMatches.length} connections for ${connection.institutionSlug}; refuse ambiguous seed`,
+    );
+  }
+  if (endpointMatches.length > 1) {
+    throw new Error(
+      `endpoint ${identity} matched ${endpointMatches.length} connections for ${connection.institutionSlug}; refuse ambiguous seed`,
+    );
+  }
+  const byName = byNameMatches[0] ?? null;
   if (byName && canonicalMcpEndpoint(byName.endpoint) !== identity) {
     throw new Error(
       `name ${connection.name} already exists for ${connection.institutionSlug} on a different endpoint; refuse to overwrite`,
     );
   }
 
-  let stored = byName ?? null;
+  let stored = byName ?? endpointMatches[0] ?? null;
   let changed = false;
   if (!stored) {
     const created = await create(connection, institution);
@@ -194,12 +193,12 @@ for (const connection of connections) {
     const discovered = await discover(stored.id, connection.name);
     const tools = discovered.tools ?? [];
     console.log(
-      `${connection.institutionSlug}/${connection.name}: discovered ${tools.length} tools revision=${discovered.revision}`,
+      `${connection.institutionSlug}/${connection.name}: discovered ${tools.length} tools revision=${discovered.revision}${stored.name && stored.name !== connection.name ? ` (reused ${stored.id} named ${stored.name})` : ""}`,
     );
     stored.discoveryRevision = discovered.revision;
   } else {
     console.log(
-      `${connection.institutionSlug}/${connection.name}: configuration identical, discovery skipped (revision ${revisionBefore})`,
+      `${connection.institutionSlug}/${connection.name}: configuration identical, discovery skipped (revision ${revisionBefore})${stored.name !== connection.name ? ` (reused ${stored.id} named ${stored.name})` : ""}`,
     );
   }
 
@@ -215,6 +214,7 @@ for (const connection of connections) {
     institutionSlug: connection.institutionSlug,
     institutionId: institution.id,
     name: connection.name,
+    storedName: stored.name,
     id: stored.id,
     endpointIdentity: identity,
     discoveryRevision: stored.discoveryRevision,
