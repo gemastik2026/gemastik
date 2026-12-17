@@ -234,6 +234,7 @@ describe("service offer prompt", () => {
       institution: "Instansi A",
       summary: "Ringkasan publik B",
       activationVersion: 2,
+      createdAt: "2026-12-11T11:45:00.000Z",
       expiresAt: "2026-12-11T12:00:00.000Z",
     };
     expect(serviceOfferPrompt(offer, active)).toEqual({
@@ -245,6 +246,7 @@ describe("service offer prompt", () => {
       institution: offer.institution,
       summary: offer.summary,
       switchingFrom: active.name,
+      createdAt: offer.createdAt,
       expiresAt: offer.expiresAt,
     });
     expect(JSON.stringify(serviceOfferPrompt(offer, active))).not.toContain("revision-a");

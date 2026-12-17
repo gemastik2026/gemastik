@@ -235,15 +235,22 @@ async function sendText(page, text) {
   return waitForTurn(page, () => page.getByRole("button", { name: "Kirim pesan" }).click());
 }
 
+function pendingOfferCard(page, serviceName) {
+  return page
+    .locator('[data-testid="review-card"][data-kind="service_offer"][data-state="pending"]')
+    .filter({ hasText: serviceName })
+    .last();
+}
+
 async function waitForOfferCard(page, serviceName, timeout = 30_000) {
-  const card = page.getByTestId("review-card").filter({ hasText: serviceName }).last();
+  const card = pendingOfferCard(page, serviceName);
   await card.waitFor({ timeout });
   return card;
 }
 
 async function requestOffer(page, prompt, serviceName, followUp) {
   await sendText(page, prompt);
-  const card = page.getByTestId("review-card").filter({ hasText: serviceName }).last();
+  const card = pendingOfferCard(page, serviceName);
   if (await card.isVisible().catch(() => false)) return card;
   await sendText(page, followUp);
   return waitForOfferCard(page, serviceName);
@@ -445,16 +452,35 @@ async function main() {
     await expectBadge(page, "Permohonan Informasi", "PPID");
     record("Tawaran pindah layanan yang masih menunggu mempertahankan badge lama", true);
 
-    const offerCard = page
-      .getByTestId("review-card")
-      .filter({ hasText: "Keberatan Informasi" })
-      .last();
+    const offerCard = await waitForOfferCard(page, "Keberatan Informasi");
+    const rejectedOfferId = await offerCard.getAttribute("data-offer-id");
+    assert(rejectedOfferId, "offer card did not expose a stable offer id");
     await waitForTurn(page, () => offerCard.getByRole("button", { name: "Tolak" }).click());
-    await page.waitForFunction(() => !document.querySelector('[data-testid="review-card"]'), null, {
-      timeout: 30_000,
-    });
+    const historicalRejected = page.locator(
+      `[data-testid="review-card"][data-offer-id="${rejectedOfferId}"][data-state="rejected"]`,
+    );
+    await historicalRejected.waitFor({ timeout: 30_000 });
+    assert(
+      (await historicalRejected.getByRole("button", { name: "Tolak" }).count()) === 0 &&
+        (await historicalRejected.getByRole("button", { name: /Aktifkan|Beralih ke/ }).count()) ===
+          0,
+      "rejected historical offer card still exposes decision buttons",
+    );
+    assert(
+      await historicalRejected
+        .getByText("Anda menolak layanan ini", { exact: false })
+        .isVisible()
+        .catch(() => false),
+      "rejected historical offer card does not show decision status",
+    );
+    assert(
+      (await page.locator('[data-testid="review-card"][data-state="pending"]').count()) === 0,
+      "rejected offer left an interactive card behind",
+    );
     await expectBadge(page, "Permohonan Informasi", "PPID");
-    record("Menolak tawaran pindah layanan mempertahankan layanan sebelumnya", true);
+    record("Menolak tawaran pindah layanan mempertahankan layanan sebelumnya", true, {
+      rejectedOfferId,
+    });
 
     await requestOffer(
       page,

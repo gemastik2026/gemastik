@@ -62,7 +62,7 @@ export async function startNewConversation(
 export async function reloadConversation(
   conversationId: string,
   dispatch: (action: ClientAction) => void,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const res = await fetch(`/api/gov-agent/conversations/${conversationId}`, {
       method: "GET",
@@ -70,12 +70,14 @@ export async function reloadConversation(
     });
     if (!res.ok) {
       dispatch({ type: "error", code: "LOAD_FAILED", retryable: true });
-      return;
+      return false;
     }
     const conversation = (await res.json()) as ConversationView;
     dispatch({ type: "conversation_loaded", conversation });
+    return true;
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
+    return false;
   }
 }
 

@@ -149,7 +149,10 @@ try {
         .click();
       await page.getByRole("dialog", { name: /gov-agent/i }).waitFor({ timeout: 30_000 });
 
-      const card = page.getByTestId("review-card").filter({ hasText: "Status PPID" }).last();
+      const card = page
+        .locator('[data-testid="review-card"][data-kind="service_offer"][data-state="pending"]')
+        .filter({ hasText: "Status PPID" })
+        .last();
       await card.waitFor({ timeout: 30_000 });
       record("Kartu tawaran Status PPID tampil dari pengajuan", true, { ticket });
 

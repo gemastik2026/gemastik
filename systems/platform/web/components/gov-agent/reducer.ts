@@ -1,11 +1,15 @@
 import type {
   Citation,
   ConversationAttachmentSummary,
+  ConversationMessage,
   ConversationView,
   PromptDescriptor,
+  ServiceOfferMessage,
 } from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
+
+export type ServiceOfferActivityState = "processing" | "checking" | "check_failed";
 
 export const INITIAL_STATE: GovAgentClientState = {
   conversation: null,
@@ -16,13 +20,14 @@ export const INITIAL_STATE: GovAgentClientState = {
   lastPendingTurn: null,
   attachments: [],
   formFocus: null,
+  offerActivity: {},
 };
 
 export type GovAgentClientState = {
   conversation: ConversationView | null;
   draftAssistant: {
     content: string;
-    citations: ConversationView["messages"][number]["citations"];
+    citations: Citation[];
   } | null;
   toolStatuses: Record<string, string>;
   status: "idle" | "creating" | "streaming" | "reloading" | "error";
@@ -30,6 +35,7 @@ export type GovAgentClientState = {
   lastPendingTurn: PendingTurn | null;
   attachments: ClientAttachment[];
   formFocus: { fieldKey: string; label: string } | null;
+  offerActivity: Record<string, ServiceOfferActivityState>;
 };
 
 export type ClientAction =
@@ -57,6 +63,9 @@ export type ClientAction =
   | { type: "review_sent"; accepted: boolean }
   | { type: "confirm_sent"; accepted: boolean }
   | { type: "cancel_sent" }
+  | { type: "offer_decision_started"; offerId: string; accepted: boolean }
+  | { type: "offer_checking"; offerId: string }
+  | { type: "offer_check_failed"; offerId: string }
   | { type: "pending_turn_stored"; pending: PendingTurn }
   | { type: "pending_turn_cleared" }
   | { type: "reloading" }
@@ -72,6 +81,51 @@ export type ClientAction =
   | { type: "form_focus"; fieldKey: string; label: string }
   | { type: "form_focus_clear" };
 
+function isServiceOfferMessage(message: ConversationMessage): message is ServiceOfferMessage {
+  return "kind" in message;
+}
+
+function mergeServiceOfferPrompt(
+  messages: ConversationMessage[],
+  prompt: Extract<PromptDescriptor, { kind: "service_offer" }>,
+): ConversationMessage[] {
+  const index = messages.findIndex(
+    (message) => isServiceOfferMessage(message) && message.id === prompt.offerId,
+  );
+  if (index < 0) {
+    const created: ServiceOfferMessage = {
+      kind: "service_offer",
+      id: prompt.offerId,
+      role: "assistant",
+      serviceId: prompt.serviceId,
+      serviceName: prompt.serviceName,
+      connectionName: prompt.connectionName ?? null,
+      institution: prompt.institution,
+      summary: prompt.summary,
+      switchingFrom: prompt.switchingFrom ?? null,
+      state: "pending",
+      createdAt: prompt.createdAt ?? new Date().toISOString(),
+      expiresAt: prompt.expiresAt ?? "",
+      decidedAt: null,
+      activationFailed: false,
+    };
+    return [...messages, created];
+  }
+  const existing = messages[index] as ServiceOfferMessage;
+  const updated: ServiceOfferMessage = {
+    ...existing,
+    serviceId: prompt.serviceId,
+    serviceName: prompt.serviceName,
+    connectionName: prompt.connectionName ?? existing.connectionName,
+    institution: prompt.institution,
+    summary: prompt.summary,
+    switchingFrom: prompt.switchingFrom ?? existing.switchingFrom,
+    expiresAt: prompt.expiresAt ?? existing.expiresAt,
+    createdAt: existing.createdAt || prompt.createdAt || "",
+  };
+  return messages.map((message, idx) => (idx === index ? updated : message));
+}
+
 export function govAgentReducer(
   state: GovAgentClientState,
   action: ClientAction,
@@ -84,6 +138,7 @@ export function govAgentReducer(
         conversation: action.conversation,
         status: "idle",
         error: null,
+        offerActivity: {},
       };
 
     case "session_started":
@@ -128,7 +183,14 @@ export function govAgentReducer(
       return state.conversation
         ? {
             ...state,
-            conversation: { ...state.conversation, prompt: action.prompt },
+            conversation: {
+              ...state.conversation,
+              prompt: action.prompt,
+              messages:
+                action.prompt.kind === "service_offer"
+                  ? mergeServiceOfferPrompt(state.conversation.messages, action.prompt)
+                  : state.conversation.messages,
+            },
           }
         : state;
 
@@ -221,6 +283,33 @@ export function govAgentReducer(
         conversation: state.conversation
           ? { ...state.conversation, prompt: null }
           : state.conversation,
+      };
+
+    case "offer_decision_started":
+      return {
+        ...state,
+        offerActivity: {
+          ...state.offerActivity,
+          [action.offerId]: "processing",
+        },
+      };
+
+    case "offer_checking":
+      return {
+        ...state,
+        offerActivity: {
+          ...state.offerActivity,
+          [action.offerId]: "checking",
+        },
+      };
+
+    case "offer_check_failed":
+      return {
+        ...state,
+        offerActivity: {
+          ...state.offerActivity,
+          [action.offerId]: "check_failed",
+        },
       };
 
     case "pending_turn_stored":
