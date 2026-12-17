@@ -91,6 +91,9 @@ export function GovAgentProvider({
   const connectionFailedRef = useRef(false);
   const formServiceRef = useRef<string | null>(null);
   const appContextRef = useRef("");
+  const offerDecisionInFlightRef = useRef<Set<string>>(new Set());
+  const offerRecheckInFlightRef = useRef(false);
+  const offerExpiryCheckedRef = useRef<string | null>(null);
 
   const getConversationId = useCallback(() => conversationIdRef.current, []);
   const form = useFormDraft({
@@ -100,6 +103,10 @@ export function GovAgentProvider({
       void reloadConversationRef.current();
     },
   });
+  const formRefreshRef = useRef(form.refresh);
+  useEffect(() => {
+    formRefreshRef.current = form.refresh;
+  }, [form.refresh]);
 
   useEffect(() => {
     dispatchRef.current = dispatch;
@@ -115,17 +122,48 @@ export function GovAgentProvider({
     state.attachments.length,
   ]);
 
-  const doReloadConversation = useCallback(async () => {
+  const doReloadConversation = useCallback(async (): Promise<boolean> => {
     const convId = conversationIdRef.current;
-    if (!convId) return;
+    if (!convId) return false;
     dispatch({ type: "reloading" });
-    await reloadConversation(convId, dispatch);
-    await form.refresh();
-  }, [form]);
-  const reloadConversationRef = useRef<() => Promise<void>>(async () => {});
+    const ok = await reloadConversation(convId, (action) => {
+      if (conversationIdRef.current === convId) {
+        dispatchRef.current(action);
+      }
+    });
+    if (conversationIdRef.current !== convId) return false;
+    if (ok) {
+      offerDecisionInFlightRef.current.clear();
+      await formRefreshRef.current();
+    }
+    return ok;
+  }, []);
+  const reloadConversationRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   useEffect(() => {
     reloadConversationRef.current = doReloadConversation;
   }, [doReloadConversation]);
+
+  const reloadAfterOfferDecision = useCallback(
+    async (
+      convId: string,
+      offerId: string,
+      options: { checking?: boolean } = {},
+    ): Promise<boolean> => {
+      if (conversationIdRef.current !== convId) return false;
+      if (options.checking) {
+        dispatchRef.current({ type: "offer_checking", offerId });
+      }
+      const ok = await doReloadConversation();
+      if (conversationIdRef.current !== convId) return false;
+      if (ok) {
+        offerDecisionInFlightRef.current.delete(offerId);
+        return true;
+      }
+      dispatchRef.current({ type: "offer_check_failed", offerId });
+      return false;
+    },
+    [doReloadConversation],
+  );
 
   const doSend = useCallback(
     async (
@@ -136,6 +174,12 @@ export function GovAgentProvider({
       const convId = conversationIdRef.current;
       const ver = versionRef.current;
       if (!convId) return;
+      const isOfferDecision = input.type === "service_selection";
+      if (isOfferDecision) {
+        if (offerDecisionInFlightRef.current.has(input.offerId)) return;
+        offerDecisionInFlightRef.current.add(input.offerId);
+        dispatch({ type: "offer_decision_started", offerId: input.offerId, accepted: input.accepted });
+      }
 
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -180,10 +224,31 @@ export function GovAgentProvider({
         dispatch({ type: "confirm_sent", accepted: input.accepted });
       }
 
-      const result = await sendTurn(convId, pending, dispatch, controller.signal);
+      const guardedDispatch = (action: Parameters<typeof dispatch>[0]) => {
+        if (conversationIdRef.current === convId) {
+          dispatchRef.current(action);
+        }
+      };
+      const result = await sendTurn(convId, pending, guardedDispatch, controller.signal);
 
       if (abortRef.current === controller) {
         abortRef.current = null;
+      }
+      if (conversationIdRef.current !== convId) return;
+
+      if (isOfferDecision) {
+        const offerId = input.offerId;
+        if (result === "done") {
+          lastPendingTurnRef.current = null;
+          dispatch({ type: "pending_turn_cleared" });
+          await reloadAfterOfferDecision(convId, offerId);
+        } else if (result === "reload") {
+          await reloadAfterOfferDecision(convId, offerId, { checking: true });
+        } else {
+          dispatch({ type: "offer_checking", offerId });
+          await reloadAfterOfferDecision(convId, offerId);
+        }
+        return;
       }
 
       if (result === "done") {
@@ -194,7 +259,7 @@ export function GovAgentProvider({
         await reloadConversationRef.current();
       }
     },
-    [],
+    [reloadAfterOfferDecision],
   );
 
   const addAttachments = useCallback((files: File[]) => {
@@ -392,6 +457,19 @@ export function GovAgentProvider({
     const originalPending = lastPendingTurnRef.current;
     const convId = conversationIdRef.current;
     if (!originalPending || !convId) return;
+    const offerInput =
+      originalPending.input.type === "service_selection" ? originalPending.input : null;
+    const isOfferDecision = offerInput !== null;
+    const offerId = offerInput?.offerId ?? null;
+    if (offerInput && offerId) {
+      if (offerDecisionInFlightRef.current.has(offerId)) return;
+      offerDecisionInFlightRef.current.add(offerId);
+      dispatch({
+        type: "offer_decision_started",
+        offerId,
+        accepted: offerInput.accepted,
+      });
+    }
 
     const pending = buildRetryPendingTurn(
       originalPending,
@@ -407,10 +485,29 @@ export function GovAgentProvider({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    const result = await sendTurn(convId, pending, dispatch, controller.signal);
+    const result = await sendTurn(convId, pending, (action) => {
+      if (conversationIdRef.current === convId) {
+        dispatchRef.current(action);
+      }
+    }, controller.signal);
 
     if (abortRef.current === controller) {
       abortRef.current = null;
+    }
+    if (conversationIdRef.current !== convId) return;
+
+    if (isOfferDecision && offerId) {
+      if (result === "done") {
+        lastPendingTurnRef.current = null;
+        dispatch({ type: "pending_turn_cleared" });
+        await reloadAfterOfferDecision(convId, offerId);
+      } else if (result === "reload") {
+        await reloadAfterOfferDecision(convId, offerId, { checking: true });
+      } else {
+        dispatch({ type: "offer_checking", offerId });
+        await reloadAfterOfferDecision(convId, offerId);
+      }
+      return;
     }
 
     if (result === "done") {
@@ -420,7 +517,7 @@ export function GovAgentProvider({
     } else if (result === "reload") {
       await doReloadConversation();
     }
-  }, [doReloadConversation]);
+  }, [doReloadConversation, reloadAfterOfferDecision]);
 
   const retryConnection = useCallback(async () => {
     const requestId = ++conversationRequestRef.current;
@@ -521,6 +618,9 @@ export function GovAgentProvider({
     conversationIdRef.current = null;
     versionRef.current = 0;
     lastPendingTurnRef.current = null;
+    offerDecisionInFlightRef.current.clear();
+    offerRecheckInFlightRef.current = false;
+    offerExpiryCheckedRef.current = null;
     formServiceRef.current = null;
     form.reset();
     const requestId = ++conversationRequestRef.current;
@@ -617,6 +717,15 @@ export function GovAgentProvider({
   const decidePrompt = useCallback(
     (prompt: PromptDescriptor, accepted: boolean) => {
       if (prompt.kind === "service_offer") {
+        if (offerDecisionInFlightRef.current.has(prompt.offerId)) return;
+        const expiresAt = prompt.expiresAt ? Date.parse(prompt.expiresAt) : Number.NaN;
+        if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
+          const convId = conversationIdRef.current;
+          if (convId) {
+            void reloadAfterOfferDecision(convId, prompt.offerId, { checking: true });
+          }
+          return;
+        }
         void doSend({ type: "service_selection", offerId: prompt.offerId, accepted });
       } else if (prompt.kind === "review_consent") {
         void doSend({ type: "consent", consentId: prompt.consentId, accepted });
@@ -631,8 +740,96 @@ export function GovAgentProvider({
         void doSend({ type: "confirmation", confirmationId: prompt.confirmationId, accepted });
       }
     },
-    [doSend],
+    [doSend, reloadAfterOfferDecision],
   );
+
+  const pendingOfferSignature = (state.conversation?.messages ?? [])
+    .map((message) =>
+      "kind" in message && message.state === "pending"
+        ? `${message.id}@${message.expiresAt}`
+        : null,
+    )
+    .filter(Boolean)
+    .join("|");
+  const promptOfferSignature =
+    state.conversation?.prompt?.kind === "service_offer" &&
+    !pendingOfferSignature.includes(`${state.conversation.prompt.offerId}@`)
+      ? `${state.conversation.prompt.offerId}@${state.conversation.prompt.expiresAt ?? ""}`
+      : "";
+  const pendingOffersSignature = [pendingOfferSignature, promptOfferSignature]
+    .filter(Boolean)
+    .join("|");
+
+  useEffect(() => {
+    if (!isOpen || !pendingOffersSignature || state.status === "streaming") return;
+    if (offerDecisionInFlightRef.current.size > 0) return;
+    const convId = conversationIdRef.current;
+    if (!convId) return;
+    const entries = pendingOffersSignature
+      .split("|")
+      .filter(Boolean)
+      .map((entry) => {
+        const separator = entry.indexOf("@");
+        return {
+          offerId: entry.slice(0, separator),
+          expiresAt: entry.slice(separator + 1),
+        };
+      });
+    if (entries.length === 0) return;
+
+    let timer: number | null = null;
+    const recheck = () => {
+      if (document.visibilityState === "hidden") return;
+      if (conversationIdRef.current !== convId) return;
+      if (offerDecisionInFlightRef.current.size > 0 || offerRecheckInFlightRef.current) return;
+      offerRecheckInFlightRef.current = true;
+      for (const entry of entries) {
+        dispatchRef.current({ type: "offer_checking", offerId: entry.offerId });
+      }
+      void doReloadConversation()
+        .then((ok) => {
+          if (conversationIdRef.current !== convId) return;
+          if (!ok) {
+            for (const entry of entries) {
+              dispatchRef.current({ type: "offer_check_failed", offerId: entry.offerId });
+            }
+          }
+        })
+        .finally(() => {
+          offerRecheckInFlightRef.current = false;
+        });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") recheck();
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    const nearestExpiry = entries
+      .map((entry) => Date.parse(entry.expiresAt))
+      .filter((value) => !Number.isNaN(value))
+      .sort((left, right) => left - right)
+      .at(0);
+    if (nearestExpiry !== undefined) {
+      if (
+        nearestExpiry > Date.now() &&
+        offerExpiryCheckedRef.current !== pendingOffersSignature
+      ) {
+        const delay = Math.max(0, nearestExpiry - Date.now() + 25);
+        timer = window.setTimeout(() => {
+          offerExpiryCheckedRef.current = pendingOffersSignature;
+          recheck();
+        }, Math.min(delay, 2_147_483_647));
+      }
+    }
+
+    return () => {
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [isOpen, pendingOffersSignature, state.status, doReloadConversation]);
 
   const ctxValue: GovAgentContextValue = {
     state,

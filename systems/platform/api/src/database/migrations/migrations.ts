@@ -406,6 +406,20 @@ export class McpPublicationRevisionValidation1700000000023 implements MigrationI
   }
 }
 
+export class ServiceOfferHistory1700000000024 implements MigrationInterface {
+  name = "ServiceOfferHistory1700000000024";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0024-service-offer-history.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(
+      new Error("Restoring service offer history without snapshot detail is not reversible."),
+    );
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -430,4 +444,5 @@ export const migrations = [
   TurnIdempotency1700000000021,
   ServiceOfferUnavailable1700000000022,
   McpPublicationRevisionValidation1700000000023,
+  ServiceOfferHistory1700000000024,
 ];

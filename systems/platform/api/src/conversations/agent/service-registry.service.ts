@@ -21,11 +21,28 @@ export type PendingServiceOffer = {
   revisionId: string;
   connectionId: string | null;
   serviceName: string;
-  connectionName: string;
+  connectionName: string | null;
   institution: string;
   summary: string;
   activationVersion: number;
+  createdAt: string;
   expiresAt: string;
+};
+
+export type ServiceOfferHistory = {
+  offerId: string;
+  serviceId: string;
+  serviceName: string;
+  connectionName: string | null;
+  institution: string;
+  summary: string;
+  switchingFrom: string | null;
+  state: "pending" | "accepted" | "rejected" | "expired" | "superseded" | "unavailable";
+  createdAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  activationFailed: boolean;
+  afterOrdinal: number;
 };
 
 export type ServiceState = {
@@ -75,7 +92,8 @@ type OfferRow = {
   institution_name: string;
   summary: string;
   activation_version: number;
-  expires_at: Date;
+  created_at: Date | string;
+  expires_at: Date | string;
 };
 
 type OfferDecisionRow = {
@@ -93,12 +111,28 @@ type OfferDecisionRow = {
   expires_at: Date;
 };
 
+type OfferHistoryRow = {
+  id: string;
+  skill_id: string;
+  connection_name: string | null;
+  service_name: string;
+  institution_name: string;
+  summary: string;
+  previous_service_name: string | null;
+  state: ServiceOfferHistory["state"];
+  created_at: Date | string;
+  expires_at: Date | string;
+  decided_at: Date | string | null;
+  activation_failed: boolean;
+  after_ordinal: number | null;
+};
+
 export type PendingOfferForDecision = {
   offerId: string;
   skillId: string;
   revisionId: string;
   connectionId: string | null;
-  connectionName: string;
+  connectionName: string | null;
   skillRevision: number | null;
   digest: string | null;
   serviceName: string;
@@ -145,6 +179,10 @@ export function servicePlanSummary(items: ServicePlanItem[]): string {
   ].join("\n");
 }
 
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
 export function serviceOfferPrompt(
   offer: PendingServiceOffer,
   active: ActiveService | null,
@@ -158,6 +196,7 @@ export function serviceOfferPrompt(
     institution: offer.institution,
     summary: offer.summary,
     switchingFrom: active?.name ?? null,
+    createdAt: offer.createdAt,
     expiresAt: offer.expiresAt,
   };
 }
@@ -195,6 +234,9 @@ export class ServiceRegistryService {
   }
 
   async loadState(conversationId: string): Promise<ServiceState> {
+    await this.dataSource
+      .query(`select public.reconcile_agent_service_offers($1::uuid)`, [conversationId])
+      .catch(() => []);
     const [sessions, offers] = await Promise.all([
       this.dataSource.query<SessionRow[]>(
         `select active_skill_id, active_revision_id, active_connection_id,
@@ -207,8 +249,9 @@ export class ServiceRegistryService {
       ),
       this.dataSource.query<OfferRow[]>(
         `select o.id, o.skill_id, o.revision_id, o.connection_id,
-                c.name as connection_name, o.service_name,
-                o.institution_name, o.summary, o.activation_version, o.expires_at
+                o.connection_name, o.service_name,
+                o.institution_name, o.summary, o.activation_version,
+                o.created_at, o.expires_at
            from public.agent_service_offers o
            join public.agent_conversations ac on ac.id = o.conversation_id
            join public.mcp_connections c on c.id = o.connection_id
@@ -228,6 +271,10 @@ export class ServiceRegistryService {
             and (
               (ac.institution_id is not null and c.institution_id = ac.institution_id)
               or ac.institution_id is null
+            )
+            and not exists (
+              select 1 from public.agent_turns t
+               where t.id = o.turn_id and t.status <> 'completed'
             )
           limit 1`,
         [conversationId],
@@ -256,15 +303,44 @@ export class ServiceRegistryService {
             revisionId: offer.revision_id,
             connectionId: offer.connection_id,
             serviceName: offer.service_name,
-            connectionName: offer.connection_name ?? "Koneksi",
+            connectionName: offer.connection_name,
             institution: offer.institution_name,
             summary: offer.summary,
             activationVersion: offer.activation_version,
-            expiresAt: offer.expires_at.toISOString(),
+            createdAt: toIso(offer.created_at),
+            expiresAt: toIso(offer.expires_at),
           }
         : null,
       activationVersion: session?.activation_version ?? 0,
     };
+  }
+
+  async loadOfferHistory(conversationId: string): Promise<ServiceOfferHistory[]> {
+    const rows = await this.dataSource.query<OfferHistoryRow[]>(
+      `select o.id, o.skill_id, o.connection_name, o.service_name,
+              o.institution_name, o.summary, o.previous_service_name,
+              o.state::text as state, o.created_at, o.expires_at, o.decided_at,
+              o.activation_failed, o.after_ordinal
+         from public.agent_service_offers o
+        where o.conversation_id = $1
+        order by o.after_ordinal nulls last, o.created_at, o.id`,
+      [conversationId],
+    );
+    return rows.map((row) => ({
+      offerId: row.id,
+      serviceId: row.skill_id,
+      serviceName: row.service_name,
+      connectionName: row.connection_name,
+      institution: row.institution_name,
+      summary: row.summary,
+      switchingFrom: row.previous_service_name,
+      state: row.state,
+      createdAt: toIso(row.created_at),
+      expiresAt: toIso(row.expires_at),
+      decidedAt: row.decided_at ? toIso(row.decided_at) : null,
+      activationFailed: row.activation_failed,
+      afterOrdinal: row.after_ordinal ?? -1,
+    }));
   }
 
   /**
@@ -315,6 +391,7 @@ export class ServiceRegistryService {
 
   async createOffer(input: {
     conversationId: string;
+    turnId: string;
     entry: SkillCatalogEntry;
     activationVersion: number;
     switchingFrom: ActiveService | null;
@@ -327,7 +404,7 @@ export class ServiceRegistryService {
     const rows = await this.dataSource.query<OfferRow[]>(
       `select * from public.create_agent_service_offer(
          $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::integer, $6::text,
-         $7::text, $8::text, $9::text, $10::integer, $11::integer
+         $7::text, $8::text, $9::text, $10::integer, $11::integer, $12::uuid
        )`,
       [
         input.conversationId,
@@ -341,6 +418,7 @@ export class ServiceRegistryService {
         input.entry.description,
         input.activationVersion,
         OFFER_TTL_SECONDS,
+        input.turnId,
       ],
     );
     const offer = rows.at(0);
@@ -351,11 +429,12 @@ export class ServiceRegistryService {
       revisionId: offer.revision_id,
       connectionId: offer.connection_id,
       serviceName: offer.service_name,
-      connectionName: input.entry.connectionName,
+      connectionName: offer.connection_name ?? input.entry.connectionName,
       institution: offer.institution_name,
       summary: offer.summary,
       activationVersion: offer.activation_version,
-      expiresAt: offer.expires_at.toISOString(),
+      createdAt: toIso(offer.created_at),
+      expiresAt: toIso(offer.expires_at),
     };
   }
 
@@ -370,11 +449,10 @@ export class ServiceRegistryService {
   ): Promise<PendingOfferForDecision | null> {
     const rows = await this.dataSource.query<OfferDecisionRow[]>(
       `select o.id, o.skill_id, o.revision_id, o.connection_id,
-              c.name as connection_name, o.skill_revision, o.digest,
+              o.connection_name, o.skill_revision, o.digest,
               o.service_name, o.institution_name, o.state::text as state,
               o.activation_version, o.expires_at
          from public.agent_service_offers o
-         left join public.mcp_connections c on c.id = o.connection_id
         where o.id = $1 and o.conversation_id = $2
         limit 1`,
       [offerId, conversationId],
@@ -386,7 +464,7 @@ export class ServiceRegistryService {
       skillId: row.skill_id,
       revisionId: row.revision_id,
       connectionId: row.connection_id,
-      connectionName: row.connection_name ?? "Koneksi",
+      connectionName: row.connection_name,
       skillRevision: row.skill_revision,
       digest: row.digest,
       serviceName: row.service_name,

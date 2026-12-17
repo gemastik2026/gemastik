@@ -8,8 +8,15 @@ import {
   NATIVE_IMAGE_MIMES,
   PARSEABLE_DOCUMENT_MIMES,
 } from "../attachments/attachments.service";
-import type { ConversationView, PublicWorkflowState, TurnRequest } from "./contracts";
-import { AgentRuntimeService } from "./agent/agent-runtime.service";
+import type {
+  Citation,
+  ConversationAttachmentSummary,
+  ConversationMessage,
+  ConversationView,
+  PublicWorkflowState,
+  TurnRequest,
+} from "./contracts";
+import { AgentRuntimeService, isAutomatedLegacyMessage } from "./agent/agent-runtime.service";
 import { ServiceRegistryService, serviceOfferPrompt } from "./agent/service-registry.service";
 import { SkillRuntimeLoader } from "./agent/skill-runtime";
 
@@ -208,29 +215,32 @@ export class ConversationsService {
     const conversation = await this.loadOwned(conversationId, bindingHash);
     if (!conversation) return null;
 
-    const messages = await this.dataSource.query<
+    const messageRows = await this.dataSource.query<
       Array<{
         id: string;
+        ordinal: number;
         role: "user" | "assistant";
         content: string;
         status: "committed" | "failed";
         citations: unknown;
         attachment_ids: string[];
+        metadata: unknown;
+        created_at: Date | string;
       }>
     >(
-      `select id, role::text as role, content, status::text as status,
-              citations, attachment_ids
+      `select id, ordinal, role::text as role, content, status::text as status,
+              citations, attachment_ids, metadata, created_at
          from public.agent_messages
         where conversation_id = $1
         order by ordinal`,
       [conversationId],
     );
+    const messages = messageRows.filter(
+      (message) => !isAutomatedLegacyMessage(message.metadata),
+    );
 
     const referencedIds = [...new Set(messages.flatMap((message) => message.attachment_ids))];
-    const summaries = new Map<
-      string,
-      ConversationView["messages"][number]["attachments"][number]
-    >();
+    const summaries = new Map<string, ConversationAttachmentSummary>();
     if (referencedIds.length > 0) {
       const attachments = await this.dataSource.query<AttachmentRow[]>(
         `select id, display_name, detected_mime, declared_mime, byte_size, state,
@@ -314,26 +324,65 @@ export class ConversationsService {
     const mcpApp = serviceState.active
       ? await this.activeMcpApp(serviceState.active.skillId, serviceState.active.name)
       : null;
+    const offers = await this.services.loadOfferHistory(conversationId);
+
+    type TimelineEntry = {
+      position: number;
+      kind: "message" | "offer";
+      createdAt: number;
+      id: string;
+      message: ConversationMessage;
+    };
+    const messageEntries: TimelineEntry[] = messages.map((message) => ({
+      position: message.ordinal,
+      kind: "message",
+      createdAt: new Date(message.created_at).getTime(),
+      id: message.id,
+      message: {
+        id: message.id,
+        role: message.role,
+        content: message.content,
+        status: message.status,
+        citations: Array.isArray(message.citations) ? (message.citations as Citation[]) : [],
+        attachments: message.attachment_ids
+          .map((id) => summaries.get(id))
+          .filter((item): item is ConversationAttachmentSummary => item !== undefined),
+      },
+    }));
+    const offerEntries: TimelineEntry[] = offers.map((offer) => ({
+      position: offer.afterOrdinal,
+      kind: "offer",
+      createdAt: new Date(offer.createdAt).getTime(),
+      id: offer.offerId,
+      message: {
+        kind: "service_offer",
+        id: offer.offerId,
+        role: "assistant",
+        serviceId: offer.serviceId,
+        serviceName: offer.serviceName,
+        connectionName: offer.connectionName,
+        institution: offer.institution,
+        summary: offer.summary,
+        switchingFrom: offer.switchingFrom,
+        state: offer.state,
+        createdAt: offer.createdAt,
+        expiresAt: offer.expiresAt,
+        decidedAt: offer.decidedAt,
+        activationFailed: offer.activationFailed,
+      },
+    }));
+    const timeline = [...messageEntries, ...offerEntries].sort((left, right) => {
+      if (left.position !== right.position) return left.position - right.position;
+      if (left.kind !== right.kind) return left.kind === "message" ? -1 : 1;
+      if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt;
+      return left.id.localeCompare(right.id);
+    });
 
     return {
       conversationId: conversation.id,
       version: conversation.version,
       state: conversation.public_state as PublicWorkflowState,
-      messages: messages.map((message) => ({
-        id: message.id,
-        role: message.role,
-        content: message.content,
-        status: message.status,
-        citations: Array.isArray(message.citations)
-          ? (message.citations as ConversationView["messages"][number]["citations"])
-          : [],
-        attachments: message.attachment_ids
-          .map((id) => summaries.get(id))
-          .filter(
-            (item): item is ConversationView["messages"][number]["attachments"][number] =>
-              item !== undefined,
-          ),
-      })),
+      messages: timeline.map((entry) => entry.message),
       prompt: restoredPrompt,
       activeService: serviceState.active
         ? {

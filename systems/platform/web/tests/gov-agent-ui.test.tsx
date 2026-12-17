@@ -573,7 +573,8 @@ describe("Gov-Agent UI", () => {
       institution: "DPMPTSP",
       summary: "Ringkasan layanan pengganti.",
       switchingFrom: "Permohonan Informasi",
-      expiresAt: "2026-12-16T12:00:00.000Z",
+      createdAt: "2026-12-16T11:45:00.000Z",
+      expiresAt: "2099-12-16T12:00:00.000Z",
     };
   }
 
