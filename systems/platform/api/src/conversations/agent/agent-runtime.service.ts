@@ -342,18 +342,21 @@ export class AgentRuntimeService {
     const rows = await this.dataSource.query<
       Array<{ role: "user" | "assistant"; content: string; attachment_ids: string[] }>
     >(
-      `select role::text as role, content, attachment_ids
+      `select role::text as role, content, attachment_ids, metadata
          from public.agent_messages
         where conversation_id = $1
         order by ordinal desc
         limit 20`,
       [conversationId],
     );
-    return rows.reverse().map((row) => ({
-      role: row.role,
-      content: row.content,
-      attachmentIds: row.attachment_ids,
-    }));
+    return rows
+      .filter((row) => !isAutomatedLegacyMessage((row as { metadata?: unknown }).metadata))
+      .reverse()
+      .map((row) => ({
+        role: row.role,
+        content: row.content,
+        attachmentIds: row.attachment_ids,
+      }));
   }
 
   private async decryptObject(input: {
@@ -1072,6 +1075,7 @@ export class AgentRuntimeService {
           try {
             const offer = await this.services.createOffer({
               conversationId: input.conversationId,
+              turnId: input.turnId,
               entry,
               activationVersion: input.activationVersion,
               switchingFrom: input.activeService,
@@ -2807,6 +2811,11 @@ export class AgentRuntimeService {
     let failureCode: string | null = null;
     let userMessageText: string | null = null;
     let currentAttachmentIds: string[] = [];
+    let serviceDecisionAudit: {
+      offerId: string;
+      accepted: boolean;
+      outcome: string;
+    } | null = null;
     const control = this.initialControl();
     const ticketNote = await this.relevantTicketsNote(input.conversationId).catch(() => "");
 
@@ -3037,6 +3046,11 @@ export class AgentRuntimeService {
             accepted: currentTurn.accepted,
           });
         }
+        serviceDecisionAudit = {
+          offerId: currentTurn.offerId,
+          accepted: currentTurn.accepted,
+          outcome: result.outcome,
+        };
         const planSkillId =
           offeredSkillId ??
           failureSkillId ??
@@ -3100,17 +3114,14 @@ export class AgentRuntimeService {
           if (draft && draft.state !== "submitted" && draft.state !== "cancelled") {
             assistantText += ` Draf ${activeService.name} yang masih berlaku dapat dilanjutkan.`;
           }
-          userMessageText = "Setujui pemilihan layanan.";
         } else if (result.outcome === "rejected") {
           assistantText = activeService
             ? `Tawaran ${offeredName ?? "layanan"} ditutup. Layanan ${activeService.name} tetap aktif.`
             : `Tawaran ${offeredName ?? "layanan"} ditutup.`;
-          userMessageText = "Tolak pemilihan layanan.";
         } else if (result.outcome === "expired") {
           assistantText = activeService
             ? `Tawaran ${offeredName ?? "layanan"} sudah kedaluwarsa. Layanan ${activeService.name} tetap aktif.`
             : `Tawaran ${offeredName ?? "layanan"} sudah kedaluwarsa. Silakan cari layanan kembali.`;
-          userMessageText = "Keputusan pemilihan layanan kedaluwarsa.";
         } else if (result.outcome === "unavailable") {
           if (activationFailure) {
             assistantText = await this.composeServiceFailureAnswer({
@@ -3118,18 +3129,15 @@ export class AgentRuntimeService {
               previousServiceName: previousName,
               signal: input.signal,
             });
-            userMessageText = "Setujui pemilihan layanan.";
           } else {
             assistantText = activeService
               ? `Layanan ${offeredName ?? "yang ditawarkan"} sudah berubah atau tidak tersedia. Layanan ${activeService.name} tetap aktif.`
               : `Layanan ${offeredName ?? "yang ditawarkan"} sudah berubah atau tidak tersedia. Silakan cari layanan kembali.`;
-            userMessageText = "Pemilihan layanan tidak tersedia.";
           }
         } else {
           assistantText = activeService
             ? `Keputusan ini sudah tidak berlaku. Layanan ${activeService.name} tetap aktif.`
             : "Keputusan ini sudah tidak berlaku. Silakan cari layanan kembali.";
-          userMessageText = "Keputusan pemilihan layanan lama.";
         }
         sink.emit({ version: 1, type: "state", state: publicState });
       } else if (currentTurn.type === "end_service") {
@@ -3629,6 +3637,7 @@ export class AgentRuntimeService {
       content: string;
       citations: Citation[];
       attachment_ids: string[];
+      metadata: Record<string, unknown>;
     }> = [];
     if (userMessageText !== null && userMessageText.trim().length > 0) {
       messages.push({
@@ -3637,6 +3646,7 @@ export class AgentRuntimeService {
         content: userMessageText,
         citations: [],
         attachment_ids: currentAttachmentIds,
+        metadata: { source: "citizen" },
       });
     }
     if (assistantText.trim().length > 0) {
@@ -3646,6 +3656,7 @@ export class AgentRuntimeService {
         content: assistantText,
         citations,
         attachment_ids: [],
+        metadata: { source: "assistant" },
       });
     }
     const assistantId = messages.find((message) => message.role === "assistant")?.id ?? null;
@@ -3680,6 +3691,7 @@ export class AgentRuntimeService {
             source: "platform-api",
             correlationId: input.correlationId,
             operationId: control.operationId,
+            ...(serviceDecisionAudit ? { serviceDecision: serviceDecisionAudit } : {}),
           }),
           input.correlationId,
           failed ? "unknown" : "completed",
@@ -3781,4 +3793,21 @@ function initialGateState(): GateState {
 
 function sha256(value: string): string {
   return checksum(value);
+}
+
+/**
+ * Hide legacy automated service-selection bubbles only when their provenance
+ * is explicit. A citizen-typed message identical to old automation copy has no
+ * such marker and must remain visible.
+ */
+export function isAutomatedLegacyMessage(metadata: unknown): boolean {
+  if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  const record = metadata as Record<string, unknown>;
+  if (record.automated === true || record.synthetic === true) return true;
+  const source = record.source ?? record.origin;
+  return (
+    source === "service_selection" ||
+    source === "service_selection_decision" ||
+    source === "service_offer_decision"
+  );
 }

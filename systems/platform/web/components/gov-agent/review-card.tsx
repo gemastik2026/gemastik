@@ -1,12 +1,31 @@
 "use client";
 
-import { Clock3, FileCheck2, Pencil, Send, ShieldCheck, X } from "lucide-react";
-import type { PromptDescriptor } from "@/lib/gov-agent/contracts";
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  FileCheck2,
+  Pencil,
+  Send,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import type {
+  PromptDescriptor,
+  ServiceOfferMessage,
+  ServiceOfferState,
+} from "@/lib/gov-agent/contracts";
 
 type ReviewPrompt = Extract<
   PromptDescriptor,
   { kind: "review" | "review_consent" | "confirmation" | "service_offer" }
 >;
+
+export type ServiceOfferActivity = "processing" | "checking" | "check_failed";
 
 type ReviewCardProps = {
   prompt: ReviewPrompt;
@@ -16,25 +35,346 @@ type ReviewCardProps = {
   onEdit?: () => void;
 };
 
-function formatExpiry(value: string | undefined): string | null {
+type ServiceOfferCardProps = {
+  offer: ServiceOfferMessage;
+  prompt?: Extract<PromptDescriptor, { kind: "service_offer" }> | null;
+  activity?: ServiceOfferActivity | null;
+  disabled?: boolean;
+  onDecision: (accepted: boolean) => void;
+  onCheckAgain?: () => void;
+  onReload?: () => void;
+};
+
+const JAKARTA_TZ = "Asia/Jakarta";
+
+function validDate(value: string | null | undefined): Date | null {
   if (!value) return null;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("id-ID", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "numeric",
-    month: "short",
-  }).format(date);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+type ResolvedOfferVisual = {
+  state: ServiceOfferState | "processing" | "checking" | "check_failed";
+  text: string;
+  tone:
+    | "pending"
+    | "processing"
+    | "accepted"
+    | "rejected"
+    | "expired"
+    | "neutral"
+    | "warning"
+    | "danger";
+};
+
+function resolveOfferVisual(
+  offer: ServiceOfferMessage,
+  activity: ServiceOfferActivity | null,
+  expiredNow: boolean,
+): ResolvedOfferVisual {
+  if (activity === "processing") {
+    return {
+      state: "processing",
+      text: "Memproses keputusan…",
+      tone: "processing",
+    };
+  }
+  if (activity === "checking" || activity === "check_failed") {
+    return {
+      state: activity,
+      text: "Memeriksa status tawaran…",
+      tone: "processing",
+    };
+  }
+  if (offer.state === "pending" && expiredNow) {
+    return {
+      state: "expired",
+      text: "Tawaran kedaluwarsa",
+      tone: "expired",
+    };
+  }
+  switch (offer.state) {
+    case "accepted":
+      return {
+        state: "accepted",
+        text: "Anda menyetujui layanan ini",
+        tone: "accepted",
+      };
+    case "rejected":
+      return {
+        state: "rejected",
+        text: "Anda menolak layanan ini",
+        tone: "rejected",
+      };
+    case "expired":
+      return {
+        state: "expired",
+        text: "Tawaran kedaluwarsa",
+        tone: "expired",
+      };
+    case "superseded":
+      return {
+        state: "superseded",
+        text: "Tawaran ini sudah tidak berlaku",
+        tone: "neutral",
+      };
+    case "unavailable":
+      return offer.activationFailed
+        ? {
+            state: "unavailable",
+            text: "Aktivasi gagal",
+            tone: "danger",
+          }
+        : {
+            state: "unavailable",
+            text: "Layanan tidak tersedia",
+            tone: "warning",
+          };
+    default:
+      return {
+        state: "pending",
+        text: "Menunggu keputusan Anda",
+        tone: "pending",
+      };
+  }
+}
+
+function OfferIcon({ visual }: { visual: ResolvedOfferVisual }) {
+  if (visual.state === "accepted") return <CheckCircle2 size={20} />;
+  if (visual.state === "rejected") return <XCircle size={20} />;
+  if (visual.state === "expired") return <Clock3 size={20} />;
+  if (visual.state === "superseded") return <Ban size={20} />;
+  if (visual.state === "unavailable") return <AlertTriangle size={20} />;
+  if (visual.state === "processing") return <Clock3 size={20} />;
+  return <FileCheck2 size={20} />;
+}
+
+export function ServiceOfferCard({
+  offer,
+  prompt = null,
+  activity = null,
+  disabled = false,
+  onDecision,
+  onCheckAgain,
+  onReload,
+}: ServiceOfferCardProps) {
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const detailId = useId();
+  const cardRef = useRef<HTMLElement>(null);
+  const actionFocusRef = useRef(false);
+  const previousActionableRef = useRef(true);
+
+  const expiry = validDate(offer.expiresAt);
+  const expiredNow = offer.state === "pending" && expiry !== null && expiry.getTime() <= now;
+  const visual = resolveOfferVisual(offer, activity, expiredNow);
+  const promptMatches = prompt?.kind === "service_offer" && prompt.offerId === offer.id;
+  const processing = activity === "processing";
+  const canDecide =
+    offer.state === "pending" &&
+    !expiredNow &&
+    !activity &&
+    !disabled &&
+    promptMatches &&
+    Boolean(prompt);
+  const showButtons =
+    offer.state === "pending" && !expiredNow && !activity && promptMatches && Boolean(prompt)
+      ? true
+      : processing && offer.state === "pending";
+
+  useEffect(() => {
+    if (offer.state !== "pending" || !expiry) return;
+    const remaining = expiry.getTime() - Date.now();
+    if (remaining <= 0 || remaining > 2_147_483_647) return;
+    const timer = window.setTimeout(() => {
+      setNow(Date.now());
+    }, remaining + 25);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [offer.state, expiry]);
+
+  useEffect(() => {
+    const wasActionable = previousActionableRef.current;
+    const isActionableNow = showButtons;
+    if (wasActionable && !isActionableNow && actionFocusRef.current) {
+      const active = document.activeElement;
+      if (!cardRef.current?.contains(active)) {
+        cardRef.current?.focus();
+      }
+      actionFocusRef.current = false;
+    }
+    previousActionableRef.current = isActionableNow;
+  }, [showButtons]);
+
+  const primaryLabel = offer.switchingFrom
+    ? `Beralih ke ${offer.serviceName}`
+    : `Aktifkan ${offer.serviceName}`;
+
+  const detailAvailable =
+    Boolean(offer.summary) ||
+    Boolean(offer.connectionName) ||
+    Boolean(offer.switchingFrom) ||
+    Boolean(offer.institution);
+
+  return (
+    <section
+      ref={cardRef}
+      tabIndex={-1}
+      className="review-card service-offer-card"
+      data-testid="review-card"
+      data-kind="service_offer"
+      data-offer-id={offer.id}
+      data-state={visual.state}
+      data-tone={visual.tone}
+      aria-label={`Tawaran layanan ${offer.serviceName}`}
+    >
+      <header className="review-card__header">
+        <span
+          className={`review-card__icon service-offer-card__icon service-offer-card__icon--${visual.tone}`}
+          aria-hidden="true"
+        >
+          <OfferIcon visual={visual} />
+        </span>
+        <div className="service-offer-card__heading">
+          <h3 className="review-card__title">{offer.serviceName}</h3>
+          <p className="review-card__subtitle">{offer.institution}</p>
+        </div>
+      </header>
+
+      <div
+        className={`service-offer-card__status service-offer-card__status--${visual.tone}`}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="service-offer-card__status-text">
+          {visual.state === "accepted" ? (
+            <CheckCircle2 size={16} aria-hidden="true" />
+          ) : visual.state === "rejected" ? (
+            <XCircle size={16} aria-hidden="true" />
+          ) : visual.state === "unavailable" ? (
+            <AlertTriangle size={16} aria-hidden="true" />
+          ) : null}
+          {visual.text}
+        </span>
+      </div>
+
+      {activity === "check_failed" && (onCheckAgain || onReload) ? (
+        <div className="service-offer-card__check">
+          <button
+            type="button"
+            className="review-card__secondary"
+            onClick={onCheckAgain ?? onReload}
+          >
+            Periksa lagi
+          </button>
+        </div>
+      ) : null}
+
+      {offer.state === "pending" && !activity ? (
+        <div className="service-offer-card__pending-copy">
+          {offer.connectionName ? (
+            <p className="review-card__connection text-xs text-muted-foreground">
+              Koneksi: {offer.connectionName}
+            </p>
+          ) : null}
+          {offer.summary ? <p className="review-card__note">{offer.summary}</p> : null}
+          {offer.switchingFrom ? (
+            <dl className="review-card__facts">
+              <dt>Layanan saat ini</dt>
+              <dd>{offer.switchingFrom}</dd>
+            </dl>
+          ) : null}
+          <p className="service-offer-card__notice">
+            Aktivasi layanan hanya membuka akses layanan. Persetujuan berbagi dokumen dan pengiriman
+            pengajuan tetap terpisah.
+          </p>
+        </div>
+      ) : null}
+
+      {detailAvailable ? (
+        <div className="service-offer-card__detail">
+          <button
+            type="button"
+            className="service-offer-card__detail-toggle"
+            aria-expanded={detailOpen}
+            aria-controls={detailId}
+            onClick={() => {
+              setDetailOpen((open) => !open);
+            }}
+          >
+            Lihat detail
+            {detailOpen ? (
+              <ChevronUp size={16} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={16} aria-hidden="true" />
+            )}
+          </button>
+          {detailOpen ? (
+            <div id={detailId} className="service-offer-card__detail-body">
+              <dl className="review-card__facts">
+                <dt>Layanan</dt>
+                <dd>{offer.serviceName}</dd>
+                <dt>Instansi</dt>
+                <dd>{offer.institution}</dd>
+                {offer.connectionName ? (
+                  <>
+                    <dt>Koneksi</dt>
+                    <dd>{offer.connectionName}</dd>
+                  </>
+                ) : null}
+                {offer.switchingFrom ? (
+                  <>
+                    <dt>Menggantikan</dt>
+                    <dd>{offer.switchingFrom}</dd>
+                  </>
+                ) : null}
+                {offer.summary ? (
+                  <>
+                    <dt>Ringkasan</dt>
+                    <dd>{offer.summary}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {showButtons ? (
+        <footer
+          className="review-card__actions"
+          onFocusCapture={() => {
+            actionFocusRef.current = true;
+          }}
+        >
+          <button
+            type="button"
+            className="review-card__primary"
+            disabled={!canDecide || processing}
+            onClick={() => {
+              if (canDecide) onDecision(true);
+            }}
+          >
+            {primaryLabel}
+          </button>
+          <button
+            type="button"
+            className="review-card__danger"
+            disabled={!canDecide || processing}
+            onClick={() => {
+              if (canDecide) onDecision(false);
+            }}
+          >
+            Tolak
+          </button>
+        </footer>
+      ) : null}
+    </section>
+  );
 }
 
 function kindCopy(kind: ReviewPrompt["kind"]): { title: string; note: string } {
-  if (kind === "service_offer") {
-    return {
-      title: "Pilih layanan",
-      note: "Aktivasi layanan hanya membuka akses layanan. Pengiriman berkas dan pengajuan tetap memerlukan persetujuan terpisah.",
-    };
-  }
   if (kind === "review_consent") {
     return {
       title: "Izin berbagi dokumen",
@@ -53,25 +393,45 @@ function kindCopy(kind: ReviewPrompt["kind"]): { title: string; note: string } {
   };
 }
 
-export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: ReviewCardProps) {
+function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: ReviewCardProps) {
+  if (prompt.kind === "service_offer") {
+    const offer: ServiceOfferMessage = {
+      kind: "service_offer",
+      id: prompt.offerId,
+      role: "assistant",
+      serviceId: prompt.serviceId,
+      serviceName: prompt.serviceName,
+      connectionName: prompt.connectionName ?? null,
+      institution: prompt.institution,
+      summary: prompt.summary,
+      switchingFrom: prompt.switchingFrom ?? null,
+      state: "pending",
+      createdAt: prompt.createdAt ?? "",
+      expiresAt: prompt.expiresAt ?? "",
+      decidedAt: null,
+      activationFailed: false,
+    };
+    return (
+      <ServiceOfferCard
+        offer={offer}
+        prompt={prompt}
+        disabled={disabled}
+        onDecision={(accepted) => {
+          if (!disabled) onDecision(accepted);
+        }}
+      />
+    );
+  }
   const copy = kindCopy(prompt.kind);
   const expiry = formatExpiry(prompt.expiresAt);
   const fields = "fields" in prompt ? prompt.fields : [];
   const attachments = "attachments" in prompt ? (prompt.attachments ?? []) : [];
   const documents = "documents" in prompt ? (prompt.documents ?? []) : [];
   const institution = "institution" in prompt ? prompt.institution : undefined;
-  const connectionName = prompt.kind === "service_offer" ? prompt.connectionName : undefined;
-  const service =
-    "service" in prompt
-      ? prompt.service
-      : prompt.kind === "service_offer"
-        ? prompt.serviceName
-        : undefined;
+  const service = "service" in prompt ? prompt.service : undefined;
   const action = "action" in prompt ? prompt.action : undefined;
   const consequence = "consequence" in prompt ? prompt.consequence : undefined;
-  const summary =
-    prompt.kind === "confirmation" || prompt.kind === "service_offer" ? prompt.summary : undefined;
-  const serviceOffer = prompt.kind === "service_offer" ? prompt : null;
+  const summary = prompt.kind === "confirmation" ? prompt.summary : undefined;
 
   return (
     <section
@@ -95,11 +455,6 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
           <p className="review-card__subtitle">
             {[institution, service].filter(Boolean).join(" · ") || "Layanan instansi"}
           </p>
-          {connectionName ? (
-            <p className="review-card__connection text-xs text-muted-foreground">
-              Koneksi: {connectionName}
-            </p>
-          ) : null}
         </div>
         {expiry ? (
           <span className="review-card__expiry" title="Batas masa berlaku review">
@@ -124,13 +479,6 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
               <dd>{consequence}</dd>
             </>
           ) : null}
-        </dl>
-      ) : null}
-
-      {serviceOffer?.switchingFrom ? (
-        <dl className="review-card__facts">
-          <dt>Layanan saat ini</dt>
-          <dd>{serviceOffer.switchingFrom}</dd>
         </dl>
       ) : null}
 
@@ -190,11 +538,7 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
         >
           {prompt.kind === "review_consent"
             ? "Setujui dan lanjutkan"
-            : prompt.kind === "service_offer"
-              ? prompt.switchingFrom
-                ? `Beralih ke ${prompt.serviceName}`
-                : `Aktifkan ${prompt.serviceName}`
-              : (action ?? "Kirim pengajuan")}
+            : (action ?? "Kirim pengajuan")}
         </button>
         {prompt.kind === "review" && onEdit ? (
           <button
@@ -217,9 +561,26 @@ export function ReviewCard({ prompt, disabled, onDecision, onCancel, onEdit }: R
           Tolak
         </button>
         <button type="button" className="review-card__close" disabled={disabled} onClick={onCancel}>
-          <X size={15} aria-hidden="true" /> Tutup
+          <span aria-hidden="true">×</span> Tutup
         </button>
       </footer>
     </section>
   );
+}
+
+function formatExpiry(value: string | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "numeric",
+    month: "short",
+    timeZone: JAKARTA_TZ,
+  }).format(date);
+}
+
+export function ReviewCard(props: ReviewCardProps) {
+  return <ReviewCardImpl {...props} />;
 }
