@@ -148,10 +148,6 @@ function reduceMetadata(raw: Record<string, unknown> | undefined): Record<string
 const AD_HOST_PATTERN =
   "adsbygoogle|googlesyndication|doubleclick|adservice|adnxs|taboola|outbrain|amazon-adsystem";
 
-/** Removes known advertising markup when the Block ads option is active. The
- * self-hosted Firecrawl engine does not consistently apply ad blocking, so the
- * stored HTML artifacts need a deterministic post-filter to make the option
- * observable. */
 function stripAdMarkup(html: string): string {
   return html
     .replace(
@@ -217,8 +213,7 @@ export class ScrapingWorkerService {
       `select id from public.claim_web_scrape_options_purge($1, $2)`,
       [this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
-    // Knowledge publication is owned by the knowledge worker. The scraping
-    // worker only acquires pages and materialises immutable artifacts.
+
     const purge = purges.at(0);
     if (purge) {
       await this.dataSource.query(`select public.purge_web_scrape_job_options($1, $2)`, [
@@ -375,10 +370,7 @@ export class ScrapingWorkerService {
   ): Record<string, unknown> {
     const normalized = this.scrapeOptions(options);
     const formats = this.buildFormats(normalized, includeLinks);
-    // The self-hosted engine fails to scrape ("Engines tried: []" or anti-bot
-    // retry limit) as soon as the custom header is combined with screenshot,
-    // mobile emulation, or disabled ad blocking. The header is therefore left
-    // out so every request option still produces a result.
+
     const payload: Record<string, unknown> = {
       url,
       formats,
@@ -535,13 +527,9 @@ export class ScrapingWorkerService {
             enqueue(match[1], 0);
           }
         }
-      } catch {
-        // A missing sitemap simply falls back to link discovery.
-      }
+      } catch {}
     }
     if (sitemapMode !== "only") {
-      // The start URL is always fetched; include/exclude paths constrain the
-      // discovered links, not whether the submitted page itself is crawled.
       const start = normalize(source.toString());
       if (start) {
         seen.add(start);
@@ -675,10 +663,6 @@ export class ScrapingWorkerService {
     }
 
     if (links.length === 0) {
-      // Self-hosted Map returns an empty list on sites without a sitemap.  A
-      // single scrape with the links format is a bounded, same-origin fallback.
-      // The fallback must keep navigation links (so onlyMainContent is off) and
-      // honour the Map timeout, otherwise a slow target ignores the option.
       const fallbackOptions = this.scrapeOptions({
         onlyMainContent: false,
         timeoutMs: integer(options.timeoutMs, 30_000),

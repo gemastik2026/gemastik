@@ -75,8 +75,6 @@ export class AttachmentWorkerService {
       if (job.job_kind === "parse_document") {
         await this.parseDocument(job);
       } else if (job.job_kind === "virus_scan") {
-        // No external scanner is configured; the encrypted object is private
-        // and only ever read by the worker/API.
         await this.dataSource.query(
           `update public.agent_attachments
               set state = 'ready', safe_failure_code = null, updated_at = now()

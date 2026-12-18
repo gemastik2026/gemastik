@@ -125,7 +125,6 @@ class ActiveContentResult:
     reason: str | None = None
 
 
-# Heuristic patterns that indicate active content in office documents
 _ACTIVE_CONTENT_PATTERNS = [
     b"VBA",
     b"macro",
@@ -156,12 +155,6 @@ OPERATION_CONTEXTS = ("knowledge-plan", "knowledge-rerank", "knowledge-synthesiz
 
 
 def derive_operation_context_key(signing_secret: bytes, operation: str) -> str:
-    """Derive the 64-hex context key for a workspace-free model operation.
-
-    Both the Platform API and the AI Plane derive the same key from the shared
-    signing secret. A request signed for one operation cannot be replayed
-    against another because the context key is part of the canonical payload.
-    """
     if operation not in OPERATION_CONTEXTS:
         raise SecurityError("INVALID_REQUEST", 400)
     return hmac.new(

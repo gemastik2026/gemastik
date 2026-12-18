@@ -132,8 +132,6 @@ export async function queryInstitutions(
     };
   }
 
-  // Compatibility with older API deployments (and injected fakes) that still
-  // return the complete collection.
   const search = query.search?.trim().toLowerCase() ?? "";
   const rows = (result.data.institutions ?? result.data.items ?? [])
     .filter((item) => !query.status || item.status === query.status)

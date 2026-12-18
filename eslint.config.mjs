@@ -7,15 +7,6 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-/*
- * Shared flat ESLint configuration for the nine Gemastik workspaces.
- *
- * Each workspace keeps a tiny eslint.config.mjs that calls one of the
- * factories below with its own directory as tsconfigRootDir. Keeping the
- * rules here guarantees that Node, Vite/React, and Next.js workspaces use
- * the same TypeScript strictness and warning policy.
- */
-
 const ignores = [
   "**/node_modules/**",
   "**/.git/**",
@@ -100,22 +91,13 @@ function tests(environment) {
       globals: {
         ...environment,
         ...globals.vitest,
-        // k6 load-test globals used by tests/load/*.js
+
         __ENV: "readonly",
         __ITER: "readonly",
         __VU: "readonly",
       },
     },
     rules: {
-      /*
-       * Test doubles are intentionally dynamically shaped: fixtures build
-       * partial HTTP/API clients, `vi.fn()` stubs are untyped on
-       * purpose, and async stubs frequently exist only to satisfy a
-       * promise-returning signature. Enforcing the strict type-checked
-       * rules here only produces noise, so they are relaxed for tests
-       * while the rules that catch real mistakes (unused code, floating
-       * promises, deprecations) stay enabled.
-       */
       "@typescript-eslint/no-base-to-string": "off",
       "@typescript-eslint/no-dynamic-delete": "off",
       "@typescript-eslint/no-misused-spread": "off",
@@ -159,6 +141,7 @@ function reactRules() {
 export function createNodeConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    { linterOptions: { noInlineConfig: true } },
     ...javascript(globals.node),
     typescript(tsconfigRootDir, globals.node),
     tests(globals.node),
@@ -168,6 +151,7 @@ export function createNodeConfig(tsconfigRootDir) {
 export function createReactConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    { linterOptions: { noInlineConfig: true } },
     ...javascript(globals.browser),
     typescript(tsconfigRootDir, globals.browser),
     ...reactRules(),
@@ -178,6 +162,7 @@ export function createReactConfig(tsconfigRootDir) {
 export function createNextConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    { linterOptions: { noInlineConfig: true } },
     ...javascript({ ...globals.browser, ...globals.node }),
     ...nextVitals,
     ...nextTypescript,

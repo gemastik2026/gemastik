@@ -1,14 +1,3 @@
-/**
- * Browser acceptance for PPID response/resolution timing.
- *
- * Seeds information requests and objections through the real PPID MCP server,
- * completes one pair through the admin API, starts another pair through the
- * admin UI on desktop, then checks the admin dashboard/detail layouts and the
- * Status PPID MCP App on desktop and narrow/mobile viewports.
- *
- * Usage (stack running):
- *   node scripts/acceptance-browser-timing-ppid.mjs
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -423,7 +412,6 @@ try {
 
   const browser = await chromium.launch({ headless: true });
   try {
-    // Desktop admin journey: dashboard, start both active tickets, completed detail.
     const desktop = await browser.newContext({
       viewport: { width: 1280, height: 950 },
       locale: "id-ID",
@@ -469,7 +457,6 @@ try {
       await desktop.close();
     }
 
-    // Mobile admin layout: dashboard, in-progress request, in-progress objection.
     const mobile = await browser.newContext({
       viewport: { width: 430, height: 900 },
       locale: "id-ID",
@@ -510,7 +497,6 @@ try {
       await mobile.close();
     }
 
-    // Status PPID MCP App on desktop and narrow viewports.
     const { conversation, cookie } = await createConversation();
     await activateStatusSkill(conversation.conversationId, db);
     artifacts.conversationId = conversation.conversationId;

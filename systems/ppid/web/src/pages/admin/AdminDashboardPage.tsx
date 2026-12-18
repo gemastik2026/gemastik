@@ -35,7 +35,7 @@ import type {
   ServicePerformance,
 } from "@/types/api";
 import { PageHeader } from "@/components/admin/page-header";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";

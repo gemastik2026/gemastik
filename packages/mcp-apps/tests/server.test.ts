@@ -54,6 +54,12 @@ describe("registerUiApp", () => {
       const resources = await client.listResources();
       const resource = resources.resources.find((entry) => entry.uri === "ui://ppid/form.html");
       expect(resource?.mimeType).toBe("text/html;profile=mcp-app");
+      const resourceContent = await client.readResource({ uri: "ui://ppid/form.html" });
+      expect(resourceContent.contents[0]).toMatchObject({
+        uri: "ui://ppid/form.html",
+        mimeType: "text/html;profile=mcp-app",
+        text: "<!doctype html><title>form</title>",
+      });
 
       const result = await client.callTool({ name: "ppid.open_information_form", arguments: {} });
       expect(result.isError).not.toBe(true);
@@ -62,7 +68,7 @@ describe("registerUiApp", () => {
         view: "form",
         resourceUri: "ui://ppid/form.html",
       });
-      // Opening the view never calls a transaction tool.
+
       expect(tools.tools.some((tool) => tool.name === "ppid.create_information_request")).toBe(
         false,
       );

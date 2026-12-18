@@ -61,9 +61,7 @@ function recoverSafeScalarFrontmatter(source: string) {
     const match = /^( *)([A-Za-z][A-Za-z0-9_-]*):(\s+)(.+)$/.exec(line);
     if (!match) return line;
     const value = match[4];
-    // A colon in an unquoted top-level scalar is a common cross-client
-    // incompatibility. Collections, comments, and already quoted values are
-    // deliberately left untouched so malformed YAML is not silently changed.
+
     if (
       !value.includes(":") ||
       /^["']/.test(value) ||
@@ -81,11 +79,6 @@ function compatibilityWarning(code: string, message: string, path: string | null
   return { code, message, path } satisfies SkillCompatibilityDiagnostic;
 }
 
-/**
- * Parse an Agent Skills-compatible SKILL.md while keeping canonical Studio
- * parsing strict. Recovery is intentionally narrow and returns diagnostics so
- * callers can show the user what was normalized or retained.
- */
 export function parseCompatibleSkillMarkdown(
   markdown: string,
   parentDirectory?: string,

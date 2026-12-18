@@ -1,11 +1,3 @@
-/**
- * Desktop/narrow UI matrix for all 11 MCP App services.
- *
- * Seeds one citizen conversation per opener with an active service session and,
- * for submission apps, an awaiting-consent draft. The browser then verifies the
- * shared form or status renderer at 1280px and 430px and captures a screenshot
- * for each row.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";

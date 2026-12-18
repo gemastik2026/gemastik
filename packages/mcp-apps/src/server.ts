@@ -13,12 +13,6 @@ import {
   type McpAppMetadata,
 } from "./contract.js";
 
-/**
- * ext-apps 2.x is an ESM-only package while NestJS builds CommonJS. Node 22
- * supports `require()` of ESM, and `createRequire` keeps the import loadable
- * from the compiled CJS output without pulling the package into the iframe
- * bundle.
- */
 type AppServerHelpers = {
   registerAppTool: (
     server: McpServer,
@@ -62,7 +56,7 @@ export type UiAppOptions = {
   html: string;
   app: McpAppMetadata;
   summary: string;
-  /** Additional, local metadata merged into the opener tool (form, policy, ...). */
+
   metadata?: Record<string, unknown>;
   data?: Record<string, unknown>;
 };
@@ -73,14 +67,6 @@ function assertUiUri(uri: string): void {
   }
 }
 
-/**
- * Register an opener tool and its MCP App resource.
- *
- * The opener is a read-only presentation tool: it never calls an institution
- * transaction. `_meta.ui.resourceUri` points at the `ui://` resource whose MIME
- * type is `text/html;profile=mcp-app`. The model receives a safe text summary
- * while the host receives `structuredContent` validated by `outputSchema`.
- */
 export function registerUiApp(options: UiAppOptions): void {
   const { server, toolName, resourceUri, app } = options;
   assertUiUri(resourceUri);
@@ -175,11 +161,6 @@ export function formOpenMetadata(input: {
   };
 }
 
-/**
- * Register a model-facing tool that also carries UI metadata. Submission tools
- * use this so a conversation can show the same form view, while the opener
- * remains the only no-effect entry point.
- */
 export function registerAppAwareTool<Input extends z.ZodObject<z.ZodRawShape>>(
   server: McpServer,
   name: string,

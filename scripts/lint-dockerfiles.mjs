@@ -1,14 +1,5 @@
 #!/usr/bin/env node
 
-/*
- * Lint every Dockerfile in the repository with Hadolint.
- *
- * The file walker intentionally does not consult Git: brand-new, still
- * unstaged Dockerfiles are included exactly like tracked ones. It also keeps
- * the command portable between Windows, macOS, and Linux where shell glob
- * expansion differs.
- */
-
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
@@ -63,10 +54,14 @@ if (dockerfiles.length === 0) {
 }
 
 const executable = process.env.HADOLINT ?? "hadolint";
-const result = spawnSync(executable, ["--failure-threshold", "style", ...dockerfiles], {
-  cwd: repositoryRoot,
-  stdio: "inherit",
-});
+const result = spawnSync(
+  executable,
+  ["--disable-ignore-pragma", "--failure-threshold", "style", ...dockerfiles],
+  {
+    cwd: repositoryRoot,
+    stdio: "inherit",
+  },
+);
 
 if (result.error?.code === "ENOENT") {
   console.error(

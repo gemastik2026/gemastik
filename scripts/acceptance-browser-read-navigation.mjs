@@ -1,9 +1,3 @@
-/**
- * Stage 5 browser acceptance for read apps: status navigation, reload, result
- * pagination, and ticket/NIK lookup on desktop and narrow viewports. Seeds
- * synthetic PPID data, drives the shared read renderer, and proves read apps
- * create no drafts or transactions.
- */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";

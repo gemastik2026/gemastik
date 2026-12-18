@@ -1,9 +1,3 @@
--- ---------------------------------------------------------------------------
--- A retry with the same idempotency key must be recognised before the version
--- check. After a lost response, the client still holds the old expected
--- version; replaying a terminal turn must be read-only rather than executing
--- the turn (and any transaction) a second time.
--- ---------------------------------------------------------------------------
 
 create or replace function public.begin_agent_turn(
   conversation_id uuid,

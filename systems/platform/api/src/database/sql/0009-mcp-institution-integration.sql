@@ -1,9 +1,3 @@
--- Institution MCP integration: protocol capabilities, remote skills, and
--- cross-institution review metadata.
---
--- The platform keeps the legacy discovery function and the legacy PPID
--- operation row shape intact. New columns are additive so a conversation that
--- started before the migration can still be read and dispatched.
 
 alter table public.mcp_connections
   add column if not exists protocol_revision text,
@@ -53,8 +47,6 @@ $$;
 create index if not exists mcp_tools_operation_class_idx
   on public.mcp_tools (connection_id, operation_class, discovery_revision);
 
--- Remote skill catalog. A skill belongs to exactly one connection so two
--- institutions may publish the same skill name without sharing identity.
 create table if not exists public.mcp_skills (
   id uuid primary key default gen_random_uuid(),
   connection_id uuid not null
@@ -126,9 +118,6 @@ create index if not exists agent_operations_expiry_idx
   on public.agent_operations (expires_at)
   where expires_at is not null;
 
--- Discovery v2 stores the negotiated protocol revision, the server
--- capabilities, the operation class of every tool, and the remote skill
--- catalog in one revision boundary.
 create or replace function public.replace_mcp_discovery_v2(
   p_actor_id uuid,
   p_connection_id uuid,

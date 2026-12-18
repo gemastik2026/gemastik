@@ -404,10 +404,6 @@ export class McpService {
     return resolveActiveInstitution(this.dataSource, institutionId);
   }
 
-  /**
-   * Read the stored MCP skill catalogue. Discovery is the only writer; opening
-   * the catalogue never contacts an institution MCP server.
-   */
   async catalog(institutionId: string | null, input: McpCatalogQuery) {
     const query = catalogQuery.parse(input);
     const params: unknown[] = [];
@@ -750,8 +746,7 @@ export class McpService {
     const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
     const bearerToken = input.authType === "bearer_token" ? input.bearerToken : undefined;
     const encrypted = bearerToken ? encryptCredential(bearerToken, this.key) : null;
-    // Switching to `none` must clear a stored credential; leaving it would
-    // violate the connection credential shape check.
+
     const replace = input.authType === "none" || encrypted !== null;
     try {
       await this.dataSource.query(
@@ -798,9 +793,6 @@ export class McpService {
     expectedDiscoveryRevision?: number | null;
     expectedPublishedRevision?: number | null;
   }) {
-    // Bind the requested workspace context to the connection owner before any
-    // mutation. An actor with rights in two institutions must not be able to
-    // publish or withdraw an object owned by the other workspace.
     const managed = await this.managedConnection(input.institutionId, input.connectionId);
     if (input.published) {
       const rows = await this.dataSource.query<
@@ -929,9 +921,7 @@ export class McpService {
           JSON.stringify(result.health),
         ],
       );
-      // Per-service skills replace the old combined `layanan-warga` catalog.
-      // Move still-active drafts to the matching service revision; ambiguous
-      // drafts stay invalidated until the citizen chooses a service again.
+
       await this.dataSource.query(`select public.remap_legacy_service_drafts($1::uuid)`, [
         input.connectionId,
       ]);

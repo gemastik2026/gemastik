@@ -18,16 +18,13 @@ tsconfig.tsbuildinfo
 *.tsbuildinfo
 next-env.d.ts
 
-# Python virtual environments and tooling caches
 .venv/
 __pycache__/
 *.pyc
 .ruff_cache/
 
-# Build output
 dist/
 
-# Temporary test fixture directories
 tmp-verify-test-*/
 systems/dukcapil/api/*.db
 systems/dukcapil/api/*.db-*
@@ -35,10 +32,8 @@ systems/dukcapil/api/documents/
 systems/dpmptsp/api/*.db
 systems/ppid/api/test/.database-url
 
-# Standalone nested repo at root
 /ppid/
 
-# AI plane connection bundles
 *.tar.gpg
 .secrets/ai-server/
 systems/platform/connection/

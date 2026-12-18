@@ -1,15 +1,3 @@
-/**
- * R01-R14 API conversation runner for the Gov-Agent routing release.
- *
- * Each case uses a fresh citizen cookie unless the case explicitly performs
- * follow-up turns. The runner records stream events, final conversation state,
- * persisted messages and database side effects without printing message bodies
- * or identity data to the console.
- *
- * Usage:
- *   node scripts/acceptance-routing-gov-agent.mjs --out docs/evidence/.../api.json
- *   node scripts/acceptance-routing-gov-agent.mjs --cases R01,R02,R10 --repeat 2
- */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

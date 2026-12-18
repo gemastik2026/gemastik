@@ -78,9 +78,7 @@ async function copySetCookies(response: Response): Promise<void> {
       if (!parsed) continue;
       store.set(parsed.name, parsed.value, parsed.options);
     }
-  } catch {
-    // Server Components cannot write cookies; server actions can.
-  }
+  } catch {}
 }
 
 export async function apiServerFetch(

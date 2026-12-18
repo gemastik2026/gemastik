@@ -1,7 +1,3 @@
-/**
- * Capture desktop/mobile evidence for the interactive PPID form by driving the
- * live web app with a seeded citizen conversation.
- */
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";

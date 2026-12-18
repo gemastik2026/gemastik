@@ -535,7 +535,7 @@ async def test_parse_job_rejected_on_checksum_mismatch(tmp_path):
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
     )
-    bad_checksum = "e" * 64  # valid hex but does not match BODY
+    bad_checksum = "e" * 64
     bad_metadata = parse_metadata(bad_checksum)
     result = await service.create(KEY, bad_metadata, BODY)
     await service.wait_for_test_tasks()

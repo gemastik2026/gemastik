@@ -80,7 +80,6 @@ async def test_zero_cross_workspace_references(live_adapter):
 
 @pytest.mark.asyncio
 async def test_successive_revisions_isolated(live_adapter):
-    """Two revisions of same source: querying old revision must not show new content."""
     workspace = "institution-a-agent-a"
     old_doc = {
         "documentKey": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",

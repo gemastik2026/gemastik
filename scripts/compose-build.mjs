@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-/**
- * Build every compose service one at a time. Building all targets in parallel
- * makes the container npm registry connection time out on constrained hosts;
- * a sequential build with retries keeps the release check deterministic while
- * still reusing Docker layer cache.
- */
+
 import process from "node:process";
 import { spawnSync } from "node:child_process";
 

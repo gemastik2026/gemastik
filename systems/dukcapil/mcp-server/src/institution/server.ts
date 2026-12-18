@@ -231,9 +231,6 @@ function registerServiceTools(
   const reconcileName = `${config.institution}.reconcile_${service.code}`;
   const resourceUri = `ui://${config.institution}/${service.slug}.html`;
 
-  // The submission schema lists every citizen field as a named property so the
-  // platform can build a complete form. Partial drafts use `.partial()` on the
-  // validation tool, which still reports missing fields.
   const payloadSchema = buildPayloadSchema(service.fields);
   const validateInputSchema = z.object({
     payload: payloadSchema.partial().default({}),

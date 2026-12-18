@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/dropdown-menu.tsx
- * Deskripsi: Komponen Dropdown Menu untuk menampilkan daftar opsi.
- */
 "use client";
 
 import * as React from "react";

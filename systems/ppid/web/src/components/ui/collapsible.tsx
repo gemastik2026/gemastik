@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/collapsible.tsx
- * Deskripsi: Komponen Collapsible untuk konten yang dapat disembunyikan/ditampilkan.
- */
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
 
 function Collapsible({ ...props }: React.ComponentProps<typeof CollapsiblePrimitive.Root>) {

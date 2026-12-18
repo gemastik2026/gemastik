@@ -1,11 +1,3 @@
-/**
- * Stage 2 acceptance: a brand-new admin-approved MCP connection exposes an MCP
- * App that Gov-Agent can discover and open without branching on institution name.
- *
- * The temporary connection points at the isolated PPID MCP server but uses a
- * distinct display name. The test creates it through the public admin API,
- * discovers it, opens the read app in the browser, and removes it afterwards.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, env } from "./lib/acceptance-env.mjs";
@@ -152,9 +144,6 @@ try {
     id: connection.id,
   });
 
-  // The shared PPID server publishes the same tool names as the existing
-  // connection. Each connection keeps its own published revision; both can be
-  // active at the same time without a qualified-name collision.
   const discovery = await discover(connectionId);
   const tools = discovery.tools ?? discovery.result?.tools ?? [];
   const skills = discovery.skills ?? discovery.result?.skills ?? [];
@@ -263,17 +252,13 @@ try {
         conversationId,
       ]);
     }
-  } catch {
-    // best-effort cleanup
-  }
+  } catch {}
   await db.end();
   if (connectionId) {
     try {
       await login();
       await adminRequest(`/platform/mcp/connections/${connectionId}`, { method: "DELETE" });
-    } catch {
-      // best-effort cleanup
-    }
+    } catch {}
   }
 }
 

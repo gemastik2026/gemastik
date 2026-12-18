@@ -10,10 +10,7 @@ setup() {
 full="$*"
 echo "$(date -Iseconds) docker $full" >> "${BATS_DOCKER_LOG}"
 
-# These patterns MUST match substrings that appear contiguously in $full
-# because the full command includes flags between "compose" and the subcommand.
 
-# compose ps -q <service>  →  "... ps -q <service> ..."
 if [[ "$full" == *"ps -q"* ]]; then
   for arg in "$@"; do
     case "$arg" in
@@ -23,7 +20,6 @@ if [[ "$full" == *"ps -q"* ]]; then
   done
   exit 0
 fi
-# compose ps --format json
 if [[ "$full" == *"ps --format json"* ]]; then
   cat <<'J'
 {"Name":"firecrawl-api","Status":"running","Health":"healthy"}
@@ -38,23 +34,18 @@ if [[ "$full" == *"ps --format json"* ]]; then
 J
   exit 0
 fi
-# compose port <svc> <port>
 if [[ "$full" == *"port firecrawl-api 3002"* ]]; then echo "127.0.0.1:3002"; exit 0; fi
-# compose config --format json  (appears as "config --format json" in full)
 if [[ "$full" == *"config --format json"* ]]; then
   cat <<'J'
 {"services":{"firecrawl-api":{"image":"ghcr.io/firecrawl/firecrawl@sha256:4749476b5def369906546e4dbe2c8e767559173635cac5d4a6b26e1ea42dbc46"},"firecrawl-playwright":{"image":"ghcr.io/firecrawl/playwright-service@sha256:bd504f4f1068bbba36599bea38f4971d4d2e6b09a030a8b19baf0021ddbaedbc"},"firecrawl-redis":{"image":"redis@sha256:0302cccee2b2043e61b497c8f4075467c5f7ba27a9f38be7e092634f2734baed"},"firecrawl-rabbitmq":{"image":"rabbitmq@sha256:85908ad0de1dc0668114e9549c4a0ade7af92351c7b0e5608bdcc1e016fe1d26"},"firecrawl-postgres":{"image":"postgres@sha256:589f3b24f30e60a2b33f79543ed51c8f897589bcde5c59f4dc0e814551eeeb0f"},"lightrag-adapter":{"image":"gemastik/lightrag-adapter:testcommit"},"lightrag-postgres":{"image":"gemastik/lightrag-postgres:testcommit"},"mineru-api":{"image":"gemastik/mineru:testcommit"},"ai-inference":{"image":"gemastik/mineru:testcommit"}}}
 J
   exit 0
 fi
-# compose config (plain, for validation)  — match " config " to avoid clash
 if [[ "$full" == *" config "* ]]; then exit 0; fi
-# image inspect
 if [[ "$full" == *"image inspect"* ]]; then
   if [[ "$full" == *"{{.Id}}"* ]]; then echo "sha256:testimageid0000000000000000000000000000000000000000000000000000"; fi
   exit 0
 fi
-# generic inspect (container inspect)
 if [[ "$full" == *"inspect"* ]]; then
   if [[ "$full" == *"State.Status"* ]]; then echo "running"; exit 0; fi
   if [[ "$full" == *"State.Health.Status"* ]]; then echo "healthy"; exit 0; fi
@@ -162,13 +153,10 @@ make_prior_release() {
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 66 ]
 
-  # current still points to prior
   [[ "$(readlink "$AI_PLANE_TEST_ROOT/current")" == "releases/$prior" ]]
 
-  # candidate release dir exists
   [ -d "$AI_PLANE_TEST_ROOT/releases/cccccccccccccccccccccccccccccccccccccccc" ]
 
-  # old compose was restarted after failure
   [[ "$(cat "$BATS_DOCKER_LOG")" == *"compose"*"up"* ]]
 }
 
@@ -183,17 +171,13 @@ make_prior_release() {
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
 
-  # current switched to candidate
   [[ "$(readlink "$AI_PLANE_TEST_ROOT/current")" == \
     "releases/dddddddddddddddddddddddddddddddddddddddd" ]]
 
-  # active images recorded
   [ -f "$AI_PLANE_TEST_ROOT/state/active-images.json" ]
 
-  # compose config recorded
   ls "$AI_PLANE_TEST_ROOT/logs/dddddddddddddddddddddddddddddddddddddddd/compose-config.json"
 
-  # cleanup was called
   [[ "$(cat "$BATS_DOCKER_LOG")" == *"builder"*"prune"* ]]
 }
 
@@ -229,7 +213,6 @@ make_prior_release() {
   stale1="1111111111111111111111111111111111111111"
   stale2="2222222222222222222222222222222222222222"
 
-  # Set up active release with docker_artifacts.py so cleanup-plan can run
   mkdir -p "$AI_PLANE_TEST_ROOT/releases/$active/systems/ai-plane/release"
   release_base="$BATS_TEST_DIRNAME/../.."
   cp "$release_base/release/docker_artifacts.py" \
@@ -264,16 +247,13 @@ make_prior_release() {
   mkdir -p "$AI_PLANE_TEST_ROOT/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$AI_PLANE_TEST_ROOT/current"
 
-  # Reject active
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   [ "$status" -ne 0 ]
 
-  # Reject non-hex
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon "not-a-hex"
   [ "$status" -ne 0 ]
 
-  # Reject non-existent
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "cccccccccccccccccccccccccccccccccccccccc"
   [ "$status" -ne 0 ]

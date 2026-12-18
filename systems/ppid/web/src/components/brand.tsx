@@ -3,13 +3,10 @@ import { cn } from "@/lib/utils";
 
 type PpIdIdentityProps = {
   className?: string;
-  /** Hide the "Sistem internal" caption when vertical room is scarce. */
+
   showCaption?: boolean;
 };
 
-/**
- * Shared PPID identity block used by the admin header and the standalone login header.
- */
 export function PpIdIdentity({ className, showCaption = true }: PpIdIdentityProps) {
   return (
     <div className={cn("flex min-w-0 items-center gap-3", className)}>

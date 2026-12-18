@@ -23,9 +23,6 @@ export type TestToolInput = {
   input: unknown;
 };
 
-/** A failed pre-dispatch check (inactive tool, wrong owner, ...) is returned
- * instead of thrown so the dialog can explain what to fix rather than surface
- * an opaque server-action failure. */
 export type ToolTestOutcome = { ok: true; call: McpCallResult } | { ok: false; message: string };
 
 const sensitiveKey =

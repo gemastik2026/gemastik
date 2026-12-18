@@ -1,11 +1,3 @@
-/**
- * Browser acceptance for the read-only Status PPID MCP App.
- *
- * Seeds one information request through the real PPID MCP server, activates the
- * Status PPID skill for a fresh citizen conversation, then drives the sandboxed
- * app: search by ticket, read the official response, and check that no
- * transaction was created by the read view.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";

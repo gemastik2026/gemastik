@@ -1,8 +1,3 @@
-/**
- * Controlled recovery exercise for the multi-MCP ownership change: stop one
- * institution MCP server, prove the others stay available, then restart it and
- * prove the connection becomes healthy again. Writes evidence JSON.
- */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { API_BASE, APP_ORIGIN, env } from "./lib/acceptance-env.mjs";

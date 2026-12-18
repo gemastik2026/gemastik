@@ -155,8 +155,7 @@ export class AttachmentsService {
     const id = randomUUID();
     const stagingKey = `staging/${input.conversationId}/${id}`;
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-    // The database requires a valid IV/tag shape even while the object is
-    // still uploading; they are replaced with the real values at finalize.
+
     const placeholderIv = Buffer.alloc(12).toString("hex");
     const placeholderTag = Buffer.alloc(16).toString("hex");
 
@@ -309,8 +308,6 @@ export class AttachmentsService {
     if (!attachment) throw new AppError(404, "NOT_FOUND");
     const mime = attachment.detected_mime ?? attachment.declared_mime;
     if (attachment.upload_purpose === "form_requirement") {
-      // A requirement document is not model context. Its transport state is
-      // all the form needs; reading it for AI requires a separate consent.
       return {
         transportState:
           attachment.state === "ready" || attachment.state === "attached_to_form"

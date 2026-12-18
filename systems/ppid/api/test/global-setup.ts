@@ -43,11 +43,6 @@ async function waitForPostgres(container: string): Promise<void> {
   throw new Error("PostgreSQL test container did not become ready");
 }
 
-/**
- * The official postgres entrypoint briefly accepts connections during init and
- * then restarts once. Retry the real connection so a readiness probe cannot
- * race the restart and break the whole test run.
- */
 async function initializeDataSourceWithRetry() {
   const deadline = Date.now() + 60_000;
   let lastError: unknown;
@@ -108,8 +103,6 @@ export default async function setup(): Promise<() => void> {
 
   const dataSource = await initializeDataSourceWithRetry();
   try {
-    // The test database is disposable. Rebuild the PPID schema so a previous
-    // failed run cannot hide behind a stale migration table.
     await dataSource.query("DROP SCHEMA IF EXISTS ppid CASCADE");
     await dataSource.query("DROP TABLE IF EXISTS public.ppid_migrations CASCADE");
     await dataSource.runMigrations({ transaction: "each" });

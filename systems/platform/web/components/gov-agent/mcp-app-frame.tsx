@@ -31,7 +31,6 @@ function errorCode(error: unknown): string {
   return "UNKNOWN";
 }
 
-/** Log only the failing stage and a stable code; never draft values or credentials. */
 function logStageFailure(stage: MCPAppFailureStage, code: string): void {
   console.warn(`[MCPAppFrame] stage=${stage} code=${SAFE_CODE.test(code) ? code : "UNKNOWN"}`);
 }
@@ -49,8 +48,6 @@ type MCPAppFrameProps = {
 };
 
 function originalToolArguments(view: FormDraftView) {
-  // The opener arguments are intentionally small; UI state travels separately
-  // through `ui/notifications/tool-result` as required by MCP Apps.
   return {
     draftId: view.draftId,
     operation: view.operation,
@@ -104,9 +101,6 @@ export function MCPAppFrame({
     latest.current = { view, values, fieldErrors, onSaveField, onModelContext, onFallback };
   }, [view, values, fieldErrors, onSaveField, onModelContext, onFallback]);
 
-  // Phase 1: discover the session-bound adapter tools and load the published
-  // UI resource. Each failure has its own stage so connection, resource, and
-  // draft problems can be diagnosed without logging citizen input.
   useEffect(() => {
     let cancelled = false;
     const isCancelled = () => cancelled;
@@ -214,9 +208,6 @@ export function MCPAppFrame({
     };
   }, [conversationId, uiResource, view.draftId]);
 
-  // Phase 2: connect the bridge to the iframe after the real resource is in
-  // place. The form only becomes ready once the iframe has acknowledged the
-  // initial saved draft state through refresh_form.
   useEffect(() => {
     if (!resource || resource.draftId !== view.draftId) return;
     const frame = iframeRef.current?.contentWindow;
@@ -264,9 +255,6 @@ export function MCPAppFrame({
     }, 10_000);
 
     bridge.oncalltool = async ({ name, arguments: args }) => {
-      // Only tools discovered on the resource-owning Gov-Agent connection and
-      // declared with app visibility may be called by the iframe. Model-only
-      // tools and tools from another connection are rejected here.
       if (!appToolsRef.current.has(name)) {
         return toolError("Tool ini tidak tersedia untuk aplikasi formulir.");
       }
@@ -374,8 +362,7 @@ export function MCPAppFrame({
     const key = `${view.draftId}:${String(view.revision)}:${JSON.stringify(fieldErrors)}`;
     if (lastRefreshKeyRef.current === key) return;
     lastRefreshKeyRef.current = key;
-    // After a manual or AI save, reload state through the app-only draft read
-    // tool. The view keeps unsaved citizen typing when the revision conflicts.
+
     void bridgeRef.current
       .callTool({ name: "refresh_form", arguments: { fieldErrors } })
       .catch(() => undefined);
@@ -405,8 +392,7 @@ export function MCPAppFrame({
           formulir…
         </p>
       ) : null}
-      {/* The resource is injected into a sandboxed opaque origin. Without
-          allow-same-origin the app cannot read host cookies or the parent DOM. */}
+      {}
       <iframe
         ref={iframeRef}
         key={view.draftId}

@@ -15,7 +15,6 @@ ENV NODE_ENV=development
 COPY --chown=1000:1000 systems/platform/web systems/platform/web
 COPY .env.example .env.example
 
-# Next writes its cache under the workspace in development.
 RUN mkdir -p /usr/src/app/systems/platform/web/.next \
  && chown 1000:1000 /usr/src/app/systems/platform/web /usr/src/app/systems/platform/web/.next
 USER 1000:1000

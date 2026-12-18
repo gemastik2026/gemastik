@@ -53,7 +53,6 @@ def load_golden_cases():
 
 GOLDEN_CASES = load_golden_cases()
 
-# Pipeline fingerprint guard
 _expected_pipeline_hash = "49c67f52e7f509df1f5dc2ea730a1e93558d1b4ad8aa22f4d913c4099cd0c54b"
 if os.getenv("AI_PLANE_INTEGRATION") == "1":
     try:

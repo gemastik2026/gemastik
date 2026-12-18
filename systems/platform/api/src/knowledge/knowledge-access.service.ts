@@ -34,15 +34,6 @@ function slugify(value: string, fallback: string): string {
   return /^[a-z0-9][a-z0-9-]*$/.test(slug) ? slug : fallback;
 }
 
-/**
- * Two separate decisions:
- *  1. May this conversation read the space at all? Answered by the auditable
- *     access policy in PostgreSQL.
- *  2. Is this space relevant to the citizen's need? Answered by the retrieval
- *     planner using public descriptors only.
- *
- * Source relevance never expands access.
- */
 @Injectable()
 export class KnowledgeAccessService {
   constructor(@Inject(DataSource) private readonly dataSource: DataSource) {}
@@ -106,7 +97,6 @@ export class KnowledgeAccessService {
     });
   }
 
-  /** Re-check authorization when a new target is added mid-request. */
   async authorize(spaceIds: string[], institutionId: string | null): Promise<Set<string>> {
     const authorized = await this.authorizedSpaces(institutionId);
     const allowed = new Set(authorized.map((space) => space.id));

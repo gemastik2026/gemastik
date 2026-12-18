@@ -545,9 +545,6 @@ export class KnowledgeWorkerService {
     );
     let current = base.at(0)?.manifest ?? [];
     if (current.length === 0) {
-      // First publication after the generation cutover: seed the target from
-      // the currently serving sources so a single publish never silently drops
-      // the rest of the space's approved corpus.
       const serving = await this.dataSource.query<Array<{ manifest: ManifestEntry }>>(
         `select jsonb_build_object(
                   'sourceId', d.source_id,

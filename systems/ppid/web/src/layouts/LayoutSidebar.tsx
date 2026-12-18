@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AppHeader } from "@/components/app-header";
 import { AppSidebar } from "@/components/app-sidebar";
-import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useSidebar } from "@/components/ui/sidebar-context";
 import { QueueSummaryProvider } from "@/contexts/QueueSummaryContext";
 
 function focusPageHeading() {
@@ -20,7 +21,6 @@ function AdminShell() {
   const firstRender = useRef(true);
 
   useEffect(() => {
-    // A route change always dismisses the mobile drawer, even when triggered by history or keys.
     setOpenMobile(false);
 
     if (firstRender.current) {

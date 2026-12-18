@@ -62,9 +62,6 @@ type ApiHealth = {
   code?: string;
 };
 
-/** Revalidates the Platform MCP collection/detail and, for an institution-owned
- * connection, the actual owner's workspace after a mutation. Falls back to
- * Platform-only paths when the owner cannot be resolved (e.g. just deleted). */
 async function revalidateMcpConnection(
   ctx: McpAdminContext,
   connectionId: string,

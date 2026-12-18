@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import { updateInstitutionLogo } from "@/app/(management)/platform/actions";
 import { Button } from "@/components/ui/button";
@@ -46,8 +47,13 @@ export function InstitutionLogoForm({
     >
       <FieldGroup className="max-w-xl">
         <div className="management-logo-preview">
-          {/* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */}
-          <img src={logoUrl} alt={`Logo ${institutionName}`} />
+          <Image
+            src={logoUrl}
+            alt={`Logo ${institutionName}`}
+            width={112}
+            height={112}
+            unoptimized
+          />
         </div>
         <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="institution-logo">Ganti logo</FieldLabel>

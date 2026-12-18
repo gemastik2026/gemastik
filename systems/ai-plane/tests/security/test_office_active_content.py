@@ -1,5 +1,3 @@
-"""Security tests for active content detection in office documents."""
-
 import pytest
 from app.security import detect_active_content
 

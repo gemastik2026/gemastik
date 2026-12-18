@@ -1,16 +1,4 @@
--- Multi-MCP ownership and publication model.
---
--- A connection starts as a draft. Discovery writes a new revision, but only an
--- explicit publication makes that revision usable by the citizen runtime.
--- Runtime queries must pin the published revision instead of the newest
--- discovered revision so an unreviewed discovery can never leak into service.
---
--- The migration is additive and idempotent. History tables are kept so a
--- published revision can keep serving while a newer draft revision is reviewed.
 
--- ---------------------------------------------------------------------------
--- Publication columns
--- ---------------------------------------------------------------------------
 
 alter table public.mcp_connections
   add column if not exists published_revision integer,
@@ -44,17 +32,12 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Admin item selection is independent from discovery activation
--- ---------------------------------------------------------------------------
 
 alter table public.mcp_tools
   add column if not exists admin_disabled boolean not null default false;
 alter table public.mcp_skills
   add column if not exists admin_disabled boolean not null default false;
 
--- Existing inactive current-revision items were disabled by an admin before
--- this migration; remember that choice so the next discovery keeps it.
 update public.mcp_tools t
 set admin_disabled = true
 from public.mcp_connections c
@@ -71,9 +54,6 @@ where c.id = s.connection_id
   and not s.is_active
   and not s.admin_disabled;
 
--- ---------------------------------------------------------------------------
--- Versioned skill revisions
--- ---------------------------------------------------------------------------
 
 create table if not exists public.mcp_skill_revisions (
   id uuid primary key default gen_random_uuid(),
@@ -97,7 +77,6 @@ create table if not exists public.mcp_skill_revisions (
 create index if not exists mcp_skill_revisions_connection_revision_idx
   on public.mcp_skill_revisions (connection_id, revision, uri);
 
--- Seed revision history with the skill row that is current right now.
 insert into public.mcp_skill_revisions (
   skill_id, connection_id, revision, uri, name, description, instructions,
   digest, resources
@@ -107,18 +86,12 @@ select s.id, s.connection_id, s.revision, s.uri, s.name, s.description,
 from public.mcp_skills s
 on conflict (skill_id, revision) do nothing;
 
--- ---------------------------------------------------------------------------
--- Endpoint identity and cross-owner protection
--- ---------------------------------------------------------------------------
 
 create table if not exists public.mcp_endpoint_aliases (
   alias text primary key,
   canonical text not null
 );
 
--- Known internal/external host aliases used by the test and container stacks.
--- Port and path stay part of the identity, so mapping the host alias does not
--- merge two different services on the same machine.
 insert into public.mcp_endpoint_aliases (alias, canonical)
 values
   ('ppid-mcp-server', '127.0.0.1'),
@@ -183,9 +156,6 @@ create trigger mcp_connections_endpoint_identity
   before insert or update of endpoint on public.mcp_connections
   for each row execute function private.set_mcp_endpoint_identity();
 
--- Refuse a connection owned by another institution (or the platform) that
--- points at an already registered endpoint. A same-owner second connection is
--- allowed on purpose: the product supports several connections per owner.
 create or replace function private.assert_mcp_endpoint_owner_unique()
 returns trigger
 language plpgsql
@@ -229,9 +199,6 @@ where c.endpoint_identity is distinct from private.canonical_mcp_endpoint(c.endp
 create index if not exists mcp_connections_endpoint_identity_idx
   on public.mcp_connections (endpoint_identity);
 
--- ---------------------------------------------------------------------------
--- Identity changes invalidate publication and require a new discovery
--- ---------------------------------------------------------------------------
 
 create or replace function private.guard_mcp_connection_identity()
 returns trigger
@@ -267,9 +234,6 @@ create trigger mcp_connections_identity_guard
   before update on public.mcp_connections
   for each row execute function private.guard_mcp_connection_identity();
 
--- ---------------------------------------------------------------------------
--- Unique tool identity is per connection, not per display name
--- ---------------------------------------------------------------------------
 
 update public.mcp_tools t
 set qualified_name =
@@ -280,7 +244,6 @@ set qualified_name =
 from public.mcp_connections c
 where c.id = t.connection_id;
 
--- Keep only the newest active row for each tool before enforcing the invariant.
 update public.mcp_tools t
 set is_active = false
 where t.is_active
@@ -298,9 +261,6 @@ create unique index if not exists mcp_tools_active_connection_name_key
   on public.mcp_tools (connection_id, name)
   where is_active;
 
--- ---------------------------------------------------------------------------
--- Shared runtime eligibility policy
--- ---------------------------------------------------------------------------
 
 create or replace view public.mcp_runtime_connections as
 select c.*
@@ -322,9 +282,6 @@ as $$
   );
 $$;
 
--- ---------------------------------------------------------------------------
--- Discovery keeps admin choices and only changes the draft revision
--- ---------------------------------------------------------------------------
 
 create or replace function public.replace_mcp_discovery_v2(
   p_actor_id uuid,
@@ -589,9 +546,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Skill selection keeps the admin choice
--- ---------------------------------------------------------------------------
 
 create or replace function public.set_mcp_skill_active(
   p_actor_id uuid,
@@ -665,9 +619,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Publish / withdraw
--- ---------------------------------------------------------------------------
 
 create or replace function public.set_mcp_connection_publication(
   p_actor_id uuid,
@@ -744,9 +695,9 @@ begin
   where id = p_connection_id
   returning * into connection_row;
 
-  -- Stop offers and invalidate active sessions for this connection. Runtime
-  -- also re-checks publication, but closing these now makes stale cards fail
-  -- immediately even when a session stays open.
+
+
+
   update public.agent_service_offers
   set state = 'unavailable', decided_at = now()
   where state = 'pending' and connection_id = p_connection_id;
@@ -777,9 +728,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- Preserve legacy publication only for verified healthy institution drafts
--- ---------------------------------------------------------------------------
 
 insert into public.audit_events (
   institution_id, actor_id, action, object_type, object_id, result, metadata
@@ -830,9 +778,6 @@ where c.owner_scope = 'institution'
     where i.id = c.institution_id and i.status = 'active'
   );
 
--- ---------------------------------------------------------------------------
--- Offers and decisions resolve the published skill revision
--- ---------------------------------------------------------------------------
 
 create or replace function public.create_agent_service_offer(
   p_conversation_id uuid,
@@ -1026,8 +971,8 @@ begin
   v_previous_skill := v_session.active_skill_id;
   v_next_version := v_session.activation_version + 1;
 
-  -- Stop drafts and form data from a different service before activating the
-  -- new one. Form drafts are closed when they do not belong to the new skill.
+
+
   perform public.close_agent_form_drafts_for_service(p_conversation_id, v_offer.skill_id);
 
   update public.agent_service_sessions
@@ -1052,9 +997,9 @@ begin
     and state = 'pending'
     and id <> v_offer.id;
 
-  -- Every draft from another connection loses its old consent, confirmation,
-  -- and review card. A draft of the new service is rebased to the new
-  -- activation version.
+
+
+
   update public.agent_operations ao
   set activation_version = v_next_version,
       state = case
@@ -1075,7 +1020,6 @@ begin
 end;
 $$;
 
--- Keep end_agent_service from 0010 but close form drafts as well.
 create or replace function public.end_agent_service(
   p_conversation_id uuid
 ) returns integer

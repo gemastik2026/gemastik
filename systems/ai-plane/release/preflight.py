@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Read-only preflight checks for the AI-plane release."""
 
 from __future__ import annotations
 

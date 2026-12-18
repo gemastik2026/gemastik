@@ -1,8 +1,3 @@
-/**
- * Browser companion for the routing matrix. It sends R01 through the real UI,
- * verifies that no workflow card appears, then reloads and compares the
- * rendered conversation (R14 parity).
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { API_BASE, APP_ORIGIN, ROOT_URL, env } from "./lib/acceptance-env.mjs";
 
