@@ -1,6 +1,6 @@
 # Rencana penerapan kode tanpa komentar dan tanpa suppression
 
-Status rancangan disepakati. Implementasi dan verifikasi CI masih harus dilakukan.
+Status implementasi berlangsung pada satu [PR #12](https://github.com/gemastik2026/gemastik/pull/12). Lihat [inventaris awal](zero-comments.inventory.md), [catatan invarian desain](architecture-invariants.md), dan [bukti verifikasi](zero-comments.evidence.md). Bukti CI untuk SHA final dan hasil pemeriksaan maintainer dicatat pada PR. Tes live AI tetap belum terverifikasi sesuai keputusan pemilik repo.
 
 Target rilis adalah satu PR ke `main` yang membersihkan seluruh pelanggaran lama dan langsung memberlakukan aturan yang sama untuk manusia maupun agen AI. Jangan mengubah berkas `AGENTS.md` mana pun. CI harus menolak perubahan yang melanggar sebelum merge.
 
@@ -22,21 +22,21 @@ Tidak ada kuota pelanggaran lama, masa transisi, atau pengecualian berdasarkan i
 
 Audit awal menemukan 774 komentar dalam 241 dari 885 berkas JS dan TS yang diperiksa. Jumlah itu mencakup 217 JSDoc dan 63 arahan ESLint untuk menonaktifkan aturan. Pemindaian awal juga menemukan 37 suppression `no-extraneous-class` serta satu pelanggaran Ruff E402 saat `noqa` diabaikan. Angka ini hanya membantu pembagian kerja.
 
-- [ ] Catat SHA awal, status working tree dan hasil lint, typecheck, build serta pengujian sebelum perubahan. Pisahkan masalah lingkungan dari kegagalan kode.
-- [ ] Inventarisasi berkas dari Git. Kelompokkan berdasarkan bahasa, fungsi, generator dan pemilik. Sertakan berkas tanpa ekstensi, dotfile, template, patch, skrip Bats, Gherkin dan konfigurasi layanan.
-- [ ] Petakan setiap format ke parser atau klasifikasi eksplisit sebagai data, dokumentasi atau biner. Format sumber yang belum dikenali harus menggagalkan pemeriksaan dengan alasan yang jelas.
-- [ ] Catat konfigurasi efektif seluruh workspace, termasuk pengecualian test yang sudah ada. Pertahankan tingkat pemeriksaan saat ini sebagai batas minimum. Jangan memperluas daftar ignore atau memindahkan suppression ke konfigurasi.
-- [ ] Jalankan linter dengan suppression dinonaktifkan. Bagikan daftar pelanggaran dan berkas kepada pemilik masing-masing.
+- [x] Catat SHA awal, status working tree dan hasil lint, typecheck, build serta pengujian sebelum perubahan. Pisahkan masalah lingkungan dari kegagalan kode.
+- [x] Inventarisasi berkas dari Git. Kelompokkan berdasarkan bahasa, fungsi, generator dan pemilik. Sertakan berkas tanpa ekstensi, dotfile, template, patch, skrip Bats, Gherkin dan konfigurasi layanan.
+- [x] Petakan setiap format ke parser atau klasifikasi eksplisit sebagai data, dokumentasi atau biner. Format sumber yang belum dikenali harus menggagalkan pemeriksaan dengan alasan yang jelas.
+- [x] Catat konfigurasi efektif seluruh workspace, termasuk pengecualian test yang sudah ada. Pertahankan tingkat pemeriksaan saat ini sebagai batas minimum. Jangan memperluas daftar ignore atau memindahkan suppression ke konfigurasi.
+- [x] Jalankan linter dengan suppression dinonaktifkan. Bagikan daftar pelanggaran dan berkas kepada pemilik masing-masing.
 
 ## 3. Bangun pemeriksaan yang sama untuk lokal dan CI
 
 ### Validator komentar
 
-- [ ] Buat `scripts/verify-comments.mjs` dan skrip npm `verify:comments`. Hubungkan ke `quality` sehingga ikut dijalankan oleh `npm run verify`.
-- [ ] Pindai seluruh berkas terlacak di CI. Sertakan berkas baru yang belum di-stage dan tidak diabaikan Git ketika dijalankan lokal. Gunakan keluaran Git dengan pemisah NUL serta path portabel Windows dan Linux.
-- [ ] Gunakan parser TypeScript ESLint untuk JS, TS dan JSX, `tokenize` serta `ast` untuk Python, lexer SQLFluff untuk PostgreSQL, dan parser sesuai format untuk bahasa lain. Periksa blok skrip yang dapat dieksekusi di HTML, Dockerfile dan workflow. Bedakan komentar dari isi heredoc, string SQL dan data.
-- [ ] Tolak suppression seperti `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `noqa`, `type: ignore`, `prettier-ignore`, `fmt: off` dan berkas `eslint-suppressions.json`. Jangan mencocokkan kosakata tersebut secara membabi buta di dalam string.
-- [ ] Laporkan path, baris, kolom, kategori dan ringkasan jumlah pelanggaran. Kembalikan status gagal jika ada pelanggaran, parser hilang, pembacaan gagal atau sintaks tidak dapat diproses. Jangan cetak isi rahasia dari konfigurasi.
+- [x] Buat `scripts/verify-comments.mjs` dan skrip npm `verify:comments`. Hubungkan ke `quality` sehingga ikut dijalankan oleh `npm run verify`.
+- [x] Pindai seluruh berkas terlacak di CI. Sertakan berkas baru yang belum di-stage dan tidak diabaikan Git ketika dijalankan lokal. Gunakan keluaran Git dengan pemisah NUL serta path portabel Windows dan Linux.
+- [x] Gunakan parser TypeScript ESLint untuk JS, TS dan JSX, `tokenize` serta `ast` untuk Python, lexer SQLFluff untuk PostgreSQL, dan parser sesuai format untuk bahasa lain. Periksa blok skrip yang dapat dieksekusi di HTML, Dockerfile dan workflow. Bedakan komentar dari isi heredoc, string SQL dan data.
+- [x] Tolak suppression seperti `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `noqa`, `type: ignore`, `prettier-ignore`, `fmt: off` dan berkas `eslint-suppressions.json`. Jangan mencocokkan kosakata tersebut secara membabi buta di dalam string.
+- [x] Laporkan path, baris, kolom, kategori dan ringkasan jumlah pelanggaran. Kembalikan status gagal jika ada pelanggaran, parser hilang, pembacaan gagal atau sintaks tidak dapat diproses. Jangan cetak isi rahasia dari konfigurasi.
 
 ### Penegakan aturan linter
 
@@ -66,9 +66,9 @@ Orchestrator memegang seluruh konfigurasi lint, manifest, lockfile, validator, w
 
 ### Kontrak worker
 
-- [ ] Hapus komentar biasa dengan mempertahankan pemisah token, pergantian baris yang memengaruhi sintaks dan isi literal. Pindahkan alasan desain penting ke dokumentasi. Perbaiki sumber generator lalu regenerasi keluarannya.
-- [ ] Perbaiki penyebab setiap pelanggaran. Dilarang menambah anggota kelas palsu, cast yang tidak aman, penundaan eksekusi semu, pengecualian baru atau pengurangan cakupan test untuk membuat pemeriksaan lolos.
-- [ ] Jalankan validator, lint, typecheck dan test relevan. Laporkan berkas yang berubah, perintah beserta hasilnya, risiko perilaku dan konflik yang belum selesai.
+- [x] Hapus komentar biasa dengan mempertahankan pemisah token, pergantian baris yang memengaruhi sintaks dan isi literal. Pindahkan alasan desain penting ke dokumentasi. Perbaiki sumber generator lalu regenerasi keluarannya.
+- [x] Perbaiki penyebab setiap pelanggaran. Dilarang menambah anggota kelas palsu, cast yang tidak aman, penundaan eksekusi semu, pengecualian baru atau pengurangan cakupan test untuk membuat pemeriksaan lolos.
+- [x] Jalankan validator, lint, typecheck dan test relevan. Laporkan berkas yang berubah, perintah beserta hasilnya, risiko perilaku dan konflik yang belum selesai.
 
 ### Kasus yang memerlukan verifikasi perilaku
 
@@ -83,11 +83,11 @@ Orchestrator memegang seluruh konfigurasi lint, manifest, lockfile, validator, w
 
 ## 5. Lindungi pemeriksaan CI
 
-- [ ] Tambahkan `.github/workflows/quality.yml` untuk setiap PR dan push tanpa filter path yang melewatkan pemeriksaan wajib. Sediakan job `zero-comments`, `strict-lint` dan `quality-policy`. Wajibkan juga typecheck, test, build dan E2E.
-- [ ] Buat `scripts/verify-quality-policy.mjs` untuk mendeteksi pengurangan severity, perluasan ignore, perubahan cakupan file, penambahan baseline, pelemahan strict typing, penghapusan perintah dan perubahan workflow. Bandingkan konfigurasi efektif dengan revisi dasar tepercaya.
-- [ ] Lindungi validator, konfigurasi, manifest, workflow dan `.github/CODEOWNERS` sendiri dengan review wajib dari maintainer yang memiliki akses tulis. Review tidak mengizinkan pelemahan aturan untuk meloloskan pelanggaran.
+- [x] Tambahkan `.github/workflows/quality.yml` untuk setiap PR dan push tanpa filter path yang melewatkan pemeriksaan wajib. Sediakan job `zero-comments`, `strict-lint` dan `quality-policy`. Wajibkan juga typecheck, test, build dan E2E.
+- [x] Buat `scripts/verify-quality-policy.mjs` untuk mendeteksi pengurangan severity, perluasan ignore, perubahan cakupan file, penambahan baseline, pelemahan strict typing, penghapusan perintah dan perubahan workflow. Bandingkan konfigurasi efektif dengan revisi dasar tepercaya.
+- [x] Lindungi validator, konfigurasi, manifest, workflow dan `.github/CODEOWNERS` sendiri dengan review wajib dari maintainer yang memiliki akses tulis. Review tidak mengizinkan pelemahan aturan untuk meloloskan pelanggaran.
 - [ ] Jalankan pemeriksaan kebijakan dari sumber tepercaya yang tidak dapat diganti oleh PR. Untuk PR pertama, gunakan pemeriksaan independen yang sudah dikendalikan maintainer dan verifikasi SHA kandidat sebelum merge. Jangan menjalankan kode PR dengan token tulis atau rahasia produksi.
-- [ ] Verifikasi fitur yang tersedia di GitHub dan hak admin. Atur ruleset `main` agar mewajibkan PR, review pemilik kode dan status checks dari sumber yang ditentukan. Batasi bypass dan direct push. Simpan bukti pengaturan serta hasil uji blokir merge.
+- [x] Verifikasi fitur yang tersedia di GitHub dan hak admin. Atur ruleset `main` agar mewajibkan PR, review pemilik kode dan status checks dari sumber yang ditentukan. Batasi bypass dan direct push. Simpan bukti pengaturan serta hasil uji blokir merge.
 
 ## 6. Kriteria selesai dan bukti rilis
 
@@ -105,5 +105,5 @@ Gunakan workspace sementara untuk kasus negatif. Jangan memasukkan berkas berisi
 - [ ] Pastikan jumlah komentar terlarang, suppression, lint error, warning dan type error semuanya nol. Pastikan seluruh `AGENTS.md` identik dengan revisi awal.
 - [ ] Jalankan `npm run verify` dari checkout bersih. Catat hasil verifikasi layout, dokumentasi, lint, format, typecheck, test, build dan Compose.
 - [ ] Jalankan E2E lintas layanan dan browser untuk alur terdampak sesuai [panduan kontribusi](../../CONTRIBUTING.md). Catat SHA, lingkungan, perintah, hasil serta tautan run CI. Pengujian yang dilewati tetap berstatus belum selesai.
-- [ ] Reviewer memeriksa seluruh diff untuk perubahan perilaku, kehilangan dokumentasi penting, pengurangan cakupan test dan bypass. Tutup setiap temuan sebelum merge.
-- [ ] Gunakan conventional commit dan judul PR berbahasa Indonesia, misalnya `feat(ci): terapkan larangan komentar dan suppression di seluruh repo`. Gabungkan pembersihan dan enforcement dalam satu PR setelah seluruh bukti tersedia.
+- [x] Reviewer memeriksa seluruh diff untuk perubahan perilaku, kehilangan dokumentasi penting, pengurangan cakupan test dan bypass. Tutup setiap temuan sebelum merge.
+- [x] Gunakan conventional commit dan judul PR berbahasa Indonesia, misalnya `feat(ci): terapkan larangan komentar dan suppression di seluruh repo`. Gabungkan pembersihan dan enforcement dalam satu PR setelah seluruh bukti tersedia.

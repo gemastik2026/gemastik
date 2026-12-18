@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -51,12 +51,45 @@ try {
     ["systems/ai-plane/tests/unit/test_models.py", ""],
     ["systems/platform/api/test/unit/model.test.ts", ""],
     ["systems/platform/web/tests/mocks/server-only.ts", ""],
+    ["docs/quality/benchmark-knowledge-pilot.json", "{}"],
+    ["docs/quality/lightrag-golden-evaluation.jsonl", "{}"],
+    ["docs/evidence/knowledge/pilot-fixtures.json", "{}"],
+    ["systems/ai-plane/models.lock.json", "{}"],
   ]) {
-    git("checkout", "--detach", base);
+    git("-c", "advice.detachedHead=false", "checkout", "-q", "--detach", base);
     write(file, content);
     check(base, commit(), 1);
   }
-  console.log("Trusted policy accepted clean candidate and rejected sixteen weakening attempts");
+  console.log("Trusted policy accepted clean candidate and rejected twenty weakening attempts");
+  git("-c", "advice.detachedHead=false", "checkout", "-q", "--detach", base);
+  write(".gitignore", "node_modules/\n");
+  write("package.json", '{"workspaces":["app"]}');
+  write(
+    "app/package.json",
+    '{"name":"quality-fixture","scripts":{"lint":"eslint . --max-warnings 0"}}',
+  );
+  const config =
+    'export default [{files:["**/*.{js,ts,tsx,mjs}"],linterOptions:{noInlineConfig:true},rules:{"no-undef":"error"}}]';
+  write("app/eslint.config.mjs", config);
+  write("app/tsconfig.json", '{"compilerOptions":{"strict":true},"include":["src"]}');
+  write("app/src/main.ts", "export const value = 1;");
+  symlinkSync(join(import.meta.dirname, "../node_modules"), join(cwd, "node_modules"), "junction");
+  const effectiveBase = commit();
+  function checkEffective(candidate, expected) {
+    const run = spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "verify-quality-policy.mjs"), effectiveBase, candidate],
+      { cwd, encoding: "utf8" },
+    );
+    assert.equal(run.status, expected, run.stderr);
+  }
+  checkEffective(effectiveBase, 0);
+  write("app/eslint.config.mjs", config.replace('"error"', '"warn"'));
+  checkEffective(commit(), 1);
+  write("app/eslint.config.mjs", config);
+  write("app/tsconfig.json", '{"compilerOptions":{"strict":false},"include":["src"]}');
+  checkEffective(commit(), 1);
+  console.log("Effective policy rejected approved candidates with weaker lint and typing");
 } finally {
   rmSync(cwd, { recursive: true, force: true });
 }

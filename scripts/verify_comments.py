@@ -85,14 +85,65 @@ def sql_comments(source):
                 width = len(delimiter.group())
                 for index, comment in sql_comments(value[width:-width]):
                     yield position + width + index, comment
-            elif executable and value.startswith("'") and value.endswith("'"):
+            elif (
+                executable
+                and re.match(r"(?i)(?:e|u&)?'", value)
+                and value.endswith("'")
+            ):
                 body = []
                 positions = []
-                index = 1
+                index = value.index("'") + 1
+                escape = value[: index - 1].lower()
                 while index < len(value) - 1:
                     positions.append(index)
-                    body.append(value[index])
-                    index += 2 if value[index : index + 2] == "''" else 1
+                    current = value[index]
+                    if value[index : index + 2] == "''":
+                        body.append("'")
+                        index += 2
+                    elif current == "\\" and escape == "e":
+                        index += 1
+                        code = value[index]
+                        numeric = re.match(
+                            r"(?:[0-7]{1,3}|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})",
+                            value[index:],
+                        )
+                        if numeric:
+                            digits = numeric.group()
+                            body.append(
+                                chr(
+                                    int(digits, 8)
+                                    if digits[0].isdigit()
+                                    else int(digits[1:], 16)
+                                )
+                            )
+                            index += len(digits)
+                        else:
+                            body.append(
+                                {
+                                    "n": "\n",
+                                    "r": "\r",
+                                    "t": "\t",
+                                    "b": "\b",
+                                    "f": "\f",
+                                }.get(code, code)
+                            )
+                            index += 1
+                    elif current == "\\" and escape == "u&":
+                        numeric = re.match(
+                            r"(?:\\[0-9a-fA-F]{4}|\\\+[0-9a-fA-F]{6})", value[index:]
+                        )
+                        if numeric:
+                            digits = numeric.group()
+                            body.append(chr(int(digits.lstrip("\\+"), 16)))
+                            index += len(digits)
+                        elif value[index : index + 2] == "\\\\":
+                            body.append("\\")
+                            index += 2
+                        else:
+                            raise ValueError("invalid Unicode SQL body")
+                    else:
+                        body.append(current)
+                        index += 1
                 for index, comment in sql_comments("".join(body)):
                     yield position + positions[index], comment
             if token.is_type("word"):
@@ -124,6 +175,20 @@ def python_source(source, base=0, column_offset=0, shebangs=()):
             )
 
 
+def interpreter_command(command):
+    if command is None:
+        return "", []
+    name = command.child_by_field_name("name")
+    executable = name.text.decode().split("/")[-1] if name else ""
+    args = command.children_by_field_name("argument")
+    if executable in ("sudo", "env", "exec", "command", "timeout", "docker"):
+        for index, arg in enumerate(args):
+            candidate = arg.text.decode().split("/")[-1]
+            if re.fullmatch(r"bash|sh|node|python(?:3(?:\.\d+)?)?", candidate):
+                return candidate, args[index + 1 :]
+    return executable, args
+
+
 def shell(source, base=0, column_offset=0):
     source = (
         re.sub(r'^@test\s+"[^"\n]*"\s*\{', "test_case() {", source, flags=re.M)
@@ -143,8 +208,7 @@ def shell(source, base=0, column_offset=0):
             redirect = node.parent
             statement = redirect.parent
             command = statement.child_by_field_name("body")
-            name = command.child_by_field_name("name") if command else None
-            interpreter = name.text.decode().split("/")[-1] if name else ""
+            interpreter, _ = interpreter_command(command)
             if node.text.startswith(b"#!") or interpreter in ("bash", "sh"):
                 shell(node.text.decode(), base + row)
             elif re.fullmatch(r"python(?:3(?:\.\d+)?)?", interpreter):
@@ -152,25 +216,25 @@ def shell(source, base=0, column_offset=0):
             elif interpreter == "node":
                 javascript_fragment(node.text.decode(), base + row + 1, 1)
         if node.type == "command":
-            name = node.child_by_field_name("name")
-            interpreter = name.text.decode().split("/")[-1] if name else ""
-            args = node.children_by_field_name("argument")
-            if (
-                len(args) > 1
-                and args[0].text in (b"-c", b"-e", b"--eval")
-                and args[1].type in ("raw_string", "string")
-            ):
-                script = args[1].text.decode()[1:-1]
-                script_row, script_col = args[1].start_point
-                if interpreter in ("bash", "sh") and args[0].text == b"-c":
+            interpreter, args = interpreter_command(node)
+            for flag, argument in zip(args, args[1:]):
+                if flag.text not in (b"-c", b"-e", b"--eval") or argument.type not in (
+                    "raw_string",
+                    "string",
+                ):
+                    continue
+                script = argument.text.decode()[1:-1]
+                script_row, script_col = argument.start_point
+                if interpreter in ("bash", "sh") and flag.text == b"-c":
                     shell(script, base + script_row, script_col + 1)
                 elif (
                     re.fullmatch(r"python(?:3(?:\.\d+)?)?", interpreter)
-                    and args[0].text == b"-c"
+                    and flag.text == b"-c"
                 ):
                     python_source(script, base + script_row, script_col + 1)
-                elif interpreter == "node" and args[0].text in (b"-e", b"--eval"):
+                elif interpreter == "node" and flag.text in (b"-e", b"--eval"):
                     javascript_fragment(script, base + script_row + 1, script_col + 2)
+                break
         if node.type == "comment":
             value = node.text.decode()
             if row == col == 0 and value in allowed:

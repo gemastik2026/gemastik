@@ -9,6 +9,8 @@ import ts from "typescript";
 
 const base = process.argv[2];
 if (!/^[a-f0-9]{40}$/.test(base)) throw Error("Expected trusted base commit SHA");
+const approved = process.argv[3] ?? base;
+if (!/^[a-f0-9]{40}$/.test(approved)) throw Error("Expected approved commit SHA");
 const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 const list = (...args) =>
@@ -18,7 +20,7 @@ const list = (...args) =>
 
 const files = list("ls-tree", "-rz", "--name-only", base);
 const changes = new Set([
-  ...list("diff", "--no-renames", "--name-only", "-z", base, "--"),
+  ...list("diff", "--no-renames", "--name-only", "-z", approved, "--"),
   ...list("ls-files", "--others", "--exclude-standard", "-z"),
 ]);
 for (const file of changes) {
@@ -32,11 +34,11 @@ const reference = mkdtempSync(join(tmpdir(), "quality-reference-"));
 function manifest(root) {
   return JSON.parse(readFileSync(join(root, "package.json"), "utf8").trimStart());
 }
-async function effective(root, workspace) {
+async function effective(root, workspace, requireInlineConfig) {
   const cwd = resolve(root, workspace);
   const eslint = new ESLint({ cwd });
   const entries = {};
-  for (const file of [
+  const examples = [
     "src/main.ts",
     "src/view.tsx",
     "scripts/build.mjs",
@@ -44,15 +46,19 @@ async function effective(root, workspace) {
     "tests/main.ts",
     "tests/fixtures/demo.ts",
     "dist/main.ts",
-  ]) {
+  ];
+  const workspaceFiles = files
+    .filter((f) => f.startsWith(workspace + "/") && /\.[cm]?[jt]sx?$/.test(f))
+    .map((f) => f.slice(workspace.length + 1));
+  for (const file of new Set([...examples, ...workspaceFiles])) {
     const config = await eslint.calculateConfigForFile(file);
     if (!config) {
       entries[file] = null;
       continue;
     }
-    if (!config.linterOptions.noInlineConfig)
+    if (requireInlineConfig && !config.linterOptions.noInlineConfig)
       throw Error(workspace + " allows inline ESLint configuration");
-    entries[file] = { rules: config.rules, linterOptions: config.linterOptions };
+    entries[file] = config.rules;
   }
   if (
     !entries["src/main.ts"] ||
@@ -91,9 +97,21 @@ try {
   }
   symlinkSync(resolve("node_modules"), join(reference, "node_modules"), "junction");
   for (const workspace of manifest(reference).workspaces) {
-    const before = await effective(reference, workspace);
-    const after = await effective(process.cwd(), workspace);
-    if (!isDeepStrictEqual(before, after)) throw Error("Effective config changed in " + workspace);
+    const before = await effective(reference, workspace, false);
+    const after = await effective(process.cwd(), workspace, true);
+    for (const [file, beforeRules] of Object.entries(before.entries)) {
+      if (!beforeRules) continue;
+      const afterRules = after.entries[file];
+      if (!afterRules) throw Error("Lint coverage removed: " + workspace + "/" + file);
+      for (const [rule, previous] of Object.entries(beforeRules)) {
+        const next = afterRules[rule];
+        if (!previous[0]) continue;
+        if (!next || next[0] < previous[0] || !isDeepStrictEqual(previous.slice(1), next.slice(1)))
+          throw Error("Effective rule weakened or changed: " + workspace + "/" + file + " " + rule);
+      }
+    }
+    if (!isDeepStrictEqual(before.typing, after.typing))
+      throw Error("Effective TypeScript configuration changed in " + workspace);
     console.log(workspace, "ESLint and TypeScript match trusted base");
   }
 } finally {

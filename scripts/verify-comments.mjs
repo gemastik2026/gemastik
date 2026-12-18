@@ -7,7 +7,7 @@ import ts from "typescript";
 import { DockerfileParser } from "dockerfile-ast";
 import { parse as html } from "parse5";
 import postcss from "postcss";
-import { Parser, parseDocument, visit, isScalar } from "yaml";
+import { Parser, parseDocument, visit, isScalar, isSeq } from "yaml";
 
 const files = execFileSync(
   "git",
@@ -56,28 +56,45 @@ function scan(path, source, formatPath = path, mapLocation) {
     for (const token of ast.comments) issue(index + token.range[0], token.value);
     return ast;
   }
-  function executableArray(command, raw, index) {
+  function executableArray(command, raw, index, locate) {
     if (!Array.isArray(command) || !command.every((item) => typeof item === "string"))
       throw Error();
     const args = command[0] === "CMD" ? command.slice(1) : command;
     const executable = basename(args[0] ?? "");
+    const position = (value, argumentIndex) => {
+      if (locate) return locate(argumentIndex + (command[0] === "CMD" ? 1 : 0));
+      const encoded = JSON.stringify(value).slice(1, -1);
+      const start = raw.indexOf(encoded);
+      if (start < 0) throw Error();
+      return index + start;
+    };
     if (executable === "CMD-SHELL" && typeof args[1] === "string") {
-      const encoded = JSON.stringify(args[1]).slice(1, -1);
-      queue("shell", args[1], index + raw.indexOf(encoded));
+      queue("shell", args[1], position(args[1], 1));
       return;
     }
-    const mode = args[1];
-    const script = args[2];
+    const interpreterIndex = ["sudo", "env", "exec", "command", "timeout", "docker"].includes(
+      executable,
+    )
+      ? args.findIndex(
+          (arg, index) =>
+            index > 0 && /^(?:sh|bash|node|python(?:3(?:\.\d+)?)?)$/.test(basename(arg)),
+        )
+      : 0;
+    if (interpreterIndex < 0) return;
+    const interpreter = basename(args[interpreterIndex]);
+    const flag = args.findIndex(
+      (arg, index) => index > interpreterIndex && ["-c", "-e", "--eval"].includes(arg),
+    );
+    if (flag < 0) return;
+    const mode = args[flag];
+    const script = args[flag + 1];
     if (typeof script !== "string") return;
-    const encoded = JSON.stringify(script).slice(1, -1);
-    const start = raw.indexOf(encoded);
-    if (start < 0) throw Error();
-    if (/^node(?:\.exe)?$/.test(executable) && ["-e", "--eval"].includes(mode)) {
-      javascript(script, index + start, "embedded.js");
-    } else if (/^python(?:3(?:\.\d+)?)?$/.test(executable) && mode === "-c") {
-      queue("py", script, index + start);
-    } else if (["bash", "sh"].includes(executable) && mode === "-c") {
-      queue("shell", script, index + start);
+    if (/^node(?:\.exe)?$/.test(interpreter) && ["-e", "--eval"].includes(mode)) {
+      javascript(script, position(script, flag + 1), "embedded.js");
+    } else if (/^python(?:3(?:\.\d+)?)?$/.test(interpreter) && mode === "-c") {
+      queue("py", script, position(script, flag + 1));
+    } else if (["bash", "sh"].includes(interpreter) && mode === "-c") {
+      queue("shell", script, position(script, flag + 1));
     }
   }
   function css(text, index) {
@@ -88,6 +105,20 @@ function scan(path, source, formatPath = path, mapLocation) {
   function markup(node) {
     const loc = node.sourceCodeLocation;
     if (node.nodeName === "#comment") issue(loc.startOffset, node.data);
+    for (const attr of node.attrs ?? []) {
+      if (!/^on[a-z]+$/.test(attr.name) && attr.name !== "style") continue;
+      const attrLoc = loc?.attrs?.[attr.name];
+      if (!attrLoc) continue;
+      const raw = source.slice(attrLoc.startOffset, attrLoc.endOffset);
+      const prefix = /^[^=]+\s*=\s*["']?/.exec(raw);
+      if (!prefix) continue;
+      const start = attrLoc.startOffset + prefix[0].length;
+      if (attr.name === "style") css("x{" + attr.value + "}", start - 2);
+      else {
+        const wrapper = "function handler(event){";
+        javascript(wrapper + attr.value + "}", start - wrapper.length, "handler.js");
+      }
+    }
     if (["script", "style"].includes(node.tagName)) {
       const start = loc.startTag.endOffset,
         text = source.slice(start, loc.endTag.startOffset);
@@ -167,18 +198,39 @@ function scan(path, source, formatPath = path, mapLocation) {
       else Object.values(token).forEach(walk);
     }
     for (const token of new Parser().parse(source)) walk(token);
-    if (path.startsWith(".github/workflows/"))
+    if (path.startsWith(".github/workflows/") || path.startsWith(".github/actions/"))
       visit(doc, {
-        Pair(_, pair) {
+        Pair(_, pair, ancestors) {
           if (pair.key?.value !== "run") return;
           if (!isScalar(pair.value) || typeof pair.value.value !== "string") throw Error();
           const text = pair.value.value;
           const index = source.indexOf(text.trimStart().split("\n")[0], pair.value.range[0]);
+          const shell = ancestors.at(-1)?.get?.("shell");
+          const language = typeof shell === "string" ? shell.split(/\s+/)[0] : "bash";
+          if (!["bash", "sh", "python", "python3"].includes(language))
+            return issue(pair.value.range[0], "", "unsupported workflow shell");
           queue(
-            "shell",
+            language.startsWith("python") ? "py" : "shell",
             text.replace(/\$\{\{.*?\}\}/g, (m) => "x".repeat(m.length)),
             index,
           );
+        },
+      });
+    if (/^compose(?:\.[^/]+)?\.ya?ml$/.test(name))
+      visit(doc, {
+        Pair(_, pair) {
+          if (!["command", "entrypoint", "test"].includes(pair.key?.value)) return;
+          if (!isSeq(pair.value)) return;
+          const items = pair.value.items;
+          if (!items.every((item) => isScalar(item) && typeof item.value === "string")) return;
+          const values = items.map((item) => item.value);
+          executableArray(values, "", 0, (argumentIndex) => {
+            const item = items[argumentIndex];
+            const raw = source.slice(item.range[0], item.range[1]);
+            const first = item.value.trimStart().split("\n")[0];
+            const index = raw.indexOf(first);
+            return item.range[0] + (index >= 0 ? index : /^["']/.test(raw) ? 1 : 0);
+          });
         },
       });
     return;
@@ -270,8 +322,29 @@ for (const path of files) {
   try {
     if (!lstatSync(path).isFile()) throw Error();
     const bytes = readFileSync(path);
+    const signature = {
+      ".png": "89504e470d0a1a0a",
+      ".pdf": "255044462d",
+      ".docx": "504b0304",
+      ".pptx": "504b0304",
+      ".xlsx": "504b0304",
+      ".db": "53514c69746520666f726d6174203300",
+      ".jpg": "ffd8ff",
+      ".jpeg": "ffd8ff",
+    }[extname(path).toLowerCase()];
+    if (signature) {
+      if (!bytes.subarray(0, signature.length / 2).equals(Buffer.from(signature, "hex")))
+        issues.push([path, 1, 1, "invalid binary format"]);
+      continue;
+    }
+    if (extname(path).toLowerCase() === ".webp") {
+      if (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP")
+        issues.push([path, 1, 1, "invalid binary format"]);
+      continue;
+    }
     if (
-      /\.(md|png|pdf|pptx|xlsx|docx|db)$/i.test(path) ||
+      /\.md$/i.test(path) ||
+      /^systems\/ai-plane\/tests\/fixtures\/[^/]+\.txt$/.test(path) ||
       /^systems\/dpmptsp\/api\/test\/fixtures\/legacy-documents\/legacy-application\/legacy-document-(identity|diploma)$/.test(
         path,
       )

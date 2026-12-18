@@ -48,3 +48,59 @@ Hasil sementara belum menjadi bukti rilis. Pemeriksaan akhir, review independen,
 - Ruleset main 29568835 aktif, tanpa bypass. Wajib PR, satu approval, review CODEOWNERS, approval atas push terakhir, riwayat linear dan check zero-comments, strict-lint, quality-policy, typecheck, test, build, e2e, ai-plane-test, serta trusted-quality-policy. Ruleset tag 29910076 membatasi pembuatan tag persetujuan kualitas pada admin repo. Ruleset 29910080 melarang pengubahan dan penghapusan tag tersebut tanpa bypass.
 
 Tes live AI yang dilewati dan pengujian browser lintas layanan di luar harness gambar belum tercatat sebagai lulus. Pemeriksaan merge dan CI kandidat tetap terbuka.
+
+## Kontrol GitHub
+
+Organisasi menggunakan GitHub Free. Maintainer menyetujui penggunaan kontrol
+repo yang tersedia tanpa instalasi GitHub App khusus. Check CI standar
+diwajibkan dari GitHub Actions (integration ID 15368). Status
+`trusted-quality-policy` wajib, tetapi ruleset tidak dapat membedakan
+status yang dibuat workflow tepercaya dari status dengan nama yang sama
+yang dibuat oleh pemegang izin tulis. Pemeriksaan tepercaya dari
+`pull_request_target` membaca workflow dan parser dari revisi dasar,
+membandingkan kandidat tanpa mengeksekusi kode kandidat, dan hanya
+membolehkan perubahan masukan terlindungi melalui tag persetujuan SHA
+yang dibuat admin.
+
+Pada PR pertama, workflow tepercaya belum terdapat pada `main`.
+Maintainer menjalankan pemeriksaan independen untuk SHA kandidat dan
+memeriksa status, identitas pembuat status, serta hasil run sebelum merge.
+Pada PR berikutnya, review CODEOWNERS wajib memeriksa perubahan workflow,
+status dari sumber dasar tepercaya, dan tag persetujuan yang berlaku.
+Kontrol ini tidak memberikan jaminan isolasi sumber status yang setara
+dengan required workflow terpusat atau GitHub App dengan integration ID
+khusus. Keterbatasan tersebut merupakan risiko yang diterima secara
+eksplisit oleh pemilik repo.
+
+## PR dan CI awal
+
+- Draft [PR #12](https://github.com/gemastik2026/gemastik/pull/12), kandidat
+  awal `96ee10a837bfba9f61dfa2daee5937c1e7f6ab70`.
+- [Run push 50362833979](https://github.com/gemastik2026/gemastik/actions/runs/50362833979)
+  menghasilkan delapan job hijau pada kandidat awal.
+- Pada SHA yang sama, PR sementara diubah menjadi siap direview. GitHub
+  melaporkan `mergeStateStatus=BLOCKED`, `reviewDecision=REVIEW_REQUIRED`,
+  dan `isDraft=false`. PR dikembalikan ke draft karena pengujian tambahan
+  masih berlangsung. Ini mengonfirmasi bahwa blokir review tetap berlaku
+  ketika PR sudah siap direview.
+- Tag `quality-v1` dibuat oleh admin pada SHA kandidat awal. Perubahan
+  selanjutnya memerlukan tag `quality-approved/<SHA>` yang tidak dapat
+  dipindahkan, setelah pemeriksaan independen terhadap SHA tersebut.
+
+## Pemeriksaan terakhir sebelum pembekuan kandidat
+
+- Run push dan [run PR 50362837600](https://github.com/gemastik2026/gemastik/actions/runs/50362837600) pada SHA awal 96ee10a8 berhasil pada seluruh delapan job.
+- Audit independen kedua menemukan celah pada masukan kebijakan, parser blok tertanam, dan lifecycle tag persetujuan. Masukan fixture golden, model lock dan konfigurasi build dilindungi. Pembanding efektif memakai revisi dasar secara terpisah dari SHA kandidat yang disetujui. Uji negatif kini membuktikan pelemahan lint/typing gagal walaupun kandidat memiliki persetujuan file. Penanganan rebase membandingkan tree commit hasil merge dengan tree tag yang disetujui.
+- Validator menerima data literal dan menolak 56 kasus negatif. Pemindaian juga meliputi atribut HTML, perintah Compose, shell workflow, heredoc dengan interpreter terbungkus, argumen interpreter dan SQL escape string.
+- Browser Platform nyata lulus melalui npm run test:browser-platform. API dan web dibangun dari source, memakai PostgreSQL dan SeaweedFS yang terisolasi, kredensial baru, serta port loopback. Login UI, unggah dan penggantian logo, logo detail dan sidebar workspace, pembacaan byte terautentikasi, penolakan anonim 401, dan logo lama 404 lulus. Screenshot 32x18 dimuat dari API dan byte cocok; polling dari queued ke completed, penghentian polling setelah terminal dan unmount, serta reset saat pergantian job lulus. Katalog skill, detail koneksi, detail skill dan pencarian lulus. Fixture katalog dan hasil scrape ditanam langsung di database/object storage QA; worker scraping, attachment dan knowledge tidak berjalan. Semua sumber daya project quality-browser dibersihkan.
+- Pemeriksaan status GitHub pada PR siap review menunjukkan BLOCKED dan REVIEW_REQUIRED pada SHA awal. Review manusia pemilik kode tetap wajib.
+
+## Pemeriksaan AI yang memerlukan GPU khusus QA
+
+Pemilik repo mengonfirmasi belum tersedia lingkungan GPU QA terpisah dan meminta seluruh pekerjaan lain dilanjutkan, dengan tes live dicatat belum terverifikasi. Host AI produksi memiliki kedua GPU aktif dengan kebutuhan VRAM tinggi dan tidak digunakan untuk menjalankan fixture atau acceptance test. Dua tes kontrak Ollama Platform web, acceptance kualitas golden, multimodal, reranking, isolasi workspace, pipeline dokumen dan fault injection live AI Plane belum dinyatakan lulus.
+
+Harness acceptance menggunakan klien HTTP yang menandatangani request, workspace QA bernamespace acak, pemrosesan berkas nyata, dan pembersihan dokumen. Fixture golden dipulihkan dan isi dokumen diperiksa. Klien menolak endpoint non-loopback dan port adapter produksi. Kompilasi, tes transport HTTP terisolasi, validasi tanda tangan, Ruff, dan koleksi pytest berhasil.
+
+Untuk melanjutkan tes live, sediakan checkout terpisah pada host QA dengan model yang sesuai models.lock.json. Salin fixture systems/ai-plane/tests/fixtures/compose.env menjadi .env pada direktori AI Plane di checkout QA, tetapkan AI_PLANE_HOME dan AI_PLANE_INDEX_SLOT khusus QA, dan jalankan Ollama QA pada port host 51434. Gunakan project Compose khusus dengan overlay compose.test.yml. Konfigurasi overlay telah diverifikasi mengekspos adapter 59621, PostgreSQL 55432, MinerU 58000, reranker 58001, dan Firecrawl 53002, seluruhnya pada loopback saja.
+
+Aktifkan AI_PLANE_INTEGRATION=1 dan atur lingkungan pengujian sesuai stack QA untuk acceptance dan pipeline dokumen. Untuk kontrak Ollama Platform, aktifkan RUN_OLLAMA_CONTRACT=true dengan URL Ollama dan adapter QA. Fault injection memerlukan skenario gangguan dependensi pada stack QA yang dapat dihentikan atau dipulihkan tanpa dampak ke produksi.

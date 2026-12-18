@@ -83,6 +83,7 @@ Lihat [API dan penyimpanan](api/README.md) untuk menjalankan proses di host.
 ## Pengujian dan operasional
 
 - [Pengujian Platform](docs/testing.md) mencakup tes workspace dan skenario browser.
+- [Invarian desain Platform](../../docs/engineering/architecture-invariants.md) menjelaskan kontrak MCP, batas transaksi, dan lifecycle modul.
 - [Knowledge dan scraping](docs/knowledge.md) menjelaskan publikasi, konsistensi bacaan, dan penanganan gangguan.
 - [Lampiran percakapan](docs/attachments.md) membahas enkripsi, pemrosesan, dan konfirmasi pengiriman.
 

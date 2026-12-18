@@ -6,11 +6,11 @@ jobs:
   quality-policy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --legacy-peer-deps --include=optional
@@ -23,26 +23,44 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != refs/heads/main ]]; then
             BASE=$(git rev-parse refs/remotes/origin/main)
           fi
-          if ! git cat-file -e "$BASE:scripts/verify-quality-policy.mjs" 2>/dev/null; then
-            BASE=$(git rev-parse 'refs/tags/quality-v1^{commit}')
-          fi
           TRUSTED="$BASE"
+          POLICY_SOURCE="$BASE"
+          APPROVED="$BASE"
+          INITIAL=false
+          if ! git cat-file -e "$BASE:scripts/verify-quality-policy.mjs" 2>/dev/null; then
+            POLICY_SOURCE=$(git rev-parse 'refs/tags/quality-v1^{commit}')
+            APPROVED="$POLICY_SOURCE"
+            INITIAL=true
+          fi
           if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then
             test "$(git rev-parse "refs/tags/quality-approved/$CANDIDATE^{commit}")" = "$CANDIDATE"
-            BASE="$CANDIDATE"
+            APPROVED="$CANDIDATE"
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            tree=$(git rev-parse "$CANDIDATE^{tree}")
+            while IFS= read -r tag; do
+              if [[ "$(git rev-parse "$tag^{tree}")" == "$tree" ]]; then
+                APPROVED=$(git rev-parse "$tag^{commit}")
+                break
+              fi
+            done < <(git for-each-ref --format='%(refname)' refs/tags/quality-approved/)
+          fi
+          if [[ "$INITIAL" == true ]]; then
+            test "$(git rev-parse "$APPROVED^{tree}")" = "$(git rev-parse "$CANDIDATE^{tree}")"
+            POLICY_SOURCE="$APPROVED"
           fi
           POLICY=$(mktemp -d)
-          git show "$TRUSTED:scripts/verify-quality-policy.mjs" > "$POLICY/verify-quality-policy.mjs"
-          git show "$TRUSTED:scripts/quality-protected-paths.mjs" > "$POLICY/quality-protected-paths.mjs"
+          git show "$POLICY_SOURCE:scripts/verify-quality-policy.mjs" > "$POLICY/verify-quality-policy.mjs"
+          git show "$POLICY_SOURCE:scripts/quality-protected-paths.mjs" > "$POLICY/quality-protected-paths.mjs"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$POLICY/node_modules"
-          node "$POLICY/verify-quality-policy.mjs" "$BASE"
+          node "$POLICY/verify-quality-policy.mjs" "$TRUSTED" "$APPROVED"
   checks:
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: zero-comments
-            command: npm run build:ui --workspace @gemastik/mcp-apps && git diff --exit-code -- packages/mcp-apps/src/ui-generated.ts && npm run verify:comments && npm run test:comments && npm run test:quality-policy
+            command: npm run verify:ui-generated && npm run verify:comments && npm run test:comments && npm run test:quality-policy
           - name: strict-lint
             command: npm run lint && npm run lint:python && npm run lint:sql && npm run lint:docker && npm run format:check && npm run format:check:python && npm run test:strict-lint
           - name: typecheck
@@ -50,26 +68,26 @@ jobs:
           - name: test
             command: npm test && npm run test:platform-database
           - name: build
-            command: npm run verify:layout && npm run verify:docs && npm run verify:ppid-mcp-cutover && npm run verify:dockerfiles && npm run build && npm run verify:compose
+            command: npm run verify
           - name: e2e
-            command: npm run test:ppid-api && npm run test:ppid-cross-plane && npm run test:instansi-cross-plane && npm run test:browser-images
+            command: npm run test:ppid-api && npm run test:ppid-cross-plane && npm run test:instansi-cross-plane && npm run test:browser-images && npm run test:browser-platform
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.13"
       - run: npm ci --legacy-peer-deps --include=optional
       - run: npm run build --workspace @gemastik/mcp-apps
-      - if: matrix.name == 'strict-lint' || matrix.name == 'zero-comments'
+      - if: matrix.name == 'strict-lint' || matrix.name == 'zero-comments' || matrix.name == 'build'
         run: python -m pip install -r scripts/requirements-quality.in
-      - if: matrix.name == 'strict-lint'
+      - if: matrix.name == 'strict-lint' || matrix.name == 'build'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
           chmod +x "$RUNNER_TEMP/hadolint"
@@ -80,10 +98,10 @@ jobs:
   ai-plane-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.13"
       - run: sudo apt-get update && sudo apt-get install -y libmagic1 bats

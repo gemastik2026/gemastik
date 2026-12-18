@@ -12,7 +12,7 @@ pytestmark = [
     pytest.mark.asyncio,
 ]
 
-FIXTURES_DIR = Path(__file__).parents[2] / "fixtures"
+FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 
 FORMATS = [
     ("multimodal-policy.pdf", "application/pdf"),

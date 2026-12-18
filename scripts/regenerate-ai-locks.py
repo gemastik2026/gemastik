@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "systems" / "ai-plane"
+GENERATOR_LOCK = Path(__file__).resolve().with_name("requirements-lock-generator.lock")
 TARGETS = [
     (
         ROOT,
@@ -27,6 +28,7 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
         temporary = Path(staging)
         shutil.copyfile(directory / source, temporary / source)
         shutil.copyfile(lock, temporary / lock.name)
+        shutil.copyfile(GENERATOR_LOCK, temporary / GENERATOR_LOCK.name)
         subprocess.run(
             [
                 "docker",
@@ -39,7 +41,7 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
                 image,
                 "sh",
                 "-ec",
-                'pip install --quiet pip-tools==7.7.0; exec pip-compile "$@"',
+                'pip install --quiet --require-hashes -r requirements-lock-generator.lock; exec pip-compile "$@"',
                 "pip-compile",
                 "--allow-unsafe",
                 "--no-header",

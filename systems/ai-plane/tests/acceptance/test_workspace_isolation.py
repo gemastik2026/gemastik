@@ -1,4 +1,5 @@
 import os
+import uuid
 
 import pytest
 
@@ -46,12 +47,22 @@ CANARY_DOCUMENTS = {
 }
 
 
+@pytest.fixture
+async def live_adapter(adapter_factory):
+    adapter = adapter_factory("workspace-isolation")
+    try:
+        yield adapter
+    finally:
+        await adapter.cleanup()
+
+
 @pytest.mark.asyncio
 async def test_zero_cross_workspace_references(live_adapter):
     for src_workspace in CANARY_WORKSPACES:
         src_docs = CANARY_DOCUMENTS[src_workspace]
         for doc in src_docs:
             await live_adapter.ingest_document(src_workspace, doc)
+            await live_adapter.wait_processed(src_workspace, doc)
 
     for target_workspace in CANARY_WORKSPACES:
         foreign_keys = set()
@@ -65,8 +76,7 @@ async def test_zero_cross_workspace_references(live_adapter):
 
         for src_doc in CANARY_DOCUMENTS[target_workspace]:
             events = await live_adapter.query(target_workspace, src_doc["content"].split(":")[1])
-            if not events:
-                continue
+            assert events
             for event in events:
                 for ref in event.get("references", []):
                     assert ref.get("documentKey") not in foreign_keys, (
@@ -76,6 +86,7 @@ async def test_zero_cross_workspace_references(live_adapter):
             for foreign_text in foreign_texts:
                 if foreign_text in text:
                     pytest.fail(f"{target_workspace} leaked text {foreign_text!r}")
+                assert foreign_text.split(":")[0] not in text
 
 
 @pytest.mark.asyncio
@@ -90,35 +101,51 @@ async def test_successive_revisions_isolated(live_adapter):
         "content": "CANARY_A_REV_2: revisi kedua — batas layanan 30 hari",
     }
     await live_adapter.ingest_document(workspace, old_doc)
+    await live_adapter.wait_processed(workspace, old_doc)
+    previous = await live_adapter.query(workspace, "Berapa batas layanan revisi pertama?")
+    previous_text = "".join(
+        event.get("delta", "") for event in previous if event.get("type") == "token"
+    )
+    assert "14 hari" in previous_text
+    await live_adapter.delete_document(workspace, old_doc)
     await live_adapter.ingest_document(workspace, new_doc)
-    events = await live_adapter.query(workspace, "revisi pertama")
+    await live_adapter.wait_processed(workspace, new_doc)
+    events = await live_adapter.query(workspace, "Berapa batas layanan revisi terbaru?")
     text = "".join(e.get("delta", "") for e in events if e.get("type") == "token")
-    assert "14 hari" in text or not text
+    assert "30 hari" in text
+    assert "14 hari" not in text
+    assert "CANARY_A_REV_1" not in text
 
 
 @pytest.mark.asyncio
 async def test_forged_header_rejected(live_adapter):
     with pytest.raises(Exception, match="UNAUTHORIZED|SIGNATURE_INVALID"):
-        await live_adapter.query("forged-workspace", "test query")
+        await live_adapter.query("institution-a-agent-a", "test query", forge_signature=True)
 
 
 @pytest.mark.asyncio
 async def test_valid_signature_wrong_workspace_rejected(live_adapter):
     with pytest.raises(Exception, match="WORKSPACE_MISMATCH|UNAUTHORIZED"):
-        await live_adapter.query("institution-a-agent-a", "CANARY_B_SECRET")
+        await live_adapter.query(
+            "institution-a-agent-a",
+            "CANARY_B_SECRET",
+            signed_workspace="institution-b-agent-b",
+        )
 
 
 @pytest.mark.asyncio
 async def test_replayed_nonce_rejected(live_adapter):
-    await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?")
+    nonce = str(uuid.uuid4())
+    await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?", nonce=nonce)
     with pytest.raises(Exception, match="NONCE_REPLAY|IDEMPOTENCY"):
-        await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?")
+        await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?", nonce=nonce)
 
 
 @pytest.mark.asyncio
 async def test_reused_idempotency_changed_body_rejected(live_adapter):
     doc = CANARY_DOCUMENTS["institution-a-agent-a"][0]
     await live_adapter.ingest_document("institution-a-agent-a", doc)
+    await live_adapter.wait_processed("institution-a-agent-a", doc)
     changed_doc = {**doc, "content": doc["content"] + " MODIFIED"}
     with pytest.raises(Exception, match="IDEMPOTENCY_CONFLICT|INVALID_DOCUMENT"):
         await live_adapter.ingest_document("institution-a-agent-a", changed_doc)
@@ -130,4 +157,10 @@ async def test_invalid_reference_among_valid_rejected(live_adapter):
         await live_adapter.query(
             "institution-a-agent-a",
             "test with invalid reference",
+            extra_payload={
+                "references": [
+                    {"referenceId": "1", "documentKey": "a" * 64},
+                    {"referenceId": "2", "documentKey": "invalid-reference"},
+                ]
+            },
         )
