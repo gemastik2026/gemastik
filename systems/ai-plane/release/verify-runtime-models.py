@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Verify that mutable runtime model stores match the release lock file."""
 
 from __future__ import annotations
 

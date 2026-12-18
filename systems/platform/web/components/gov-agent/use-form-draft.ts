@@ -133,8 +133,7 @@ export function useFormDraft(input: {
   const refresh = useCallback(async () => {
     const conversationId = input.getConversationId();
     const view = viewRef.current;
-    // Once the institution has accepted the submission, fetching the draft
-    // again only asks the API for a closed record and surfaces a noisy 409.
+
     if (!conversationId || !view || savingRef.current || view.status === "submitted") return;
     const generation = generationRef.current;
     const result = await getForm(conversationId, view.draftId);
@@ -745,9 +744,7 @@ export function useFormDraft(input: {
     const conversationId = input.getConversationId();
     update({ receipt: null });
     if (!conversationId) return;
-    // Drop local values, uploads, focus markers, and validation messages so
-    // the next draft starts empty. A draft another tab already opened wins
-    // because the open endpoint returns the active draft for this service.
+
     generationRef.current += 1;
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;

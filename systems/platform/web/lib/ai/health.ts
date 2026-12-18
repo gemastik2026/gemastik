@@ -226,7 +226,6 @@ export function getAiHealth(): Promise<AiHealth> {
     }
     return configuredHealthChecker();
   } catch {
-    // Configuration drift must degrade the health page, not crash the render.
     return Promise.resolve({
       status: "ollama_unavailable",
       message: "Konfigurasi layanan AI belum lengkap.",

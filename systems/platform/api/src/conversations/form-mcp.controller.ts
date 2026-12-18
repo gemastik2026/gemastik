@@ -10,15 +10,6 @@ import { Public } from "../auth/decorators";
 import { hmacBinding, readCookie } from "./binding";
 import { FormDraftsService } from "./agent/form-drafts.service";
 
-/**
- * MCP Apps resource/draft connection owned by the Gov-Agent platform.
- *
- * The institution serves the UI resource through its MCP connection. Because
- * the draft belongs to the platform, this adapter is the connection the host
- * discovers the resource and the app-only draft tools from. Every request is
- * bound to the citizen session server-side; the iframe never receives an API
- * token or a connection credential.
- */
 export const FORM_APP_RESOURCE_MIME = "text/html;profile=mcp-app";
 export const FORM_APP_VISIBILITY_META = { ui: { visibility: ["app"] } } as const;
 
@@ -52,9 +43,6 @@ const saveSchema = z
   .strict();
 
 function safeDraftState(view: Record<string, unknown>): Record<string, unknown> {
-  // The app-only read tool is consumed by the iframe, which needs the same
-  // values the citizen already sees. Sensitive values are not repeated in the
-  // human-readable text summary below.
   return { form: view };
 }
 

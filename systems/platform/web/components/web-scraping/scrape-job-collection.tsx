@@ -128,13 +128,18 @@ export function ScrapeJobCollection({
     queryRef.current = query ?? null;
   }, [query]);
 
-  const [view, setView] = useState<CursorPage<ScrapeJobSummary> | null>(null);
-  const display = view ?? page;
+  const [viewState, setViewState] = useState<{
+    page: CursorPage<ScrapeJobSummary>;
+    view: CursorPage<ScrapeJobSummary> | null;
+    pollingData: CursorPage<ScrapeJobSummary> | null;
+  }>({ page, view: null, pollingData: null });
+  const display = viewState.page === page && viewState.view !== null ? viewState.view : page;
   const active = display.items.some((item) => ACTIVE_JOB_STATES.has(item.state));
   const showOwner = ownerOptions !== undefined;
 
   const polling = useVisibilityPolling<CursorPage<ScrapeJobSummary>>({
     enabled: active,
+    resetKey: page,
     fetcher: useCallback(
       async (signal) => {
         const current = queryRef.current;
@@ -169,20 +174,15 @@ export function ScrapeJobCollection({
     delaysMs: POLL_DELAYS_MS,
   });
 
-  useEffect(() => {
-    if (polling.data !== null) {
-      // Polling data is an external subscription result; mirror it locally for
-      // the current page while preserving the server-rendered initial page.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setView(polling.data);
-    }
-  }, [polling.data]);
-
-  useEffect(() => {
-    // Reset the optimistic polling view when navigation supplies a new page.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setView(null);
-  }, [page]);
+  if (viewState.page !== page) {
+    setViewState({ page, view: null, pollingData: polling.data });
+  } else if (polling.data !== viewState.pollingData) {
+    setViewState({
+      page,
+      view: polling.data ?? viewState.view,
+      pollingData: polling.data,
+    });
+  }
 
   const current: Record<string, string | undefined> = {
     operation: query?.operation ?? undefined,

@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT / "release"))
+from release.preflight import build_report, evaluate_headroom
 
-from preflight import build_report, evaluate_headroom  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def test_preflight_rejects_insufficient_headroom():

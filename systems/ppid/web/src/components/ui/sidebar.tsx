@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/sidebar.tsx
- * Deskripsi: Komponen Sidebar yang responsif dan dapat dikonfigurasi.
- */
 "use client";
 
 import * as React from "react";
@@ -12,6 +8,11 @@ import { PanelLeftIcon } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  SidebarContext,
+  useSidebar,
+  type SidebarContextProps,
+} from "@/components/ui/sidebar-context";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -31,27 +32,6 @@ const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
-type SidebarContextProps = {
-  state: "expanded" | "collapsed";
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  openMobile: boolean;
-  setOpenMobile: (open: boolean) => void;
-  isMobile: boolean;
-  toggleSidebar: () => void;
-};
-
-const SidebarContext = React.createContext<SidebarContextProps | null>(null);
-
-function useSidebar() {
-  const context = React.useContext(SidebarContext);
-  if (!context) {
-    throw new Error("useSidebar must be used within a SidebarProvider.");
-  }
-
-  return context;
-}
-
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -70,7 +50,6 @@ function SidebarProvider({
   const setOpenMobile = React.useCallback((next: boolean) => {
     _setOpenMobile((previous) => {
       if (previous && !next) {
-        // Radix restores focus to its own trigger; ours lives in the page header.
         window.requestAnimationFrame(() => {
           document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]')?.focus();
         });
@@ -79,8 +58,6 @@ function SidebarProvider({
     });
   }, []);
 
-  // Ini adalah state internal sidebar.
-  // Kita menggunakan openProp dan setOpenProp untuk kontrol dari luar komponen.
   const [_open, _setOpen] = React.useState(() => {
     if (typeof document !== "undefined") {
       const match = document.cookie.match(new RegExp(`(^| )${SIDEBAR_COOKIE_NAME}=([^;]+)`));
@@ -100,13 +77,11 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      // Ini mengatur cookie untuk menyimpan state sidebar.
       document.cookie = `${SIDEBAR_COOKIE_NAME}=${String(openState)}; path=/; max-age=${String(SIDEBAR_COOKIE_MAX_AGE)}`;
     },
     [setOpenProp, open],
   );
 
-  // Helper untuk toggle sidebar.
   const toggleSidebar = React.useCallback(() => {
     if (isMobile) {
       setOpenMobile(!openMobile);
@@ -115,7 +90,6 @@ function SidebarProvider({
     }
   }, [isMobile, openMobile, setOpen, setOpenMobile]);
 
-  // Menambahkan shortcut keyboard untuk toggle sidebar.
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
@@ -130,7 +104,6 @@ function SidebarProvider({
     };
   }, [toggleSidebar]);
 
-  // Tutup panel ponsel saat melewati batas lebar layar; pilihan desktop tetap dari cookie.
   const wasMobile = React.useRef(isMobile);
   React.useEffect(() => {
     if (wasMobile.current !== isMobile) {
@@ -139,8 +112,6 @@ function SidebarProvider({
     }
   }, [isMobile, setOpenMobile]);
 
-  // Kita menambahkan state agar bisa melakukan data-state="expanded" atau "collapsed".
-  // Ini memudahkan styling sidebar dengan class Tailwind.
   const state = open ? "expanded" : "collapsed";
 
   const contextValue = React.useMemo<SidebarContextProps>(
@@ -244,7 +215,6 @@ function Sidebar({
       data-side={side}
       data-slot="sidebar"
     >
-      {/* Ini yang menangani celah sidebar di desktop */}
       <div
         data-slot="sidebar-gap"
         className={cn(
@@ -263,7 +233,7 @@ function Sidebar({
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
-          // Sesuaikan padding untuk varian floating dan inset.
+
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
@@ -451,7 +421,7 @@ function SidebarGroupAction({
       data-sidebar="group-action"
       className={cn(
         "text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
-        // Increases the hit area of the button on mobile.
+
         "after:absolute after:-inset-2 md:after:hidden",
         "group-data-[collapsible=icon]:hidden",
         className,
@@ -583,7 +553,7 @@ function SidebarMenuAction({
       data-sidebar="menu-action"
       className={cn(
         "text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
-        // Increases the hit area of the button on mobile.
+
         "after:absolute after:-inset-2 md:after:hidden",
         "peer-data-[size=sm]/menu-button:top-1",
         "peer-data-[size=default]/menu-button:top-1.5",
@@ -624,7 +594,6 @@ function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean;
 }) {
-  // Stable pseudo-random width between 50% and 90%, derived from useId.
   const skeletonId = React.useId();
   const width = React.useMemo(() => {
     const seed = Array.from(skeletonId).reduce((total, char) => total + char.charCodeAt(0), 0);
@@ -734,6 +703,4 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
-  // eslint-disable-next-line react-refresh/only-export-components
-  useSidebar,
 };

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Two-phase AI-plane cleanup: inventory then apply."""
 
 from __future__ import annotations
 

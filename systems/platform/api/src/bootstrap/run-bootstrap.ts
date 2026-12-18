@@ -10,7 +10,6 @@ async function main() {
   await dataSource.initialize();
   try {
     await dataSource.transaction(async (manager) => {
-      // 1. Platform admin account. Idempotent on lower(email).
       const existingUsers = await manager.query<Array<{ id: string }>>(
         `select id from auth.users where lower(email::text) = lower($1) limit 1`,
         [config.BOOTSTRAP_ADMIN_EMAIL],
@@ -56,7 +55,6 @@ async function main() {
         [adminId, config.BOOTSTRAP_ADMIN_EMAIL, config.BOOTSTRAP_ADMIN_NAME],
       );
 
-      // 2. Institution. Idempotent on slug.
       const existingInstitutions = await manager.query<Array<{ id: string }>>(
         `select id from public.institutions where slug = $1`,
         [config.BOOTSTRAP_INSTITUTION_SLUG],
@@ -76,7 +74,6 @@ async function main() {
         );
       }
 
-      // 3. Global agent (single row enforced by the schema).
       await manager.query(
         `insert into public.agents
            (id, institution_id, name, description, instructions, fallback_message, created_by, updated_by)
@@ -98,7 +95,6 @@ async function main() {
         ],
       );
 
-      // 5. Knowledge spaces (platform + institution).
       await manager.query(
         `insert into public.knowledge_spaces (owner_scope, institution_id)
          values ('platform', null)
@@ -111,7 +107,6 @@ async function main() {
         [institutionId],
       );
 
-      // 6. Optional MCP connection for the institution.
       if (config.BOOTSTRAP_MCP_ENDPOINT) {
         const existingConnection = await manager.query<Array<{ id: string }>>(
           `select id from public.mcp_connections

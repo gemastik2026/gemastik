@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-/**
- * Integrity check for evidence: JSON/NDJSON parseability and relative Markdown
- * links inside the knowledge evidence tree and the pilot quality metadata.
- */
+
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 

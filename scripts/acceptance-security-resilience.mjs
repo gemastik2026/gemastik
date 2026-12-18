@@ -1,10 +1,3 @@
-/**
- * Stage 6 resilience and isolation acceptance for read apps.
- *
- * Verifies session binding isolation, tool denial outside the adapter and the
- * active skill, keyboard search, resource/connection failure fallback, and that
- * synthetic NIK/document bytes do not appear in service logs.
- */
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -192,7 +185,6 @@ try {
     "%dukcapil-mcp-server%",
   );
 
-  // A different citizen cookie cannot open the first citizen's app session.
   let crossSessionDenied = false;
   let crossSessionDetail = null;
   try {
@@ -210,7 +202,6 @@ try {
     detail: crossSessionDetail,
   });
 
-  // The adapter exposes only read_app_state.
   const own = await connectAdapter(
     adapterUrl(first.conversation.conversationId, "ppid.open_status"),
     first.cookie,
@@ -249,7 +240,6 @@ try {
     await own.transport.close().catch(() => undefined);
   }
 
-  // A PPID status opener is not part of another institution's read-skill grant.
   let wrongSkillDenied = false;
   try {
     const session = await connectAdapter(
@@ -265,7 +255,6 @@ try {
 
   const browser = await chromium.launch({ headless: true });
   try {
-    // Keyboard-only search: fill the field and press Enter.
     const keyboard = await openChat(browser, first);
     try {
       const frame = keyboard.page.frameLocator("iframe.mcp-app__frame");
@@ -283,7 +272,6 @@ try {
       await keyboard.context.close();
     }
 
-    // Simulate a failed app resource/connection and verify chat still works.
     const failed = await openChat(browser, second);
     try {
       await failed.page.route("**/api/gov-agent/mcp-app/**", (route) => route.abort());

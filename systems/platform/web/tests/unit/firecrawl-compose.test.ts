@@ -21,8 +21,6 @@ function publishedHostPorts(ports: unknown): string[] {
     .filter(Boolean);
 }
 
-// Baseline topology snapshot: the only published port is platform-web's host
-// port (default 3000). The worker services and the tunnel publish nothing.
 const BASELINE_PUBLISHED_PORTS: Array<[string, string[]]> = [
   ["platform-api", ["4000"]],
   ["platform-web", ["3000"]],

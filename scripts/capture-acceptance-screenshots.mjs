@@ -1,7 +1,3 @@
-/**
- * Capture the acceptance evidence screenshots from the live local stack.
- * Run scripts/acceptance-mcp-instansi.mjs first so the visual scenario exists.
- */
 import { readFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
 

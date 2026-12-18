@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-/**
- * Test-only B + D verification harness.
- *
- * This boots the production retrieval service directly (real PostgreSQL and
- * real AI Plane adapter) and injects the route selector through a constructor
- * dependency. It never starts the released HTTP endpoint with a route switch.
- *
- * Required environment:
- *   DATABASE_URL_TEST, LIGHTRAG_ADAPTER_URL, LIGHTRAG_SERVICE_TOKEN,
- *   LIGHTRAG_SIGNING_SECRET, LIGHTRAG_WORKSPACE_SECRET, BENCH_FIXTURES
- */
+
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DataSource } from "typeorm";

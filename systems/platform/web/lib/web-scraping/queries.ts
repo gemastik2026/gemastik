@@ -41,9 +41,6 @@ function assertTrustedContext(context: unknown): asserts context is KnowledgeAut
   }
 }
 
-/** Platform admins may filter by any owner; an institution admin is always
- * constrained to its own institution, so browser-supplied filters never
- * escape the workspace. */
 function effectiveScrapeOwnerFilter(
   context: KnowledgeAuthorizationContext,
   requested?: ResourceOwnerFilter,
@@ -321,9 +318,6 @@ export async function getScrapeJobDetail(input: {
   return result.data;
 }
 
-/** Owner filter options for the Platform Scrape collection. Returns an empty
- * list for institution admins so the workspace portal never renders an owner
- * filter or selector. */
 export async function getScrapeJobOwnerFilterOptions(
   context: KnowledgeAuthorizationContext,
 ): Promise<ResourceOwnerSummary[]> {

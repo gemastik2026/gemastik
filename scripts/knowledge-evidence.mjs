@@ -1,17 +1,5 @@
 #!/usr/bin/env node
-/**
- * Verify and rebuild the knowledge-pilot evidence series.
- *
- * Canonical series:
- *   - full conversation: results-rotated.json (108 records, 36 per mode)
- *   - controlled reference: results-federated-controlled.json (12) and
- *     cases-federated-controlled.ndjson (6) are separate identities
- *   - controlled multi-hop: the same split
- *
- * `--verify` proves equality between the canonical copy and the derived
- * fragments. `--build --out <dir>` writes the derived fragments and legacy
- * summaries into a new directory; it never overwrites existing output.
- */
+
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 

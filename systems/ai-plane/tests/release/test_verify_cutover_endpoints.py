@@ -4,7 +4,7 @@ import urllib.error
 import urllib.request
 from unittest.mock import MagicMock, patch
 
-from preflight import check_http_health
+from release.preflight import check_http_health
 
 
 def test_check_http_health_success():

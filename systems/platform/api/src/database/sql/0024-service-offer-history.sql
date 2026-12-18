@@ -1,7 +1,3 @@
--- Persist the position and immutable presentation details of every service
--- offer so the conversation view can rebuild historical cards without relying
--- on the current connection or publication. Also record whether an activation
--- failed so the UI can show the safe label without exposing technical detail.
 
 alter table public.agent_service_offers
   add column if not exists turn_id uuid
@@ -37,12 +33,6 @@ create table if not exists public.agent_service_offer_migration_stats (
   recorded_at timestamp with time zone not null default now()
 );
 
--- Backfill legacy offers once. A creator turn is matched by creation time in
--- the same conversation, and its committed messages by the time range until
--- the next turn. If that cannot be established, use the closest stable
--- position before any decision response and mark it as estimated. Never infer
--- decisions from chat text and never copy the current connection name into a
--- historical offer.
 do $$
 declare
   v_offer record;
@@ -126,8 +116,6 @@ begin
 end;
 $$;
 
--- A pending offer is only real once its creator turn committed. Legacy offers
--- have no turn reference and remain valid.
 create or replace function public.agent_service_offer_creator_committed(
   p_turn_id uuid
 ) returns boolean
@@ -145,8 +133,6 @@ as $$
     );
 $$;
 
--- Shared validity rule for loading cards, restoring prompts, and deciding an
--- offer. Keep this in sync with decide_agent_service_offer.
 create or replace function public.agent_service_offer_activation_available(
   p_offer_id uuid
 ) returns boolean
@@ -186,10 +172,6 @@ as $$
   );
 $$;
 
--- Close offers whose state can no longer be pending even when the citizen has
--- not clicked a button yet: expired, abandoned by a failed creator turn,
--- superseded by an activation change, or withdrawn from the published
--- catalogue. Existing decisions are never overwritten.
 create or replace function public.reconcile_agent_service_offers(
   p_conversation_id uuid
 ) returns integer
@@ -254,10 +236,6 @@ begin
 end;
 $$;
 
--- Create an offer bound to the creator turn and snapshot its presentation
--- details. The initial position is after the last stored message (or -1 for
--- the start of a conversation); the workflow boundary commits the final
--- position once the creator turn's messages are stored.
 drop function if exists public.create_agent_service_offer(
   uuid, uuid, uuid, uuid, integer, text, text, text, text, integer, integer
 );
@@ -373,9 +351,6 @@ begin
 end;
 $$;
 
--- Decide a pending offer atomically. Ownership, creator commit, expiry,
--- activation version, state, and current publication are all validated on
--- the server. A stored decision is never overwritten by a repeated request.
 create or replace function public.decide_agent_service_offer(
   p_conversation_id uuid,
   p_offer_id uuid,
@@ -462,8 +437,8 @@ begin
     return;
   end if;
 
-  -- mcp_skills, published_revision, and digest validity are shared with the
-  -- load/reconcile path via agent_service_offer_activation_available.
+
+
   if not public.agent_service_offer_activation_available(v_offer.id) then
     update public.agent_service_offers
     set state = 'unavailable', decided_at = now()
@@ -522,9 +497,6 @@ begin
 end;
 $$;
 
--- Close only a still-valid pending offer when the activation probe fails.
--- Mark the safe activation-failure flag so the UI can show "Aktivasi gagal"
--- without exposing technical details, and never record a citizen rejection.
 create or replace function public.close_agent_service_offer_unavailable(
   p_conversation_id uuid,
   p_offer_id uuid,
@@ -611,9 +583,6 @@ begin
 end;
 $$;
 
--- Extend the workflow boundary transaction to store message provenance, set
--- the final card position from the creator turn, and retire pending offers of
--- a failed turn. Rows are only updated for the turn that created them.
 create or replace function public.commit_agent_workflow_boundary_v2(p_conversation_id uuid, p_turn_id uuid, p_expected_version integer, p_state text, p_gate_state jsonb, p_run_state text, p_messages jsonb, p_event_type text, p_event_outcome text, p_event_metadata jsonb, p_correlation_id uuid, p_turn_status text, p_final_state text, p_message_id uuid, p_safe_error_code text) RETURNS TABLE(new_version integer, message_ids uuid[])
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -654,8 +623,8 @@ begin
     raise exception using errcode = '02000', message = 'TURN_NOT_FOUND';
   end if;
 
-  -- A repeated request after a lost response is read-only once the turn is
-  -- terminal. This is the database-side idempotency guard.
+
+
   if v_turn.status <> 'running' then
     return query select coalesce(v_turn.final_version, v_conversation.version),
       case when v_turn.message_id is null
@@ -673,8 +642,8 @@ begin
     raise exception using errcode = '22023', message = 'INVALID_MESSAGES';
   end if;
 
-  -- Attachment ownership is checked inside the same transaction as the
-  -- message insert, so a partial boundary cannot escape the conversation.
+
+
   if exists (
     select 1
     from jsonb_to_recordset(p_messages) as x(attachment_ids jsonb)
@@ -811,9 +780,6 @@ begin
 end;
 $$;
 
--- If a creator turn ends without committing its boundary, its pending offer
--- must never become activatable. Decisions already stored on another offer
--- (accepted/rejected/...) are untouched because only pending rows change.
 create or replace function public.finish_agent_turn_v2(p_turn_id uuid, p_status text, p_final_state text, p_final_version integer, p_message_id uuid, p_safe_error_code text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''

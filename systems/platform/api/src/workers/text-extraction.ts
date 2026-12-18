@@ -69,9 +69,7 @@ function extractPdfText(bytes: Uint8Array): string {
     let content = match[1];
     try {
       content = inflateSync(Buffer.from(content, "latin1")).toString("latin1");
-    } catch {
-      // Uncompressed or unsupported stream; try the raw content.
-    }
+    } catch {}
     const textRe = /\((?:\\.|[^\\()])*\)\s*Tj|\[(?:[^\]]*)\]\s*TJ/g;
     let textMatch: RegExpExecArray | null;
     while ((textMatch = textRe.exec(content))) {
@@ -104,7 +102,6 @@ function extractDocxText(entries: Record<string, Uint8Array>): string | null {
   if (!docBytes) return null;
   const xml = new TextDecoder("utf-8").decode(docBytes);
 
-  // Preserve top-level body element order (paragraphs and tables).
   const bodyMatch = /<w:body\b[^>]*>([\s\S]*?)<\/w:body>/.exec(xml);
   const body = bodyMatch ? bodyMatch[1] : xml;
   const blocks: string[] = [];

@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/sonner.tsx
- * Deskripsi: Komponen Sonner untuk menampilkan notifikasi toast.
- */
 import {
   CircleCheckIcon,
   InfoIcon,

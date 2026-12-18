@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { z } from "zod";
 import type {
   ResultArtifactKind,
@@ -85,10 +86,6 @@ export async function readSafeApiError(response: Response): Promise<SafeApiError
   };
 }
 
-/**
- * Sanitized API error shaped as a real `Error` so it can be thrown without
- * violating `only-throw-error`.
- */
 export async function throwSafeApiError(response: Response): Promise<never> {
   const error = await readSafeApiError(response);
   throw Object.assign(new Error(error.message), error);
@@ -169,60 +166,66 @@ function CopyButton({ text }: { text: string }) {
 }
 
 function useArtifactText(href: string) {
-  const [content, setContent] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<{
+    href: string;
+    content: string | null;
+    failed: boolean;
+  } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    // Clear the previous artifact while the new async resource is loading.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setContent(null);
-    setFailed(false);
+    const isCancelled = () => cancelled;
     fetch(href)
       .then(async (response) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         if (!response.ok) {
-          setFailed(true);
+          setState({ href, content: null, failed: true });
           return;
         }
-        setContent(await response.text());
+        const content = await response.text();
+        if (isCancelled()) return;
+        setState({ href, content, failed: false });
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!isCancelled()) setState({ href, content: null, failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, [href]);
-  return { content, failed };
+  const current = state?.href === href ? state : null;
+  return { content: current?.content ?? null, failed: current?.failed ?? false };
 }
 
 function useJsonDetail(href: string | null) {
-  const [detail, setDetail] = useState<ScrapeResultDetail | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<{
+    href: string;
+    detail: ScrapeResultDetail | null;
+    failed: boolean;
+  } | null>(null);
   useEffect(() => {
-    let cancelled = false;
-    // Clear the previous detail while the new async resource is loading.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDetail(null);
-    setFailed(false);
     if (href === null) return;
+    let cancelled = false;
+    const isCancelled = () => cancelled;
     fetch(href)
       .then(async (response) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         if (!response.ok) {
-          setFailed(true);
+          setState({ href, detail: null, failed: true });
           return;
         }
-        setDetail((await response.json()) as ScrapeResultDetail);
+        const detail = (await response.json()) as ScrapeResultDetail;
+        if (isCancelled()) return;
+        setState({ href, detail, failed: false });
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!isCancelled()) setState({ href, detail: null, failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, [href]);
-  return { detail, failed };
+  const current = href !== null && state?.href === href ? state : null;
+  return { detail: current?.detail ?? null, failed: current?.failed ?? false };
 }
 
 function ArtifactText({ href }: { href: string }) {
@@ -319,14 +322,6 @@ function ResultTabs({
 }) {
   const tabs = availableTabs(result);
   const [activeTab, setActiveTab] = useState<ResponseTab>(tabs[0] ?? "preview");
-  useEffect(() => {
-    // Result changes can change the available tab set.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setActiveTab(tabs[0] ?? "preview");
-    // The tab list is derived from the result; depending on its array identity
-    // would reset the user's selection on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result.id]);
 
   const href = (kind: ResultArtifactKind) => artifactHref(apiBasePath, job.id, result.id, kind);
   const jsonTabActive = activeTab === "links" || activeTab === "images" || activeTab === "metadata";
@@ -383,10 +378,12 @@ function ResultTabs({
       ) : null}
       {tabs.includes("screenshot") ? (
         <TabsContent value="screenshot">
-          {/* eslint-disable-next-line @next/next/no-img-element -- artifact screenshots are served from the authenticated API, not a static asset */}
-          <img
+          <Image
             src={href("screenshot")}
             alt="Stored result screenshot"
+            width={1280}
+            height={720}
+            unoptimized
             className="max-h-96 rounded-lg border border-input"
           />
         </TabsContent>
@@ -441,18 +438,17 @@ function JobView({
   apiBasePath: string;
 }) {
   const results = job.results.items;
-  const [selectedId, setSelectedId] = useState<string | null>(
-    selectedResultId ?? results.at(0)?.id ?? null,
-  );
-  useEffect(() => {
-    // Keep selection valid when the server returns a different result set.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedId(selectedResultId ?? results.at(0)?.id ?? null);
-    // Results are refetched as a new array on every poll; depending on its
-    // identity would override the user's selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedResultId, job.id]);
+  const selectionKey = `${job.id}:${selectedResultId ?? ""}`;
+  const [selection, setSelection] = useState<{ key: string; id: string | null }>({
+    key: selectionKey,
+    id: selectedResultId ?? results.at(0)?.id ?? null,
+  });
+  const selectedId =
+    selection.key === selectionKey ? selection.id : (selectedResultId ?? results.at(0)?.id ?? null);
   const selected = results.find((result) => result.id === selectedId) ?? results.at(0) ?? null;
+  if (selection.key !== selectionKey) {
+    setSelection({ key: selectionKey, id: selectedId });
+  }
 
   const terminal = job.state === "completed" || job.state === "failed" || job.state === "cancelled";
 
@@ -487,7 +483,7 @@ function JobView({
                   type="button"
                   aria-pressed={result.id === selected?.id}
                   onClick={() => {
-                    setSelectedId(result.id);
+                    setSelection({ key: selectionKey, id: result.id });
                   }}
                   className="flex min-w-0 items-center gap-2 rounded-lg border border-input px-3 py-2 text-left text-sm transition-colors hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"
                 >
@@ -497,7 +493,14 @@ function JobView({
               );
             })}
           </div>
-          {selected ? <ResultTabs result={selected} job={job} apiBasePath={apiBasePath} /> : null}
+          {selected ? (
+            <ResultTabs
+              key={`${job.id}:${selected.id}`}
+              result={selected}
+              job={job}
+              apiBasePath={apiBasePath}
+            />
+          ) : null}
         </div>
       )}
     </div>

@@ -1,9 +1,3 @@
-/**
- * Browser acceptance for the PPID MCP App and submission receipt.
- *
- * Usage (stack running):
- *   node scripts/acceptance-browser-formulir-ppid.mjs
- */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -195,7 +189,6 @@ try {
       sandbox,
     );
 
-    // Empty submission: clear messages, focus the first field, keep the draft.
     await page.getByRole("button", { name: "Kirim", exact: true }).click();
     await frame.locator("#error-nama_lengkap").filter({ hasText: "wajib diisi" }).waitFor({
       timeout: 20_000,
@@ -207,7 +200,6 @@ try {
     });
     await page.screenshot({ path: `${EVIDENCE}/desktop-validation.png` });
 
-    // Correcting the field clears only that field's message.
     await frame.getByLabel(/Nama lengkap/).fill("Budi Santoso");
     await frame.getByLabel(/Nama lengkap/).blur();
     await frame.locator("#error-nama_lengkap").filter({ hasText: "wajib diisi" }).waitFor({
@@ -258,7 +250,6 @@ try {
     expect(await receipt.isVisible(), "receipt closed after clipboard failure");
     record("Clipboard gagal menampilkan pesan dan nomor tetap terlihat", true);
 
-    // The saved assistant receipt must be visible before opening the next draft.
     await page.getByText(ticket, { exact: false }).first().waitFor({ timeout: 20_000 });
     const ticketMessages = await page.getByText(ticket, { exact: false }).count();
     record("Pesan konfirmasi asisten memuat tiket", ticketMessages >= 1, { ticketMessages });
@@ -288,7 +279,6 @@ try {
     artifacts.desktopErrors = errors;
     await context.close();
 
-    // Mobile layout: the form tab is available and the app still renders.
     const mobileData = await createConversation();
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },

@@ -1,7 +1,3 @@
--- Knowledge generations, read leases, publication candidates and durable
--- citizen-service operations. Everything in this migration is additive so an
--- existing platform database keeps serving its current LightRAG workspace
--- until the knowledge worker publishes a verified successor.
 
 CREATE TABLE public.knowledge_generations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -133,9 +129,6 @@ ALTER TABLE public.knowledge_publication_jobs
 CREATE INDEX knowledge_publication_jobs_space_sequence
     ON public.knowledge_publication_jobs (knowledge_space_id, job_sequence);
 
--- Durable citizen-service operation. The row is created before the model is
--- allowed to ask for consent and remains the only source of the submission
--- idempotency key until the remote institution confirms it.
 CREATE TABLE public.agent_operations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     conversation_id uuid NOT NULL,
@@ -181,8 +174,6 @@ ALTER TABLE ONLY public.agent_operations
 CREATE INDEX agent_operations_conversation_idx
     ON public.agent_operations (conversation_id, created_at DESC);
 
--- Canonical manifest projection. Keys are sorted by source so the same content
--- always yields the same checksum regardless of insertion order.
 CREATE FUNCTION public.knowledge_generation_manifest(p_generation_id uuid)
 RETURNS jsonb
 LANGUAGE sql STABLE
@@ -216,9 +207,6 @@ AS $$
   SELECT encode(sha256(convert_to(coalesce(p_manifest, '[]'::jsonb)::text, 'UTF8')), 'hex');
 $$;
 
--- Creates the first (empty) active generation for a Knowledge space. The
--- workspace key is derived by the caller from the returned generation id and
--- the deployment signing secret.
 CREATE FUNCTION public.ensure_knowledge_space_generation(
     p_space_id uuid,
     p_generation_id uuid,
@@ -267,9 +255,6 @@ BEGIN
 END;
 $$;
 
--- Selects and leases the active generation for every requested space in one
--- short transaction. Missing pointers are simply omitted; callers then treat
--- the space as having no evidence instead of blocking a citizen answer.
 CREATE FUNCTION public.acquire_knowledge_read_leases(
     p_space_ids uuid[],
     p_correlation_id uuid,
@@ -351,8 +336,6 @@ BEGIN
 END;
 $$;
 
--- Claims one publication job while preserving per-space job order. A job is
--- eligible only when no older pending/processing job exists in its space.
 CREATE FUNCTION public.claim_knowledge_publication_job_v2(
     p_worker_id text,
     p_lease_seconds integer
@@ -519,9 +502,6 @@ BEGIN
 END;
 $$;
 
--- Switches the active pointer and finishes the job atomically. The transaction
--- refuses a candidate whose base is no longer active; the worker then rebuilds
--- from the latest manifest.
 CREATE FUNCTION public.complete_knowledge_publication_switch(
     p_job_id uuid,
     p_worker_id text,
@@ -746,8 +726,6 @@ BEGIN
 END;
 $$;
 
--- Index completion now records the immutable artifact and the indexed revision
--- in one transaction. It deliberately writes no local embeddings.
 CREATE FUNCTION public.complete_knowledge_revision_index(
     p_job_id uuid,
     p_worker_id text,
@@ -840,8 +818,6 @@ BEGIN
 END;
 $$;
 
--- The active generation manifest is the only visibility boundary for citizen
--- retrieval. A source is served only while its exact revision is present.
 CREATE FUNCTION public.knowledge_active_generation_sources(p_space_ids uuid[])
 RETURNS TABLE(
     knowledge_space_id uuid,

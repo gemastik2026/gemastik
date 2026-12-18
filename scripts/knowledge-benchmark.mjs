@@ -1,18 +1,5 @@
 #!/usr/bin/env node
-/**
- * Active benchmark runner for the single adaptive B + D path.
- *
- * Phases:
- *   empty       run the 12 cases before any document is loaded
- *   load        seed pilot-v1 and publish it through the Platform API
- *   five-source add the fifth public space and run the five-source scenario
- *   run         execute 12 cases against one endpoint (no mode selection)
- *   loadtest    run the load series against one endpoint
- *
- * Evaluation is separate and offline: `node scripts/knowledge-evaluate.mjs`.
- * Historical mode comparisons must be reproduced from the archived results or
- * from commit aa0ac8b; this runner no longer selects, rotates, or scores modes.
- */
+
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";

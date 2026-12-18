@@ -1,8 +1,3 @@
-/**
- * Audit raw tools/list metadata for every institution MCP connection and,
- * with --apply, rediscover + republish the current revision so the stored
- * contract and public skill facts match the provider.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import pg from "pg";

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
@@ -82,7 +83,7 @@ function matchesRoute(pathname: string, item: NavigationItem, scope: AdminShellP
   if (pathname === item.href) return true;
   if (scope === "platform") return pathname.startsWith(`${item.href}/`);
   if (item.label === "Beranda") return false;
-  // The legacy skill catalogue and detail routes belong to Integrasi MCP.
+
   if (item.label === "Integrasi MCP") {
     const base = item.href.slice(0, -"/mcp".length);
     return pathname.startsWith(`${item.href}/`) || pathname.startsWith(`${base}/skills`);
@@ -147,8 +148,13 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
                 className={`management-institution-mark${scope === "platform" ? " management-institution-mark--platform" : ""}`}
               >
                 {scope === "workspace" && workspaceLogoUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */
-                  <img src={workspaceLogoUrl} alt={`Logo ${workspaceName}`} />
+                  <Image
+                    src={workspaceLogoUrl}
+                    alt={`Logo ${workspaceName}`}
+                    width={40}
+                    height={40}
+                    unoptimized
+                  />
                 ) : (
                   <Activity aria-hidden="true" />
                 )}
@@ -201,8 +207,13 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
               <span className="management-mobile-identity min-w-0 flex-1 items-center gap-2 md:hidden">
                 <span className="management-institution-mark management-institution-mark--small">
                   {workspaceLogoUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */
-                    <img src={workspaceLogoUrl} alt={`Logo ${workspaceName}`} />
+                    <Image
+                      src={workspaceLogoUrl}
+                      alt={`Logo ${workspaceName}`}
+                      width={28}
+                      height={28}
+                      unoptimized
+                    />
                   ) : (
                     <Activity aria-hidden="true" />
                   )}

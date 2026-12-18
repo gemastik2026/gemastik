@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "../common/nest-module";
 import { ConfigService } from "@nestjs/config";
 import { createLogger, type Logger } from "../core/log";
 import type { InstitutionMcpConfig } from "../core/config";
@@ -13,7 +13,7 @@ import { McpSessionService } from "./mcp-session.service";
 import { McpToolRegistry } from "./mcp-tool-registry.service";
 import { INSTITUTION_CLIENT, MCP_LOGGER } from "./tokens";
 
-@Module({
+export const McpModule = defineModule("McpModule", {
   controllers: [McpController, HealthController],
   providers: [
     {
@@ -42,6 +42,4 @@ import { INSTITUTION_CLIENT, MCP_LOGGER } from "./tokens";
     McpBearerGuard,
     McpRateLimitGuard,
   ],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class McpModule {}
+});

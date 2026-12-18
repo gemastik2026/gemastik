@@ -71,11 +71,6 @@ export type FormChangeValidation =
   | { ok: true; change: { fieldKey: string; value: unknown } }
   | { ok: false; rejected: RejectedChange };
 
-/**
- * Validate one field exactly like the manual PATCH route. The AI path passes
- * `checkAiWritable` so institution opt-outs and read-only fields are rejected
- * per field without discarding the rest of the group.
- */
 export function validateFormChange(
   field: FormFieldDefinition | undefined,
   fieldKey: string,
@@ -194,11 +189,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-/**
- * Remove stored sensitive values from any object handed to the model,
- * including nested `payload` wrappers. The key alone is enough because the
- * model never needs the value to help with a different field.
- */
 export function redactSecrets(value: unknown, secretPaths: Set<string>, prefix = ""): unknown {
   if (Array.isArray(value)) {
     return value.map((entry) => redactSecrets(entry, secretPaths, prefix));
@@ -340,7 +330,7 @@ export class FormDraftsService {
     return {
       ...definition,
       aiHelp: definition.aiHelp && input.settings.aiEnabled,
-      // The UI resource only travels with a definition the pilot enabled.
+
       ...(input.settings.mcpAppsEnabled
         ? { uiResource: definition.uiResource }
         : { uiResource: null }),
@@ -604,11 +594,6 @@ export class FormDraftsService {
     return this.view(saved);
   }
 
-  /**
-   * Save AI changes with the active service definition rather than the
-   * definition snapshotted when the draft opened. Each field is validated on
-   * its own so one blocked or invalid value cannot discard the rest.
-   */
   async patchAi(input: {
     conversationId: string;
     bindingHash: string;
@@ -649,9 +634,6 @@ export class FormDraftsService {
       };
     }
 
-    // Metadata may have changed while the draft stayed open. Persist the
-    // active definition first so the database save function validates against
-    // exactly the same fields the AI just saw.
     await this.dataSource.query(
       `update public.agent_form_drafts
           set definition = $3::jsonb,
@@ -1068,10 +1050,6 @@ export class FormDraftsService {
     return `Permohonan Anda berhasil dikirim. Nomor tiket Anda **${ticketNumber}**.`;
   }
 
-  /**
-   * One short, tool-less model call produces the chat receipt. The official
-   * ticket must appear verbatim; otherwise the deterministic fallback wins.
-   */
   private async receiptText(serviceName: string, ticketNumber: string): Promise<string> {
     const fallback = this.fallbackReceipt(ticketNumber);
     const controller = new AbortController();
@@ -1258,7 +1236,6 @@ export class FormDraftsService {
     );
     const mime = document.detected_mime ?? document.declared_mime;
     if (PARSEABLE_DOCUMENT_MIMES.has(mime)) {
-      // Parsing starts only after the citizen grants a specific read purpose.
       const artifact = await this.dataSource.query<Array<{ processing_state: string }>>(
         `select processing_state from public.agent_attachment_artifacts
           where attachment_id = $1 limit 1`,

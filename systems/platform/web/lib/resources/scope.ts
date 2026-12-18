@@ -66,9 +66,6 @@ export type SkillMutationContext = {
   agentId: typeof GLOBAL_AGENT_ID;
 };
 
-/** Converts a resolved resource owner into its storage scope. Returns null
- * when the owner is incomplete (missing institution identifiers), in which
- * case callers should fall back to Platform-only revalidation. */
 export function resourceScopeFromOwner(owner: ResourceOwnerSummary): ResourceScope | null {
   if (owner.ownerScope === "platform") return { kind: "platform" };
   if (!owner.institutionId || !owner.institutionSlug) return null;

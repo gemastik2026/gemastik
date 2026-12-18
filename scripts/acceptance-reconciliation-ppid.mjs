@@ -1,10 +1,3 @@
-/**
- * Deterministic reconciliation acceptance for a frozen/unknown PPID draft.
- *
- * It never creates a second PPID transaction: the frozen operation reuses the
- * idempotency key of an already-submitted synthetic request and only calls the
- * institution reconciliation tool.
- */
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";

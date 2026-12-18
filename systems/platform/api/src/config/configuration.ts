@@ -31,11 +31,6 @@ export function isSecureAppUrl(appUrl: string): boolean {
   return new URL(appUrl).protocol === "https:";
 }
 
-/**
- * `__Host-` cookies are only accepted by browsers when they carry `Secure`,
- * which local HTTP development cannot provide. Keep the hardened name for
- * HTTPS and fall back to a plain name for local HTTP.
- */
 export function defaultCitizenCookieName(appUrl: string): string {
   return isSecureAppUrl(appUrl) ? "__Host-gov-agent" : "gov-agent";
 }
@@ -113,8 +108,7 @@ const schema = z
     KNOWLEDGE_MAX_SPACES: z.coerce.number().int().min(1).max(8).default(5),
     KNOWLEDGE_MAX_CALLS: z.coerce.number().int().min(1).max(32).default(16),
     KNOWLEDGE_RETRIEVAL_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
-    // Process-wide cap across concurrent conversations. AI Plane admits five
-    // queries; keeping two in flight leaves headroom for rerank/synthesis.
+
     KNOWLEDGE_AI_PLANE_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
     KNOWLEDGE_RETRIEVE_TOP_K: z.coerce.number().int().min(1).max(24).default(10),
     KNOWLEDGE_RERANK_TOP_K: z.coerce.number().int().min(1).max(24).default(8),

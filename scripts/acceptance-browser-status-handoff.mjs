@@ -1,8 +1,3 @@
-/**
- * Deterministic Stage 5 browser acceptance for the ticket -> Status PPID
- * hand-off. Seeds a pending service offer so the test does not depend on the AI
- * plane, accepts it in the UI, and reads the official ticket from the read app.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";

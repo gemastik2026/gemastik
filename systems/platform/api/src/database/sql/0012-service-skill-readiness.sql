@@ -1,18 +1,3 @@
--- Service skill readiness: retire the combined `layanan-warga` selection and
--- preserve its drafts across per-service skills.
---
--- The previous Dukcapil and DPMPTSP servers published one skill that covered
--- three services. The new catalog publishes one skill per service. A draft
--- recorded against the old skill must stay available, but its old consent,
--- confirmation, and review card must never dispatch again.
---
--- This migration is idempotent:
---   1. closes pending offers that target a `layanan-warga` skill,
---   2. clears active sessions that selected one and bumps their activation
---      version so every old card fails the version check,
---   3. invalidates draft reviews tied to the old skill, and
---   4. installs a remap function that runs after discovery has inserted the
---      new per-service skills.
 
 update public.agent_service_offers o
 set state = 'unavailable',
@@ -70,12 +55,6 @@ where ao.skill_id is not null
        and s.uri like '%/layanan-warga/SKILL.md'
   );
 
--- Run after `replace_mcp_discovery_v2` has inserted the per-service skills.
--- A draft is remapped only when exactly one active tool on the same
--- connection names the same operation and one active skill owns that tool.
--- Ambiguous drafts keep their old identity; the migration above has already
--- invalidated their consent and review card, so the citizen must select a
--- service again.
 create or replace function public.remap_legacy_service_drafts(
   p_connection_id uuid
 ) returns integer
@@ -138,8 +117,6 @@ begin
 end;
 $$;
 
--- Run the map once for connections that already discovered the new catalog
--- before this migration was applied.
 do $$
 declare
   v_connection record;

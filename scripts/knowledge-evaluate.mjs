@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-/**
- * Offline re-evaluation of archived knowledge-pilot results.
- *
- * No network access: every marker is resolved against the archived citations,
- * the recorded fixture map, and the evaluator labels. Refuses to overwrite an
- * existing evaluation unless --force is passed.
- */
+
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { evaluateCase, summarizeEvaluations, loadJson } from "./lib/knowledge-evaluation.mjs";

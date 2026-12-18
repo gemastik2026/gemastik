@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "@/lib/api";
 import type {
   ApplicationDetail,
@@ -74,6 +74,8 @@ vi.mock("sonner", () => ({
   },
 }));
 
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
@@ -88,6 +90,14 @@ beforeAll(() => {
       dispatchEvent: vi.fn(),
     })),
   });
+});
+
+afterAll(() => {
+  if (originalMatchMedia) {
+    Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  } else {
+    Reflect.deleteProperty(window, "matchMedia");
+  }
 });
 
 beforeEach(() => {

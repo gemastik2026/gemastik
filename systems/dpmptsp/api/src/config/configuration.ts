@@ -40,11 +40,6 @@ export type AppConfig = {
   loginRateLimitPerMinute: number;
 };
 
-/**
- * Compose and the old FastAPI settings stored SQLite as a SQLAlchemy URL
- * (`sqlite:////data/dpmptsp.db`). better-sqlite3 expects the filesystem path,
- * so translate every supported spelling to the exact same file.
- */
 export function sqlitePathFromUrl(raw: string): string {
   const url = raw.trim();
   if (url === "sqlite://" || url === "sqlite:") return ":memory:";

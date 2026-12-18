@@ -419,8 +419,7 @@ export function FormPanel({
                   setSubmitError("Isian belum tersimpan. Coba kirim lagi.");
                   return;
                 }
-                // The app saves directly through the MCP draft connection, so
-                // the host must reload the committed revision before Submit.
+
                 if (!view.frozen) await form.refresh();
                 await form.submit(view.draftId);
               } finally {
