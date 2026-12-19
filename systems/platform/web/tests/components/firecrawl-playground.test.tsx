@@ -442,4 +442,84 @@ describe("useScrapeJobPolling", () => {
     });
     expect(fetchJob).toHaveBeenCalledTimes(1);
   });
+
+  it("switches jobs immediately and ignores a late response from the previous job", async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    let resolveFirst: ((value: unknown) => void) | undefined;
+    const firstJob = makeJob({ id: "job-a", state: "queued", updatedAt: "a" });
+    const nextInitial = makeJob({ id: "job-b", state: "scraping", updatedAt: "b0" });
+    const nextPolled = makeJob({ id: "job-b", state: "scraping", updatedAt: "b1" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.signal) signals.push(init.signal);
+        if (url.endsWith("/job-a")) {
+          return new Promise((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve({ ok: true, json: async () => nextPolled });
+      }),
+    );
+    const { result, rerender } = renderHook(
+      (input: { jobId: string; initial: ScrapeJobDetailView }) =>
+        useScrapeJobPolling({ institutionSlug: "ppid", ...input }),
+      { initialProps: { jobId: "job-a", initial: firstJob } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(signals).toHaveLength(1);
+    expect(result.current.data?.id).toBe("job-a");
+    rerender({ jobId: "job-b", initial: nextInitial });
+    expect(result.current.data?.id).toBe("job-b");
+    expect(result.current.data?.updatedAt).toBe("b0");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(signals).toHaveLength(2);
+    expect(signals[0].aborted).toBe(true);
+    expect(result.current.data?.updatedAt).toBe("b1");
+    await act(async () => {
+      resolveFirst?.({ ok: true, json: async () => firstJob });
+      await Promise.resolve();
+    });
+    expect(result.current.data?.id).toBe("job-b");
+    expect(result.current.data?.updatedAt).toBe("b1");
+  });
+
+  it("aborts an in-flight poll and ignores its late response after unmount", async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    let resolvePending: ((value: unknown) => void) | undefined;
+    const fetchJob = vi.fn();
+    stubFetch((_url, init) => {
+      if (init?.signal) signals.push(init.signal);
+      fetchJob();
+      return new Promise((resolve) => {
+        resolvePending = resolve;
+      });
+    });
+    const { result, unmount } = renderHook(() =>
+      useScrapeJobPolling({
+        institutionSlug: "ppid",
+        jobId: "job-1",
+        initial: makeJob({ state: "queued", updatedAt: "t0" }),
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchJob).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(signals[0].aborted).toBe(true);
+    await act(async () => {
+      resolvePending?.({ ok: true, json: async () => makeJob({ state: "completed" }) });
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(fetchJob).toHaveBeenCalledTimes(1);
+    expect(result.current.data?.state).toBe("queued");
+  });
 });

@@ -1,9 +1,7 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "../common/nest-module";
 import { UploadsService } from "./uploads.service";
 
-@Module({
+export const UploadsModule = defineModule("UploadsModule", {
   providers: [UploadsService],
   exports: [UploadsService],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class UploadsModule {}
+});

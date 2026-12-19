@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-/**
- * Test-only B + D verification harness.
- *
- * This boots the production retrieval service directly (real PostgreSQL and
- * real AI Plane adapter) and injects the route selector through a constructor
- * dependency. It never starts the released HTTP endpoint with a route switch.
- *
- * Required environment:
- *   DATABASE_URL_TEST, LIGHTRAG_ADAPTER_URL, LIGHTRAG_SERVICE_TOKEN,
- *   LIGHTRAG_SIGNING_SECRET, LIGHTRAG_WORKSPACE_SECRET, BENCH_FIXTURES
- */
+
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DataSource } from "typeorm";
@@ -33,7 +23,7 @@ for (const key of required) {
 }
 
 const pilot = JSON.parse(
-  readFileSync(resolve("docs/quality/benchmark-knowledge-pilot.json"), "utf8"),
+  readFileSync(resolve("scripts/fixtures/knowledge/benchmark-knowledge-pilot.json"), "utf8"),
 );
 const fixtures = JSON.parse(readFileSync(resolve(process.env.BENCH_FIXTURES), "utf8"));
 const sourceToFixture = new Map(
@@ -49,7 +39,7 @@ const revisionToFixture = new Map(
 const caseById = new Map(pilot.cases.map((testCase: { id: string }) => [testCase.id, testCase]));
 const OUT = resolve(
   process.env.BENCH_OUT ??
-    "docs/evidence/knowledge/pilot-2026-12-14-bplusd/controlled-diagnostics.json",
+    "test-results/evidence/knowledge/pilot-2026-12-14-bplusd/controlled-diagnostics.json",
 );
 
 if (existsSync(OUT)) throw new Error(`Refusing to overwrite ${OUT}`);

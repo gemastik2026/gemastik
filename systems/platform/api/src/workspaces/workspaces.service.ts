@@ -552,8 +552,7 @@ export class WorkspacesService {
       });
     } catch (error) {
       if (error instanceof AppError) throw error;
-      // The unique email index is the final arbiter for concurrent requests,
-      // including email addresses that differ only by letter case.
+
       if (isUniqueViolation(error)) throw new AppError(409, "ACCOUNT_EXISTS");
       throw error;
     }
@@ -672,11 +671,6 @@ export class WorkspacesService {
   }
 }
 
-/**
- * TypeORM returns `[rows, affected]` for UPDATE/DELETE statements with a
- * RETURNING clause, while INSERT statements and SELECTs return the rows array
- * directly. Normalize both shapes for callers that only need the first row.
- */
 function firstReturnedRow(result: unknown): Record<string, unknown> | undefined {
   if (!Array.isArray(result)) return undefined;
   const outer = result as unknown[];

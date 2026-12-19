@@ -1,16 +1,3 @@
-/**
- * One-time ownership move for MCP connections.
- *
- * Input is an explicit verified mapping of connection ID -> institution slug.
- * The script never infers ownership from a display name or endpoint.
- *
- *   node scripts/migrate-mcp-ownership.mjs --mapping mapping.json [--apply]
- *
- * Dry-run is the default. `--apply` runs one transaction that locks the table,
- * temporarily disables only the immutable-owner trigger, moves the rows,
- * restores and verifies the trigger before commit, rewrites owner-dependent
- * qualified names, rebuilds grants, and records an audit event.
- */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import pg from "pg";
@@ -27,7 +14,7 @@ if (!mappingPath) throw new Error("--mapping <file> is required");
 const apply = process.argv.includes("--apply");
 const outputPath = arg(
   "--out",
-  "docs/evidence/mcp-ownership-2026-12-14/ownership-migration-report.json",
+  "test-results/evidence/mcp-ownership-2026-12-14/ownership-migration-report.json",
 );
 const mapping = JSON.parse(readFileSync(mappingPath, "utf8"));
 if (!Array.isArray(mapping) || mapping.length === 0)
@@ -230,7 +217,7 @@ for (const entry of mapping) {
          from public.mcp_connections c where c.id = $1`,
       [entry.connectionId, institution.id, connection.owner_scope, connection.institution_id],
     );
-    // Prove the trigger is enforced again before the transaction commits.
+
     await client.query("savepoint verify_immutable_owner");
     let enforced = false;
     try {

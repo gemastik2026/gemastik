@@ -58,7 +58,7 @@ export default function lightragQueryLoad() {
           if (ev.type === "token" && firstToken === -1) firstToken = i;
           if (ev.type === "done" || ev.type === "completed") lastEvent = i;
         } catch {
-          // skip parse errors in load test
+          continue;
         }
       }
       return firstToken >= 0 && lastEvent > firstToken;
@@ -75,7 +75,7 @@ export default function lightragQueryLoad() {
           }
         }
       } catch {
-        // skip
+        return true;
       }
       return true;
     },

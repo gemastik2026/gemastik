@@ -122,11 +122,6 @@ export class SkillsService {
     private readonly storage: StorageService,
   ) {}
 
-  /**
-   * Local Skill packages are historical data after the MCP catalogue cutover.
-   * Every write entry point stays reachable for a clear 410 response but can
-   * no longer create, change, publish, archive, duplicate, or delete a package.
-   */
   private assertLocalWritesRetired(): void {
     throw new AppError(410, "SKILL_MANAGEMENT_RETIRED");
   }
@@ -642,9 +637,7 @@ export class SkillsService {
       for (const key of uploadedKeys) {
         try {
           await this.storage.deleteObject(this.storage.buckets.skills, key);
-        } catch {
-          // Best-effort cleanup.
-        }
+        } catch {}
       }
       const message = error instanceof Error ? error.message : "";
       if (message.includes("EDIT_CONFLICT") || message.includes("40001")) {
@@ -735,9 +728,7 @@ export class SkillsService {
       for (const key of new Set(objectKeys)) {
         try {
           await this.storage.deleteObject(this.storage.buckets.skills, key);
-        } catch {
-          // The cleanup job remains for a retry worker.
-        }
+        } catch {}
       }
       if (typeof receipt.cleanup_job_id === "string") {
         await this.dataSource.query(

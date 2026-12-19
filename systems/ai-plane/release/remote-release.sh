@@ -47,7 +47,6 @@ docker_artifacts() {
   local release_path="$1"
   shift
   set -a
-  # shellcheck source=/dev/null
   [[ -f "$config/ai-plane.env" ]] && source "$config/ai-plane.env"
   set +a
   python3 "$release_path/systems/ai-plane/release/docker_artifacts.py" "$@"
@@ -111,15 +110,12 @@ deploy_release() {
 
   mkdir -p "$logs/$commit"
 
-  # 2. Validate compose config
   echo "deploy: validating compose config..."
   compose_for "$target" config >/dev/null 2>&1 || die "compose config validation failed"
 
-  # 3. Write disk-before.json
   echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"before\"}" > "$logs/$commit/disk-before.json"
   df -BG "$root" >> "$logs/$commit/disk-before.json" 2>/dev/null || true
 
-  # 4. Preflight
   echo "deploy: running preflight..."
   rc=0
   docker_artifacts "$target" preflight \
@@ -132,25 +128,20 @@ deploy_release() {
   fi
   echo "deploy: preflight passed"
 
-  # 5. Record missing refs
   docker_artifacts "$target" resolve-lock \
     --lock "$target/systems/ai-plane/models.lock.json"
 
-  # 6. Pull all compose images (firecrawl, etc.)
   echo "deploy: pulling compose images..."
   compose_for "$target" pull 2>&1 || true
 
-  # 7. Build project images with dedicated builder
   echo "deploy: building project images..."
   docker buildx create --name "$builder_name" --driver docker-container --bootstrap 2>/dev/null || true
   docker buildx use "$builder_name"
   compose_for "$target" build --pull 2>&1 || true
 
-  # 8. Write disk-after-acquire.json
   echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"after-acquire\"}" > "$logs/$commit/disk-after-acquire.json"
   df -BG "$root" >> "$logs/$commit/disk-after-acquire.json" 2>/dev/null || true
 
-  # 9. Start candidate
   echo "deploy: starting candidate..."
   compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
     rc=$?
@@ -159,7 +150,6 @@ deploy_release() {
   }
   echo "deploy: candidate started"
 
-  # 10. Verify
   echo "deploy: running verification..."
   export AI_PLANE_HOME="$root"
   export AI_PLANE_RELEASE_SHA="$commit"
@@ -188,7 +178,6 @@ deploy_release() {
   fi
   echo "deploy: verification passed"
 
-  # 11. Record active images
   compose_json="$logs/$commit/compose-config.json"
   compose_for "$target" config --format json > "$compose_json" 2>/dev/null || true
   docker_artifacts "$target" record-active \
@@ -196,13 +185,11 @@ deploy_release() {
     --state-dir "$state"
   echo "deploy: active images recorded"
 
-  # 12. Atomically switch current
   local next_link="$root/.current.$commit"
   ln -s "releases/$commit" "$next_link"
   mv -Tf "$next_link" "$current"
   echo "deploy: switched current to $commit"
 
-  # 13. Cleanup
   echo "deploy: running cleanup..."
   docker_artifacts "$target" cleanup-plan \
     --state-dir "$state" \
@@ -239,7 +226,6 @@ retry_release() {
   exec 200>"$state/release.lock"
   flock -n 200 || die "another release operation is running"
 
-  # Recheck manifest
   ( cd "$target" && sha256sum --check RELEASE_MANIFEST.sha256 ) \
     || die "retry: release manifest checksum failed for $commit"
 
@@ -248,7 +234,6 @@ retry_release() {
   local old_commit=""
   [[ -n "$old_current" ]] && old_commit="$(basename "$old_current")"
 
-  # Preflight
   echo "retry: running preflight..."
   docker_artifacts "$target" preflight \
     --lock "$target/systems/ai-plane/models.lock.json" \

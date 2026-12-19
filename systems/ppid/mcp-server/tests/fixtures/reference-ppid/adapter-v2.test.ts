@@ -96,8 +96,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
 
     try {
       await client.connect(transport);
-      // SDK 2.x rejects an unknown tool at the protocol layer instead of
-      // returning an isError tool result.
+
       await expect(
         client.callTool({
           name: "ppid.approve_information_request",

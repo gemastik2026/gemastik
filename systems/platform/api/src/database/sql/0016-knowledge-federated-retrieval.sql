@@ -1,14 +1,3 @@
--- Federated citizen retrieval across knowledge spaces.
---
--- Access is decided before source selection. A platform-owned space keeps the
--- existing citizen visibility. An institution-owned space becomes visible only
--- when its institution is active and an auditable public-read policy row was
--- approved explicitly. The policy starts empty: enabling an institution for
--- cross-institution citizen search is a deliberate administrative act.
---
--- Source relevance is a separate decision. `topic`/`display_name` let the
--- runtime describe what a space covers without loading a skill or exposing
--- source text.
 
 ALTER TABLE public.knowledge_spaces
     ADD COLUMN display_name text,
@@ -35,10 +24,6 @@ CREATE TABLE public.knowledge_space_access_policies (
     )
 );
 
--- Spaces that a conversation may read. Platform spaces are the baseline. An
--- institution space is readable by its own institution or, for the global
--- agent and other conversations, only when an approved public-read policy is
--- enabled and the owning institution is still active.
 CREATE FUNCTION public.knowledge_authorized_spaces(p_institution_id uuid)
 RETURNS TABLE(
     id uuid,
@@ -76,9 +61,6 @@ AS $$
      );
 $$;
 
--- Explicitly enable or disable an institution space for cross-institution
--- citizen retrieval. Platform spaces ignore this policy because they are part
--- of the baseline surface.
 CREATE FUNCTION public.set_knowledge_space_public_read(
     p_knowledge_space_id uuid,
     p_public_read boolean,

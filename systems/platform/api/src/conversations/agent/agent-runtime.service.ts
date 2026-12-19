@@ -258,8 +258,6 @@ type TransactionTool = {
 };
 
 function platformToolNameFor(_tool: AgentMcpTool): string {
-  // The service is already the active selection, so one short generic name is
-  // enough. Names are checked for uniqueness before the agent is built.
   return "susun_draf_pengajuan";
 }
 
@@ -327,10 +325,6 @@ export class AgentRuntimeService {
     };
   }
 
-  /**
-   * Read authorization is resolved by the access policy, not by relevance.
-   * Relevance is selected later from this authorized set.
-   */
   private async loadAllowedSpaces(institutionId: string | null): Promise<string[]> {
     const spaces = await this.knowledgeAccess.authorizedSpaces(institutionId);
     return spaces.map((space) => space.id);
@@ -423,9 +417,6 @@ export class AgentRuntimeService {
         continue;
       }
       if (row.upload_purpose === "form_requirement") {
-        // Requirement documents stay outside model context, chat history, and
-        // automatic attachment selection. A separate, consented read action is
-        // the only path that may expose their text.
         if (strict) throw new AppError(403, "SCOPE_VIOLATION");
         continue;
       }
@@ -1132,8 +1123,6 @@ export class AgentRuntimeService {
                 closed = true;
               }
             } catch (error) {
-              // The RPC may have committed even when the response failed. Read
-              // the persisted session back before deciding what to tell the citizen.
               try {
                 const current = await this.services.loadState(input.conversationId);
                 closed = current.active === null;
@@ -1157,8 +1146,7 @@ export class AgentRuntimeService {
               this.emitTool(sink, "end_service", "failed");
               return `[Penutupan ${serviceLabel} belum berhasil dan layanan masih aktif. Jangan menyatakan layanan sudah diakhiri. Pertahankan layanan aktif dan formulir, jelaskan kegagalan, lalu tawarkan warga mencoba lagi.]`;
             }
-            // Only clear the pending card and mark the service ended after the
-            // persisted session closure is confirmed.
+
             control.serviceEnded = true;
             control.pendingPrompt = null;
             let planUpdated = true;
@@ -1375,9 +1363,6 @@ export class AgentRuntimeService {
         draftShape,
       });
       if (draftShape === "payload_documents") {
-        // The model may send fields either inside `payload` or at the top
-        // level. Both shapes are accepted and merged before validation; the
-        // institution still receives one canonical payload object.
         const properties = jsonSchema.properties as Record<string, unknown> | undefined;
         if (properties) {
           for (const field of review.fields) {
@@ -1469,8 +1454,6 @@ export class AgentRuntimeService {
             attachments: requestedAttachments,
           });
           if (selected.length === 0) {
-            // A previous draft may resume only when both the exact attachment
-            // id and field mapping are still present in this conversation.
             const existingAttachments = (existingOperation?.attachments ?? []).filter(
               (attachment) =>
                 Object.hasOwn(tool.documentPolicy, attachment.fieldKey) &&
@@ -1588,8 +1571,7 @@ export class AgentRuntimeService {
               draftShape === "payload_documents"
                 ? {
                     payload: draftPayload,
-                    // File metadata is not sent before the citizen approves
-                    // sharing. The post-consent check re-validates documents.
+
                     documents: [],
                   }
                 : validationArgs,
@@ -1705,7 +1687,6 @@ export class AgentRuntimeService {
     if (activeEntry && transactionTools.length > 0) {
       const transaction = transactionTools.at(0);
       if (!transaction) {
-        // unreachable after the length check; keeps the closure type-safe.
       } else {
         platformTools.push(
           sdkTool({
@@ -1959,8 +1940,6 @@ export class AgentRuntimeService {
       const code =
         error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
       if (code === "SCOPE_VIOLATION") {
-        // Disclose only that the request is outside the available scope; never
-        // leak the source or turn the failure into an empty-answer claim.
         const toolResult: KnowledgeToolResult = {
           status: "forbidden",
           sections: [],
@@ -2052,10 +2031,6 @@ export class AgentRuntimeService {
 
     const uniqueLimitations = [...new Set(limitations)];
     if (matchedMarker.value) {
-      // Assemble validated claims grouped into one paragraph per section.
-      // The agent's marker confirms it selected knowledge for this answer;
-      // every answered claim from the retrieval budget is then included so
-      // no retrieved section is silently dropped from the cited response.
       const groups: Array<{ heading: string; claims: KnowledgeClaim[] }> = [];
       const groupByHeading = new Map<string, (typeof groups)[number]>();
       const seenClaims = new Set<string>();
@@ -2092,7 +2067,6 @@ export class AgentRuntimeService {
       };
     }
 
-    // If the model wrote a validated claim verbatim, attach its citation.
     let replacedByText = replaced;
     for (const claim of claims.values()) {
       if (!claim.text || !replacedByText.includes(claim.text)) continue;
@@ -2115,8 +2089,6 @@ export class AgentRuntimeService {
       };
     }
 
-    // No explicit selection: assemble the validated claims in retrieval order.
-    // The server never manufactures facts outside these claims.
     const assembled = sectionClaims.map((section) => {
       const body = section.claims
         .map((claim) => {
@@ -2172,9 +2144,6 @@ export class AgentRuntimeService {
           });
           for await (const event of stream as AsyncIterable<RunStreamEvent>) {
             for (const mapped of mapSdkStreamEvent(event, { submitToolNames })) {
-              // Tokens are buffered until the final answer, citations and card
-              // state have been validated. The same validated text is then used
-              // for both the stream and the persisted message.
               if (mapped.type === "token") continue;
               input.sink.emit(mapped);
             }
@@ -2194,9 +2163,7 @@ export class AgentRuntimeService {
             message.includes("not found in agent") || message.includes("Tool not found");
           if (!unknownTool || attempts >= 2) throw error;
           attempts += 1;
-          // A malformed local model can concatenate a tool name. The SDK
-          // rejects it before executing anything; return a structured
-          // correction and let the model retry within the same turn.
+
           input.sink.emit({
             version: 1,
             type: "tool_status",
@@ -2239,9 +2206,7 @@ export class AgentRuntimeService {
       if (typeof result.finalOutput === "string" && result.finalOutput.trim()) {
         return result.finalOutput.trim();
       }
-    } catch {
-      // Service activation remains usable when the model cannot provide a summary.
-    }
+    } catch {}
     return entry.description;
   }
 
@@ -2291,9 +2256,7 @@ export class AgentRuntimeService {
       );
       const text = typeof result.finalOutput === "string" ? result.finalOutput.trim() : "";
       if (text.length > 0) return text;
-    } catch {
-      // Fall through to the deterministic safe answer below.
-    }
+    } catch {}
     return fallback;
   }
 
@@ -2568,9 +2531,6 @@ export class AgentRuntimeService {
     activationVersion: number;
   }): { allowed: boolean; message: string | null } {
     if (!input.operation.skill_id) {
-      // Legacy conversations seeded before service activation still use the
-      // existing review gate. As soon as a service is active, a draft without
-      // a skill binding is not allowed to dispatch.
       if (input.activeService) {
         return {
           allowed: false,
@@ -2643,11 +2603,6 @@ export class AgentRuntimeService {
     return redact(payload) as Record<string, unknown>;
   }
 
-  /**
-   * Provide recent official tickets with the service that produced them. The
-   * agent decides whether they are relevant; it is never instructed to reuse
-   * the latest ticket for every status question.
-   */
   private async relevantTicketsNote(conversationId: string): Promise<string> {
     const rows = await this.dataSource.query<
       Array<{
@@ -2774,7 +2729,7 @@ export class AgentRuntimeService {
         await sink.flush();
         return;
       }
-      // Another request still owns this turn. Never run its tools twice.
+
       sink.emit({ version: 1, type: "error", code: "VERSION_CONFLICT", retryable: true });
       await sink.flush();
       return;
@@ -2842,9 +2797,7 @@ export class AgentRuntimeService {
           })
         : null;
       if (!activeEntry) activeService = null;
-      // Close old access before the model sees the turn. The agent still gets
-      // the latest state so it can answer other needs or explain the change
-      // without executing any stale institution tool.
+
       const revokedService = serviceState.active && !activeEntry ? serviceState.active : null;
       let accessNotice = "";
       if (revokedService) {
@@ -3488,8 +3441,7 @@ export class AgentRuntimeService {
           sink,
           control,
         });
-        // Diagnostic only: count service UUIDs in the raw model answer before
-        // citation processing. Never stored or returned to the citizen.
+
         const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
         rawUuidCount = (assistantText.match(uuidPattern) ?? []).length;
         rawBracketUuidCount = (
@@ -3615,8 +3567,6 @@ export class AgentRuntimeService {
     }
 
     if (!failed && !control.pendingPrompt && assistantText.trim().length > 0) {
-      // Citations and text are emitted only after final validation, so the live
-      // transcript is byte-identical to the stored message.
       for (const citation of citations) {
         sink.emit({ version: 1, type: "citation", citation });
       }
@@ -3627,8 +3577,6 @@ export class AgentRuntimeService {
       }
     }
     if (control.pendingPrompt) {
-      // The workflow prompt is rendered separately; do not persist a model
-      // bubble that could contradict the server-generated review.
       assistantText = "";
     }
     const messages: Array<{
@@ -3795,11 +3743,6 @@ function sha256(value: string): string {
   return checksum(value);
 }
 
-/**
- * Hide legacy automated service-selection bubbles only when their provenance
- * is explicit. A citizen-typed message identical to old automation copy has no
- * such marker and must remain visible.
- */
 export function isAutomatedLegacyMessage(metadata: unknown): boolean {
   if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return false;
   const record = metadata as Record<string, unknown>;

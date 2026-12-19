@@ -87,13 +87,6 @@ vi.mock("@modelcontextprotocol/client", () => ({
   },
 }));
 
-vi.mock("next/image", () => ({
-  default: ({ alt, ...props }: { alt: string; [key: string]: unknown }) => (
-    // eslint-disable-next-line @next/next/no-img-element -- test double for next/image
-    <img alt={alt} {...props} />
-  ),
-}));
-
 const draftId = "00000000-0000-4000-8000-000000000301";
 
 function view(overrides: Partial<FormDraftView> = {}): FormDraftView {

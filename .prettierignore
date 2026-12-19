@@ -20,4 +20,4 @@ package-lock.json
 **/database.types.ts
 packages/mcp-apps/src/ui-generated.ts
 packages/mcp-apps/ui/*.html
-docs/evidence/**
+test-results/evidence/**

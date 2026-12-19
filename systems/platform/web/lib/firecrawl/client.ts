@@ -268,10 +268,6 @@ export class FirecrawlClient {
     }));
     if (discoveries.length > 0) return discoveries;
 
-    // The self-hosted Map endpoint can return an empty list when a site has no
-    // sitemap, despite the page exposing links.  Scrape's `links` format is a
-    // reliable same-request fallback; scope enforcement still occurs in the
-    // pipeline before any discovery is stored.
     const document = await this.scrape(
       {
         url: input.url,

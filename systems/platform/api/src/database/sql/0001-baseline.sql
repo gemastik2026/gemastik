@@ -1,6 +1,3 @@
--- GovAgent baseline: final platform schema reconstructed from the historical
--- Supabase migrations. No Supabase runtime is required; the auth/storage
--- objects below are local compatibility shims for the historical SQL.
 create schema if not exists extensions;
 create schema if not exists auth;
 create schema if not exists storage;
@@ -22,8 +19,6 @@ create extension if not exists pgcrypto with schema extensions;
 create extension if not exists citext with schema extensions;
 create extension if not exists vector with schema extensions;
 
--- Local account table. Despite the historical name, this is owned by the
--- GovAgent API and is the only identity store. Passwords are Argon2id hashes.
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email extensions.citext not null unique,
@@ -49,8 +44,6 @@ language sql stable as $fn$
   select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
 $fn$;
 
--- Historical storage objects are never used at runtime. They only satisfy the
--- old policy/function definitions in the baseline.
 create table if not exists storage.buckets (
   id text primary key,
   name text not null,
@@ -76,13 +69,8 @@ create or replace function storage.foldername(name text) returns text[]
 language sql immutable as $fn$
   select (string_to_array(name, '/'))[1:greatest(array_length(string_to_array(name, '/'), 1) - 1, 0)];
 $fn$;
---
--- PostgreSQL database dump
---
 
 
--- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
--- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -96,16 +84,10 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
---
--- Name: public; Type: SCHEMA; Schema: -; Owner: -
---
 
 CREATE SCHEMA IF NOT EXISTS public;
 
 
---
--- Name: agent_attachment_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.agent_attachment_state AS ENUM (
     'uploading',
@@ -121,9 +103,6 @@ CREATE TYPE public.agent_attachment_state AS ENUM (
 );
 
 
---
--- Name: agent_message_role; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.agent_message_role AS ENUM (
     'user',
@@ -131,9 +110,6 @@ CREATE TYPE public.agent_message_role AS ENUM (
 );
 
 
---
--- Name: agent_message_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.agent_message_status AS ENUM (
     'committed',
@@ -141,9 +117,6 @@ CREATE TYPE public.agent_message_status AS ENUM (
 );
 
 
---
--- Name: agent_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.agent_status AS ENUM (
     'draft',
@@ -151,9 +124,6 @@ CREATE TYPE public.agent_status AS ENUM (
 );
 
 
---
--- Name: agent_turn_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.agent_turn_status AS ENUM (
     'running',
@@ -163,9 +133,6 @@ CREATE TYPE public.agent_turn_status AS ENUM (
 );
 
 
---
--- Name: connection_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.connection_status AS ENUM (
     'unknown',
@@ -174,9 +141,6 @@ CREATE TYPE public.connection_status AS ENUM (
 );
 
 
---
--- Name: institution_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.institution_status AS ENUM (
     'active',
@@ -184,9 +148,6 @@ CREATE TYPE public.institution_status AS ENUM (
 );
 
 
---
--- Name: invitation_delivery_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.invitation_delivery_status AS ENUM (
     'sending',
@@ -194,9 +155,6 @@ CREATE TYPE public.invitation_delivery_status AS ENUM (
 );
 
 
---
--- Name: invitation_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.invitation_status AS ENUM (
     'pending',
@@ -206,9 +164,6 @@ CREATE TYPE public.invitation_status AS ENUM (
 );
 
 
---
--- Name: job_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.job_status AS ENUM (
     'pending',
@@ -220,9 +175,6 @@ CREATE TYPE public.job_status AS ENUM (
 );
 
 
---
--- Name: knowledge_batch_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.knowledge_batch_status AS ENUM (
     'uploading',
@@ -235,9 +187,6 @@ CREATE TYPE public.knowledge_batch_status AS ENUM (
 );
 
 
---
--- Name: knowledge_job_operation; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.knowledge_job_operation AS ENUM (
     'index_revision',
@@ -246,9 +195,6 @@ CREATE TYPE public.knowledge_job_operation AS ENUM (
 );
 
 
---
--- Name: knowledge_publication_action; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.knowledge_publication_action AS ENUM (
     'publish',
@@ -256,9 +202,6 @@ CREATE TYPE public.knowledge_publication_action AS ENUM (
 );
 
 
---
--- Name: knowledge_publication_job_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.knowledge_publication_job_state AS ENUM (
     'pending',
@@ -268,9 +211,6 @@ CREATE TYPE public.knowledge_publication_job_state AS ENUM (
 );
 
 
---
--- Name: knowledge_review_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.knowledge_review_status AS ENUM (
     'parsing',
@@ -281,9 +221,6 @@ CREATE TYPE public.knowledge_review_status AS ENUM (
 );
 
 
---
--- Name: knowledge_serving_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.knowledge_serving_state AS ENUM (
     'not_serving',
@@ -293,9 +230,6 @@ CREATE TYPE public.knowledge_serving_state AS ENUM (
 );
 
 
---
--- Name: lightrag_document_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.lightrag_document_state AS ENUM (
     'pending',
@@ -308,9 +242,6 @@ CREATE TYPE public.lightrag_document_state AS ENUM (
 );
 
 
---
--- Name: mcp_auth_type; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.mcp_auth_type AS ENUM (
     'none',
@@ -318,9 +249,6 @@ CREATE TYPE public.mcp_auth_type AS ENUM (
 );
 
 
---
--- Name: membership_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.membership_status AS ENUM (
     'active',
@@ -328,18 +256,12 @@ CREATE TYPE public.membership_status AS ENUM (
 );
 
 
---
--- Name: platform_role; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.platform_role AS ENUM (
     'platform_admin'
 );
 
 
---
--- Name: processing_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.processing_status AS ENUM (
     'pending',
@@ -358,9 +280,6 @@ CREATE TYPE public.processing_status AS ENUM (
 );
 
 
---
--- Name: skill_owner_scope; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.skill_owner_scope AS ENUM (
     'platform',
@@ -368,9 +287,6 @@ CREATE TYPE public.skill_owner_scope AS ENUM (
 );
 
 
---
--- Name: skill_publication_status; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.skill_publication_status AS ENUM (
     'published',
@@ -378,9 +294,6 @@ CREATE TYPE public.skill_publication_status AS ENUM (
 );
 
 
---
--- Name: source_kind; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.source_kind AS ENUM (
     'file',
@@ -390,9 +303,6 @@ CREATE TYPE public.source_kind AS ENUM (
 );
 
 
---
--- Name: web_scrape_bulk_action; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_bulk_action AS ENUM (
     'keep',
@@ -402,9 +312,6 @@ CREATE TYPE public.web_scrape_bulk_action AS ENUM (
 );
 
 
---
--- Name: web_scrape_bulk_item_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_bulk_item_state AS ENUM (
     'pending',
@@ -414,9 +321,6 @@ CREATE TYPE public.web_scrape_bulk_item_state AS ENUM (
 );
 
 
---
--- Name: web_scrape_bulk_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_bulk_state AS ENUM (
     'pending',
@@ -427,9 +331,6 @@ CREATE TYPE public.web_scrape_bulk_state AS ENUM (
 );
 
 
---
--- Name: web_scrape_config_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_config_state AS ENUM (
     'active',
@@ -438,9 +339,6 @@ CREATE TYPE public.web_scrape_config_state AS ENUM (
 );
 
 
---
--- Name: web_scrape_job_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_job_state AS ENUM (
     'queued',
@@ -455,9 +353,6 @@ CREATE TYPE public.web_scrape_job_state AS ENUM (
 );
 
 
---
--- Name: web_scrape_operation; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_operation AS ENUM (
     'scrape',
@@ -467,9 +362,6 @@ CREATE TYPE public.web_scrape_operation AS ENUM (
 );
 
 
---
--- Name: web_scrape_result_kind; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_result_kind AS ENUM (
     'content',
@@ -477,9 +369,6 @@ CREATE TYPE public.web_scrape_result_kind AS ENUM (
 );
 
 
---
--- Name: web_scrape_result_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_result_state AS ENUM (
     'discovered',
@@ -493,9 +382,6 @@ CREATE TYPE public.web_scrape_result_state AS ENUM (
 );
 
 
---
--- Name: web_scrape_run_item_outcome; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_run_item_outcome AS ENUM (
     'discovered',
@@ -505,9 +391,6 @@ CREATE TYPE public.web_scrape_run_item_outcome AS ENUM (
 );
 
 
---
--- Name: web_scrape_run_state; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_run_state AS ENUM (
     'queued',
@@ -523,9 +406,6 @@ CREATE TYPE public.web_scrape_run_state AS ENUM (
 );
 
 
---
--- Name: web_scrape_trigger; Type: TYPE; Schema: public; Owner: -
---
 
 CREATE TYPE public.web_scrape_trigger AS ENUM (
     'manual',
@@ -539,9 +419,6 @@ SET default_tablespace = '';
 
 SET default_table_access_method = heap;
 
---
--- Name: knowledge_spaces; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_spaces (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -552,9 +429,6 @@ CREATE TABLE public.knowledge_spaces (
 );
 
 
---
--- Name: accept_invitation(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.accept_invitation(invitation_id uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -615,9 +489,6 @@ end;
 $$;
 
 
---
--- Name: accept_lightrag_reindex_campaign(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.accept_lightrag_reindex_campaign(campaign_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -640,9 +511,6 @@ end;
 $$;
 
 
---
--- Name: activate_lightrag_revision(uuid, text, uuid[]); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.activate_lightrag_revision(job_id uuid, worker_id text, expected_mapping_ids uuid[]) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -656,9 +524,6 @@ end;
 $$;
 
 
---
--- Name: approve_knowledge_parse_draft(uuid, text, uuid, text, uuid, uuid, integer, uuid, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.approve_knowledge_parse_draft(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_draft_id uuid, p_expected_version integer, p_revision_id uuid, p_title text, p_bucket text, p_path text, p_checksum text) RETURNS TABLE(revision_id uuid, edit_version integer, job_id uuid, status text)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -749,9 +614,6 @@ end;
 $_$;
 
 
---
--- Name: archive_skill(uuid, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.archive_skill(p_actor_id uuid, p_skill_id uuid, p_expected_lock_version integer) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -788,9 +650,6 @@ end;
 $$;
 
 
---
--- Name: begin_agent_turn(uuid, integer, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.begin_agent_turn(conversation_id uuid, expected_version integer, idempotency_key text, request_hash text) RETURNS TABLE(kind text, turn_id uuid, actual_version integer)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -850,9 +709,6 @@ end;
 $$;
 
 
---
--- Name: agent_attachment_jobs; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_attachment_jobs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -869,9 +725,6 @@ CREATE TABLE public.agent_attachment_jobs (
 );
 
 
---
--- Name: claim_attachment_job(text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_attachment_job(worker_id text, lease_seconds integer DEFAULT 90) RETURNS SETOF public.agent_attachment_jobs
     LANGUAGE plpgsql
@@ -921,9 +774,6 @@ end;
 $$;
 
 
---
--- Name: knowledge_jobs; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_jobs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -954,9 +804,6 @@ CREATE TABLE public.knowledge_jobs (
 );
 
 
---
--- Name: claim_knowledge_job(text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_knowledge_job(worker_id text, lease_seconds integer DEFAULT 90) RETURNS SETOF public.knowledge_jobs
     LANGUAGE plpgsql SECURITY DEFINER
@@ -971,8 +818,8 @@ begin
     raise exception 'KNOWLEDGE_LEASE_INVALID';
   end if;
 
-  -- A deactivation can make an in-flight indexing job permanently ineligible.
-  -- Retire that orphaned lease so it cannot keep the worker health check stale.
+
+
   for stale_job in
     select job.id, job.revision_id, job.knowledge_space_id
     from public.knowledge_jobs job
@@ -1127,9 +974,6 @@ end;
 $$;
 
 
---
--- Name: claim_knowledge_publication_job(text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_knowledge_publication_job(worker_id text, lease_seconds integer) RETURNS TABLE(id uuid, source_id uuid, revision_id uuid, action public.knowledge_publication_action, status public.knowledge_publication_job_state, artifact_bucket text, artifact_storage_key text, artifact_media_type text, artifact_checksum text, expected_mapping_ids uuid[], attempt integer, max_attempts integer, lease_owner text, remote_mutation_started_at timestamp with time zone)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1203,9 +1047,6 @@ end;
 $$;
 
 
---
--- Name: claim_mcp_mutation_idempotency(uuid, text, uuid, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_mcp_mutation_idempotency(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_target_tool_id uuid, p_idempotency_key uuid) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1232,9 +1073,6 @@ end;
 $$;
 
 
---
--- Name: claim_skill_package_cleanup_jobs(integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_skill_package_cleanup_jobs(p_max_jobs integer DEFAULT 10) RETURNS TABLE(id uuid, institution_id uuid, actor_id uuid, reason text, object_keys jsonb)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1264,9 +1102,6 @@ end;
 $$;
 
 
---
--- Name: web_scrape_runs; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_runs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -1303,9 +1138,6 @@ CREATE TABLE public.web_scrape_runs (
 );
 
 
---
--- Name: claim_web_scrape_attempt(text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_web_scrape_attempt(worker_id text, lease_seconds integer) RETURNS SETOF public.web_scrape_runs
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1334,9 +1166,6 @@ end;
 $$;
 
 
---
--- Name: claim_web_scrape_index_result(text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_web_scrape_index_result(worker_id text, lease_seconds integer) RETURNS TABLE(result_id uuid, job_id uuid, knowledge_space_id uuid, canonical_url text, normalized_checksum text, artifact_bucket text, artifact_storage_key text, artifact_media_type text, lease_owner text, lease_expires_at timestamp with time zone)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1372,9 +1201,6 @@ end;
 $$;
 
 
---
--- Name: web_scrape_jobs; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_jobs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -1411,9 +1237,6 @@ CREATE TABLE public.web_scrape_jobs (
 );
 
 
---
--- Name: claim_web_scrape_options_purge(text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.claim_web_scrape_options_purge(worker_id text, lease_seconds integer) RETURNS SETOF public.web_scrape_jobs
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1442,9 +1265,6 @@ end;
 $$;
 
 
---
--- Name: cleanup_expired_skill_package_uploads(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.cleanup_expired_skill_package_uploads() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1466,9 +1286,6 @@ end;
 $$;
 
 
---
--- Name: commit_agent_workflow_boundary(uuid, uuid, integer, text, jsonb, text, jsonb, jsonb, text, text, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.commit_agent_workflow_boundary(p_conversation_id uuid, p_turn_id uuid, p_expected_version integer, p_state text, p_gate_state jsonb, p_run_state text, p_skill_state jsonb, p_messages jsonb, p_event_type text, p_event_outcome text, p_event_metadata jsonb, p_correlation_id uuid) RETURNS TABLE(new_version integer, message_ids uuid[])
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1596,9 +1413,6 @@ end;
 $$;
 
 
---
--- Name: commit_agent_workflow_boundary_v2(uuid, uuid, integer, text, jsonb, text, jsonb, text, text, jsonb, uuid, text, text, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.commit_agent_workflow_boundary_v2(p_conversation_id uuid, p_turn_id uuid, p_expected_version integer, p_state text, p_gate_state jsonb, p_run_state text, p_messages jsonb, p_event_type text, p_event_outcome text, p_event_metadata jsonb, p_correlation_id uuid, p_turn_status text, p_final_state text, p_message_id uuid, p_safe_error_code text) RETURNS TABLE(new_version integer, message_ids uuid[])
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1640,8 +1454,8 @@ begin
     raise exception using errcode = '02000', message = 'TURN_NOT_FOUND';
   end if;
 
-  -- A repeated request after a lost response is read-only once the turn is
-  -- terminal. This is the database-side idempotency guard.
+
+
   if v_turn.status <> 'running' then
     return query select coalesce(v_turn.final_version, v_conversation.version),
       case when v_turn.message_id is null
@@ -1659,8 +1473,8 @@ begin
     raise exception using errcode = '22023', message = 'INVALID_MESSAGES';
   end if;
 
-  -- Attachment ownership is checked inside the same transaction as the
-  -- message insert, so a partial boundary cannot escape the conversation.
+
+
   if exists (
     select 1
     from jsonb_to_recordset(p_messages) as x(attachment_ids jsonb)
@@ -1781,9 +1595,6 @@ end;
 $$;
 
 
---
--- Name: commit_skill_revision(uuid, text, uuid, text, uuid, uuid, integer, text, text, text, text, text, jsonb, text, text, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.commit_skill_revision(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_agent_id uuid, p_skill_id uuid DEFAULT NULL::uuid, p_expected_lock_version integer DEFAULT 0, p_name text DEFAULT ''::text, p_description text DEFAULT ''::text, p_instructions text DEFAULT ''::text, p_source text DEFAULT 'manual'::text, p_root_checksum text DEFAULT ''::text, p_file_manifest jsonb DEFAULT '[]'::jsonb, p_spec_flavor text DEFAULT 'generic'::text, p_validation_status text DEFAULT 'valid'::text, p_warnings jsonb DEFAULT '[]'::jsonb, p_model_name text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1905,9 +1716,6 @@ end;
 $_$;
 
 
---
--- Name: complete_attachment_job(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_attachment_job(job_id uuid, worker_id text) RETURNS boolean
     LANGUAGE plpgsql
@@ -1946,9 +1754,6 @@ end;
 $$;
 
 
---
--- Name: complete_knowledge_isolated_index(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_knowledge_isolated_index(job_id uuid, worker_id text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2015,9 +1820,6 @@ end;
 $$;
 
 
---
--- Name: complete_knowledge_job(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_knowledge_job(job_id uuid, worker_id text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2066,9 +1868,6 @@ end;
 $$;
 
 
---
--- Name: complete_knowledge_parse(uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_knowledge_parse(p_job_id uuid, p_draft_id uuid, p_parser_version text, p_pipeline_version text, p_parser_markdown_path text, p_derivative_path text, p_parse_metadata jsonb, p_parse_statistics jsonb, p_warnings jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2114,9 +1913,6 @@ end;
 $$;
 
 
---
--- Name: complete_knowledge_publish(uuid, text, uuid[]); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_knowledge_publish(job_id uuid, worker_id text, expected_mapping_ids uuid[]) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2215,9 +2011,6 @@ end;
 $$;
 
 
---
--- Name: complete_knowledge_publish_rollback(uuid, text, uuid[], jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_knowledge_publish_rollback(job_id uuid, worker_id text, expected_mapping_ids uuid[], failure jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2241,9 +2034,6 @@ end;
 $$;
 
 
---
--- Name: complete_knowledge_unpublish(uuid, text, uuid[]); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_knowledge_unpublish(job_id uuid, worker_id text, expected_mapping_ids uuid[]) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2316,9 +2106,6 @@ end;
 $$;
 
 
---
--- Name: complete_lightrag_document_delete(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_lightrag_document_delete(job_id uuid, worker_id text, mapping_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2379,9 +2166,6 @@ end;
 $$;
 
 
---
--- Name: complete_lightrag_reindex_item(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_lightrag_reindex_item(campaign_id uuid, item_id uuid, observed_pipeline_hash text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2401,9 +2185,6 @@ end;
 $$;
 
 
---
--- Name: complete_web_scrape_result_index(uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.complete_web_scrape_result_index(result_id uuid, worker_id text, p_workspace_key text, p_document_key text, p_content_checksum text, p_pipeline_hash text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2559,9 +2340,6 @@ end;
 $_$;
 
 
---
--- Name: consume_agent_rate_limit(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.consume_agent_rate_limit(bucket_key text, maximum integer, window_seconds integer) RETURNS boolean
     LANGUAGE plpgsql
@@ -2591,9 +2369,6 @@ end;
 $$;
 
 
---
--- Name: create_knowledge_file_draft(uuid, text, uuid, text, uuid, uuid, text, text, bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_knowledge_file_draft(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_batch_id uuid, p_created_by uuid, p_title text, p_mime text, p_size bigint, p_checksum text, p_path text, p_kind text DEFAULT 'file'::text) RETURNS TABLE(source_id uuid, revision_id uuid, draft_id uuid, job_id uuid)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2653,9 +2428,6 @@ end;
 $_$;
 
 
---
--- Name: create_knowledge_text_source_with_snapshot(uuid, text, uuid, text, uuid, uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_knowledge_text_source_with_snapshot(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_revision_id uuid, p_title text, p_original_text text, p_bucket text, p_path text, p_checksum text) RETURNS TABLE(source_id uuid, revision_id uuid, job_id uuid)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2693,9 +2465,6 @@ end;
 $_$;
 
 
---
--- Name: create_knowledge_upload_batch(uuid, text, uuid, text, integer, bigint); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_knowledge_upload_batch(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_file_count integer, p_total_bytes bigint) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2725,9 +2494,6 @@ end;
 $$;
 
 
---
--- Name: create_knowledge_url_source_with_snapshot(uuid, text, uuid, text, uuid, uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_knowledge_url_source_with_snapshot(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_revision_id uuid, p_title text, p_source_url text, p_bucket text, p_path text, p_checksum text) RETURNS TABLE(source_id uuid, revision_id uuid, job_id uuid)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2765,9 +2531,6 @@ end;
 $_$;
 
 
---
--- Name: create_mcp_connection(uuid, text, uuid, text, text, text, boolean, public.mcp_auth_type, bytea, bytea, bytea); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_mcp_connection(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_name text, p_endpoint text, p_reference_adapter boolean DEFAULT false, p_auth_type public.mcp_auth_type DEFAULT 'none'::public.mcp_auth_type, p_encrypted_credential bytea DEFAULT NULL::bytea, p_credential_iv bytea DEFAULT NULL::bytea, p_credential_tag bytea DEFAULT NULL::bytea) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2801,9 +2564,6 @@ end;
 $$;
 
 
---
--- Name: create_pending_invitation(uuid, text, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_pending_invitation(p_institution_id uuid, p_email text, p_invited_by uuid, p_expires_at timestamp with time zone) RETURNS uuid
     LANGUAGE plpgsql
@@ -2862,9 +2622,6 @@ end;
 $$;
 
 
---
--- Name: create_web_scrape_job(uuid, text, uuid, text, jsonb, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_web_scrape_job(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_payload jsonb, p_key uuid, p_checksum text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2925,9 +2682,6 @@ end;
 $_$;
 
 
---
--- Name: create_web_scrape_jobs_from_map_selections(uuid, text, uuid, text, uuid, text[], uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.create_web_scrape_jobs_from_map_selections(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_parent_job_id uuid, p_targets text[], p_key uuid, p_checksum text) RETURNS TABLE(job_id uuid, source_url text)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3065,9 +2819,6 @@ end;
 $$;
 
 
---
--- Name: deactivate_knowledge_source(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.deactivate_knowledge_source(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3097,9 +2848,6 @@ end;
 $$;
 
 
---
--- Name: delete_agent_conversation(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.delete_agent_conversation(target_conversation_id uuid, target_binding_hash text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3115,9 +2863,6 @@ end;
 $$;
 
 
---
--- Name: delete_mcp_connection(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.delete_mcp_connection(p_actor_id uuid, p_connection_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3143,9 +2888,6 @@ end;
 $$;
 
 
---
--- Name: delete_web_scrape_job(uuid, text, uuid, text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.delete_web_scrape_job(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_job_id uuid, p_key uuid, p_checksum text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3180,9 +2922,6 @@ end;
 $$;
 
 
---
--- Name: fail_attachment_job(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.fail_attachment_job(job_id uuid, worker_id text, failure_code text) RETURNS boolean
     LANGUAGE plpgsql
@@ -3221,9 +2960,6 @@ end;
 $$;
 
 
---
--- Name: fail_knowledge_job(uuid, text, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.fail_knowledge_job(job_id uuid, worker_id text, failure jsonb, retryable boolean) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3277,9 +3013,6 @@ end;
 $$;
 
 
---
--- Name: fail_knowledge_publication(uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.fail_knowledge_publication(job_id uuid, worker_id text, failure jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3306,8 +3039,8 @@ begin
   v_code := coalesce(failure ->> 'code', 'KNOWLEDGE_PUBLICATION_FAILED');
 
   if v_job.remote_mutation_started_at is not null then
-    -- Remote state may be partially changed. Keep the action pending so a
-    -- later worker can reconcile the serving side before changing the source.
+
+
     update public.knowledge_publication_jobs
     set status = 'pending'::public.knowledge_publication_job_state,
         failure_code = v_code,
@@ -3364,9 +3097,6 @@ end;
 $$;
 
 
---
--- Name: fail_lightrag_reindex_item(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.fail_lightrag_reindex_item(campaign_id uuid, item_id uuid, failure_code text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3385,9 +3115,6 @@ end;
 $$;
 
 
---
--- Name: fail_web_scrape_job(uuid, text, uuid, text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.fail_web_scrape_job(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_job_id uuid, p_key uuid, p_checksum text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3422,9 +3149,6 @@ end;
 $$;
 
 
---
--- Name: finalize_superseded_knowledge_job(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.finalize_superseded_knowledge_job(job_id uuid, expected_mapping_ids uuid[]) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3437,9 +3161,6 @@ end;
 $$;
 
 
---
--- Name: find_or_create_web_scrape_source(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.find_or_create_web_scrape_source(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_candidate_revision_id uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3513,9 +3234,6 @@ end;
 $$;
 
 
---
--- Name: finish_agent_turn_v2(uuid, text, text, integer, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.finish_agent_turn_v2(p_turn_id uuid, p_status text, p_final_state text, p_final_version integer, p_message_id uuid, p_safe_error_code text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3563,9 +3281,6 @@ end;
 $$;
 
 
---
--- Name: hard_delete_skill(uuid, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.hard_delete_skill(p_actor_id uuid, p_skill_id uuid, p_expected_lock_version integer) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3604,9 +3319,6 @@ end;
 $$;
 
 
---
--- Name: insert_skill_audit(uuid, text, uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.insert_skill_audit(p_institution_id uuid, p_action text, p_actor_id uuid, p_skill_id uuid, p_metadata jsonb DEFAULT '{}'::jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3623,9 +3335,6 @@ end;
 $$;
 
 
---
--- Name: is_knowledge_job_latest(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.is_knowledge_job_latest(job_id uuid, worker_id text) RETURNS boolean
     LANGUAGE sql SECURITY DEFINER
@@ -3651,9 +3360,6 @@ CREATE FUNCTION public.is_knowledge_job_latest(job_id uuid, worker_id text) RETU
 $$;
 
 
---
--- Name: lock_attachment_review(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.lock_attachment_review(p_conversation_id uuid, p_operation text, p_review_version integer) RETURNS boolean
     LANGUAGE plpgsql
@@ -3738,9 +3444,6 @@ end;
 $_$;
 
 
---
--- Name: mark_invitation_email_sent(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.mark_invitation_email_sent(p_invitation_id uuid) RETURNS void
     LANGUAGE plpgsql
@@ -3760,9 +3463,6 @@ end;
 $$;
 
 
---
--- Name: mark_knowledge_publication_remote_started(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.mark_knowledge_publication_remote_started(job_id uuid, worker_id text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3781,9 +3481,6 @@ end;
 $$;
 
 
---
--- Name: match_knowledge_chunks_for_sources(uuid[], extensions.vector, double precision, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.match_knowledge_chunks_for_sources(p_source_ids uuid[], p_query_embedding extensions.vector, p_similarity_threshold double precision DEFAULT 0.55, p_result_limit integer DEFAULT 6) RETURNS TABLE(chunk_id uuid, source_id uuid, source_title text, content text, location jsonb, similarity double precision)
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -3800,9 +3497,6 @@ CREATE FUNCTION public.match_knowledge_chunks_for_sources(p_source_ids uuid[], p
 $$;
 
 
---
--- Name: prepare_web_scrape_promotion(uuid, text, uuid, text, uuid, text, uuid, text, text, text, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.prepare_web_scrape_promotion(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_candidate_revision_id uuid, p_worker_id text, p_revision_id uuid, p_title_snapshot text, p_content_storage_bucket text, p_content_storage_path text, p_content_checksum text, p_lease_seconds integer DEFAULT 90) RETURNS TABLE(source_id uuid, revision_id uuid, job_id uuid)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3939,9 +3633,6 @@ end;
 $_$;
 
 
---
--- Name: purge_expired_agent_data(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.purge_expired_agent_data(now_at timestamp with time zone DEFAULT now()) RETURNS void
     LANGUAGE plpgsql
@@ -3955,9 +3646,6 @@ end;
 $$;
 
 
---
--- Name: purge_owner_scoped_resource_audit_events(text[], text[]); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.purge_owner_scoped_resource_audit_events(p_object_types text[], p_object_ids text[] DEFAULT NULL::text[]) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3995,9 +3683,6 @@ end;
 $$;
 
 
---
--- Name: purge_web_scrape_job_options(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.purge_web_scrape_job_options(job_id uuid, worker_id text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4014,9 +3699,6 @@ end;
 $$;
 
 
---
--- Name: recompute_mcp_tool_qualified_names(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.recompute_mcp_tool_qualified_names() RETURNS trigger
     LANGUAGE plpgsql
@@ -4035,9 +3717,6 @@ end;
 $$;
 
 
---
--- Name: record_mcp_health(uuid, uuid, public.connection_status, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.record_mcp_health(p_actor_id uuid, p_connection_id uuid, p_status public.connection_status, p_health_metadata jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4066,9 +3745,6 @@ end;
 $$;
 
 
---
--- Name: refresh_knowledge_batch_status(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.refresh_knowledge_batch_status(p_batch_id uuid) RETURNS public.knowledge_batch_status
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4085,9 +3761,6 @@ end;
 $$;
 
 
---
--- Name: reject_knowledge_draft(uuid, text, uuid, text, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.reject_knowledge_draft(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_draft_id uuid, p_error_code text, p_error_message text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4120,9 +3793,6 @@ end;
 $$;
 
 
---
--- Name: reject_mcp_tool_connection_move(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.reject_mcp_tool_connection_move() RETURNS trigger
     LANGUAGE plpgsql
@@ -4137,9 +3807,6 @@ end;
 $$;
 
 
---
--- Name: reject_skill_package_update(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.reject_skill_package_update() RETURNS trigger
     LANGUAGE plpgsql
@@ -4151,9 +3818,6 @@ end;
 $$;
 
 
---
--- Name: renew_attachment_job_lease(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.renew_attachment_job_lease(job_id uuid, worker_id text, lease_seconds integer DEFAULT 90) RETURNS boolean
     LANGUAGE plpgsql
@@ -4180,9 +3844,6 @@ end;
 $$;
 
 
---
--- Name: renew_knowledge_job_lease(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.renew_knowledge_job_lease(job_id uuid, worker_id text, lease_seconds integer) RETURNS boolean
     LANGUAGE sql SECURITY DEFINER
@@ -4198,9 +3859,6 @@ CREATE FUNCTION public.renew_knowledge_job_lease(job_id uuid, worker_id text, le
 $$;
 
 
---
--- Name: renew_knowledge_publication_lease(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.renew_knowledge_publication_lease(job_id uuid, worker_id text, lease_seconds integer) RETURNS boolean
     LANGUAGE sql SECURITY DEFINER
@@ -4216,9 +3874,6 @@ CREATE FUNCTION public.renew_knowledge_publication_lease(job_id uuid, worker_id 
 $$;
 
 
---
--- Name: renew_web_scrape_attempt_lease(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.renew_web_scrape_attempt_lease(attempt_id uuid, worker_id text, lease_seconds integer) RETURNS timestamp with time zone
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4242,9 +3897,6 @@ end;
 $$;
 
 
---
--- Name: reparse_knowledge_source(uuid, text, uuid, text, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.reparse_knowledge_source(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_checksum text) RETURNS TABLE(draft_id uuid, job_id uuid)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4286,9 +3938,6 @@ end;
 $_$;
 
 
---
--- Name: replace_attachment_review(uuid, text, integer, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.replace_attachment_review(p_conversation_id uuid, p_operation text, p_expected_review_version integer, p_assignments jsonb) RETURNS integer
     LANGUAGE plpgsql
@@ -4364,9 +4013,6 @@ end;
 $$;
 
 
---
--- Name: replace_mcp_discovery(uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.replace_mcp_discovery(p_actor_id uuid, p_connection_id uuid, p_tools jsonb, p_health jsonb) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4425,9 +4071,6 @@ end;
 $_$;
 
 
---
--- Name: request_agent_conversation_cleanup(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_agent_conversation_cleanup(conversation_id uuid, binding_hash text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4450,9 +4093,6 @@ end;
 $$;
 
 
---
--- Name: request_knowledge_publication(uuid, text, uuid, text, uuid, integer, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_knowledge_publication(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_expected_version integer, p_idempotency_key uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4479,9 +4119,9 @@ begin
     source_row.knowledge_space_id
   );
 
-  -- Idempotent replays must be resolved before checking whether the source is
-  -- currently publishable. This also makes a completed request replayable
-  -- after a later edit changed the source state.
+
+
+
   select * into existing_job
   from public.knowledge_publication_jobs job
   where job.idempotency_key = p_idempotency_key
@@ -4510,8 +4150,8 @@ begin
     return existing_job.id;
   end if;
 
-  -- Lock an active job before the source. The completion RPCs use this same
-  -- job-before-source order.
+
+
   select * into active_job
   from public.knowledge_publication_jobs job
   where job.source_id = source_row.id
@@ -4530,8 +4170,8 @@ begin
     return active_job.id;
   end if;
 
-  -- Re-read under the source lock before inserting a new job. No second job
-  -- lock is taken after this point, avoiding a source-before-job inversion.
+
+
   select * into source_row
   from public.knowledge_sources
   where id = p_source_id
@@ -4553,9 +4193,9 @@ begin
     raise exception 'KNOWLEDGE_PUBLICATION_INDEX_MISSING';
   end if;
 
-  -- A request could have been waiting on the source while another request
-  -- inserted its job. Read the committed active row without taking a second
-  -- job lock; all request writers serialize on the source lock above.
+
+
+
   select * into active_job
   from public.knowledge_publication_jobs job
   where job.source_id = source_row.id
@@ -4616,9 +4256,6 @@ end;
 $$;
 
 
---
--- Name: request_knowledge_unpublication(uuid, text, uuid, text, uuid, integer, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_knowledge_unpublication(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_expected_version integer, p_idempotency_key uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4645,8 +4282,8 @@ begin
     source_row.knowledge_space_id
   );
 
-  -- Check the key before the active-state guard so a completed unpublish can
-  -- be replayed after active_revision_id has been cleared.
+
+
   select * into existing_job
   from public.knowledge_publication_jobs job
   where job.idempotency_key = p_idempotency_key
@@ -4752,9 +4389,6 @@ end;
 $$;
 
 
---
--- Name: request_lightrag_source_deactivation(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_lightrag_source_deactivation(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4768,9 +4402,6 @@ end;
 $$;
 
 
---
--- Name: request_web_scrape_cancel(uuid, text, uuid, text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_web_scrape_cancel(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_job_id uuid, p_key uuid, p_checksum text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4805,9 +4436,6 @@ end;
 $$;
 
 
---
--- Name: request_web_scrape_retry(uuid, text, uuid, text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_web_scrape_retry(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_job_id uuid, p_key uuid, p_checksum text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4845,8 +4473,8 @@ begin
     and knowledge_space_id = space_row.id
     and state in ('queued', 'claiming', 'submitted', 'acquiring', 'processing', 'cancelling');
 
-  -- Keep only the newest retryable failure per URL before reopening it. This
-  -- preserves the worker repository's single-row lookup invariant.
+
+
   with ranked as (
     select revision.id,
            row_number() over (
@@ -4929,9 +4557,6 @@ end;
 $$;
 
 
---
--- Name: request_web_scrape_review(uuid, text, uuid, text, uuid, jsonb, uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.request_web_scrape_review(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_job_id uuid, p_decisions jsonb, p_key uuid, p_checksum text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5019,9 +4644,6 @@ end;
 $$;
 
 
---
--- Name: reset_knowledge_draft(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.reset_knowledge_draft(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_draft_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5052,9 +4674,6 @@ end;
 $$;
 
 
---
--- Name: restore_skill(uuid, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.restore_skill(p_actor_id uuid, p_skill_id uuid, p_expected_lock_version integer) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5090,9 +4709,6 @@ end;
 $$;
 
 
---
--- Name: resume_or_create_agent_conversation(text, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.resume_or_create_agent_conversation(binding_hash text, institution_id uuid, agent_id uuid, agent_version_id uuid, expires_at timestamp with time zone) RETURNS TABLE(id uuid, version integer, session_status text, created_at timestamp with time zone)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5165,9 +4781,6 @@ end;
 $$;
 
 
---
--- Name: retry_attachment_job(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.retry_attachment_job(job_id uuid, worker_id text, failure_code text) RETURNS boolean
     LANGUAGE plpgsql
@@ -5194,9 +4807,6 @@ end;
 $$;
 
 
---
--- Name: retry_knowledge_parse(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.retry_knowledge_parse(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5236,9 +4846,6 @@ end;
 $$;
 
 
---
--- Name: revoke_undelivered_invitation(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.revoke_undelivered_invitation(p_invitation_id uuid) RETURNS void
     LANGUAGE plpgsql
@@ -5258,9 +4865,6 @@ end;
 $$;
 
 
---
--- Name: rollback_lightrag_reindex_campaign(uuid); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.rollback_lightrag_reindex_campaign(campaign_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5275,9 +4879,6 @@ end;
 $$;
 
 
---
--- Name: save_agent_draft(uuid, uuid, integer, jsonb); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.save_agent_draft(actor_id uuid, target_institution_id uuid, expected_lock_version integer, draft jsonb) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5437,9 +5038,6 @@ end;
 $$;
 
 
---
--- Name: save_knowledge_draft(uuid, text, uuid, text, uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.save_knowledge_draft(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_draft_id uuid, p_edited_markdown_path text, p_expected_version integer) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5482,9 +5080,6 @@ end;
 $$;
 
 
---
--- Name: save_knowledge_source_revision(uuid, text, uuid, text, uuid, uuid, integer, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.save_knowledge_source_revision(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_source_id uuid, p_revision_id uuid, p_expected_edit_version integer, p_title_snapshot text, p_content_storage_bucket text, p_content_storage_path text, p_content_checksum text) RETURNS TABLE(revision_id uuid, revision_number integer, edit_version integer, job_id uuid)
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5538,8 +5133,8 @@ begin
     now(), space_row.id
   ) returning id into new_job;
 
-  -- latest-wins: supersede the old latest-ready revision unless it is the
-  -- active serving revision, and supersede pending/processing index jobs.
+
+
   if source_row.latest_revision_id is not null then
     update public.knowledge_source_revisions r
     set status = case when r.id = source_row.active_revision_id then r.status else 'superseded' end,
@@ -5592,9 +5187,6 @@ end;
 $_$;
 
 
---
--- Name: save_live_agent_config(uuid, uuid, integer, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.save_live_agent_config(p_actor_id uuid, p_agent_id uuid, p_expected_lock_version integer, p_name text, p_description text, p_instructions text, p_fallback_message text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5656,9 +5248,6 @@ end;
 $$;
 
 
---
--- Name: save_live_agent_config(uuid, uuid, uuid, integer, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.save_live_agent_config(p_actor_id uuid, p_institution_id uuid, p_agent_id uuid, p_expected_lock_version integer, p_name text, p_description text, p_instructions text, p_fallback_message text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5710,9 +5299,6 @@ end;
 $$;
 
 
---
--- Name: save_live_agent_config(uuid, public.skill_owner_scope, uuid, uuid, integer, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.save_live_agent_config(p_actor_id uuid, p_owner_scope public.skill_owner_scope, p_institution_id uuid, p_agent_id uuid, p_expected_lock_version integer, p_name text, p_description text, p_instructions text, p_fallback_message text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5762,9 +5348,6 @@ end;
 $$;
 
 
---
--- Name: set_knowledge_cutover_state(text, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.set_knowledge_cutover_state(p_mode text, p_checkpoint text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5776,9 +5359,6 @@ end;
 $$;
 
 
---
--- Name: set_mcp_tool_active(uuid, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.set_mcp_tool_active(p_actor_id uuid, p_connection_id uuid, p_tool_id uuid, p_is_active boolean) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5808,9 +5388,6 @@ end;
 $$;
 
 
---
--- Name: set_skill_publication(uuid, uuid, integer, public.skill_publication_status); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.set_skill_publication(p_actor_id uuid, p_skill_id uuid, p_expected_lock_version integer, p_target_status public.skill_publication_status) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5846,9 +5423,6 @@ end;
 $$;
 
 
---
--- Name: touch_agent_session(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.touch_agent_session(conversation_id uuid, binding_hash text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5869,9 +5443,6 @@ end;
 $$;
 
 
---
--- Name: web_scrape_item_revisions; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_item_revisions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -5930,9 +5501,6 @@ CREATE TABLE public.web_scrape_item_revisions (
 );
 
 
---
--- Name: transition_web_scrape_result(uuid, public.web_scrape_result_state, public.web_scrape_result_state, text); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.transition_web_scrape_result(result_id uuid, expected_state public.web_scrape_result_state, next_state public.web_scrape_result_state, worker_id text) RETURNS public.web_scrape_item_revisions
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5969,9 +5537,6 @@ end;
 $$;
 
 
---
--- Name: update_knowledge_job_progress(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.update_knowledge_job_progress(p_job_id uuid, p_worker_id text, p_progress integer) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5995,9 +5560,6 @@ end;
 $$;
 
 
---
--- Name: update_mcp_connection(uuid, uuid, text, text, boolean, public.mcp_auth_type, boolean, bytea, bytea, bytea); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.update_mcp_connection(p_actor_id uuid, p_connection_id uuid, p_new_name text, p_new_endpoint text, p_new_reference_adapter boolean, p_new_auth_type public.mcp_auth_type, p_replace_credential boolean, p_new_encrypted_credential bytea, p_new_credential_iv bytea, p_new_credential_tag bytea) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -6033,9 +5595,6 @@ end;
 $$;
 
 
---
--- Name: web_scrape_cutover_try_lock(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.web_scrape_cutover_try_lock() RETURNS boolean
     LANGUAGE sql SECURITY DEFINER
@@ -6045,9 +5604,6 @@ CREATE FUNCTION public.web_scrape_cutover_try_lock() RETURNS boolean
 $$;
 
 
---
--- Name: web_scrape_cutover_unlock(); Type: FUNCTION; Schema: public; Owner: -
---
 
 CREATE FUNCTION public.web_scrape_cutover_unlock() RETURNS void
     LANGUAGE sql SECURITY DEFINER
@@ -6057,9 +5613,6 @@ CREATE FUNCTION public.web_scrape_cutover_unlock() RETURNS void
 $$;
 
 
---
--- Name: agent_attachment_actions; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_attachment_actions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6072,9 +5625,6 @@ CREATE TABLE public.agent_attachment_actions (
 );
 
 
---
--- Name: agent_attachment_artifacts; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_attachment_artifacts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6101,9 +5651,6 @@ CREATE TABLE public.agent_attachment_artifacts (
 );
 
 
---
--- Name: agent_attachment_deliveries; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_attachment_deliveries (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6121,9 +5668,6 @@ CREATE TABLE public.agent_attachment_deliveries (
 );
 
 
---
--- Name: agent_attachment_links; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_attachment_links (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6142,9 +5686,6 @@ CREATE TABLE public.agent_attachment_links (
 );
 
 
---
--- Name: agent_attachments; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_attachments (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6176,9 +5717,6 @@ CREATE TABLE public.agent_attachments (
 );
 
 
---
--- Name: agent_conversations; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_conversations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6199,9 +5737,6 @@ CREATE TABLE public.agent_conversations (
 );
 
 
---
--- Name: agent_events; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_events (
     id bigint NOT NULL,
@@ -6219,9 +5754,6 @@ CREATE TABLE public.agent_events (
 );
 
 
---
--- Name: agent_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.agent_events_id_seq
@@ -6233,9 +5765,6 @@ ALTER TABLE public.agent_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 );
 
 
---
--- Name: agent_messages; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_messages (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6253,9 +5782,6 @@ CREATE TABLE public.agent_messages (
 );
 
 
---
--- Name: agent_rate_limits; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_rate_limits (
     bucket_key text NOT NULL,
@@ -6265,9 +5791,6 @@ CREATE TABLE public.agent_rate_limits (
 );
 
 
---
--- Name: agent_turns; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_turns (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6286,9 +5809,6 @@ CREATE TABLE public.agent_turns (
 );
 
 
---
--- Name: agent_versions; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_versions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6303,9 +5823,6 @@ CREATE TABLE public.agent_versions (
 );
 
 
---
--- Name: agent_workflow_snapshots; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agent_workflow_snapshots (
     conversation_id uuid NOT NULL,
@@ -6323,9 +5840,6 @@ CREATE TABLE public.agent_workflow_snapshots (
 );
 
 
---
--- Name: agents; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.agents (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6348,9 +5862,6 @@ CREATE TABLE public.agents (
 );
 
 
---
--- Name: audit_events; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.audit_events (
     id bigint NOT NULL,
@@ -6369,9 +5880,6 @@ CREATE TABLE public.audit_events (
 );
 
 
---
--- Name: audit_events_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
 
 ALTER TABLE public.audit_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.audit_events_id_seq
@@ -6383,9 +5891,6 @@ ALTER TABLE public.audit_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 );
 
 
---
--- Name: institution_members; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.institution_members (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6399,9 +5904,6 @@ CREATE TABLE public.institution_members (
 );
 
 
---
--- Name: institutions; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.institutions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6419,9 +5921,6 @@ CREATE TABLE public.institutions (
 );
 
 
---
--- Name: invitations; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.invitations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6438,9 +5937,6 @@ CREATE TABLE public.invitations (
 );
 
 
---
--- Name: knowledge_chunks; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_chunks (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6458,9 +5954,6 @@ CREATE TABLE public.knowledge_chunks (
 );
 
 
---
--- Name: knowledge_cutover_state; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_cutover_state (
     id text NOT NULL,
@@ -6474,9 +5967,6 @@ CREATE TABLE public.knowledge_cutover_state (
 );
 
 
---
--- Name: knowledge_indexed_documents; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_indexed_documents (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6502,9 +5992,6 @@ CREATE TABLE public.knowledge_indexed_documents (
 );
 
 
---
--- Name: knowledge_parse_drafts; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_parse_drafts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6540,9 +6027,6 @@ CREATE TABLE public.knowledge_parse_drafts (
 );
 
 
---
--- Name: knowledge_publication_jobs; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_publication_jobs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6570,9 +6054,6 @@ CREATE TABLE public.knowledge_publication_jobs (
 );
 
 
---
--- Name: knowledge_source_revisions; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_source_revisions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6598,9 +6079,6 @@ CREATE TABLE public.knowledge_source_revisions (
 );
 
 
---
--- Name: knowledge_sources; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_sources (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6632,9 +6110,6 @@ CREATE TABLE public.knowledge_sources (
 );
 
 
---
--- Name: knowledge_upload_batches; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.knowledge_upload_batches (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6650,9 +6125,6 @@ CREATE TABLE public.knowledge_upload_batches (
 );
 
 
---
--- Name: lightrag_document_mappings; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.lightrag_document_mappings (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6680,9 +6152,6 @@ CREATE TABLE public.lightrag_document_mappings (
 );
 
 
---
--- Name: lightrag_reindex_campaign_items; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.lightrag_reindex_campaign_items (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6711,9 +6180,6 @@ CREATE TABLE public.lightrag_reindex_campaign_items (
 );
 
 
---
--- Name: lightrag_reindex_campaigns; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.lightrag_reindex_campaigns (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6737,9 +6203,6 @@ CREATE TABLE public.lightrag_reindex_campaigns (
 );
 
 
---
--- Name: mcp_connections; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.mcp_connections (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6767,9 +6230,6 @@ CREATE TABLE public.mcp_connections (
 );
 
 
---
--- Name: mcp_document_policy_mappings; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.mcp_document_policy_mappings (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6782,9 +6242,6 @@ CREATE TABLE public.mcp_document_policy_mappings (
 );
 
 
---
--- Name: mcp_mutation_idempotency; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.mcp_mutation_idempotency (
     institution_id uuid,
@@ -6794,9 +6251,6 @@ CREATE TABLE public.mcp_mutation_idempotency (
 );
 
 
---
--- Name: mcp_tool_access_policies; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.mcp_tool_access_policies (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6808,9 +6262,6 @@ CREATE TABLE public.mcp_tool_access_policies (
 );
 
 
---
--- Name: mcp_tools; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.mcp_tools (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6829,9 +6280,6 @@ CREATE TABLE public.mcp_tools (
 );
 
 
---
--- Name: profiles; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.profiles (
     id uuid NOT NULL,
@@ -6844,9 +6292,6 @@ CREATE TABLE public.profiles (
 );
 
 
---
--- Name: skill_fields; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.skill_fields (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6866,9 +6311,6 @@ CREATE TABLE public.skill_fields (
 );
 
 
---
--- Name: skill_package_cleanup_jobs; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.skill_package_cleanup_jobs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6887,9 +6329,6 @@ CREATE TABLE public.skill_package_cleanup_jobs (
 );
 
 
---
--- Name: skill_package_files; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.skill_package_files (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6906,9 +6345,6 @@ CREATE TABLE public.skill_package_files (
 );
 
 
---
--- Name: skill_package_revisions; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.skill_package_revisions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6931,9 +6367,6 @@ CREATE TABLE public.skill_package_revisions (
 );
 
 
---
--- Name: skill_packages; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.skill_packages (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6948,9 +6381,6 @@ CREATE TABLE public.skill_packages (
 );
 
 
---
--- Name: skills; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.skills (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -6982,9 +6412,6 @@ CREATE TABLE public.skills (
 );
 
 
---
--- Name: web_scrape_idempotency_keys; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_idempotency_keys (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -7001,9 +6428,6 @@ CREATE TABLE public.web_scrape_idempotency_keys (
 );
 
 
---
--- Name: web_scrape_items; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_items (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -7018,9 +6442,6 @@ CREATE TABLE public.web_scrape_items (
 );
 
 
---
--- Name: web_scrape_map_selections; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_map_selections (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -7032,9 +6453,6 @@ CREATE TABLE public.web_scrape_map_selections (
 );
 
 
---
--- Name: web_scrape_result_artifacts; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_result_artifacts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -7052,9 +6470,6 @@ CREATE TABLE public.web_scrape_result_artifacts (
 );
 
 
---
--- Name: web_scrape_workers; Type: TABLE; Schema: public; Owner: -
---
 
 CREATE TABLE public.web_scrape_workers (
     worker_id text NOT NULL,
@@ -7064,1562 +6479,937 @@ CREATE TABLE public.web_scrape_workers (
 );
 
 
---
--- Name: agent_attachment_actions agent_attachment_actions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_actions
     ADD CONSTRAINT agent_attachment_actions_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_attachment_artifacts agent_attachment_artifacts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_artifacts
     ADD CONSTRAINT agent_attachment_artifacts_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_attachment_deliveries agent_attachment_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_deliveries
     ADD CONSTRAINT agent_attachment_deliveries_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_attachment_jobs agent_attachment_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_jobs
     ADD CONSTRAINT agent_attachment_jobs_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_attachment_links agent_attachment_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_links
     ADD CONSTRAINT agent_attachment_links_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_attachments agent_attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachments
     ADD CONSTRAINT agent_attachments_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_conversations agent_conversations_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: agent_conversations agent_conversations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_events agent_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_events
     ADD CONSTRAINT agent_events_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_messages agent_messages_conversation_id_ordinal_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_messages
     ADD CONSTRAINT agent_messages_conversation_id_ordinal_key UNIQUE (conversation_id, ordinal);
 
 
---
--- Name: agent_messages agent_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_messages
     ADD CONSTRAINT agent_messages_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_rate_limits agent_rate_limits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_rate_limits
     ADD CONSTRAINT agent_rate_limits_pkey PRIMARY KEY (bucket_key, window_started_at);
 
 
---
--- Name: agent_turns agent_turns_conversation_id_idempotency_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_turns
     ADD CONSTRAINT agent_turns_conversation_id_idempotency_key_key UNIQUE (conversation_id, idempotency_key);
 
 
---
--- Name: agent_turns agent_turns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_turns
     ADD CONSTRAINT agent_turns_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_versions agent_versions_agent_id_version_number_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_versions
     ADD CONSTRAINT agent_versions_agent_id_version_number_key UNIQUE (agent_id, version_number);
 
 
---
--- Name: agent_versions agent_versions_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_versions
     ADD CONSTRAINT agent_versions_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: agent_versions agent_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_versions
     ADD CONSTRAINT agent_versions_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_workflow_snapshots agent_workflow_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_workflow_snapshots
     ADD CONSTRAINT agent_workflow_snapshots_pkey PRIMARY KEY (conversation_id);
 
 
---
--- Name: agents agents_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: agents agents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_pkey PRIMARY KEY (id);
 
 
---
--- Name: audit_events audit_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.audit_events
     ADD CONSTRAINT audit_events_pkey PRIMARY KEY (id);
 
 
---
--- Name: institution_members institution_members_institution_id_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institution_members
     ADD CONSTRAINT institution_members_institution_id_user_id_key UNIQUE (institution_id, user_id);
 
 
---
--- Name: institution_members institution_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institution_members
     ADD CONSTRAINT institution_members_pkey PRIMARY KEY (id);
 
 
---
--- Name: institutions institutions_id_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institutions
     ADD CONSTRAINT institutions_id_slug_key UNIQUE (id, slug);
 
 
---
--- Name: institutions institutions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institutions
     ADD CONSTRAINT institutions_pkey PRIMARY KEY (id);
 
 
---
--- Name: institutions institutions_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institutions
     ADD CONSTRAINT institutions_slug_key UNIQUE (slug);
 
 
---
--- Name: invitations invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_chunks knowledge_chunks_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_chunks
     ADD CONSTRAINT knowledge_chunks_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_chunks knowledge_chunks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_chunks
     ADD CONSTRAINT knowledge_chunks_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_chunks knowledge_chunks_revision_id_checksum_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_chunks
     ADD CONSTRAINT knowledge_chunks_revision_id_checksum_key UNIQUE (revision_id, checksum);
 
 
---
--- Name: knowledge_cutover_state knowledge_cutover_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_cutover_state
     ADD CONSTRAINT knowledge_cutover_state_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_documents_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_documents_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_documents_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_documents_revision_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_documents_revision_id_key UNIQUE (revision_id);
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_documents_workspace_key_document_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_documents_workspace_key_document_key_key UNIQUE (workspace_key, document_key);
 
 
---
--- Name: knowledge_jobs knowledge_jobs_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_jobs knowledge_jobs_idempotency_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_idempotency_key_key UNIQUE (idempotency_key);
 
 
---
--- Name: knowledge_jobs knowledge_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_parse_drafts knowledge_parse_drafts_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_parse_drafts_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_parse_drafts knowledge_parse_drafts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_parse_drafts_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_parse_drafts knowledge_parse_drafts_revision_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_parse_drafts_revision_id_key UNIQUE (revision_id);
 
 
---
--- Name: knowledge_publication_jobs knowledge_publication_jobs_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_publication_jobs
     ADD CONSTRAINT knowledge_publication_jobs_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_publication_jobs knowledge_publication_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_publication_jobs
     ADD CONSTRAINT knowledge_publication_jobs_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_source_revisions knowledge_revisions_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_revisions_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_source_revisions knowledge_source_revisions_id_source_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_source_revisions_id_source_key UNIQUE (id, source_id);
 
 
---
--- Name: knowledge_source_revisions knowledge_source_revisions_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_source_revisions_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_source_revisions knowledge_source_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_source_revisions_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_source_revisions knowledge_source_revisions_source_id_revision_number_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_source_revisions_source_id_revision_number_key UNIQUE (source_id, revision_number);
 
 
---
--- Name: knowledge_sources knowledge_sources_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_sources
     ADD CONSTRAINT knowledge_sources_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_sources knowledge_sources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_sources
     ADD CONSTRAINT knowledge_sources_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_spaces knowledge_spaces_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_spaces
     ADD CONSTRAINT knowledge_spaces_pkey PRIMARY KEY (id);
 
 
---
--- Name: knowledge_upload_batches knowledge_upload_batches_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_upload_batches
     ADD CONSTRAINT knowledge_upload_batches_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_upload_batches knowledge_upload_batches_owner_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_upload_batches
     ADD CONSTRAINT knowledge_upload_batches_owner_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: knowledge_upload_batches knowledge_upload_batches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_upload_batches
     ADD CONSTRAINT knowledge_upload_batches_pkey PRIMARY KEY (id);
 
 
---
--- Name: lightrag_reindex_campaigns lightrag_campaigns_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaigns
     ADD CONSTRAINT lightrag_campaigns_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: lightrag_document_mappings lightrag_document_mappings_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_document_mappings
     ADD CONSTRAINT lightrag_document_mappings_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: lightrag_document_mappings lightrag_document_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_document_mappings
     ADD CONSTRAINT lightrag_document_mappings_pkey PRIMARY KEY (id);
 
 
---
--- Name: lightrag_document_mappings lightrag_document_mappings_workspace_key_document_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_document_mappings
     ADD CONSTRAINT lightrag_document_mappings_workspace_key_document_key_key UNIQUE (workspace_key, document_key);
 
 
---
--- Name: lightrag_reindex_campaign_items lightrag_reindex_campaign_ite_campaign_id_item_kind_source__key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaign_items
     ADD CONSTRAINT lightrag_reindex_campaign_ite_campaign_id_item_kind_source__key UNIQUE (campaign_id, item_kind, source_ref);
 
 
---
--- Name: lightrag_reindex_campaign_items lightrag_reindex_campaign_items_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaign_items
     ADD CONSTRAINT lightrag_reindex_campaign_items_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: lightrag_reindex_campaign_items lightrag_reindex_campaign_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaign_items
     ADD CONSTRAINT lightrag_reindex_campaign_items_pkey PRIMARY KEY (id);
 
 
---
--- Name: lightrag_reindex_campaigns lightrag_reindex_campaigns_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaigns
     ADD CONSTRAINT lightrag_reindex_campaigns_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: lightrag_reindex_campaigns lightrag_reindex_campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaigns
     ADD CONSTRAINT lightrag_reindex_campaigns_pkey PRIMARY KEY (id);
 
 
---
--- Name: mcp_connections mcp_connections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_connections
     ADD CONSTRAINT mcp_connections_pkey PRIMARY KEY (id);
 
 
---
--- Name: mcp_document_policy_mappings mcp_document_policy_mappings_institution_id_tool_id_operati_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_document_policy_mappings
     ADD CONSTRAINT mcp_document_policy_mappings_institution_id_tool_id_operati_key UNIQUE (institution_id, tool_id, operation);
 
 
---
--- Name: mcp_document_policy_mappings mcp_document_policy_mappings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_document_policy_mappings
     ADD CONSTRAINT mcp_document_policy_mappings_pkey PRIMARY KEY (id);
 
 
---
--- Name: mcp_tool_access_policies mcp_tool_access_policies_institution_id_tool_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tool_access_policies
     ADD CONSTRAINT mcp_tool_access_policies_institution_id_tool_id_key UNIQUE (institution_id, tool_id);
 
 
---
--- Name: mcp_tool_access_policies mcp_tool_access_policies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tool_access_policies
     ADD CONSTRAINT mcp_tool_access_policies_pkey PRIMARY KEY (id);
 
 
---
--- Name: mcp_tools mcp_tools_connection_id_discovery_revision_name_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tools
     ADD CONSTRAINT mcp_tools_connection_id_discovery_revision_name_key UNIQUE (connection_id, discovery_revision, name);
 
 
---
--- Name: mcp_tools mcp_tools_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tools
     ADD CONSTRAINT mcp_tools_pkey PRIMARY KEY (id);
 
 
---
--- Name: profiles profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.profiles
     ADD CONSTRAINT profiles_pkey PRIMARY KEY (id);
 
 
---
--- Name: skill_fields skill_fields_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_fields
     ADD CONSTRAINT skill_fields_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: skill_fields skill_fields_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_fields
     ADD CONSTRAINT skill_fields_pkey PRIMARY KEY (id);
 
 
---
--- Name: skill_fields skill_fields_skill_id_field_key_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_fields
     ADD CONSTRAINT skill_fields_skill_id_field_key_key UNIQUE (skill_id, field_key);
 
 
---
--- Name: skill_package_cleanup_jobs skill_package_cleanup_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_cleanup_jobs
     ADD CONSTRAINT skill_package_cleanup_jobs_pkey PRIMARY KEY (id);
 
 
---
--- Name: skill_package_files skill_package_files_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_files
     ADD CONSTRAINT skill_package_files_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: skill_package_files skill_package_files_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_files
     ADD CONSTRAINT skill_package_files_pkey PRIMARY KEY (id);
 
 
---
--- Name: skill_package_files skill_package_files_revision_id_path_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_files
     ADD CONSTRAINT skill_package_files_revision_id_path_key UNIQUE (revision_id, path);
 
 
---
--- Name: skill_package_revisions skill_package_revisions_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_revisions
     ADD CONSTRAINT skill_package_revisions_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: skill_package_revisions skill_package_revisions_id_package_institution_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_revisions
     ADD CONSTRAINT skill_package_revisions_id_package_institution_key UNIQUE (id, package_id, institution_id);
 
 
---
--- Name: skill_package_revisions skill_package_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_revisions
     ADD CONSTRAINT skill_package_revisions_pkey PRIMARY KEY (id);
 
 
---
--- Name: skill_packages skill_packages_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: skill_packages skill_packages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_pkey PRIMARY KEY (id);
 
 
---
--- Name: skill_packages skill_packages_skill_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_skill_id_institution_id_key UNIQUE (skill_id, institution_id);
 
 
---
--- Name: skills skills_agent_id_name_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skills
     ADD CONSTRAINT skills_agent_id_name_key UNIQUE (agent_id, name);
 
 
---
--- Name: skills skills_id_institution_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skills
     ADD CONSTRAINT skills_id_institution_id_key UNIQUE (id, institution_id);
 
 
---
--- Name: skills skills_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skills
     ADD CONSTRAINT skills_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_idempotency_keys web_scrape_idempotency_keys_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_idempotency_keys
     ADD CONSTRAINT web_scrape_idempotency_keys_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_idempotency_keys web_scrape_idempotency_keys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_idempotency_keys
     ADD CONSTRAINT web_scrape_idempotency_keys_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_item_revisions web_scrape_item_revisions_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_item_revisions_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_item_revisions web_scrape_item_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_item_revisions_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_items web_scrape_items_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_items
     ADD CONSTRAINT web_scrape_items_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_items web_scrape_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_items
     ADD CONSTRAINT web_scrape_items_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_jobs web_scrape_jobs_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_jobs
     ADD CONSTRAINT web_scrape_jobs_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_jobs web_scrape_jobs_owner_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_jobs
     ADD CONSTRAINT web_scrape_jobs_owner_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_jobs web_scrape_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_jobs
     ADD CONSTRAINT web_scrape_jobs_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_map_selections web_scrape_map_selections_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_map_selections
     ADD CONSTRAINT web_scrape_map_selections_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_map_selections web_scrape_map_selections_parent_result_id_target_canonical_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_map_selections
     ADD CONSTRAINT web_scrape_map_selections_parent_result_id_target_canonical_key UNIQUE (parent_result_id, target_canonical_url);
 
 
---
--- Name: web_scrape_map_selections web_scrape_map_selections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_map_selections
     ADD CONSTRAINT web_scrape_map_selections_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_result_artifacts web_scrape_result_artifacts_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_result_artifacts
     ADD CONSTRAINT web_scrape_result_artifacts_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_result_artifacts web_scrape_result_artifacts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_result_artifacts
     ADD CONSTRAINT web_scrape_result_artifacts_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_result_artifacts web_scrape_result_artifacts_result_id_format_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_result_artifacts
     ADD CONSTRAINT web_scrape_result_artifacts_result_id_format_key UNIQUE (result_id, format);
 
 
---
--- Name: web_scrape_runs web_scrape_runs_id_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_runs
     ADD CONSTRAINT web_scrape_runs_id_space_key UNIQUE (id, knowledge_space_id);
 
 
---
--- Name: web_scrape_runs web_scrape_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_runs
     ADD CONSTRAINT web_scrape_runs_pkey PRIMARY KEY (id);
 
 
---
--- Name: web_scrape_workers web_scrape_workers_owner_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_workers
     ADD CONSTRAINT web_scrape_workers_owner_key UNIQUE (worker_id, knowledge_space_id);
 
 
---
--- Name: web_scrape_workers web_scrape_workers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_workers
     ADD CONSTRAINT web_scrape_workers_pkey PRIMARY KEY (worker_id);
 
 
---
--- Name: web_scrape_workers web_scrape_workers_worker_space_key; Type: CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_workers
     ADD CONSTRAINT web_scrape_workers_worker_space_key UNIQUE (worker_id, knowledge_space_id);
 
 
---
--- Name: agent_attachment_actions_attachment_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_actions_attachment_id_idx ON public.agent_attachment_actions USING btree (attachment_id);
 
 
---
--- Name: agent_attachment_actions_idempotency_key_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_attachment_actions_idempotency_key_idx ON public.agent_attachment_actions USING btree (idempotency_key);
 
 
---
--- Name: agent_attachment_artifacts_attachment_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_artifacts_attachment_id_idx ON public.agent_attachment_artifacts USING btree (attachment_id);
 
 
---
--- Name: agent_attachment_artifacts_attachment_id_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_attachment_artifacts_attachment_id_key ON public.agent_attachment_artifacts USING btree (attachment_id);
 
 
---
--- Name: agent_attachment_deliveries_attachment_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_deliveries_attachment_id_idx ON public.agent_attachment_deliveries USING btree (attachment_id);
 
 
---
--- Name: agent_attachment_deliveries_idempotency_key_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_attachment_deliveries_idempotency_key_idx ON public.agent_attachment_deliveries USING btree (idempotency_key);
 
 
---
--- Name: agent_attachment_jobs_attachment_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_jobs_attachment_id_idx ON public.agent_attachment_jobs USING btree (attachment_id);
 
 
---
--- Name: agent_attachment_jobs_idempotency_key_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_attachment_jobs_idempotency_key_idx ON public.agent_attachment_jobs USING btree (idempotency_key);
 
 
---
--- Name: agent_attachment_links_attachment_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_links_attachment_id_idx ON public.agent_attachment_links USING btree (attachment_id);
 
 
---
--- Name: agent_attachment_links_message_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_links_message_id_idx ON public.agent_attachment_links USING btree (message_id);
 
 
---
--- Name: agent_attachment_links_review_assignment_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_attachment_links_review_assignment_key ON public.agent_attachment_links USING btree (conversation_id, operation, review_version, attachment_id);
 
 
---
--- Name: agent_attachment_links_review_lookup_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachment_links_review_lookup_idx ON public.agent_attachment_links USING btree (conversation_id, operation, review_version);
 
 
---
--- Name: agent_attachments_conversation_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachments_conversation_id_idx ON public.agent_attachments USING btree (conversation_id);
 
 
---
--- Name: agent_attachments_upload_intent_key_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_attachments_upload_intent_key_idx ON public.agent_attachments USING btree (conversation_id, upload_intent_key) WHERE (upload_intent_key IS NOT NULL);
 
 
---
--- Name: agent_attachments_uploading_intent_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_attachments_uploading_intent_idx ON public.agent_attachments USING btree (conversation_id, state, upload_intent_key) WHERE ((state = 'uploading'::public.agent_attachment_state) AND (upload_intent_key IS NOT NULL));
 
 
---
--- Name: agent_conversations_binding_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_conversations_binding_expiry_idx ON public.agent_conversations USING btree (binding_hash, expires_at);
 
 
---
--- Name: agent_conversations_one_active_binding_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX agent_conversations_one_active_binding_idx ON public.agent_conversations USING btree (binding_hash) WHERE (session_status = 'active'::text);
 
 
---
--- Name: agent_events_expiry_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_events_expiry_idx ON public.agent_events USING btree (expires_at);
 
 
---
--- Name: agent_messages_conversation_ordinal_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_messages_conversation_ordinal_idx ON public.agent_messages USING btree (conversation_id, ordinal);
 
 
---
--- Name: agent_versions_agent_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_versions_agent_institution_idx ON public.agent_versions USING btree (agent_id, institution_id);
 
 
---
--- Name: agent_versions_agent_number_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_versions_agent_number_idx ON public.agent_versions USING btree (agent_id, version_number DESC);
 
 
---
--- Name: agent_versions_published_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agent_versions_published_by_idx ON public.agent_versions USING btree (published_by);
 
 
---
--- Name: agents_created_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agents_created_by_idx ON public.agents USING btree (created_by);
 
 
---
--- Name: agents_institution_updated_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agents_institution_updated_idx ON public.agents USING btree (institution_id, updated_at DESC);
 
 
---
--- Name: agents_updated_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX agents_updated_by_idx ON public.agents USING btree (updated_by);
 
 
---
--- Name: audit_events_actor_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX audit_events_actor_idx ON public.audit_events USING btree (actor_id, created_at DESC);
 
 
---
--- Name: audit_events_institution_created_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX audit_events_institution_created_idx ON public.audit_events USING btree (institution_id, created_at DESC);
 
 
---
--- Name: idx_knowledge_jobs_draft_id; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX idx_knowledge_jobs_draft_id ON public.knowledge_jobs USING btree (draft_id) WHERE (draft_id IS NOT NULL);
 
 
---
--- Name: idx_knowledge_parse_drafts_batch; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX idx_knowledge_parse_drafts_batch ON public.knowledge_parse_drafts USING btree (batch_id);
 
 
---
--- Name: idx_knowledge_parse_drafts_review_status; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX idx_knowledge_parse_drafts_review_status ON public.knowledge_parse_drafts USING btree (review_status);
 
 
---
--- Name: institution_members_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX institution_members_institution_idx ON public.institution_members USING btree (institution_id);
 
 
---
--- Name: institution_members_one_active_user_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX institution_members_one_active_user_idx ON public.institution_members USING btree (user_id) WHERE (status = 'active'::public.membership_status);
 
 
---
--- Name: institution_members_user_status_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX institution_members_user_status_idx ON public.institution_members USING btree (user_id, status, institution_id);
 
 
---
--- Name: institutions_created_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX institutions_created_by_idx ON public.institutions USING btree (created_by);
 
 
---
--- Name: invitations_accepted_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX invitations_accepted_by_idx ON public.invitations USING btree (accepted_by);
 
 
---
--- Name: invitations_institution_status_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX invitations_institution_status_idx ON public.invitations USING btree (institution_id, status, expires_at);
 
 
---
--- Name: invitations_invited_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX invitations_invited_by_idx ON public.invitations USING btree (invited_by);
 
 
---
--- Name: invitations_one_delivered_pending_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX invitations_one_delivered_pending_idx ON public.invitations USING btree (institution_id, email) WHERE ((status = 'pending'::public.invitation_status) AND (delivery_status = 'sent'::public.invitation_delivery_status));
 
 
---
--- Name: knowledge_chunks_embedding_hnsw_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_chunks_embedding_hnsw_idx ON public.knowledge_chunks USING hnsw (embedding extensions.vector_cosine_ops);
 
 
---
--- Name: knowledge_chunks_revision_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_chunks_revision_idx ON public.knowledge_chunks USING btree (revision_id, chunk_index);
 
 
---
--- Name: knowledge_chunks_source_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_chunks_source_idx ON public.knowledge_chunks USING btree (source_id);
 
 
---
--- Name: knowledge_indexed_documents_source_revision_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_indexed_documents_source_revision_idx ON public.knowledge_indexed_documents USING btree (source_id, revision_id);
 
 
---
--- Name: knowledge_jobs_claim_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_jobs_claim_idx ON public.knowledge_jobs USING btree (available_at, created_at) WHERE (status = ANY (ARRAY['pending'::public.job_status, 'processing'::public.job_status]));
 
 
---
--- Name: knowledge_jobs_claim_lightrag_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_jobs_claim_lightrag_idx ON public.knowledge_jobs USING btree (available_at, created_at, id) WHERE (status = ANY (ARRAY['pending'::public.job_status, 'processing'::public.job_status]));
 
 
---
--- Name: knowledge_jobs_claimable_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_jobs_claimable_idx ON public.knowledge_jobs USING btree (available_at, created_at, id) WHERE (status = 'pending'::public.job_status);
 
 
---
--- Name: knowledge_jobs_space_claim_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_jobs_space_claim_idx ON public.knowledge_jobs USING btree (knowledge_space_id, available_at, created_at, id) WHERE (status = ANY (ARRAY['pending'::public.job_status, 'processing'::public.job_status]));
 
 
---
--- Name: knowledge_publication_idempotency_space_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX knowledge_publication_idempotency_space_key ON public.knowledge_publication_jobs USING btree (idempotency_key, knowledge_space_id);
 
 
---
--- Name: knowledge_publication_jobs_one_active_per_source_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX knowledge_publication_jobs_one_active_per_source_idx ON public.knowledge_publication_jobs USING btree (source_id) WHERE (status = ANY (ARRAY['pending'::public.knowledge_publication_job_state, 'processing'::public.knowledge_publication_job_state]));
 
 
---
--- Name: knowledge_revisions_created_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_revisions_created_by_idx ON public.knowledge_source_revisions USING btree (created_by) WHERE (created_by IS NOT NULL);
 
 
---
--- Name: knowledge_revisions_source_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_revisions_source_idx ON public.knowledge_source_revisions USING btree (source_id, revision_number DESC);
 
 
---
--- Name: knowledge_revisions_space_lookup_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_revisions_space_lookup_idx ON public.knowledge_source_revisions USING btree (knowledge_space_id, source_id, revision_number DESC);
 
 
---
--- Name: knowledge_sources_created_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_sources_created_by_idx ON public.knowledge_sources USING btree (created_by);
 
 
---
--- Name: knowledge_sources_space_lookup_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX knowledge_sources_space_lookup_idx ON public.knowledge_sources USING btree (knowledge_space_id, id);
 
 
---
--- Name: knowledge_spaces_one_institution; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX knowledge_spaces_one_institution ON public.knowledge_spaces USING btree (institution_id) WHERE (owner_scope = 'institution'::public.skill_owner_scope);
 
 
---
--- Name: knowledge_spaces_one_platform; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX knowledge_spaces_one_platform ON public.knowledge_spaces USING btree (owner_scope) WHERE (owner_scope = 'platform'::public.skill_owner_scope);
 
 
---
--- Name: lightrag_mappings_live_revision_pipeline_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX lightrag_mappings_live_revision_pipeline_key ON public.lightrag_document_mappings USING btree (agent_id, revision_id, pipeline_hash) WHERE (state <> 'deleted'::public.lightrag_document_state);
 
 
---
--- Name: lightrag_mappings_pending_delete_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX lightrag_mappings_pending_delete_idx ON public.lightrag_document_mappings USING btree (updated_at, id) WHERE (state = 'deleting'::public.lightrag_document_state);
 
 
---
--- Name: mcp_connections_created_by_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_connections_created_by_idx ON public.mcp_connections USING btree (created_by);
 
 
---
--- Name: mcp_connections_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_connections_institution_idx ON public.mcp_connections USING btree (institution_id);
 
 
---
--- Name: mcp_connections_institution_name_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX mcp_connections_institution_name_key ON public.mcp_connections USING btree (institution_id, lower(name)) WHERE (owner_scope = 'institution'::public.skill_owner_scope);
 
 
---
--- Name: mcp_connections_owner_scope_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_connections_owner_scope_idx ON public.mcp_connections USING btree (owner_scope);
 
 
---
--- Name: mcp_connections_platform_name_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX mcp_connections_platform_name_key ON public.mcp_connections USING btree (lower(name)) WHERE (owner_scope = 'platform'::public.skill_owner_scope);
 
 
---
--- Name: mcp_document_policy_mappings_institution_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_document_policy_mappings_institution_id_idx ON public.mcp_document_policy_mappings USING btree (institution_id);
 
 
---
--- Name: mcp_document_policy_mappings_tool_id_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_document_policy_mappings_tool_id_idx ON public.mcp_document_policy_mappings USING btree (tool_id);
 
 
---
--- Name: mcp_mutation_idempotency_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_mutation_idempotency_institution_idx ON public.mcp_mutation_idempotency USING btree (institution_id);
 
 
---
--- Name: mcp_mutation_idempotency_tool_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_mutation_idempotency_tool_institution_idx ON public.mcp_mutation_idempotency USING btree (tool_id, institution_id);
 
 
---
--- Name: mcp_mutation_idempotency_tool_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX mcp_mutation_idempotency_tool_key ON public.mcp_mutation_idempotency USING btree (tool_id, idempotency_key);
 
 
---
--- Name: mcp_tool_access_policies_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_tool_access_policies_institution_idx ON public.mcp_tool_access_policies USING btree (institution_id);
 
 
---
--- Name: mcp_tool_access_policies_tool_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_tool_access_policies_tool_idx ON public.mcp_tool_access_policies USING btree (tool_id);
 
 
---
--- Name: mcp_tools_active_qualified_name_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX mcp_tools_active_qualified_name_key ON public.mcp_tools USING btree (qualified_name) WHERE is_active;
 
 
---
--- Name: mcp_tools_connection_revision_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX mcp_tools_connection_revision_idx ON public.mcp_tools USING btree (connection_id, discovery_revision DESC);
 
 
---
--- Name: skill_fields_skill_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_fields_skill_institution_idx ON public.skill_fields USING btree (skill_id, institution_id);
 
 
---
--- Name: skill_fields_skill_sort_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_fields_skill_sort_idx ON public.skill_fields USING btree (skill_id, sort_order);
 
 
---
--- Name: skill_package_cleanup_jobs_claim_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_package_cleanup_jobs_claim_idx ON public.skill_package_cleanup_jobs USING btree (available_at, completed_at) WHERE (completed_at IS NULL);
 
 
---
--- Name: skill_package_files_revision_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_package_files_revision_idx ON public.skill_package_files USING btree (revision_id, path);
 
 
---
--- Name: skill_package_revisions_package_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_package_revisions_package_idx ON public.skill_package_revisions USING btree (package_id, created_at DESC);
 
 
---
--- Name: skill_packages_agent_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_packages_agent_idx ON public.skill_packages USING btree (agent_id, institution_id);
 
 
---
--- Name: skill_packages_skill_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skill_packages_skill_idx ON public.skill_packages USING btree (skill_id, institution_id);
 
 
---
--- Name: skills_agent_institution_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skills_agent_institution_idx ON public.skills USING btree (agent_id, institution_id);
 
 
---
--- Name: skills_agent_runtime_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skills_agent_runtime_idx ON public.skills USING btree (agent_id, publication_status) INCLUDE (package_revision_id) WHERE (archived_at IS NULL);
 
 
---
--- Name: skills_agent_sort_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skills_agent_sort_idx ON public.skills USING btree (agent_id, sort_order);
 
 
---
--- Name: skills_institution_lifecycle_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skills_institution_lifecycle_idx ON public.skills USING btree (institution_id, publication_status, archived_at) INCLUDE (agent_id, package_revision_id);
 
 
---
--- Name: skills_institution_live_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skills_institution_live_idx ON public.skills USING btree (institution_id, publication_status, archived_at, sort_order, id) WHERE (owner_scope = 'institution'::public.skill_owner_scope);
 
 
---
--- Name: skills_platform_live_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX skills_platform_live_idx ON public.skills USING btree (publication_status, archived_at, sort_order, id) WHERE (owner_scope = 'platform'::public.skill_owner_scope);
 
 
---
--- Name: skills_system_role_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX skills_system_role_key ON public.skills USING btree (system_role) WHERE (system_role IS NOT NULL);
 
 
---
--- Name: web_scrape_idempotency_space_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_idempotency_space_key ON public.web_scrape_idempotency_keys USING btree (knowledge_space_id, actor_id, operation, idempotency_key);
 
 
---
--- Name: web_scrape_item_revisions_normalized_checksum_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX web_scrape_item_revisions_normalized_checksum_idx ON public.web_scrape_item_revisions USING btree (normalized_checksum);
 
 
---
--- Name: web_scrape_items_space_canonical_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_items_space_canonical_key ON public.web_scrape_items USING btree (knowledge_space_id, canonical_url);
 
 
---
--- Name: web_scrape_jobs_space_lookup_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX web_scrape_jobs_space_lookup_idx ON public.web_scrape_jobs USING btree (knowledge_space_id, state, updated_at, id);
 
 
---
--- Name: web_scrape_results_attempt_failure_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_results_attempt_failure_key ON public.web_scrape_item_revisions USING btree (attempt_id, canonical_url) WHERE ((attempt_id IS NOT NULL) AND (result_kind = 'content'::public.web_scrape_result_kind) AND (normalized_checksum IS NULL));
 
 
---
--- Name: web_scrape_results_content_checksum_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_results_content_checksum_key ON public.web_scrape_item_revisions USING btree (job_id, canonical_url, normalized_checksum) WHERE ((job_id IS NOT NULL) AND (result_kind = 'content'::public.web_scrape_result_kind) AND (normalized_checksum IS NOT NULL));
 
 
---
--- Name: web_scrape_results_discovery_url_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_results_discovery_url_key ON public.web_scrape_item_revisions USING btree (job_id, canonical_url) WHERE ((job_id IS NOT NULL) AND (result_kind = 'discovery'::public.web_scrape_result_kind));
 
 
---
--- Name: web_scrape_results_review_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX web_scrape_results_review_idx ON public.web_scrape_item_revisions USING btree (job_id, state, created_at, id) WHERE (job_id IS NOT NULL);
 
 
---
--- Name: web_scrape_runs_claim_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX web_scrape_runs_claim_idx ON public.web_scrape_runs USING btree (available_at, created_at, id) WHERE (state = ANY (ARRAY['queued'::public.web_scrape_run_state, 'claiming'::public.web_scrape_run_state, 'submitted'::public.web_scrape_run_state, 'acquiring'::public.web_scrape_run_state, 'processing'::public.web_scrape_run_state, 'cancelling'::public.web_scrape_run_state]));
 
 
---
--- Name: web_scrape_runs_job_attempt_key; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_runs_job_attempt_key ON public.web_scrape_runs USING btree (job_id, attempt) WHERE (job_id IS NOT NULL);
 
 
---
--- Name: web_scrape_runs_one_active_job_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE UNIQUE INDEX web_scrape_runs_one_active_job_idx ON public.web_scrape_runs USING btree (job_id) WHERE ((job_id IS NOT NULL) AND (state = ANY (ARRAY['queued'::public.web_scrape_run_state, 'claiming'::public.web_scrape_run_state, 'submitted'::public.web_scrape_run_state, 'acquiring'::public.web_scrape_run_state, 'processing'::public.web_scrape_run_state, 'cancelling'::public.web_scrape_run_state])));
 
 
---
--- Name: web_scrape_runs_space_claim_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX web_scrape_runs_space_claim_idx ON public.web_scrape_runs USING btree (knowledge_space_id, available_at, created_at, id) WHERE (state = ANY (ARRAY['queued'::public.web_scrape_run_state, 'claiming'::public.web_scrape_run_state, 'submitted'::public.web_scrape_run_state, 'acquiring'::public.web_scrape_run_state, 'processing'::public.web_scrape_run_state]));
 
 
---
--- Name: web_scrape_workers_latest_heartbeat_idx; Type: INDEX; Schema: public; Owner: -
---
 
 CREATE INDEX web_scrape_workers_latest_heartbeat_idx ON public.web_scrape_workers USING btree (last_heartbeat_at DESC);
 
 
---
--- Name: agent_versions agent_versions_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
---
-
--- Private-schema functions (required by public triggers and RPCs).
--- Reconstructed from the final platform schema.
-
---
--- PostgreSQL database dump
---
 
 
--- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
--- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
+
+
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -8633,15 +7423,9 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
---
--- Name: private; Type: SCHEMA; Schema: -; Owner: -
---
 
 
 
---
--- Name: append_resource_audit(uuid, text, text, public.skill_owner_scope, uuid, text, boolean, text, text, text, jsonb); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.append_resource_audit(p_actor_id uuid, p_actor_kind text, p_action text, p_owner_scope public.skill_owner_scope, p_institution_id uuid, p_portal text, p_cross_owner boolean, p_object_type text, p_object_id text, p_result text, p_metadata jsonb DEFAULT '{}'::jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8701,9 +7485,6 @@ end;
 $$;
 
 
---
--- Name: assert_context_target(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_context_target(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_space_id uuid) RETURNS public.knowledge_spaces
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8732,9 +7513,6 @@ end;
 $$;
 
 
---
--- Name: assert_global_knowledge_actor(uuid, text, uuid, text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_global_knowledge_actor(actor_id uuid, portal text, context_institution_id uuid, context_institution_slug text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8779,9 +7557,6 @@ end;
 $$;
 
 
---
--- Name: assert_global_knowledge_management_active(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_global_knowledge_management_active() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8798,9 +7573,6 @@ end;
 $$;
 
 
---
--- Name: assert_global_space(text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_global_space(space_id text) RETURNS void
     LANGUAGE plpgsql
@@ -8814,9 +7586,6 @@ end;
 $$;
 
 
---
--- Name: assert_management_target(uuid, public.skill_owner_scope, uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_management_target(p_actor_id uuid, p_owner_scope public.skill_owner_scope, p_institution_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8864,9 +7633,6 @@ end;
 $$;
 
 
---
--- Name: assert_mcp_resource_admin(uuid, public.skill_owner_scope, uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_mcp_resource_admin(p_actor_id uuid, p_owner_scope public.skill_owner_scope, p_institution_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8903,9 +7669,6 @@ end;
 $$;
 
 
---
--- Name: assert_owner_storage_path(text, uuid, uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_owner_storage_path(p_path text, p_space_id uuid, p_object_id uuid) RETURNS void
     LANGUAGE plpgsql
@@ -8922,9 +7685,6 @@ end;
 $$;
 
 
---
--- Name: assert_resource_admin(uuid, public.skill_owner_scope, uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.assert_resource_admin(p_actor_id uuid, p_owner_scope public.skill_owner_scope, p_institution_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8965,9 +7725,6 @@ end;
 $$;
 
 
---
--- Name: authorize_web_scrape_target(uuid, text, uuid, text, uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.authorize_web_scrape_target(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_job_id uuid) RETURNS public.knowledge_spaces
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8987,9 +7744,6 @@ end;
 $$;
 
 
---
--- Name: claim_web_scrape_mutation_request(uuid, uuid, text, uuid, uuid, text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.claim_web_scrape_mutation_request(p_actor_id uuid, p_space_id uuid, p_operation text, p_job_id uuid, p_key uuid, p_checksum text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9022,9 +7776,6 @@ end;
 $_$;
 
 
---
--- Name: derive_skill_child_owner(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.derive_skill_child_owner() RETURNS trigger
     LANGUAGE plpgsql
@@ -9059,9 +7810,6 @@ end;
 $$;
 
 
---
--- Name: enforce_exclusive_admin_role(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.enforce_exclusive_admin_role() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9082,9 +7830,6 @@ end;
 $$;
 
 
---
--- Name: enqueue_web_scrape_auto_publication(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.enqueue_web_scrape_auto_publication() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9171,9 +7916,6 @@ end;
 $$;
 
 
---
--- Name: handle_new_auth_user(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.handle_new_auth_user() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9188,9 +7930,6 @@ end;
 $$;
 
 
---
--- Name: is_active_institution_member(uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.is_active_institution_member(target_institution_id uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -9211,9 +7950,6 @@ CREATE FUNCTION private.is_active_institution_member(target_institution_id uuid)
 $$;
 
 
---
--- Name: is_platform_admin(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.is_platform_admin() RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -9229,9 +7965,6 @@ CREATE FUNCTION private.is_platform_admin() RETURNS boolean
 $$;
 
 
---
--- Name: is_valid_regex(text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.is_valid_regex(candidate text) RETURNS boolean
     LANGUAGE plpgsql IMMUTABLE
@@ -9246,9 +7979,6 @@ end;
 $$;
 
 
---
--- Name: owner_actor_kind(uuid, public.skill_owner_scope); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.owner_actor_kind(p_actor_id uuid, p_owner_scope public.skill_owner_scope) RETURNS text
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -9278,9 +8008,6 @@ CREATE FUNCTION private.owner_actor_kind(p_actor_id uuid, p_owner_scope public.s
 $$;
 
 
---
--- Name: owner_storage_prefix(uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.owner_storage_prefix(p_space_id uuid) RETURNS text
     LANGUAGE sql STABLE
@@ -9291,9 +8018,6 @@ CREATE FUNCTION private.owner_storage_prefix(p_space_id uuid) RETURNS text
 $$;
 
 
---
--- Name: platform_knowledge_space_id(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.platform_knowledge_space_id() RETURNS uuid
     LANGUAGE sql STABLE
@@ -9304,9 +8028,6 @@ CREATE FUNCTION private.platform_knowledge_space_id() RETURNS uuid
 $$;
 
 
---
--- Name: prevent_audit_event_mutation(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.prevent_audit_event_mutation() RETURNS trigger
     LANGUAGE plpgsql
@@ -9321,9 +8042,6 @@ end;
 $$;
 
 
---
--- Name: prevent_resource_owner_change(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.prevent_resource_owner_change() RETURNS trigger
     LANGUAGE plpgsql
@@ -9339,9 +8057,6 @@ end;
 $$;
 
 
---
--- Name: recompute_web_scrape_job(uuid); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.recompute_web_scrape_job(p_job_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9419,9 +8134,6 @@ end;
 $$;
 
 
---
--- Name: record_global_knowledge_audit(uuid, text, text, text, text, text, uuid, text, jsonb); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.record_global_knowledge_audit(p_actor_id uuid, p_action text, p_object_type text, p_object_id text, p_result text, p_portal text, p_context_institution_id uuid, p_context_institution_slug text, p_safe_metadata jsonb DEFAULT '{}'::jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9455,9 +8167,6 @@ end;
 $$;
 
 
---
--- Name: record_web_scrape_mutation_request(uuid, uuid, text, uuid, uuid, text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.record_web_scrape_mutation_request(p_actor_id uuid, p_space_id uuid, p_operation text, p_job_id uuid, p_key uuid, p_checksum text) RETURNS void
     LANGUAGE sql SECURITY DEFINER
@@ -9472,9 +8181,6 @@ CREATE FUNCTION private.record_web_scrape_mutation_request(p_actor_id uuid, p_sp
 $$;
 
 
---
--- Name: reject_agent_version_mutation(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.reject_agent_version_mutation() RETURNS trigger
     LANGUAGE plpgsql
@@ -9495,9 +8201,6 @@ end;
 $$;
 
 
---
--- Name: reject_mutation(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.reject_mutation() RETURNS trigger
     LANGUAGE plpgsql
@@ -9509,9 +8212,6 @@ end;
 $$;
 
 
---
--- Name: resolve_management_owner(uuid, text, uuid, text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.resolve_management_owner(p_actor_id uuid, p_portal text, p_context_institution_id uuid, p_context_institution_slug text) RETURNS public.knowledge_spaces
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9535,9 +8235,9 @@ begin
       raise exception using errcode = '42501', message = 'MANAGEMENT_OWNER_UNAUTHORIZED';
     end if;
 
-    -- A null target means the seeded Platform owner. A non-null target is a
-    -- cross-owner create and must identify the same active institution by both
-    -- id and slug.
+
+
+
     if p_context_institution_id is null and p_context_institution_slug is null then
       select * into v_space
       from public.knowledge_spaces
@@ -9618,9 +8318,6 @@ end;
 $$;
 
 
---
--- Name: rls_is_platform_admin(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.rls_is_platform_admin() RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -9636,9 +8333,6 @@ CREATE FUNCTION private.rls_is_platform_admin() RETURNS boolean
 $$;
 
 
---
--- Name: sanitize_resource_metadata(jsonb); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.sanitize_resource_metadata(p_metadata jsonb) RETURNS jsonb
     LANGUAGE plpgsql IMMUTABLE
@@ -9673,9 +8367,6 @@ end;
 $$;
 
 
---
--- Name: seed_skill_creator_workflow(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.seed_skill_creator_workflow() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9794,9 +8485,6 @@ end;
 $_$;
 
 
---
--- Name: seed_skill_creator_workflow_after_profile(); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.seed_skill_creator_workflow_after_profile() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9811,9 +8499,6 @@ end;
 $$;
 
 
---
--- Name: set_knowledge_cutover_state(text, text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.set_knowledge_cutover_state(p_mode text, p_checkpoint text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9836,9 +8521,6 @@ end;
 $$;
 
 
---
--- Name: storage_object_belongs_to_owner(text, text); Type: FUNCTION; Schema: private; Owner: -
---
 
 CREATE FUNCTION private.storage_object_belongs_to_owner(p_bucket text, p_name text) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -9896,1387 +8578,819 @@ CREATE FUNCTION private.storage_object_belongs_to_owner(p_bucket text, p_name te
 $$;
 
 
---
--- PostgreSQL database dump complete
---
 
 
 CREATE TRIGGER agent_versions_reject_mutation BEFORE DELETE OR UPDATE ON public.agent_versions FOR EACH ROW EXECUTE FUNCTION private.reject_agent_version_mutation();
 
 
---
--- Name: audit_events audit_events_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER audit_events_immutable BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION private.prevent_audit_event_mutation();
 
 
---
--- Name: institution_members institution_members_exclusive_role; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER institution_members_exclusive_role BEFORE INSERT OR UPDATE OF user_id ON public.institution_members FOR EACH ROW EXECUTE FUNCTION private.enforce_exclusive_admin_role();
 
 
---
--- Name: institutions institutions_slug_update_mcp_tools; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER institutions_slug_update_mcp_tools AFTER UPDATE OF slug ON public.institutions FOR EACH ROW EXECUTE FUNCTION public.recompute_mcp_tool_qualified_names();
 
 
---
--- Name: knowledge_spaces knowledge_spaces_owner_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER knowledge_spaces_owner_immutable BEFORE UPDATE OF owner_scope, institution_id ON public.knowledge_spaces FOR EACH ROW EXECUTE FUNCTION private.prevent_resource_owner_change();
 
 
---
--- Name: mcp_connections mcp_connections_owner_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER mcp_connections_owner_immutable BEFORE UPDATE OF owner_scope, institution_id ON public.mcp_connections FOR EACH ROW EXECUTE FUNCTION private.prevent_resource_owner_change();
 
 
---
--- Name: mcp_tools mcp_tools_connection_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER mcp_tools_connection_immutable BEFORE UPDATE ON public.mcp_tools FOR EACH ROW EXECUTE FUNCTION public.reject_mcp_tool_connection_move();
 
 
---
--- Name: profiles profiles_exclusive_role; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER profiles_exclusive_role BEFORE UPDATE OF global_role ON public.profiles FOR EACH ROW EXECUTE FUNCTION private.enforce_exclusive_admin_role();
 
 
---
--- Name: profiles profiles_seed_skill_creator_workflow; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER profiles_seed_skill_creator_workflow AFTER INSERT OR UPDATE OF global_role, disabled_at ON public.profiles FOR EACH ROW EXECUTE FUNCTION private.seed_skill_creator_workflow_after_profile();
 
 
---
--- Name: skill_package_cleanup_jobs skill_package_cleanup_jobs_owner_derived; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skill_package_cleanup_jobs_owner_derived BEFORE INSERT OR UPDATE OF skill_id, institution_id ON public.skill_package_cleanup_jobs FOR EACH ROW EXECUTE FUNCTION private.derive_skill_child_owner();
 
 
---
--- Name: skill_package_files skill_package_files_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skill_package_files_immutable BEFORE UPDATE ON public.skill_package_files FOR EACH ROW EXECUTE FUNCTION public.reject_skill_package_update();
 
 
---
--- Name: skill_package_files skill_package_files_owner_derived; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skill_package_files_owner_derived BEFORE INSERT OR UPDATE OF revision_id, institution_id ON public.skill_package_files FOR EACH ROW EXECUTE FUNCTION private.derive_skill_child_owner();
 
 
---
--- Name: skill_package_revisions skill_package_revisions_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skill_package_revisions_immutable BEFORE UPDATE ON public.skill_package_revisions FOR EACH ROW EXECUTE FUNCTION public.reject_skill_package_update();
 
 
---
--- Name: skill_package_revisions skill_package_revisions_owner_derived; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skill_package_revisions_owner_derived BEFORE INSERT OR UPDATE OF package_id, institution_id ON public.skill_package_revisions FOR EACH ROW EXECUTE FUNCTION private.derive_skill_child_owner();
 
 
---
--- Name: skill_packages skill_packages_owner_derived; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skill_packages_owner_derived BEFORE INSERT OR UPDATE OF skill_id, institution_id ON public.skill_packages FOR EACH ROW EXECUTE FUNCTION private.derive_skill_child_owner();
 
 
---
--- Name: skills skills_owner_immutable; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER skills_owner_immutable BEFORE UPDATE OF owner_scope, institution_id ON public.skills FOR EACH ROW EXECUTE FUNCTION private.prevent_resource_owner_change();
 
 
---
--- Name: web_scrape_item_revisions web_scrape_auto_publish_after_index; Type: TRIGGER; Schema: public; Owner: -
---
 
 CREATE TRIGGER web_scrape_auto_publish_after_index AFTER UPDATE OF state ON public.web_scrape_item_revisions FOR EACH ROW EXECUTE FUNCTION private.enqueue_web_scrape_auto_publication();
 
 
---
--- Name: agent_attachment_actions agent_attachment_actions_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_actions
     ADD CONSTRAINT agent_attachment_actions_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES public.agent_attachments(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_attachment_artifacts agent_attachment_artifacts_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_artifacts
     ADD CONSTRAINT agent_attachment_artifacts_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES public.agent_attachments(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_attachment_deliveries agent_attachment_deliveries_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_deliveries
     ADD CONSTRAINT agent_attachment_deliveries_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES public.agent_attachments(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_attachment_jobs agent_attachment_jobs_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_jobs
     ADD CONSTRAINT agent_attachment_jobs_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES public.agent_attachments(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_attachment_links agent_attachment_links_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_links
     ADD CONSTRAINT agent_attachment_links_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES public.agent_attachments(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_attachment_links agent_attachment_links_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_links
     ADD CONSTRAINT agent_attachment_links_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_attachment_links agent_attachment_links_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachment_links
     ADD CONSTRAINT agent_attachment_links_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.agent_messages(id);
 
 
---
--- Name: agent_attachments agent_attachments_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_attachments
     ADD CONSTRAINT agent_attachments_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_conversations agent_conversations_agent_version_id_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_agent_version_id_institution_id_fkey FOREIGN KEY (agent_version_id, institution_id) REFERENCES public.agent_versions(id, institution_id);
 
 
---
--- Name: agent_conversations agent_conversations_global_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_global_agent_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_conversations agent_conversations_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_events agent_events_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_events
     ADD CONSTRAINT agent_events_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_messages agent_messages_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_messages
     ADD CONSTRAINT agent_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_turns agent_turns_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_turns
     ADD CONSTRAINT agent_turns_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_turns agent_turns_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_turns
     ADD CONSTRAINT agent_turns_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.agent_messages(id);
 
 
---
--- Name: agent_versions agent_versions_global_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_versions
     ADD CONSTRAINT agent_versions_global_agent_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE CASCADE;
 
 
---
--- Name: agent_versions agent_versions_published_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_versions
     ADD CONSTRAINT agent_versions_published_by_fkey FOREIGN KEY (published_by) REFERENCES public.profiles(id);
 
 
---
--- Name: agent_workflow_snapshots agent_workflow_snapshots_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agent_workflow_snapshots
     ADD CONSTRAINT agent_workflow_snapshots_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id) ON DELETE CASCADE;
 
 
---
--- Name: agents agents_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id);
 
 
---
--- Name: agents agents_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: agents agents_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.profiles(id);
 
 
---
--- Name: audit_events audit_events_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.audit_events
     ADD CONSTRAINT audit_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id);
 
 
---
--- Name: audit_events audit_events_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.audit_events
     ADD CONSTRAINT audit_events_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE RESTRICT;
 
 
---
--- Name: institution_members institution_members_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institution_members
     ADD CONSTRAINT institution_members_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: institution_members institution_members_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institution_members
     ADD CONSTRAINT institution_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 
---
--- Name: institutions institutions_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.institutions
     ADD CONSTRAINT institutions_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id);
 
 
---
--- Name: invitations invitations_accepted_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES public.profiles(id);
 
 
---
--- Name: invitations invitations_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: invitations invitations_invited_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES public.profiles(id);
 
 
---
--- Name: knowledge_chunks knowledge_chunks_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_chunks
     ADD CONSTRAINT knowledge_chunks_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_chunks knowledge_chunks_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_chunks
     ADD CONSTRAINT knowledge_chunks_revision_space_fkey FOREIGN KEY (revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_chunks knowledge_chunks_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_chunks
     ADD CONSTRAINT knowledge_chunks_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_parse_drafts knowledge_drafts_batch_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_drafts_batch_space_fkey FOREIGN KEY (batch_id, knowledge_space_id) REFERENCES public.knowledge_upload_batches(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_parse_drafts knowledge_drafts_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_drafts_revision_space_fkey FOREIGN KEY (revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_parse_drafts knowledge_drafts_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_drafts_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_documents_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_documents_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_revision_space_fkey FOREIGN KEY (revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_indexed_documents knowledge_indexed_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_indexed_documents
     ADD CONSTRAINT knowledge_indexed_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_jobs knowledge_jobs_draft_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_draft_space_fkey FOREIGN KEY (draft_id, knowledge_space_id) REFERENCES public.knowledge_parse_drafts(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_jobs knowledge_jobs_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_jobs knowledge_jobs_mapping_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_mapping_space_fkey FOREIGN KEY (mapping_id, knowledge_space_id) REFERENCES public.lightrag_document_mappings(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_jobs knowledge_jobs_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_revision_space_fkey FOREIGN KEY (revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_jobs knowledge_jobs_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_jobs
     ADD CONSTRAINT knowledge_jobs_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_parse_drafts knowledge_parse_drafts_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_parse_drafts
     ADD CONSTRAINT knowledge_parse_drafts_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_publication_jobs knowledge_publication_jobs_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_publication_jobs
     ADD CONSTRAINT knowledge_publication_jobs_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_publication_jobs knowledge_publication_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_publication_jobs
     ADD CONSTRAINT knowledge_publication_revision_space_fkey FOREIGN KEY (revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_publication_jobs knowledge_publication_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_publication_jobs
     ADD CONSTRAINT knowledge_publication_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_source_revisions knowledge_revisions_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_revisions_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: knowledge_source_revisions knowledge_source_revisions_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_source_revisions
     ADD CONSTRAINT knowledge_source_revisions_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_sources knowledge_sources_active_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_sources
     ADD CONSTRAINT knowledge_sources_active_revision_space_fkey FOREIGN KEY (active_revision_id, id) REFERENCES public.knowledge_source_revisions(id, source_id);
 
 
---
--- Name: knowledge_sources knowledge_sources_indexed_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_sources
     ADD CONSTRAINT knowledge_sources_indexed_revision_space_fkey FOREIGN KEY (indexed_revision_id, id) REFERENCES public.knowledge_source_revisions(id, source_id);
 
 
---
--- Name: knowledge_sources knowledge_sources_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_sources
     ADD CONSTRAINT knowledge_sources_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_sources knowledge_sources_latest_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_sources
     ADD CONSTRAINT knowledge_sources_latest_revision_space_fkey FOREIGN KEY (latest_revision_id, id) REFERENCES public.knowledge_source_revisions(id, source_id);
 
 
---
--- Name: knowledge_spaces knowledge_spaces_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_spaces
     ADD CONSTRAINT knowledge_spaces_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE RESTRICT;
 
 
---
--- Name: knowledge_upload_batches knowledge_upload_batches_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.knowledge_upload_batches
     ADD CONSTRAINT knowledge_upload_batches_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: lightrag_document_mappings lightrag_document_mappings_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_document_mappings
     ADD CONSTRAINT lightrag_document_mappings_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: lightrag_document_mappings lightrag_mappings_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_document_mappings
     ADD CONSTRAINT lightrag_mappings_revision_space_fkey FOREIGN KEY (revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: lightrag_document_mappings lightrag_mappings_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_document_mappings
     ADD CONSTRAINT lightrag_mappings_source_space_fkey FOREIGN KEY (source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: lightrag_reindex_campaign_items lightrag_reindex_campaign_items_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaign_items
     ADD CONSTRAINT lightrag_reindex_campaign_items_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: lightrag_reindex_campaigns lightrag_reindex_campaigns_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaigns
     ADD CONSTRAINT lightrag_reindex_campaigns_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: lightrag_reindex_campaign_items lightrag_reindex_items_campaign_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.lightrag_reindex_campaign_items
     ADD CONSTRAINT lightrag_reindex_items_campaign_space_fkey FOREIGN KEY (campaign_id, knowledge_space_id) REFERENCES public.lightrag_reindex_campaigns(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_connections mcp_connections_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_connections
     ADD CONSTRAINT mcp_connections_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id);
 
 
---
--- Name: mcp_connections mcp_connections_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_connections
     ADD CONSTRAINT mcp_connections_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_document_policy_mappings mcp_document_policy_mappings_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_document_policy_mappings
     ADD CONSTRAINT mcp_document_policy_mappings_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_document_policy_mappings mcp_document_policy_mappings_tool_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_document_policy_mappings
     ADD CONSTRAINT mcp_document_policy_mappings_tool_id_fkey FOREIGN KEY (tool_id) REFERENCES public.mcp_tools(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_mutation_idempotency mcp_mutation_idempotency_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_mutation_idempotency
     ADD CONSTRAINT mcp_mutation_idempotency_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_mutation_idempotency mcp_mutation_idempotency_tool_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_mutation_idempotency
     ADD CONSTRAINT mcp_mutation_idempotency_tool_id_fkey FOREIGN KEY (tool_id) REFERENCES public.mcp_tools(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_tool_access_policies mcp_tool_access_policies_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tool_access_policies
     ADD CONSTRAINT mcp_tool_access_policies_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_tool_access_policies mcp_tool_access_policies_tool_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tool_access_policies
     ADD CONSTRAINT mcp_tool_access_policies_tool_id_fkey FOREIGN KEY (tool_id) REFERENCES public.mcp_tools(id) ON DELETE CASCADE;
 
 
---
--- Name: mcp_tools mcp_tools_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.mcp_tools
     ADD CONSTRAINT mcp_tools_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES public.mcp_connections(id) ON DELETE CASCADE;
 
 
---
--- Name: profiles profiles_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.profiles
     ADD CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 
---
--- Name: skill_fields skill_fields_skill_id_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_fields
     ADD CONSTRAINT skill_fields_skill_id_institution_id_fkey FOREIGN KEY (skill_id, institution_id) REFERENCES public.skills(id, institution_id) ON DELETE CASCADE;
 
 
---
--- Name: skill_package_cleanup_jobs skill_package_cleanup_jobs_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_cleanup_jobs
     ADD CONSTRAINT skill_package_cleanup_jobs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id);
 
 
---
--- Name: skill_package_cleanup_jobs skill_package_cleanup_jobs_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_cleanup_jobs
     ADD CONSTRAINT skill_package_cleanup_jobs_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: skill_package_files skill_package_files_revision_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_files
     ADD CONSTRAINT skill_package_files_revision_id_fkey FOREIGN KEY (revision_id) REFERENCES public.skill_package_revisions(id) ON DELETE CASCADE;
 
 
---
--- Name: skill_package_revisions skill_package_revisions_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_revisions
     ADD CONSTRAINT skill_package_revisions_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id);
 
 
---
--- Name: skill_package_revisions skill_package_revisions_package_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_package_revisions
     ADD CONSTRAINT skill_package_revisions_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.skill_packages(id) ON DELETE CASCADE;
 
 
---
--- Name: skill_packages skill_packages_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id);
 
 
---
--- Name: skill_packages skill_packages_global_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_global_agent_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE CASCADE;
 
 
---
--- Name: skill_packages skill_packages_institution_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_institution_id_fkey FOREIGN KEY (institution_id) REFERENCES public.institutions(id) ON DELETE CASCADE;
 
 
---
--- Name: skill_packages skill_packages_skill_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_skill_id_fkey FOREIGN KEY (skill_id) REFERENCES public.skills(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 
---
--- Name: skill_packages skill_packages_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skill_packages
     ADD CONSTRAINT skill_packages_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.profiles(id);
 
 
---
--- Name: skills skills_global_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skills
     ADD CONSTRAINT skills_global_agent_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE CASCADE;
 
 
---
--- Name: skills skills_package_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skills
     ADD CONSTRAINT skills_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.skill_packages(id) DEFERRABLE INITIALLY DEFERRED;
 
 
---
--- Name: skills skills_package_revision_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.skills
     ADD CONSTRAINT skills_package_revision_id_fkey FOREIGN KEY (package_revision_id) REFERENCES public.skill_package_revisions(id) DEFERRABLE INITIALLY DEFERRED;
 
 
---
--- Name: web_scrape_result_artifacts web_scrape_artifacts_result_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_result_artifacts
     ADD CONSTRAINT web_scrape_artifacts_result_space_fkey FOREIGN KEY (result_id, knowledge_space_id) REFERENCES public.web_scrape_item_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: web_scrape_idempotency_keys web_scrape_idempotency_keys_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_idempotency_keys
     ADD CONSTRAINT web_scrape_idempotency_keys_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_item_revisions_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_item_revisions_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_items web_scrape_items_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_items
     ADD CONSTRAINT web_scrape_items_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_items web_scrape_items_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_items
     ADD CONSTRAINT web_scrape_items_revision_space_fkey FOREIGN KEY (active_scrape_revision_id, knowledge_space_id) REFERENCES public.web_scrape_item_revisions(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_items web_scrape_items_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_items
     ADD CONSTRAINT web_scrape_items_source_space_fkey FOREIGN KEY (knowledge_source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_jobs web_scrape_jobs_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_jobs
     ADD CONSTRAINT web_scrape_jobs_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_map_selections web_scrape_map_selections_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_map_selections
     ADD CONSTRAINT web_scrape_map_selections_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_result_artifacts web_scrape_result_artifacts_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_result_artifacts
     ADD CONSTRAINT web_scrape_result_artifacts_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_revisions_attempt_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_revisions_attempt_space_fkey FOREIGN KEY (attempt_id, knowledge_space_id) REFERENCES public.web_scrape_runs(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_revisions_item_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_revisions_item_space_fkey FOREIGN KEY (item_id, knowledge_space_id) REFERENCES public.web_scrape_items(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_revisions_job_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_revisions_job_space_fkey FOREIGN KEY (job_id, knowledge_space_id) REFERENCES public.web_scrape_jobs(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_revisions_promoted_revision_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_revisions_promoted_revision_space_fkey FOREIGN KEY (promoted_revision_id, knowledge_space_id) REFERENCES public.knowledge_source_revisions(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_revisions_run_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_revisions_run_space_fkey FOREIGN KEY (run_id, knowledge_space_id) REFERENCES public.web_scrape_runs(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_item_revisions web_scrape_revisions_source_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_item_revisions
     ADD CONSTRAINT web_scrape_revisions_source_space_fkey FOREIGN KEY (knowledge_source_id, knowledge_space_id) REFERENCES public.knowledge_sources(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_runs web_scrape_runs_job_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_runs
     ADD CONSTRAINT web_scrape_runs_job_space_fkey FOREIGN KEY (job_id, knowledge_space_id) REFERENCES public.web_scrape_jobs(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: web_scrape_runs web_scrape_runs_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_runs
     ADD CONSTRAINT web_scrape_runs_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_runs web_scrape_runs_parent_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_runs
     ADD CONSTRAINT web_scrape_runs_parent_space_fkey FOREIGN KEY (parent_run_id, knowledge_space_id) REFERENCES public.web_scrape_runs(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_map_selections web_scrape_selections_job_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_map_selections
     ADD CONSTRAINT web_scrape_selections_job_space_fkey FOREIGN KEY (created_job_id, knowledge_space_id) REFERENCES public.web_scrape_jobs(id, knowledge_space_id) ON DELETE RESTRICT;
 
 
---
--- Name: web_scrape_map_selections web_scrape_selections_parent_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_map_selections
     ADD CONSTRAINT web_scrape_selections_parent_space_fkey FOREIGN KEY (parent_result_id, knowledge_space_id) REFERENCES public.web_scrape_item_revisions(id, knowledge_space_id) ON DELETE CASCADE;
 
 
---
--- Name: web_scrape_workers web_scrape_workers_knowledge_space_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
 
 ALTER TABLE ONLY public.web_scrape_workers
     ADD CONSTRAINT web_scrape_workers_knowledge_space_fkey FOREIGN KEY (knowledge_space_id) REFERENCES public.knowledge_spaces(id) ON DELETE RESTRICT;
 
 
---
--- Name: agent_attachment_actions; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_attachment_actions ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_attachment_artifacts; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_attachment_artifacts ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_attachment_deliveries; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_attachment_deliveries ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_attachment_jobs; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_attachment_jobs ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_attachment_links; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_attachment_links ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_attachments; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_attachments ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_conversations; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_conversations ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_events; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_events ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_messages; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_messages ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_rate_limits; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_rate_limits ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_turns; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_turns ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_versions; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_versions ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agent_versions agent_versions_tenant_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY agent_versions_tenant_select ON public.agent_versions FOR SELECT TO authenticated USING (( SELECT private.is_active_institution_member(agent_versions.institution_id) AS is_active_institution_member));
 
 
---
--- Name: agent_workflow_snapshots; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agent_workflow_snapshots ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agents; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.agents ENABLE ROW LEVEL SECURITY;
 
---
--- Name: agents agents_tenant_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY agents_tenant_select ON public.agents FOR SELECT TO authenticated USING (( SELECT private.is_active_institution_member(agents.institution_id) AS is_active_institution_member));
 
 
---
--- Name: audit_events; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
 
---
--- Name: audit_events audit_events_tenant_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY audit_events_tenant_select ON public.audit_events FOR SELECT TO authenticated USING (( SELECT private.is_active_institution_member(audit_events.institution_id) AS is_active_institution_member));
 
 
---
--- Name: institution_members; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.institution_members ENABLE ROW LEVEL SECURITY;
 
---
--- Name: institutions; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.institutions ENABLE ROW LEVEL SECURITY;
 
---
--- Name: institutions institutions_select_authorized; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY institutions_select_authorized ON public.institutions FOR SELECT TO authenticated USING ((( SELECT private.is_platform_admin() AS is_platform_admin) OR ( SELECT private.is_active_institution_member(institutions.id) AS is_active_institution_member)));
 
 
---
--- Name: invitations; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.invitations ENABLE ROW LEVEL SECURITY;
 
---
--- Name: invitations invitations_select_platform; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY invitations_select_platform ON public.invitations FOR SELECT TO authenticated USING (( SELECT private.is_platform_admin() AS is_platform_admin));
 
 
---
--- Name: knowledge_chunks; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_chunks ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_cutover_state; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_cutover_state ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_indexed_documents; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_indexed_documents ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_jobs; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_jobs ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_parse_drafts; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_parse_drafts ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_publication_jobs; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_publication_jobs ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_source_revisions; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_source_revisions ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_sources; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_sources ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_spaces; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_spaces ENABLE ROW LEVEL SECURITY;
 
---
--- Name: knowledge_upload_batches; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.knowledge_upload_batches ENABLE ROW LEVEL SECURITY;
 
---
--- Name: lightrag_document_mappings; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.lightrag_document_mappings ENABLE ROW LEVEL SECURITY;
 
---
--- Name: lightrag_reindex_campaign_items; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.lightrag_reindex_campaign_items ENABLE ROW LEVEL SECURITY;
 
---
--- Name: lightrag_reindex_campaigns; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.lightrag_reindex_campaigns ENABLE ROW LEVEL SECURITY;
 
---
--- Name: mcp_connections; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.mcp_connections ENABLE ROW LEVEL SECURITY;
 
---
--- Name: mcp_connections mcp_connections_institution_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY mcp_connections_institution_select ON public.mcp_connections FOR SELECT TO authenticated USING (((owner_scope = 'institution'::public.skill_owner_scope) AND (institution_id IS NOT NULL) AND private.is_active_institution_member(institution_id)));
 
 
---
--- Name: mcp_connections mcp_connections_platform_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY mcp_connections_platform_select ON public.mcp_connections FOR SELECT TO authenticated USING (((owner_scope = 'platform'::public.skill_owner_scope) AND private.rls_is_platform_admin()));
 
 
---
--- Name: mcp_document_policy_mappings; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.mcp_document_policy_mappings ENABLE ROW LEVEL SECURITY;
 
---
--- Name: mcp_mutation_idempotency; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.mcp_mutation_idempotency ENABLE ROW LEVEL SECURITY;
 
---
--- Name: mcp_tool_access_policies; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.mcp_tool_access_policies ENABLE ROW LEVEL SECURITY;
 
---
--- Name: mcp_tools; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.mcp_tools ENABLE ROW LEVEL SECURITY;
 
---
--- Name: mcp_tools mcp_tools_institution_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY mcp_tools_institution_select ON public.mcp_tools FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.mcp_connections connection
   WHERE ((connection.id = mcp_tools.connection_id) AND (connection.owner_scope = 'institution'::public.skill_owner_scope) AND (connection.institution_id IS NOT NULL) AND private.is_active_institution_member(connection.institution_id)))));
 
 
---
--- Name: mcp_tools mcp_tools_platform_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY mcp_tools_platform_select ON public.mcp_tools FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.mcp_connections connection
   WHERE ((connection.id = mcp_tools.connection_id) AND (connection.owner_scope = 'platform'::public.skill_owner_scope) AND private.rls_is_platform_admin()))));
 
 
---
--- Name: institution_members members_select_authorized; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY members_select_authorized ON public.institution_members FOR SELECT TO authenticated USING ((( SELECT private.is_platform_admin() AS is_platform_admin) OR ( SELECT private.is_active_institution_member(institution_members.institution_id) AS is_active_institution_member)));
 
 
---
--- Name: profiles; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
---
--- Name: profiles profiles_select_self_or_platform; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY profiles_select_self_or_platform ON public.profiles FOR SELECT TO authenticated USING (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT private.is_platform_admin() AS is_platform_admin)));
 
 
---
--- Name: profiles profiles_update_self; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY profiles_update_self ON public.profiles FOR UPDATE TO authenticated USING ((id = ( SELECT auth.uid() AS uid))) WITH CHECK ((id = ( SELECT auth.uid() AS uid)));
 
 
---
--- Name: skill_fields; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.skill_fields ENABLE ROW LEVEL SECURITY;
 
---
--- Name: skill_fields skill_fields_tenant_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY skill_fields_tenant_select ON public.skill_fields FOR SELECT TO authenticated USING (( SELECT private.is_active_institution_member(skill_fields.institution_id) AS is_active_institution_member));
 
 
---
--- Name: skill_package_cleanup_jobs; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.skill_package_cleanup_jobs ENABLE ROW LEVEL SECURITY;
 
---
--- Name: skill_package_files; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.skill_package_files ENABLE ROW LEVEL SECURITY;
 
---
--- Name: skill_package_revisions; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.skill_package_revisions ENABLE ROW LEVEL SECURITY;
 
---
--- Name: skill_packages; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.skill_packages ENABLE ROW LEVEL SECURITY;
 
---
--- Name: skills; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.skills ENABLE ROW LEVEL SECURITY;
 
---
--- Name: skills skills_tenant_select; Type: POLICY; Schema: public; Owner: -
---
 
 CREATE POLICY skills_tenant_select ON public.skills FOR SELECT TO authenticated USING (( SELECT private.is_active_institution_member(skills.institution_id) AS is_active_institution_member));
 
 
---
--- Name: web_scrape_idempotency_keys; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_idempotency_keys ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_item_revisions; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_item_revisions ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_items; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_items ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_jobs; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_jobs ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_map_selections; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_map_selections ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_result_artifacts; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_result_artifacts ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_runs; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_runs ENABLE ROW LEVEL SECURITY;
 
---
--- Name: web_scrape_workers; Type: ROW SECURITY; Schema: public; Owner: -
---
 
 ALTER TABLE public.web_scrape_workers ENABLE ROW LEVEL SECURITY;
 
---
--- PostgreSQL database dump complete
---
 
 
 
--- Restore the session search path for the migration runner.
 select pg_catalog.set_config('search_path', 'public', false);

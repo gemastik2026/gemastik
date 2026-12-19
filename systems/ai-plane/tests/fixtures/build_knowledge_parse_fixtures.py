@@ -14,7 +14,6 @@ def write(name: str, body: bytes) -> Path:
 
 
 def generate():
-    # Native PDF
     from pypdf import PdfWriter
 
     pdf = PdfWriter()
@@ -23,33 +22,26 @@ def generate():
     pdf.write(buf)
     write("native.pdf", buf.getvalue())
 
-    # TXT
     write("kebijakan.txt", b"# Kebijakan Privasi\n\nIni adalah kebijakan privasi.\n")
 
-    # Markdown
     write("sop.md", b"# SOP\n\n## Langkah 1\n\nLakukan ini.\n")
 
-    # HTML
     write("halaman.html", b"<h1>Halaman</h1><p>Konten.</p>")
 
-    # PNG
     from PIL import Image
 
     buf = io.BytesIO()
     Image.new("RGB", (100, 100)).save(buf, "PNG")
     write("gambar.png", buf.getvalue())
 
-    # JPEG
     buf = io.BytesIO()
     Image.new("RGB", (100, 100)).save(buf, "JPEG")
     write("foto.jpg", buf.getvalue())
 
-    # WebP
     buf = io.BytesIO()
     Image.new("RGB", (100, 100)).save(buf, "WebP")
     write("image.webp", buf.getvalue())
 
-    # DOCX
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr(
@@ -62,7 +54,6 @@ def generate():
         )
     write("dokumen.docx", buf.getvalue())
 
-    # XLSX
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr(
@@ -70,7 +61,6 @@ def generate():
         )
     write("data.xlsx", buf.getvalue())
 
-    # PPTX
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr(

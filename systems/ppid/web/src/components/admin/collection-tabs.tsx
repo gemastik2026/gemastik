@@ -13,10 +13,6 @@ type CollectionTabsProps = {
   tabs: CollectionTab[];
 };
 
-/**
- * Route-driven tabs for the queue and history views of one service module.
- * The active tab is derived from the current URL, never from local state.
- */
 export function CollectionTabs({ ariaLabel, tabs }: CollectionTabsProps) {
   return (
     <nav aria-label={ariaLabel} className="flex items-center gap-1 border-b border-border">

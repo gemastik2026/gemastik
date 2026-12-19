@@ -1,16 +1,3 @@
-/**
- * Two deterministic MCP fixture servers used by the ownership acceptance run.
- * Each server publishes the same tool name and skill URI but keeps its own
- * call counter, so a cross-server dispatch is observable.
- *
- *   node scripts/mcp-ownership-fixtures.mjs [--port-a 9101] [--port-b 9102]
- *   node scripts/mcp-ownership-fixtures.mjs --explore full
- *
- * The optional profiles mirror docs/uji-eksploratif-multi-mcp-putaran-2.md.
- * Restart with a new profile to change only the remote discovery payload.
- *
- * GET /__counts and POST /__reset expose the counters for the acceptance test.
- */
 import { createServer } from "node:http";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";

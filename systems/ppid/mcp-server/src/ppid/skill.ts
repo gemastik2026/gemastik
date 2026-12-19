@@ -545,12 +545,6 @@ export const PPID_OBJECTION_REVIEW_METADATA = {
   expiresInSeconds: 1_800,
 } as const;
 
-/**
- * Display contract for the PPID information request form. The platform matches
- * every path below against the transaction tool schema; an unknown path is
- * ignored, and an unmappable required field disables the form so the chat flow
- * remains available.
- */
 export const PPID_INFORMATION_FORM_METADATA = {
   schemaVersion: 1,
   aiHelp: true,

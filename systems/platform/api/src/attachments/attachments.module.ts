@@ -1,13 +1,11 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "../common/nest-module";
 import { StorageModule } from "../storage/storage.module";
 import { AttachmentsController } from "./attachments.controller";
 import { AttachmentsService } from "./attachments.service";
 
-@Module({
+export const AttachmentsModule = defineModule("AttachmentsModule", {
   imports: [StorageModule],
   controllers: [AttachmentsController],
   providers: [AttachmentsService],
   exports: [AttachmentsService],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class AttachmentsModule {}
+});

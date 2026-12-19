@@ -1,12 +1,3 @@
-/**
- * Deterministic acceptance harness for the institution MCP integration.
- *
- * The draft-preparation step (model + platform preparation tool) is seeded
- * directly into the platform operations table so the review/dispatch gate can
- * be verified without a language model. Every decision after seeding is sent
- * through the public Gov-Agent API and dispatched to the real institution MCP
- * server and API.
- */
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -362,7 +353,6 @@ process.on("exit", () => {
   void db.end();
 });
 
-// ---------------------------------------------------------------------------
 section("1. Skill catalog and connection capabilities");
 const { rows: capabilities } = await db.query(
   `select c.name, c.protocol_revision, c.server_capabilities, c.skills_revision,
@@ -475,7 +465,6 @@ evidence.skills = skillRows;
 evidence.bindings = bindingRows;
 evidence.retiredPpidTools = retiredPpidTools;
 
-// ---------------------------------------------------------------------------
 section("2. PPID: consent, review, single transaction");
 const ppid = citizenClient();
 const ppidConversation = await ppid.create();
@@ -591,7 +580,6 @@ evidence.scenarios.push({
   institutionTotal: afterPpid.total_items,
 });
 
-// ---------------------------------------------------------------------------
 section("3. PPID: decline and cancel never create a transaction");
 const beforeDecline = await ppidStatus("3515000000000102");
 const decline = citizenClient();
@@ -650,7 +638,6 @@ check(
   `state=${cancelOperation[0]?.state}`,
 );
 
-// ---------------------------------------------------------------------------
 section("4. PPID: duplicate confirm is limited to one transaction");
 const beforeDouble = await ppidStatus("3515000000000104");
 const double = citizenClient();
@@ -691,7 +678,6 @@ check(
   `transactions=${afterDouble.total_items - beforeDouble.total_items}, conflicts=${conflict}`,
 );
 
-// ---------------------------------------------------------------------------
 section("5. Dukcapil: same runtime and review component");
 const dukcapil = citizenClient();
 const dukcapilConversation = await dukcapil.create();
@@ -751,7 +737,6 @@ evidence.scenarios.push({
   ticket: dukcapilTicket,
 });
 
-// ---------------------------------------------------------------------------
 section("6. DPMPTSP: same runtime and review component");
 const dpmptsp = citizenClient();
 const dpmptspConversation = await dpmptsp.create();
@@ -811,7 +796,6 @@ evidence.scenarios.push({
   ticket: dpmptspTicket,
 });
 
-// ---------------------------------------------------------------------------
 section("7. Leave PPID consent and review cards open for visual evidence");
 const visualConsent = citizenClient();
 const visualConsentConversation = await visualConsent.create();
@@ -874,7 +858,6 @@ evidence.scenarios.push({
   operationId: visualSeed.operationId,
 });
 
-// ---------------------------------------------------------------------------
 section("8. Audit trace without document bytes");
 const { rows: auditRows } = await db.query(
   `select event_type, outcome, metadata

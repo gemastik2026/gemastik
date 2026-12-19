@@ -27,7 +27,7 @@ services:
       firecrawl-redis: { condition: service_healthy }
       firecrawl-rabbitmq: { condition: service_healthy }
       firecrawl-postgres: { condition: service_healthy }
-    ports: ["127.0.0.1:3002:3002"]
+    ports: ["127.0.0.1:${FIRECRAWL_HOST_PORT:-3002}:3002"]
     networks: [firecrawl-backend]
     read_only: true
     tmpfs: ["/tmp:size=256m"]

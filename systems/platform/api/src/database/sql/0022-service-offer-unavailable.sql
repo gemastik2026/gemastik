@@ -1,6 +1,3 @@
--- Close only a still-valid pending offer when the second connection probe
--- fails. This never records a citizen rejection, never changes the active
--- service, and never bumps the activation version.
 
 create or replace function public.close_agent_service_offer_unavailable(
   p_conversation_id uuid,

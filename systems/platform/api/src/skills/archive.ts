@@ -184,8 +184,7 @@ function generatedOpenAiYaml(markdown: Uint8Array): Uint8Array | null {
       new TextDecoder("utf-8", { fatal: true }).decode(markdown),
     );
     const name = projection.document.frontmatter.name;
-    // Keep the generated metadata inside the contract enforced by the
-    // validator: display_name <= 64 and short_description 25..64 characters.
+
     const displayName = name.slice(0, 64) || "Skill";
     const shortDescription = `Gunakan Skill ${name} untuk bantuan terarah.`.slice(0, 64);
     return new TextEncoder().encode(

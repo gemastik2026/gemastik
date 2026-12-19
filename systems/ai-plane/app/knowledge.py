@@ -49,12 +49,6 @@ def normalize_query(value: str) -> str:
 
 
 class KnowledgeService:
-    """Server-side planner, cross-space reranker and single synthesizer.
-
-    These routes never open a workspace index. They only process the request
-    body the Platform API sends after it has validated access and evidence.
-    """
-
     def __init__(self, settings, lease_coordinator=None) -> None:
         self.settings = settings
         self.timeout_seconds = settings.query_timeout_seconds
@@ -254,8 +248,6 @@ class KnowledgeService:
                     or not ids
                     or any(not isinstance(item, str) or item not in evidence_ids for item in ids)
                 ):
-                    # An answer that cites outside the final context would leak
-                    # unvalidated content into the citizen response.
                     if isinstance(ids, list) and any(
                         isinstance(item, str) and item not in evidence_ids for item in ids
                     ):

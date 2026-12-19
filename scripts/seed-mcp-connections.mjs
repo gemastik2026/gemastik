@@ -1,14 +1,3 @@
-/**
- * Register and discover institution-owned MCP connections.
- *
- * Ownership is resolved by slug through the platform institutions API and sent
- * explicitly on create. Connections are matched by owner + canonical endpoint,
- * never by display name alone, and the full collection is paginated. Re-running
- * with identical configuration does not create a revision.
- *
- * Publication is opt-in (`--publish` or MCP_SEED_PUBLISH=true) so a routine
- * seed never republishes a connection an admin deliberately withdrew.
- */
 import { API_BASE, env } from "./lib/acceptance-env.mjs";
 import { canonicalMcpEndpoint } from "./lib/mcp-endpoint-identity.mjs";
 

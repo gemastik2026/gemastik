@@ -111,7 +111,7 @@ export type AgentMcpTool = {
   capabilityMetadata: Record<string, unknown>;
   operationClass: OperationClass;
   operationRole: string | null;
-  /** True when only the platform may call the tool (for example reconciliation). */
+
   platformOnly: boolean;
   reviewMetadata: ReviewMetadata | null;
   documentPolicy: DocumentPolicy;
@@ -138,10 +138,6 @@ export function toolName(name: string): string {
   return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
 }
 
-/**
- * Parse the local `gov.gemastik/mcpApp` projection. Only read views are
- * accepted here; form apps are driven by the draft contract.
- */
 function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | null {
   const raw = metadata["gov.gemastik/mcpApp"];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -192,10 +188,6 @@ export class AgentMcpLoader {
     institutionId: string | null,
     connectionIds?: string[],
   ): Promise<AgentMcpConnection[]> {
-    // A global citizen conversation may discover services from every active
-    // institution, but it must never preload every connection. The caller
-    // passes the one connection of the active skill; a missing id yields no
-    // connection rather than a global default.
     if (institutionId === null && !connectionIds) return [];
     const connections = await this.dataSource.query<ConnectionRow[]>(
       `select c.id, c.name, c.endpoint, c.reference_adapter, c.auth_type,
@@ -253,8 +245,7 @@ export class AgentMcpLoader {
         inputSchema: tool.input_schema,
         operationClass,
       });
-      // A tool that does not pass the published contract never enters the
-      // runtime, even if a stored row predates publication validation.
+
       if (issues.length > 0 || operationClass === "unknown") continue;
       const operationRole = readStringMetadata(metadata, "gov.gemastik/operationRole");
       list.push({
@@ -360,9 +351,6 @@ export class AgentMcpLoader {
   }
 
   mcpServer(connection: AgentMcpConnection, allowedNames?: string[]): MCPServer {
-    // Only verified read operations are exposed directly. Draft and
-    // transaction operations are always generated platform tools so the model
-    // cannot bypass the review gate.
     const permitted = new Set(allowedNames ?? connection.readOnlyTools.map((tool) => tool.name));
     const allowed = connection.readOnlyTools
       .map((tool) => tool.name)
@@ -375,9 +363,7 @@ export class AgentMcpLoader {
       toolFilter: createMCPToolStaticFilter({ allowed }),
       requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
     });
-    // The static filter controls the advertised tool list; this guard also
-    // rejects a direct call to a tool that is outside the active revision's
-    // grant before the request reaches the institution.
+
     const callTool = server.callTool.bind(server);
     const callToolResult = server.callToolResult.bind(server);
     const callCounts = new Map<string, number>();
@@ -462,11 +448,6 @@ export class AgentMcpLoader {
     return callTool(connection.secret, this.key, name, args);
   }
 
-  /**
-   * Directly verify the connection and published toolset of a service before
-   * it is offered or activated. No institution tool is executed, and stored
-   * health status is intentionally ignored.
-   */
   async probeService(
     entry: SkillCatalogEntry,
     options: { timeoutMs?: number } = {},
@@ -536,10 +517,6 @@ export class AgentMcpLoader {
   }
 }
 
-/**
- * Apply a skill revision's tool grants to the loaded connections. The same
- * grant map is used for the model-facing MCP servers and for execution guards.
- */
 export function restrictConnectionTools(
   connections: AgentMcpConnection[],
   permissions: Array<{ connectionId: string; toolName: string }>,

@@ -75,9 +75,7 @@ export class OllamaService {
           }
         }
       }
-    } catch {
-      // Fall back to configured default when /api/show is unreachable.
-    }
+    } catch {}
     return this.config.OLLAMA_CONTEXT_LENGTH;
   }
 
@@ -152,9 +150,7 @@ export class OllamaService {
             const delta = parsed.message?.content;
             if (delta) yield delta;
             if (parsed.done) return;
-          } catch {
-            // Ignore malformed partial lines; Ollama emits one JSON per line.
-          }
+          } catch {}
         }
         newline = buffer.indexOf("\n");
       }

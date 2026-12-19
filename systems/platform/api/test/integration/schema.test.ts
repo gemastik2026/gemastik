@@ -167,14 +167,23 @@ describe.skipIf(!url)("database schema invariants", () => {
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public'
           and p.proname = any($1::text[])`,
-      [["decide_agent_service_offer", "create_agent_service_offer"]],
+      [
+        [
+          "decide_agent_service_offer",
+          "create_agent_service_offer",
+          "agent_service_offer_activation_available",
+        ],
+      ],
     );
     const byName = new Map(rows.map((row) => [row.proname, row.definition]));
-    for (const name of ["decide_agent_service_offer", "create_agent_service_offer"]) {
+    expect(byName.get("decide_agent_service_offer")).toContain(
+      "public.agent_service_offer_activation_available(v_offer.id)",
+    );
+    for (const name of ["agent_service_offer_activation_available", "create_agent_service_offer"]) {
       expect(byName.get(name), name).toContain("mcp_skills");
       expect(byName.get(name), name).not.toContain("public.skills");
+      expect(byName.get(name), name).toContain("published_revision");
     }
-    expect(byName.get("decide_agent_service_offer")).toContain("published_revision");
   });
 
   it("keeps every storage bucket private and enforces binding hash shape", async () => {

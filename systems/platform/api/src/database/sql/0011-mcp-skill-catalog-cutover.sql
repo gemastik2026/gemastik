@@ -1,15 +1,3 @@
--- MCP-only skill catalogue cutover.
---
--- MCP is the only source of service skills for the agent runtime. This
--- migration:
---   1. refuses to create or accept an offer that is not backed by the current
---      active MCP skill revision and digest,
---   2. closes pending offers that still point at a local skill package, and
---   3. clears active local package selections while bumping the activation
---      version so old review cards cannot dispatch a transaction.
---
--- Every statement is guarded so running the migration again leaves already
--- handled conversations untouched.
 
 create or replace function public.create_agent_service_offer(
   p_conversation_id uuid,
@@ -161,8 +149,8 @@ begin
     return;
   end if;
 
-  -- An offer without a connection is a retired local package offer. Direct
-  -- approval must reject it even if a stale card is still rendered.
+
+
   if v_offer.connection_id is null then
     update public.agent_service_offers
     set state = 'unavailable', decided_at = now()
@@ -173,9 +161,9 @@ begin
     return;
   end if;
 
-  -- The offered revision must still be the current discovery revision, the
-  -- same connection, and the same digest the citizen saw. The connection must
-  -- also belong to the platform or to the conversation's institution.
+
+
+
   if not exists (
     select 1
     from public.agent_service_offers o
@@ -238,9 +226,9 @@ begin
     and state = 'pending'
     and id <> v_offer.id;
 
-  -- A draft from an earlier activation may be resumed, but its old consent,
-  -- confirmation, and review card are invalidated. The next model turn must
-  -- revalidate and display a fresh review card.
+
+
+
   update public.agent_operations ao
   set activation_version = v_next_version,
       state = 'drafting',
@@ -258,15 +246,12 @@ begin
 end;
 $$;
 
--- Retire pending offers that still target a local skill package.
 update public.agent_service_offers
 set state = 'unavailable',
     decided_at = coalesce(decided_at, now())
 where state = 'pending'
   and connection_id is null;
 
--- A local package selection has no MCP connection. Clear it and bump the
--- activation version so every old review/consent card fails its version check.
 update public.agent_service_sessions
 set active_skill_id = null,
     active_revision_id = null,

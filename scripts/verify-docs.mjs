@@ -14,7 +14,6 @@ for (const dir of manifest.workspaces) {
   packages.set(dir, pkg);
 }
 
-// Gunakan ejaan path dari Git agar perbedaan kapitalisasi juga terdeteksi di Windows.
 const files = new Set(
   execFileSync("git", ["ls-files", "-coz", "--exclude-standard"], {
     cwd: root,

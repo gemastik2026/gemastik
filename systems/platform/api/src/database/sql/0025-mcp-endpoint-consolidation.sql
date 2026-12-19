@@ -1,17 +1,3 @@
--- ---------------------------------------------------------------------------
--- Consolidate the duplicate Dukcapil/Antrean connection and enforce one
--- registration per canonical MCP endpoint globally.
---
--- 1. Align endpoint canonicalization with scripts/lib/mcp-endpoint-identity.mjs.
--- 2. In one transaction, lock related tables, verify and merge the known
---    Dukcapil/Antrean duplicate pair, and abort on any unhandled reference.
--- 3. Require a non-empty endpoint identity and enforce it with a global unique
---    index. The trigger recomputes the identity whenever endpoint or identity
---    is written.
---
--- The migration is executed by TypeORM inside a transaction. Every failure
--- raises an exception so the whole transaction rolls back.
--- ---------------------------------------------------------------------------
 
 create or replace function private.canonical_mcp_endpoint(p_endpoint text)
 returns text
@@ -67,8 +53,6 @@ begin
 end;
 $$;
 
--- Stop writers and wait for active requests before taking the snapshot used
--- by the consolidation checks. Tables are locked in a fixed alphabetical order.
 lock table
   public.agent_form_drafts,
   public.agent_operations,
@@ -117,7 +101,7 @@ declare
   v_source_skill_ids uuid[];
   v_skill_map jsonb;
 begin
-  -- An empty canonical identity can never be registered safely.
+
   select count(*)::integer,
          string_agg(
            c.id::text || ':' || coalesce(i.slug::text, 'platform') || ':' || c.name,
@@ -132,8 +116,8 @@ begin
     raise exception 'MCP_CONSOLIDATION_ABORTED: empty endpoint identity (%)', v_label;
   end if;
 
-  -- Inspect every duplicate endpoint group. Only the exact Dukcapil/Antrean
-  -- pair owned by the dukcapil institution is eligible for consolidation.
+
+
   for v_group in
     with members as (
       select c.id,
@@ -286,7 +270,7 @@ begin
         v_source_id, v_target_id;
     end if;
 
-    -- Compare the complete published tool contracts and effective toggles.
+
     select count(*)::integer
       into v_bad_count
       from (
@@ -324,7 +308,7 @@ begin
         v_source_id, v_target_id;
     end if;
 
-    -- Compare effective tool permissions for the mapped published skills.
+
     select count(*)::integer
       into v_bad_count
       from (
@@ -364,8 +348,8 @@ begin
         v_source_id, v_target_id;
     end if;
 
-    -- These rows would be cascade-deleted through mcp_tools and must not be
-    -- silently lost.
+
+
     if exists (
       select 1
         from public.mcp_document_policy_mappings p
@@ -394,8 +378,8 @@ begin
         v_source_id;
     end if;
 
-    -- Offers, drafts, operations, plans, settings, and workflow snapshots that
-    -- still point at the source are not migrated automatically.
+
+
     select count(*)::integer
       into v_bad_count
       from public.agent_service_offers o
@@ -485,8 +469,8 @@ begin
         v_bad_count;
     end if;
 
-    -- Map every active published source skill to exactly one target skill by
-    -- URI and published digest.
+
+
     create temporary table mcp_skill_mapping_0025 (
       source_skill_id uuid primary key,
       target_skill_id uuid not null,
@@ -854,8 +838,6 @@ begin
 end;
 $$;
 
--- Report collisions produced by the aligned canonicalization before rewriting
--- stored identities. The report contains identifiers, slugs, and names only.
 do $$
 declare
   v_label text;
