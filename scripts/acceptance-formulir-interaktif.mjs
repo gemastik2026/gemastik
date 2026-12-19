@@ -1,13 +1,3 @@
-/**
- * Deterministic acceptance harness for the interactive Gov-Agent form.
- *
- * It drives the public citizen API, seeds only the service activation (the
- * model is not needed for form autosave, submission consent, and dispatch), and
- * dispatches a real PPID transaction through the institution MCP server.
- *
- * Usage (stack already running):
- *   node scripts/acceptance-formulir-interaktif.mjs
- */
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import http from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +16,7 @@ const env = Object.fromEntries(
 const API = process.env.API_BASE ?? "http://localhost:4000/api";
 const ORIGIN = "http://localhost:3000";
 const STAMP = new Date().toISOString().replaceAll(/[:.]/g, "-");
-const EVIDENCE_DIR = `${ROOT}docs/evidence/perbaikan-formulir-${STAMP.slice(0, 10)}`;
+const EVIDENCE_DIR = `${ROOT}test-results/evidence/perbaikan-formulir-${STAMP.slice(0, 10)}`;
 const checks = [];
 const artifacts = {};
 
@@ -163,8 +153,6 @@ async function uploadFormDocument(citizen, conversationId, fieldKey, bytes, disp
 try {
   mkdirSync(EVIDENCE_DIR, { recursive: true });
 
-  // 1. Refresh discovery so the new form metadata from the PPID MCP server is
-  // part of the very revision the platform serves.
   const admin = jar();
   const login = await admin.json("/auth/login", {
     method: "POST",
@@ -240,7 +228,6 @@ try {
   expect(skill.rows[0], "PPID information skill not found");
   artifacts.skill = skill.rows[0];
 
-  // 2. Two citizen conversations. The second one proves server-side ownership.
   const citizen = jar();
   const otherCitizen = jar();
   const conversation = (await citizen.json("/gov-agent/conversations", { method: "POST" })).body;
@@ -279,7 +266,7 @@ try {
   }
 
   console.error("STEP open-draft");
-  // 3. Open the form and verify the standard contract.
+
   const opened = await citizen.json(
     `/gov-agent/conversations/${conversation.conversationId}/drafts`,
     { method: "POST" },
@@ -339,7 +326,6 @@ try {
     documents: draft.definition.documents.length,
   });
 
-  // 4. Save, replay, stale-tab conflict, and ownership.
   const patch = (input) =>
     citizen.json(
       `/gov-agent/conversations/${conversation.conversationId}/drafts/${draft.draftId}`,
@@ -405,7 +391,7 @@ try {
   });
 
   console.error("STEP documents");
-  // 5. Separate requirement document queue with a specific read consent.
+
   const textDocument = Buffer.from(
     `KARTU TANDA PENDUDUK (sintetis)\nNama: Budi Santoso\nNIK: 3520010101010001\n`,
     "utf8",
@@ -491,7 +477,7 @@ try {
   });
 
   console.error("STEP fill-and-submit");
-  // 6. Fill the draft, validate it, then submit directly from the form.
+
   const suffix = String(randomInt(100_000, 999_999));
   const nik = `3520${String(randomInt(10_000_000, 99_999_999))}${suffix.slice(0, 4)}`.slice(0, 16);
   const values = {
@@ -593,7 +579,7 @@ try {
   });
 
   console.error("STEP app");
-  // 8. MCP Apps host: fetch the sandboxed UI resource for the next active draft.
+
   const reopened = await citizen.json(
     `/gov-agent/conversations/${conversation.conversationId}/drafts`,
     { method: "POST" },
@@ -615,7 +601,6 @@ try {
     draftId: reopened.body.draftId,
   });
 
-  // 9. Per-service pilot switches are independent.
   await db.query(
     `insert into public.agent_service_form_settings (skill_id, forms_enabled, ai_enabled, mcp_apps_enabled)
      values ($1, false, true, true)

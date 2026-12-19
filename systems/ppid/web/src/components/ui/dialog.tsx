@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/dialog.tsx
- * Deskripsi: Komponen Dialog untuk menampilkan konten modal.
- */
 "use client";
 
 import * as React from "react";

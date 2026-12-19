@@ -1,8 +1,3 @@
--- Reviewers can edit the Markdown that will be indexed for a scrape result.
--- The edited document is stored as a dedicated artifact so the original
--- scrape Markdown stays available through the existing download endpoint.
--- The result's normalized checksum becomes the version checksum used to
--- detect concurrent edits and to verify the artifact during indexing.
 
 alter table public.web_scrape_result_artifacts
   drop constraint if exists web_scrape_result_artifacts_format_check;

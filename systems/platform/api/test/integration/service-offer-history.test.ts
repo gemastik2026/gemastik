@@ -349,13 +349,10 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       [created.id],
     );
     expect(rows[0].state).toBe("expired");
-    expect(new Date(rows[0].decided_at).getTime()).toBe(
-      new Date(rows[0].expires_at).getTime(),
-    );
+    expect(new Date(rows[0].decided_at).getTime()).toBe(new Date(rows[0].expires_at).getTime());
   });
 
   it("validates ownership, keeps one decision, and preserves it when the reply turn fails", async () => {
-    // The creator turn for the offer must have completed: use a fresh committed turn.
     const creatorTurnId = await beginTurn(ids.otherConversation, 0, "creator-turn-1");
     const offer = await createOffer({
       conversationId: ids.otherConversation,
@@ -456,7 +453,6 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
     );
     expect(failed[0]).toEqual({ state: "unavailable", activation_failed: true });
 
-    // A pending offer is retired when the connection publication changes.
     const pubTurnId = await beginTurn(ids.conversation, 3, "publication-turn");
     const pending = await createOffer({
       conversationId: ids.conversation,

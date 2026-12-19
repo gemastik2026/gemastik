@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORM_APP_HTML } from "../src/ui-generated.js";
+import { FORM_APP_HTML, STATUS_APP_HTML } from "../src/ui-generated.js";
 
 describe("shared form app UI", () => {
   it("does not render a duplicate document summary inside the form app", () => {
@@ -20,5 +20,13 @@ describe("shared form app UI", () => {
     }
     expect(FORM_APP_HTML).toContain("aria-invalid");
     expect(FORM_APP_HTML).toContain("aria-describedby");
+  });
+
+  it("wires SDK lifecycle listeners and teardown handlers", () => {
+    expect(FORM_APP_HTML).toContain("addEventListener(`toolinput`");
+    for (const html of [FORM_APP_HTML, STATUS_APP_HTML]) {
+      expect(html).toContain("addEventListener(`toolresult`");
+      expect(html).toContain(".onteardown=");
+    }
   });
 });

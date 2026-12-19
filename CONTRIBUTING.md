@@ -14,10 +14,43 @@ Pada checkout baru, pasang dependensi dari lockfile dan kompilasi
 ```sh
 npm ci --legacy-peer-deps --include=optional
 npm run build --workspace @gemastik/mcp-apps
+python -m pip install -r scripts/requirements-quality.in
 ```
 
 `npm ci` mengganti instalasi `node_modules`. Untuk menjalankan aplikasi
 dengan Docker, lihat [mulai cepat](README.md#mulai-cepat-untuk-pengembangan).
+
+## Kebijakan kode dan pemeriksaan CI
+
+Source, skrip, migrasi, konfigurasi, tes, fixture, mock, dan kode generator
+yang dikomit harus bebas komentar dokumentatif serta suppression lint,
+typing, format, dan coverage. Letakkan alasan desain pada dokumentasi Markdown
+dan gunakan identifier serta struktur program yang menjelaskan perilaku.
+Shebang serta direktif eksekusi yang diperlukan diperiksa berdasarkan
+format dan posisinya.
+
+Jalankan pemeriksaan berikut sebelum mengirim perubahan.
+
+```sh
+npm run verify:comments
+npm run test:comments
+npm run verify
+```
+
+GitHub mewajibkan pemeriksaan dan PR. Review kode bersifat opsional. Perubahan file
+yang dilindungi, seperti konfigurasi lint, manifest, lockfile, skrip quality
+dan suite tes, diperiksa secara independen oleh maintainer sebelum tag
+`quality-approved/<SHA>` dibuat. Tag persetujuan menunjuk SHA kandidat secara
+tepat dan tidak dapat diubah. Persetujuan tidak boleh menurunkan severity,
+cakupan pemeriksaan, atau tingkat typing. Jalankan
+`node scripts/verify-quality-policy.mjs <SHA-dasar> <SHA-kandidat>`
+untuk membandingkan konfigurasi efektif dan masukan terlindungi.
+
+GitHub Free membatasi sumber status CI standar ke GitHub Actions, sedangkan
+status `trusted-quality-policy` dapat dibuat oleh pemegang izin tulis. Untuk PR
+pertama, maintainer memeriksa SHA, tag dan identitas pembuat status. PR berikutnya
+menjalankan pemeriksaan masukan terlindungi dari revisi dasar tepercaya melalui
+`pull_request_target`. Perubahan masukan terlindungi memerlukan tag admin.
 
 ## Memilih pemeriksaan
 

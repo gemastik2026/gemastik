@@ -48,20 +48,12 @@ DOCUMENT_KEY_FILE = re.compile(r"^(?P<key>[a-f0-9]{64})(?:$|[.\[])")
 
 
 def document_key_from_path(raw: object) -> str | None:
-    """Return only the opaque document key an ingested chunk points to.
-
-    LightRAG chunk metadata stores the original upload path. Graph summaries are
-    deliberately ignored here: a citizen answer may only use raw chunks whose
-    origin can be matched to a document key in the caller's manifest.
-    """
     name = Path(str(raw or "")).name
     match = DOCUMENT_KEY_FILE.fullmatch(name) or DOCUMENT_KEY_FILE.match(name)
     return match.group("key") if match else None
 
 
 class RetrieveService:
-    """Return raw, traceable document chunks without generating an answer."""
-
     def __init__(self, timeout_seconds: int) -> None:
         self.timeout_seconds = timeout_seconds
 
@@ -93,9 +85,6 @@ class RetrieveService:
         if not isinstance(raw_chunks, list):
             raise DependencyFailure("DEPENDENCY_UNAVAILABLE")
         if len(raw_chunks) < 2:
-            # Mixed mode uses an LLM keyword pass and can intermittently
-            # return no chunks for a title-shaped query. A deterministic
-            # vector-only pass keeps exact document titles reachable.
             try:
                 naive = await rag.aquery_data(
                     request.query,
@@ -127,8 +116,6 @@ class RetrieveService:
             document_key = document_key_from_path(item.get("file_path"))
             text = item.get("content")
             if document_key is None or not isinstance(text, str) or not text.strip():
-                # Unverifiable graph summaries and metadata-only rows never
-                # reach the platform.
                 dropped += 1
                 continue
             chunk_id = str(item.get("chunk_id") or "")

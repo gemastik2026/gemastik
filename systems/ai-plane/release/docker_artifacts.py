@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""AI-plane Docker artifact management CLI."""
 
 import argparse
 import json
@@ -384,8 +383,6 @@ def cmd_cleanup_plan(args: argparse.Namespace) -> None:
     else:
         all_releases = set()
 
-    # remote-release.sh creates the current symlink at $root/current,
-    # not inside the releases directory.
     current_symlink = releases_path.parent / "current"
     active_release = ""
     if current_symlink.is_symlink():

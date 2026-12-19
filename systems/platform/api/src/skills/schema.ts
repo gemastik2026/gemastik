@@ -26,8 +26,7 @@ export const skillDescriptionSchema = z
 
 export const skillInstructionsSchema = z
   .string()
-  // Agent Skills does not impose the old six-thousand-character ceiling.
-  // Package validation still bounds the value by the per-file limit.
+
   .max(SKILL_PACKAGE_LIMITS.maxFileBytes, "Instruksi Skill melebihi batas ukuran file.");
 
 export const normalizedSkillPathSchema = z
@@ -70,8 +69,7 @@ export const skillPackageFileSchema = z
 export const skillCommitInputSchema = z.object({
   agentId: z.uuid(),
   skillId: z.uuid().nullable(),
-  // Creation has no existing Skill row and therefore uses lock version 0;
-  // edits use the persisted positive lock version.
+
   expectedLockVersion: z.number().int().nonnegative(),
   source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
   modelName: z.literal(GENERATION_MODEL).nullable(),

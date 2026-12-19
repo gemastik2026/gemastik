@@ -32,21 +32,20 @@ export function useScrapeJobPolling(input: {
     jobIdRef.current = jobId;
   }, [jobId]);
 
-  const [view, setView] = useState<ScrapeJobDetailView | null>(initial);
   const initialId = initial?.id ?? null;
-  useEffect(() => {
-    // A route change replaces the server snapshot used as the polling base.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setView(initial);
-    // The snapshot object is recreated by the server component on every render;
-    // keying on its identity would clobber in-flight polling state.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialId, jobId]);
+  const resetKey = `${jobId ?? ""}:${initialId ?? ""}`;
+  const [viewState, setViewState] = useState<{
+    key: string;
+    view: ScrapeJobDetailView | null;
+    pollingData: ScrapeJobDetailView | null;
+  }>({ key: resetKey, view: initial, pollingData: null });
+  const view = viewState.key === resetKey ? viewState.view : initial;
 
   const enabled = jobId !== null && view !== null && ACTIVE_JOB_STATES.has(view.state);
 
   const polling = useVisibilityPolling<ScrapeJobDetailView>({
     enabled,
+    resetKey,
     fetcher: useCallback(
       async (signal) => {
         const currentJobId = jobIdRef.current;
@@ -64,13 +63,19 @@ export function useScrapeJobPolling(input: {
     delaysMs: POLL_DELAYS_MS,
   });
 
-  useEffect(() => {
-    if (polling.data !== null && polling.data.id === jobId) {
-      // This state mirrors the async polling subscription result.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setView(polling.data);
-    }
-  }, [polling.data, jobId]);
+  if (viewState.key !== resetKey) {
+    setViewState({ key: resetKey, view: initial, pollingData: polling.data });
+  } else if (polling.data !== viewState.pollingData) {
+    setViewState({
+      key: resetKey,
+      view: polling.data !== null && polling.data.id === jobId ? polling.data : viewState.view,
+      pollingData: polling.data,
+    });
+  }
 
-  return { data: view, error: polling.error, refresh: polling.refresh };
+  return {
+    data: viewState.key === resetKey ? viewState.view : initial,
+    error: polling.error,
+    refresh: polling.refresh,
+  };
 }

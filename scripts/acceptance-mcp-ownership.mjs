@@ -1,18 +1,10 @@
-/**
- * Acceptance for multi-MCP ownership, publication and runtime isolation.
- *
- * Run against a provisioned stack after `seed-mcp-connections.mjs --publish`.
- * The script uses API calls for behavior, PostgreSQL only for read-only
- * inventory plus a session/offer fixture, and two local MCP servers with call
- * counters for the zero-cross-call proof.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, env } from "./lib/acceptance-env.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}docs/evidence/mcp-ownership-2026-12-14`;
+const EVIDENCE = `${ROOT}test-results/evidence/mcp-ownership-2026-12-14`;
 mkdirSync(EVIDENCE, { recursive: true });
 
 let fixtureProcess = null;
@@ -20,9 +12,7 @@ async function ensureFixtures() {
   try {
     await fetch("http://127.0.0.1:9101/__counts", { signal: AbortSignal.timeout(1000) });
     return;
-  } catch {
-    // start below
-  }
+  } catch {}
   fixtureProcess = spawn(process.execPath, [`${ROOT}scripts/mcp-ownership-fixtures.mjs`], {
     stdio: "ignore",
   });
@@ -31,9 +21,7 @@ async function ensureFixtures() {
     try {
       await fetch("http://127.0.0.1:9101/__counts", { signal: AbortSignal.timeout(1000) });
       return;
-    } catch {
-      // retry
-    }
+    } catch {}
   }
   throw new Error("MCP fixture servers did not start on ports 9101/9102");
 }
@@ -298,7 +286,6 @@ try {
   const crossDelete = await remove(dukcapil, dukcapilWorkspaceBase, ppidConnection.id);
   record("A06", "B tidak bisa menghapus koneksi A", crossDelete.status === 404);
 
-  // A04: same endpoint cannot be registered by another institution.
   const endpointConflictResponse = await dpmptsp.request("/workspaces/dpmptsp/mcp/connections", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -321,7 +308,6 @@ try {
     endpointConflict,
   );
 
-  // A04: the same owner cannot register an equivalent canonical endpoint either.
   const sameOwnerConflictResponse = await dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -341,7 +327,6 @@ try {
     { status: sameOwnerConflictResponse.status, error: sameOwnerConflictBody.error },
   );
 
-  // A04: same name with different casing inside one institution is rejected.
   const nameConflictResponse = await dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -360,7 +345,6 @@ try {
     nameConflict,
   );
 
-  // A04: editing an owned connection keeps the same endpoint valid.
   const editableName = `Fixture Edit ${Date.now()}`;
   const editable = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: editableName,
@@ -389,7 +373,6 @@ try {
   const editableIndex = created.findIndex(([, id]) => id === editableConnection.id);
   if (editableIndex >= 0) created.splice(editableIndex, 1);
 
-  // A04: two concurrent registrations of the same new endpoint yield one connection.
   const concurrentEndpoint = "http://host.docker.internal:9104/mcp";
   const concurrentPrefix = `Serentak ${Date.now()}`;
   const concurrentResponses = await Promise.all(
@@ -436,7 +419,6 @@ try {
     if (concurrentIndex >= 0) created.splice(concurrentIndex, 1);
   }
 
-  // A05: draft, publish, withdraw, republish (fixture server A).
   resetCounters();
   const fixtureA = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: `Fixture A ${Date.now()}`,
@@ -495,7 +477,6 @@ try {
     afterRepublish.some((entry) => entry.id === publishedSkillId),
   );
 
-  // A07: same tool/skill names on two connections, exact server dispatch only.
   const fixtureB = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: `Fixture B ${Date.now()}`,
     endpoint: "http://host.docker.internal:9102/mcp",
@@ -593,7 +574,6 @@ try {
     },
   );
 
-  // A08: failed discovery never replaces the last published catalog; stale tab conflict.
   const broken = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: `Fixture Gagal ${Date.now()}`,
     endpoint: "http://host.docker.internal:9/mcp",
@@ -636,7 +616,6 @@ try {
     status: stalePublish.status,
   });
 
-  // A09: withdraw while a session and a pending offer are open.
   const sessionConversation = await citizenConversation();
   const skillA = detailA.skills[0];
   await db.query(
@@ -687,7 +666,6 @@ try {
     { offer: afterWithdrawOffer.rows[0].state, session: afterWithdrawSession.rows[0] },
   );
 
-  // A06 zero cross-call proof for a forbidden connection/tool.
   resetCounters();
   const foreignCall = await dukcapil.request(
     `${dukcapilWorkspaceBase}/connections/${ppidConnection.id}/tools/${toolA.id}/test`,
@@ -705,7 +683,6 @@ try {
     { status: foreignCall.status, counts: afterForeign },
   );
 
-  // A10: global citizen can search published services from both institutions.
   const globalServices = await serviceSearch(citizen, "status");
   record(
     "A10",
@@ -714,7 +691,6 @@ try {
     { institutions: [...new Set(globalServices.map((entry) => entry.institution))] },
   );
 
-  // A11: missing/foreign context never escalates to global or foreign access.
   const anonymous = client();
   const anonymousWorkspace = await anonymous.request(
     "/workspaces/dukcapil/mcp/collection?mode=numbered&page=1&pageSize=10",
@@ -736,7 +712,6 @@ try {
     { status: emptyWorkspace.status },
   );
 
-  // Browser evidence for both workspaces.
   const playwrightModule =
     process.env.PLAYWRIGHT_MODULE ??
     "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";
@@ -769,7 +744,6 @@ try {
     browserEvidence.push({ error: String(error) });
   }
 
-  // Clean up fixture connections, but keep seeded real connections.
   for (const [slug, id] of created.reverse()) {
     await remove(dukcapil, `/workspaces/${slug}/mcp`, id).catch(() => undefined);
   }

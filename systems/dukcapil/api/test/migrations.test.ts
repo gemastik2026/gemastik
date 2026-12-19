@@ -217,7 +217,6 @@ describe("Dukcapil SQLite migrations", () => {
       first = null;
     }
 
-    // Restart against the same database and document volume.
     const restarted = await createTestApp({ databaseUrl, documentDir, root });
     try {
       const loggedIn = await login(restarted.app);

@@ -106,9 +106,6 @@ def runtime_client(test_settings, fake_runtime):
     return app
 
 
-# --- Direct probe tests ---
-
-
 @pytest.mark.asyncio
 async def test_probe_postgres_healthy(mock_pool):
     assert await probe_postgres(mock_pool) is True
@@ -200,9 +197,6 @@ async def test_probe_dependencies_reranker_unhealthy(mock_http, test_settings, m
     assert result["pipeline_profile"] == "healthy"
 
 
-# --- Readiness API tests ---
-
-
 def _reranker_fail(url: str, **kwargs: object):
     if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
         raise httpx.RequestError("reranker down")
@@ -287,9 +281,6 @@ def test_readiness_digest_mismatch(runtime_client, test_settings):
         response = client.get("/ready", headers=headers)
     assert response.status_code == 503
     assert response.json()["status"] == "not_ready"
-
-
-# --- Telemetry tests ---
 
 
 def test_workspace_fingerprint():

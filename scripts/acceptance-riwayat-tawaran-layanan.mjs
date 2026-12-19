@@ -1,17 +1,9 @@
-/**
- * Browser, API, and database acceptance for service-offer card history.
- *
- * Seeds deterministic conversations against the running test stack, then
- * verifies desktop and 320px behavior, refresh persistence, decision
- * synchronization, reconciliation, and access boundaries while writing
- * sanitized evidence to docs/evidence/riwayat-tawaran-layanan.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL } from "./lib/acceptance-env.mjs";
 
-const EVIDENCE = `${ROOT_URL}docs/evidence/riwayat-tawaran-layanan`;
+const EVIDENCE = `${ROOT_URL}test-results/evidence/riwayat-tawaran-layanan`;
 const PLAYWRIGHT =
   process.env.PLAYWRIGHT_MODULE ??
   "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";
@@ -394,7 +386,6 @@ const browser = await chromium.launch({ headless: true });
 try {
   mkdirSync(EVIDENCE, { recursive: true });
 
-  // A. Approve, follow-up message, reload, and API/DB parity.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -524,7 +515,6 @@ try {
     await context.close();
   }
 
-  // B. 320px layout, long names, keyboard detail toggle, and rejection.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -637,7 +627,6 @@ try {
     await context.close();
   }
 
-  // C. Reject a switching offer and keep the previous active service.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -691,7 +680,6 @@ try {
     await context.close();
   }
 
-  // D. Send a message while offer pending, then reload.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -743,7 +731,6 @@ try {
     await context.close();
   }
 
-  // E. Final statuses, reconciliation of expired pending, and ended history.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -857,7 +844,6 @@ try {
     await context.close();
   }
 
-  // F. Double click, two tabs, and lost response after commit.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -934,7 +920,6 @@ try {
     await contextB.close();
   }
 
-  // G. Network lost before commit allows retry after server confirms pending.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -994,7 +979,6 @@ try {
     await context.close();
   }
 
-  // H. Automatic expiry with simulated browser time.
   {
     const data = await createConversation();
     const conversationId = data.conversation.conversationId;
@@ -1070,7 +1054,6 @@ try {
     await context.close();
   }
 
-  // I. Access boundary across citizen sessions.
   {
     const owner = await createConversation();
     const other = await createConversation();

@@ -12,10 +12,10 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  useSidebar,
 } from "@/components/ui/sidebar";
+import { useSidebar } from "@/components/ui/sidebar-context";
 import { SheetClose } from "@/components/ui/sheet";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { isSidebarLinkActive, sidebarLinks, type SidebarLinkIcon } from "@/lib/sidebarData";
 import { cn } from "@/lib/utils";
 

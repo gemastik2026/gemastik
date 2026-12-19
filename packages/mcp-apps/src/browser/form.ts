@@ -296,15 +296,19 @@ function applyState(payload: HostState | undefined): void {
   focusFirstError();
 }
 
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- ext-apps still supports setters; the app is removed with its iframe.
-app.ontoolinput = (params) => {
+app.addEventListener("toolinput", (params) => {
   const payload = (params.arguments ?? {}) as { revision?: unknown };
   if (typeof payload.revision === "number") revision = payload.revision;
-};
+});
 
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- ext-apps still supports setters; the app is removed with its iframe.
-app.ontoolresult = (params) => {
+app.addEventListener("toolresult", (params) => {
   applyState(params.structuredContent as HostState | undefined);
+});
+
+app.onteardown = () => {
+  dirty.clear();
+  saving.clear();
+  return {};
 };
 
 app.oncalltool = async (params) => {

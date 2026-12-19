@@ -15,11 +15,6 @@ function parseUrl(value: string, base?: string): URL | null {
   }
 }
 
-/**
- * Identifies PPID binary download endpoints without needing Firecrawl to
- * inspect the response. This is intentionally limited to the canonical PPID
- * host and HTTPS because these URLs are handed to the raw asset fetcher.
- */
 export function isPpidDownloadAssetUrl(candidateUrl: string): boolean {
   const candidate = parseUrl(candidateUrl);
   if (!candidate || candidate.protocol !== "https:" || candidate.hostname !== PPID_HOST)
@@ -30,12 +25,6 @@ export function isPpidDownloadAssetUrl(candidateUrl: string): boolean {
   );
 }
 
-/**
- * The PPID document index pages expose binary download links, but the
- * self-hosted Firecrawl crawl endpoint can remain in `scraping` without
- * producing its first page. These sources use one bounded page scrape for
- * link discovery; the worker still fetches every binary link directly.
- */
 export function isPpidDocumentListingSourceUrl(sourceUrl: string): boolean {
   const source = parseUrl(sourceUrl);
   if (!source || source.protocol !== "https:" || source.hostname !== PPID_HOST) return false;
@@ -43,11 +32,6 @@ export function isPpidDocumentListingSourceUrl(sourceUrl: string): boolean {
   return path === PPID_LIST_PATH || path === PPID_REGULASI_PATH;
 }
 
-/**
- * Firecrawl may discover document links from a listing page, but it must not
- * request those links itself. The worker fetches them as bytes and forwards
- * them to MinerU instead.
- */
 export function ppidDocumentExcludePaths(sourceUrl: string): string[] {
   const source = parseUrl(sourceUrl);
   if (!source || source.protocol !== "https:" || source.hostname !== PPID_HOST) return [];

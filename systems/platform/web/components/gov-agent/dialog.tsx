@@ -180,8 +180,7 @@ export function GovAgentDialog({
       .map((message) => message.id),
   );
   const promptCardAlreadyRendered =
-    conversation?.prompt?.kind === "service_offer" &&
-    offerCardIds.has(conversation.prompt.offerId);
+    conversation?.prompt?.kind === "service_offer" && offerCardIds.has(conversation.prompt.offerId);
   const readyAttachmentIds = getReadyAttachmentIds(attachments);
   const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
   const hasReadyAttachment = readyAttachmentIds.length > 0;

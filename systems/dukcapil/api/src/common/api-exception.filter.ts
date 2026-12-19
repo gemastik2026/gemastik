@@ -1,10 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from "@nestjs/common";
 import type { Response } from "express";
 
-/**
- * Keeps the FastAPI error envelope (`{"detail": ...}`) that the React admin
- * workspace and the MCP client already parse.
- */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {

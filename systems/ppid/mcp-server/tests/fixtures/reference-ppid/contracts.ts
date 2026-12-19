@@ -28,7 +28,6 @@ export function ppidToolEnvelope<T>(dataSchema: z.ZodType<T>) {
   ]);
 }
 
-// Lookup Status
 export const lookupStatusInputSchema = z.union([
   z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
   z
@@ -63,7 +62,6 @@ export const lookupStatusResultSchema = z
   .strict();
 export const lookupStatusEnvelopeSchema = ppidToolEnvelope(lookupStatusResultSchema);
 
-// Validate Information Request
 export const validateInformationRequestInputSchema = z
   .object({
     nama_lengkap: z.string(),
@@ -88,7 +86,6 @@ export const validateResultSchema = z
 
 export const validateEnvelopeSchema = ppidToolEnvelope(validateResultSchema);
 
-// Create Information Request
 export const createInformationRequestInputSchema = validateInformationRequestInputSchema.extend({
   idempotency_key: z.uuid(),
 });
@@ -102,7 +99,6 @@ export const createResultSchema = z
 
 export const createEnvelopeSchema = ppidToolEnvelope(createResultSchema);
 
-// Reconcile
 export const reconcileInputSchema = z
   .object({
     ticket_number: z.string(),
@@ -111,7 +107,6 @@ export const reconcileInputSchema = z
 
 export const reconcileEnvelopeSchema = ppidToolEnvelope(z.array(permohonanInfoSchema));
 
-// Type exports
 export type PermohonanInfo = z.infer<typeof permohonanInfoSchema>;
 export type LookupStatusInput = z.infer<typeof lookupStatusInputSchema>;
 export type ValidateInformationRequestInput = z.infer<typeof validateInformationRequestInputSchema>;

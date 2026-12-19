@@ -1,4 +1,3 @@
-# Build and test the shared MCP Apps workspace in isolation.
 FROM node:22-bookworm-slim AS dependencies
 
 WORKDIR /usr/src/app

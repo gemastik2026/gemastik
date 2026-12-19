@@ -164,10 +164,6 @@ describe("resolveAccessPolicy", () => {
     expect(b.mode).toBe("staff_handoff");
   });
 
-  // Unit-level representation of deactivation: an empty policy array means no
-  // policies apply, so resolveAccessPolicy yields staff_handoff/deny defaults.
-  // The actual DB-level deactivation (institution status → inactive) is tested
-  // in security-boundaries.test.ts:104-116.
   it("returns the deny/staff_handoff safe default after simulated deactivation (no applicable policies)", () => {
     const adminWritePolicy = resolveAccessPolicy([], "agent.update");
     expect(adminWritePolicy.fallback).toBe("deny");
