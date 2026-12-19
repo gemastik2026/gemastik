@@ -13,7 +13,6 @@ FROM dependencies AS runtime-deps
 RUN --mount=type=cache,target=/root/.npm \
     npm prune --workspace @gemastik/dukcapil-api --omit=dev --legacy-peer-deps --no-audit --no-fund
 
-# TypeORM resolves the workspace's pinned SQLite driver from the root.
 RUN mv systems/dukcapil/api/node_modules/better-sqlite3 node_modules/better-sqlite3
 
 FROM dependencies AS base

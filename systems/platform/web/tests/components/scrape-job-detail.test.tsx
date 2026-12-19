@@ -351,4 +351,25 @@ describe("ScrapeJobDetail", () => {
     await user.click(button);
     expect(screen.queryByLabelText("Preview")).not.toBeInTheDocument();
   });
+
+  it("replaces the local action state when the parent supplies a new job snapshot", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(okResponse(makeJob({ state: "retrying", allowedActions: ["cancel"] }))),
+    );
+    const { rerender } = render(<ScrapeJobDetail institutionSlug="acme" job={failedJob()} />);
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled();
+    });
+    expect(await screen.findByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    rerender(
+      <ScrapeJobDetail
+        institutionSlug="acme"
+        job={makeJob({ state: "needs_review", allowedActions: ["review", "fail"] })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  });
 });

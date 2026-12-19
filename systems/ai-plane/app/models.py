@@ -23,15 +23,6 @@ OPAQUE_REFERENCE = re.compile(r"^([a-f0-9]{64})(?:\.\[[^\]]+\])?(?:\.[A-Za-z0-9]
 
 
 def storage_workspace_name(workspace: str) -> str:
-    """Map the public opaque key to an AGE-safe internal workspace name.
-
-    LightRAG appends ``_chunk_entity_relation`` to its workspace when it
-    creates an Apache AGE graph. A public key is intentionally 64 characters,
-    which exceeds PostgreSQL's 63-byte identifier limit after that suffix is
-    added. A prefixed 128-bit digest keeps the name deterministic, starts with
-    a letter, and preserves tenant isolation without exposing the public key in
-    database identifiers.
-    """
     return "w_" + hashlib.sha256(workspace.encode("ascii")).hexdigest()[:32]
 
 
@@ -69,9 +60,6 @@ def ollama_role(
         enable_cot: bool,
         **kwargs: Any,
     ) -> str | AsyncIterator[str]:
-        # LightRAG supplies llm_model_kwargs to role callbacks as well. The
-        # adapter owns the internal Ollama endpoint, so avoid forwarding a
-        # duplicate ``host`` keyword to its client.
         kwargs.pop("host", None)
         options = dict(kwargs.pop("options", {}))
         options.update({"num_ctx": num_ctx, "temperature": 0.1})
@@ -166,13 +154,6 @@ async def validated_vllm_rerank(
 
 
 def enforce_postgres_age_compat() -> None:
-    """Ignore Apache AGE's duplicate-graph SQLSTATE during pool setup.
-
-    LightRAG treats a pre-existing graph as normal, but its pinned client only
-    catches a subset of duplicate errors. PostgreSQL reports ``42P06`` for
-    an existing AGE graph, so each new pooled connection otherwise retries
-    unnecessarily and can interrupt document indexing.
-    """
     from lightrag.kg.postgres_impl import PostgreSQLDB
 
     current = PostgreSQLDB.configure_age
@@ -187,12 +168,11 @@ def enforce_postgres_age_compat() -> None:
                 return
             raise
 
-    configure_age._gemastik_duplicate_graph_compatible = True  # type: ignore[attr-defined]
+    setattr(configure_age, "_gemastik_duplicate_graph_compatible", True)
     PostgreSQLDB.configure_age = staticmethod(configure_age)
 
 
 def configure_mineru_environment(settings: Settings) -> None:
-    """Keep the patched LightRAG MinerU client aligned with adapter settings."""
     os.environ.pop("MINERU_HYBRID_EFFORT", None)
     os.environ.pop("MINERU_LOCAL_SERVER_URL", None)
     os.environ.update(
@@ -266,11 +246,6 @@ def create_lightrag(
         llm_model_kwargs={"host": host, "options": {"num_ctx": 8192}},
         role_llm_configs=role_configs,
         embedding_func=embedding,
-        # A scanned document can yield hundreds of entities and relations.
-        # Sending those embeddings one at a time turns the graph-merge stage
-        # into a multi-minute serial queue even after OCR has completed.
-        # Keep the same embedding model and graph semantics, but batch writes
-        # so the local embedding server can use the available GPU efficiently.
         embedding_batch_num=32,
         embedding_func_max_async=4,
         rerank_model_func=validated_vllm_rerank,
@@ -280,8 +255,6 @@ def create_lightrag(
         entity_extract_max_gleaning=0,
         entity_extract_max_records=40,
         entity_extract_max_entities=20,
-        # MinerU marks figures that need semantic interpretation in its parsed
-        # output. LightRAG must run the configured VLM role for those sources.
         vlm_process_enable=settings.vlm_process_enable,
         max_parallel_insert=1,
         max_parallel_parse_mineru=1,

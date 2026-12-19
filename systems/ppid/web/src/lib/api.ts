@@ -30,9 +30,7 @@ async function getErrorMessage(response: Response): Promise<string> {
       if (messages.length > 0) return messages.join("; ");
     }
     if (data.message) return data.message;
-  } catch {
-    // Respons error tidak selalu berupa JSON.
-  }
+  } catch {}
 
   if (response.status === 401) return "Sesi Anda berakhir. Silakan masuk kembali.";
   if (response.status === 403) return "Anda tidak memiliki akses ke tindakan ini.";

@@ -32,17 +32,11 @@ export type SkillCatalogEntry = {
   digest: string;
   revision: number;
   institutionName: string;
-  /** Public operational facts separated from instructions and tool grants. */
+
   publicFacts: Record<string, unknown>;
   tools: SkillToolPermission[];
 };
 
-/**
- * Single public projection returned by both list_services and search_services.
- * Resource URIs, internal instructions, revisions and tool names stay
- * server-side. Connection identity stays visible so same-named services from
- * two connections can be distinguished.
- */
 export type SkillSearchResult = {
   id: string;
   name: string;
@@ -133,11 +127,6 @@ const SEARCH_STOPWORDS = new Set([
   "yang",
 ]);
 
-/**
- * Split a citizen query into searchable words. Indonesian filler words are
- * dropped only when other words remain, so a query such as "status" still
- * produces a usable token.
- */
 export function searchTokens(query: string): string[] {
   const normalized = query
     .toLowerCase()
@@ -155,12 +144,6 @@ function likePattern(word: string): string {
   return `%${word.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
-/**
- * Rank a candidate by whole-phrase matches first and individual words second.
- * Name matches win over description matches so a citizen typing "KTP hilang"
- * reaches KTP Elektronik, while "cek KTP sudah jadi belum" reaches the status
- * skill because that description carries more of the intent words.
- */
 export function relevanceScore(input: {
   query: string;
   tokens: string[];
@@ -188,10 +171,6 @@ export function relevanceScore(input: {
   return score;
 }
 
-/**
- * True when the citizen's message mentions the service name as a whole word,
- * e.g. "melalui Fixture A" names "Fixture A" but not "Fixtures".
- */
 export function messageNamesService(message: string | undefined, serviceName: string): boolean {
   const text = message?.trim().toLowerCase() ?? "";
   const name = serviceName.trim().toLowerCase();
@@ -200,8 +179,6 @@ export function messageNamesService(message: string | undefined, serviceName: st
   return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
 }
 
-/** Put explicitly named services first and never drop them, even when the
- * caller asked for a smaller page. */
 export function mergeNamedServices(
   results: SkillSearchResult[],
   named: SkillSearchResult[],
@@ -225,15 +202,6 @@ export class SkillRuntimeLoader {
     private readonly storage: StorageService,
   ) {}
 
-  /**
-   * Search only public MCP skill metadata. The full instructions, resource
-   * URIs, connection identity, and tool grants are never selected here.
-   *
-   * The SQL filter admits any word match without applying the requested limit,
-   * then this method ranks candidates by whole phrase and word relevance. A
-   * limit applied before ranking would hide the status skill behind an
-   * application skill whose name also contains "KTP".
-   */
   async search(input: {
     agentId: string;
     institutionId: string | null;
@@ -297,10 +265,6 @@ export class SkillRuntimeLoader {
       .map(({ row }) => publicProjection(row));
   }
 
-  /**
-   * List every servable public service with stable keyset pagination. The
-   * caller must only claim "all services" after following nextCursor to null.
-   */
   async list(input: {
     agentId: string;
     institutionId: string | null;
@@ -344,11 +308,6 @@ export class SkillRuntimeLoader {
     };
   }
 
-  /**
-   * Load exactly one active MCP skill revision. This is the only method the
-   * conversation runtime uses to obtain instructions, resources, or tool
-   * grants. Local skill packages are intentionally not readable here.
-   */
   async loadEntry(input: {
     agentId: string;
     institutionId: string | null;
@@ -389,11 +348,6 @@ export class SkillRuntimeLoader {
     return null;
   }
 
-  /**
-   * Catalogue view retained for compatibility with callers that need every
-   * available entry. The conversation runtime does not use it; it loads only
-   * the active revision through `loadEntry`.
-   */
   async loadCatalog(input: {
     agentId: string;
     institutionId: string | null;
@@ -419,9 +373,6 @@ export class SkillRuntimeLoader {
   }
 
   private async remoteEntry(row: McpSkillRow): Promise<SkillCatalogEntry> {
-    // Derive grants from the published revision of this exact connection. The
-    // stored permission table follows the newest draft revision, so using it
-    // here would let an unpublished discovery widen a published service.
     const derived = await this.dataSource
       .query<DerivedPermissionRow[]>(
         `select t.name,
@@ -452,8 +403,7 @@ export class SkillRuntimeLoader {
     }));
     return {
       skillId: row.id,
-      // Remote revisions keep the stable catalogue row id so an offer can be
-      // validated against the integer revision and digest recorded with it.
+
       revisionId: row.id,
       name: row.name,
       description: row.description,

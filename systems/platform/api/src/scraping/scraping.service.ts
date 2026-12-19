@@ -143,10 +143,6 @@ export class ScrapingService {
     return rows[0].id;
   }
 
-  /** Resolves the Space for a job. A Platform admin without an explicit target
-   * context may read and manage jobs owned by any institution, so the job's
-   * own Space is the authorization target. Workspace and explicit-target
-   * contexts stay constrained to their Space. */
   private async jobSpaceId(scope: ScrapeScope, jobId: string): Promise<string> {
     if (scope.portal === "workspace" || scope.institutionId) {
       return this.spaceId(scope);

@@ -230,10 +230,6 @@ export class ApplicationsService {
     return { status: "submitted", ticket_number: application.ticketNumber };
   }
 
-  /**
-   * Idempotency-key reconciliation. A citizen retry must find the original
-   * transaction instead of creating a second one.
-   */
   async reconcile(serviceCode: string, idempotencyKey: string) {
     const key = idempotencyKey.trim();
     if (!key) throw new HttpException("idempotency_key wajib diisi", 400);

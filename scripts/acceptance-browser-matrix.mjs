@@ -1,18 +1,10 @@
-/**
- * Desktop/narrow UI matrix for all 11 MCP App services.
- *
- * Seeds one citizen conversation per opener with an active service session and,
- * for submission apps, an awaiting-consent draft. The browser then verifies the
- * shared form or status renderer at 1280px and 430px and captures a screenshot
- * for each row.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}docs/evidence/mcp-apps-instansi-sdk-2/matrix`;
+const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2/matrix`;
 const PLAYWRIGHT =
   process.env.PLAYWRIGHT_MODULE ??
   "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";

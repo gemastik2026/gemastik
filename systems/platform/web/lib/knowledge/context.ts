@@ -61,9 +61,6 @@ export function createPlatformKnowledgeContext(
   });
 }
 
-/** Creates a Platform context whose target was resolved by the server-only
- * owner-target resolver. Keeping this named adapter makes cross-owner creates
- * explicit at every route boundary. */
 export function createPlatformKnowledgeContextForTarget(
   actor: VerifiedActor,
   targetScope: ResourceScope,
@@ -85,9 +82,6 @@ export function createWorkspaceKnowledgeContext(
   });
 }
 
-/** Service-role bootstrap seam. Callers must already have verified the actor
- * and institution through the bootstrap workflow; it is not exposed to
- * browser/API request adapters. */
 export function createSystemKnowledgeContext(input: {
   actorId: string;
   institutionId: string;
@@ -136,10 +130,6 @@ export function createSystemKnowledgeContext(input: {
   });
 }
 
-/**
- * Bridges server actions to the API paths that perform the actual operation.
- * The context is derived from the verified session, never from input claims.
- */
 export function createKnowledgeRouteDescriptor(
   context: KnowledgeAuthorizationContext,
 ): KnowledgeRouteDescriptor {
@@ -164,8 +154,6 @@ export function createKnowledgeRouteDescriptor(
   };
 }
 
-/** Compares a target Space with the trusted management context. Platform may
- * manage either owner; an institution admin may manage only its own Space. */
 export function canManageKnowledgeSpace(
   context: KnowledgeAuthorizationContext,
   space: KnowledgeSpace,
@@ -178,7 +166,6 @@ export function canManageKnowledgeSpace(
   );
 }
 
-/** Storage owner prefix for a Space. There is no global prefix or fallback. */
 export function knowledgeOwnerPrefix(space: KnowledgeSpace): string {
   if (space.ownerScope === "platform") return "platform";
   if (!space.institutionId) throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");

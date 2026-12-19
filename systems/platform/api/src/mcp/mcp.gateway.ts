@@ -38,7 +38,7 @@ export type DiscoveredSkill = {
   description: string;
   digest: string;
   instructions: string;
-  /** Public operational facts separated from internal instructions and tool grants. */
+
   publicMetadata: Record<string, unknown>;
   resources: DiscoveredSkillResource[];
 };
@@ -122,11 +122,6 @@ function numberField(entry: Record<string, unknown>, key: string): number | null
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/**
- * Classify a direct MCP probe failure using only stable codes and statuses.
- * Never return provider messages or endpoints to the model: those can contain
- * internal hostnames and are kept out of the citizen-facing flow.
- */
 export function classifyServiceProbeError(
   error: unknown,
   stage: ServiceProbeStage,
@@ -175,19 +170,12 @@ export function classifyServiceProbeError(
     return { reason: "network", stage, retryable: true, technicalCode };
   }
 
-  // A syntactically valid endpoint that rejects the request, or a tool list
-  // that no longer contains the published toolset, is a publication change.
   if (stage === "connection" || stage === "tools_list" || stage === "resources_list") {
     return { reason: "publication_changed", stage, retryable: false, technicalCode };
   }
   return { reason: "invalid_resource", stage, retryable: false, technicalCode };
 }
 
-/**
- * Probe an institution MCP connection without running any tool call. The
- * probe verifies the published toolset through tools/list and, for form
- * services, that the published UI resource can be listed and read.
- */
 export async function probeServiceEndpoint(
   connection: McpConnectionSecret,
   key: Buffer,
@@ -396,7 +384,7 @@ async function withClient<T>(
   });
   const client = new Client(
     { name: "govagent-platform-api", version: "0.1.0" },
-    // Negotiate the 2026-07-28 revision when the institution server offers it.
+
     { versionNegotiation: { mode: "auto" } },
   );
   try {
@@ -447,9 +435,7 @@ function metadataWithOperationClass(input: {
       metadata["gov.gemastik/documentPolicy"] = derived;
     }
   }
-  // Never infer the operation class from the tool name or MCP annotations.
-  // Missing/unknown values stay `unknown` and are rejected by publication and
-  // runtime validation.
+
   const declared = metadata[META_OPERATION_CLASS];
   metadata[META_OPERATION_CLASS] =
     declared === "read" || declared === "draft" || declared === "transaction"
@@ -517,8 +503,7 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
         const declaredDigest = skill?.digest ?? entry.digest ?? "";
         if (declaredDigest) {
           const actual = createHash("sha256").update(instructions).digest("hex");
-          // A catalog entry whose instructions do not match its manifest digest
-          // is not loaded into the model context.
+
           if (actual !== declaredDigest) continue;
         }
         skills.push({
@@ -550,8 +535,6 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
     } while (cursor && skills.length < MAX_SKILLS);
     return skills;
   } catch {
-    // The 2026 skills extension is not available in every SDK revision. Fall
-    // back to MCP resources so older servers can still publish SKILL.md.
     if (skills.length > 0) return skills;
   }
 
@@ -574,10 +557,7 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
       });
       if (skills.length >= MAX_SKILLS) break;
     }
-  } catch {
-    // Resources are optional. A server without skills simply contributes no
-    // catalog entries and keeps the compatibility path.
-  }
+  } catch {}
   return skills;
 }
 
@@ -601,10 +581,6 @@ export async function discoverConnection(
   let serverInfo: { name: string; version: string } | null = null;
   let skills: DiscoveredSkill[] = [];
   await withClient(connection, key, HEALTH_TIMEOUT_MS, async (client, transport) => {
-    // The pinned SDK negotiates up to 2025-11-25. Newer revisions are treated
-    // as forward-compatible: capability flags decide whether skills, file
-    // transfer, and elicitation are available, while the host gate remains the
-    // only path to a transaction.
     protocolRevision = transport.protocolVersion ?? null;
     serverCapabilities = client.getServerCapabilities() ?? {};
     const version = client.getServerVersion();
@@ -695,12 +671,6 @@ export async function callTool(
   );
 }
 
-/**
- * Read a UI resource from the institution MCP server. Only `ui://` resources
- * are accepted, and the caller decides whether the active service published
- * this URI. Returned HTML is served in a sandboxed iframe; it never executes
- * on the platform origin.
- */
 export async function readUiResource(
   connection: McpConnectionSecret,
   key: Buffer,

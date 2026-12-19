@@ -1,19 +1,9 @@
--- ---------------------------------------------------------------------------
--- Keep the published tool set servable while a newer discovery is a draft
---
--- 0017 deactivated every tool row on discovery. The runtime resolves tools by
--- "is_active and discovery_revision = published_revision", so a draft revision
--- silently emptied the published service until an admin republished. Tools of
--- the revision that is still published keep serving citizens; other historical
--- revisions are deactivated as before.
--- ---------------------------------------------------------------------------
 
 drop index if exists public.mcp_tools_active_connection_name_key;
 create unique index if not exists mcp_tools_active_revision_name_key
   on public.mcp_tools (connection_id, discovery_revision, name)
   where is_active;
 
--- Heal connections that already lost their published tool set.
 update public.mcp_tools t
    set is_active = not t.admin_disabled
   from public.mcp_connections c
@@ -164,8 +154,8 @@ begin
 
   next_revision := connection_row.discovery_revision + 1;
 
-  -- Tools that belong to the revision still being served must stay active:
-  -- citizens keep using the published revision while a newer draft waits.
+
+
   update public.mcp_tools t
      set is_active = false
    where t.connection_id = p_connection_id

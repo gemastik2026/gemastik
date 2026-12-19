@@ -414,7 +414,6 @@ describe.skipIf(!baseUrl)("MCP endpoint consolidation migration", () => {
           expect(audit.metadata.candidatesAdded).toBe(1);
         }
 
-        // Same-owner duplicate registration is rejected by the installed rule.
         const adminId = (
           await ds.query(`select created_by from public.mcp_connections where id = $1`, [
             seeded.targetId,
@@ -643,7 +642,6 @@ describe.skipIf(!baseUrl)("MCP canonical endpoint rule", () => {
         );
         const firstId = createdConn[0].id as string;
 
-        // A directly supplied identity is recomputed from the endpoint.
         await ds.query(
           `update public.mcp_connections
                 set endpoint_identity = 'https://spoofed.example.test/other'
@@ -679,7 +677,6 @@ describe.skipIf(!baseUrl)("MCP canonical endpoint rule", () => {
         );
         expect(different[0].id).toBeTruthy();
 
-        // Update of endpoint recomputes identity and rejects collisions.
         await expect(
           ds.query(
             `update public.mcp_connections
@@ -689,7 +686,6 @@ describe.skipIf(!baseUrl)("MCP canonical endpoint rule", () => {
           ),
         ).rejects.toThrow(/MCP_ENDPOINT_ALREADY_REGISTERED|mcp_connections_endpoint_identity_key/);
 
-        // Blank endpoints cannot produce an empty identity.
         await expect(
           ds.query(`update public.mcp_connections set endpoint = '   ' where id = $1`, [firstId]),
         ).rejects.toThrow(/MCP_ENDPOINT_IDENTITY_REQUIRED/);

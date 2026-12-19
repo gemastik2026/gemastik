@@ -119,8 +119,7 @@ describe("Dukcapil service skills", () => {
       expect(byName.get("dukcapil.get_application_status")?._meta?.["gov.gemastik/skillUri"]).toBe(
         statusSkillUri(DUKCAPIL_CONFIG),
       );
-      // Shared read tools intentionally have no skill URI so every active
-      // service on this connection can use them.
+
       expect(
         byName.get("dukcapil.list_services")?._meta?.["gov.gemastik/skillUri"],
       ).toBeUndefined();

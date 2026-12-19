@@ -459,7 +459,6 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       writeAllowed: true,
     });
 
-    // aiWritable:false still accepts a manual PATCH; readOnly never does.
     const manual = await scenario.service.patch({
       conversationId: scenario.conversationId,
       bindingHash: scenario.binding,

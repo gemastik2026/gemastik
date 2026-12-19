@@ -1,15 +1,5 @@
 import { z } from "zod";
 
-/**
- * Institution-side contract for MCP Apps.
- *
- * `gov.gemastik/form` and `gov.gemastik/mcpApp` are local, versioned metadata.
- * They are deliberately not standard MCP Apps fields: the standard only carries
- * `_meta.ui.resourceUri` / `_meta.ui.visibility`, while these blocks let the
- * Gov-Agent host map a skill to its opener tool, view kind, and the operations
- * the model may ask an institution to perform.
- */
-
 export const FORM_META = "gov.gemastik/form";
 export const MCP_APP_META = "gov.gemastik/mcpApp";
 export const FORM_UI_RESOURCE_META = "gov.gemastik/formUiResource";
@@ -52,7 +42,7 @@ export type AppDocumentConfig = {
   fieldKey: string;
   label: string;
   required: boolean;
-  /** MIME types or short extensions such as `pdf`, `jpeg`, `png`. */
+
   format: readonly string[];
   maxBytes: number;
   group?: string;
@@ -114,7 +104,7 @@ export type McpAppMetadata = {
     reconcile?: string;
     status?: string;
   };
-  /** Explicit allowlist for app-only helper tools on the host connection. */
+
   appTools?: string[];
 };
 
@@ -273,11 +263,6 @@ function fieldSchema(field: AppFieldConfig): z.ZodType {
   return field.required ? schema : schema.optional();
 }
 
-/**
- * Generate an explicit `payload` object from the institution `fields` config.
- * A `z.record` is intentionally avoided: the platform form reader needs named
- * JSON-Schema properties to build controls and report missing required fields.
- */
 export function buildPayloadSchema(fields: readonly AppFieldConfig[]) {
   const shape: Record<string, z.ZodType> = {};
   for (const field of fields.slice(0, 100)) {

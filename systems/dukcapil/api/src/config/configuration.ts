@@ -69,10 +69,6 @@ export function validateConfig(raw: Record<string, unknown>): AppConfig {
   return parsed.data;
 }
 
-/**
- * Translate the historical SQLAlchemy URL (`sqlite:////data/dukcapil.db`)
- * into the filesystem path expected by better-sqlite3.
- */
 export function sqlitePath(databaseUrl: string): string {
   const value = databaseUrl.trim();
   if (value === ":memory:" || value.startsWith("file:")) return value;

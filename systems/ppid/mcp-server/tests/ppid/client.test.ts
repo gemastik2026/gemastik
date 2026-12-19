@@ -360,7 +360,7 @@ describe("PpidClient", () => {
       );
 
       expect(sentUrl).toContain("/integration/v1/information-requests");
-      expect(sentHeaders!["Content-Type"]).toBeUndefined(); // fetch sets it for FormData
+      expect(sentHeaders!["Content-Type"]).toBeUndefined();
       expect(sentBody).toBeInstanceOf(FormData);
       expect(result.status).toBe("submitted");
     });

@@ -13,8 +13,6 @@ class VisualDescriptionError(RuntimeError):
 
 
 class OllamaVisualDescriptionClient:
-    """Generate a bounded, factual Markdown description for one image."""
-
     def __init__(
         self,
         endpoint: str,

@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "../common/nest-module";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { InformationRequestsModule } from "../information-requests/information-requests.module";
 import { ObjectionsModule } from "../objections/objections.module";
@@ -9,7 +9,7 @@ import { IntegrationAuthGuard, IntegrationRateLimitGuard } from "./integration.g
 import { IntegrationService } from "./integration.service";
 import { IntegrationIdempotencyEntity } from "./idempotency.entity";
 
-@Module({
+export const IntegrationModule = defineModule("IntegrationModule", {
   imports: [
     TypeOrmModule.forFeature([IntegrationIdempotencyEntity]),
     InformationRequestsModule,
@@ -19,6 +19,4 @@ import { IntegrationIdempotencyEntity } from "./idempotency.entity";
   ],
   controllers: [IntegrationController],
   providers: [IntegrationService, IntegrationAuthGuard, IntegrationRateLimitGuard],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class IntegrationModule {}
+});

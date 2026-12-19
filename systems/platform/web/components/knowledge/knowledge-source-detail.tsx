@@ -168,7 +168,6 @@ export function KnowledgeSourceDetail({
         editVersion: latest.editVersion,
       });
     } catch {
-      // keep the conflict in place when the latest version cannot be loaded
     } finally {
       setLoadingLatest(false);
     }

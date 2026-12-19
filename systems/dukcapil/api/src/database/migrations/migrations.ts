@@ -81,14 +81,6 @@ async function createEventIndexes(queryRunner: QueryRunner): Promise<void> {
   );
 }
 
-/**
- * Creates the complete Dukcapil schema on an empty SQLite database.
- *
- * The FastAPI service used SQLModel.metadata.create_all() at runtime, so a
- * database in the field may not have an alembic_version row. Every statement
- * is additive and idempotent; run this baseline over such a database and the
- * legacy upgrade migration will reconcile the remaining columns.
- */
 export class Baseline1765000000001 implements MigrationInterface {
   name = "Baseline1765000000001";
 
@@ -123,15 +115,6 @@ export class Baseline1765000000001 implements MigrationInterface {
   }
 }
 
-/**
- * Reconciles databases created by the previous Python runtime.
- *
- * The pre-admin-auth MVP schema has no `actor_admin_id`, no `nik`, no admin
- * table, and may still have a NOT NULL `verification_code`. Application rows,
- * events, and stored document bytes are preserved. `verification_code` values
- * are retained and given an empty default so new submissions can omit the
- * retired credential column.
- */
 export class LegacyUpgrade1765000000002 implements MigrationInterface {
   name = "LegacyUpgrade1765000000002";
 

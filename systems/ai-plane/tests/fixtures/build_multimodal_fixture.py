@@ -15,17 +15,23 @@ CONTENT = {
 
 def build_pdf(path: Path) -> None:
     canvas = Canvas(str(path), pagesize=A4)
-    canvas.drawString(72, 780, "Policy GMS-2026-07: service limit is 30 days.")
+    canvas.setFont("Helvetica", 10)
+    canvas.drawString(
+        72,
+        780,
+        "Policy fixture GMS-2026-07: kebijakan layanan, service limit is 30 hari (30 days).",
+    )
     canvas.drawString(72, 750, "Nominal limit: Rp25.000.000")
+    canvas.drawString(72, 730, "Tabel Service Limit")
     canvas.rect(72, 620, 360, 100)
     canvas.line(72, 670, 432, 670)
     canvas.line(252, 620, 252, 720)
     canvas.drawString(82, 690, "Service")
     canvas.drawString(262, 690, "Limit")
-    canvas.drawString(82, 640, "Example permit")
-    canvas.drawString(262, 640, "30 days")
+    canvas.drawString(82, 640, "Example permit (contoh)")
+    canvas.drawString(262, 640, "30 days (30 hari)")
     canvas.showPage()
-    canvas.drawString(72, 780, "Diagram: Applicant -> Verifier -> Decision")
+    canvas.drawString(72, 780, "Diagram: Pemohon (Applicant) -> Verifier -> Decision")
     canvas.rect(72, 680, 100, 40)
     canvas.rect(242, 680, 100, 40)
     canvas.rect(412, 680, 100, 40)
@@ -34,7 +40,12 @@ def build_pdf(path: Path) -> None:
     canvas.drawString(82, 695, "Applicant")
     canvas.drawString(257, 695, "Verifier")
     canvas.drawString(427, 695, "Decision")
-    canvas.drawString(72, 620, "Formula: total = base + surcharge")
+    canvas.drawString(72, 620, "Rumus (Formula): total = base + surcharge")
+    canvas.drawString(
+        72,
+        590,
+        "Applicant adalah pemohon. Verifier memverifikasi, Decision memutuskan.",
+    )
     canvas.save()
 
 

@@ -40,7 +40,9 @@ def test_production_firecrawl_is_exactly_five_digest_pinned_services() -> None:
 
 def test_only_api_publishes_loopback_port_and_no_proxy_bypass_exists() -> None:
     compose = load("compose.firecrawl.yml")
-    assert compose["services"]["firecrawl-api"]["ports"] == ["127.0.0.1:3002:3002"]
+    assert compose["services"]["firecrawl-api"]["ports"] == [
+        "127.0.0.1:${FIRECRAWL_HOST_PORT:-3002}:3002"
+    ]
     for name, service in compose["services"].items():
         if name != "firecrawl-api":
             assert service.get("ports", []) == []

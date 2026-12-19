@@ -36,7 +36,7 @@ export function Hero({
       if (files && files.length > 0) {
         submitHeroAttachments(Array.from(files), attachmentButtonRef.current);
       }
-      // Allow the same file to be selected again on a later attempt.
+
       event.target.value = "";
     },
     [submitHeroAttachments],

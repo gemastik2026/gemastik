@@ -596,9 +596,6 @@ async def register_document(
     )
     existing, deleted = await document_metadata(pool, workspace_key, metadata.documentKey)
     if deleted:
-        # A failed ingestion is deliberately purged before retry. Revive its
-        # immutable metadata row when the control plane retries the same
-        # document key with a fresh idempotency generation.
         await pool.execute(
             """
             update gemastik_documents

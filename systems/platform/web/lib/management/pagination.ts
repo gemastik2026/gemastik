@@ -71,9 +71,6 @@ export function pageNumbers(page: number, totalPages: number): Array<number | "e
   return result;
 }
 
-/** Builds a page link while preserving every other query parameter. Cursor
- * parameters from the legacy UI are discarded so old bookmarks open the first
- * numbered page with the same filters. */
 export function paginationHref(
   pathname: string,
   current: Record<string, string | undefined>,

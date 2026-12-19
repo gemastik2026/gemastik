@@ -1,8 +1,11 @@
 FROM node:22-bookworm-slim AS dependencies
 
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get install -y --no-install-recommends poppler-utils \
+RUN sed -i \
+      -e 's@^URIs: http://deb.debian.org/debian-security$@URIs: http://snapshot.debian.org/archive/debian-security/20261217T000000Z@' \
+      -e 's@^URIs: http://deb.debian.org/debian$@URIs: http://snapshot.debian.org/archive/debian/20261217T000000Z@' \
+      /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends poppler-utils=22.12.0-2+deb12u3 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
@@ -27,9 +30,12 @@ RUN npm run build --workspace @gemastik/platform-api
 
 FROM node:22-bookworm-slim AS production
 
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get install -y --no-install-recommends poppler-utils \
+RUN sed -i \
+      -e 's@^URIs: http://deb.debian.org/debian-security$@URIs: http://snapshot.debian.org/archive/debian-security/20261217T000000Z@' \
+      -e 's@^URIs: http://deb.debian.org/debian$@URIs: http://snapshot.debian.org/archive/debian/20261217T000000Z@' \
+      /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends poppler-utils=22.12.0-2+deb12u3 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app

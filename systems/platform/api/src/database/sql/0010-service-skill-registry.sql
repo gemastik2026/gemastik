@@ -1,10 +1,3 @@
--- Citizen service registry and per-conversation service activation.
---
--- A conversation has at most one active service skill. The skill content is
--- still owned by the existing local (public.skills) or remote
--- (public.mcp_skills) catalogue; this migration adds the durable activation
--- state, the one-pending-offer invariant, and the revision-to-tool permission
--- map used by the execution path.
 
 alter table public.agent_operations
   add column if not exists skill_id uuid,
@@ -28,9 +21,6 @@ $$;
 create index if not exists agent_operations_service_idx
   on public.agent_operations (conversation_id, skill_id, created_at desc);
 
--- Every row maps one skill revision to exactly one tool on one MCP connection.
--- Two skills published by the same connection therefore keep separate grants,
--- while tools without a skill URI are shared by all skills on that connection.
 create table if not exists public.skill_tool_permissions (
   id uuid primary key default gen_random_uuid(),
   skill_id uuid not null,
@@ -110,9 +100,6 @@ create unique index if not exists agent_service_offers_one_pending
 create index if not exists agent_service_offers_conversation_idx
   on public.agent_service_offers (conversation_id, created_at desc);
 
--- Rebuild the tool grants for one connection. A tool that names a skill URI is
--- exclusive to that skill revision; a tool without a skill URI is shared by
--- every active skill on the connection.
 create or replace function public.rebuild_mcp_skill_tool_permissions(
   p_connection_id uuid
 ) returns integer
@@ -155,8 +142,6 @@ begin
 end;
 $$;
 
--- Create or replace the single pending offer for a conversation. The previous
--- pending offer (if any) becomes superseded so an old card can never win.
 create or replace function public.create_agent_service_offer(
   p_conversation_id uuid,
   p_skill_id uuid,
@@ -214,10 +199,6 @@ begin
 end;
 $$;
 
--- Decide a pending offer atomically. Only the first decision for a pending
--- offer can change the active service; repeated, expired, superseded, or
--- already-changed offers are reported as stale/unavailable and leave the
--- previous service selection intact.
 create or replace function public.decide_agent_service_offer(
   p_conversation_id uuid,
   p_offer_id uuid,
@@ -279,7 +260,7 @@ begin
     return;
   end if;
 
-  -- The offered revision must still be the revision the citizen saw.
+
   if v_offer.connection_id is not null then
     if not exists (
       select 1
@@ -343,9 +324,9 @@ begin
     and state = 'pending'
     and id <> v_offer.id;
 
-  -- A draft from an earlier activation may be resumed, but its old consent,
-  -- confirmation, and review card are invalidated. The next model turn must
-  -- revalidate and display a fresh review card.
+
+
+
   update public.agent_operations ao
   set activation_version = v_next_version,
       state = 'drafting',
@@ -402,7 +383,6 @@ begin
 end;
 $$;
 
--- Keep the materialized grants in sync with discovery and skill activation.
 create or replace function public.replace_mcp_discovery_v2(
   p_actor_id uuid,
   p_connection_id uuid,
@@ -594,7 +574,6 @@ begin
 end;
 $$;
 
--- Rebuild grants for connections that were discovered before this migration.
 do $$
 declare
   v_connection record;

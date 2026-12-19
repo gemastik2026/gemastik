@@ -1,11 +1,3 @@
--- ---------------------------------------------------------------------------
--- Publication must retire services that disappeared from the new revision.
---
--- A new publication keeps sessions for skills whose published identity and
--- digest are unchanged, while sessions and pending offers tied to removed or
--- changed skills are closed immediately. Removed skill rows are deactivated
--- without turning them into an explicit admin choice.
--- ---------------------------------------------------------------------------
 
 create or replace function public.set_mcp_connection_publication(
   p_actor_id uuid,
@@ -90,8 +82,8 @@ begin
     where id = p_connection_id
     returning * into connection_row;
 
-    -- Pending offers were issued against the previous published revision and
-    -- must not be approved after the published revision changes.
+
+
     update public.agent_service_offers
     set state = 'unavailable', decided_at = now()
     where state = 'pending'
@@ -102,7 +94,7 @@ begin
         )
       );
 
-    -- Skills absent from the newly published revision leave the live catalog.
+
     update public.mcp_skills s
     set is_active = false,
         updated_at = now()
@@ -114,8 +106,8 @@ begin
           and sr.revision = connection_row.discovery_revision
       );
 
-    -- Keep valid sessions on the new revision pointer. End sessions whose
-    -- skill disappeared, was disabled, or changed digest in this publication.
+
+
     for v_conversation in
       select conversation_id, active_skill_id, active_digest
       from public.agent_service_sessions

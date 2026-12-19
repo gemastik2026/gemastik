@@ -25,13 +25,6 @@ import { INITIAL_STATE, type GovAgentClientState } from "@/components/gov-agent/
 import type { FormRuntime } from "@/components/gov-agent/use-form-draft";
 import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
 
-vi.mock("next/image", () => ({
-  default: ({ alt, ...props }: { alt: string; [key: string]: unknown }) => (
-    // eslint-disable-next-line @next/next/no-img-element -- test double standing in for next/image
-    <img alt={alt} {...props} />
-  ),
-}));
-
 function renderAgent() {
   return render(
     <GovAgent>
