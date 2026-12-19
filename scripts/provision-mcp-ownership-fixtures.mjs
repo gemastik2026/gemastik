@@ -1,8 +1,3 @@
-/**
- * Provision institutions and institution admin accounts for the multi-MCP
- * ownership acceptance run. Uses the public platform provisioning flow and is
- * idempotent: existing institutions and accounts are reused.
- */
 import { API_BASE, env } from "./lib/acceptance-env.mjs";
 
 const ADMIN_EMAIL = env.BOOTSTRAP_ADMIN_EMAIL || "admin@govagent.local";

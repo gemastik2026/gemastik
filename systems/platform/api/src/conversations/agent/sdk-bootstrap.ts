@@ -164,8 +164,7 @@ function toolCallsFromNative(value: unknown): JsonRecord[] {
             ? candidate.id
             : `ollama-tool-call-${String(index + 1)}`,
         type: "function",
-        // Tool names are never corrected or fuzzy-matched. An unknown name is
-        // rejected with a structured error so the agent can retry explicitly.
+
         function: { name: fn.name, arguments: args },
       },
     ];
@@ -240,12 +239,6 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
   return `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`;
 }
 
-/**
- * Ollama's OpenAI-compatible endpoint does not expose context-size options.
- * Text-only calls use native /api/chat so the model is loaded with the bounded
- * platform context; image calls stay on /v1 for native vision wire
- * compatibility.
- */
 export function createBoundedOllamaFetch(
   baseUrl: string,
   contextLength: number,
@@ -347,8 +340,7 @@ export function ensureAgentsSdkBootstrap(config: AppConfig): void {
   const openAiClient = new OpenAI({
     apiKey: "ollama",
     baseURL: `${baseUrl}/v1`,
-    // Local 26B models can spend several minutes on the first tool-calling
-    // turn while the model loads and the reasoning pass completes.
+
     timeout: 600_000,
     maxRetries: 0,
     fetch: createBoundedOllamaFetch(baseUrl, config.OLLAMA_CONTEXT_LENGTH),

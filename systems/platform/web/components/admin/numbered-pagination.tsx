@@ -16,7 +16,7 @@ export function NumberedPagination({
   totalItems: number;
   hrefForPage: (page: number) => string;
   label?: string;
-  /** Keeps the controls visible when a non-empty collection fits on one page. */
+
   showSinglePage?: boolean;
 }) {
   const totalPages = pageCount(totalItems, pageSize);

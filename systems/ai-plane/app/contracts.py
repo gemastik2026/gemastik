@@ -412,7 +412,7 @@ class ParseManifest(StrictModel):
     warnings: Annotated[
         list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=50)
     ]
-    expiresAt: str  # ISO datetime
+    expiresAt: str
 
 
 class ErrorResponse(StrictModel):

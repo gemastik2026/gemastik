@@ -191,9 +191,7 @@ export async function sendTurn(
               });
               break;
           }
-        } catch {
-          /* skip invalid lines */
-        }
+        } catch {}
       }
     }
   } catch (err) {
@@ -203,9 +201,7 @@ export async function sendTurn(
   } finally {
     try {
       reader.releaseLock();
-    } catch {
-      /* ignore */
-    }
+    } catch {}
   }
 
   return receivedError ? "failed" : "done";

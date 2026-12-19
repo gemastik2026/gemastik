@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "../common/nest-module";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AuthModule } from "../auth/auth.module";
 import { InformationRequestEntity } from "../information-requests/information-request.entity";
@@ -7,7 +7,7 @@ import { AdminObjectionsController, PublicObjectionsController } from "./objecti
 import { ObjectionDocumentEntity, ObjectionEntity } from "./objection.entity";
 import { ObjectionsService } from "./objections.service";
 
-@Module({
+export const ObjectionsModule = defineModule("ObjectionsModule", {
   imports: [
     TypeOrmModule.forFeature([ObjectionEntity, ObjectionDocumentEntity, InformationRequestEntity]),
     AuthModule,
@@ -16,6 +16,4 @@ import { ObjectionsService } from "./objections.service";
   controllers: [PublicObjectionsController, AdminObjectionsController],
   providers: [ObjectionsService],
   exports: [ObjectionsService],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class ObjectionsModule {}
+});

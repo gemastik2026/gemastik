@@ -12,10 +12,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/contexts/AuthContext";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 
 type AppHeaderProps = {
-  /** The login page reuses the header identity without a sidebar trigger or account menu. */
   variant?: "admin" | "login";
 };
 

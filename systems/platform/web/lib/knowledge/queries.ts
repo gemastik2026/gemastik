@@ -24,7 +24,6 @@ import type {
 } from "./types";
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 
-/** Compatibility contract for the original source intake collection. */
 export type KnowledgeCollectionQuery = {
   search?: string;
   type?: KnowledgeSourceKind;

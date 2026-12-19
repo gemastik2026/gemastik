@@ -1,8 +1,3 @@
--- public.skills has never carried an updated_by column (its audit trail lives in
--- public.audit_events), but archive_skill/restore_skill still assigned it. Every
--- archive or restore therefore failed with "column updated_by does not exist"
--- and surfaced as SKILL_OPERATION_FAILED. Recreate both functions without the
--- nonexistent column so lifecycle transitions match the table contract.
 create or replace function public.archive_skill(
   p_actor_id uuid,
   p_skill_id uuid,

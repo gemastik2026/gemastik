@@ -42,9 +42,7 @@ vi.mock("@/components/gov-agent/client", () => ({
   }),
   startNewConversation: vi.fn(),
   reloadConversation: vi.fn(
-    async (_conversationId: string, _dispatch: (action: ClientAction) => void) => {
-      /* noop */
-    },
+    async (_conversationId: string, _dispatch: (action: ClientAction) => void) => {},
   ),
   sendTurn: vi.fn(
     async (

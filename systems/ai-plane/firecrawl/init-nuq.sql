@@ -97,9 +97,6 @@ CREATE TABLE IF NOT EXISTS nuq.group_crawl (
   CONSTRAINT group_crawl_pkey PRIMARY KEY (id)
 );
 
--- Firecrawl's NuQ worker persists the retention window alongside each crawl
--- group.  Keep this upgrade idempotent because existing Docker volumes only
--- execute init scripts on their first creation.
 ALTER TABLE nuq.group_crawl
   ADD COLUMN IF NOT EXISTS ttl bigint NOT NULL DEFAULT 86400000;
 

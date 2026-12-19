@@ -95,9 +95,6 @@ class Settings(BaseSettings):
     workspace_cache_limit: int = Field(default=16, ge=1, le=128)
     query_limit: Literal[5] = 5
     ingestion_limit: Literal[1] = 1
-    # The query model may need longer than the initial retrieval pass to
-    # generate a grounded response.  Keep the cap bounded, but do not abort a
-    # valid response after the former 20-second window.
     query_timeout_seconds: int = Field(default=90, ge=1, le=120)
     parse_timeout_seconds: int = Field(default=1800, ge=60, le=3600)
     max_file_bytes: Literal[104857600] = 100 * 1024 * 1024

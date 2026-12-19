@@ -114,9 +114,7 @@ export function ScrapeJobActions({
         document
           .getElementById("job-result-review")
           ?.scrollIntoView({ behavior: "smooth", block: "start" });
-      } catch {
-        // jsdom does not implement scrollIntoView; ignore.
-      }
+      } catch {}
       return;
     }
     setConfirmAction(action);

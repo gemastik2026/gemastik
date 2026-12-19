@@ -31,8 +31,6 @@ export type ConnectionFormInput = {
   owner?: PlatformOwnerRequest;
 };
 
-/** Save actions return this shape so a rejected endpoint, name conflict or
- * permission failure can be shown inline instead of surfacing as a 500. */
 export type ConnectionSaveResult = { ok: true; id: string } | { ok: false; message: string };
 
 export function isFailedSave(value: unknown): value is { ok: false; message: string } {

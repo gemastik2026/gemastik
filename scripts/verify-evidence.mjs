@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-/**
- * Integrity check for evidence: JSON/NDJSON parseability and relative Markdown
- * links inside the knowledge evidence tree and the pilot quality metadata.
- */
+
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 
@@ -10,7 +7,11 @@ const roots = process.argv.slice(2);
 const targets =
   roots.length > 0
     ? roots.map((item) => resolve(item))
-    : [resolve("docs/evidence/knowledge"), resolve("docs/quality")];
+    : [
+        resolve("test-results/evidence/knowledge"),
+        resolve("scripts/fixtures/knowledge"),
+        resolve("systems/ai-plane/tests/fixtures/lightrag-golden-evaluation.jsonl"),
+      ];
 
 const files = [];
 function walk(path) {
@@ -35,7 +36,7 @@ for (const file of files) {
     } catch (error) {
       problems.push(`${file}: invalid JSON (${error.message})`);
     }
-  } else if (extension === ".ndjson") {
+  } else if (extension === ".ndjson" || extension === ".jsonl") {
     text
       .split("\n")
       .filter((line) => line.trim())

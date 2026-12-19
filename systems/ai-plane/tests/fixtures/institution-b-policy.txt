@@ -1,0 +1,16 @@
+Policy fixture - Kebijakan Layanan Institusi B GMS-2026-07
+
+Kebijakan layanan (service limit) berlaku 30 hari (30 days) untuk Example permit (contoh permit).
+Nominal limit: Rp25.000.000.
+
+Tabel Service Limit:
+Service | Limit
+Example permit | 30 days
+Contoh permit | 30 hari
+
+Diagram: Applicant -> Verifier -> Decision.
+Applicant mengirim permohonan, Verifier memverifikasi, Decision mengambil keputusan akhir.
+Verifier adalah pihak yang melakukan pengecekan.
+
+Rumus (Formula): total = base + surcharge.
+Unsur perhitungan adalah base dan surcharge.

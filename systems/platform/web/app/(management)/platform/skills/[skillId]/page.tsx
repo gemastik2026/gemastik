@@ -15,8 +15,7 @@ export default async function PlatformSkillCatalogPage({
   const detail = z.uuid().safeParse(skillId).success
     ? await getMcpCatalogEntry(management, skillId)
     : null;
-  // Old editor links use local package ids that no longer exist in the MCP
-  // catalogue. Send them to the catalogue instead of rendering a stale editor.
+
   if (!detail) redirect("/platform/skills");
   return (
     <div className="management-frame management-frame--start flex flex-col gap-4">

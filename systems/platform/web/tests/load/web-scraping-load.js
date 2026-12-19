@@ -88,24 +88,23 @@ function createScrapeJob(name) {
     try {
       jobId = JSON.parse(createRes.body).id;
     } catch {
-      /* keep empty */
+      return "";
     }
   }
   return jobId;
 }
 
 function pollJobToTerminal(jobId, maxPolls) {
-  // Bounded active-job polling through the same-origin detail endpoint.
   for (let poll = 0; poll < maxPolls; poll++) {
     const res = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, {
       headers: headers(),
     });
     check(res, { "job detail read": (r) => r.status === 200 });
-    let state = "";
+    let state;
     try {
       state = JSON.parse(res.body).state;
     } catch {
-      /* keep empty */
+      state = "";
     }
     if (["needs_review", "completed", "failed", "cancelled"].includes(state)) return state;
     sleep(1);
@@ -116,13 +115,12 @@ function pollJobToTerminal(jobId, maxPolls) {
 export function scrapeScenario() {
   const jobId = createScrapeJob(`load-${__VU}-${__ITER}`);
   if (!jobId) return;
-  // Review decisions require result IDs from the detail view; the journey is
-  // exercised through the same-origin detail + review endpoints only.
+
   const detail = http.get(`${BASE_URL}/api/workspaces/${SLUG}/scrape-jobs/${jobId}`, {
     headers: headers(),
   });
   check(detail, { "detail before review": (r) => r.status === 200 });
-  let decisions = [];
+  let decisions;
   try {
     const body = JSON.parse(detail.body);
     decisions = (body.results?.items ?? []).map((result) => ({
@@ -130,7 +128,7 @@ export function scrapeScenario() {
       decision: "approve",
     }));
   } catch {
-    /* keep empty */
+    decisions = [];
   }
   if (decisions.length > 0) {
     const review = http.post(
@@ -161,8 +159,6 @@ export function boundedPollScenario() {
 }
 
 export function purgeObserveScenario() {
-  // After review the job transitions to indexing/purging and its options are
-  // purged by the worker; the detail projection must never expose options.
   const jobId = createScrapeJob(`purge-${__VU}-${__ITER}`);
   if (!jobId) return;
   for (let poll = 0; poll < 60; poll++) {
@@ -174,11 +170,11 @@ export function purgeObserveScenario() {
       check(false, { "options never leak through the detail projection": true });
       return;
     }
-    let state = "";
+    let state;
     try {
       state = JSON.parse(body).state;
     } catch {
-      /* keep empty */
+      state = "";
     }
     if (state === "completed") {
       check(true, { "job reached completed after options purge": true });

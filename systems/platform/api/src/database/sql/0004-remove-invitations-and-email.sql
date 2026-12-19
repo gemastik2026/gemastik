@@ -1,9 +1,3 @@
--- Retire institution invitations and email delivery from the Platform API.
---
--- Invitation history remains available for audit and operations, but every
--- pending invitation becomes unusable, token material is removed, and the
--- application roles can no longer read the history through the database API.
--- Password recovery tokens and the outbox are no longer part of the product.
 
 update public.invitations
    set status = 'revoked',
@@ -15,8 +9,6 @@ update public.invitations
 alter table public.invitations
   drop column if exists token_hash;
 
--- The invitation flow is removed from the application. Drop the SQL entry
--- points so no caller can create, accept, or revoke an invitation.
 drop function if exists public.create_pending_invitation(uuid, text, uuid, timestamptz);
 drop function if exists public.mark_invitation_email_sent(uuid);
 drop function if exists public.revoke_undelivered_invitation(uuid);

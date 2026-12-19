@@ -1,11 +1,3 @@
--- Interactive service forms and partial drafts.
---
--- A draft is owned by the conversation binding, tied to one active service
--- revision and one platform operation. Column values live in their own table so
--- an autosave is a per-field change, while document references live in a
--- separate table keyed by `fieldKey`. The draft revision is independent from
--- the chat turn version and from the operation review version: autosave never
--- creates a message, calls the model, or starts a new turn.
 
 alter table public.agent_attachments
   add column if not exists upload_purpose text not null default 'chat',
@@ -161,7 +153,6 @@ create index if not exists agent_form_document_consents_live_idx
   on public.agent_form_document_consents (draft_id, field_key)
   where revoked_at is null;
 
--- Per-service pilot switches. A missing row falls back to the metadata default.
 create table if not exists public.agent_service_form_settings (
   skill_id uuid primary key,
   forms_enabled boolean not null default true,
@@ -373,9 +364,9 @@ begin
     raise exception 'FORM_DRAFT_SERVICE_CHANGED';
   end if;
 
-  -- Repeating the exact same save returns the same revision. Reusing a change
-  -- key with different content is a conflict so a retry cannot silently apply
-  -- different data.
+
+
+
   if p_change_key is not null and v_draft.last_change_key = p_change_key then
     if v_draft.last_change_hash is distinct from p_change_hash then
       raise exception 'FORM_DRAFT_IDEMPOTENCY_CONFLICT';
@@ -452,8 +443,8 @@ begin
     end if;
   end loop;
 
-  -- Any change invalidates the previous review and confirmation. The next
-  -- submission must use a fresh review bound to the new revision.
+
+
   update public.agent_operations
      set state = 'drafting',
          consent_id = null,
@@ -471,9 +462,9 @@ begin
      set status = 'superseded'
    where draft_id = v_draft.id and status = 'pending';
 
-  -- A pending review card belongs to the previous revision. Hide it from the
-  -- conversation snapshot so a citizen cannot confirm a stale card after
-  -- autosave.
+
+
+
   update public.agent_workflow_snapshots s
      set gate_state = jsonb_set(
            jsonb_set(
@@ -537,8 +528,6 @@ begin
 end;
 $$;
 
--- Freeze the bound draft while the platform is dispatching the transaction,
--- and unfreeze only when the platform can safely allow another attempt.
 create or replace function public.sync_agent_form_draft_submission()
 returns trigger
 language plpgsql
@@ -568,7 +557,6 @@ create trigger agent_operations_form_draft_submission
 after update of state on public.agent_operations
 for each row execute function public.sync_agent_form_draft_submission();
 
--- Close drafts whose service revision or activation is no longer current.
 create or replace function public.sync_agent_form_draft_service()
 returns trigger
 language plpgsql

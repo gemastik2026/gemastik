@@ -1,8 +1,3 @@
-/**
- * Browser companion for the routing matrix. It sends R01 through the real UI,
- * verifies that no workflow card appears, then reloads and compares the
- * rendered conversation (R14 parity).
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { API_BASE, APP_ORIGIN, ROOT_URL, env } from "./lib/acceptance-env.mjs";
 
@@ -13,7 +8,7 @@ const { chromium } = await import(PLAYWRIGHT);
 
 const output =
   process.argv[2] ??
-  `${ROOT_URL}docs/evidence/routing-gov-agent/browser-${new Date()
+  `${ROOT_URL}test-results/evidence/routing-gov-agent/browser-${new Date()
     .toISOString()
     .replace(/[:.]/g, "-")}/browser.json`;
 mkdirSync(output.replace(/[\\/][^\\/]+$/, ""), { recursive: true });

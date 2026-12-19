@@ -38,11 +38,6 @@ export type PlatformHealthMetrics = {
   };
 };
 
-/**
- * Admin-only database metrics used by the management health page. Only
- * aggregate counts and timestamps are exposed; tenant identifiers, prompts,
- * connection secrets and stored content never leave the API.
- */
 @Controller("platform/health")
 export class PlatformHealthController {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}

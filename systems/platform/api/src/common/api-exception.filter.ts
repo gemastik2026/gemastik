@@ -61,8 +61,6 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    // Never leak internal messages or stack traces to clients.
-
     console.error("Unhandled API error", error);
     response.status(500).json({ error: "INTERNAL_ERROR" });
   }

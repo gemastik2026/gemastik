@@ -97,3 +97,88 @@ Pastikan kesembilan container sehat. Periksa `/health` pada port 9621 dan
 `/` pada port 3002 melalui loopback host AI. Verifikasi dari Platform dengan
 [pengujian Knowledge dan Scrape Jobs](../platform/docs/testing.md) di lingkungan uji.
 Jangan memuat fixture pada indeks produksi.
+
+## Catatan desain
+
+- Nama workspace internal adalah prefiks `w_` ditambah 32 karakter heksadesimal
+  digest SHA-256. Kunci publik 64 karakter bila diberi sufiks
+  `_chunk_entity_relation` melebihi batas identifier PostgreSQL 63 byte, sehingga
+  digest menjaga isolasi tenant dan nama tetap valid untuk Apache AGE.
+- Batas `query_timeout_seconds` default 90 detik dengan rentang 1 sampai 120
+  detik, karena tahap jawaban ter-grounding dapat melewati jendela 20 detik
+  tanpa boleh menggantung tanpa batas.
+- Callback peran LightRAG dapat meneruskan `llm_model_kwargs`; adapter memiliki
+  endpoint Ollama internal dan membuang kata kunci `host` duplikat sebelum
+  memanggil klien.
+- Embedding dokumen hasil pindaian diproses dengan `embedding_batch_num=32` dan
+  `embedding_func_max_async=4` agar tahap penggabungan graf tidak menjadi antrean
+  serial. Peran `vlm` tetap aktif untuk gambar yang ditandai MinerU.
+- Berkas sumber sementara harus berada langsung di direktori input workspace
+  karena LightRAG hanya menemukan berkas tertunda di sana. Setelah pipeline
+  selesai, sisa berkas staging dihapus tanpa menyentuh direktori arsip parser.
+- Status dokumen tetap dipolling sampai status terminal karena koordinator
+  pipeline LightRAG dapat kembali sebelum worker parser selesai.
+- Retry ingestion dengan kunci dokumen yang sama menghidupkan kembali baris
+  metadata yang sudah dihapus dengan generasi idempotensi baru.
+- Query `mix` yang tidak mengembalikan cukup chunk untuk judul dokumen mencoba
+  pass `naive` deterministik. Hanya chunk mentah yang kunci dokumennya cocok
+  dengan manifes pemanggil yang dikembalikan; ringkasan graf dan baris metadata
+  dibuang. Sitasi di luar bukti akhir ditolak agar konten yang tidak tervalidasi
+  tidak bocor ke jawaban warga.
+- Kunci konteks operasi diturunkan dari secret penandatanganan dan nama operasi
+  sehingga tanda tangan satu operasi tidak dapat diputar ulang untuk operasi
+  lain.
+- `firecrawl/init-nuq.sql` menjaga penambahan kolom `ttl` tetap idempoten karena
+  volume Docker lama hanya menjalankan skrip init saat pertama dibuat.
+- Image Docker mengunci versi paket apt dan header PostgreSQL memakai arsip
+  minor yang sama dengan runtime untuk mencegah perbedaan simbol. Image MinerU
+  menyaring record pip-compile milik stack GPU vLLM, lalu menyalin paket dengan
+  hardlink dan menghapus `transformers`, `huggingface_hub`, serta `tokenizers`
+  dari salinan runtime agar memakai versi vLLM. `USER` dan `LOGNAME` disetel
+  karena container berjalan dengan UID host tanpa entri `/etc/passwd`.
+- Skrip rilis mengandalkan symlink `current` di `$root/current`, bukan di dalam
+  direktori `releases`. Alur deploy memvalidasi Compose, mencatat kapasitas
+  disk, menjalankan preflight, menarik dan membangun image, menyalakan kandidat,
+  memverifikasi serta memulihkan rilis lama bila gagal, mencatat image aktif,
+  memindahkan symlink secara atomik, lalu membersihkan artefak lama.
+- LightRAG membaca `sys.argv` saat impor sehingga test harus mengatur argumen
+  sebelum modul aplikasi dimuat. Test unit memalsukan modul LightRAG agar dapat
+  berjalan tanpa dependensi tersebut, dan test acceptance menjaga fingerprint
+  pipeline melalui `_expected_pipeline_hash`.
+
+## Pengemasan dan verifikasi
+
+Jalankan dari root checkout bersih pada commit yang telah diperiksa CI.
+Paket memuat manifest SHA-256 dan identitas commit. Direktori tes serta
+fixture tidak ikut dalam paket rilis.
+
+```sh run
+scripts/ai-plane-release package --output /tmp/ai-plane-release.tar
+tar -tf /tmp/ai-plane-release.tar
+```
+
+Periksa status layanan yang sedang berjalan dan pastikan indeks kandidat
+memakai slot tersendiri sebelum melakukan deploy.
+
+```sh run
+scripts/ai-plane-release status
+scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
+scripts/ai-plane-release verify
+```
+
+Deploy memvalidasi manifest, konfigurasi Compose dan kapasitas disk,
+membangun image kandidat, serta memverifikasi layanan sebelum mengalihkan
+symlink rilis aktif. Jika verifikasi gagal, skrip mengembalikan layanan ke
+rilis sebelumnya dan mempertahankan artefak kandidat untuk diagnosis.
+
+Jaga model Ollama dan data produksi selama rilis. Jangan gunakan perintah
+pembersihan Docker yang global atau melakukan perubahan model sebagai bagian
+dari deploy. Jalankan pengujian dengan database dan indeks terisolasi.
+
+## Pemulihan
+
+Untuk kandidat yang gagal, periksa log layanan melalui SSH operator dan
+gunakan `retry` dengan SHA kandidat lengkap setelah penyebabnya diperbaiki.
+Gunakan `rollback` dengan SHA rilis terdahulu jika pemulihan memerlukan
+pengemasan ulang. `abandon` hanya berlaku untuk kandidat yang gagal serta
+bukan rilis aktif.

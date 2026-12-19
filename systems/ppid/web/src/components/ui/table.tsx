@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/table.tsx
- * Deskripsi: Komponen Table untuk menampilkan data dalam format tabel.
- */
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";

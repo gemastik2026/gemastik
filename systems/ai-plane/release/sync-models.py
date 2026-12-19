@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Sync/Download required HuggingFace model snapshots for AI-Plane runtime."""
 
 from __future__ import annotations
 
@@ -43,7 +42,6 @@ def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
     models_dir = ai_plane_home / "data" / "models"
     models_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. mineru-pipeline
     pipeline_repo = "opendatalab/PDF-Extract-Kit-1.0"
     pipeline_rev = lock["mineru"][pipeline_repo]
     pipeline_dest = models_dir / "mineru-pipeline" / "snapshots" / pipeline_rev
@@ -54,7 +52,6 @@ def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
         )
         chmod_recursive(models_dir / "mineru-pipeline")
 
-    # 2. bge-reranker-v2-m3
     reranker_repo = "BAAI/bge-reranker-v2-m3"
     reranker_rev = lock["reranker"]["revision"]
     reranker_dest = models_dir / "bge-reranker-v2-m3" / "snapshots" / reranker_rev

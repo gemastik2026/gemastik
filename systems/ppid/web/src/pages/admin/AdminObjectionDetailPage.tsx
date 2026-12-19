@@ -18,7 +18,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionDetail, ObjectionFile } from "@/types/api";

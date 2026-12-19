@@ -13,9 +13,6 @@ const nextConfig: NextConfig = {
       process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
     const target = apiInternalUrl.replace(/\/+$/, "");
     return {
-      // Run before filesystem routes so /api/* is served by the NestJS API
-      // instead of the legacy Next.js route handlers. Cross-origin proxy
-      // preserves cookies, status codes, error bodies and NDJSON streaming.
       beforeFiles: [
         { source: "/api", destination: `${target}/api` },
         { source: "/api/:path*", destination: `${target}/api/:path*` },

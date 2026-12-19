@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { apiFetch, formatDate } from "@/lib/api";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionSummary, PaginatedResponse } from "@/types/api";

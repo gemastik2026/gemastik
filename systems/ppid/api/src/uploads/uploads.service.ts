@@ -88,10 +88,7 @@ export class UploadsService {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Content-Type", mimeType);
-    response.download(physicalPath, originalName, () => {
-      // Errors after the headers are sent cannot be converted into a JSON
-      // response. The file is checked before this helper is called.
-    });
+    response.download(physicalPath, originalName, () => {});
   }
 
   private isInsideRoot(target: string): boolean {

@@ -20,8 +20,6 @@ import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { ResourceScope } from "@/lib/resources/scope";
 import type { AddSourceInput } from "@/components/knowledge/add-source-form";
 
-/** Revalidates the workspace collection/detail AND the Platform collection/detail
- * after a workspace mutation, so both portals reflect the same filtered owner. */
 function workspaceScope(context: KnowledgeAuthorizationContext): ResourceScope {
   if (!context.contextInstitutionId || !context.contextInstitutionSlug) {
     throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");

@@ -1,11 +1,3 @@
-/**
- * Transport-level acceptance for all 11 services in the isolated stack.
- *
- * It connects to the real institution MCP servers, validates and submits all
- * eight application services exactly once per idempotency key, then verifies
- * the three read status services create no transaction. Browser evidence is
- * captured separately by the Playwright scripts.
- */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -75,7 +67,6 @@ async function main() {
   };
   try {
     if (ppid) {
-      // ---------------------------------------------------------------- PPID
       const expectedPpidTools = [
         "ppid.create_information_request",
         "ppid.create_objection",
@@ -202,7 +193,7 @@ async function main() {
         `items=${reconciled.items.length}`,
       );
     }
-    // ------------------------------------------------------------- Dukcapil
+
     const duk = {
       nik: "3515000000000201",
       family_card_number: "3515000000000202",
@@ -329,7 +320,6 @@ async function main() {
       `items=${dukReconcile.items.length}`,
     );
 
-    // -------------------------------------------------------------- DPMPTSP
     const dpmNik = "3515000000000301";
     const dpmServices = [
       {
