@@ -120,9 +120,9 @@ export interface ObjectionDetail extends ObjectionSummary {
   processed_by_user_id: number | null;
   updated_at: string;
   server_now?: string;
-  /** Legacy single-file field retained for older API deployments. */
+
   berkas: ObjectionFile | null;
-  /** Canonical attachment list for the two named objection slots. */
+
   berkas_items?: ObjectionFile[];
 }
 

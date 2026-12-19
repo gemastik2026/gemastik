@@ -1,11 +1,3 @@
-/**
- * Read-only report of MCP connections that share a canonical endpoint.
- *
- * The report never selects credentials, health metadata, conversation
- * contents, or other resident data. It flags the exact Dukcapil/Antrean pair
- * that migration 0025 may consolidate and fails the process when any duplicate
- * group is ambiguous, unknown, or has an empty canonical identity.
- */
 import pg from "pg";
 import { PLATFORM_DB } from "./lib/acceptance-env.mjs";
 import { canonicalMcpEndpoint } from "./lib/mcp-endpoint-identity.mjs";

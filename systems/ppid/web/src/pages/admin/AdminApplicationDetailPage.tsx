@@ -19,7 +19,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ApplicationDetail, ApplicationFile } from "@/types/api";

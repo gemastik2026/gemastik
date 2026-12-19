@@ -158,9 +158,6 @@ export function resolveTargetOwner(
   return canManageOwner(context, owner) ? owner : null;
 }
 
-/** Parses an owner filter from a browser query value. Only the allowed shapes
- * survive: All, Platform, or a concrete institution id. Any other value
- * degrades to All so a browser can never invent an owner. */
 export function parseResourceOwnerFilter(value: SearchParamValue): ResourceOwnerFilter {
   const normalized = readSearchParam(value);
   if (!normalized || normalized === "all") return { kind: "all" };

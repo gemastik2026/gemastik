@@ -1,9 +1,3 @@
--- Conversation-level service plan for multi-need (petugas virtual) flows.
---
--- A plan records only public service identity, order, step status, and
--- operation references. It never copies NIK, document contents, or form
--- values. The registry still permits at most one active service and one
--- pending offer per conversation.
 
 create table if not exists public.agent_service_plan_items (
   id uuid primary key default gen_random_uuid(),
@@ -28,10 +22,6 @@ create table if not exists public.agent_service_plan_items (
 create index if not exists agent_service_plan_items_order_idx
   on public.agent_service_plan_items (conversation_id, position);
 
--- Replace the planned order. Active and completed items keep their status and
--- operation references; items the citizen removed are deleted unless they are
--- already active or completed. Every service is revalidated by the caller
--- before this function runs.
 create or replace function public.replace_agent_service_plan(
   p_conversation_id uuid,
   p_items jsonb

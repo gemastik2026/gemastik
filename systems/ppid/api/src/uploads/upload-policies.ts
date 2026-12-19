@@ -75,9 +75,6 @@ export const OBJECTION_POLICY: UploadPolicy = {
   maxBytes: 10 * 1024 * 1024,
 };
 
-// Objection attachments have two independent, optional slots. Keep the
-// existing broad public `file_pendukung` policy intact for compatibility,
-// while the integration/MCP contract uses the narrower per-slot policies.
 export const OBJECTION_KTP_POLICY = KTP_POLICY;
 export const OBJECTION_SUPPORTING_POLICY = TOR_POLICY;
 

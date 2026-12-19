@@ -16,7 +16,6 @@ fi
 
 if [[ -n "$env_file" && -f "$env_file" ]]; then
   set -a
-  # shellcheck source=/dev/null
   . "$env_file"
   set +a
   [[ -z "$expected_release" ]] || export AI_PLANE_RELEASE_SHA="$expected_release"

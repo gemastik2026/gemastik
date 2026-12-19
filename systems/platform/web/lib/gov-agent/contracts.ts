@@ -18,12 +18,12 @@ export const turnInputSchema = z.discriminatedUnion("type", [
       type: z.literal("message"),
       text: z.string().trim().min(1).max(8_000),
       attachmentIds: z.array(z.uuid()).max(10).default([]),
-      /** Optional marker: the citizen is discussing this form field in chat. */
+
       formFocus: z
         .string()
         .regex(/^[a-z][a-z0-9_.]{0,199}$/)
         .optional(),
-      /** Context deliberately shared by a form app for the next model turn. */
+
       appContext: z.string().max(2_000).optional(),
     })
     .strict(),

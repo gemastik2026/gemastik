@@ -9,7 +9,7 @@ export type SkillField = {
   required: boolean;
   pattern?: string;
   options?: readonly string[];
-  /** Citizen-facing labels for select values. The API keeps the stored code. */
+
   optionLabels?: Readonly<Record<string, string>>;
 };
 
@@ -23,19 +23,19 @@ export type SkillDocument = {
 
 export type InstitutionService = {
   code: string;
-  /** Stable URI segment, for example `ktp-elektronik`. */
+
   slug: string;
   name: string;
-  /** Public discovery text: citizen intent, synonyms, and the apply/status split. */
+
   description: string;
   triggers: readonly string[];
   clarifications: readonly string[];
   boundaries: readonly string[];
   fields: readonly SkillField[];
   documents: readonly SkillDocument[];
-  /** Institution-owned limitation, copied verbatim into guidance. */
+
   sourceLimits?: readonly string[];
-  /** External stage that this system cannot claim as completed. */
+
   externalHandoff?: string;
 };
 
@@ -46,7 +46,7 @@ export type StatusSkill = {
   toolName: string;
   triggers: readonly string[];
   boundaries: readonly string[];
-  /** What the returned records mean, including parent/child distinctions. */
+
   resultNotes: readonly string[];
 };
 

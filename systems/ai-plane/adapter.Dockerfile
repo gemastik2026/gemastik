@@ -1,15 +1,15 @@
-# Stage 1: Builder stage for installing dependencies and applying patch
 FROM python:3.13.5-slim-bookworm@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419 AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-# Debian base-image packages are resolved from the digest-pinned image, so
-# exact apt versions vary by build date.
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get install -y --no-install-recommends patch \
+RUN sed -i \
+      -e 's@^URIs: http://deb.debian.org/debian-security$@URIs: http://snapshot.debian.org/archive/debian-security/20261217T000000Z@' \
+      -e 's@^URIs: http://deb.debian.org/debian$@URIs: http://snapshot.debian.org/archive/debian/20261217T000000Z@' \
+      /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends patch=2.7.6-7+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv /opt/venv
@@ -28,7 +28,6 @@ RUN python3 -c "import importlib.metadata as m; assert m.version('lightrag-hku')
  && patch --batch --forward --fuzz=0 -p1 -d /opt/venv/lib/python3.13/site-packages < /tmp/lightrag.patch \
  && python3 -c "import inspect; from lightrag.parser.external.mineru.client import MinerURawClient; source=inspect.getsource(MinerURawClient._local_form_data); assert 'effort' in source and 'server_url' in source"
 
-# Stage 2: Minimal Runtime stage
 FROM python:3.13.5-slim-bookworm@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419 AS runtime
 
 ARG AI_PLANE_RELEASE_SHA=unknown
@@ -39,9 +38,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libmagic1 \
+RUN sed -i \
+      -e 's@^URIs: http://deb.debian.org/debian-security$@URIs: http://snapshot.debian.org/archive/debian-security/20261217T000000Z@' \
+      -e 's@^URIs: http://deb.debian.org/debian$@URIs: http://snapshot.debian.org/archive/debian/20261217T000000Z@' \
+      /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends libmagic1=1:5.44-3 \
  && rm -rf /var/lib/apt/lists/*
 
 RUN addgroup --system --gid 10001 adapter \

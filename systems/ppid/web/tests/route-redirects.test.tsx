@@ -28,6 +28,9 @@ vi.mock("@/contexts/AuthContext", () => ({
     login: loginMock,
     logout: logoutMock,
   }),
+}));
+
+vi.mock("@/contexts/AuthProvider", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 

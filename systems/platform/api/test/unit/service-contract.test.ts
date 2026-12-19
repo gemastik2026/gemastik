@@ -47,7 +47,7 @@ describe("service contract", () => {
         metadata: {},
       }),
     ).toBe("unknown");
-    // A name that looks mutating is never used as a fallback class.
+
     expect(classifyTool({ name: "create_something", metadata: {} })).toBe("unknown");
   });
 

@@ -1,4 +1,5 @@
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,16 @@ import pytest
 from release.cleanup import CleanupRefused, apply_inventory, inventory
 
 ACTIVE_SHA = "a" * 40
+
+
+@pytest.fixture(autouse=True)
+def isolated_docker_inventory(monkeypatch: pytest.MonkeyPatch) -> None:
+    def list_inventory(args: list[str], **kwargs) -> subprocess.CompletedProcess:
+        assert args[0] == "docker"
+        assert args[1] in ("ps", "images")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr("release.cleanup._run", list_inventory)
 
 
 def test_inventory_excludes_unrelated_and_ollama_artifacts(tmp_path: Path) -> None:

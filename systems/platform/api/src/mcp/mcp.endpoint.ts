@@ -102,8 +102,6 @@ export async function prepareMcpEndpoint(
     ((endpoint.hostname === "ppid-mcp-server" && endpoint.port === "8001") ||
       (endpoint.hostname === "dukcapil-mcp-server" && endpoint.port === "8101") ||
       (endpoint.hostname === "dpmptsp-mcp-server" && endpoint.port === "8201") ||
-      // Local acceptance fixtures run on the host and are reached through the
-      // Docker gateway. This remains gated by development + aggregate flag.
       endpoint.hostname === "host.docker.internal");
   if (!devReference && !aggregateDevelopment && endpoint.protocol !== "https:") {
     return fail("MCP_LOOPBACK_FORBIDDEN", "Only HTTPS MCP endpoints are allowed");

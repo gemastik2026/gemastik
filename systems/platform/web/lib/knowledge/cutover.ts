@@ -89,7 +89,7 @@ export class OwnerScopedCutoverError extends Error {
 
 type CutoverInput = {
   ports: OwnerScopedCutoverPorts;
-  /** Run through this phase, or resume through synthetic smoke when omitted. */
+
   phase?: OwnerScopedCutoverPhase;
 };
 
@@ -120,11 +120,6 @@ function wrapPhaseFailure(error: unknown, phase: OwnerScopedCutoverPhase): Owner
   return new OwnerScopedCutoverError("CUTOVER_PHASE_FAILED", phase, error);
 }
 
-/**
- * Runs the destructive release checkpoints in order. The state row records
- * the phase being executed, so a failure is resumable by explicitly naming
- * that phase and cannot accidentally activate the application.
- */
 export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
   const initial = await input.ports.readState();
   const requestedPhase = input.phase;
@@ -150,8 +145,6 @@ export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
   if (previous === "synthetic-smoke" && initial.mode === "active") {
     throw new Error("OWNER_SCOPED_CUTOVER_ALREADY_ACTIVE");
   } else if (requestedPhase && previous === requestedPhase) {
-    // The phase is persisted before its handler runs. An explicitly named
-    // retry therefore repeats the failed phase instead of skipping it.
     startIndex = targetIndex;
   } else {
     startIndex = Math.max(1, previousIndex + (previous === null ? 0 : 1));
@@ -169,9 +162,6 @@ export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
     const phase = OWNER_SCOPED_CUTOVER_PHASES[index];
     if (phase === "maintenance") continue;
 
-    // Persist the boundary before executing a destructive operation. A
-    // database response lost after remote deletion is consequently still
-    // recoverable without leaving the system active.
     await input.ports.setState("maintenance", phase);
     try {
       const handlerName = phaseHandlers[phase];

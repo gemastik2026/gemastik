@@ -42,9 +42,6 @@ function contextScope(trusted: KnowledgeAuthorizationContext): ResourceScope {
   return { kind: "platform" };
 }
 
-/** Revalidates the Platform Knowledge collection/detail and, for a source the
- * Platform admin mutated on behalf of an institution, the target owner's
- * workspace collection/detail. */
 function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string) {
   const scope = contextScope(trusted);
   for (const path of resourceRevalidationPaths({

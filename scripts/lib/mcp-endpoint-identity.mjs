@@ -6,11 +6,6 @@ const HOST_ALIASES = new Map([
   ["host.docker.internal", "127.0.0.1"],
 ]);
 
-/**
- * Mirror of `private.canonical_mcp_endpoint` in the platform database. The
- * identity keeps scheme, canonical host, port, and path. Query strings and
- * fragments are ignored because an MCP endpoint is defined by origin + path.
- */
 export function canonicalMcpEndpoint(endpoint) {
   if (typeof endpoint !== "string" || endpoint.trim() === "") return null;
   const raw = endpoint.trim();

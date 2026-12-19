@@ -1,17 +1,6 @@
 import { z } from "zod";
 import { humanizeFieldKey, type DocumentPolicy, type ReviewMetadata } from "./service-contract";
 
-/**
- * Optional display metadata published by an institution MCP server under
- * `gov.gemastik/form`. Version 1 describes grouping, hints, control types and
- * which fields the platform may offer AI writing help for.
- *
- * Unknown display hints are ignored on purpose: a newer institution server may
- * publish a hint this platform does not understand yet, but the rest of the
- * service must keep working. A missing or ambiguous required field mapping
- * disables the form instead of guessing, so the existing chat flow stays in
- * charge.
- */
 export const FORM_META = "gov.gemastik/form";
 export const META_FORM_UI_RESOURCE = "gov.gemastik/formUiResource";
 
@@ -40,12 +29,9 @@ export type FormFieldDefinition = {
   hint: string | null;
   maxLength: number | null;
   aiHelp: FormAiAction[];
-  /**
-   * Institution policy for AI writes. Defaults to true for metadata that does
-   * not declare it, including drafts created before the policy existed.
-   */
+
   aiWritable: boolean;
-  /** Identity or other sensitive value: withheld from general model context. */
+
   secret: boolean;
   readOnly: boolean;
 };
@@ -64,7 +50,7 @@ export type FormDocumentDefinition = {
   formats: string[];
   maxBytes: number;
   hint: string | null;
-  /** Reading the document for the model needs a separate citizen consent. */
+
   aiRead: boolean;
 };
 
@@ -76,7 +62,7 @@ export type FormDefinition = {
   fields: FormFieldDefinition[];
   documents: FormDocumentDefinition[];
   aiHelp: boolean;
-  /** Optional MCP Apps resource for a bespoke form UI. */
+
   uiResource: string | null;
 };
 
@@ -163,10 +149,6 @@ export function readFormUiResource(metadata: Record<string, unknown>): string | 
   return null;
 }
 
-/**
- * Parse loosely and sanitize. A malformed metadata block returns null so the
- * service falls back to the chat flow instead of showing a partial form.
- */
 export function readFormContract(metadata: Record<string, unknown>): FormContract | null {
   const raw = record(metadata[FORM_META]);
   if (!raw) return null;
@@ -253,9 +235,7 @@ function schemaAtPath(
 ): { schema: JsonSchema; propertyKey: string } | null {
   let current: JsonSchema = inputSchema;
   const segments = path.split(".");
-  // A payload-documents draft keeps citizen fields under `payload`. Metadata
-  // paths stay relative to the citizen payload so they do not change if the
-  // institution renames the wrapper.
+
   if (nested) {
     const payload = record(current.properties?.payload);
     if (!payload) return null;
@@ -341,12 +321,6 @@ function schemaOptions(schema: JsonSchema): string[] {
   return values.filter((entry): entry is string => typeof entry === "string").slice(0, 50);
 }
 
-/**
- * Build the display contract from the institution tool schema. Returns null
- * when a required citizen field cannot be located in the schema, which means
- * the platform cannot promise a complete form and the chat flow must remain
- * the only path.
- */
 export function formDefinitionForTool(input: {
   toolName: string;
   inputSchema: Record<string, unknown>;
@@ -368,8 +342,6 @@ export function formDefinitionForTool(input: {
     knownPaths.add(hint.path);
   }
 
-  // A required field that is neither a document nor a mappable citizen field
-  // makes the form ambiguous. Internal server arguments are excluded.
   const unmappedRequired = [...required].filter(
     (path) =>
       !INTERNAL_FIELDS.has(path.split(".").at(-1) ?? path) &&
@@ -435,8 +407,7 @@ export function formDefinitionForTool(input: {
   });
 
   if (fields.length === 0) return null;
-  // A select control must carry at least one option; otherwise the field is
-  // rendered as text so citizens are never shown an empty dropdown.
+
   const cleanFields = fields.map((field) =>
     field.control === "select" && field.options.length === 0
       ? { ...field, control: "text" as const }

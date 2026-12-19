@@ -1,13 +1,3 @@
--- ---------------------------------------------------------------------------
--- Routing Gov-Agent release:
--- 1. Skill revisions persist public operational facts separately from
---    internal instructions and tool grants.
--- 2. Offers require a service candidate that was actually presented to the
---    citizen in this conversation and still resolves to the published skill,
---    connection, revision and digest.
--- 3. Publication rejects tools whose operation class is missing/unknown or
---    whose metadata disagrees with the stored operation class.
--- ---------------------------------------------------------------------------
 
 alter table public.mcp_skill_revisions
   add column if not exists public_metadata jsonb not null default '{}'::jsonb;
@@ -25,8 +15,6 @@ create table if not exists public.agent_service_candidates (
 create index if not exists agent_service_candidates_served_idx
   on public.agent_service_candidates (conversation_id, last_served_at desc);
 
--- Discovery keeps the public projection with each revision. The hash includes
--- it so adding public facts triggers a new discovery revision.
 create or replace function public.replace_mcp_discovery_v2(
   p_actor_id uuid,
   p_connection_id uuid,

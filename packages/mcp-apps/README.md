@@ -32,3 +32,20 @@ npm test --workspace @gemastik/mcp-apps
 
 Periksa diff hasil generasi, lalu uji server instansi yang memakai tampilan tersebut.
 Untuk perubahan kontrak, jalankan juga [tes lintas layanan](../../CONTRIBUTING.md#pengujian-lintas-layanan).
+
+## Catatan desain
+
+Metadata `gov.gemastik/form`, `gov.gemastik/mcpApp`, `gov.gemastik/formUiResource`,
+dan `gov.gemastik/documentPolicy` adalah kontrak lokal berversi. Metadata ini
+melengkapi `_meta.ui.resourceUri` dan `_meta.ui.visibility` standar agar host
+Gov-Agent dapat memetakan skill ke tool pembuka, jenis tampilan, serta operasi
+yang boleh diminta model.
+
+`@modelcontextprotocol/ext-apps` 2.x hanya tersedia sebagai ESM, sedangkan server
+NestJS dibangun sebagai CommonJS. `createRequire` di `src/server.ts` menjaga paket
+tetap dapat dimuat dari keluaran CommonJS tanpa menariknya ke bundel iframe.
+
+Tampilan browser mendengarkan `toolinput` dan `toolresult` melalui
+`addEventListener` serta menyediakan `onteardown` untuk membersihkan state dan
+root React saat host melepas koneksi. Formulir mempertahankan draf yang belum
+tersimpan sampai tool `flush_form_fields` berhasil.

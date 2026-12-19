@@ -17,8 +17,6 @@ class FastMinerUError(RuntimeError):
 
 
 class FastMinerUClient:
-    """Bounded local MinerU client for the non-VLM pipeline backend."""
-
     parser_version = FAST_PARSER_VERSION
 
     def __init__(

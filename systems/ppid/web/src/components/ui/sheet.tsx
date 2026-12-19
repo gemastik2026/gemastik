@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/sheet.tsx
- * Deskripsi: Komponen Sheet untuk menampilkan konten overlay dari sisi layar.
- */
 "use client";
 
 import type * as React from "react";

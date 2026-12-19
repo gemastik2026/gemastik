@@ -31,13 +31,6 @@ function withSandboxCsp(html: string): string {
     : `${meta}${html}`;
 }
 
-/**
- * Host for read-only status MCP Apps.
- *
- * The iframe is sandboxed without same-origin access. The adapter connection is
- * bound to the citizen cookie and only exposes `read_app_state`; no draft,
- * document, or transaction tool is registered on this session.
- */
 export function ReadAppFrame({
   conversationId,
   app,

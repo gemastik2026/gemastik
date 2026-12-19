@@ -1,7 +1,3 @@
-/** Platform-only owner filter for management collections. The options are
- * resolved and validated server-side; the select submits a plain GET that the
- * page re-parses against All/Platform/each institution. Not rendered for
- * workspace portals, which always scope to the exact owner. */
 export function ResourceOwnerFilter({
   owner,
   ownerOptions,

@@ -235,9 +235,7 @@ export class ConversationsService {
         order by ordinal`,
       [conversationId],
     );
-    const messages = messageRows.filter(
-      (message) => !isAutomatedLegacyMessage(message.metadata),
-    );
+    const messages = messageRows.filter((message) => !isAutomatedLegacyMessage(message.metadata));
 
     const referencedIds = [...new Set(messages.flatMap((message) => message.attachment_ids))];
     const summaries = new Map<string, ConversationAttachmentSummary>();

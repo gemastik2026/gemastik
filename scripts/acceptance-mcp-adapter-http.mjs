@@ -1,10 +1,3 @@
-/**
- * HTTP acceptance for the Gov-Agent MCP Apps adapter.
- *
- * The draft/resource connection must expose only the app-only draft tools and
- * the institution resource over the same session-bound Streamable HTTP MCP
- * endpoint used by the browser host.
- */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
 import { Client } from "@modelcontextprotocol/client";
@@ -24,7 +17,7 @@ import { API_BASE, APP_ORIGIN } from "./lib/acceptance-env.mjs";
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}docs/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
+const EVIDENCE = `${ROOT}test-results/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 const checks = [];
 const artifacts = {};
 

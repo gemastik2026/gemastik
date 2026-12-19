@@ -52,7 +52,7 @@ export class AuthService {
 
   async hashPassword(password: string): Promise<string> {
     return argonHash(password, {
-      type: 2, // Argon2id
+      type: 2,
       memoryCost: 19_456,
       timeCost: 2,
       parallelism: 1,
@@ -248,8 +248,6 @@ export class AuthService {
         }),
       );
     } catch (error) {
-      // A case-insensitive unique violation means the email was claimed by a
-      // concurrent request after our pre-check. Roll back and report a conflict.
       if (isUniqueViolation(error)) {
         throw new AppError(409, "ACCOUNT_EXISTS");
       }
@@ -257,11 +255,6 @@ export class AuthService {
     }
   }
 
-  /**
-   * Creates the local account and profile using the caller's transaction. The
-   * institution membership insert must share the same transaction so a failed
-   * membership never leaves behind an account or profile.
-   */
   async createAccountInTransaction(
     manager: EntityManager,
     input: { email: string; password: string; displayName?: string },

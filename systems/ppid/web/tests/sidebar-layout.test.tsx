@@ -1,8 +1,8 @@
 ﻿import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "@/lib/api";
-import { useQueueSummaryOptional } from "@/contexts/QueueSummaryContext";
+import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import LayoutSidebar from "@/layouts/LayoutSidebar";
 
 const { apiFetchMock, logoutMock } = vi.hoisted(() => ({
@@ -43,6 +43,8 @@ const summaryFixture = {
 
 let viewportWidth = 1024;
 const mediaListeners = new Set<() => void>();
+const originalInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 
 function setViewportWidth(width: number) {
   viewportWidth = width;
@@ -89,6 +91,21 @@ beforeAll(() => {
   });
 });
 
+afterAll(() => {
+  mediaListeners.clear();
+  if (originalInnerWidth) {
+    Object.defineProperty(window, "innerWidth", originalInnerWidth);
+  } else {
+    Reflect.deleteProperty(window, "innerWidth");
+  }
+  if (originalMatchMedia) {
+    Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  } else {
+    Reflect.deleteProperty(window, "matchMedia");
+  }
+  document.cookie = "sidebar_state=; path=/; max-age=0";
+});
+
 beforeEach(() => {
   document.cookie = "sidebar_state=; path=/; max-age=0";
   setViewportWidth(1024);
@@ -103,7 +120,6 @@ function LocationProbe() {
   return <output data-testid="location-probe">{`${location.pathname}${location.search}`}</output>;
 }
 
-/** Exposes the shared queue summary so a test can prove a logout clears the cached counters. */
 function QueueProbe() {
   const queueSummary = useQueueSummaryOptional();
   return (

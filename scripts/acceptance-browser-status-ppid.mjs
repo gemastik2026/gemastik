@@ -1,9 +1,3 @@
-/**
- * Browser acceptance for the PPID ticket -> Status PPID hand-off.
- *
- * Usage (stack running):
- *   node scripts/acceptance-browser-status-ppid.mjs
- */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -26,7 +20,7 @@ import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.mjs";
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}docs/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
+const EVIDENCE = `${ROOT}test-results/evidence/perbaikan-pengiriman-formulir-ppid-2026-12-12`;
 const checks = [];
 const artifacts = {};
 
@@ -137,7 +131,6 @@ try {
   mkdirSync(EVIDENCE, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
-    // 1. An accepted offer switches service without running status lookup.
     const primary = await createConversation("039/PPID/XII/2026");
     artifacts.conversationId = primary.conversation.conversationId;
     const { context, page } = await openChat(browser, primary);
@@ -185,7 +178,6 @@ try {
     artifacts.firstConversation = primary.conversation.conversationId;
     await context.close();
 
-    // 2. Rejecting the card keeps the old service and does not run lookup.
     const rejected = await createConversation("037/PPID/XII/2026");
     const rejectedChat = await openChat(browser, rejected);
     await send(rejectedChat.page, "cek status nomor tiketnya");
