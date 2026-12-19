@@ -180,8 +180,6 @@ describe("createPpidMcpRuntime", () => {
       await fetch(`http://127.0.0.1:${port}/healthz`, {
         signal: AbortSignal.timeout(500),
       });
-    } catch {
-      // Expected - server is down
-    }
+    } catch {}
   });
 });

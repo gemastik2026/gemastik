@@ -1,8 +1,3 @@
-/**
- * Audit raw tools/list metadata for every institution MCP connection and,
- * with --apply, rediscover + republish the current revision so the stored
- * contract and public skill facts match the provider.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import pg from "pg";
@@ -12,7 +7,7 @@ const APPLY = process.argv.includes("--apply");
 const outputArg = process.argv.find((value) => value.startsWith("--out="));
 const output =
   outputArg?.slice("--out=".length) ??
-  `${ROOT_URL}docs/evidence/routing-gov-agent/contract-audit-${new Date()
+  `${ROOT_URL}test-results/evidence/routing-gov-agent/contract-audit-${new Date()
     .toISOString()
     .replace(/[:.]/g, "-")}/audit.json`;
 mkdirSync(output.replace(/[\\/][^\\/]+$/, ""), { recursive: true });

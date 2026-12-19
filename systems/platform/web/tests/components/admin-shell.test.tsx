@@ -223,4 +223,24 @@ describe("AdminShell", () => {
     const navLinks = screen.getAllByRole("link", { name: "Basis Pengetahuan" });
     expect(navLinks[0]).toHaveAttribute("aria-current", "page");
   });
+
+  it("renders runtime workspace logos directly from the authenticated API", () => {
+    navigation.pathname = "/workspace/ppid";
+    const logoUrl = "/api/institution-logos?path=ppid%2Flogo.png";
+    render(
+      <AdminShell
+        scope="workspace"
+        actor={{ name: "Admin", email: "admin@example.go.id" }}
+        institution={{ slug: "ppid", name: "PPID", logoUrl }}
+      >
+        <h1>Beranda</h1>
+      </AdminShell>,
+    );
+    const logos = screen.getAllByRole("img", { name: "Logo PPID" });
+    expect(logos).toHaveLength(2);
+    for (const logo of logos) {
+      expect(logo).toHaveAttribute("src", logoUrl);
+      expect(logo).not.toHaveAttribute("srcset");
+    }
+  });
 });

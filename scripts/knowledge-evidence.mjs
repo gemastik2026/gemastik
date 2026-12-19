@@ -1,17 +1,5 @@
 #!/usr/bin/env node
-/**
- * Verify and rebuild the knowledge-pilot evidence series.
- *
- * Canonical series:
- *   - full conversation: results-rotated.json (108 records, 36 per mode)
- *   - controlled reference: results-federated-controlled.json (12) and
- *     cases-federated-controlled.ndjson (6) are separate identities
- *   - controlled multi-hop: the same split
- *
- * `--verify` proves equality between the canonical copy and the derived
- * fragments. `--build --out <dir>` writes the derived fragments and legacy
- * summaries into a new directory; it never overwrites existing output.
- */
+
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
@@ -22,8 +10,8 @@ for (let index = 2; index < process.argv.length; index += 2) {
   args.set(key.slice(2), process.argv[index + 1]);
 }
 
-const BASE = resolve(args.get("run-dir") ?? "docs/evidence/knowledge/pilot-2026-12-13");
-const OUT = resolve(args.get("out") ?? "docs/evidence/knowledge/pilot-2026-12-13/rebuilt");
+const BASE = resolve(args.get("run-dir") ?? "test-results/evidence/knowledge/pilot-2026-12-13");
+const OUT = resolve(args.get("out") ?? "test-results/evidence/knowledge/pilot-2026-12-13/rebuilt");
 const MODES = ["legacy", "federated", "federated_multihop"];
 const FORCE = args.get("force") === "true";
 
@@ -212,7 +200,7 @@ const secretPatterns = [
   /(?:password|service[_-]?token|secret)[^\n]{0,20}[=:]\s*["']?[A-Za-z0-9+/=_-]{12,}/i,
 ];
 for (const file of [
-  "../pilot-fixtures.json",
+  resolve(args.get("fixtures") ?? "scripts/fixtures/knowledge/pilot-fixtures.json"),
   "results-rotated.json",
   "quality-run-metadata.json",
   "load-series-metadata.json",

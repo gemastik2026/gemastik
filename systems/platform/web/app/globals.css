@@ -81,7 +81,6 @@ textarea:focus-visible {
   margin-inline: auto;
 }
 
-/* Header */
 .site-header {
   position: absolute;
   z-index: 20;
@@ -177,7 +176,6 @@ textarea:focus-visible {
   display: none;
 }
 
-/* Hero */
 .official-hero {
   position: relative;
   min-height: 100dvh;
@@ -225,7 +223,6 @@ textarea:focus-visible {
   font-weight: 850;
 }
 
-/* Chat entry inside the hero */
 .agent-entry {
   position: relative;
   z-index: 5;
@@ -370,7 +367,6 @@ textarea:focus-visible {
   cursor: not-allowed;
 }
 
-/* Popular services */
 .popular-services {
   padding: 28px 0 96px;
   background: var(--surface-cool);
@@ -497,7 +493,6 @@ textarea:focus-visible {
   color: #57749e;
 }
 
-/* Lower content */
 .service-promise {
   padding: 92px 0;
   color: white;
@@ -596,7 +591,6 @@ textarea:focus-visible {
   font-size: 0.84rem;
 }
 
-/* Gov-Agent overlay */
 .gov-agent-backdrop {
   position: fixed;
   z-index: 100;
@@ -1510,7 +1504,6 @@ textarea:focus-visible {
   background: #eef4fc;
 }
 
-/* Floating assistant */
 .floating-agent {
   position: fixed;
   z-index: 70;
@@ -2209,7 +2202,6 @@ body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster
 }
 
 @layer base {
-  /* Management links must never inherit the browser's visited-link purple. */
   .management-theme a {
     color: inherit;
     text-decoration: none;
@@ -2480,10 +2472,6 @@ body:has(.management-theme)
   color: var(--management-brand);
 }
 
-/* Workspace instansi uses the Atlassian light canvas. The token overrides are
-   also applied to the body so dialogs, dropdowns, selects, sheets, and the
-   mobile sidebar inherit the same theme even though they render outside the
-   page container. Platform management keeps its existing light presentation. */
 .management-theme--workspace,
 body:has(.management-theme--workspace) {
   --background: #ffffff;
@@ -3307,7 +3295,6 @@ body:has(.management-theme--workspace)
   }
 }
 
-/* Interactive service form and parallel chat layout. */
 .gov-agent-tabs {
   display: none;
   flex: 0 0 auto;

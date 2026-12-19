@@ -1,20 +1,10 @@
-/**
- * SDK 2.x lifecycle acceptance for the three institution MCP servers.
- *
- * Exercises discovery, UI resource reads, opener/tool calls, client session
- * close, an aborted in-flight submission, reconnection, reconciliation, and the
- * PPID pilot flow from form opener to official ticket and status lookup.
- *
- * Usage (isolated stack running):
- *   node scripts/acceptance-sdk2-lifecycle.mjs
- */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { env, PPID_MCP_BASE } from "./lib/acceptance-env.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}docs/evidence/mcp-apps-instansi-sdk-2`;
+const EVIDENCE = `${ROOT}test-results/evidence/mcp-apps-instansi-sdk-2`;
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",

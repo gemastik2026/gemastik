@@ -1,9 +1,5 @@
 import { useEffect, useState } from "react";
 
-/**
- * Durasi kalender 24 jam dalam detik. Nilai mentah dipakai untuk perhitungan;
- * pembulatan hanya terjadi saat ditampilkan.
- */
 export function durationSeconds(
   start: string | null | undefined,
   end: string | null | undefined,
@@ -34,7 +30,6 @@ export function formatDuration(totalSeconds: number | null | undefined): string 
     .join(" ");
 }
 
-/** Memicu render ulang setiap menit agar durasi berjalan tetap akurat. */
 export function useMinuteTick(): number {
   const [tick, setTick] = useState(0);
 
@@ -50,10 +45,6 @@ export function useMinuteTick(): number {
   return tick;
 }
 
-/**
- * Waktu "sekarang" yang berjangkar pada waktu server saat data dimuat, lalu
- * berjalan dengan jam perangkat. Tidak ada penulisan ke database.
- */
 export function useServerNow(serverNow: string | null | undefined): number {
   useMinuteTick();
   const [anchor, setAnchor] = useState(() => ({

@@ -38,8 +38,6 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     if (error instanceof QueryFailedError) {
-      // Never log the exception, SQL statement or bound parameters: applicant
-      // submissions and status lookups carry NIK and other private data.
       response.status(503).json({ detail: DATABASE_UNAVAILABLE });
       return;
     }
@@ -90,7 +88,6 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    // Do not leak internal messages or stack traces to clients.
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       detail: "Terjadi kesalahan pada layanan. Silakan coba lagi.",
     });

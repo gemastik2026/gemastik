@@ -34,4 +34,19 @@ describe("InstitutionLogoForm", () => {
     expect(data.get("institutionId")).toBe("00000000-0000-4000-8000-000000000001");
     expect(data.has("logo")).toBe(true);
   });
+
+  it("renders runtime logo URLs directly without Next image optimization", () => {
+    const logoUrl = "/api/institution-logos?path=ppid%2Flogo.png";
+    render(
+      <InstitutionLogoForm
+        institutionId="00000000-0000-4000-8000-000000000001"
+        institutionName="PPID"
+        logoUrl={logoUrl}
+      />,
+    );
+
+    const image = screen.getByRole("img", { name: "Logo PPID" });
+    expect(image).toHaveAttribute("src", logoUrl);
+    expect(image).not.toHaveAttribute("srcset");
+  });
 });

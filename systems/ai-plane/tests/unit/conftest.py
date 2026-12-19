@@ -7,8 +7,6 @@ import pytest
 
 sys.argv = ["lightrag", "--key", "test-key"]
 
-# LightRAG is not installed in test environments. Patch module-level
-# imports in app.documents so unit tests can run independently.
 _LIGHTRAG_MODULES = [
     "lightrag",
     "lightrag.api",

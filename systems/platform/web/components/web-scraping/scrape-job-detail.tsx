@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -169,13 +169,12 @@ export function ScrapeJobDetail({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [sourceJob, setSourceJob] = useState(job);
   const [current, setCurrent] = useState(job);
-  useEffect(() => {
-    // The parent refresh replaces the server snapshot; reset the local action
-    // view to that snapshot before the next user action.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+  if (sourceJob !== job) {
+    setSourceJob(job);
     setCurrent(job);
-  }, [job]);
+  }
   const basePathname = paginationBase?.pathname ?? pathname;
   const currentQuery = paginationBase?.current ?? {};
   const attemptsPage = pageMetaOf(current.attemptsPage);

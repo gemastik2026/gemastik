@@ -164,9 +164,7 @@ function validationFeedbackFromToolResult(result: unknown): string | undefined {
     const parsed = JSON.parse(text) as unknown;
     const structuredText = validationFeedbackFromStructured(parsed);
     if (structuredText) return structuredText;
-  } catch {
-    // Fall back to bounded text for servers that do not return JSON content.
-  }
+  } catch {}
   return boundedValidationFeedback(text);
 }
 
@@ -213,13 +211,10 @@ async function withClient<T>(
   });
   const client = new Client(
     { name: "gov-agent-platform", version: "0.1.0" },
-    // Negotiate the 2026-07-28 revision when the institution server offers it.
+
     { versionNegotiation: { mode: "auto" } },
   );
   const onAbort = () => {
-    // Fire-and-forget close on abort; the finally block below closes again.
-    // The SDK close() is idempotent, so the intentional double-close is safe
-    // and ensures transports are torn down even when abort races completion.
     void client.close().catch(() => undefined);
     void prepared.close().catch(() => undefined);
   };
@@ -385,11 +380,6 @@ export async function callMcpTool(
     : response;
 }
 
-/**
- * Server-only path for a caller that validates and redacts a structured tool
- * response before returning it across a trust boundary. Do not forward result
- * values from this function to a client, trace, or persistence layer.
- */
 export function callMcpToolForServerParsing(
   connection: McpConnectionSecret,
   name: string,

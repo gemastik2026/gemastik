@@ -1,7 +1,3 @@
-/**
- * Capture desktop/mobile evidence for the interactive PPID form by driving the
- * live web app with a seeded citizen conversation.
- */
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -24,7 +20,7 @@ import { API_BASE, APP_ORIGIN } from "./lib/acceptance-env.mjs";
 
 const API = API_BASE;
 const ORIGIN = APP_ORIGIN;
-const EVIDENCE = `${ROOT}docs/evidence/formulir-interaktif-2026-12-12`;
+const EVIDENCE = `${ROOT}test-results/evidence/formulir-interaktif-2026-12-12`;
 
 const db = new pg.Client({
   connectionString: `postgres://${env.POSTGRES_USER}:${env.POSTGRES_PASSWORD}@127.0.0.1:5432/${env.POSTGRES_DB}`,

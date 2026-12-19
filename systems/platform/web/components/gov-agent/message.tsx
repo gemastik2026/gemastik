@@ -77,9 +77,7 @@ function CitationLink({ href, children }: { href: string; children: ReactNode })
 
 export function Message({ message, error, onRetry }: MessageProps) {
   const displayedContent = stripModelReferences(message.content);
-  // LightRAG may return the citation markers only in its hidden References
-  // section. Keep those IDs for the structured source list while still
-  // removing opaque document keys from the rendered answer.
+
   const citedIds = citedReferenceIds(message.content);
   const citedCitations = message.citations
     .map((citation, index) => ({ citation, index }))

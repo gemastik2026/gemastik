@@ -28,7 +28,7 @@ export type PpidDraft = {
 export type PpidOperationAttachment = {
   attachmentId: string;
   fieldKey: string;
-  /** SHA-256 of the encrypted-at-rest object, bound into the review checksum. */
+
   checksum?: string | null;
   displayName?: string | null;
   detectedMime?: string | null;
@@ -148,9 +148,7 @@ function extractMcpEnvelope(value: Record<string, unknown>): Record<string, unkn
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           return parsed as Record<string, unknown>;
         }
-      } catch {
-        // Fall through to the raw MCP result below.
-      }
+      } catch {}
     }
   }
   return value;
@@ -468,7 +466,6 @@ export class AgentOperationsService {
     );
   }
 
-  /** Close a review card without discarding the still-valid draft. */
   async closeReview(operationId: string): Promise<void> {
     await this.dataSource.query(
       `update public.agent_operations
@@ -709,10 +706,6 @@ export class AgentOperationsService {
     return { status: "unknown", result: {} };
   }
 
-  /**
-   * Reconcile a previously uncertain submission without ever submitting again.
-   * Used when the institution recovers after the original turn returned unknown.
-   */
   async reconcileUnknown(input: {
     operation: AgentOperationRow;
     connection: AgentMcpConnection;
@@ -749,11 +742,6 @@ export class AgentOperationsService {
   }
 }
 
-/**
- * Backwards-compatible service used by existing PPID tests and deployments.
- * It inherits the generic implementation and only supplies PPID defaults at
- * call sites.
- */
 @Injectable()
 export class PpidOperationsService extends AgentOperationsService {}
 

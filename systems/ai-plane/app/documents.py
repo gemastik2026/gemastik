@@ -331,7 +331,6 @@ class DocumentService:
     def internal_id(document_key: str, media_type: str) -> str:
         return compute_mdhash_id(opaque_filename(document_key, media_type), prefix="doc-")
 
-    # These limits match Settings defaults and are immutable pipeline constants.
     _MAX_BYTES = 104_857_600
     _MAX_PAGES = 2000
     _MAX_IMAGES = 3000
@@ -381,9 +380,6 @@ class DocumentService:
                     pipeline.cancel()
                     await asyncio.gather(pipeline, return_exceptions=True)
                 try:
-                    # LightRAG archives successful sources itself.  Remove a
-                    # remaining staging file after the pipeline finishes,
-                    # without touching the parser's archive directory.
                     await asyncio.to_thread(source_path.unlink, missing_ok=True)
                     await admission_lease.__aexit__(None, None, None)
                 finally:
@@ -429,9 +425,6 @@ class DocumentService:
         try:
             await admission_lease.__aenter__()
             admission_entered = True
-            # LightRAG resolves pending source files only from its configured
-            # input directory.  Keep files directly under the workspace input
-            # directory so the worker-stage parser can read them.
             source_dir = self.input_root / rag.workspace
             await asyncio.to_thread(source_dir.mkdir, parents=True, exist_ok=True)
             source = source_dir / opaque_filename(metadata.documentKey, enqueue_media_type)
@@ -469,10 +462,6 @@ class DocumentService:
             else:
                 raw = str(row.get("status", "")).lower().split(".")[-1]
                 state = STATUS_MAP.get(raw, "failed")
-                # LightRAG may return from its pipeline coordinator before
-                # its parser worker reaches a terminal state. Keep polling
-                # the authoritative document status in that case instead of
-                # surfacing a false failure to the control plane.
                 if state in {"pending", "processing", "processed"}:
                     self.processing_failures.pop(identity, None)
         failure = None

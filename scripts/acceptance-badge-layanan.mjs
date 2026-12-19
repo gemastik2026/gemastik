@@ -1,16 +1,10 @@
-/**
- * Browser acceptance for the active-service badge and chat-driven ending.
- *
- * Usage (dev stack running with AI Plane tunnel):
- *   node scripts/acceptance-badge-layanan.mjs
- */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL } from "./lib/acceptance-env.mjs";
 
 const ROOT = ROOT_URL;
-const EVIDENCE = `${ROOT}docs/evidence/badge-layanan-terpilih`;
+const EVIDENCE = `${ROOT}test-results/evidence/badge-layanan-terpilih`;
 const PLAYWRIGHT =
   process.env.PLAYWRIGHT_MODULE ??
   "file:///C:/Users/faishal/AppData/Local/Microsoft/WinGet/Packages/OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe/node-v24.20.0-win-x64/node_modules/@playwright/cli/node_modules/playwright/index.mjs";
@@ -157,9 +151,7 @@ function apiTraces(conversationId) {
     try {
       const parsed = JSON.parse(line.slice(index));
       if (parsed.conversationId === conversationId) traces.push(parsed);
-    } catch {
-      // Ignore partial log lines.
-    }
+    } catch {}
   }
   return traces;
 }
@@ -614,7 +606,6 @@ async function main() {
     await browser.close();
   }
 
-  // Long-name layout verification at 1280, 390, and 320 px.
   const layoutData = await createConversation();
   const { longName, longInstitution } = await seedLongService(
     layoutData.conversation.conversationId,
@@ -885,9 +876,7 @@ try {
       `${EVIDENCE}/browser-acceptance-failure.json`,
       `${JSON.stringify(artifacts, null, 2)}\n`,
     );
-  } catch {
-    // Ignore evidence write failure while surfacing the original error.
-  }
+  } catch {}
   console.error(error);
   process.exitCode = 1;
 } finally {

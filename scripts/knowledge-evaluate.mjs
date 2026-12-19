@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-/**
- * Offline re-evaluation of archived knowledge-pilot results.
- *
- * No network access: every marker is resolved against the archived citations,
- * the recorded fixture map, and the evaluator labels. Refuses to overwrite an
- * existing evaluation unless --force is passed.
- */
+
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { evaluateCase, summarizeEvaluations, loadJson } from "./lib/knowledge-evaluation.mjs";
@@ -17,12 +11,16 @@ for (let index = 2; index < process.argv.length; index += 2) {
   args.set(key.slice(2), process.argv[index + 1]);
 }
 
-const PILOT = resolve(args.get("pilot") ?? "docs/quality/benchmark-knowledge-pilot.json");
-const LABELS = resolve(
-  args.get("labels") ?? "docs/quality/benchmark-knowledge-pilot.evaluation.json",
+const PILOT = resolve(
+  args.get("pilot") ?? "scripts/fixtures/knowledge/benchmark-knowledge-pilot.json",
 );
-const FIXTURES = resolve(args.get("fixtures") ?? "docs/evidence/knowledge/pilot-fixtures.json");
-const OUT_DIR = resolve(args.get("out") ?? "docs/evidence/knowledge/pilot-2026-12-13/reevaluation");
+const LABELS = resolve(
+  args.get("labels") ?? "scripts/fixtures/knowledge/benchmark-knowledge-pilot.evaluation.json",
+);
+const FIXTURES = resolve(args.get("fixtures") ?? "scripts/fixtures/knowledge/pilot-fixtures.json");
+const OUT_DIR = resolve(
+  args.get("out") ?? "test-results/evidence/knowledge/pilot-2026-12-13/reevaluation",
+);
 const FORCE = args.get("force") === "true";
 
 const pilot = loadJson(PILOT);
@@ -108,7 +106,7 @@ function writeSeries(series) {
   return { summaryPath, recordsPath };
 }
 
-const baseDir = resolve(args.get("run-dir") ?? "docs/evidence/knowledge/pilot-2026-12-13");
+const baseDir = resolve(args.get("run-dir") ?? "test-results/evidence/knowledge/pilot-2026-12-13");
 
 const requested = args.get("series");
 const all = args.get("all") === "true";

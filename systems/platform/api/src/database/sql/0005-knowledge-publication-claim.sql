@@ -1,10 +1,3 @@
--- The publication claim must always return the claimed job row. The previous
--- definition joined knowledge_indexed_documents with an inner join, so a job
--- for a source without an indexed document (for example a text source indexed
--- before the document table was populated) was moved to processing and then
--- disappeared from the worker's result set. Unpublish jobs do not need the
--- artifact metadata at all, while publish jobs still fail safely when it is
--- absent.
 create or replace function public.claim_knowledge_publication_job(
   worker_id text,
   lease_seconds integer

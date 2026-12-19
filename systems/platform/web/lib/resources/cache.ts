@@ -1,6 +1,5 @@
 import { scopeBasePath, type ResourceOwnerScope, type ResourceScope } from "./scope";
 
-/** Portal domains that carry owner-scoped collections in the management UI. */
 export type ResourcePortalDomain = "skills" | "mcp" | "knowledge" | "scraping";
 
 const domainPaths: Record<ResourcePortalDomain, (institutionSlug: string | null) => string> = {
@@ -16,9 +15,6 @@ const domainPaths: Record<ResourcePortalDomain, (institutionSlug: string | null)
       : "/platform/knowledge/web-scraping",
 };
 
-/** Cache tags for a resource in a management domain. The Platform collection
- * tag is always present because a Platform mutation revalidates both the
- * Platform collection and the actual target owner's workspace. */
 export function resourceCacheTags(input: {
   domain: ResourcePortalDomain;
   ownerScope: ResourceOwnerScope;
@@ -37,9 +33,6 @@ export function resourceCacheTags(input: {
   return tags;
 }
 
-/** Cache tags for the runtime's aggregated eligible resources (the single
- * global Agent's view). The Platform runtime scope is always present because
- * eligibility spans owners; an institution scope adds its institution tag. */
 export function runtimeEligibilityCacheTags(input: {
   domain: ResourcePortalDomain;
   ownerScope: ResourceOwnerScope;
@@ -52,8 +45,6 @@ export function runtimeEligibilityCacheTags(input: {
   return tags;
 }
 
-/** Collection portal path for a domain and portal. A null institutionSlug
- * selects the Platform portal; a slug selects that institution's workspace. */
 export function resourcePortalBasePath(
   domain: ResourcePortalDomain,
   institutionSlug: string | null,
@@ -61,7 +52,6 @@ export function resourcePortalBasePath(
   return domainPaths[domain](institutionSlug);
 }
 
-/** Detail path below a portal base path. Scrape jobs live under /jobs/. */
 export function resourceDetailPath(
   basePath: string,
   domain: ResourcePortalDomain,
@@ -70,9 +60,6 @@ export function resourceDetailPath(
   return domain === "scraping" ? `${basePath}/jobs/${resourceId}` : `${basePath}/${resourceId}`;
 }
 
-/** Portal paths to revalidate after a mutation. A mutation always revalidates
- * the Platform collection (and detail) and, for an institution-owned resource,
- * the actual owner's workspace collection (and detail). */
 export function resourceRevalidationPaths(input: {
   domain: ResourcePortalDomain;
   scope: ResourceScope;
@@ -80,8 +67,7 @@ export function resourceRevalidationPaths(input: {
 }): string[] {
   const platform = resourcePortalBasePath(input.domain, null);
   const paths = [platform];
-  // The workspace/platform overview summarizes resource status, so a mutation
-  // must invalidate the destination summary as well as the collection/detail.
+
   const overview = scopeBasePath(input.scope);
   if (!paths.includes(overview)) paths.push(overview);
   const workspace =

@@ -162,11 +162,6 @@ type PlanRow = {
 
 const OFFER_TTL_SECONDS = 15 * 60;
 
-/**
- * Render the persisted plan for the model. Only public service identity and
- * step status are included; no citizen data or document content is stored in
- * a plan item.
- */
 export function servicePlanSummary(items: ServicePlanItem[]): string {
   if (items.length === 0) return "";
   return [
@@ -205,12 +200,6 @@ export function serviceOfferPrompt(
 export class ServiceRegistryService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  /**
-   * The most recent service this conversation activated and that is no longer
-   * active. Publication withdrawal and owner deactivation end the session
-   * immediately, so this lets the next turn explain why the service vanished
-   * instead of answering as if the citizen never chose one.
-   */
   async lastEndedService(
     conversationId: string,
   ): Promise<{ name: string; institution: string } | null> {
@@ -343,11 +332,6 @@ export class ServiceRegistryService {
     }));
   }
 
-  /**
-   * Record every public service presented to the citizen. A later offer and
-   * activation must resolve back to one of these rows, so a model-invented ID
-   * or a service never shown in this conversation cannot be activated.
-   */
   async recordServedCandidates(conversationId: string, skillIds: string[]): Promise<void> {
     const unique = [...new Set(skillIds.filter(Boolean))];
     if (unique.length === 0) return;
@@ -438,11 +422,6 @@ export class ServiceRegistryService {
     };
   }
 
-  /**
-   * Load a specific offer for the activation probe. The runtime still calls
-   * the atomic decide/mark RPC afterwards, so a concurrent decision or expiry
-   * remains authoritative.
-   */
   async loadOfferForDecision(
     conversationId: string,
     offerId: string,
@@ -475,10 +454,6 @@ export class ServiceRegistryService {
     };
   }
 
-  /**
-   * Atomically close only the checked offer as unavailable. Rejections,
-   * active-service changes, activation versions, and drafts are untouched.
-   */
   async markOfferUnavailable(input: {
     conversationId: string;
     offerId: string;

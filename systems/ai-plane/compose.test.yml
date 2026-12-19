@@ -6,4 +6,4 @@ services:
   ai-inference:
     ports: ["127.0.0.1:58001:8001"]
   lightrag-adapter:
-    ports: ["127.0.0.1:59621:9621"]
+    ports: !override ["127.0.0.1:59621:9621"]

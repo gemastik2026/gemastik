@@ -4,11 +4,6 @@ import type { DataSource, QueryRunner } from "typeorm";
 
 const url = process.env.DATABASE_URL_TEST;
 
-/**
- * Exercises the publication, discovery, ownership and offer invariants against
- * a real PostgreSQL schema. Everything runs inside one transaction that is
- * rolled back, so the database is left untouched.
- */
 describe.skipIf(!url)("MCP publication and ownership SQL", () => {
   let dataSource: DataSource;
   let runner: QueryRunner;
@@ -175,14 +170,12 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       )
     )[0].id;
 
-    // Both connections keep the same tool name and skill URI without colliding.
     const activeTools = await q<{ connection_id: string }>(
       `select connection_id from public.mcp_tools
         where name = 'ktp.status' and is_active order by connection_id`,
     );
     expect(activeTools).toHaveLength(2);
 
-    // Publication requires the current revision.
     await expectReject(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, 99)`,
       [ids.platformAdmin, ids.connectionA],
@@ -202,7 +195,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     )[0];
     expect(published.published_revision).toBe(revisionA);
 
-    // Health changes never change the publication decision.
     await runner.query(
       `select public.record_mcp_health($1::uuid, $2::uuid, 'unhealthy'::public.connection_status, '{}'::jsonb)`,
       [ids.platformAdmin, ids.connectionA],
@@ -213,7 +205,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     );
     expect(afterHealth[0].published_revision).toBe(revisionA);
 
-    // Disable one tool, then rediscover changed content. The choice survives.
     const toolA = await q<{ id: string }>(
       `select id from public.mcp_tools
         where connection_id = $1 and name = 'ktp.status' and is_active`,
@@ -235,14 +226,12 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     );
     expect(disabled[0]).toMatchObject({ is_active: false, admin_disabled: true });
 
-    // The published revision stays pinned to the old catalog until republished.
     const pinned = await q<{ published_revision: number }>(
       `select published_revision from public.mcp_connections where id = $1`,
       [ids.connectionA],
     );
     expect(pinned[0].published_revision).toBe(revisionA);
 
-    // An offer may not target an unpublished current draft.
     await expectReject(
       `select public.create_agent_service_offer(
          $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, 'digest-2',
@@ -252,7 +241,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       /SERVICE_OFFER_UNAVAILABLE/,
     );
 
-    // An institution conversation cannot offer another institution's MCP.
     await expectReject(
       `select public.create_agent_service_offer(
          $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, 'digest-1',
@@ -262,7 +250,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       /SERVICE_OFFER_UNAVAILABLE/,
     );
 
-    // Published offer for the owning institution and for a global citizen.
     for (const conversationId of [ids.conversationA, ids.conversationGlobal]) {
       await seedCandidate(conversationId, skillA, ids.connectionA);
       const offer = await q<{ id: string }>(
@@ -280,7 +267,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       expect(decision[0].outcome).toBe("accepted");
     }
 
-    // Withdrawing publication closes the active session and pending offers.
     const withdrew = (
       await q<{ published_revision: number | null }>(
         `select (public.set_mcp_connection_publication($1::uuid, $2::uuid, false, $3)).published_revision`,
@@ -302,8 +288,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       /SERVICE_OFFER_UNAVAILABLE/,
     );
 
-    // Republish the latest revision, then change the endpoint. The identity
-    // change must withdraw publication and force a new discovery.
     const toolA2 = await q<{ id: string }>(
       `select id from public.mcp_tools
         where connection_id = $1 and name = 'ktp.status' and discovery_revision = $2`,
@@ -334,7 +318,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     expect(changed[0].published_revision).toBeNull();
     expect(changed[0].discovery_revision).toBe(revisionA2 + 1);
 
-    // A registered endpoint cannot be claimed by another institution.
     await expectReject(
       `select public.create_mcp_connection(
          $1::uuid, 'platform', $2::uuid, 'dpmptsp-sql', 'Alias', 'https://b.example.test/mcp',
@@ -344,7 +327,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       /MCP_ENDPOINT_ALREADY_REGISTERED/,
     );
 
-    // The owner immutable trigger is still active for normal edits.
     await expectReject(
       `update public.mcp_connections set institution_id = $2 where id = $1`,
       [ids.connectionA, ids.institutionB],
@@ -371,8 +353,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     )[0].replace_mcp_discovery_v2;
     expect(draft).toBe(published + 1);
 
-    // The runtime only loads tools of the published revision. A draft must not
-    // leave that revision without tools.
     const served = await q<{ name: string; is_active: boolean }>(
       `select t.name, t.is_active
          from public.mcp_tools t
@@ -384,7 +364,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     );
     expect(served).toEqual([{ name: "ktp.status", is_active: true }]);
 
-    // The draft revision remains active for its own preview and publication.
     const draftTools = await q<{ name: string; is_active: boolean }>(
       `select name, is_active from public.mcp_tools
         where connection_id = $1 and discovery_revision = $2`,
@@ -419,7 +398,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       [ids.platformAdmin, ids.connectionC, r1],
     );
 
-    // Draft removes one skill. The published revision must keep serving both.
     const r2 = (
       await discover(tools, [{ ...skills[0], description: "Cek status KTP versi draft" }])
     )[0].replace_mcp_discovery_v2;
@@ -445,7 +423,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     );
     expect(draftSkills).toEqual([{ name: "Status KTP" }]);
 
-    // Toggling Aktif on the draft tool row must stop the published tool too.
     const draftTool = await q<{ id: string }>(
       `select id from public.mcp_tools
         where connection_id = $1 and name = 'ktp.status' and discovery_revision = $2`,
@@ -487,8 +464,6 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     );
     expect(restoredRows.every((row) => row.is_active && !row.admin_disabled)).toBe(true);
 
-    // Publishing r2 changes the live published revision. A stale tab still
-    // holding r1 must conflict instead of withdrawing r2.
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, ids.connectionC, r2],

@@ -1,13 +1,5 @@
 #!/usr/bin/env node
 
-/**
- * Cross-process acceptance for Dukcapil and DPMPTSP.
- *
- * Builds the real API and MCP workspaces, starts them against fresh SQLite
- * databases, then drives submissions and status lookups through the SDK 2.x
- * client. Each submission is repeated with the same idempotency key to prove
- * exactly one institution ticket is persisted.
- */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, statSync, mkdirSync, writeFileSync } from "node:fs";

@@ -180,8 +180,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
     const knowledgeValue = diagnosticsValue.knowledgeWorker.available
       ? diagnosticsValue.knowledgeWorker
       : null;
-    // The API marks a metric group unavailable when PostgreSQL could not be
-    // queried. Keep that state visible without inventing worker activity.
+
     const knowledgeAvailable = diagnosticsValue.knowledgeWorker.available;
     const pending = knowledgeValue?.counts.pending ?? 0;
     const pendingActivity = knowledgeValue?.oldestPendingActivityAt ?? knowledgeValue?.lastJobAt;
