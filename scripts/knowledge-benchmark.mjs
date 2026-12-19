@@ -1,18 +1,5 @@
 #!/usr/bin/env node
-/**
- * Active benchmark runner for the single adaptive B + D path.
- *
- * Phases:
- *   empty       run the 12 cases before any document is loaded
- *   load        seed pilot-v1 and publish it through the Platform API
- *   five-source add the fifth public space and run the five-source scenario
- *   run         execute 12 cases against one endpoint (no mode selection)
- *   loadtest    run the load series against one endpoint
- *
- * Evaluation is separate and offline: `node scripts/knowledge-evaluate.mjs`.
- * Historical mode comparisons must be reproduced from the archived results or
- * from commit aa0ac8b; this runner no longer selects, rotates, or scores modes.
- */
+
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -33,11 +20,15 @@ const PHASE = args.get("phase") ?? "run";
 const BASE_URL = args.get("base-url");
 if (!BASE_URL) throw new Error("--base-url is required");
 const ORIGIN = process.env.BENCH_ORIGIN ?? BASE_URL;
-const PILOT_PATH = resolve(args.get("pilot") ?? "docs/quality/benchmark-knowledge-pilot.json");
+const PILOT_PATH = resolve(
+  args.get("pilot") ?? "scripts/fixtures/knowledge/benchmark-knowledge-pilot.json",
+);
 const SERIES_ID =
   args.get("series-id") ??
   `pilot-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-const SESSION_DIR = resolve(args.get("session-dir") ?? `docs/evidence/knowledge/runs/${SERIES_ID}`);
+const SESSION_DIR = resolve(
+  args.get("session-dir") ?? `test-results/evidence/knowledge/runs/${SERIES_ID}`,
+);
 const FIXTURES_PATH = resolve(args.get("fixtures") ?? `${SESSION_DIR}/fixtures.json`);
 const REPEATS = Number(args.get("repeats") ?? 3);
 const WARMUP = Number(args.get("warmup") ?? 0);

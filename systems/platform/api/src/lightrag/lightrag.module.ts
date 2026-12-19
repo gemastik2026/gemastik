@@ -1,11 +1,11 @@
-import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { defineModule } from "../common/nest-module";
 import type { AppConfig } from "../config/configuration";
 import { LightRagClient } from "./lightrag.client";
 
 export const LIGHTRAG_CLIENT = Symbol("LIGHTRAG_CLIENT");
 
-@Module({
+export const LightRagModule = defineModule("LightRagModule", {
   providers: [
     {
       provide: LIGHTRAG_CLIENT,
@@ -28,6 +28,4 @@ export const LIGHTRAG_CLIENT = Symbol("LIGHTRAG_CLIENT");
     },
   ],
   exports: [LIGHTRAG_CLIENT],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class LightRagModule {}
+});

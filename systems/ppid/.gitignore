@@ -1,29 +1,23 @@
-# Node.js
 node_modules/
 dist/
 coverage/
 npm-debug.log
 yarn-error.log
 
-# Docker
 docker-compose.override.yml
 
-# Uploaded applicant documents (sensitive; never commit)
 uploads/*
 !uploads/.gitkeep
 
-# Legacy migration staging, reports, and backups
 legacy-migration-*/
 migration-output/
 migration-reports/
 *.migration-backup
 
-# Environment
 .env
 .env.dev
 .env*.local
 .env.prod
 
-# IDEs
 .vscode/
 .idea/

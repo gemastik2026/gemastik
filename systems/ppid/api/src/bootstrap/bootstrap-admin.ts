@@ -25,10 +25,6 @@ function validateCredentials(usernameValue: string, password: string): void {
   }
 }
 
-/**
- * Creates the first administrator only when the users table is empty. Running
- * this routine again never changes an existing account or its password.
- */
 export async function ensureFirstAdmin(
   dataSource: DataSource,
   options: BootstrapOptions,
@@ -68,7 +64,6 @@ export async function ensureFirstAdmin(
   } catch (error) {
     const driver = (error as QueryFailedError & { driverError: { code?: string } }).driverError;
     if (error instanceof QueryFailedError && driver.code === "23505") {
-      // A concurrent bootstrap won the insert. Preserve that administrator.
       return "preserved";
     }
     throw error;

@@ -63,8 +63,6 @@ export class StorageService implements OnModuleInit {
   }
 
   private async hasBucket(bucket: string): Promise<boolean> {
-    // SeaweedFS does not consistently implement HeadBucket, so use the
-    // bucket listing that both S3 and SeaweedFS support for readiness.
     const result = await this.internal.send(new ListBucketsCommand({}));
     return (result.Buckets ?? []).some((entry) => entry.Name === bucket);
   }

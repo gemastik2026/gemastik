@@ -82,7 +82,6 @@ type Evidence = {
 };
 
 export type KnowledgeDiagnostics = {
-  /** Stable log label; there is no runtime mode switch. */
   mode: "federated_multihop";
   stopReason: string;
   rounds: number;
@@ -99,11 +98,6 @@ export type KnowledgeDiagnostics = {
   needs: Array<{ id: string; text: string; status: NeedStatus; evidence: number }>;
 };
 
-/**
- * Test-only route selector. Production never provides this token; the
- * controlled regression harness injects it directly so no environment
- * variable or release endpoint can pin a citizen route.
- */
 export const KNOWLEDGE_ROUTE_SELECTOR = Symbol("KNOWLEDGE_ROUTE_SELECTOR");
 
 export type KnowledgeRouteSelector = {
@@ -145,7 +139,7 @@ export type KnowledgeTurnBudget = {
   spaces: Set<string>;
   callsRemaining: number;
   deadline: number;
-  /** Reuse validated retrieval results for equivalent query/scope/revision. */
+
   cache: Map<string, unknown>;
 };
 
@@ -215,9 +209,7 @@ const SPECIAL_TERMS = [
 
 function hasStem(text: string, token: string): boolean {
   if (text.includes(token)) return true;
-  // Indonesian suffixes (lampirannya, pembaruan, biayanya) change the tail but
-  // keep a stable prefix. Prefixes such as di-/me-/meng- also change the head
-  // (dimasukkan vs masukkan), so try a stripped form as well.
+
   const candidates = [
     token.slice(0, Math.min(6, token.length)),
     token.replace(/^(di|me|mem|men|meng|ber|ter)/, "").slice(0, 6),
@@ -384,7 +376,6 @@ export class KnowledgeRetrievalService {
     }
   }
 
-  /** Shared queue so several citizen turns cannot exceed AI Plane capacity. */
   private async withAiPlane<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     signal.throwIfAborted();
     if (this.activeAiPlaneCalls < this.config.KNOWLEDGE_AI_PLANE_CONCURRENCY) {
@@ -518,9 +509,9 @@ export class KnowledgeRetrievalService {
     signal: AbortSignal;
     budget?: KnowledgeTurnBudget;
     observe?(event: RetrievalTrace): void;
-    /** Retained as a no-op for older callers; final text is not streamed here. */
+
     onToken?(delta: string): void;
-    /** Retained as a no-op for older callers; citations are returned structurally. */
+
     onCitation?(citation: KnowledgeCitation): void;
   }): Promise<KnowledgeAnswer> {
     this.assertConfigured();
@@ -638,8 +629,6 @@ export class KnowledgeRetrievalService {
       for (const row of rows) {
         const descriptor = descriptorById.get(row.knowledge_space_id);
         if (!descriptor) {
-          // A lease for a space that is not authorized is a scope violation,
-          // not a source-selection miss.
           throw new KnowledgeRetrievalError("SCOPE_VIOLATION", false);
         }
         const manifest = manifestByGeneration.get(row.generation_id) ?? [];
@@ -713,8 +702,7 @@ export class KnowledgeRetrievalService {
         .filter((lease): lease is Lease => lease !== null);
       const targetSpaceIds = new Set(targets.map((lease) => lease.spaceId));
       const targetAliases = new Set(targets.map((lease) => lease.descriptor.alias));
-      // A search for one need can also answer another open need that points at
-      // the same source or at the prerequisite this search resolves.
+
       const targetNeeds = needs.filter(
         (need) =>
           needIds.includes(need.id) ||
@@ -953,10 +941,6 @@ export class KnowledgeRetrievalService {
       this.updateNeedStatuses(needs, evidence);
 
       while (needs.some((need) => need.status !== "answered") && rounds < maxRounds) {
-        // Evidence that explicitly names another readable institution is a
-        // deterministic prerequisite. Fetch it directly before asking the
-        // model planner, so a clear cross-institution link never depends on
-        // model phrasing.
         const direct = directJobs();
         if (direct.length > 0) {
           if (
@@ -981,7 +965,7 @@ export class KnowledgeRetrievalService {
             break;
           }
           rounds += 1;
-          // Try each target once before spending calls on alternate queries.
+
           const work = targets.map((job) => {
             const title = this.bestTitle(job.space, job.trigger.text);
             const focus = job.needs.find((need) => need.acquisition)?.acquisition?.terms;
@@ -1226,8 +1210,6 @@ export class KnowledgeRetrievalService {
           stopReason = "no_progress";
           break;
         }
-        // New evidence may reveal the next prerequisite; the next planner
-        // round decides with the updated open-need list.
       }
       if (
         stopReason === "evidence_enough" &&
@@ -1260,9 +1242,6 @@ export class KnowledgeRetrievalService {
             need.status === "conflicting",
         )
       ) {
-        // Evidence exists but does not answer any need (for example, a
-        // similar-sounding archive rule that does not contain the requested
-        // secret). Abstain instead of manufacturing a cited answer.
         this.logger.warn(
           JSON.stringify({
             event: "knowledge_abstain",
@@ -1357,8 +1336,7 @@ export class KnowledgeRetrievalService {
           if (error instanceof LightRagError && error.code === "SCOPE_VIOLATION") {
             throw new KnowledgeRetrievalError("SCOPE_VIOLATION", false);
           }
-          // A malformed model JSON object is retried once; the evidence set and
-          // citation validation stay identical.
+
           if (synthesisSignal.aborted) break;
           if (attempt === 2) {
             this.logger.warn(
@@ -1381,10 +1359,6 @@ export class KnowledgeRetrievalService {
         extractiveFallback = true;
       }
 
-      // A structured claim list is not proof of coverage: the model can put a
-      // supported fact into `limitations` without a citation. Complete every
-      // answered need with one direct quote from its selected evidence so a
-      // supported prerequisite never disappears from the cited answer.
       const citedEvidenceIds = new Set(
         synthesis.sections.flatMap((section) =>
           section.claims.flatMap((claim) => claim.evidenceIds),
@@ -1483,8 +1457,6 @@ export class KnowledgeRetrievalService {
         throw new KnowledgeRetrievalError("DEPENDENCY_UNAVAILABLE", true);
       }
 
-      // Validation happens before any output. Final text is intentionally not
-      // streamed from this service; the agent selects and the runtime assembles.
       input.signal.throwIfAborted();
       const finalAllowed = await this.access.authorize(
         [...leases.keys()],
@@ -1541,11 +1513,6 @@ export class KnowledgeRetrievalService {
     }
   }
 
-  /**
-   * Last-resort grounded answer when the model cannot return valid structured
-   * JSON. It never invents facts: every claim is a direct quote from one
-   * selected evidence item and keeps that item's citation.
-   */
   private fallbackSynthesis(
     needs: Need[],
     context: Evidence[],
@@ -1616,10 +1583,6 @@ export class KnowledgeRetrievalService {
       selected = source.slice(0, maxSpaces);
     } else {
       if (scored.length === 0) {
-        // A pronoun or follow-up question can have zero lexical overlap with
-        // every space descriptor. Search the authorized readable spaces
-        // within budget so the planner can narrow using retrieved evidence
-        // instead of failing with an empty result.
         const fallback = source.slice(0, maxSpaces);
         if (fallback.length === 0) return [];
         const text = query.trim().slice(0, 600);
@@ -1660,24 +1623,18 @@ export class KnowledgeRetrievalService {
       byText.set(key, need);
     };
 
-    // One need per citizen clause, attached to the best-matching space. This
-    // keeps a sub-question such as "berapa biayanya" visible even when the
-    // same space answers the document requirement.
     let lastTarget: string | null = null;
     for (const clause of queryClauses.length > 0 ? queryClauses : [query]) {
       const ranked = selected
         .map((space) => ({ space, score: scoreText(clause, space) }))
         .sort((left, right) => right.score - left.score);
       const best = ranked[0];
-      // A follow-up clause such as "berapa biayanya" or "apa lampirannya" has
-      // no topic words of its own. Keep it open on the previous clause's source
-      // so synthesis can state that the detail is not in published evidence.
+
       const targetId: string = best.score > 0 ? best.space.id : (lastTarget ?? selected[0].id);
       lastTarget = targetId;
       addNeed(clause, [targetId]);
     }
-    // A selected space that no clause picked directly still needs a query; the
-    // plan expects every initially selected source to serve a need.
+
     for (const space of selected) {
       if (needs.some((need) => need.targets.has(space.id))) continue;
       addNeed(this.bestClause(queryClauses, query, space), [space.id]);

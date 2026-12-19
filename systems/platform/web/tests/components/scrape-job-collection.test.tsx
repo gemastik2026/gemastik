@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ScrapeJobCollection,
@@ -325,5 +325,60 @@ describe("ScrapeJobCollection", () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
     expect(fetchCollection).not.toHaveBeenCalled();
+  });
+
+  it("drops stale polling data and starts a fresh poll after page navigation", async () => {
+    vi.useFakeTimers();
+    const oldPage = {
+      items: [makeJob({ id: "job-old", state: "scraping", allowedActions: ["cancel"] })],
+      nextCursor: null,
+    };
+    const newPage = {
+      items: [makeJob({ id: "job-new", state: "scraping", allowedActions: ["cancel"] })],
+      nextCursor: null,
+    };
+    const stalePolled = {
+      items: [makeJob({ id: "job-old", state: "completed" })],
+      nextCursor: null,
+    };
+    const freshPolled = {
+      items: [makeJob({ id: "job-new", state: "completed" })],
+      nextCursor: null,
+    };
+    let resolveOld: ((value: unknown) => void) | undefined;
+    let resolveNew: ((value: unknown) => void) | undefined;
+    let call = 0;
+    const fetchCollection = vi.fn(() => {
+      const currentCall = call;
+      call += 1;
+      return new Promise((resolve) => {
+        if (currentCall === 0) resolveOld = resolve;
+        else resolveNew = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", fetchCollection);
+    const { rerender } = render(
+      <ScrapeJobCollection institutionSlug="acme" page={oldPage} counts={stateCounts()} />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchCollection).toHaveBeenCalledTimes(1);
+    rerender(<ScrapeJobCollection institutionSlug="acme" page={newPage} counts={stateCounts()} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchCollection).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("example.go.id/informasi").length).toBeGreaterThan(0);
+    await act(async () => {
+      resolveOld?.({ ok: true, json: async () => stalePolled });
+      await Promise.resolve();
+    });
+    expect(within(screen.getByRole("table")).queryByText("Completed")).not.toBeInTheDocument();
+    await act(async () => {
+      resolveNew?.({ ok: true, json: async () => freshPolled });
+      await Promise.resolve();
+    });
+    expect(within(screen.getByRole("table")).getAllByText("Completed").length).toBeGreaterThan(0);
   });
 });

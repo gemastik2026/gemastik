@@ -1,4 +1,3 @@
-# better-sqlite3 needs the native build toolchain.
 FROM node:22-bookworm AS dependencies
 
 WORKDIR /usr/src/app

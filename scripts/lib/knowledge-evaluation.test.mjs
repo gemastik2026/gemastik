@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateCase, loadJson } from "./knowledge-evaluation.mjs";
 
-const pilot = loadJson("docs/quality/benchmark-knowledge-pilot.json");
-const labels = loadJson("docs/quality/benchmark-knowledge-pilot.evaluation.json").cases;
-const fixtures = loadJson("docs/evidence/knowledge/pilot-fixtures.json");
+const pilot = loadJson("scripts/fixtures/knowledge/benchmark-knowledge-pilot.json");
+const labels = loadJson(
+  "scripts/fixtures/knowledge/benchmark-knowledge-pilot.evaluation.json",
+).cases;
+const fixtures = loadJson("scripts/fixtures/knowledge/pilot-fixtures.json");
 const sourceIndex = Object.fromEntries(
   Object.values(fixtures.documents)
     .filter((document) => document.sourceId)

@@ -118,6 +118,56 @@ try {
     );
     if (verify.status !== 0) process.exitCode = 1;
   }
+  const qa = path.join(temporaryDirectory, "ai-plane");
+  fs.mkdirSync(qa);
+  for (const name of ["compose.yml", "compose.test.yml", "compose.firecrawl.yml"]) {
+    fs.copyFileSync(path.join(root, "systems/ai-plane", name), path.join(qa, name));
+  }
+  fs.copyFileSync(
+    path.join(root, "systems/ai-plane/tests/fixtures/compose.env"),
+    path.join(qa, ".env"),
+  );
+  const config = JSON.parse(
+    compose(
+      [
+        "-p",
+        "quality-ai-profile",
+        "-f",
+        path.join(qa, "compose.yml"),
+        "-f",
+        path.join(qa, "compose.test.yml"),
+        "--env-file",
+        path.join(qa, ".env"),
+        "config",
+        "--format",
+        "json",
+      ],
+      {
+        AI_PLANE_HOME: path.join(qa, "home"),
+        AI_PLANE_INDEX_SLOT: "qa",
+        FIRECRAWL_HOST_PORT: "53002",
+      },
+    ),
+  );
+  const expectedPorts = new Map([
+    ["ai-inference", "58001"],
+    ["firecrawl-api", "53002"],
+    ["lightrag-adapter", "59621"],
+    ["lightrag-postgres", "55432"],
+    ["mineru-api", "58000"],
+  ]);
+  for (const [name, service] of Object.entries(config.services)) {
+    const ports = service.ports ?? [];
+    const expected = expectedPorts.get(name);
+    if (
+      expected &&
+      (ports.length !== 1 || ports[0].host_ip !== "127.0.0.1" || ports[0].published !== expected)
+    )
+      throw Error("AI Plane QA port is not isolated: " + name);
+    if (!expected && ports.length) throw Error("Unexpected AI Plane QA port: " + name);
+    if (expected) expectedPorts.delete(name);
+  }
+  if (expectedPorts.size) throw Error("Missing AI Plane QA ports");
 } finally {
   fs.rmSync(temporaryDirectory, { recursive: true, force: true });
 }

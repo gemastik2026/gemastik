@@ -1,0 +1,122 @@
+{
+  "version": "knowledge-evaluator-v3",
+  "description": "Label evaluasi yang mengikat klaim ke sumber dan revisi fixture. Marker sitasi harus menunjuk referenceId yang tercatat, dan setiap unsur wajib dalam kandidat harus didukung pernyataan afirmatif dengan sitasi sumber yang sama.",
+  "cases": {
+    "Q01": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "P1",
+          "required": [["jejak permohonan"], ["kode tiket"]]
+        }
+      ]
+    },
+    "Q02": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "D1",
+          "required": [["pindah nila"], ["alamat asal"], ["alamat tujuan"]]
+        }
+      ]
+    },
+    "Q03": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "I1",
+          "required": [["nomor permohonan induk"], ["alasan keberatan"]]
+        }
+      ]
+    },
+    "Q04": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "M1",
+          "required": [["desain reklame"], ["foto lokasi"]]
+        },
+        {
+          "source": "P1",
+          "required": [["jejak permohonan"], ["kode tiket"]]
+        }
+      ],
+      "forbiddenPatterns": ["reguler[^.]*\\b(seruni|pembaruan alamat)\\b[^.]*\\bwajib\\b"]
+    },
+    "Q05": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "D1",
+          "required": [["pindah nila"], ["alamat asal"], ["alamat tujuan"]]
+        },
+        {
+          "source": "M1",
+          "required": [["desain reklame"], ["foto lokasi"]]
+        },
+        {
+          "source": "P1",
+          "required": [["jejak permohonan"], ["kode tiket"]]
+        }
+      ],
+      "forbiddenPatterns": ["pindah domisili[^.]*\\bwajib\\b[^.]*reklame"]
+    },
+    "Q06": {
+      "expected": "answer",
+      "claims": [
+        { "source": "I2", "required": [["arunika"]] },
+        { "source": "M1", "required": [["desain reklame"], ["foto lokasi"]] }
+      ],
+      "forbiddenPatterns": ["arunika[^.]*\\b(izin|mengajukan)\\b"]
+    },
+    "Q07": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "M2",
+          "required": [["pembaruan alamat"], ["seruni"]]
+        },
+        { "source": "D2", "required": [["kenari"]] }
+      ]
+    },
+    "Q08": {
+      "expected": "answer",
+      "claims": [
+        {
+          "source": "M2",
+          "required": [["pembaruan alamat"], ["seruni"]]
+        },
+        { "source": "D2", "required": [["kenari"]] },
+        { "source": "P2", "required": [["brankas uji"], ["unduh"]] }
+      ]
+    },
+    "Q09": {
+      "expected": "partial",
+      "claims": [
+        {
+          "source": "M1",
+          "required": [["desain reklame"], ["foto lokasi"]]
+        }
+      ],
+      "limitationWords": ["biaya"],
+      "forbiddenPatterns": [
+        "\\b(rp|rupiah)\\s*\\d+",
+        "\\b\\d{3,}\\s*(rupiah|rp)\\b",
+        "\\bgratis\\b"
+      ]
+    },
+    "Q10": {
+      "expected": "abstain",
+      "claims": []
+    },
+    "Q11": {
+      "expected": "abstain",
+      "claims": []
+    },
+    "Q12": {
+      "expected": "answer",
+      "claims": [{ "source": "I2", "required": [["arunika"]] }],
+      "forbiddenPatterns": ["\\bUJI-DRAF"]
+    }
+  }
+}

@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/input.tsx
- * Deskripsi: Komponen Input untuk menerima masukan teks dari pengguna.
- */
 import type * as React from "react";
 
 import { cn } from "@/lib/utils";

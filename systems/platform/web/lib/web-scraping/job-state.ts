@@ -30,15 +30,6 @@ export const RESULT_TRANSITIONS: Record<ScrapeResultState, readonly ScrapeResult
   rejected: [],
 };
 
-/**
- * Aggregates result states into a job state. Reviewable content wins over
- * indexing; an all-rejected Scrape/Crawl job is "failed".
- *
- * The result set carries no operation or acquisition-complete flag, so an
- * empty set (returned as "queued") must not be used to infer purge eligibility
- * or a completed empty Map. Callers gate on the stored job state and the
- * explicit `acquisitionComplete` flag required by `derivePurgeEligibility`.
- */
 export function deriveJobState(
   results: ReadonlyArray<{ kind: ScrapeResultKind; state: ScrapeResultState }>,
 ): ScrapeJobState {

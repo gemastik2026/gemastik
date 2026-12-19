@@ -17,8 +17,6 @@ DPMPTSP melalui Model Context Protocol (MCP). PPID juga menyediakan portal publi
 
 ## Arsitektur
 
-![Diagram arsitektur Gov-Agent dengan lapisan akses, platform, dan integrasi MCP untuk PPID, Dukcapil, serta DPMPTSP](docs/images/arsitektur-gov-agent.png)
-
 Setiap instansi mengelola server MCP, API, basis data, dan dokumennya sendiri.
 Platform menyimpan kredensial MCP secara terenkripsi. Token integrasi untuk
 mengakses API privat tetap di instansi. Jika satu koneksi gagal, periksa

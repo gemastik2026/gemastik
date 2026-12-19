@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "../common/nest-module";
 import { ConfigService } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AdminUserEntity } from "../applications/admin-user.entity";
@@ -7,7 +7,7 @@ import { ApplicationEntity } from "../applications/application.entity";
 import type { AppConfig } from "../config/configuration";
 import { migrations } from "./data-source";
 
-@Module({
+export const DatabaseModule = defineModule("DatabaseModule", {
   imports: [
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -27,6 +27,4 @@ import { migrations } from "./data-source";
       },
     }),
   ],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class DatabaseModule {}
+});

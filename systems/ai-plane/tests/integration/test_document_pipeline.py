@@ -27,9 +27,14 @@ async def test_text_and_pdf_reach_processed_and_delete(tmp_path):
         settings.workspace_cache_limit,
         lambda workspace: create_lightrag(workspace, settings),
     )
-    service = DocumentService(tmp_path, set(), AdmissionController())
+    service = DocumentService(
+        tmp_path,
+        set(),
+        AdmissionController(),
+        input_root=tmp_path / "inputs",
+    )
     fixtures = [
-        ("text/plain", b"Peraturan layanan berlaku selama tiga puluh hari."),
+        ("text/plain", (FIXTURES_DIR / "policy-summary.txt").read_bytes()),
         (
             "application/pdf",
             (FIXTURES_DIR / "multimodal-policy.pdf").read_bytes(),
@@ -61,7 +66,12 @@ async def test_docx_format_pipeline(tmp_path):
         settings.workspace_cache_limit,
         lambda workspace: create_lightrag(workspace, settings),
     )
-    service = DocumentService(tmp_path, set(), AdmissionController())
+    service = DocumentService(
+        tmp_path,
+        set(),
+        AdmissionController(),
+        input_root=tmp_path / "inputs",
+    )
     body = (FIXTURES_DIR / "multimodal-policy.docx").read_bytes()
     key = hashlib.sha256(b"docx").hexdigest()
     meta = DocumentMetadata(
@@ -77,3 +87,5 @@ async def test_docx_format_pipeline(tmp_path):
             while (await service.status(rag, meta)).status not in {"processed", "failed"}:
                 await asyncio.sleep(1)
         assert (await service.status(rag, meta)).status == "processed"
+        await service.delete(rag, meta)
+        assert (await service.status(rag, meta)).status == "deleted"

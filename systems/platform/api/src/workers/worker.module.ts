@@ -1,5 +1,5 @@
-import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { defineModule } from "../common/nest-module";
 import { validateConfig } from "../config/configuration";
 import { DatabaseModule } from "../database/database.module";
 import { StorageModule } from "../storage/storage.module";
@@ -8,7 +8,7 @@ import { AttachmentWorkerService } from "./attachment-worker.service";
 import { KnowledgeWorkerService } from "./knowledge-worker.service";
 import { ScrapingWorkerService } from "./scraping-worker.service";
 
-@Module({
+export const WorkerModule = defineModule("WorkerModule", {
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -20,6 +20,4 @@ import { ScrapingWorkerService } from "./scraping-worker.service";
     LightRagModule,
   ],
   providers: [AttachmentWorkerService, KnowledgeWorkerService, ScrapingWorkerService],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class WorkerModule {}
+});

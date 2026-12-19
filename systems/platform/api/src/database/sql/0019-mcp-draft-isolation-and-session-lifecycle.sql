@@ -1,15 +1,3 @@
--- ---------------------------------------------------------------------------
--- Round-2 exploratory fixes:
--- 1. Draft discovery must not deactivate skills that still belong to the
---    published revision. A skill row is a stable identity activated by the
---    admin switch; draft membership is expressed by mcp_skill_revisions.
--- 2. The Aktif switch controls a tool by connection+name across revisions,
---    so a published revision stops serving it immediately.
--- 3. Withdrawing publication validates the revision the admin actually saw
---    as published, so a stale tab cannot withdraw a newer publication.
--- 4. Session termination records whether it was voluntary or a revocation so
---    the next chat turn can distinguish the two cases.
--- ---------------------------------------------------------------------------
 
 alter table public.agent_service_sessions
   add column if not exists end_reason text;
@@ -28,8 +16,6 @@ begin
 end;
 $$;
 
--- Heal skills deactivated by the old discovery behaviour. Rows with
--- admin_disabled = true keep their explicit admin choice.
 update public.mcp_skills
    set is_active = true
  where not admin_disabled
@@ -178,9 +164,9 @@ begin
 
   next_revision := connection_row.discovery_revision + 1;
 
-  -- Tools of the revision still being published keep serving while a draft
-  -- waits. Skills are kept active as stable identities; the admin switch is
-  -- the only thing that deactivates them.
+
+
+
   update public.mcp_tools t
      set is_active = false
    where t.connection_id = p_connection_id
@@ -328,9 +314,9 @@ begin
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
   );
-  -- The switch is an operational control per connection and tool name. Apply
-  -- it to every revision row so the published revision reacts immediately,
-  -- while unrelated connections keep their own setting.
+
+
+
   update public.mcp_tools
      set admin_disabled = not p_is_active
    where connection_id = p_connection_id
@@ -428,8 +414,8 @@ begin
     return connection_row;
   end if;
 
-  -- The caller must prove it saw the currently published revision. A stale
-  -- tab that still shows an older publication cannot withdraw a newer one.
+
+
   if p_expected_discovery_revision is null
      or p_expected_discovery_revision <> connection_row.published_revision then
     raise exception using
@@ -445,9 +431,9 @@ begin
   where id = p_connection_id
   returning * into connection_row;
 
-  -- Stop offers and invalidate active sessions for this connection. Runtime
-  -- also re-checks publication, but closing these now makes stale cards fail
-  -- immediately even when a session stays open.
+
+
+
   update public.agent_service_offers
   set state = 'unavailable', decided_at = now()
   where state = 'pending' and connection_id = p_connection_id;

@@ -51,11 +51,6 @@ export const KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES = 262_144;
 
 export type KnowledgeOperation = "knowledge-plan" | "knowledge-rerank" | "knowledge-synthesize";
 
-/**
- * Workspace-free operations use a server-derived context key instead of a
- * knowledge workspace. Both sides derive the same 64-hex key from the shared
- * signing secret and the exact operation name.
- */
 export function deriveOperationContextKey(
   signingSecret: string,
   operation: KnowledgeOperation,

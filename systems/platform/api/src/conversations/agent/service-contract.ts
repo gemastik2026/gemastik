@@ -1,16 +1,5 @@
 import { z } from "zod";
 
-/**
- * Operation classes describe what the platform is allowed to do with a tool
- * discovered from an institution MCP server.
- *
- * - `read` never mutates institution state and may be exposed to the model.
- * - `draft` validates or prepares a draft and never commits a transaction.
- * - `transaction` mutates institution state and always requires the platform
- *   review gate before dispatch.
- * - `unknown` is only a discovery placeholder. It can never be published or
- *   loaded into the conversation runtime.
- */
 export const operationClassSchema = z.enum(["read", "draft", "transaction", "unknown"]);
 export type OperationClass = z.infer<typeof operationClassSchema>;
 export const publishedOperationClassSchema = z.enum(["read", "draft", "transaction"]);
@@ -102,11 +91,6 @@ function declaredClass(metadata: Record<string, unknown>): OperationClass | null
   return parsed.success ? parsed.data : null;
 }
 
-/**
- * Read the explicit operation class. Tool names and MCP annotations are never
- * used as a fallback: a missing or unknown declaration stays `unknown` and is
- * rejected before publication or runtime loading.
- */
 export function classifyTool(input: {
   name: string;
   metadata?: Record<string, unknown>;
@@ -137,11 +121,6 @@ export type ToolContractInput = {
   operationClass?: OperationClass;
 };
 
-/**
- * Validate a discovered tool against the published contract. Every issue is a
- * stable code so discovery, publication and runtime can reject the same tool
- * consistently. A tool with any issue must not be published or executed.
- */
 export function validateToolContract(input: ToolContractInput): string[] {
   const issues: string[] = [];
   if (!TOOL_NAME_PATTERN.test(input.name)) issues.push("tool_name_invalid");
@@ -239,11 +218,6 @@ export function validateToolContract(input: ToolContractInput): string[] {
   return issues;
 }
 
-/**
- * Validate references between tools of one published connection revision.
- * Validation tools must be draft operations and reconciliation tools must be
- * read reconciliation operations of the same connection.
- */
 export function validateToolReferences(
   tools: Array<{
     name: string;
@@ -281,7 +255,6 @@ export function validateToolReferences(
   return [...issues].map(([name, list]) => ({ name, issues: list }));
 }
 
-/** Resolve a dotted path in a draft without evaluating arbitrary expressions. */
 export function valueAtPath(value: unknown, path: string): unknown {
   let current = value;
   for (const segment of path.split(".")) {
@@ -291,7 +264,6 @@ export function valueAtPath(value: unknown, path: string): unknown {
   return current;
 }
 
-/** Flatten a validated draft into ordered, labelled review fields. */
 export function reviewFields(input: {
   metadata: ReviewMetadata;
   payload: Record<string, unknown>;
@@ -334,11 +306,6 @@ export function humanizeFieldKey(value: string): string {
     .replace(/^[a-z]/, (character) => character.toUpperCase());
 }
 
-/**
- * Build the JSON schema for the platform-side draft tool. File arguments and
- * the idempotency key stay in the host path; the model only selects chat
- * attachments through `attachments`.
- */
 export function draftInputSchema(input: {
   toolName: string;
   inputSchema: Record<string, unknown>;
@@ -393,8 +360,7 @@ export function draftInputSchema(input: {
   const required = Array.isArray(schema.required)
     ? schema.required.filter((key): key is string => typeof key === "string" && !removed.has(key))
     : [];
-  // `payload` stays optional because the model may send the same fields at the
-  // top level. Both shapes are merged by the runtime before validation.
+
   schema.required = [...new Set(required)];
   schema.additionalProperties = false;
   schema.title = `Draf ${input.toolName}`;
@@ -413,11 +379,6 @@ export function documentsFromAttachments(input: {
   return [...byField.values()];
 }
 
-/**
- * Check a chosen chat attachment against the institution's document policy.
- * The returned messages name the file and field so the agent can ask the
- * citizen to replace the right document.
- */
 export function documentPolicyIssues(input: {
   policy: DocumentPolicy;
   fieldKey: string;

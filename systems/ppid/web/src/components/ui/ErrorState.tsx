@@ -1,7 +1,3 @@
-/**
- * File: frontend/my-app/src/components/ui/ErrorState.tsx
- * Deskripsi: Komponen UI untuk menampilkan status error.
- */
 import type React from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";

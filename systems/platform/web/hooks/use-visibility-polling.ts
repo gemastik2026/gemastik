@@ -35,10 +35,14 @@ export function useVisibilityPolling<T>(input: {
   fetcher: (signal: AbortSignal) => Promise<T>;
   fingerprint: (value: T) => string;
   delaysMs: readonly number[];
+  resetKey?: unknown;
 }): VisibilityPollingResult<T> {
-  const { enabled, fetcher, fingerprint, delaysMs } = input;
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<SafeApiError | null>(null);
+  const { enabled, fetcher, fingerprint, delaysMs, resetKey } = input;
+  const [dataState, setDataState] = useState<{ key: unknown; value: T } | null>(null);
+  const [errorState, setErrorState] = useState<{
+    key: unknown;
+    value: SafeApiError;
+  } | null>(null);
   const refreshRef = useRef<() => void>(() => {});
 
   const fetcherRef = useRef(fetcher);
@@ -53,6 +57,7 @@ export function useVisibilityPolling<T>(input: {
   useEffect(() => {
     if (!enabled) return;
 
+    const key = resetKey;
     let cancelled = false;
     const isCancelled = () => cancelled;
     let controller: AbortController | null = null;
@@ -85,11 +90,11 @@ export function useVisibilityPolling<T>(input: {
             ? Math.min(delayIndex + 1, delaysRef.current.length - 1)
             : 0;
         lastFingerprint = nextFingerprint;
-        setData(value);
-        setError(null);
+        setDataState({ key, value });
+        setErrorState(null);
       } catch (caught) {
         if (isCancelled() || current.signal.aborted || isAbortError(caught)) return;
-        setError(toSafeError(caught));
+        setErrorState({ key, value: toSafeError(caught) });
       }
       if (isCancelled()) return;
       schedule();
@@ -124,11 +129,15 @@ export function useVisibilityPolling<T>(input: {
       if (controller) controller.abort();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [enabled]);
+  }, [enabled, resetKey]);
 
   const refresh = useCallback(() => {
     refreshRef.current();
   }, []);
 
-  return { data, error, refresh };
+  return {
+    data: dataState !== null && dataState.key === resetKey ? dataState.value : null,
+    error: errorState !== null && errorState.key === resetKey ? errorState.value : null,
+    refresh,
+  };
 }

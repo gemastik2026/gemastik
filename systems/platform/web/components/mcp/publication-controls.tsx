@@ -8,12 +8,6 @@ import { Spinner } from "@/components/ui/spinner";
 
 export type PublicationResult = { ok: true } | { ok: false; message: string };
 
-/**
- * Publication controls for one MCP connection. A published connection keeps
- * serving its live revision, so a newer discovery revision must be publishable
- * without withdrawing the live one first. A stale tab reports the revision
- * conflict inline instead of replacing the newest state.
- */
 export function PublicationControls({
   isPublished,
   publishedRevision,

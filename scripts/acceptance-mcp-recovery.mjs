@@ -1,14 +1,9 @@
-/**
- * Controlled recovery exercise for the multi-MCP ownership change: stop one
- * institution MCP server, prove the others stay available, then restart it and
- * prove the connection becomes healthy again. Writes evidence JSON.
- */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { API_BASE, APP_ORIGIN, env } from "./lib/acceptance-env.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const EVIDENCE = `${ROOT}docs/evidence/mcp-ownership-2026-12-14`;
+const EVIDENCE = `${ROOT}test-results/evidence/mcp-ownership-2026-12-14`;
 mkdirSync(EVIDENCE, { recursive: true });
 
 const DUKCAPIL_CONTAINER = env.DUKCAPIL_MCP_CONTAINER || "gemastik-dukcapil-mcp-server-1";

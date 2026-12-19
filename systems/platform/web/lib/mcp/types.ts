@@ -24,7 +24,7 @@ export type McpCallResult = {
   status: "success" | "error" | "unknown";
   result?: unknown;
   error?: string;
-  /** Bounded, non-secret feedback from the MCP validator for agent retry. */
+
   validationFeedback?: string;
   retryable: boolean;
   verificationHint?: string;

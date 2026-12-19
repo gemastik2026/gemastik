@@ -178,7 +178,11 @@ export function GovAgentProvider({
       if (isOfferDecision) {
         if (offerDecisionInFlightRef.current.has(input.offerId)) return;
         offerDecisionInFlightRef.current.add(input.offerId);
-        dispatch({ type: "offer_decision_started", offerId: input.offerId, accepted: input.accepted });
+        dispatch({
+          type: "offer_decision_started",
+          offerId: input.offerId,
+          accepted: input.accepted,
+        });
       }
 
       abortRef.current?.abort();
@@ -360,7 +364,7 @@ export function GovAgentProvider({
   const flushHeroAttachments = useCallback(() => {
     if (!conversationIdRef.current || !heroFilesQueueRef?.current) return;
     const files = heroFilesQueueRef.current;
-    // Consume the queue before starting uploads so a selection is processed once.
+
     heroFilesQueueRef.current = null;
     addAttachments(files);
   }, [addAttachments, heroFilesQueueRef]);
@@ -389,9 +393,7 @@ export function GovAgentProvider({
           if (action.type === "connected") {
             attempt.connected = true;
             connectionFailedRef.current = false;
-            // A hero message is queued while this request is in flight. Keep the
-            // connection details in refs before its follow-up send, rather than
-            // waiting for React to commit the state update.
+
             conversationIdRef.current = action.conversation.conversationId;
             versionRef.current = action.conversation.version;
           } else if (action.type === "error") {
@@ -485,11 +487,16 @@ export function GovAgentProvider({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    const result = await sendTurn(convId, pending, (action) => {
-      if (conversationIdRef.current === convId) {
-        dispatchRef.current(action);
-      }
-    }, controller.signal);
+    const result = await sendTurn(
+      convId,
+      pending,
+      (action) => {
+        if (conversationIdRef.current === convId) {
+          dispatchRef.current(action);
+        }
+      },
+      controller.signal,
+    );
 
     if (abortRef.current === controller) {
       abortRef.current = null;
@@ -656,9 +663,7 @@ export function GovAgentProvider({
         void (async () => {
           try {
             await deleteAttachment(convId, attachmentId);
-          } catch {
-            /* silent - attachment state already removed */
-          }
+          } catch {}
         })();
       }
     },
@@ -812,15 +817,15 @@ export function GovAgentProvider({
       .sort((left, right) => left - right)
       .at(0);
     if (nearestExpiry !== undefined) {
-      if (
-        nearestExpiry > Date.now() &&
-        offerExpiryCheckedRef.current !== pendingOffersSignature
-      ) {
+      if (nearestExpiry > Date.now() && offerExpiryCheckedRef.current !== pendingOffersSignature) {
         const delay = Math.max(0, nearestExpiry - Date.now() + 25);
-        timer = window.setTimeout(() => {
-          offerExpiryCheckedRef.current = pendingOffersSignature;
-          recheck();
-        }, Math.min(delay, 2_147_483_647));
+        timer = window.setTimeout(
+          () => {
+            offerExpiryCheckedRef.current = pendingOffersSignature;
+            recheck();
+          },
+          Math.min(delay, 2_147_483_647),
+        );
       }
     }
 

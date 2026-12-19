@@ -84,13 +84,6 @@ function unwrap(value: unknown): Record<string, unknown> {
   return current;
 }
 
-/**
- * Session-bound connection for read-only status MCP Apps.
- *
- * No draft or transaction is created here. Every request re-resolves the
- * citizen binding, the active service revision, and the tools granted to that
- * revision, so an app cannot call a tool outside its own skill.
- */
 @Injectable()
 export class McpAppSessionService {
   constructor(

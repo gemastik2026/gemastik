@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { defineModule } from "./common/nest-module";
 import { ConfigModule } from "@nestjs/config";
 import { validateConfig } from "./config/configuration";
 import { DatabaseModule } from "./database/database.module";
@@ -10,7 +10,7 @@ import { ReportingModule } from "./reporting/reporting.module";
 import { IntegrationModule } from "./integration/integration.module";
 import { HealthController, RootController } from "./health/health.controller";
 
-@Module({
+export const AppModule = defineModule("AppModule", {
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -26,6 +26,4 @@ import { HealthController, RootController } from "./health/health.controller";
     IntegrationModule,
   ],
   controllers: [HealthController, RootController],
-})
-// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
-export class AppModule {}
+});

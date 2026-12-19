@@ -1,13 +1,3 @@
-/**
- * Reference-aware evaluator for the knowledge pilot.
- *
- * The original runner looked only for a citation marker in a sentence and for
- * loose keywords. This module resolves every marker to `referenceId` -> cited
- * source/revision, then to the recorded fixture. A claim only counts as
- * supported when a candidate contains every required element with its own matching
- * source, without a negated form, and the citation revision matches the
- * fixture revision.
- */
 import { readFileSync } from "node:fs";
 
 const NEGATION =
@@ -29,8 +19,6 @@ export function splitSentences(text) {
     .filter(Boolean);
   const merged = [];
   for (const sentence of raw) {
-    // A marker often lands on its own line or after a full stop. Attach it to
-    // the sentence it cites instead of treating it as a standalone claim.
     if (/^[\[\]\d\s.,;]+$/.test(sentence) && merged.length > 0) {
       merged[merged.length - 1] += ` ${sentence}`;
     } else {
@@ -48,9 +36,6 @@ function markers(sentence, citationByReference) {
   return found;
 }
 
-// Keep the original candidate boundary. Within it, separate statements
-// ending in postfix citations so neither support nor negation leaks across
-// a change of source. Every required element needs the same cited source.
 function supportsClaim(candidate, required, sourceId, references) {
   if (!sourceId || !requiredPresent(candidate, required)) return false;
   const statements = candidate
@@ -81,17 +66,6 @@ function requiredPresent(sentence, groups) {
   );
 }
 
-/**
- * @param {object} input
- * @param {object} input.testCase case label from the pilot dataset
- * @param {object} input.evaluation label from the evaluation file
- * @param {object} input.answer result produced by the runner
- * @param {Record<string,{fixtureId:string,revisionId:string}>} input.sourceIndex
- * @param {string[]} input.forbiddenDocumentIds
- * @param {string[]} input.forbiddenStrings
- * @param {number} input.repeat
- * @param {string} input.mode
- */
 export function evaluateCase(input) {
   const {
     testCase,

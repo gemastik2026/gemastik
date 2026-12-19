@@ -1,4 +1,3 @@
--- Local identity and server-side sessions. This replaces Supabase Auth.
 alter table auth.users
   add column if not exists password_hash text,
   add column if not exists email_confirmed_at timestamptz,
@@ -33,9 +32,6 @@ create table if not exists auth.password_reset_tokens (
 create index if not exists auth_password_reset_user_idx
   on auth.password_reset_tokens (user_id, expires_at desc);
 
--- Durable outbox for invitation and password-reset email. A deployment may
--- attach an SMTP/API delivery worker; the API never depends on a hosted auth
--- provider to deliver links.
 create table if not exists auth.email_outbox (
   id uuid primary key default gen_random_uuid(),
   to_email extensions.citext not null,
@@ -51,8 +47,6 @@ create index if not exists auth_email_outbox_pending_idx
   on auth.email_outbox (created_at)
   where sent_at is null and failed_at is null;
 
--- Anonymous citizen sessions are separate from staff accounts. The binding
--- hash remains the only value stored by the agent conversation table.
 create table if not exists auth.citizen_sessions (
   id uuid primary key default gen_random_uuid(),
   token_hash text not null unique,
@@ -68,16 +62,12 @@ create index if not exists invitations_token_hash_idx
   on public.invitations (token_hash)
   where token_hash is not null;
 
--- Idempotent bootstrap ledger. A rerun updates the same row and never
--- duplicates seeded accounts, institutions, agents, or configuration.
 create table if not exists public.platform_bootstrap_state (
   key text primary key,
   value jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
--- Short-lived upload intents for knowledge and skill packages. The object
--- bytes live in S3-compatible storage; only metadata is stored here.
 create table if not exists public.storage_upload_intents (
   id uuid primary key default gen_random_uuid(),
   owner_kind text not null check (owner_kind in ('institution', 'platform', 'citizen')),
@@ -93,7 +83,6 @@ create table if not exists public.storage_upload_intents (
   unique (bucket, object_key)
 );
 
--- Signed URL access log: every issued URL is tied to the resource owner.
 create table if not exists public.storage_access_events (
   id uuid primary key default gen_random_uuid(),
   actor_id uuid references public.profiles(id),

@@ -1,6 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 
 type StatusItem = {
   record_type?: string;
@@ -159,7 +159,7 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const queryRef = useRef("");
-  const tick = useMinuteTick();
+  useMinuteTick();
   const [clockAnchor, setClockAnchor] = useState({
     serverMs: Date.now(),
     localMs: Date.now(),
@@ -172,7 +172,6 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
     });
   }, [state?.server_now]);
 
-  void tick;
   const nowMs = clockAnchor.serverMs + (Date.now() - clockAnchor.localMs);
   const nowIso = new Date(nowMs).toISOString();
 
@@ -351,16 +350,25 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
   );
 }
 
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- ext-apps still supports setters; the app is removed with its iframe.
-app.ontoolresult = (params) => {
+let latestState: ReadState | null = null;
+let root: Root | null = null;
+
+app.addEventListener("toolresult", (params) => {
   const structured = params.structuredContent as { state?: ReadState } | undefined;
   if (!structured?.state) return;
-  // The host pushes the initial state; read views then own their filters.
+  latestState = structured.state;
   window.dispatchEvent(new CustomEvent("mcp-app-state", { detail: structured.state }));
+});
+
+app.onteardown = () => {
+  root?.unmount();
+  root = null;
+  latestState = null;
+  return {};
 };
 
 function ReadApp() {
-  const [initial, setInitial] = useState<ReadState | null>(null);
+  const [initial, setInitial] = useState<ReadState | null>(latestState);
   useEffect(() => {
     const handler = (event: Event) => {
       setInitial((event as CustomEvent<ReadState>).detail);
@@ -379,7 +387,8 @@ void app
   .connect()
   .then(() => {
     if (!container) return;
-    createRoot(container).render(
+    root = createRoot(container);
+    root.render(
       <StrictMode>
         <ReadApp />
       </StrictMode>,
