@@ -66,7 +66,7 @@ type GovAgentProviderProps = {
   startInConversation?: boolean | undefined;
   heroQueueRef?: RefObject<string | null> | undefined;
   heroFilesQueueRef?: RefObject<File[] | null> | undefined;
-  onHeroMessageSent?: () => void | undefined;
+  onHeroMessageSent?: (() => void) | undefined;
 };
 
 export function GovAgentProvider({

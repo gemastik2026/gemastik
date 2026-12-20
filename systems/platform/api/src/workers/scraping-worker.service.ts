@@ -404,7 +404,7 @@ export class ScrapingWorkerService {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
-      signal,
+      ...(signal ? { signal } : {}),
     });
     const payload = (await response.json().catch(() => ({}))) as T & { code?: string | undefined };
     if (!response.ok) {
@@ -419,21 +419,6 @@ export class ScrapingWorkerService {
     }
     if (/TIMEOUT/i.test(payload.code ?? "")) throw new Error("FIRECRAWL_TIMEOUT");
     return payload;
-  }
-
-  private async firecrawlGet<T>(path: string, signal?: AbortSignal): Promise<T> {
-    const url = /^https?:\/\//i.test(path) ? path : `${this.firecrawlUrl()}${path}`;
-    const response = await fetch(url, { signal });
-    if (!response.ok) {
-      throw new Error(
-        response.status === 404
-          ? "FIRECRAWL_JOB_MISSING"
-          : response.status === 429 || response.status >= 500
-            ? "FIRECRAWL_UNAVAILABLE"
-            : "FIRECRAWL_REJECTED",
-      );
-    }
-    return (await response.json()) as T;
   }
 
   private async scrape(run: ClaimedRun, job: JobRow, ownerPrefix: string): Promise<void> {
@@ -1206,12 +1191,12 @@ export class ScrapingWorkerService {
   }
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }
 
-function requiredValue_<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

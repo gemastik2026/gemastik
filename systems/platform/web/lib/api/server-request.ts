@@ -62,7 +62,7 @@ function parseSetCookie(
 }
 
 async function copySetCookies(response: Response): Promise<void> {
-  const headers = response.headers as { getSetCookie?: () => string[] | undefined };
+  const headers = response.headers as { getSetCookie?: (() => string[]) | undefined };
   const rawSetCookie = response.headers.get("set-cookie");
   const setCookies =
     typeof headers.getSetCookie === "function"
@@ -95,7 +95,7 @@ export async function apiServerFetch(
     headers: {
       accept: "application/json, application/zip, application/octet-stream",
       ...(cookieHeader ? { cookie: cookieHeader } : {}),
-      ...init.headers,
+      ...requiredValue_(init.headers),
     },
     cache: "no-store",
   });
@@ -121,7 +121,7 @@ export async function apiServerRequest<T>(
     origin: process.env["APP_URL"] ?? "http://localhost:3000",
     ...(init.body === undefined || isFormData ? {} : { "content-type": "application/json" }),
     ...(init.forwardCookies === false || !cookieHeader ? {} : { cookie: cookieHeader }),
-    ...init.headers,
+    ...requiredValue_(init.headers),
   };
 
   let response: Response;
@@ -131,7 +131,9 @@ export async function apiServerRequest<T>(
       headers,
       body:
         init.body === undefined || isFormData
-          ? (init.body as BodyInit | undefined)
+          ? isFormData
+            ? (init.body as BodyInit)
+            : null
           : JSON.stringify(init.body),
       cache: "no-store",
     });
@@ -162,7 +164,12 @@ export async function apiServerRequest<T>(
   };
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   Field,
@@ -60,7 +60,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             id="map-search"
             value={value.options.search}
             onChange={(event) => {
-              update({ ...value.options, search: event.currentTarget.value });
+              update({ ...requiredValue(value.options), search: event.currentTarget.value });
             }}
           />
           <FieldDescription>Optional terms to scope discovery.</FieldDescription>
@@ -74,7 +74,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             value={[value.options.sitemap]}
             onValueChange={(values) => {
               const next = values.find(Boolean) as MapOptions["sitemap"] | undefined;
-              if (next) update({ ...value.options, sitemap: next });
+              if (next) update({ ...requiredValue(value.options), sitemap: next });
             }}
           >
             {SITEMAP_MODES.map((mode) => (
@@ -91,7 +91,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             id="map-include-subdomains"
             checked={value.options.includeSubdomains}
             onCheckedChange={(checked) => {
-              update({ ...value.options, includeSubdomains: checked });
+              update({ ...requiredValue(value.options), includeSubdomains: checked });
             }}
           />
           <FieldLabel htmlFor="map-include-subdomains">Include subdomains</FieldLabel>
@@ -106,7 +106,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             max={5_000}
             value={value.options.limit}
             onChange={(event) => {
-              update({ ...value.options, limit: Number(event.currentTarget.value) });
+              update({ ...requiredValue(value.options), limit: Number(event.currentTarget.value) });
             }}
           />
           <FieldDescription>Maximum discovered URLs, from 1 to 5,000.</FieldDescription>
@@ -122,7 +122,10 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             max={30_000}
             value={value.options.timeoutMs}
             onChange={(event) => {
-              update({ ...value.options, timeoutMs: Number(event.currentTarget.value) });
+              update({
+                ...requiredValue(value.options),
+                timeoutMs: Number(event.currentTarget.value),
+              });
             }}
           />
           <FieldError errors={fieldErrors("timeoutMs").map((message) => ({ message }))} />
@@ -130,4 +133,9 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
       </FieldGroup>
     </FieldSet>
   );
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

@@ -175,7 +175,7 @@ async function main() {
         sourceId: sourceToFixture.get(citation.sourceId) ?? "UNKNOWN",
         referenceId: citation.referenceId,
         location: {
-          revisionId: revisionToFixture.get(String(citation.location.revisionId)) ?? "UNKNOWN",
+          revisionId: revisionToFixture.get(String(citation.location["revisionId"])) ?? "UNKNOWN",
         },
       })),
       diagnostics: {

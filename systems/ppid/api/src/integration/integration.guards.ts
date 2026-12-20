@@ -52,7 +52,7 @@ export class IntegrationRateLimitGuard implements CanActivate {
   private readonly windows = new Map<string, number[]>();
   private readonly limit: number;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(configService: ConfigService) {
     const config = configService.getOrThrow<AppConfig>("app");
     this.limit = config.PPID_INTEGRATION_RATE_PER_MINUTE + config.PPID_INTEGRATION_BURST;
   }
@@ -81,7 +81,7 @@ export class IntegrationRateLimitGuard implements CanActivate {
   }
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

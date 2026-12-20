@@ -56,7 +56,10 @@ describe("tenant audit reader", () => {
 
     await expect(
       reader(
-        { ...tenantActor, memberships: [{ ...tenantActor.memberships[0], role: "viewer" }] },
+        {
+          ...tenantActor,
+          memberships: [{ ...requiredValue(tenantActor.memberships[0]), role: "viewer" }],
+        },
         "ppid",
         {},
       ),
@@ -139,3 +142,8 @@ describe("tenant audit reader", () => {
     expect(event).toMatchObject({ actorName: tenantActor.id, actorEmail: tenantActor.id });
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

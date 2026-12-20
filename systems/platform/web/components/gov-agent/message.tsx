@@ -9,7 +9,7 @@ import { citizenError } from "@/lib/gov-agent/errors";
 type MessageProps = {
   message: ConversationTextMessage;
   error: { code: string; retryable: boolean } | null;
-  onRetry?: () => void | undefined;
+  onRetry?: (() => void) | undefined;
 };
 
 function isHttpUrl(value: unknown): value is string {
@@ -175,7 +175,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
   );
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

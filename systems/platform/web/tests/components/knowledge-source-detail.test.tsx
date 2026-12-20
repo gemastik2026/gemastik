@@ -69,14 +69,14 @@ const statusSnapshot: KnowledgeProcessingSnapshot = {
 
 type RenderOptions = {
   detail?: Partial<Detail> | undefined;
-  saveAction?: () => Promise<KnowledgeSaveResult> | undefined;
-  detailAction?: (sourceId: string) => Promise<Detail> | undefined;
-  statusAction?: (sourceId: string) => Promise<KnowledgeProcessingSnapshot> | undefined;
-  deleteAction?: (sourceId: string) => Promise<void> | undefined;
+  saveAction?: (() => Promise<KnowledgeSaveResult>) | undefined;
+  detailAction?: ((sourceId: string) => Promise<Detail>) | undefined;
+  statusAction?: ((sourceId: string) => Promise<KnowledgeProcessingSnapshot>) | undefined;
+  deleteAction?: ((sourceId: string) => Promise<void>) | undefined;
 };
 
 function renderDetail(options: RenderOptions = {}) {
-  const mergedDetail = { ...detail, ...options.detail } as Detail;
+  const mergedDetail = { ...detail, ...requiredValue(options.detail) } as Detail;
   const saveAction =
     options.saveAction ??
     vi.fn().mockResolvedValue({
@@ -469,3 +469,8 @@ describe("KnowledgeSourceDetail", () => {
     });
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

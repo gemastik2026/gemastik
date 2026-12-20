@@ -115,7 +115,7 @@ export class FirecrawlClient {
       controller.abort();
     }, 30_000);
     const combined =
-      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal | undefined }).any?.([
+      (AbortSignal as { any?: ((signals: AbortSignal[]) => AbortSignal) | undefined }).any?.([
         signal,
         controller.signal,
       ]) ?? signal;
@@ -366,7 +366,7 @@ export class FirecrawlClient {
       controller.abort();
     }, 30_000);
     const combined =
-      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal | undefined }).any?.([
+      (AbortSignal as { any?: ((signals: AbortSignal[]) => AbortSignal) | undefined }).any?.([
         signal,
         controller.signal,
       ]) ?? signal;
@@ -416,7 +416,7 @@ export class FirecrawlClient {
       controller.abort();
     }, 30_000);
     const combined =
-      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal | undefined }).any?.([
+      (AbortSignal as { any?: ((signals: AbortSignal[]) => AbortSignal) | undefined }).any?.([
         signal,
         controller.signal,
       ]) ?? signal;

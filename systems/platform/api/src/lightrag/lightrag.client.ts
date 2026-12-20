@@ -178,7 +178,7 @@ export class LightRagClient {
           ...headers,
           ...(input.contentType ? { "content-type": input.contentType } : {}),
         },
-        body: body.length > 0 ? (body as unknown as BodyInit) : undefined,
+        body: body.length > 0 ? (body as unknown as BodyInit) : null,
         signal,
       });
     } catch (error) {

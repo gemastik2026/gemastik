@@ -134,7 +134,7 @@ export class FormDraftsController {
       conversationId,
       draftId,
       bindingHash: this.binding(request),
-      ...parsed.data,
+      ...requiredValue(parsed.data),
     });
   }
 
@@ -196,4 +196,9 @@ export class FormDraftsController {
       bindingHash: this.binding(request),
     });
   }
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   Field,
@@ -70,7 +70,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
           errors={fieldErrors("includePaths")}
           disabled={disabled}
           onChange={(includePaths) => {
-            update({ ...value.options, includePaths });
+            update({ ...requiredValue(value.options), includePaths });
           }}
         />
         <MultiValueField
@@ -83,7 +83,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
           errors={fieldErrors("excludePaths")}
           disabled={disabled}
           onChange={(excludePaths) => {
-            update({ ...value.options, excludePaths });
+            update({ ...requiredValue(value.options), excludePaths });
           }}
         />
 
@@ -97,7 +97,10 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
               max={10}
               value={value.options.maxPathDepth}
               onChange={(event) => {
-                update({ ...value.options, maxPathDepth: Number(event.currentTarget.value) });
+                update({
+                  ...requiredValue(value.options),
+                  maxPathDepth: Number(event.currentTarget.value),
+                });
               }}
             />
             <FieldError errors={fieldErrors("maxPathDepth").map((message) => ({ message }))} />
@@ -111,7 +114,10 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
               max={10}
               value={value.options.maxDiscoveryDepth}
               onChange={(event) => {
-                update({ ...value.options, maxDiscoveryDepth: Number(event.currentTarget.value) });
+                update({
+                  ...requiredValue(value.options),
+                  maxDiscoveryDepth: Number(event.currentTarget.value),
+                });
               }}
             />
             <FieldError errors={fieldErrors("maxDiscoveryDepth").map((message) => ({ message }))} />
@@ -127,7 +133,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             max={1_000}
             value={value.options.limit}
             onChange={(event) => {
-              update({ ...value.options, limit: Number(event.currentTarget.value) });
+              update({ ...requiredValue(value.options), limit: Number(event.currentTarget.value) });
             }}
           />
           <FieldDescription>Maximum pages to crawl, from 1 to 1,000.</FieldDescription>
@@ -141,7 +147,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             value={[value.options.sitemap]}
             onValueChange={(values) => {
               const next = values.find(Boolean) as CrawlOptions["sitemap"] | undefined;
-              if (next) update({ ...value.options, sitemap: next });
+              if (next) update({ ...requiredValue(value.options), sitemap: next });
             }}
           >
             {SITEMAP_MODES.map((mode) => (
@@ -158,7 +164,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             id="crawl-ignore-query"
             checked={value.options.ignoreQueryParameters}
             onCheckedChange={(checked) => {
-              update({ ...value.options, ignoreQueryParameters: checked });
+              update({ ...requiredValue(value.options), ignoreQueryParameters: checked });
             }}
           />
           <FieldLabel htmlFor="crawl-ignore-query">Ignore query parameters</FieldLabel>
@@ -174,7 +180,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
           errors={fieldErrors("allowedSubdomains")}
           disabled={disabled}
           onChange={(allowedSubdomains) => {
-            update({ ...value.options, allowedSubdomains });
+            update({ ...requiredValue(value.options), allowedSubdomains });
           }}
         />
 
@@ -187,11 +193,16 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             errors={errors}
             disabled={disabled}
             onChange={(scrape) => {
-              update({ ...value.options, scrape });
+              update({ ...requiredValue(value.options), scrape });
             }}
           />
         </FieldSet>
       </FieldGroup>
     </FieldSet>
   );
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

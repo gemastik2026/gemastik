@@ -263,7 +263,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
   }
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: url ?? "" });
     await dataSource.initialize();
     const agents = await dataSource.query<Array<{ id: string }>>(
       `select id from public.agents order by created_at limit 1`,
@@ -642,7 +642,7 @@ function differentContractSchema(): Record<string, unknown> {
   };
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

@@ -184,7 +184,7 @@ export function govAgentReducer(
         ? {
             ...state,
             conversation: {
-              ...state.conversation,
+              ...requiredValue(state.conversation),
               prompt: action.prompt,
               messages:
                 action.prompt.kind === "service_offer"
@@ -198,7 +198,7 @@ export function govAgentReducer(
       return {
         ...state,
         toolStatuses: {
-          ...state.toolStatuses,
+          ...requiredValue(state.toolStatuses),
           [action.tool]: action.status,
         },
       };
@@ -218,7 +218,7 @@ export function govAgentReducer(
         conversation:
           state.conversation && action.messageId && state.draftAssistant
             ? {
-                ...state.conversation,
+                ...requiredValue(state.conversation),
                 version: action.snapshotVersion,
                 state: action.finalState,
                 messages: [
@@ -235,7 +235,7 @@ export function govAgentReducer(
               }
             : state.conversation
               ? {
-                  ...state.conversation,
+                  ...requiredValue(state.conversation),
                   version: action.snapshotVersion,
                   state: action.finalState,
                 }
@@ -255,7 +255,7 @@ export function govAgentReducer(
                 ),
             ),
             conversation: {
-              ...state.conversation,
+              ...requiredValue(state.conversation),
               messages: [
                 ...state.conversation.messages,
                 {
@@ -281,7 +281,7 @@ export function govAgentReducer(
         ...state,
         status: "streaming",
         conversation: state.conversation
-          ? { ...state.conversation, prompt: null }
+          ? { ...requiredValue(state.conversation), prompt: null }
           : state.conversation,
       };
 
@@ -289,7 +289,7 @@ export function govAgentReducer(
       return {
         ...state,
         offerActivity: {
-          ...state.offerActivity,
+          ...requiredValue(state.offerActivity),
           [action.offerId]: "processing",
         },
       };
@@ -298,7 +298,7 @@ export function govAgentReducer(
       return {
         ...state,
         offerActivity: {
-          ...state.offerActivity,
+          ...requiredValue(state.offerActivity),
           [action.offerId]: "checking",
         },
       };
@@ -307,7 +307,7 @@ export function govAgentReducer(
       return {
         ...state,
         offerActivity: {
-          ...state.offerActivity,
+          ...requiredValue(state.offerActivity),
           [action.offerId]: "check_failed",
         },
       };
@@ -407,4 +407,9 @@ export function govAgentReducer(
     default:
       return state;
   }
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

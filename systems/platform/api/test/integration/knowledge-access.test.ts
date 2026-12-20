@@ -4,6 +4,7 @@ import { createDataSource } from "../../src/database/data-source";
 import type { DataSource } from "typeorm";
 
 const url = process.env["DATABASE_URL_TEST"];
+const databaseUrl = url ?? "";
 
 describe.skipIf(!url)("federated knowledge access invariants", () => {
   let dataSource: DataSource;
@@ -16,12 +17,12 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
   const suffix = randomUUID().slice(0, 8);
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: databaseUrl });
     await dataSource.initialize();
     const admin = await dataSource.query<Array<{ id: string }>>(
       `select id from public.profiles where global_role = 'platform_admin' order by created_at limit 1`,
     );
-    adminId = admin[0]?.id;
+    adminId = requiredValue(admin[0]).id;
     if (!adminId) throw new Error("Synthetic access tests need one platform admin");
     const platform = await dataSource.query<Array<{ id: string }>>(
       `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
@@ -200,7 +201,7 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
   });
 });
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }
