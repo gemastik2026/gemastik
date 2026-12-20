@@ -24,7 +24,7 @@ async function getPdfPageCount(pdfPath: string): Promise<number> {
   try {
     const { stdout } = await execFileAsync("pdfinfo", [pdfPath], { timeout: 15_000 });
     const match = /^Pages:\s*(\d+)/m.exec(stdout);
-    return match ? Number.parseInt(match[1], 10) : 0;
+    return match ? Number.parseInt(requiredValue(match[1]), 10) : 0;
   } catch {
     return 0;
   }
@@ -104,4 +104,9 @@ export async function renderScannedPdfPages(
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

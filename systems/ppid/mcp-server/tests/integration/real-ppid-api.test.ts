@@ -115,7 +115,8 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     allTexts.push(JSON.stringify(lookedUp));
     expect(lookedUp.success).toBe(true);
     expect(
-      (lookedUp.data as { items: Array<{ ticket_number: string }> }).items[0].ticket_number,
+      requiredValue((lookedUp.data as { items: Array<{ ticket_number: string }> }).items[0])
+        .ticket_number,
     ).toBe(ticketNumber);
 
     const reconciled = await callTool(client, "ppid.reconcile_information_request", {
@@ -166,15 +167,15 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     const requests = await pg.query<{ count: string }>(
       "SELECT COUNT(*)::text AS count FROM ppid.permohonan_informasi",
     );
-    expect(Number(requests.rows[0].count)).toBeGreaterThanOrEqual(1);
+    expect(Number(requiredValue(requests.rows[0]).count)).toBeGreaterThanOrEqual(1);
     const objections = await pg.query<{ count: string }>(
       "SELECT COUNT(*)::text AS count FROM ppid.keberatan_informasi",
     );
-    expect(Number(objections.rows[0].count)).toBeGreaterThanOrEqual(1);
+    expect(Number(requiredValue(objections.rows[0]).count)).toBeGreaterThanOrEqual(1);
     const ledgers = await pg.query<{ count: string }>(
       "SELECT COUNT(*)::text AS count FROM ppid.integration_idempotency",
     );
-    expect(Number(ledgers.rows[0].count)).toBeGreaterThanOrEqual(2);
+    expect(Number(requiredValue(ledgers.rows[0]).count)).toBeGreaterThanOrEqual(2);
 
     const stored = await pg.query<{ ticket_number: string }>(
       "SELECT ticket_number FROM ppid.permohonan_informasi WHERE ticket_number = $1",
@@ -193,3 +194,8 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     await expect(ready.json()).resolves.toEqual({ status: "ready" });
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

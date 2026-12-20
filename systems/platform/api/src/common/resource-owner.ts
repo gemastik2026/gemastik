@@ -9,6 +9,11 @@ export async function resolveActiveInstitution(dataSource: DataSource, instituti
   );
   if (rows.length === 0) throw new AppError(404, "PLATFORM_OWNER_INVALID");
   const [row] = rows;
-  if (row.status !== "active") throw new AppError(409, "PLATFORM_OWNER_INACTIVE");
-  return { institutionId, institutionSlug: row.slug };
+  if (requiredValue(row).status !== "active") throw new AppError(409, "PLATFORM_OWNER_INACTIVE");
+  return { institutionId, institutionSlug: requiredValue(row).slug };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

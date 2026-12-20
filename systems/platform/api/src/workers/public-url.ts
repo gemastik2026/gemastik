@@ -151,7 +151,10 @@ export async function fetchPublicDocument(
       for (const address of addresses) validateAddress(address.address);
       const dispatcher = new Agent({
         connect: {
-          lookup: createPinnedLookup(addresses[0].address, addresses[0].family),
+          lookup: createPinnedLookup(
+            requiredValue(addresses[0]).address,
+            requiredValue(addresses[0]).family,
+          ),
         },
       });
       try {
@@ -192,4 +195,9 @@ export async function fetchPublicDocument(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

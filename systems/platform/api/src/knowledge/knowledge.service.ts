@@ -1,4 +1,4 @@
-﻿import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
@@ -1538,7 +1538,7 @@ export class KnowledgeService {
           scope.institutionId,
           scope.institutionSlug,
           input.sourceId,
-          source.edit_version,
+          requiredValue(source).edit_version,
           input.idempotencyKey,
         ],
       );
@@ -1560,4 +1560,9 @@ export class KnowledgeService {
       throw error;
     }
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

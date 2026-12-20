@@ -95,7 +95,7 @@ describe("Dukcapil integration submissions", () => {
     );
 
     const invalid = requestWithDocumentContent();
-    invalid.body.documents[0].sha256 = "0".repeat(64);
+    requiredValue(invalid.body.documents[0]).sha256 = "0".repeat(64);
     const rejected = await request(context.app.getHttpServer())
       .post("/integration/v1/birth_certificate")
       .set(integrationHeaders({ "Idempotency-Key": "11111111-1111-4111-8111-111111111113" }))
@@ -235,3 +235,8 @@ describe("Dukcapil integration submissions", () => {
     expect(response.body.detail).toBe("Idempotency-Key wajib diisi");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

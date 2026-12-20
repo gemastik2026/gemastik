@@ -181,8 +181,8 @@ export class FormMcpController {
   private async handle(request: Request, response: Response): Promise<void> {
     const value = (input: string | string[]): string =>
       Array.isArray(input) ? (input[0] ?? "") : input;
-    const conversationId = value(request.params["conversationId"]);
-    const draftId = value(request.params["draftId"]);
+    const conversationId = value(requiredValue(request.params["conversationId"]));
+    const draftId = value(requiredValue(request.params["draftId"]));
     const bindingHash = this.binding(request);
     const initial = await this.drafts.get({ conversationId, draftId, bindingHash });
     const server = createFormMcpServer({
@@ -219,4 +219,9 @@ export class FormMcpController {
   async remove(@Req() request: Request, @Res() response: Response): Promise<void> {
     await this.handle(request, response);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

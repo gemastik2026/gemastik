@@ -30,7 +30,7 @@ describe("InstitutionLogoForm", () => {
     await user.click(screen.getByRole("button", { name: "Simpan logo" }));
 
     expect(updateInstitutionLogo).toHaveBeenCalledOnce();
-    const data = updateInstitutionLogo.mock.calls[0][0] as FormData;
+    const data = requiredValue(updateInstitutionLogo.mock.calls[0])[0] as FormData;
     expect(data.get("institutionId")).toBe("00000000-0000-4000-8000-000000000001");
     expect(data.has("logo")).toBe(true);
   });
@@ -50,3 +50,8 @@ describe("InstitutionLogoForm", () => {
     expect(image).not.toHaveAttribute("srcset");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

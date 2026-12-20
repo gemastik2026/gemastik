@@ -65,7 +65,7 @@ export class IntegrationRateLimitGuard implements CanActivate {
 
     if (window.length >= this.limit) {
       this.windows.set(key, window);
-      const retryAfter = Math.max(1, Math.ceil((60_000 - (now - window[0])) / 1000));
+      const retryAfter = Math.max(1, Math.ceil((60_000 - (now - requiredValue(window[0]))) / 1000));
       throw new PpidHttpError(429, "Rate limit exceeded", {
         "Retry-After": String(retryAfter),
       });
@@ -79,4 +79,9 @@ export class IntegrationRateLimitGuard implements CanActivate {
     }
     return true;
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

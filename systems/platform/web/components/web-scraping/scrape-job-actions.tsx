@@ -131,7 +131,7 @@ export function ScrapeJobActions({
       return;
     }
     if (links.length === 1) {
-      router.push(links[0].href);
+      router.push(requiredValue(links[0]).href);
       return;
     }
     setKnowledgeDialogOpen(true);
@@ -230,4 +230,9 @@ export function ScrapeJobActions({
       </Dialog>
     </div>
   );
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

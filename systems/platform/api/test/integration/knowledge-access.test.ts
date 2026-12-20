@@ -26,7 +26,7 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
     const platform = await dataSource.query<Array<{ id: string }>>(
       `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
     );
-    platformSpaceId = platform[0].id;
+    platformSpaceId = requiredValue(platform[0]).id;
 
     const institutions = await dataSource.query<Array<{ id: string }>>(
       `insert into public.institutions (name, slug, created_by)
@@ -40,20 +40,20 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
         `uji-lain-${suffix}`,
       ],
     );
-    ownInstitutionId = institutions[0].id;
-    otherInstitutionId = institutions[1].id;
+    ownInstitutionId = requiredValue(institutions[0]).id;
+    otherInstitutionId = requiredValue(institutions[1]).id;
     const spaces = await dataSource.query<Array<{ id: string }>>(
       `insert into public.knowledge_spaces (owner_scope, institution_id)
        values ('institution', $1) returning id`,
       [otherInstitutionId],
     );
-    otherSpaceId = spaces[0].id;
+    otherSpaceId = requiredValue(spaces[0]).id;
     const isolationSpace = await dataSource.query<Array<{ id: string }>>(
       `insert into public.knowledge_spaces (owner_scope, institution_id)
        values ('institution', $1) returning id`,
       [ownInstitutionId],
     );
-    isolationSpaceId = isolationSpace[0].id;
+    isolationSpaceId = requiredValue(isolationSpace[0]).id;
   });
 
   afterAll(async () => {
@@ -134,21 +134,21 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
       [[platformSpaceId], correlationId],
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].workspace_key).toMatch(/^[a-f0-9]{64}$/);
+    expect(requiredValue(rows[0]).workspace_key).toMatch(/^[a-f0-9]{64}$/);
     const renewed = await dataSource.query<Array<{ renew_knowledge_read_leases: number }>>(
       `select public.renew_knowledge_read_leases($1::uuid[], 60)`,
-      [[rows[0].lease_id]],
+      [[requiredValue(rows[0]).lease_id]],
     );
-    expect(renewed[0].renew_knowledge_read_leases).toBe(1);
+    expect(requiredValue(renewed[0]).renew_knowledge_read_leases).toBe(1);
 
     await dataSource.query(`select public.release_knowledge_read_leases($1::uuid[])`, [
-      [rows[0].lease_id],
+      [requiredValue(rows[0]).lease_id],
     ]);
     const lease = await dataSource.query<Array<{ released_at: Date | null }>>(
       `select released_at from public.knowledge_generation_read_leases where id = $1`,
-      [rows[0].lease_id],
+      [requiredValue(rows[0]).lease_id],
     );
-    expect(lease[0].released_at).not.toBeNull();
+    expect(requiredValue(lease[0]).released_at).not.toBeNull();
   });
 
   it("keeps a leased generation pinned when the active pointer switches", async () => {
@@ -166,7 +166,7 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
        )`,
       [[isolationSpaceId], correlationId],
     );
-    expect(lease[0].generation_id).toBe(generationOne);
+    expect(requiredValue(lease[0]).generation_id).toBe(generationOne);
 
     await dataSource.query(
       `update public.knowledge_generations
@@ -188,14 +188,19 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
         where knowledge_space_id = $1`,
       [isolationSpaceId],
     );
-    expect(active[0].generation_id).toBe(generationTwo);
+    expect(requiredValue(active[0]).generation_id).toBe(generationTwo);
     const pinned = await dataSource.query<Array<{ generation_id: string }>>(
       `select generation_id from public.knowledge_generation_read_leases where id = $1`,
-      [lease[0].lease_id],
+      [requiredValue(lease[0]).lease_id],
     );
-    expect(pinned[0].generation_id).toBe(generationOne);
+    expect(requiredValue(pinned[0]).generation_id).toBe(generationOne);
     await dataSource.query(`select public.release_knowledge_read_leases($1::uuid[])`, [
-      [lease[0].lease_id],
+      [requiredValue(lease[0]).lease_id],
     ]);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

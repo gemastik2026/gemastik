@@ -120,7 +120,7 @@ function sha256(value: string | Uint8Array): string {
 function stableUuid(value: string): string {
   const hex = sha256(value).slice(0, 32).split("");
   hex[12] = "4";
-  hex[16] = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  hex[16] = ((Number.parseInt(requiredValue(hex[16]), 16) & 0x3) | 0x8).toString(16);
   const text = hex.join("");
   return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(
     16,
@@ -907,4 +907,9 @@ export class KnowledgeWorkerService {
     }
     return true;
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

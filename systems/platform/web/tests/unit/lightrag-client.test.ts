@@ -60,8 +60,13 @@ describe("LightRagClient", () => {
       },
       new Uint8Array([0x25, 0x50, 0x44, 0x46]),
     );
-    const [, init] = fetch.mock.calls[0];
+    const [, init] = requiredValue(fetch.mock.calls[0]);
     expect(init.body).toBeInstanceOf(Uint8Array);
     expect(init.headers["X-Gemastik-Signature"]).toMatch(/^v1=[a-f0-9]{64}$/);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

@@ -73,7 +73,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       [conversationId, expectedVersion, key, "a".repeat(64)],
     );
     expect(rows[0]?.kind).toBe("started");
-    return rows[0].turn_id;
+    return requiredValue(rows[0]).turn_id;
   }
 
   async function createOffer(input: {
@@ -172,7 +172,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       ],
     );
     await q(`update public.mcp_connections set id = $2 where id = $1`, [
-      createdConnection[0].create_mcp_connection,
+      requiredValue(createdConnection[0]).create_mcp_connection,
       ids.connection,
     ]);
     const discovered = await q<{ replace_mcp_discovery_v2: number }>(
@@ -181,7 +181,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
        )`,
       [ids.admin, ids.connection, JSON.stringify(tools), JSON.stringify(skills)],
     );
-    revision = discovered[0].replace_mcp_discovery_v2;
+    revision = requiredValue(discovered[0]).replace_mcp_discovery_v2;
     await q(`select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`, [
       ids.admin,
       ids.connection,
@@ -191,7 +191,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       `select id from public.mcp_skills where connection_id = $1 and uri = $2`,
       [ids.connection, skillUri],
     );
-    skillId = skillRows[0].id;
+    skillId = requiredValue(skillRows[0]).id;
 
     await q(
       `insert into public.agents (id, name, instructions, created_by)
@@ -232,9 +232,9 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       turnId,
       activationVersion: 0,
     });
-    expect(created.after_ordinal).toBe(-1);
-    expect(created.turn_id).toBe(turnId);
-    expect(created.connection_name).toBe("Koneksi Riwayat");
+    expect(requiredValue(created).after_ordinal).toBe(-1);
+    expect(requiredValue(created).turn_id).toBe(turnId);
+    expect(requiredValue(created).connection_name).toBe("Koneksi Riwayat");
 
     const userMessageId = randomUUID();
     const committed = await commitTurn({
@@ -252,12 +252,12 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
         },
       ],
     });
-    expect(committed[0].new_version).toBe(1);
+    expect(requiredValue(committed[0]).new_version).toBe(1);
     const afterCommit = await q<{ after_ordinal: number }>(
       `select after_ordinal from public.agent_service_offers where id = $1`,
-      [created.id],
+      [requiredValue(created).id],
     );
-    expect(afterCommit[0].after_ordinal).toBe(0);
+    expect(requiredValue(afterCommit[0]).after_ordinal).toBe(0);
 
     const nextTurnId = await beginTurn(ids.conversation, 1, "history-turn-2");
     await commitTurn({
@@ -277,7 +277,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
     });
     const afterNext = await q<{ after_ordinal: number; state: string }>(
       `select after_ordinal, state from public.agent_service_offers where id = $1`,
-      [created.id],
+      [requiredValue(created).id],
     );
     expect(afterNext[0]).toEqual({ after_ordinal: 0, state: "pending" });
 
@@ -285,7 +285,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       `select metadata from public.agent_messages where id = $1`,
       [userMessageId],
     );
-    expect(metadata[0].metadata).toEqual({ source: "citizen" });
+    expect(requiredValue(metadata[0]).metadata).toEqual({ source: "citizen" });
   });
 
   it("invalidates a creator turn that fails before commit", async () => {
@@ -297,14 +297,14 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
     });
     const runningDecision = await q<{ outcome: string }>(
       `select outcome from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
-      [ids.failedConversation, created.id],
+      [ids.failedConversation, requiredValue(created).id],
     );
-    expect(runningDecision[0].outcome).toBe("unavailable");
+    expect(requiredValue(runningDecision[0]).outcome).toBe("unavailable");
     const stateAfterRunning = await q<{ state: string }>(
       `select state::text as state from public.agent_service_offers where id = $1`,
-      [created.id],
+      [requiredValue(created).id],
     );
-    expect(stateAfterRunning[0].state).toBe("unavailable");
+    expect(requiredValue(stateAfterRunning[0]).state).toBe("unavailable");
 
     const secondTurn = await beginTurn(ids.failedConversation, 0, "failed-turn-2");
     const second = await createOffer({
@@ -321,7 +321,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       `select state::text as state from public.agent_service_offers where id = $1`,
       [second.id],
     );
-    expect(stateAfterFinish[0].state).toBe("unavailable");
+    expect(requiredValue(stateAfterFinish[0]).state).toBe("unavailable");
     const session = await q<{ active_skill_id: string | null }>(
       `select active_skill_id from public.agent_service_sessions where conversation_id = $1`,
       [ids.failedConversation],
@@ -350,8 +350,10 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
          from public.agent_service_offers where id = $1`,
       [created.id],
     );
-    expect(rows[0].state).toBe("expired");
-    expect(new Date(rows[0].decided_at).getTime()).toBe(new Date(rows[0].expires_at).getTime());
+    expect(requiredValue(rows[0]).state).toBe("expired");
+    expect(new Date(requiredValue(rows[0]).decided_at).getTime()).toBe(
+      new Date(requiredValue(rows[0]).expires_at).getTime(),
+    );
   });
 
   it("validates ownership, keeps one decision, and preserves it when the reply turn fails", async () => {
@@ -380,20 +382,20 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
 
     const wrongConversation = await q<{ outcome: string }>(
       `select outcome from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
-      [ids.conversation, offer.id],
+      [ids.conversation, requiredValue(offer).id],
     );
-    expect(wrongConversation[0].outcome).toBe("stale");
+    expect(requiredValue(wrongConversation[0]).outcome).toBe("stale");
     const stillPending = await q<{ state: string }>(
       `select state::text as state from public.agent_service_offers where id = $1`,
-      [offer.id],
+      [requiredValue(offer).id],
     );
-    expect(stillPending[0].state).toBe("pending");
+    expect(requiredValue(stillPending[0]).state).toBe("pending");
 
     const decisionTurn = await beginTurn(ids.otherConversation, 1, "decision-turn-2");
     const decision = await q<{ outcome: string; activation_version: number }>(
       `select outcome, activation_version
          from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
-      [ids.otherConversation, offer.id],
+      [ids.otherConversation, requiredValue(offer).id],
     );
     expect(decision[0]).toEqual({ outcome: "accepted", activation_version: 1 });
 
@@ -403,15 +405,15 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
     ]);
     const repeated = await q<{ outcome: string }>(
       `select outcome from public.decide_agent_service_offer($1::uuid, $2::uuid, false)`,
-      [ids.otherConversation, offer.id],
+      [ids.otherConversation, requiredValue(offer).id],
     );
-    expect(repeated[0].outcome).toBe("stale");
+    expect(requiredValue(repeated[0]).outcome).toBe("stale");
     const stored = await q<{ state: string; decided_at: string | null }>(
       `select state::text as state, decided_at from public.agent_service_offers where id = $1`,
-      [offer.id],
+      [requiredValue(offer).id],
     );
-    expect(stored[0].state).toBe("accepted");
-    expect(stored[0].decided_at).not.toBeNull();
+    expect(requiredValue(stored[0]).state).toBe("accepted");
+    expect(requiredValue(stored[0]).decided_at).not.toBeNull();
     const active = await q<{ active_skill_id: string | null; activation_version: number }>(
       `select active_skill_id, activation_version
          from public.agent_service_sessions where conversation_id = $1`,
@@ -448,7 +450,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       `select outcome from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, 0)`,
       [ids.conversation, offer.id],
     );
-    expect(closed[0].outcome).toBe("unavailable");
+    expect(requiredValue(closed[0]).outcome).toBe("unavailable");
     const failed = await q<{ state: string; activation_failed: boolean }>(
       `select state::text as state, activation_failed
          from public.agent_service_offers where id = $1`,
@@ -488,6 +490,11 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       `select state::text as state from public.agent_service_offers where id = $1`,
       [pending.id],
     );
-    expect(afterPublication[0].state).toBe("unavailable");
+    expect(requiredValue(afterPublication[0]).state).toBe("unavailable");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

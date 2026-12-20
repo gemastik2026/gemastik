@@ -25,9 +25,9 @@ async function main() {
       new ConfigService({ app: validateConfig(process.env) }),
     );
     const connection = await service.createConnection({
-      actorId: admin.id,
-      institutionId: institution.id,
-      institutionSlug: institution.slug,
+      actorId: requiredValue(admin).id,
+      institutionId: requiredValue(institution).id,
+      institutionSlug: requiredValue(institution).slug,
       portal: "platform",
       name: "QA PPID",
       endpoint,
@@ -36,8 +36,8 @@ async function main() {
       bearerToken,
     });
     await service.discover({
-      actorId: admin.id,
-      institutionId: institution.id,
+      actorId: requiredValue(admin).id,
+      institutionId: requiredValue(institution).id,
       connectionId: connection.id,
     });
   } finally {
@@ -49,3 +49,8 @@ void main().catch((error: unknown) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

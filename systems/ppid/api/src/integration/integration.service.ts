@@ -414,7 +414,7 @@ export class IntegrationService {
       nik: request.nik,
     });
     if (items.length === 0) throw new PpidHttpError(404, "Permohonan not found");
-    return this.projectInformationStatus(items[0]);
+    return this.projectInformationStatus(requiredValue(items[0]));
   }
 
   private async existingInformationLedger(
@@ -518,4 +518,9 @@ export class IntegrationService {
     const paths = files.map((file) => this.uploads.resolveStoredFile(file.storage_path));
     await this.uploads.removeFiles(paths);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }
