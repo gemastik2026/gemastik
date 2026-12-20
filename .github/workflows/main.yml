@@ -53,9 +53,11 @@ jobs:
             key="${pair%%:*}"
             group="${pair#*:}"
             matrix="$(node scripts/ci/build-plan.mjs --matrix --matrix-group "$group")"
-            echo "$key<<__MATRIX__" >> "$GITHUB_OUTPUT"
-            echo "$matrix" >> "$GITHUB_OUTPUT"
-            echo "__MATRIX__" >> "$GITHUB_OUTPUT"
+            {
+              echo "$key<<__MATRIX__"
+              echo "$matrix"
+              echo "__MATRIX__"
+            } >> "$GITHUB_OUTPUT"
           done
           node scripts/ci/build-plan.mjs
   policy:
