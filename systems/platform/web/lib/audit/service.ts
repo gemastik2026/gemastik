@@ -54,11 +54,11 @@ export function parseAuditFilters(
   const normalized = Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
   );
-  if (normalized.limit && Number(normalized.limit) > 100) normalized.limit = "100";
-  const page = parsePageParam(input.page);
+  if (normalized["limit"] && Number(normalized["limit"]) > 100) normalized["limit"] = "100";
+  const page = parsePageParam(input["page"]);
   let cursor: StableCursor | null = null;
   try {
-    cursor = validateCursor(parseCursor(normalized.cursor), {
+    cursor = validateCursor(parseCursor(normalized["cursor"]), {
       value: z.iso.datetime({ offset: true }),
       id: z.string().min(1).max(50),
     });
@@ -137,7 +137,7 @@ export function createPlatformAuditReader(dependencies: PlatformAuditReaderDepen
     const filters = { ...parseAuditFilters(input), numbered: true };
     const ownerOptions = await dependencies.loadOwnerOptions();
     const ownerFilter = normalizePlatformAuditOwnerFilter(
-      parseResourceOwnerFilter(input.owner),
+      parseResourceOwnerFilter(input["owner"]),
       ownerOptions,
     );
     const page = await dependencies.query({ ...filters, ownerFilter });

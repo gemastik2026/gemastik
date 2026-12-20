@@ -259,7 +259,7 @@ function result(schema: z.ZodObject, envelope: Record<string, unknown>) {
     };
   }
   return {
-    isError: envelope.success === false,
+    isError: envelope["success"] === false,
     content: [{ type: "text" as const, text: JSON.stringify(envelope) }],
     structuredContent: envelope,
   };

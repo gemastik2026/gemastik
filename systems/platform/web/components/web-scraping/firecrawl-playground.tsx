@@ -169,7 +169,7 @@ function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]>
     options.waitMs < SCRAPE_JOB_POLICY.waitMs.min ||
     options.waitMs > SCRAPE_JOB_POLICY.waitMs.max
   ) {
-    fieldErrors.waitMs = [
+    fieldErrors["waitMs"] = [
       `Wait must be between ${String(SCRAPE_JOB_POLICY.waitMs.min)} and ${String(SCRAPE_JOB_POLICY.waitMs.max)} ms.`,
     ];
   }
@@ -178,21 +178,21 @@ function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]>
     options.timeoutMs < SCRAPE_JOB_POLICY.timeoutMs.min ||
     options.timeoutMs > SCRAPE_JOB_POLICY.timeoutMs.max
   ) {
-    fieldErrors.timeoutMs = [
+    fieldErrors["timeoutMs"] = [
       `Timeout must be between ${String(SCRAPE_JOB_POLICY.timeoutMs.min)} and ${String(SCRAPE_JOB_POLICY.timeoutMs.max)} ms.`,
     ];
   }
   const includeErrors = validateSelectors(options.includeSelectors);
-  if (includeErrors.length > 0) fieldErrors.includeSelectors = includeErrors;
+  if (includeErrors.length > 0) fieldErrors["includeSelectors"] = includeErrors;
   const excludeErrors = validateSelectors(options.excludeSelectors);
-  if (excludeErrors.length > 0) fieldErrors.excludeSelectors = excludeErrors;
+  if (excludeErrors.length > 0) fieldErrors["excludeSelectors"] = excludeErrors;
   if (options.attributes.length > SCRAPE_JOB_POLICY.attributes.maxItems) {
     attributeErrors.push(
       `At most ${String(SCRAPE_JOB_POLICY.attributes.maxItems)} attributes are allowed.`,
     );
   }
-  if (formatErrors.length > 0) fieldErrors.additionalFormats = formatErrors;
-  if (attributeErrors.length > 0) fieldErrors.attributes = attributeErrors;
+  if (formatErrors.length > 0) fieldErrors["additionalFormats"] = formatErrors;
+  if (attributeErrors.length > 0) fieldErrors["attributes"] = attributeErrors;
   return fieldErrors;
 }
 
@@ -205,7 +205,7 @@ function withOptionsPrefix(fieldErrors: Record<string, string[]>): Record<string
 function validateRequest(draft: ScrapeJobRequest): Record<string, string[]> {
   const fieldErrors: Record<string, string[]> = {};
   const urlErrors = validateUrl(draft.sourceUrl);
-  if (urlErrors.length > 0) fieldErrors.sourceUrl = urlErrors;
+  if (urlErrors.length > 0) fieldErrors["sourceUrl"] = urlErrors;
 
   if (draft.operation === "scrape") {
     return { ...fieldErrors, ...withOptionsPrefix(validateScrapeOptions(draft.options)) };

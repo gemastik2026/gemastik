@@ -69,7 +69,7 @@ describe("shared MCP Apps contract", () => {
       nik: "0351500000000001",
       reason: "new",
     });
-    expect(parsed.nik).toBe("0351500000000001");
+    expect(parsed["nik"]).toBe("0351500000000001");
   });
 
   it("builds form metadata from the same fields and documents config", () => {

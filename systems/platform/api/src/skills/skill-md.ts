@@ -45,8 +45,8 @@ export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
     throw new Error("Frontmatter SKILL.md harus berupa object.");
   }
   const frontmatter = value as Record<string, unknown>;
-  const name = skillNameSchema.parse(frontmatter.name);
-  const description = skillDescriptionSchema.parse(frontmatter.description);
+  const name = skillNameSchema.parse(frontmatter["name"]);
+  const description = skillDescriptionSchema.parse(frontmatter["description"]);
   const body = match[2].replace(/\s+$/, "");
   skillInstructionsSchema.parse(body);
   return {
@@ -109,8 +109,8 @@ export function parseCompatibleSkillMarkdown(
     throw new Error("Frontmatter SKILL.md harus berupa object.");
   }
   const frontmatter = value as Record<string, unknown>;
-  const rawName = compatibilityNameSchema.parse(frontmatter.name);
-  const description = skillDescriptionSchema.parse(frontmatter.description);
+  const rawName = compatibilityNameSchema.parse(frontmatter["name"]);
+  const description = skillDescriptionSchema.parse(frontmatter["description"]);
   const body = match[2].replace(/\s+$/, "");
   skillInstructionsSchema.parse(body);
 
@@ -125,10 +125,10 @@ export function parseCompatibleSkillMarkdown(
     }
   }
   if (
-    frontmatter.metadata !== undefined &&
-    (!frontmatter.metadata ||
-      typeof frontmatter.metadata !== "object" ||
-      Array.isArray(frontmatter.metadata))
+    frontmatter["metadata"] !== undefined &&
+    (!frontmatter["metadata"] ||
+      typeof frontmatter["metadata"] !== "object" ||
+      Array.isArray(frontmatter["metadata"]))
   ) {
     warnings.push(
       compatibilityWarning(

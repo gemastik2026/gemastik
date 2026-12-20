@@ -128,8 +128,8 @@ function resultPayload(value: unknown): Record<string, unknown> {
 }
 
 function responseData(value: Record<string, unknown>): Record<string, unknown> {
-  return value.success === true && value.data && typeof value.data === "object"
-    ? (value.data as Record<string, unknown>)
+  return value["success"] === true && value["data"] && typeof value["data"] === "object"
+    ? (value["data"] as Record<string, unknown>)
     : value;
 }
 
@@ -167,19 +167,22 @@ export function normalizeValidation(value: Record<string, unknown>): {
     Array.isArray(candidate)
       ? candidate.filter((entry): entry is string => typeof entry === "string")
       : [];
-  const missingFields = [...stringArray(data.missing_fields), ...stringArray(data.missingFields)];
-  const issues = stringArray(data.issues);
-  const error = envelope.error;
+  const missingFields = [
+    ...stringArray(data["missing_fields"]),
+    ...stringArray(data["missingFields"]),
+  ];
+  const issues = stringArray(data["issues"]);
+  const error = envelope["error"];
   if (issues.length === 0 && error && typeof error === "object") {
     const message = (error as { message?: unknown }).message;
     if (typeof message === "string" && message.length > 0) issues.push(message);
   }
   return {
-    valid: data.valid === true,
+    valid: data["valid"] === true,
     missingFields,
     missingDocuments: [
-      ...stringArray(data.missing_documents),
-      ...stringArray(data.missingDocuments),
+      ...stringArray(data["missing_documents"]),
+      ...stringArray(data["missingDocuments"]),
     ],
     issues,
     raw: value,
@@ -336,8 +339,8 @@ export class AgentOperationsService {
     );
     const expiresAt =
       input.expiresAt ??
-      (input.reviewMetadata && typeof input.reviewMetadata.expiresInSeconds === "number"
-        ? new Date(Date.now() + input.reviewMetadata.expiresInSeconds * 1_000)
+      (input.reviewMetadata && typeof input.reviewMetadata["expiresInSeconds"] === "number"
+        ? new Date(Date.now() + input.reviewMetadata["expiresInSeconds"] * 1_000)
         : new Date(Date.now() + 30 * 60 * 1_000));
     const params = [
       input.operation,
@@ -551,10 +554,10 @@ export class AgentOperationsService {
   ): Record<string, unknown> {
     if (shape === "payload_documents") {
       const payload =
-        operation.payload.payload &&
-        typeof operation.payload.payload === "object" &&
-        !Array.isArray(operation.payload.payload)
-          ? (operation.payload.payload as Record<string, unknown>)
+        operation.payload["payload"] &&
+        typeof operation.payload["payload"] === "object" &&
+        !Array.isArray(operation.payload["payload"])
+          ? (operation.payload["payload"] as Record<string, unknown>)
           : operation.payload;
       return {
         payload,
@@ -604,7 +607,7 @@ export class AgentOperationsService {
     const toolName = input.toolName ?? operation.operation;
     const draftShape = input.draftShape ?? "flat";
     if (operation.state === "submitted" && operation.result) {
-      const ticket = operation.result.ticketNumber;
+      const ticket = operation.result["ticketNumber"];
       return {
         status: "submitted",
         ...(typeof ticket === "string" ? { ticketNumber: ticket } : {}),
@@ -666,16 +669,16 @@ export class AgentOperationsService {
 
     const data = responseData(response);
     const ticket =
-      typeof data.ticket_number === "string"
-        ? data.ticket_number
-        : typeof data.ticketNumber === "string"
-          ? data.ticketNumber
+      typeof data["ticket_number"] === "string"
+        ? data["ticket_number"]
+        : typeof data["ticketNumber"] === "string"
+          ? data["ticketNumber"]
           : null;
-    if (ticket && (data.status === "submitted" || data.status === "duplicate")) {
+    if (ticket && (data["status"] === "submitted" || data["status"] === "duplicate")) {
       const result = {
         ticketNumber: ticket,
-        status: data.status,
-        ...(data.status === "duplicate" ? { duplicate: true } : {}),
+        status: data["status"],
+        ...(data["status"] === "duplicate" ? { duplicate: true } : {}),
       };
       await this.finish(operation.id, "submitted", result);
       return { status: "submitted", ticketNumber: ticket, result };
@@ -699,8 +702,8 @@ export class AgentOperationsService {
       failure:
         failure instanceof Error
           ? failure.message
-          : typeof response.error === "object"
-            ? response.error
+          : typeof response["error"] === "object"
+            ? response["error"]
             : { connected: failure === null },
     });
     return { status: "unknown", result: {} };
@@ -747,7 +750,7 @@ export class PpidOperationsService extends AgentOperationsService {}
 
 function reconciledTicket(value: Record<string, unknown>): string | null {
   const data = responseData(extractMcpEnvelope(value));
-  const items = Array.isArray(data.items) ? data.items : [];
+  const items = Array.isArray(data["items"]) ? data["items"] : [];
   for (const item of items) {
     if (
       item &&

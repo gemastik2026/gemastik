@@ -10,6 +10,6 @@ export default async function PlatformPage({
 }) {
   const actor = await requirePlatformAdmin();
   const params = await searchParams;
-  const data = await getPlatformDashboard(actor, { page: parsePageParam(params.page) });
+  const data = await getPlatformDashboard(actor, { page: parsePageParam(params["page"]) });
   return <PlatformDashboard data={data} />;
 }

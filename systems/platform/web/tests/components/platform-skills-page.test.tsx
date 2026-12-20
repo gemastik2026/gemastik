@@ -94,8 +94,8 @@ describe("platform Skill MCP catalogue page", () => {
         page: 1,
       }),
     );
-    expect(mocks.skillCatalogProps?.catalogBasePath).toBe("/platform/skills");
-    expect(mocks.skillCatalogProps?.connectionsBasePath).toBe("/platform/mcp");
-    expect(mocks.skillCatalogProps?.statusValue).toBe("active");
+    expect(mocks.skillCatalogProps?.["catalogBasePath"]).toBe("/platform/skills");
+    expect(mocks.skillCatalogProps?.["connectionsBasePath"]).toBe("/platform/mcp");
+    expect(mocks.skillCatalogProps?.["statusValue"]).toBe("active");
   });
 });

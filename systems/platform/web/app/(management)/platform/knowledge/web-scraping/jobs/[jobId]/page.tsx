@@ -22,23 +22,23 @@ export default async function PlatformScrapeJobPage({ params, searchParams }: Pa
   const context = createPlatformKnowledgeContext(actor);
   if (!UUID_PATTERN.test(jobId)) notFound();
   const query: ScrapeJobDetailQuery = {
-    cursor: readSearchParam(rawQuery.cursor) ?? null,
+    cursor: readSearchParam(rawQuery["cursor"]) ?? null,
     resultId: null,
     artifact: null,
     download: false,
-    attemptsPage: parsePageParam(rawQuery.attemptsPage),
-    resultsPage: parsePageParam(rawQuery.resultsPage),
-    discoveriesPage: parsePageParam(rawQuery.discoveriesPage),
-    knowledgeLinksPage: parsePageParam(rawQuery.knowledgeLinksPage),
+    attemptsPage: parsePageParam(rawQuery["attemptsPage"]),
+    resultsPage: parsePageParam(rawQuery["resultsPage"]),
+    discoveriesPage: parsePageParam(rawQuery["discoveriesPage"]),
+    knowledgeLinksPage: parsePageParam(rawQuery["knowledgeLinksPage"]),
   };
   const job = await getScrapeJobDetail({ context, jobId, query });
   if (!job) notFound();
   const paginationCurrent = {
-    attemptsPage: rawQuery.attemptsPage ? String(rawQuery.attemptsPage) : undefined,
-    resultsPage: rawQuery.resultsPage ? String(rawQuery.resultsPage) : undefined,
-    discoveriesPage: rawQuery.discoveriesPage ? String(rawQuery.discoveriesPage) : undefined,
-    knowledgeLinksPage: rawQuery.knowledgeLinksPage
-      ? String(rawQuery.knowledgeLinksPage)
+    attemptsPage: rawQuery["attemptsPage"] ? String(rawQuery["attemptsPage"]) : undefined,
+    resultsPage: rawQuery["resultsPage"] ? String(rawQuery["resultsPage"]) : undefined,
+    discoveriesPage: rawQuery["discoveriesPage"] ? String(rawQuery["discoveriesPage"]) : undefined,
+    knowledgeLinksPage: rawQuery["knowledgeLinksPage"]
+      ? String(rawQuery["knowledgeLinksPage"])
       : undefined,
   };
   return (

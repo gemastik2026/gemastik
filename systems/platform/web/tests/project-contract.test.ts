@@ -138,9 +138,9 @@ describe("Next.js project contract", () => {
       ${portalBase ? `${portalSelector} {${portalBase}}` : ""}
     `;
     const basePortal = document.createElement("div");
-    basePortal.dataset.baseUiPortal = "";
+    basePortal.dataset["baseUiPortal"] = "";
     const sonnerPortal = document.createElement("section");
-    sonnerPortal.dataset.sonnerToaster = "";
+    sonnerPortal.dataset["sonnerToaster"] = "";
     const managementShell = document.createElement("div");
     managementShell.className = "management-theme";
     document.head.append(style);

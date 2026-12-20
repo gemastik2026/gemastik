@@ -90,7 +90,7 @@ export default async function KnowledgePage({
             onSubmit={addSourceAction.bind(null, institutionSlug)}
             institutionName={membership.institutionName}
             batchBasePath={`/workspace/${institutionSlug}/knowledge/batches`}
-            defaultOpen={raw.add === "1"}
+            defaultOpen={raw["add"] === "1"}
           />
         }
       />

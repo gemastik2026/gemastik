@@ -288,7 +288,7 @@ export function ScrapeOptionsFields({
 }
 
 export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeRequestFormProps) {
-  const sourceUrlErrors = (errors as Record<string, string[] | undefined>).sourceUrl ?? [];
+  const sourceUrlErrors = (errors as Record<string, string[] | undefined>)["sourceUrl"] ?? [];
   return (
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">

@@ -18,13 +18,15 @@ export const entities = [
 ];
 
 function envDatabaseUrl(): string {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  const usePpid = Boolean(process.env.PPID_POSTGRES_HOST);
-  const host = usePpid ? process.env.PPID_POSTGRES_HOST : process.env.POSTGRES_HOST;
-  const database = usePpid ? process.env.PPID_POSTGRES_DB : process.env.POSTGRES_DB;
-  const user = usePpid ? process.env.PPID_POSTGRES_USER : process.env.POSTGRES_USER;
-  const password = usePpid ? process.env.PPID_POSTGRES_PASSWORD : process.env.POSTGRES_PASSWORD;
-  const port = usePpid ? process.env.PPID_POSTGRES_PORT : process.env.POSTGRES_PORT;
+  if (process.env["DATABASE_URL"]) return process.env["DATABASE_URL"];
+  const usePpid = Boolean(process.env["PPID_POSTGRES_HOST"]);
+  const host = usePpid ? process.env["PPID_POSTGRES_HOST"] : process.env["POSTGRES_HOST"];
+  const database = usePpid ? process.env["PPID_POSTGRES_DB"] : process.env["POSTGRES_DB"];
+  const user = usePpid ? process.env["PPID_POSTGRES_USER"] : process.env["POSTGRES_USER"];
+  const password = usePpid
+    ? process.env["PPID_POSTGRES_PASSWORD"]
+    : process.env["POSTGRES_PASSWORD"];
+  const port = usePpid ? process.env["PPID_POSTGRES_PORT"] : process.env["POSTGRES_PORT"];
   if (!host || !database || !user || !password) {
     throw new Error(
       "Set DATABASE_URL or all of PPID_POSTGRES_HOST, PPID_POSTGRES_DB, PPID_POSTGRES_USER and PPID_POSTGRES_PASSWORD",
@@ -40,7 +42,7 @@ function envDatabaseUrl(): string {
 }
 
 function databaseSsl(): false | { rejectUnauthorized: false } {
-  const value = process.env.DATABASE_SSL;
+  const value = process.env["DATABASE_SSL"];
   return value === "true" || value === "1" ? { rejectUnauthorized: false } : false;
 }
 
@@ -50,7 +52,7 @@ export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): D
     url: envDatabaseUrl(),
     ssl: databaseSsl(),
     schema: "public",
-    extra: { max: Number(process.env.DATABASE_POOL_MAX ?? 5) },
+    extra: { max: Number(process.env["DATABASE_POOL_MAX"] ?? 5) },
     entities,
     migrations,
     migrationsTableName: "ppid_migrations",

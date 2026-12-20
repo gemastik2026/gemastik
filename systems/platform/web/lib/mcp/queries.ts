@@ -101,21 +101,21 @@ export function mcpApiPath(management: ManagementActorContext): string {
 export function parseMcpCollectionQuery(
   input: Record<string, SearchParamValue>,
 ): McpCollectionQuery {
-  const search = readSearchParam(input.search)?.slice(0, 120);
-  const healthValue = readSearchParam(input.health);
+  const search = readSearchParam(input["search"])?.slice(0, 120);
+  const healthValue = readSearchParam(input["health"]);
   const health = healthValues.has(healthValue as McpCollectionHealth)
     ? (healthValue as McpCollectionHealth)
     : undefined;
   let cursor: StableCursor | null = null;
   try {
-    cursor = validateCursor(parseCursor(readSearchParam(input.cursor)), {
+    cursor = validateCursor(parseCursor(readSearchParam(input["cursor"])), {
       value: z.string().min(1).max(300),
       id: z.uuid(),
     });
   } catch {
     cursor = null;
   }
-  const requestedPage = readSearchParam(input.page);
+  const requestedPage = readSearchParam(input["page"]);
   return {
     search,
     health,

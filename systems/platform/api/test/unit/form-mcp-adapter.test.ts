@@ -52,7 +52,7 @@ describe("Gov-Agent form MCP adapter", () => {
         "save_form_draft",
       ]);
       for (const tool of tools.tools) {
-        expect(tool._meta?.ui).toEqual({ visibility: ["app"] });
+        expect(tool._meta?.["ui"]).toEqual({ visibility: ["app"] });
       }
       expect(
         tools.tools.find((tool) => tool.name === "read_form_draft")?.annotations?.readOnlyHint,

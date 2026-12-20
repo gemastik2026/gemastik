@@ -53,11 +53,11 @@ export type AppConfig = z.infer<typeof schema>;
 export function validateConfig(raw: Record<string, unknown>): AppConfig {
   const prepared = { ...raw };
   if (
-    (prepared.DUKCAPIL_DATABASE_URL === undefined || prepared.DUKCAPIL_DATABASE_URL === "") &&
-    typeof prepared.DATABASE_URL === "string" &&
-    prepared.DATABASE_URL.trim() !== ""
+    (prepared["DUKCAPIL_DATABASE_URL"] === undefined || prepared["DUKCAPIL_DATABASE_URL"] === "") &&
+    typeof prepared["DATABASE_URL"] === "string" &&
+    prepared["DATABASE_URL"].trim() !== ""
   ) {
-    prepared.DUKCAPIL_DATABASE_URL = prepared.DATABASE_URL;
+    prepared["DUKCAPIL_DATABASE_URL"] = prepared["DATABASE_URL"];
   }
   const parsed = schema.safeParse(prepared);
   if (!parsed.success) {

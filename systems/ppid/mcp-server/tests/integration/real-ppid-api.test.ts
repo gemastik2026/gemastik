@@ -4,10 +4,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash } from "node:crypto";
 import { Client as PgClient } from "pg";
 
-const enabled = process.env.PPID_REAL_API_TEST === "1";
-const mcpUrl = process.env.PPID_REAL_MCP_URL ?? "";
-const mcpToken = process.env.PPID_REAL_MCP_ACCESS_TOKEN ?? "";
-const databaseUrl = process.env.PPID_REAL_DATABASE_URL ?? "";
+const enabled = process.env["PPID_REAL_API_TEST"] === "1";
+const mcpUrl = process.env["PPID_REAL_MCP_URL"] ?? "";
+const mcpToken = process.env["PPID_REAL_MCP_ACCESS_TOKEN"] ?? "";
+const databaseUrl = process.env["PPID_REAL_DATABASE_URL"] ?? "";
 
 const draft = {
   nama_lengkap: "Test User PPID",
@@ -107,7 +107,7 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     allTexts.push(JSON.stringify(created));
     expect(created.success).toBe(true);
     const ticketNumber = String(
-      (created.data as Record<string, unknown> | undefined)?.ticket_number ?? "",
+      (created.data as Record<string, unknown> | undefined)?.["ticket_number"] ?? "",
     );
     expect(ticketNumber).toMatch(/^\d{3}\/PPID\/[IVXLCDM]+\/\d{4}$/);
 
@@ -137,7 +137,7 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     expect(objection.success).toBe(true);
     expect((objection.data as { status: string }).status).toBe("submitted");
     const objectionTicketNumber = String(
-      (objection.data as Record<string, unknown> | undefined)?.ticket_number ?? "",
+      (objection.data as Record<string, unknown> | undefined)?.["ticket_number"] ?? "",
     );
     expect(objectionTicketNumber).toMatch(/^\d{3}\/KBR\/[IVXLCDM]+\/\d{4}$/);
 
@@ -150,9 +150,9 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
       items: Array<Record<string, unknown>>;
       server_now?: string;
     };
-    expect(objectionPage.items[0]?.record_type).toBe("objection");
-    expect(objectionPage.items[0]?.parent_ticket_number).toBe(ticketNumber);
-    expect(objectionPage.items[0]?.first_responded_at).toBeNull();
+    expect(objectionPage.items[0]?.["record_type"]).toBe("objection");
+    expect(objectionPage.items[0]?.["parent_ticket_number"]).toBe(ticketNumber);
+    expect(objectionPage.items[0]?.["first_responded_at"]).toBeNull();
     expect(objectionPage.server_now).toBeTruthy();
 
     for (const text of allTexts) {

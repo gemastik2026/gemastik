@@ -70,7 +70,7 @@ function buildMultipart(
   body: Uint8Array;
   contentType: string;
 } {
-  const boundary = `gemastik-parse-${String(metadata.parseJobKey)}`;
+  const boundary = `gemastik-parse-${String(metadata["parseJobKey"])}`;
   const encoder = new TextEncoder();
   const head = encoder.encode(
     `--${boundary}\r\n` +

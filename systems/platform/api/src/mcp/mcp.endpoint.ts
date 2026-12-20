@@ -30,11 +30,12 @@ export function mcpEndpointOptions(
   timeoutMs?: number,
 ): McpEndpointOptions {
   return {
-    nodeEnv: process.env.NODE_ENV,
+    nodeEnv: process.env["NODE_ENV"],
     referenceAdapter,
     timeoutMs,
     allowAggregateDevelopment:
-      process.env.NODE_ENV === "development" && process.env.PLATFORM_MCP_AGGREGATE_DEV === "true",
+      process.env["NODE_ENV"] === "development" &&
+      process.env["PLATFORM_MCP_AGGREGATE_DEV"] === "true",
   };
 }
 

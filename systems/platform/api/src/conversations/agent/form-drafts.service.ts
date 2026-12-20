@@ -668,7 +668,8 @@ export class FormDraftsService {
         changes: valid,
         documents: [],
       });
-      const revision = typeof saved.revision === "number" ? saved.revision : draft.revision + 1;
+      const revision =
+        typeof saved["revision"] === "number" ? saved["revision"] : draft.revision + 1;
       return {
         revision,
         savedFields: valid.map((change) => change.fieldKey),
@@ -855,7 +856,7 @@ export class FormDraftsService {
     const draft = await this.draftRow(input.conversationId, input.bindingHash, input.draftId);
     if (draft.operation_id && (draft.frozen_at || draft.status === "submitted")) {
       const existing = await this.operations.byId(draft.operation_id);
-      let ticket = existing?.result?.ticketNumber;
+      let ticket = existing?.result?.["ticketNumber"];
       if (existing && typeof ticket !== "string") {
         const context = await this.context(input.conversationId, input.bindingHash);
         const transaction = context.transaction;
@@ -873,7 +874,7 @@ export class FormDraftsService {
               const raw = (await this.mcp.call(connection, reconcileTool, {
                 idempotency_key: key,
               })) as Record<string, unknown>;
-              return (raw.structuredContent ?? raw) as Record<string, unknown>;
+              return (raw["structuredContent"] ?? raw) as Record<string, unknown>;
             },
           });
           ticket = result.ticketNumber;
@@ -1032,7 +1033,7 @@ export class FormDraftsService {
         const raw = (await this.mcp.call(connection, transaction.tool.reconcileTool, {
           idempotency_key: key,
         })) as Record<string, unknown>;
-        return (raw.structuredContent ?? raw) as Record<string, unknown>;
+        return (raw["structuredContent"] ?? raw) as Record<string, unknown>;
       },
     });
     if (result.status === "submitted" && result.ticketNumber) {
@@ -1433,27 +1434,27 @@ function extractValidation(raw: Record<string, unknown>): {
   missingDocuments: string[];
 } {
   const envelope =
-    raw.structuredContent && typeof raw.structuredContent === "object"
-      ? (raw.structuredContent as Record<string, unknown>)
+    raw["structuredContent"] && typeof raw["structuredContent"] === "object"
+      ? (raw["structuredContent"] as Record<string, unknown>)
       : raw;
   const data =
-    envelope.success === true &&
-    envelope.data &&
-    typeof envelope.data === "object" &&
-    !Array.isArray(envelope.data)
-      ? (envelope.data as Record<string, unknown>)
+    envelope["success"] === true &&
+    envelope["data"] &&
+    typeof envelope["data"] === "object" &&
+    !Array.isArray(envelope["data"])
+      ? (envelope["data"] as Record<string, unknown>)
       : envelope;
   const strings = (value: unknown) =>
     Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
   return {
-    valid: data.valid === true,
-    fields: [...strings(data.missing_fields), ...strings(data.missingFields)],
-    issues: strings(data.issues),
+    valid: data["valid"] === true,
+    fields: [...strings(data["missing_fields"]), ...strings(data["missingFields"])],
+    issues: strings(data["issues"]),
     raw: envelope,
     missingDocuments: [
-      ...strings(data.missing_documents),
-      ...strings(data.missingDocuments),
-      ...strings(data.required_documents),
+      ...strings(data["missing_documents"]),
+      ...strings(data["missingDocuments"]),
+      ...strings(data["required_documents"]),
     ],
   };
 }

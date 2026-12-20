@@ -40,7 +40,7 @@ export class McpSessionService implements OnApplicationShutdown {
     }
 
     const body = request.body as Record<string, unknown> | undefined;
-    if (!body || body.jsonrpc !== "2.0" || body.method !== "initialize") {
+    if (!body || body["jsonrpc"] !== "2.0" || body["method"] !== "initialize") {
       this.send(response, 400, { error: "First request must be initialize" });
       return;
     }

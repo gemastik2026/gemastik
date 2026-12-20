@@ -144,19 +144,20 @@ function catalogResourceList(value: unknown) {
   return value.flatMap((resource) => {
     if (!resource || typeof resource !== "object" || Array.isArray(resource)) return [];
     const item = resource as Record<string, unknown>;
-    const path = typeof item.path === "string" ? item.path : null;
-    const uri = typeof item.uri === "string" ? item.uri : null;
+    const path = typeof item["path"] === "string" ? item["path"] : null;
+    const uri = typeof item["uri"] === "string" ? item["uri"] : null;
     if (!path && !uri) return [];
     return [
       {
         path: path ?? uri ?? "",
         uri: uri ?? "",
-        mimeType: typeof item.mimeType === "string" ? item.mimeType : "application/octet-stream",
+        mimeType:
+          typeof item["mimeType"] === "string" ? item["mimeType"] : "application/octet-stream",
         byteSize:
-          typeof item.byteSize === "number" && Number.isFinite(item.byteSize)
-            ? Math.max(0, Math.trunc(item.byteSize))
+          typeof item["byteSize"] === "number" && Number.isFinite(item["byteSize"])
+            ? Math.max(0, Math.trunc(item["byteSize"]))
             : 0,
-        content: typeof item.content === "string" ? item.content : null,
+        content: typeof item["content"] === "string" ? item["content"] : null,
       },
     ];
   });

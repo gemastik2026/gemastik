@@ -57,7 +57,7 @@ describe("Gov-Agent vision provider boundary", () => {
     });
 
     const messages = requestBody?.messages as Array<Record<string, unknown>>;
-    const content = messages[0]?.content as Array<Record<string, unknown>>;
+    const content = messages[0]?.["content"] as Array<Record<string, unknown>>;
     expect(requestBody?.model).toBe(GENERATION_MODEL);
     expect(content).toContainEqual({
       type: "image_url",
