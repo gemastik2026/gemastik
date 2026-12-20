@@ -1363,7 +1363,7 @@ export class AgentRuntimeService {
         draftShape,
       });
       if (draftShape === "payload_documents") {
-        const properties = jsonSchema.properties as Record<string, unknown> | undefined;
+        const properties = jsonSchema["properties"] as Record<string, unknown> | undefined;
         if (properties) {
           for (const field of review.fields) {
             if (field.path.includes(".") || properties[field.path]) continue;
@@ -1399,8 +1399,8 @@ export class AgentRuntimeService {
           const existingOperation = activeEntry
             ? await this.operations.active(input.conversationId, activeEntry.skillId)
             : null;
-          const requestedAttachments = Array.isArray(data.attachments)
-            ? (data.attachments as Array<{ attachmentId: string; fieldKey: string }>)
+          const requestedAttachments = Array.isArray(data["attachments"])
+            ? (data["attachments"] as Array<{ attachmentId: string; fieldKey: string }>)
             : [];
           const attachmentIssues: string[] = [];
           const seenAttachmentIds = new Set<string>();
@@ -1482,7 +1482,7 @@ export class AgentRuntimeService {
                       .filter((path) => !path.includes(".") && data[path] !== undefined)
                       .map((path) => [path, data[path]]),
                   ),
-                  ...((data.payload ?? {}) as Record<string, unknown>),
+                  ...((data["payload"] ?? {}) as Record<string, unknown>),
                 }
               : {
                   ...previousPayload,
@@ -1999,8 +1999,8 @@ export class AgentRuntimeService {
     const marker = (claim: KnowledgeClaim): string => {
       const numbers: string[] = [];
       for (const citation of claim.citations) {
-        const key = `${citation.sourceId}:${String(citation.location.revisionId ?? "")}:${String(
-          citation.location.documentKey ?? "",
+        const key = `${citation.sourceId}:${String(citation.location["revisionId"] ?? "")}:${String(
+          citation.location["documentKey"] ?? "",
         )}`;
         let entry = numbering.get(key);
         if (!entry) {
@@ -2298,8 +2298,10 @@ export class AgentRuntimeService {
 
   private operationPayload(operation: AgentOperationRow): Record<string, unknown> {
     const payload = operation.payload;
-    return payload.payload && typeof payload.payload === "object" && !Array.isArray(payload.payload)
-      ? (payload.payload as Record<string, unknown>)
+    return payload["payload"] &&
+      typeof payload["payload"] === "object" &&
+      !Array.isArray(payload["payload"])
+      ? (payload["payload"] as Record<string, unknown>)
       : payload;
   }
 
@@ -2621,7 +2623,7 @@ export class AgentRuntimeService {
       [conversationId],
     );
     const tickets = rows.flatMap((row) => {
-      const ticket = row.result?.ticketNumber;
+      const ticket = row.result?.["ticketNumber"];
       if (typeof ticket !== "string" || ticket.length === 0) return [];
       return [
         {
@@ -3217,8 +3219,8 @@ export class AgentRuntimeService {
             if (!confirmed) throw new AppError(409, "OPERATION_NOT_FOUND");
             control.operationId = confirmed.id;
             const existingTicket =
-              typeof confirmed.result?.ticketNumber === "string"
-                ? confirmed.result.ticketNumber
+              typeof confirmed.result?.["ticketNumber"] === "string"
+                ? confirmed.result["ticketNumber"]
                 : null;
             const result = !claimed
               ? existingTicket
@@ -3292,8 +3294,8 @@ export class AgentRuntimeService {
             if (!confirmed) throw new AppError(409, "OPERATION_NOT_FOUND");
             control.operationId = confirmed.id;
             const existingTicket =
-              typeof confirmed.result?.ticketNumber === "string"
-                ? confirmed.result.ticketNumber
+              typeof confirmed.result?.["ticketNumber"] === "string"
+                ? confirmed.result["ticketNumber"]
                 : null;
             const result = !claimed
               ? existingTicket
@@ -3746,8 +3748,8 @@ function sha256(value: string): string {
 export function isAutomatedLegacyMessage(metadata: unknown): boolean {
   if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return false;
   const record = metadata as Record<string, unknown>;
-  if (record.automated === true || record.synthetic === true) return true;
-  const source = record.source ?? record.origin;
+  if (record["automated"] === true || record["synthetic"] === true) return true;
+  const source = record["source"] ?? record["origin"];
   return (
     source === "service_selection" ||
     source === "service_selection_decision" ||

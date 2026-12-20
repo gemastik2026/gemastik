@@ -266,7 +266,7 @@ describe("KnowledgeItemDetail", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     expect(headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(headers.origin).toBe(window.location.origin);
+    expect(headers["origin"]).toBe(window.location.origin);
     expect(JSON.parse(init.body as string)).toEqual({});
     await waitFor(() => {
       expect(refresh).toHaveBeenCalled();

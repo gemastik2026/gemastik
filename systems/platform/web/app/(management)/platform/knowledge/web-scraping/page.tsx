@@ -21,7 +21,7 @@ export default async function PlatformScrapeJobsPage({
 }) {
   const [actor, raw] = await Promise.all([requirePlatformAdmin(), searchParams]);
   const context = createPlatformKnowledgeContext(actor);
-  const ownerFilter = parseResourceOwnerFilter(raw.owner);
+  const ownerFilter = parseResourceOwnerFilter(raw["owner"]);
   const query = parseScrapeJobCollectionQuery(raw);
   const [page, counts, ownerOptions] = await Promise.all([
     getScrapeJobCollection({ context, ownerFilter, query }),

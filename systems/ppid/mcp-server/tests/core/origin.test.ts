@@ -4,7 +4,7 @@ import { createOriginGuard } from "../../src/core/origin.js";
 
 function request(origin?: string) {
   const headers: Record<string, string | string[] | undefined> = {};
-  if (origin !== undefined) headers.origin = origin;
+  if (origin !== undefined) headers["origin"] = origin;
   const response = {
     statusCode: 200,
     payload: undefined as unknown,

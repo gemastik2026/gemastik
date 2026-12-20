@@ -43,7 +43,7 @@ describe("registerUiApp", () => {
       expect(opener).toBeDefined();
       expect(opener?.annotations?.readOnlyHint).toBe(true);
       const meta = (opener?._meta ?? {}) as Record<string, unknown>;
-      expect(meta.ui).toEqual({
+      expect(meta["ui"]).toEqual({
         resourceUri: "ui://ppid/form.html",
         visibility: ["model", "app"],
       });

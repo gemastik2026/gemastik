@@ -87,8 +87,8 @@ export function ReadAppFrame({
       appToolsRef.current = new Set(
         listed.tools
           .filter((tool) => {
-            const ui = record(tool._meta)?.ui;
-            const visibility = record(ui)?.visibility;
+            const ui = record(tool._meta)?.["ui"];
+            const visibility = record(ui)?.["visibility"];
             return Array.isArray(visibility) && visibility.includes("app");
           })
           .map((tool) => tool.name),

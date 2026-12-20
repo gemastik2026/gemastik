@@ -8,13 +8,11 @@
     "declaration": true,
     "sourceMap": true,
     "outDir": "./dist",
-    "strict": true,
-    "skipLibCheck": true,
     "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "dist", "src/browser"]
+  "exclude": ["node_modules", "dist", "src/browser"],
+  "extends": "../../tsconfig.base.json"
 }

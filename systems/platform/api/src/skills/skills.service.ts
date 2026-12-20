@@ -627,10 +627,10 @@ export class SkillsService {
       if (!receipt) throw new Error("SKILL_REVISION_RECEIPT_MISSING");
       return {
         status: "success",
-        skillId: String(receipt.skill_id),
-        packageId: String(receipt.package_id),
-        revisionId: String(receipt.package_revision_id),
-        lockVersion: Number(receipt.lock_version),
+        skillId: String(receipt["skill_id"]),
+        packageId: String(receipt["package_id"]),
+        revisionId: String(receipt["package_revision_id"]),
+        lockVersion: Number(receipt["lock_version"]),
         rootChecksum: validated.package.rootChecksum,
       };
     } catch (error) {
@@ -722,20 +722,22 @@ export class SkillsService {
       );
       const receipt = rows.at(0)?.result;
       if (!receipt) throw new AppError(500, "SKILL_DELETE_FAILED");
-      const objectKeys = Array.isArray(receipt.object_keys)
-        ? (receipt.object_keys as unknown[]).filter((key): key is string => typeof key === "string")
+      const objectKeys = Array.isArray(receipt["object_keys"])
+        ? (receipt["object_keys"] as unknown[]).filter(
+            (key): key is string => typeof key === "string",
+          )
         : [];
       for (const key of new Set(objectKeys)) {
         try {
           await this.storage.deleteObject(this.storage.buckets.skills, key);
         } catch {}
       }
-      if (typeof receipt.cleanup_job_id === "string") {
+      if (typeof receipt["cleanup_job_id"] === "string") {
         await this.dataSource.query(
           `update public.skill_package_cleanup_jobs
               set completed_at = now()
             where id = $1`,
-          [receipt.cleanup_job_id],
+          [receipt["cleanup_job_id"]],
         );
       }
       return { skillId: row.id, deleted: true };

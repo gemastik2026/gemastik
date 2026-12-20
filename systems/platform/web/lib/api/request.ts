@@ -25,7 +25,7 @@ export const uuidSchema = z.uuid();
 export function assertSameOriginMutation(request: NextRequest): void {
   const origin = request.headers.get("origin");
   if (!origin) throw new ApiRequestError(400, "ORIGIN_MISSING");
-  const allowedOrigin = new URL(process.env.APP_URL ?? "http://localhost:3000").origin;
+  const allowedOrigin = new URL(process.env["APP_URL"] ?? "http://localhost:3000").origin;
   let requestOrigin: string;
   try {
     requestOrigin = new URL(origin).origin;

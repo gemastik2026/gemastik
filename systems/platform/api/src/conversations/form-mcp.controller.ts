@@ -48,13 +48,13 @@ function safeDraftState(view: Record<string, unknown>): Record<string, unknown> 
 
 function textSummary(view: Record<string, unknown>): string {
   const definition =
-    view.definition && typeof view.definition === "object"
-      ? (view.definition as { serviceName?: unknown })
+    view["definition"] && typeof view["definition"] === "object"
+      ? (view["definition"] as { serviceName?: unknown })
       : undefined;
   const serviceName =
     typeof definition?.serviceName === "string" ? definition.serviceName : "layanan";
-  const status = typeof view.status === "string" ? view.status : "active";
-  const revision = typeof view.revision === "number" ? String(view.revision) : "0";
+  const status = typeof view["status"] === "string" ? view["status"] : "active";
+  const revision = typeof view["revision"] === "number" ? String(view["revision"]) : "0";
   return `Formulir ${serviceName} ${status} pada revisi ${revision}.`;
 }
 
@@ -69,8 +69,8 @@ export function createFormMcpServer(input: {
 }): McpServer {
   const { drafts, conversationId, draftId, bindingHash, initial } = input;
   const resourceUri =
-    typeof (initial.definition as { uiResource?: unknown } | undefined)?.uiResource === "string"
-      ? (initial.definition as { uiResource: string }).uiResource
+    typeof (initial["definition"] as { uiResource?: unknown } | undefined)?.uiResource === "string"
+      ? (initial["definition"] as { uiResource: string }).uiResource
       : null;
   const server = new McpServer(
     { name: "gov-agent-form-adapter", version: "1.0.0" },
@@ -180,8 +180,8 @@ export class FormMcpController {
   private async handle(request: Request, response: Response): Promise<void> {
     const value = (input: string | string[]): string =>
       Array.isArray(input) ? (input[0] ?? "") : input;
-    const conversationId = value(request.params.conversationId);
-    const draftId = value(request.params.draftId);
+    const conversationId = value(request.params["conversationId"]);
+    const draftId = value(request.params["draftId"]);
     const bindingHash = this.binding(request);
     const initial = await this.drafts.get({ conversationId, draftId, bindingHash });
     const server = createFormMcpServer({

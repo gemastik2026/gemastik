@@ -23,8 +23,8 @@ function isHttpUrl(value: unknown): value is string {
 }
 
 function citationPageUrl(citation: Citation) {
-  return citation.location.type === "url" && isHttpUrl(citation.location.url)
-    ? citation.location.url
+  return citation.location["type"] === "url" && isHttpUrl(citation.location["url"])
+    ? citation.location["url"]
     : null;
 }
 

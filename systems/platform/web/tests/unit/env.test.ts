@@ -17,7 +17,7 @@ function setValidServerEnvironment() {
     LIGHTRAG_SIGNING_SECRET: key,
     LIGHTRAG_WORKSPACE_SECRET: key,
   });
-  delete process.env.OLLAMA_MODEL;
+  delete process.env["OLLAMA_MODEL"];
 }
 
 describe("serverEnv locked generation model", () => {
@@ -34,28 +34,28 @@ describe("serverEnv locked generation model", () => {
   });
 
   it("accepts only the exact Gemma 4 26B tag", () => {
-    process.env.OLLAMA_MODEL = "gemma4:26b";
+    process.env["OLLAMA_MODEL"] = "gemma4:26b";
     expect(serverEnv().OLLAMA_MODEL).toBe("gemma4:26b");
   });
 
   it("rejects the former platform generation tag", () => {
-    process.env.OLLAMA_MODEL = "gemma4:e2b-it-bf16";
+    process.env["OLLAMA_MODEL"] = "gemma4:e2b-it-bf16";
     expect(() => serverEnv()).toThrow();
   });
 
   it("rejects the former Qwen tag", () => {
-    process.env.OLLAMA_MODEL = "qwen3:14b";
+    process.env["OLLAMA_MODEL"] = "qwen3:14b";
     expect(() => serverEnv()).toThrow();
   });
 
   it("accepts the local SSH tunnel for LightRAG from the host and containers", () => {
     expect(serverEnv().LIGHTRAG_ADAPTER_URL).toBe("http://127.0.0.1:19621");
-    process.env.LIGHTRAG_ADAPTER_URL = "http://host.docker.internal:19621";
+    process.env["LIGHTRAG_ADAPTER_URL"] = "http://host.docker.internal:19621";
     expect(serverEnv().LIGHTRAG_ADAPTER_URL).toBe("http://host.docker.internal:19621");
   });
 
   it("rejects a public LightRAG endpoint with SSH tunnel guidance", () => {
-    process.env.LIGHTRAG_ADAPTER_URL = "https://lightrag.example.com";
+    process.env["LIGHTRAG_ADAPTER_URL"] = "https://lightrag.example.com";
     expect(() => serverEnv()).toThrow("LIGHTRAG_ADAPTER_URL must use the local SSH tunnel");
   });
 });

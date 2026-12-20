@@ -115,7 +115,7 @@ function validateOpenAiMetadata(text: string, skillName: string): void {
   }
   const interfaceValue =
     value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>).interface
+      ? (value as Record<string, unknown>)["interface"]
       : null;
   if (!interfaceValue || typeof interfaceValue !== "object" || Array.isArray(interfaceValue)) {
     throw new SkillPackageError(
@@ -125,9 +125,9 @@ function validateOpenAiMetadata(text: string, skillName: string): void {
     );
   }
   const metadata = interfaceValue as Record<string, unknown>;
-  const displayName = metadata.display_name;
-  const shortDescription = metadata.short_description;
-  const defaultPrompt = metadata.default_prompt;
+  const displayName = metadata["display_name"];
+  const shortDescription = metadata["short_description"];
+  const defaultPrompt = metadata["default_prompt"];
   if (
     typeof displayName !== "string" ||
     displayName.trim().length === 0 ||
@@ -235,9 +235,9 @@ export function validatePackageFilesWithBytes(rawFiles: RawSkillFile[]) {
     }
   }
   const specFlavor =
-    document.frontmatter.metadata != null
+    document.frontmatter["metadata"] != null
       ? "openai"
-      : document.frontmatter.compatibility != null
+      : document.frontmatter["compatibility"] != null
         ? "anthropic"
         : "generic";
   const package_: SkillPackage = {

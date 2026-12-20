@@ -17,7 +17,7 @@ import {
 } from "../../src/conversations/agent/form-contract";
 import type { AgentMcpConnection, AgentMcpTool } from "../../src/conversations/agent/agent-mcp";
 
-const url = process.env.DATABASE_URL_TEST;
+const url = process.env["DATABASE_URL_TEST"];
 
 type Scenario = {
   conversationId: string;
@@ -334,14 +334,14 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       draftId: scenario.draftId,
     });
     expect(state).not.toBeNull();
-    expect(state?.values).toMatchObject({
+    expect(state?.["values"]).toMatchObject({
       rincian_informasi: "Data anggaran jalan tahun 2025.",
       tujuan_penggunaan: "Untuk keperluan administrasi.",
     });
-    expect(state?.values).not.toHaveProperty("nik");
-    expect(JSON.stringify(state?.values)).not.toContain("3520010101010001");
+    expect(state?.["values"]).not.toHaveProperty("nik");
+    expect(JSON.stringify(state?.["values"])).not.toContain("3520010101010001");
     const nik = (
-      state?.fields as Array<{ path: string; secret: boolean; writeAllowed: boolean }>
+      state?.["fields"] as Array<{ path: string; secret: boolean; writeAllowed: boolean }>
     ).find((field) => field.path === "nik");
     expect(nik).toMatchObject({ secret: true, writeAllowed: true });
   });
@@ -430,7 +430,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       bindingHash: scenario.binding,
       draftId: scenario.draftId,
     });
-    expect(state?.values).toMatchObject({
+    expect(state?.["values"]).toMatchObject({
       judul: "Permohonan uji",
       ringkasan: "Ringkasan yang sah.",
       kategori: "a",
@@ -438,9 +438,9 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       tanggal: "2026-12-12",
       setuju: true,
     });
-    expect(state?.values).not.toHaveProperty("nik_pemohon");
-    expect(state?.values).not.toHaveProperty("email");
-    const fields = state?.fields as Array<{
+    expect(state?.["values"]).not.toHaveProperty("nik_pemohon");
+    expect(state?.["values"]).not.toHaveProperty("email");
+    const fields = state?.["fields"] as Array<{
       path: string;
       aiWritable: boolean;
       readOnly: boolean;
@@ -468,13 +468,13 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       changes: [{ fieldKey: "email", value: "manual@example.test" }],
       documents: [],
     });
-    expect((manual.values as Record<string, unknown>).email).toBe("manual@example.test");
+    expect((manual["values"] as Record<string, unknown>)["email"]).toBe("manual@example.test");
     await expect(
       scenario.service.patch({
         conversationId: scenario.conversationId,
         bindingHash: scenario.binding,
         draftId: scenario.draftId,
-        baseRevision: manual.revision as number,
+        baseRevision: manual["revision"] as number,
         changeId: randomUUID(),
         changes: [{ fieldKey: "kode", value: "Y" }],
         documents: [],
@@ -532,7 +532,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       bindingHash: scenario.binding,
       draftId: scenario.draftId,
     });
-    expect(state?.values).toMatchObject({ email: "first@example.test" });
+    expect(state?.["values"]).toMatchObject({ email: "first@example.test" });
   });
 
   it("rejects every AI change when the service AI switch is off", async () => {
@@ -566,13 +566,13 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       bindingHash: scenario.binding,
       draftId: scenario.draftId,
     });
-    expect(state?.aiHelp).toBe(false);
+    expect(state?.["aiHelp"]).toBe(false);
     expect(
-      (state?.fields as Array<{ path: string; writeAllowed: boolean }>).every(
+      (state?.["fields"] as Array<{ path: string; writeAllowed: boolean }>).every(
         (field) => !field.writeAllowed,
       ),
     ).toBe(true);
-    expect(state?.values).toEqual({});
+    expect(state?.["values"]).toEqual({});
   });
 });
 

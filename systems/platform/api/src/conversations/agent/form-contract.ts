@@ -113,10 +113,10 @@ function optionList(value: unknown): Array<{ value: string; label: string }> {
         return [{ value: entry, label: humanizeFieldKey(entry) }];
       }
       const item = record(entry);
-      const optionValue = text(item?.value, 200);
+      const optionValue = text(item?.["value"], 200);
       if (!optionValue) return [];
       return [
-        { value: optionValue, label: text(item?.label, 200) ?? humanizeFieldKey(optionValue) },
+        { value: optionValue, label: text(item?.["label"], 200) ?? humanizeFieldKey(optionValue) },
       ];
     })
     .slice(0, 50);
@@ -139,7 +139,7 @@ function control(value: unknown): FormControl | null {
 export function readFormUiResource(metadata: Record<string, unknown>): string | null {
   const explicit = metadata[META_FORM_UI_RESOURCE];
   if (typeof explicit === "string" && explicit.startsWith("ui://")) return explicit;
-  const ui = metadata.ui;
+  const ui = metadata["ui"];
   if (ui && typeof ui === "object" && !Array.isArray(ui)) {
     const resourceUri = (ui as { resourceUri?: unknown }).resourceUri;
     if (typeof resourceUri === "string" && resourceUri.startsWith("ui://")) return resourceUri;
@@ -152,59 +152,59 @@ export function readFormUiResource(metadata: Record<string, unknown>): string | 
 export function readFormContract(metadata: Record<string, unknown>): FormContract | null {
   const raw = record(metadata[FORM_META]);
   if (!raw) return null;
-  if (raw.schemaVersion !== 1) return null;
+  if (raw["schemaVersion"] !== 1) return null;
 
-  const groups = (Array.isArray(raw.groups) ? raw.groups : [])
+  const groups = (Array.isArray(raw["groups"]) ? raw["groups"] : [])
     .flatMap((entry) => {
       const item = record(entry);
-      const id = text(item?.id, 80);
+      const id = text(item?.["id"], 80);
       if (!id || !/^[a-z][a-z0-9_-]*$/.test(id)) return [];
       return [
         {
           id,
-          label: text(item?.label, 120) ?? humanizeFieldKey(id),
-          description: text(item?.description, 500),
+          label: text(item?.["label"], 120) ?? humanizeFieldKey(id),
+          description: text(item?.["description"], 500),
         },
       ];
     })
     .slice(0, 20);
   const groupIds = new Set(groups.map((group) => group.id));
 
-  const fields = (Array.isArray(raw.fields) ? raw.fields : [])
+  const fields = (Array.isArray(raw["fields"]) ? raw["fields"] : [])
     .flatMap((entry) => {
       const item = record(entry);
-      const path = text(item?.path, 200);
+      const path = text(item?.["path"], 200);
       if (!path) return [];
-      const group = text(item?.group, 80);
+      const group = text(item?.["group"], 80);
       return [
         {
           path,
           group: group && groupIds.has(group) ? group : null,
-          label: text(item?.label, 120),
-          hint: text(item?.hint, 500),
-          control: control(item?.control),
-          options: optionList(item?.options),
-          aiHelp: aiActions(item?.aiHelp),
-          aiWritable: typeof item?.aiWritable === "boolean" ? item.aiWritable : null,
-          secret: typeof item?.secret === "boolean" ? item.secret : null,
-          readOnly: typeof item?.readOnly === "boolean" ? item.readOnly : null,
+          label: text(item?.["label"], 120),
+          hint: text(item?.["hint"], 500),
+          control: control(item?.["control"]),
+          options: optionList(item?.["options"]),
+          aiHelp: aiActions(item?.["aiHelp"]),
+          aiWritable: typeof item?.["aiWritable"] === "boolean" ? item["aiWritable"] : null,
+          secret: typeof item?.["secret"] === "boolean" ? item["secret"] : null,
+          readOnly: typeof item?.["readOnly"] === "boolean" ? item["readOnly"] : null,
         },
       ];
     })
     .slice(0, 100);
 
-  const documents = (Array.isArray(raw.documents) ? raw.documents : [])
+  const documents = (Array.isArray(raw["documents"]) ? raw["documents"] : [])
     .flatMap((entry) => {
       const item = record(entry);
-      const fieldKey = text(item?.fieldKey, 80);
+      const fieldKey = text(item?.["fieldKey"], 80);
       if (!fieldKey) return [];
-      const group = text(item?.group, 80);
+      const group = text(item?.["group"], 80);
       return [
         {
           fieldKey,
           group: group && groupIds.has(group) ? group : null,
-          hint: text(item?.hint, 500),
-          aiRead: item?.aiRead === true,
+          hint: text(item?.["hint"], 500),
+          aiRead: item?.["aiRead"] === true,
         },
       ];
     })
@@ -215,7 +215,7 @@ export function readFormContract(metadata: Record<string, unknown>): FormContrac
     groups,
     fields,
     documents,
-    aiHelp: raw.aiHelp !== false,
+    aiHelp: raw["aiHelp"] !== false,
   };
 }
 
@@ -237,7 +237,7 @@ function schemaAtPath(
   const segments = path.split(".");
 
   if (nested) {
-    const payload = record(current.properties?.payload);
+    const payload = record(current.properties?.["payload"]);
     if (!payload) return null;
     current = payload;
   }
@@ -258,7 +258,7 @@ function schemaAtPath(
 function requiredPaths(inputSchema: Record<string, unknown>, nested: boolean): string[] {
   let current: JsonSchema = inputSchema;
   if (nested) {
-    const payload = record(current.properties?.payload);
+    const payload = record(current.properties?.["payload"]);
     if (!payload) return [];
     current = payload;
   }
@@ -269,12 +269,12 @@ function requiredPaths(inputSchema: Record<string, unknown>, nested: boolean): s
   const output = [...required];
   for (const [key, raw] of Object.entries(properties)) {
     const nestedSchema = record(raw);
-    if (nestedSchema?.type !== "object" || required.includes(key)) continue;
-    const nestedRequired = Array.isArray(nestedSchema.required)
-      ? nestedSchema.required.filter((entry): entry is string => typeof entry === "string")
+    if (nestedSchema?.["type"] !== "object" || required.includes(key)) continue;
+    const nestedRequired = Array.isArray(nestedSchema["required"])
+      ? nestedSchema["required"].filter((entry): entry is string => typeof entry === "string")
       : [];
     for (const child of nestedRequired) {
-      if (record(nestedSchema.properties)?.[child]) output.push(`${key}.${child}`);
+      if (record(nestedSchema["properties"])?.[child]) output.push(`${key}.${child}`);
     }
   }
   return output;
@@ -294,7 +294,7 @@ function controlFor(input: {
   label: string;
 }): FormControl {
   if (input.hint?.control) return input.hint.control;
-  if (Array.isArray(input.schema.properties?.options) || input.schema.type === "boolean") {
+  if (Array.isArray(input.schema.properties?.["options"]) || input.schema.type === "boolean") {
     return "checkbox";
   }
   const path = input.hint?.path ?? "";

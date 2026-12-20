@@ -7,7 +7,7 @@ import {
 } from "../../src/database/migrations/migrations";
 import type { DataSource } from "typeorm";
 
-const baseUrl = process.env.DATABASE_URL_TEST;
+const baseUrl = process.env["DATABASE_URL_TEST"];
 
 const beforeConsolidation = migrations.filter(
   (migration) => migration !== McpEndpointConsolidation1700000000025,

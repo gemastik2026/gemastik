@@ -55,7 +55,7 @@ export class McpService implements OnModuleDestroy {
     }
 
     const candidate = body as Record<string, unknown> | undefined;
-    if (!candidate || candidate.jsonrpc !== "2.0" || candidate.method !== "initialize") {
+    if (!candidate || candidate["jsonrpc"] !== "2.0" || candidate["method"] !== "initialize") {
       response.status(400).json({ error: "First request must be initialize" });
       return;
     }
