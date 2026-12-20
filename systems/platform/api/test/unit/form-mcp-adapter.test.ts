@@ -25,13 +25,15 @@ const view = {
 
 describe("Gov-Agent form MCP adapter", () => {
   it("discovers the institution resource and app-only draft tools on one connection", async () => {
-    const get = vi.fn(async () => view);
-    const patch = vi.fn(async () => ({ ...view, revision: 3 }));
-    const appResource = vi.fn(async () => ({
-      uri: "ui://ppid/permohonan-informasi.html",
-      mimeType: FORM_APP_RESOURCE_MIME,
-      html: "<!doctype html><title>Formulir</title>",
-    }));
+    const get = vi.fn(() => Promise.resolve(view));
+    const patch = vi.fn(() => Promise.resolve({ ...view, revision: 3 }));
+    const appResource = vi.fn(() =>
+      Promise.resolve({
+        uri: "ui://ppid/permohonan-informasi.html",
+        mimeType: FORM_APP_RESOURCE_MIME,
+        html: "<!doctype html><title>Formulir</title>",
+      }),
+    );
     const drafts = { get, patch, appResource } as unknown as FormMcpDraftSource;
     const server = createFormMcpServer({
       drafts,

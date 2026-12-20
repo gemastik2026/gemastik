@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Server } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +17,7 @@ export const ORIGIN = { Origin: "http://testserver" };
 
 export type TestContext = {
   app: INestApplication;
-  server: ReturnType<INestApplication["getHttpServer"]>;
+  server: Server;
   dataSource: DataSource;
   directory: string;
   databasePath: string;
@@ -57,14 +58,15 @@ export async function createTestApp(
   });
   configureApp(app);
   await app.init();
+  const server = httpServer(app);
   return {
     app,
-    server: app.getHttpServer(),
-    dataSource: app.get(DataSource),
+    server,
+    dataSource: app.get<DataSource>(DataSource),
     directory,
     databasePath,
     documentsPath,
-    agent: request.agent(app.getHttpServer()),
+    agent: request.agent(server),
   };
 }
 
@@ -153,4 +155,63 @@ export function requestWithDocumentContent() {
     });
   });
   return { requestBody, rawByFilename };
+}
+
+export function httpServer(app: INestApplication): Server {
+  const candidate: unknown = app.getHttpServer();
+  if (!(candidate instanceof Server)) throw new Error("Server HTTP tidak tersedia");
+  return candidate;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function recordOf(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error("Nilai bukan objek");
+  return value;
+}
+
+export function arrayOf(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new Error("Nilai bukan array");
+  return value;
+}
+
+export function recordArrayOf(value: unknown): Record<string, unknown>[] {
+  return arrayOf(value).map(recordOf);
+}
+
+export function firstRecord(value: unknown): Record<string, unknown> {
+  const first = recordArrayOf(value)[0];
+  if (!first) throw new Error("Data pertama tidak tersedia");
+  return first;
+}
+
+export function bodyOf(response: { body: unknown }): Record<string, unknown> {
+  return recordOf(response.body);
+}
+
+export function at(value: unknown, ...path: string[]): unknown {
+  let current: unknown = value;
+  for (const key of path) current = recordOf(current)[key];
+  return current;
+}
+
+export function textOf(value: unknown): string {
+  if (typeof value !== "string") throw new Error("Nilai bukan teks");
+  return value;
+}
+
+export function numberOf(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Nilai bukan angka");
+  return value;
+}
+
+export function dateOf(value: unknown): Date {
+  return new Date(textOf(value));
+}
+
+export function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

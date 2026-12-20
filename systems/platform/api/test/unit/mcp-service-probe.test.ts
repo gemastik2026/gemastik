@@ -44,9 +44,11 @@ async function startProbeServer(options: ProbeServerOptions = {}) {
   const createSession = async () => {
     const server = new McpServer({ name: "probe-fixture", version: "1.0.0" });
     for (const name of options.tools ?? ["service.read"]) {
-      server.registerTool(name, { description: name, inputSchema: z.object({}) }, async () => ({
-        content: [{ type: "text" as const, text: "ok" }],
-      }));
+      server.registerTool(name, { description: name, inputSchema: z.object({}) }, () =>
+        Promise.resolve({
+          content: [{ type: "text" as const, text: "ok" }],
+        }),
+      );
     }
     for (const resource of options.resources ?? []) {
       server.registerResource(
@@ -56,15 +58,16 @@ async function startProbeServer(options: ProbeServerOptions = {}) {
           mimeType: resource.mimeType ?? "text/html;profile=mcp-app",
           title: resource.uri,
         },
-        async () => ({
-          contents: [
-            {
-              uri: resource.uri,
-              mimeType: resource.mimeType ?? "text/html;profile=mcp-app",
-              text: resource.text,
-            },
-          ],
-        }),
+        () =>
+          Promise.resolve({
+            contents: [
+              {
+                uri: resource.uri,
+                mimeType: resource.mimeType ?? "text/html;profile=mcp-app",
+                text: resource.text,
+              },
+            ],
+          }),
       );
     }
     const transport = new NodeStreamableHTTPServerTransport({
@@ -260,10 +263,18 @@ describe("direct MCP service probe", () => {
       { requiredTools: ["service.read"], uiResourceUri: null },
       {
         timeoutMs: 500,
-        dnsLookup: async () => {
-          throw Object.assign(new Error("getaddrinfo ENOTFOUND nonexistent-host-xyz.invalid"), {
-            code: "ENOTFOUND",
-          });
+        dnsLookup: () => {
+          try {
+            throw Object.assign(new Error("getaddrinfo ENOTFOUND nonexistent-host-xyz.invalid"), {
+              code: "ENOTFOUND",
+            });
+          } catch (__error) {
+            return Promise.reject(
+              __error instanceof Error
+                ? __error
+                : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+            );
+          }
         },
       },
     );

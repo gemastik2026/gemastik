@@ -69,8 +69,8 @@ afterEach(() => {
 
 describe("pinned Firecrawl v2 adapter", () => {
   it("sends the exact approved scrape payload and normalizes the document", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("scrape.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("scrape.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -115,8 +115,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("maps every approved format and reduces passthrough metadata to the allowlist", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("scrape-all-formats.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("scrape-all-formats.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -160,8 +160,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("never sends a PDF parser option", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("scrape.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("scrape.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -189,21 +189,23 @@ describe("pinned Firecrawl v2 adapter", () => {
   it("accepts benign envelope fields like creditsUsed and expiresAt but still rejects unknown keys", async () => {
     const withBenign = new FirecrawlClient({
       baseUrl: BASE_URL,
-      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-        Response.json({
-          success: true,
-          data: {
-            markdown: "# OK",
-            html: "<h1>OK</h1>",
-            metadata: {
-              sourceURL: "https://example.go.id",
-              url: "https://example.go.id",
-              statusCode: 200,
+      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+        Promise.resolve(
+          Response.json({
+            success: true,
+            data: {
+              markdown: "# OK",
+              html: "<h1>OK</h1>",
+              metadata: {
+                sourceURL: "https://example.go.id",
+                url: "https://example.go.id",
+                statusCode: 200,
+              },
             },
-          },
-          creditsUsed: 12,
-          expiresAt: "2026-08-02T00:00:00.000Z",
-        }),
+            creditsUsed: 12,
+            expiresAt: "2026-08-02T00:00:00.000Z",
+          }),
+        ),
       ),
     });
     await expect(withBenign.scrape(scrapeInput, AbortSignal.timeout(1000))).resolves.toMatchObject({
@@ -212,20 +214,22 @@ describe("pinned Firecrawl v2 adapter", () => {
 
     const withUnknown = new FirecrawlClient({
       baseUrl: BASE_URL,
-      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-        Response.json({
-          success: true,
-          data: {
-            markdown: "# OK",
-            html: "<h1>OK</h1>",
-            metadata: {
-              sourceURL: "https://example.go.id",
-              url: "https://example.go.id",
-              statusCode: 200,
+      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+        Promise.resolve(
+          Response.json({
+            success: true,
+            data: {
+              markdown: "# OK",
+              html: "<h1>OK</h1>",
+              metadata: {
+                sourceURL: "https://example.go.id",
+                url: "https://example.go.id",
+                statusCode: 200,
+              },
             },
-          },
-          debugStuff: { foo: 1 },
-        }),
+            debugStuff: { foo: 1 },
+          }),
+        ),
       ),
     });
     await expect(withUnknown.scrape(scrapeInput, AbortSignal.timeout(1000))).rejects.toMatchObject({
@@ -235,8 +239,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("keeps headers, base URL, delay, concurrency, robots, and external links server-owned", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("scrape.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("scrape.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -251,12 +255,14 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("sends the exact approved crawl payload and derives allowSubdomains", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json({
-        success: true,
-        id: "fc-job-1",
-        url: `${BASE_URL}/v2/crawl/fc-job-1`,
-      }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(
+        Response.json({
+          success: true,
+          id: "fc-job-1",
+          url: `${BASE_URL}/v2/crawl/fc-job-1`,
+        }),
+      ),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -299,8 +305,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("sends the exact approved map payload and never accepts ignoreQueryParameters", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("map.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("map.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -328,21 +334,32 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("omits an empty map search instead of sending it", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
-      if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
-      return Response.json({
-        success: true,
-        data: {
-          markdown: "# Index",
-          html: "<a href='/x'>x</a>",
-          links: ["https://example.go.id/x"],
-          metadata: {
-            sourceURL: "https://example.go.id",
-            url: "https://example.go.id",
-            statusCode: 200,
-          },
-        },
-      });
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+      try {
+        if (url.endsWith("/map"))
+          return Promise.resolve(Response.json({ success: true, links: [] }));
+        return Promise.resolve(
+          Response.json({
+            success: true,
+            data: {
+              markdown: "# Index",
+              html: "<a href='/x'>x</a>",
+              links: ["https://example.go.id/x"],
+              metadata: {
+                sourceURL: "https://example.go.id",
+                url: "https://example.go.id",
+                statusCode: 200,
+              },
+            },
+          }),
+        );
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -352,13 +369,15 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("accepts the self-hosted map envelope metadata", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json({
-        success: true,
-        id: "self-hosted-map-1",
-        links: [{ url: "https://example.go.id/transparansi" }],
-        warning: "Only 1 result(s) found.",
-      }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(
+        Response.json({
+          success: true,
+          id: "self-hosted-map-1",
+          links: [{ url: "https://example.go.id/transparansi" }],
+          warning: "Only 1 result(s) found.",
+        }),
+      ),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -370,21 +389,32 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("falls back to Scrape links when self-hosted Map returns no discoveries", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
-      if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
-      return Response.json({
-        success: true,
-        data: {
-          markdown: "# Index",
-          html: "<a href='/public'>Public</a>",
-          links: ["https://example.go.id/public", "https://example.go.id/public"],
-          metadata: {
-            sourceURL: "https://example.go.id",
-            url: "https://example.go.id",
-            statusCode: 200,
-          },
-        },
-      });
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
+      try {
+        if (url.endsWith("/map"))
+          return Promise.resolve(Response.json({ success: true, links: [] }));
+        return Promise.resolve(
+          Response.json({
+            success: true,
+            data: {
+              markdown: "# Index",
+              html: "<a href='/public'>Public</a>",
+              links: ["https://example.go.id/public", "https://example.go.id/public"],
+              metadata: {
+                sourceURL: "https://example.go.id",
+                url: "https://example.go.id",
+                statusCode: 200,
+              },
+            },
+          }),
+        );
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -396,8 +426,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   it("normalizes transient and permanent upstream failures", async () => {
     const transient = new FirecrawlClient({
       baseUrl: BASE_URL,
-      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-        Response.json({ success: false, error: "busy" }, { status: 503 }),
+      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+        Promise.resolve(Response.json({ success: false, error: "busy" }, { status: 503 })),
       ),
     });
     await expect(transient.map(mapInput, AbortSignal.timeout(1000))).rejects.toMatchObject({
@@ -407,8 +437,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("uses the correct status endpoint for each asynchronous operation", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("job-page.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("job-page.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -422,8 +452,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("normalizes pagination, progress, and partial failures from job pages", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("crawl-partial-page-2.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("crawl-partial-page-2.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -439,12 +469,14 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("accepts self-hosted crawl timing fields in asynchronous responses", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json({
-        ...fixture("job-page.json"),
-        createdAt: "2026-08-07T06:17:13.268Z",
-        duration: 32.668,
-      }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(
+        Response.json({
+          ...fixture("job-page.json"),
+          createdAt: "2026-08-07T06:17:13.268Z",
+          duration: 32.668,
+        }),
+      ),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -454,8 +486,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("collects partial failures without losing successfully acquired pages", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("job-partial-error.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("job-partial-error.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -474,8 +506,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("follows Firecrawl's same-origin next URL without rewriting it as a cursor", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("job-page.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("job-page.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -493,8 +525,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("rejects a cross-origin pagination cursor", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json(fixture("job-page.json")),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json(fixture("job-page.json"))),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -513,8 +545,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("classifies a missing remote job as FIRECRAWL_JOB_MISSING and retryable", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
-      async () => new Response(null, { status: 404 }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(new Response(null, { status: 404 })),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -528,19 +560,21 @@ describe("pinned Firecrawl v2 adapter", () => {
 
   it("rejects an oversized response at the 1 MiB boundary", async () => {
     const oversized = "x".repeat(1_048_577);
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
-      Response.json({
-        success: true,
-        data: {
-          markdown: oversized,
-          html: oversized,
-          metadata: {
-            sourceURL: "https://example.go.id",
-            url: "https://example.go.id",
-            statusCode: 200,
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(
+        Response.json({
+          success: true,
+          data: {
+            markdown: oversized,
+            html: oversized,
+            metadata: {
+              sourceURL: "https://example.go.id",
+              url: "https://example.go.id",
+              statusCode: 200,
+            },
           },
-        },
-      }),
+        }),
+      ),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -574,8 +608,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("cancels crawl and legacy batch jobs on the correct endpoints", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
-      async () => new Response(null, { status: 204 }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(new Response(null, { status: 204 })),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
@@ -589,8 +623,8 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("maps transient cancellation failures to a safe retryable code", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
-      async () => new Response(null, { status: 503 }),
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(new Response(null, { status: 503 })),
     );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 

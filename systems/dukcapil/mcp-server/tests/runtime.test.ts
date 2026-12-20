@@ -33,19 +33,22 @@ function setEnvironment(rateLimit = 60): void {
 
 function mockClient(ready: boolean, overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {
-    ready: async () => ready,
-    listServices: async () => [{ code: "birth_certificate", name: "Akta Kelahiran" }],
-    getRequirements: async () => ({ code: "birth_certificate", fields: [], documents: [] }),
-    validate: async () => ({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
-    submit: async () => ({ status: "submitted", ticket_number: "DKP-2026-0001" }),
-    reconcile: async () => ({ found: false, status: "unknown", ticket_number: null }),
-    status: async () => ({
-      items: [],
-      page: 1,
-      page_size: 5,
-      total_items: 0,
-      total_pages: 0,
-    }),
+    ready: () => Promise.resolve(ready),
+    listServices: () => Promise.resolve([{ code: "birth_certificate", name: "Akta Kelahiran" }]),
+    getRequirements: () =>
+      Promise.resolve({ code: "birth_certificate", fields: [], documents: [] }),
+    validate: () =>
+      Promise.resolve({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
+    submit: () => Promise.resolve({ status: "submitted", ticket_number: "DKP-2026-0001" }),
+    reconcile: () => Promise.resolve({ found: false, status: "unknown", ticket_number: null }),
+    status: () =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        page_size: 5,
+        total_items: 0,
+        total_pages: 0,
+      }),
     ...overrides,
   };
 }

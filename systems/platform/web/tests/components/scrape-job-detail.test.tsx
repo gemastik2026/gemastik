@@ -146,7 +146,7 @@ function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response;
+  return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
 }
 
 afterEach(() => {
@@ -327,7 +327,7 @@ describe("ScrapeJobDetail", () => {
       Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => "# Panduan layanan\n\nIsi halaman.",
+        text: () => Promise.resolve("# Panduan layanan\n\nIsi halaman."),
       } as unknown as Response),
     );
     render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);
@@ -347,7 +347,7 @@ describe("ScrapeJobDetail", () => {
       Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => "Isi halaman.",
+        text: () => Promise.resolve("Isi halaman."),
       } as unknown as Response),
     );
     render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);

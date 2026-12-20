@@ -166,7 +166,7 @@ describe("workspace overview data loading", () => {
   });
 
   it("loads pagination-safe totals and knowledge status counts from the workspace API", async () => {
-    apiServerRequest.mockImplementation(async (path: string) => overviewApiResult(path));
+    apiServerRequest.mockImplementation((path: string) => Promise.resolve(overviewApiResult(path)));
 
     const view = await getWorkspaceOverview({
       institutionId: "dukcapil-id",
@@ -195,7 +195,7 @@ describe("workspace overview data loading", () => {
   });
 
   it("does not depend on Agent prerequisites or published Skill counts", async () => {
-    apiServerRequest.mockImplementation(async (path: string) => overviewApiResult(path));
+    apiServerRequest.mockImplementation((path: string) => Promise.resolve(overviewApiResult(path)));
 
     await getWorkspaceOverview({
       institutionName: "Dukcapil",
@@ -211,7 +211,7 @@ describe("workspace overview data loading", () => {
   });
 
   it("normalizes activity without carrying audit metadata", async () => {
-    apiServerRequest.mockImplementation(async (path: string) => overviewApiResult(path));
+    apiServerRequest.mockImplementation((path: string) => Promise.resolve(overviewApiResult(path)));
 
     const view = await getWorkspaceOverview({
       institutionName: "Dukcapil",
@@ -229,11 +229,19 @@ describe("workspace overview data loading", () => {
   });
 
   it("fails when a summary source cannot be loaded", async () => {
-    apiServerRequest.mockImplementation(async (path: string) => {
-      if (path.includes("/knowledge/status-counts")) {
-        return { ok: false, status: 503, error: "API_UNAVAILABLE", data: null };
+    apiServerRequest.mockImplementation((path: string) => {
+      try {
+        if (path.includes("/knowledge/status-counts")) {
+          return Promise.resolve({ ok: false, status: 503, error: "API_UNAVAILABLE", data: null });
+        }
+        return Promise.resolve(overviewApiResult(path));
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
       }
-      return overviewApiResult(path);
     });
 
     await expect(

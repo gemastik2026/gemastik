@@ -232,7 +232,14 @@ describe("ScrapeJobCollection", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => fetchCollection() }) as unknown as Response),
+      vi.fn(async () =>
+        Promise.resolve(
+          new Response(JSON.stringify(await fetchCollection()), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      ),
     );
 
     render(
@@ -253,7 +260,8 @@ describe("ScrapeJobCollection", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(fetchCollection).toHaveBeenCalledTimes(1);
-    const [url] = vi.mocked(globalThis.fetch).mock.calls[0] as unknown as [string];
+    const firstCall = vi.mocked(globalThis.fetch).mock.calls[0];
+    const url: unknown = firstCall?.[0];
     expect(url).toBe("/api/workspaces/acme/scrape-jobs");
 
     await act(async () => {
@@ -274,7 +282,14 @@ describe("ScrapeJobCollection", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => fetchCollection() }) as unknown as Response),
+      vi.fn(async () =>
+        Promise.resolve(
+          new Response(JSON.stringify(await fetchCollection()), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      ),
     );
 
     render(
@@ -371,12 +386,12 @@ describe("ScrapeJobCollection", () => {
     expect(fetchCollection).toHaveBeenCalledTimes(2);
     expect(screen.getAllByText("example.go.id/informasi").length).toBeGreaterThan(0);
     await act(async () => {
-      resolveOld?.({ ok: true, json: async () => stalePolled });
+      resolveOld?.({ ok: true, json: () => Promise.resolve(stalePolled) });
       await Promise.resolve();
     });
     expect(within(screen.getByRole("table")).queryByText("Completed")).not.toBeInTheDocument();
     await act(async () => {
-      resolveNew?.({ ok: true, json: async () => freshPolled });
+      resolveNew?.({ ok: true, json: () => Promise.resolve(freshPolled) });
       await Promise.resolve();
     });
     expect(within(screen.getByRole("table")).getAllByText("Completed").length).toBeGreaterThan(0);

@@ -209,23 +209,35 @@ describe("AI gateway tool turns", () => {
 
   it("forwards an external abort signal through the timeout composition", async () => {
     const controller = new AbortController();
-    const fetchImpl = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
-      const signal = init?.signal as AbortSignal;
-      return new Promise((_resolve, reject) => {
-        if (signal.aborted) {
-          reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
-          return;
-        }
-        signal.addEventListener(
-          "abort",
-          () => {
-            reject(
-              signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)),
+    const fetchImpl = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      try {
+        const signal = init?.signal as AbortSignal;
+        return Promise.resolve(
+          new Promise((_resolve, reject) => {
+            if (signal.aborted) {
+              reject(
+                signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)),
+              );
+              return;
+            }
+            signal.addEventListener(
+              "abort",
+              () => {
+                reject(
+                  signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)),
+                );
+              },
+              { once: true },
             );
-          },
-          { once: true },
+          }),
         );
-      });
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 

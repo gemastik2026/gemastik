@@ -142,12 +142,12 @@ describe("PlaygroundResponse", () => {
       resolveFirst?.({
         ok: true,
         status: 200,
-        text: async () => "Isi pertama",
+        text: () => Promise.resolve("Isi pertama"),
       });
       resolveSecond?.({
         ok: true,
         status: 200,
-        text: async () => "Isi kedua",
+        text: () => Promise.resolve("Isi kedua"),
       });
       await Promise.resolve();
       await Promise.resolve();
