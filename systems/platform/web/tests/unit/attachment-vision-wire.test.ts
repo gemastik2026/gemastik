@@ -8,13 +8,13 @@ setTracingDisabled(true);
 
 describe("Gov-Agent vision provider boundary", () => {
   it("converts input_image.image into Ollama image_url content", async () => {
-    let requestBody: Record<string, unknown> | null = null;
+    const requestBody: { value: Record<string, unknown> | null } = { value: null };
     const client = new OpenAI({
       apiKey: "ollama",
       dangerouslyAllowBrowser: true,
       baseURL: "http://127.0.0.1:21434/v1",
       fetch: vi.fn(async (_input, init) => {
-        requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        requestBody.value = parseRecord(JSON.parse(String(init?.body)));
         return new Response(
           JSON.stringify({
             id: "vision-test",
@@ -56,12 +56,31 @@ describe("Gov-Agent vision provider boundary", () => {
       });
     });
 
-    const messages = requestBody?.messages as Array<Record<string, unknown>>;
-    const content = messages[0]?.["content"] as Array<Record<string, unknown>>;
-    expect(requestBody?.model).toBe(GENERATION_MODEL);
+    const body = requiredValue(requestBody.value);
+    const messages = parseArray(body["messages"]);
+    const first = parseRecord(messages[0]);
+    const content = parseArray(first["content"]);
+    expect(body["model"]).toBe(GENERATION_MODEL);
     expect(content).toContainEqual({
       type: "image_url",
       image_url: { url: image, detail: "auto" },
     });
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function parseRecord(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Objek tidak valid");
+  }
+  return Object.fromEntries(Object.entries(value));
+}
+
+function parseArray(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new Error("Array tidak valid");
+  return value;
+}

@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { TestToolDialog } from "@/components/mcp/test-tool-dialog";
 import { ToolTable } from "@/components/mcp/tool-table";
 
-const tool = { id: "00000000-0000-4000-8000-000000000202", name: "create_test_application" };
+const tool = {
+  id: "00000000-0000-4000-8000-000000000202",
+  name: "create_test_application",
+  qualifiedName: "dukcapil.create_test_application",
+};
+const connectionId = "00000000-0000-4000-8000-000000000203";
 
 describe("ToolTable", () => {
   it("makes long JSON schemas keyboard-scrollable", () => {
@@ -20,6 +25,7 @@ describe("ToolTable", () => {
             active: true,
           },
         ]}
+        connectionId={connectionId}
         onTest={vi.fn()}
       />,
     );
@@ -31,7 +37,7 @@ describe("ToolTable", () => {
 describe("TestToolDialog", () => {
   it("provides accessible context and restores focus", async () => {
     const user = userEvent.setup();
-    render(<TestToolDialog tool={tool} onTest={vi.fn()} />);
+    render(<TestToolDialog tool={tool} connectionId={connectionId} onTest={vi.fn()} />);
     const trigger = screen.getByRole("button", { name: `Uji ${tool.name}` });
 
     await user.click(trigger);
@@ -54,7 +60,7 @@ describe("TestToolDialog", () => {
         retryable: false,
       },
     });
-    render(<TestToolDialog tool={tool} onTest={onTest} />);
+    render(<TestToolDialog tool={tool} connectionId={connectionId} onTest={onTest} />);
     await user.click(screen.getByRole("button", { name: `Uji ${tool.name}` }));
 
     fireEvent.change(screen.getByLabelText("Input JSON"), { target: { value: "{" } });
@@ -79,7 +85,9 @@ describe("TestToolDialog", () => {
   });
 
   it("disables testing for an inactive tool instead of offering an allowed call", () => {
-    render(<TestToolDialog tool={tool} onTest={vi.fn()} active={false} />);
+    render(
+      <TestToolDialog tool={tool} connectionId={connectionId} onTest={vi.fn()} active={false} />,
+    );
 
     expect(screen.getByRole("button", { name: `Uji ${tool.name}` })).toBeDisabled();
   });
@@ -89,7 +97,7 @@ describe("TestToolDialog", () => {
     const onTest = vi
       .fn()
       .mockResolvedValue({ ok: false, message: "Tool MCP sedang tidak aktif." });
-    render(<TestToolDialog tool={tool} onTest={onTest} />);
+    render(<TestToolDialog tool={tool} connectionId={connectionId} onTest={onTest} />);
     await user.click(screen.getByRole("button", { name: `Uji ${tool.name}` }));
     await user.click(screen.getByRole("button", { name: "Jalankan pengujian" }));
 

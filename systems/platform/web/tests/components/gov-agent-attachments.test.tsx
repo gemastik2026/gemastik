@@ -85,6 +85,8 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
         },
       ],
       prompt: null,
+      activeService: null,
+      mcpApp: null,
     },
     ...overrides,
   };
@@ -127,13 +129,8 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
       onSend={vi.fn()}
       onReload={vi.fn()}
       onNewConversation={vi.fn()}
-      onAssist={vi.fn()}
-      onReadDocument={vi.fn(async () => undefined)}
-      onAppPropose={vi.fn(async () => false)}
+      onSaveAppField={vi.fn(async () => true)}
       onAppContext={vi.fn()}
-      onApplyProposal={vi.fn(async () => false)}
-      onRejectProposal={vi.fn(async () => false)}
-      onUndoProposal={vi.fn(async () => false)}
       onClearFormFocus={vi.fn()}
     />,
   );

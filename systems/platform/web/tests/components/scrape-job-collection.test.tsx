@@ -123,7 +123,7 @@ describe("ScrapeJobCollection", () => {
       />,
     );
 
-    const filter = screen.getByLabelText("Pemilik");
+    const filter = screen.getByRole<HTMLSelectElement>("combobox", { name: "Pemilik" });
     expect(filter).toHaveValue("20000000-0000-4000-8000-000000000001");
     expect(Array.from(filter.options).map((option) => option.textContent)).toEqual([
       "Semua",

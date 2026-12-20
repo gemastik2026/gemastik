@@ -21,13 +21,34 @@ function ports(
       state = { mode, checkpoint };
       calls.push(`state:${mode}:${checkpoint}`);
     },
-    preflight: async () => calls.push("preflight"),
-    purgeRemote: async () => calls.push("remote-purge"),
-    purgeStorage: async () => calls.push("storage-purge"),
-    purgeDatabase: async () => calls.push("database-purge"),
-    verifySchema: async () => calls.push("schema-applied"),
-    verifyClean: async () => calls.push("clean-verify"),
-    syntheticSmoke: async () => calls.push("synthetic-smoke"),
+    preflight: () => {
+      calls.push("preflight");
+      return Promise.resolve();
+    },
+    purgeRemote: () => {
+      calls.push("remote-purge");
+      return Promise.resolve();
+    },
+    purgeStorage: () => {
+      calls.push("storage-purge");
+      return Promise.resolve();
+    },
+    purgeDatabase: () => {
+      calls.push("database-purge");
+      return Promise.resolve();
+    },
+    verifySchema: () => {
+      calls.push("schema-applied");
+      return Promise.resolve();
+    },
+    verifyClean: () => {
+      calls.push("clean-verify");
+      return Promise.resolve();
+    },
+    syntheticSmoke: () => {
+      calls.push("synthetic-smoke");
+      return Promise.resolve();
+    },
     ...overrides,
   };
   return {
