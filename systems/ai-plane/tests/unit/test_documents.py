@@ -260,7 +260,7 @@ async def test_parse_timeout_requests_graceful_cancel_and_releases_admission(
     )
     service._enqueue_file = AsyncMock(return_value=(True, "track-1"))
 
-    async def cancel(_rag) -> None:
+    async def cancel(_rag: AsyncMock) -> None:
         release.set()
 
     service._cancel_pipeline = AsyncMock(side_effect=cancel)

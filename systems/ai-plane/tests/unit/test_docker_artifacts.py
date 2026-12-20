@@ -1,6 +1,5 @@
 import re
 
-
 from release.docker_artifacts import (
     LockedImage,
     calculate_preflight,

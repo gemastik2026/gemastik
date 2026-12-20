@@ -1,4 +1,5 @@
 import json
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
@@ -8,7 +9,7 @@ from app.errors import DependencyFailure
 from app.query import QueryService, RetrieveService
 
 
-async def tokens():
+async def tokens() -> AsyncIterator[str]:
     for token in ["Jawaban ", "aman."]:
         yield token
 

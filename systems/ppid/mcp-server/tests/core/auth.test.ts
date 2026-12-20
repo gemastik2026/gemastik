@@ -42,7 +42,7 @@ async function responseJson(response: Response): Promise<unknown> {
   return z.unknown().parse(JSON.parse(await response.text()));
 }
 
-it.each([activeToken, nextToken])("accepts configured overlap token", async (candidate) => {
+it.each([activeToken, nextToken])("accepts configured overlap token %#", async (candidate) => {
   const server = await startServer(createAuthMiddleware([activeToken, nextToken]));
   try {
     const response = await fetch(server.url, {

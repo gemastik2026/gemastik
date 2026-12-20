@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import zipfile
+from pathlib import Path
 
 import pytest
 from pypdf import PdfWriter
@@ -32,9 +33,14 @@ def parse_metadata(
     )
 
 
-def fake_mineru(markdown_text: str):
+def fake_mineru(markdown_text: str) -> object:
     class FakeMinerU:
-        async def download_into(self, raw_dir, source_path, upload_name=None):
+        async def download_into(
+            self,
+            raw_dir: Path,
+            source_path: Path,
+            upload_name: str | None = None,
+        ) -> None:
             (raw_dir / "content.md").write_text(markdown_text)
 
     return FakeMinerU()
@@ -48,7 +54,9 @@ def valid_pdf() -> bytes:
     return output.getvalue()
 
 
-def test_default_pdf_image_limit_covers_fragmented_word_exports(tmp_path):
+def test_default_pdf_image_limit_covers_fragmented_word_exports(
+    tmp_path: Path,
+) -> None:
     service = ParseJobService(root=tmp_path, admission=AdmissionController())
 
     assert service.max_pages == 2000
@@ -56,7 +64,9 @@ def test_default_pdf_image_limit_covers_fragmented_word_exports(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_completed_parse_never_receives_a_lightrag_instance(tmp_path):
+async def test_completed_parse_never_receives_a_lightrag_instance(
+    tmp_path: Path,
+) -> None:
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
@@ -73,7 +83,9 @@ async def test_completed_parse_never_receives_a_lightrag_instance(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_parse_job_goes_through_queued_parsing_completed(tmp_path):
+async def test_parse_job_goes_through_queued_parsing_completed(
+    tmp_path: Path,
+) -> None:
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
@@ -90,7 +102,10 @@ async def test_parse_job_goes_through_queued_parsing_completed(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
+async def test_manifest_includes_quality_statistics(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     mineru_output = "# Heading 1\n\n|a|b|\n|-|-|\n|c|d|\n\n$$E=mc^2$$\n\n> visual: chart"
     service = ParseJobService(
         root=tmp_path,
@@ -120,20 +135,33 @@ async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(tmp_path, monkeypatch):
+async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
 
     class HybridMinerU:
-        async def download_into(self, raw_dir, source_path, upload_name=None):
+        async def download_into(
+            self,
+            raw_dir: Path,
+            source_path: Path,
+            upload_name: str | None = None,
+        ) -> None:
             calls.append("hybrid")
             raise AssertionError("pipeline parsing must not start the hybrid client")
 
     class FailingPipelineMinerU:
         parser_version = "mineru-pipeline-fast-v1"
 
-        async def download_into(self, raw_dir, source_path, upload_name=None):
+        async def download_into(
+            self,
+            raw_dir: Path,
+            source_path: Path,
+            upload_name: str | None = None,
+        ) -> None:
             calls.append("pipeline")
             raise RuntimeError("pipeline unavailable")
 
@@ -167,20 +195,33 @@ async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(tmp_path, monkey
 
 
 @pytest.mark.asyncio
-async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(tmp_path, monkeypatch):
+async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
 
     class HybridMinerU:
-        async def download_into(self, raw_dir, source_path, upload_name=None):
+        async def download_into(
+            self,
+            raw_dir: Path,
+            source_path: Path,
+            upload_name: str | None = None,
+        ) -> None:
             calls.append("hybrid")
             raise AssertionError("production PDFs should not start hybrid first")
 
     class PipelineMinerU:
         parser_version = "mineru-pipeline-fast-v1"
 
-        async def download_into(self, raw_dir, source_path, upload_name=None):
+        async def download_into(
+            self,
+            raw_dir: Path,
+            source_path: Path,
+            upload_name: str | None = None,
+        ) -> None:
             calls.append("pipeline")
             (raw_dir / "content.md").write_text(
                 "# Masterplan\n\nHasil OCR MinerU pipeline untuk dokumen PDF yang cukup panjang."
@@ -215,18 +256,21 @@ async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(tmp_pat
 
 
 @pytest.mark.asyncio
-async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monkeypatch):
+async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
 
-    def full_mineru():
+    def full_mineru() -> object:
         calls.append("knowledge")
         return fake_mineru(
             "# Full parser\n\nThis is the knowledge pipeline output with enough text."
         )
 
-    def fast_mineru():
+    def fast_mineru() -> object:
         calls.append("chat-fast")
         return fake_mineru("# Fast parser\n\nThis is the chat pipeline output with enough text.")
 
@@ -260,7 +304,10 @@ async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_knowledge_image_appends_visual_description_to_ocr_markdown(tmp_path, monkeypatch):
+async def test_knowledge_image_appends_visual_description_to_ocr_markdown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     image_body = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
         "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
@@ -268,7 +315,7 @@ async def test_knowledge_image_appends_visual_description_to_ocr_markdown(tmp_pa
     image_checksum = hashlib.sha256(image_body).hexdigest()
     calls: list[str] = []
 
-    def ocr_mineru():
+    def ocr_mineru() -> object:
         calls.append("ocr")
         return fake_mineru("# OCR\n\nTeks yang terbaca dari gambar.")
 
@@ -310,9 +357,9 @@ async def test_knowledge_image_appends_visual_description_to_ocr_markdown(tmp_pa
 
 @pytest.mark.asyncio
 async def test_office_parse_forwards_original_bytes_to_mineru(
-    tmp_path,
-    monkeypatch,
-):
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
@@ -321,7 +368,12 @@ async def test_office_parse_forwards_original_bytes_to_mineru(
     observed: dict[str, object] = {}
 
     class CapturingMinerU:
-        async def download_into(self, raw_dir, source_path, upload_name=None):
+        async def download_into(
+            self,
+            raw_dir: Path,
+            source_path: Path,
+            upload_name: str | None = None,
+        ) -> None:
             observed["body"] = source_path.read_bytes()
             observed["suffix"] = source_path.suffix
             observed["upload_name"] = upload_name
@@ -362,7 +414,7 @@ async def test_office_parse_forwards_original_bytes_to_mineru(
 
 
 @pytest.mark.asyncio
-async def test_quality_floor_rejects_almost_empty_output(tmp_path):
+async def test_quality_floor_rejects_almost_empty_output(tmp_path: Path) -> None:
     svc = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
@@ -387,7 +439,10 @@ async def test_quality_floor_rejects_almost_empty_output(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_quality_floor_rejects_pdf_output_with_only_image_references(tmp_path, monkeypatch):
+async def test_quality_floor_rejects_pdf_output_with_only_image_references(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     image_only_markdown = (
@@ -425,7 +480,10 @@ async def test_quality_floor_rejects_pdf_output_with_only_image_references(tmp_p
 
 
 @pytest.mark.asyncio
-async def test_quality_floor_accepts_pdf_table_content_alongside_images(tmp_path, monkeypatch):
+async def test_quality_floor_accepts_pdf_table_content_alongside_images(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     table_markdown = (
@@ -496,8 +554,12 @@ async def test_quality_floor_accepts_pdf_table_content_alongside_images(tmp_path
     ],
 )
 async def test_quality_floor_preserves_substantive_prose_near_pdf_images(
-    tmp_path, monkeypatch, filename, markdown_text, expected_text
-):
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    markdown_text: str,
+    expected_text: str,
+) -> None:
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     monkeypatch.setattr(
@@ -527,7 +589,7 @@ async def test_quality_floor_preserves_substantive_prose_near_pdf_images(
 
 
 @pytest.mark.asyncio
-async def test_parse_job_rejected_on_checksum_mismatch(tmp_path):
+async def test_parse_job_rejected_on_checksum_mismatch(tmp_path: Path) -> None:
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
@@ -545,7 +607,7 @@ async def test_parse_job_rejected_on_checksum_mismatch(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_delete_is_idempotent(tmp_path):
+async def test_delete_is_idempotent(tmp_path: Path) -> None:
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
@@ -561,19 +623,19 @@ async def test_delete_is_idempotent(tmp_path):
     assert replayed.replayed is True
 
 
-def test_canonical_markdown_normalizes_lf():
+def test_canonical_markdown_normalizes_lf() -> None:
     assert canonical_markdown("a\r\nb\r\nc") == b"a\nb\nc\n"
 
 
-def test_canonical_markdown_strips_trailing_space():
+def test_canonical_markdown_strips_trailing_space() -> None:
     assert canonical_markdown("  hello  \n\n") == b"hello\n"
 
 
-def test_markdown_statistics_counts_headings():
+def test_markdown_statistics_counts_headings() -> None:
     stats = markdown_statistics("# A\n\n## B\n\n### C")
     assert stats.headingCount == 3
 
 
-def test_markdown_statistics_counts_tables():
+def test_markdown_statistics_counts_tables() -> None:
     stats = markdown_statistics("|a|b|\n|-|-|\n|c|d|")
     assert stats.tableCount == 1

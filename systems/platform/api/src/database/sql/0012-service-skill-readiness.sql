@@ -5,7 +5,7 @@ set state = 'unavailable',
 where o.state = 'pending'
   and exists (
     select 1
-      from public.mcp_skills as s
+      from public.mcp_skills s
      where s.id = o.skill_id
        and s.uri like '%/layanan-warga/SKILL.md'
   );
@@ -23,7 +23,7 @@ set active_skill_id = null,
 where ss.active_skill_id is not null
   and exists (
     select 1
-      from public.mcp_skills as s
+      from public.mcp_skills s
      where s.id = ss.active_skill_id
        and s.uri like '%/layanan-warga/SKILL.md'
   );
@@ -32,7 +32,7 @@ update public.agent_operations ao
 set activation_version = coalesce(
       (
         select ss.activation_version
-          from public.agent_service_sessions as ss
+          from public.agent_service_sessions ss
          where ss.conversation_id = ao.conversation_id
       ),
       ao.activation_version
@@ -50,7 +50,7 @@ set activation_version = coalesce(
 where ao.skill_id is not null
   and exists (
     select 1
-      from public.mcp_skills as s
+      from public.mcp_skills s
      where s.id = ao.skill_id
        and s.uri like '%/layanan-warga/SKILL.md'
   );
@@ -70,13 +70,13 @@ begin
            (array_agg(distinct s.id))[1] as target_skill_id,
            count(distinct s.id) as matches
       from public.agent_operations ao
-      join public.mcp_skills as legacy on legacy.id = ao.skill_id
-      join public.mcp_tools as t
+      join public.mcp_skills legacy on legacy.id = ao.skill_id
+      join public.mcp_tools t
         on t.connection_id = legacy.connection_id
        and t.name = ao.operation
        and t.is_active
-      join public.mcp_connections as c on c.id = t.connection_id
-      join public.mcp_skills as s
+      join public.mcp_connections c on c.id = t.connection_id
+      join public.mcp_skills s
         on s.connection_id = t.connection_id
        and s.is_active
        and s.uri = t.capability_metadata->>'gov.gemastik/skillUri'
@@ -93,7 +93,7 @@ begin
       activation_version = coalesce(
         (
           select ss.activation_version
-            from public.agent_service_sessions as ss
+            from public.agent_service_sessions ss
            where ss.conversation_id = ao.conversation_id
         ),
         ao.activation_version
@@ -121,7 +121,7 @@ do $$
 declare
   v_connection record;
 begin
-  for v_connection in select id from public.mcp_connections as loop
+  for v_connection in select id from public.mcp_connections loop
     perform public.remap_legacy_service_drafts(v_connection.id);
   end loop;
 end;

@@ -5,6 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import ts from "typescript";
+import { MANDATORY_ESLINT_RULES } from "./policy-requirements.mjs";
 
 const TS_PATTERN = /\.(?:ts|tsx|mts|cts)$/i;
 const LINT_PATTERN = /\.[cm]?[jt]sx?$/i;
@@ -127,6 +128,16 @@ export async function collectLintCoverage(root, files) {
       if (!config || Object.keys(config.rules ?? {}).length === 0) {
         missing.push({ file, reason: "konfigurasi ESLint kosong" });
       } else {
+        if (TS_PATTERN.test(file)) {
+          const options = config.languageOptions?.parserOptions;
+          if (!options?.project && !options?.projectService)
+            missing.push({ file, reason: "parser bertipe tidak aktif" });
+          for (const rule of MANDATORY_ESLINT_RULES) {
+            const setting = config.rules[rule];
+            if ((Array.isArray(setting) ? setting[0] : setting) !== 2)
+              missing.push({ file, reason: rule + " wajib error" });
+          }
+        }
         covered.push(file);
       }
     } catch (error) {

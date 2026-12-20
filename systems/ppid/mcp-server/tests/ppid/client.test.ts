@@ -112,6 +112,24 @@ describe("PpidClient", () => {
       expect(headers.get("Content-Type")).toBe("application/json");
       expect(headers.get("Accept")).toBe("application/json");
     });
+
+    it("sends default headers when optional extra headers are omitted", async () => {
+      let capturedHeaders: Headers | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+          capturedHeaders = new Headers(init?.headers);
+          return Promise.resolve(jsonResponse(200, { valid: true, missing_fields: [] }));
+        }),
+      );
+
+      await client.validate(validDraft, signal);
+      const headers = requiredValue(capturedHeaders);
+      expect(headers.get("Authorization")).toBe("Bearer test-token");
+      expect(headers.get("Content-Type")).toBe("application/json");
+      expect(headers.get("Accept")).toBe("application/json");
+      expect(headers.get("Idempotency-Key")).toBeNull();
+    });
   });
 
   describe("POST paths", () => {

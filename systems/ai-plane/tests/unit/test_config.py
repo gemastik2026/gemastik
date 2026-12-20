@@ -3,8 +3,7 @@ import os
 import pytest
 
 from app.config import MODELS_LOCK_SHA256, ROLE_PROFILE, Settings, load_models_lock
-from app.models import configure_mineru_environment
-from app.models import model_profile
+from app.models import configure_mineru_environment, model_profile
 
 
 def valid_env() -> dict[str, str]:

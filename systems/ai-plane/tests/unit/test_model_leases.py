@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -7,10 +7,10 @@ from app.model_leases import PostgresModelLeaseCoordinator
 
 
 class FakeConn:
-    def __init__(self, pool: "FakePool"):
+    def __init__(self, pool: "FakePool") -> None:
         self._pool = pool
 
-    async def fetchval(self, query: str, *args):
+    async def fetchval(self, query: str, *args: object) -> bool:
         if "gemastik_try_claim_model_lease" in query:
             owner_id, workload, ttl = args
             return self._pool._try_claim(owner_id, workload, ttl)
@@ -19,13 +19,13 @@ class FakeConn:
             return self._pool._renew(owner_id, ttl)
         return False
 
-    async def execute(self, query: str, *args):
+    async def execute(self, query: str, *args: object) -> str:
         if "insert into gemastik_model_waiters" in query.lower():
             owner_id, workload, ttl_seconds = args
             self._pool.waiter_ttl_argument = ttl_seconds
             self._pool.waiters[owner_id] = {
                 "workload": workload,
-                "expires_at": datetime.now(timezone.utc) + timedelta(seconds=int(ttl_seconds)),
+                "expires_at": datetime.now(UTC) + timedelta(seconds=int(ttl_seconds)),
             }
         elif "delete from gemastik_model_leases" in query.lower():
             owner_id = args[0]
@@ -39,7 +39,7 @@ class FakeConn:
             owner_id, ttl_seconds = args
             if owner_id not in self._pool.leases:
                 return "UPDATE 0"
-            self._pool.leases[owner_id]["expires_at"] = datetime.now(timezone.utc) + timedelta(
+            self._pool.leases[owner_id]["expires_at"] = datetime.now(UTC) + timedelta(
                 seconds=int(ttl_seconds)
             )
             return "UPDATE 1"
@@ -47,14 +47,14 @@ class FakeConn:
 
 
 class FakePool:
-    def __init__(self):
+    def __init__(self) -> None:
         self.leases: dict[UUID, dict] = {}
         self.waiters: dict[UUID, dict] = {}
         self.released: set[UUID] = set()
         self.waiter_ttl_argument: object | None = None
 
-    def _clean_expired(self):
-        now = datetime.now(timezone.utc)
+    def _clean_expired(self) -> None:
+        now = datetime.now(UTC)
         self.leases = {k: v for k, v in self.leases.items() if v["expires_at"] > now}
         self.waiters = {k: v for k, v in self.waiters.items() if v["expires_at"] > now}
 
@@ -75,7 +75,7 @@ class FakePool:
 
         self.leases[owner_id] = {
             "workload": workload,
-            "expires_at": datetime.now(timezone.utc) + timedelta(seconds=ttl),
+            "expires_at": datetime.now(UTC) + timedelta(seconds=ttl),
         }
         self.waiters.pop(owner_id, None)
         return True
@@ -83,31 +83,33 @@ class FakePool:
     def _renew(self, owner_id: UUID, ttl: int) -> bool:
         if owner_id not in self.leases:
             return False
-        self.leases[owner_id]["expires_at"] = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+        self.leases[owner_id]["expires_at"] = datetime.now(UTC) + timedelta(seconds=ttl)
         return True
 
-    def acquire(self):
+    def acquire(self) -> "_FakeAcquire":
         return _FakeAcquire(self)
 
 
 class _FakeAcquire:
-    def __init__(self, pool: FakePool):
+    def __init__(self, pool: FakePool) -> None:
         self._pool = pool
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> FakeConn:
         return FakeConn(self._pool)
 
-    async def __aexit__(self, *args):
+    async def __aexit__(self, *args: object) -> None:
         pass
 
 
 @pytest.fixture
-def fake_pool():
+def fake_pool() -> FakePool:
     return FakePool()
 
 
 @pytest.mark.asyncio
-async def test_waiting_query_blocks_next_evaluation_but_not_inflight_evaluation(fake_pool):
+async def test_waiting_query_blocks_next_evaluation_but_not_inflight_evaluation(
+    fake_pool: FakePool,
+) -> None:
     leases = PostgresModelLeaseCoordinator(fake_pool, poll_seconds=0)
     first = await leases.try_claim("evaluation", UUID(int=1))
     assert first is True
@@ -120,7 +122,9 @@ async def test_waiting_query_blocks_next_evaluation_but_not_inflight_evaluation(
 
 
 @pytest.mark.asyncio
-async def test_context_manager_releases_after_model_failure(fake_pool):
+async def test_context_manager_releases_after_model_failure(
+    fake_pool: FakePool,
+) -> None:
     leases = PostgresModelLeaseCoordinator(fake_pool, poll_seconds=0)
     with pytest.raises(RuntimeError):
         async with leases.acquire("evaluation", UUID(int=4)):

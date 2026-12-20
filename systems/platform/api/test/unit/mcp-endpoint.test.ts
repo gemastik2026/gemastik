@@ -1,4 +1,14 @@
-import { describe, expect, it } from "vitest";
+import type { fetchWithAgent } from "../../src/common/undici-fetch";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  fetchWithAgent: vi.fn<typeof fetchWithAgent>(),
+}));
+
+vi.mock("../../src/common/undici-fetch", () => ({
+  fetchWithAgent: mocks.fetchWithAgent,
+}));
+
 import { McpEndpointError, prepareMcpEndpoint } from "../../src/mcp/mcp.endpoint";
 
 const noDns = () => Promise.resolve([]);
@@ -42,5 +52,49 @@ describe("MCP endpoint policy", () => {
         dnsLookup: () => Promise.resolve([{ address: "10.0.0.5", family: 4 }]),
       }),
     ).rejects.toMatchObject({ code: "MCP_PRIVATE_ADDRESS" });
+  });
+});
+
+describe("MCP endpoint pinned fetch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.fetchWithAgent.mockResolvedValue(new Response(null, { status: 200 }));
+  });
+
+  it("handles fetch calls without optional init", async () => {
+    const prepared = await prepareMcpEndpoint("http://127.0.0.1:8001/mcp", {
+      nodeEnv: "development",
+      referenceAdapter: true,
+      dnsLookup: noDns,
+    });
+
+    const response = await prepared.fetch("http://127.0.0.1:8001/mcp");
+
+    expect(response.status).toBe(200);
+    const call = mocks.fetchWithAgent.mock.calls[0];
+    expect(call?.[0]).toBeInstanceOf(URL);
+    expect(call?.[1]).toEqual({ redirect: "manual" });
+    await prepared.close();
+  });
+
+  it("keeps request init while enforcing manual redirects", async () => {
+    const prepared = await prepareMcpEndpoint("http://127.0.0.1:8001/mcp", {
+      nodeEnv: "development",
+      referenceAdapter: true,
+      dnsLookup: noDns,
+    });
+
+    await prepared.fetch("http://127.0.0.1:8001/mcp", {
+      method: "POST",
+      headers: { "x-test": "1" },
+    });
+
+    const call = mocks.fetchWithAgent.mock.calls[0];
+    expect(call?.[1]).toEqual({
+      method: "POST",
+      headers: { "x-test": "1" },
+      redirect: "manual",
+    });
+    await prepared.close();
   });
 });

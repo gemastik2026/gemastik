@@ -10,7 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 CONTAINER_LABEL = "com.docker.compose.project=faishal-gemastik-ai-plane"
 IMAGE_LABEL = "com.gemastik.project=ai-plane"
 SLOT_PATTERN = re.compile(r"^[a-f0-9]{40}$")
@@ -20,7 +19,7 @@ class CleanupRefused(RuntimeError):
     pass
 
 
-def _run(args: list[str], **kwargs) -> subprocess.CompletedProcess:
+def _run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
     return subprocess.run(args, capture_output=True, text=True, **kwargs)
 
 

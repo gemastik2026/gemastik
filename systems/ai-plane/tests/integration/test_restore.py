@@ -10,7 +10,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-async def test_restore_preserves_pgvector_and_age():
+async def test_restore_preserves_pgvector_and_age() -> None:
     container = os.environ["AI_PLANE_TEST_DATABASE_CONTAINER"]
     assert container.startswith("quality-ai-")
     suffix = uuid.uuid4().hex
@@ -18,7 +18,7 @@ async def test_restore_preserves_pgvector_and_age():
     target = f"qa_restore_{suffix}"
     archive = f"/tmp/quality-{suffix}.dump"
 
-    def docker(*args, check=True):
+    def docker(*args: str, check: bool = True) -> str:
         return subprocess.run(
             ["docker", "exec", container, *args],
             check=check,

@@ -1,10 +1,32 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
+import {
+  collectSuiteTests,
+  collectTestInventory,
+  validateVitestReportFile,
+} from "./test-inventory.mjs";
 
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const root = process.cwd();
+
+function npmInvocation(args) {
+  if (process.platform === "win32") {
+    const candidates = [
+      process.env.npm_execpath,
+      path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+    ];
+    const npmCli = candidates.find(
+      (candidate) =>
+        typeof candidate === "string" && candidate.endsWith(".js") && existsSync(candidate),
+    );
+    if (npmCli) return { command: process.execPath, args: [npmCli, ...args] };
+  }
+  return { command: NPM, args };
+}
 
 function manifest() {
   return JSON.parse(readFileSync(path.join(root, "package.json"), "utf8").replace(/^\uFEFF/, ""));
@@ -40,26 +62,22 @@ function suiteScript(suite, kind) {
   return kind === "unit" ? "test:unit" : "test:integration";
 }
 
-function testFileCount(workspace) {
-  const candidates = [];
-  try {
-    const listing = spawnSync("git", ["ls-files", `${workspace}/`], {
-      cwd: root,
-      encoding: "utf8",
-    });
-    for (const file of (listing.stdout ?? "").split(/\r?\n/)) {
-      if (
-        /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)[^/]+_test\.py$|(?:^|\/)test_[^/]+\.py$/.test(
-          file,
-        )
-      ) {
-        candidates.push(file);
-      }
-    }
-  } catch {
-    return 0;
-  }
-  return candidates.length;
+function writeGitHubSummary(kind, summaries) {
+  if (!process.env.GITHUB_STEP_SUMMARY) return;
+  const lines = [
+    `## Tes ${kind}`,
+    "",
+    "| Pekerjaan | Status | Waktu | File | Tes lulus | Terlewat | Duplikat |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ...summaries.map(
+      (summary) =>
+        `| ${summary.label} | ${summary.status} | ${summary.durationMs} ms | ${summary.testFiles} | ${summary.tests} | ${summary.skipped} | ${summary.duplicates} |`,
+    ),
+    "",
+  ];
+  import("node:fs").then((fs) =>
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n")),
+  );
 }
 
 function main() {
@@ -107,66 +125,91 @@ function main() {
       failures.push(`Suite ${options.kind} wajib kosong atau tidak dapat dijalankan`);
     }
   }
+  if (!runs.length) failures.push("Tidak ada suite yang dijalankan");
   const summaries = [];
-  for (const run of runs) {
-    const started = Date.now();
-    const result = spawnSync(
-      NPM,
-      ["run", run.script, `--workspace`, packages.get(run.workspace).name],
-      {
+  const inventory = collectTestInventory(root, "WORKTREE");
+  const tempDir = mkdtempSync(path.join(tmpdir(), "ci-test-report-"));
+  try {
+    let reportIndex = 0;
+    for (const run of runs) {
+      const expected = collectSuiteTests(root, run.workspace, run.script, "WORKTREE", inventory);
+      if (expected.files.length === 0) {
+        failures.push(`Suite wajib kosong: ${run.label} tidak memiliki file tes pada cakupan`);
+        summaries.push({
+          label: run.label,
+          durationMs: 0,
+          testFiles: 0,
+          tests: 0,
+          skipped: 0,
+          duplicates: 0,
+          status: "failed",
+        });
+        continue;
+      }
+      const reportFile = path.join(tempDir, `report-${String(reportIndex)}.json`);
+      reportIndex += 1;
+      const started = Date.now();
+      const invocation = npmInvocation([
+        "run",
+        run.script,
+        "--workspace",
+        packages.get(run.workspace).name,
+        "--",
+        "--reporter=default",
+        "--reporter=json",
+        `--outputFile=${reportFile}`,
+      ]);
+      const result = spawnSync(invocation.command, invocation.args, {
         cwd: root,
         encoding: "utf8",
         maxBuffer: 128 * 1024 * 1024,
         env: process.env,
         shell: false,
-      },
-    );
-    const durationMs = Date.now() - started;
-    const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-    process.stdout.write(output);
-    const matches = [...output.matchAll(/Tests\s+(\d+)\s+passed/g)];
-    const testCount =
-      matches.length > 0 ? matches.reduce((total, match) => total + Number(match[1]), 0) : null;
-    const summary = {
-      label: run.label,
-      durationMs,
-      testFiles: testFileCount(run.workspace),
-      tests: testCount,
-      status: result.status === 0 ? "passed" : "failed",
-    };
-    summaries.push(summary);
-    console.log(
-      `[ci] ${summary.label}: ${summary.status}, ${summary.durationMs} ms, ${summary.testFiles} file tes${summary.tests === null ? "" : `, ${summary.tests} tes lulus`}`,
-    );
-    if (result.status !== 0) {
-      failures.push(`${run.label} gagal dengan kode ${String(result.status ?? "unknown")}`);
+      });
+      const durationMs = Date.now() - started;
+      const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+      process.stdout.write(output);
+      const validation = validateVitestReportFile(reportFile, expected, root);
+      const passed = result.status === 0 && validation.ok;
+      const summary = {
+        label: run.label,
+        durationMs,
+        testFiles: validation.summary.files > 0 ? validation.summary.files : expected.files.length,
+        tests: validation.summary.passed,
+        skipped: validation.summary.skipped,
+        duplicates: validation.duplicates.length,
+        status: passed ? "passed" : "failed",
+      };
+      summaries.push(summary);
+      console.log(
+        `[ci] ${summary.label}: ${summary.status}, ${summary.durationMs} ms, ${summary.testFiles} file tes, ${summary.tests} tes lulus, ${summary.skipped} terlewat, ${summary.duplicates} duplikat`,
+      );
+      if (result.status !== 0) {
+        failures.push(
+          `${run.label} gagal dengan kode ${String(result.status ?? result.error?.message ?? "unknown")}`,
+        );
+      }
+      if (!validation.ok) {
+        for (const violation of validation.violations) {
+          failures.push(`${run.label}: ${violation}`);
+        }
+      }
     }
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
   }
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    const lines = [
-      `## Tes ${options.kind}`,
-      "",
-      "| Pekerjaan | Status | Waktu | File | Tes lulus |",
-      "| --- | --- | ---: | ---: | ---: |",
-      ...summaries.map(
-        (summary) =>
-          `| ${summary.label} | ${summary.status} | ${summary.durationMs} ms | ${summary.testFiles} | ${summary.tests ?? "-"} |`,
-      ),
-      "",
-    ];
-    import("node:fs").then((fs) =>
-      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n")),
-    );
-  }
+  writeGitHubSummary(options.kind, summaries);
   if (failures.length > 0) {
     for (const failure of failures) console.error(failure);
     process.exitCode = 1;
   }
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

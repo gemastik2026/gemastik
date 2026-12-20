@@ -2,14 +2,15 @@ import asyncio
 import logging
 import re
 import sys
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import ValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, ValidationError
 from starlette.datastructures import UploadFile
 
 from app.admission import AdmissionController, AdmissionRejected
@@ -42,9 +43,12 @@ from app.security import (
     PostgresSecurityLedger,
     SecurityError,
     SecurityVerifier,
+    VerifiedRequest,
 )
 from app.telemetry import Metrics, configure_safe_logging
 from app.visual_description import OllamaVisualDescriptionClient
+
+logger = logging.getLogger("uvicorn.error")
 
 
 def knowledge_operation(path: str) -> str | None:
@@ -55,7 +59,7 @@ def knowledge_operation(path: str) -> str | None:
     return None
 
 
-def error_response(code: str, retryable: bool, correlation_id: UUID, status: int):
+def error_response(code: str, retryable: bool, correlation_id: UUID, status: int) -> JSONResponse:
     return JSONResponse(
         ErrorResponse(code=code, retryable=retryable, correlationId=correlation_id).model_dump(
             mode="json"
@@ -82,12 +86,12 @@ async def bounded_body(request: Request, maximum: int) -> bytes:
     return raw
 
 
-def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
+def create_app(settings: Settings | None = None, runtime: object | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_safe_logging()
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if runtime is not None:
             for name, value in vars(runtime).items():
                 setattr(app.state, name, value)
@@ -119,8 +123,8 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 )
                 if digest is not None:
                     app.state.model_digests[required] = digest
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning("model_probe_failed: %s", type(error).__name__)
         app.state.background_tasks = set()
         app.state.lease_coordinator = PostgresModelLeaseCoordinator(app.state.pool)
         app.state.ledger = PostgresSecurityLedger(app.state.pool)
@@ -185,7 +189,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
 
     @app.middleware("http")
-    async def verify(request: Request, call_next):
+    async def verify(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
         if request.url.path == "/health":
             return await call_next(request)
         correlation_text = request.headers.get("x-gemastik-correlation-id", "")
@@ -228,13 +234,13 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 error.status_code,
             )
         except Exception:
-            logging.getLogger("uvicorn.error").exception("request_failed")
+            logger.exception("request_failed")
             request.app.state.metrics.increment("request", "internal_error")
         response.headers["x-correlation-id"] = str(correlation)
         return response
 
     @app.exception_handler(DocumentError)
-    async def document_error(request: Request, error: DocumentError):
+    async def document_error(request: Request, error: DocumentError) -> JSONResponse:
         status = {
             "NOT_FOUND": 404,
             "DOCUMENT_LIMIT_EXCEEDED": 413,
@@ -249,7 +255,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         )
 
     @app.exception_handler(KnowledgeValidationError)
-    async def knowledge_validation_error(request: Request, error: KnowledgeValidationError):
+    async def knowledge_validation_error(
+        request: Request, error: KnowledgeValidationError
+    ) -> JSONResponse:
         return error_response(
             error.code,
             error.status_code >= 500,
@@ -258,7 +266,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         )
 
     @app.exception_handler(DependencyFailure)
-    async def dependency_failure(request: Request, error: DependencyFailure):
+    async def dependency_failure(request: Request, error: DependencyFailure) -> JSONResponse:
         code = error.code
         if code not in {
             "OLLAMA_UNAVAILABLE",
@@ -276,7 +284,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         )
 
     @app.exception_handler(AdmissionRejected)
-    async def admission_error(request: Request, error: AdmissionRejected):
+    async def admission_error(request: Request, error: AdmissionRejected) -> JSONResponse:
         response = error_response(
             error.code,
             True,
@@ -287,11 +295,11 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return response
 
     @app.get("/health")
-    async def health():
+    async def health() -> dict[str, str]:
         return {"status": "alive"}
 
     @app.get("/ready")
-    async def ready(request: Request):
+    async def ready(request: Request) -> JSONResponse:
         deps = await probe_dependencies(
             settings,
             request.app.state.pool,
@@ -339,7 +347,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         )
 
     @app.post("/v1/workspaces/{workspace_key}/documents", status_code=202)
-    async def create_document(workspace_key: str, request: Request):
+    async def create_document(workspace_key: str, request: Request) -> dict[str, object]:
         if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
             raise DocumentError("INVALID_DOCUMENT")
         form = await request.form()
@@ -365,7 +373,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
         try:
 
-            async def operation():
+            async def operation() -> DocumentMutationResponse:
                 nonlocal lease_transferred
                 await register_document(request.app.state.pool, workspace_key, metadata)
                 result = await request.app.state.documents.enqueue(
@@ -388,7 +396,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/documents/{document_key}")
-    async def get_document(workspace_key: str, document_key: str, request: Request):
+    async def get_document(
+        workspace_key: str, document_key: str, request: Request
+    ) -> dict[str, object]:
         metadata, deleted = await document_metadata(
             request.app.state.pool, workspace_key, document_key
         )
@@ -405,7 +415,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.delete("/v1/workspaces/{workspace_key}/documents/{document_key}", status_code=202)
-    async def delete_document(workspace_key: str, document_key: str, request: Request):
+    async def delete_document(
+        workspace_key: str, document_key: str, request: Request
+    ) -> dict[str, object]:
         metadata, deleted = await document_metadata(
             request.app.state.pool, workspace_key, document_key
         )
@@ -416,7 +428,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         async with request.app.state.admission.ingestion():
             async with request.app.state.cache.acquire(workspace_key) as rag:
 
-                async def operation():
+                async def operation() -> DocumentMutationResponse:
                     result = await request.app.state.documents.delete(rag, metadata)
                     await request.app.state.pool.execute(
                         """
@@ -436,7 +448,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.post("/v1/workspaces/{workspace_key}/query/stream")
-    async def query_stream(workspace_key: str, request: Request):
+    async def query_stream(workspace_key: str, request: Request) -> StreamingResponse:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
@@ -452,7 +464,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             await admission.__aexit__(*sys.exc_info())
             raise
 
-        async def body():
+        async def body() -> AsyncIterator[str]:
             try:
                 async for line in request.app.state.query.stream(rag, query):
                     yield line
@@ -463,7 +475,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return StreamingResponse(body(), media_type="application/x-ndjson")
 
     @app.post("/v1/workspaces/{workspace_key}/retrieve")
-    async def retrieve_chunks(workspace_key: str, request: Request):
+    async def retrieve_chunks(workspace_key: str, request: Request) -> dict[str, object]:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
@@ -476,7 +488,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.post("/v1/knowledge/plan")
-    async def knowledge_plan(request: Request):
+    async def knowledge_plan(request: Request) -> dict[str, object]:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
@@ -488,7 +500,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.post("/v1/knowledge/rerank")
-    async def knowledge_rerank(request: Request):
+    async def knowledge_rerank(request: Request) -> dict[str, object]:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
@@ -500,7 +512,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.post("/v1/knowledge/synthesize")
-    async def knowledge_synthesize(request: Request):
+    async def knowledge_synthesize(request: Request) -> dict[str, object]:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
@@ -512,7 +524,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
-    async def create_parse_job(workspace_key: str, request: Request):
+    async def create_parse_job(workspace_key: str, request: Request) -> dict[str, object]:
         if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
             raise DocumentError("INVALID_DOCUMENT")
         form = await request.form()
@@ -528,7 +540,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             raise DocumentError("INVALID_DOCUMENT") from e
         body = await upload.read()
 
-        async def operation():
+        async def operation() -> ParseJobResponse:
             return await request.app.state.parse_jobs.create(workspace_key, metadata, body)
 
         return (
@@ -541,13 +553,17 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         ).model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
-    async def get_parse_job(workspace_key: str, parse_job_key: str, request: Request):
+    async def get_parse_job(
+        workspace_key: str, parse_job_key: str, request: Request
+    ) -> dict[str, object]:
         result = await request.app.state.parse_jobs.status(workspace_key, parse_job_key)
         return result.model_dump(mode="json")
 
     @app.delete("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}", status_code=202)
-    async def delete_parse_job(workspace_key: str, parse_job_key: str, request: Request):
-        async def operation():
+    async def delete_parse_job(
+        workspace_key: str, parse_job_key: str, request: Request
+    ) -> dict[str, object]:
+        async def operation() -> ParseJobResponse:
             return await request.app.state.parse_jobs.delete(workspace_key, parse_job_key)
 
         return (
@@ -560,14 +576,16 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         ).model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
-    async def get_parse_manifest(workspace_key: str, parse_job_key: str, request: Request):
+    async def get_parse_manifest(
+        workspace_key: str, parse_job_key: str, request: Request
+    ) -> dict[str, object]:
         result = await request.app.state.parse_jobs.manifest(workspace_key, parse_job_key)
         return result.model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
     async def get_parse_artifact(
         workspace_key: str, parse_job_key: str, artifact_name: str, request: Request
-    ):
+    ) -> FileResponse:
         path, media_type = await request.app.state.parse_jobs.artifact(
             workspace_key, parse_job_key, artifact_name
         )
@@ -651,7 +669,12 @@ async def document_metadata(
     )
 
 
-async def run_idempotent(ledger, verified, operation, response_model=None):
+async def run_idempotent(
+    ledger: PostgresSecurityLedger,
+    verified: VerifiedRequest,
+    operation: Callable[[], Awaitable[BaseModel]],
+    response_model: type[BaseModel] | None = None,
+) -> BaseModel:
     if not verified.idempotency_key:
         raise SecurityError("INVALID_REQUEST", 400)
     state, status_code, response = await ledger.begin_mutation(

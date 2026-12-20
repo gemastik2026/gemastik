@@ -11,7 +11,6 @@ import urllib.request
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
 
 READINESS_MARKER = Path("/tmp/ai-inference-ready")
 PID_FILES = (Path("/tmp/bge-reranker.pid"),)
@@ -65,7 +64,7 @@ def json_request(
     url: str,
     payload: dict[str, object] | None = None,
     timeout: float = 5,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
         url,
@@ -90,7 +89,7 @@ def wait_for_health(timeout: float) -> None:
             try:
                 with urllib.request.urlopen(endpoint, timeout=2) as response:
                     healthy = healthy and response.status == 200
-            except Exception:
+            except (OSError, ValueError):
                 healthy = False
         if healthy:
             return
@@ -161,7 +160,7 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
         _terminate_children(processes)
         _remove_runtime_files()
         return 1
-    for pid_file, process in zip(PID_FILES, processes):
+    for pid_file, process in zip(PID_FILES, processes, strict=True):
         _atomic_write(pid_file, f"{process.pid}\n")
 
     stop_signal = 0

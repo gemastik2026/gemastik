@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -74,6 +74,15 @@ test("check-any menolak any eksplisit, inferensi, alias, dan struktur tersarang"
   }
 });
 
+test("check-any menolak inferensi generik dari Response.json", () => {
+  const root = createTsRepo({ "src/main.ts": "export const raw = new Response().json();" });
+  try {
+    assert.equal(checkRepositoryForAny(root).ok, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("check-any menerima unknown yang divalidasi guard", () => {
   const root = createTsRepo({
     "src/main.ts": [
@@ -102,7 +111,9 @@ test("cakupan statis membandingkan inventaris Git dengan compiler dan lint", asy
   });
   try {
     const covered = await verifyStaticCoverage(root);
-    assert.equal(covered.ok, true, covered.errors.join("\n"));
+    assert.equal(covered.ok, false);
+    assert.ok(covered.errors.some((error) => error.includes("parser bertipe")));
+    assert.ok(covered.errors.some((error) => error.includes("wajib error")));
     assert.deepEqual(covered.missingFromProgram, []);
     write(root, "extra/baru.ts", "export const extra = 2;\n");
     const extra = await verifyStaticCoverage(root);
@@ -199,6 +210,80 @@ test("pemeriksaan status wajib menolak pekerjaan hilang, gagal, atau dilewati", 
     ],
   });
   assert.equal(matrix.ok, false);
+});
+
+test("CLI verifier membaca NEEDS_JSON dan memblokir hasil wajib tidak sukses", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "verify-required-jobs-"));
+  const selection = {
+    mode: "pr",
+    fullCoverage: false,
+    jobs: {
+      fast: [],
+      pr: ["changes", "policy-config", "docs", "format", "policy"],
+      main: [],
+    },
+  };
+  const selected = selection.jobs.pr;
+  const workflowJobs = [
+    "changes",
+    "policy-config",
+    "policy",
+    "generated-ui",
+    "docs",
+    "contract-checks",
+    "lint",
+    "typecheck",
+    "ts-no-any",
+    "ts-coverage",
+    "knip",
+    "format",
+    "unit-tests",
+    "integration-tests",
+    "ai-plane",
+    "sql-lint",
+    "docker-lint",
+    "build-definition",
+  ];
+  const makeNeeds = (overrides = {}) =>
+    Object.fromEntries(
+      workflowJobs.map((name) => [
+        name,
+        {
+          result: overrides[name] ?? (selected.includes(name) ? "success" : "skipped"),
+        },
+      ]),
+    );
+  const script = path.join(import.meta.dirname, "ci", "verify-required-jobs.mjs");
+  const run = (needs) => {
+    const env = {
+      ...process.env,
+      NEEDS_JSON: JSON.stringify(needs),
+      SELECTION_JSON: JSON.stringify(selection),
+    };
+    delete env.CI_SELECTION;
+    delete env.JOB_RESULTS_JSON;
+    delete env.GITHUB_STEP_SUMMARY;
+    return spawnSync(process.execPath, [script], { cwd: root, env, encoding: "utf8" });
+  };
+  try {
+    const success = run(makeNeeds());
+    assert.equal(success.status, 0, success.stderr);
+    for (const result of ["failure", "cancelled", "skipped"]) {
+      const failed = run(makeNeeds({ docs: result }));
+      assert.equal(failed.status, 1);
+      assert.match(failed.stderr, /docs/);
+    }
+    const missingNeeds = makeNeeds();
+    delete missingNeeds.format;
+    const missing = run(missingNeeds);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /hilang/);
+    const unexpected = run(makeNeeds({ lint: "success" }));
+    assert.equal(unexpected.status, 1);
+    assert.match(unexpected.stderr, /lint/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("inspeksi offline image menolak entrypoint uji, env uji, dan dependensi pengujian", () => {
