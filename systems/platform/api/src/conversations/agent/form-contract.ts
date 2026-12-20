@@ -141,7 +141,7 @@ export function readFormUiResource(metadata: Record<string, unknown>): string | 
   if (typeof explicit === "string" && explicit.startsWith("ui://")) return explicit;
   const ui = metadata["ui"];
   if (ui && typeof ui === "object" && !Array.isArray(ui)) {
-    const resourceUri = (ui as { resourceUri?: unknown | undefined }).resourceUri;
+    const resourceUri = (ui as { resourceUri?: unknown }).resourceUri;
     if (typeof resourceUri === "string" && resourceUri.startsWith("ui://")) return resourceUri;
   }
   const slash = metadata["ui/resourceUri"];
@@ -220,12 +220,12 @@ export function readFormContract(metadata: Record<string, unknown>): FormContrac
 }
 
 type JsonSchema = {
-  type?: unknown | undefined;
+  type?: unknown;
   properties?: Record<string, unknown> | undefined;
-  required?: unknown | undefined;
-  items?: unknown | undefined;
-  maxLength?: unknown | undefined;
-  enum?: unknown | undefined;
+  required?: unknown;
+  items?: unknown;
+  maxLength?: unknown;
+  enum?: unknown;
 };
 
 function schemaAtPath(

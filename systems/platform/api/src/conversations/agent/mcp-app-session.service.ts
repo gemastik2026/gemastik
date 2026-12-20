@@ -63,7 +63,7 @@ function unwrap(value: unknown): Record<string, unknown> {
   if ("structuredContent" in current) {
     current = current["structuredContent"] as Record<string, unknown>;
   } else if (Array.isArray(current["content"])) {
-    const first = (current["content"] as Array<{ text?: unknown | undefined }>).find(
+    const first = (current["content"] as Array<{ text?: unknown }>).find(
       (entry) => typeof entry.text === "string",
     );
     if (first && typeof first.text === "string") {

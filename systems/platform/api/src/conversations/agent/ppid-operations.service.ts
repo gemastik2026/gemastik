@@ -102,7 +102,7 @@ function stableStringify(value: unknown): string {
 
 type CallResult = {
   content?: Array<{ type?: string | undefined; text?: string | undefined }> | undefined;
-  structuredContent?: unknown | undefined;
+  structuredContent?: unknown;
   isError?: boolean | undefined;
 };
 
@@ -174,7 +174,7 @@ export function normalizeValidation(value: Record<string, unknown>): {
   const issues = stringArray(data["issues"]);
   const error = envelope["error"];
   if (issues.length === 0 && error && typeof error === "object") {
-    const message = (error as { message?: unknown | undefined }).message;
+    const message = (error as { message?: unknown }).message;
     if (typeof message === "string" && message.length > 0) issues.push(message);
   }
   return {
@@ -755,7 +755,7 @@ function reconciledTicket(value: Record<string, unknown>): string | null {
     if (
       item &&
       typeof item === "object" &&
-      typeof (item as { ticket_number?: unknown | undefined }).ticket_number === "string"
+      typeof (item as { ticket_number?: unknown }).ticket_number === "string"
     ) {
       return (item as { ticket_number: string }).ticket_number;
     }

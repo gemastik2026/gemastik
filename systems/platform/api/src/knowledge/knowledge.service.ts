@@ -857,7 +857,7 @@ export class KnowledgeService {
       source.last_error &&
       typeof source.last_error === "object" &&
       !Array.isArray(source.last_error)
-        ? (source.last_error as { code?: unknown | undefined; message?: unknown | undefined })
+        ? (source.last_error as { code?: unknown; message?: unknown })
         : {};
     const publicationJobFailed = publicationJob?.status === "failed";
     const publicationFailureCode =

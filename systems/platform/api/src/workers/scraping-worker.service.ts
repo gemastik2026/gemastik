@@ -83,7 +83,7 @@ type FirecrawlResult = {
   links?: string[] | undefined;
   images?: string[] | undefined;
   screenshot?: string | null | undefined;
-  attributes?: unknown | undefined;
+  attributes?: unknown;
   metadata?: Record<string, unknown> | undefined;
 };
 
