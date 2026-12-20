@@ -2,6 +2,7 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { Injectable } from "@nestjs/common";
 import { StorageService } from "../../storage/storage.service";
+import { recordOf } from "../../common/value";
 
 export type SkillResource = {
   path: string;
@@ -88,9 +89,7 @@ type SearchRow = {
 };
 
 function publicFactsOf(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : {};
 }
 
 function publicProjection(row: SearchRow): SkillSearchResult {

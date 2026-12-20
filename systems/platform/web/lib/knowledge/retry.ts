@@ -85,8 +85,11 @@ export function classifyKnowledgeFailure(error: unknown): KnowledgeFailure {
       ? error.status
       : undefined;
   const explicitRetryable =
-    error && typeof error === "object" && "retryable" in error
-      ? (error as { retryable: boolean }).retryable
+    error &&
+    typeof error === "object" &&
+    "retryable" in error &&
+    typeof error.retryable === "boolean"
+      ? error.retryable
       : undefined;
   if (explicitRetryable !== undefined) {
     return { retryable: explicitRetryable, code };

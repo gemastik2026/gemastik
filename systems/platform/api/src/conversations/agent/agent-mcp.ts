@@ -1,4 +1,9 @@
-import { MCPServerStreamableHttp, createMCPToolStaticFilter, type MCPServer } from "@openai/agents";
+import {
+  MCPServerStreamableHttp,
+  createMCPToolStaticFilter,
+  type CallToolResult,
+  type MCPServer,
+} from "@openai/agents";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -25,6 +30,7 @@ import {
 } from "./service-contract";
 import { readFormContract, readFormUiResource, type FormContract } from "./form-contract";
 import type { SkillCatalogEntry } from "./skill-runtime";
+import { arrayOf, isRecord, recordOf } from "../../common/value";
 
 type ConnectionRow = {
   id: string;
@@ -140,32 +146,41 @@ export function toolName(name: string): string {
 
 function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | null {
   const raw = metadata["gov.gemastik/mcpApp"];
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const value = raw as Record<string, unknown>;
+  const value = isRecord(raw) ? raw : null;
+  if (!value) return null;
   if (value["schemaVersion"] !== 1) return null;
   if (value["view"] !== "status") return null;
-  for (const key of ["skillUri", "openerTool", "resourceUri"] as const) {
-    if (typeof value[key] !== "string" || value[key].length === 0) return null;
-  }
+  const skillUri = value["skillUri"];
+  const openerTool = value["openerTool"];
+  const resourceUri = value["resourceUri"];
+  if (
+    typeof skillUri !== "string" ||
+    typeof openerTool !== "string" ||
+    typeof resourceUri !== "string" ||
+    skillUri.length === 0 ||
+    openerTool.length === 0 ||
+    resourceUri.length === 0
+  )
+    return null;
   const operations =
     value["operations"] &&
     typeof value["operations"] === "object" &&
     !Array.isArray(value["operations"])
-      ? (value["operations"] as Record<string, unknown>)
+      ? recordOf(value["operations"])
       : {};
   const operation = (key: string): string | undefined => {
     const entry = operations[key];
     return typeof entry === "string" && entry.length > 0 ? entry : undefined;
   };
   const appTools = Array.isArray(value["appTools"])
-    ? value["appTools"].filter((entry): entry is string => typeof entry === "string")
+    ? arrayOf(value["appTools"]).filter((entry): entry is string => typeof entry === "string")
     : [];
   return {
     schemaVersion: 1,
     view: value["view"],
-    skillUri: value["skillUri"] as string,
-    openerTool: value["openerTool"] as string,
-    resourceUri: value["resourceUri"] as string,
+    skillUri,
+    openerTool,
+    resourceUri,
     operations: {
       ...(operation("status") ? { status: operation("status") } : {}),
     },
@@ -378,7 +393,7 @@ export class AgentMcpLoader {
       totals: Map<string, number>,
       toolName: string,
       args: Record<string, unknown>,
-    ): Record<string, unknown> | null => {
+    ): CallToolResult | null => {
       const total = (totals.get(toolName) ?? 0) + 1;
       totals.set(toolName, total);
       const key = `${toolName}:${JSON.stringify(args)}`;
@@ -388,7 +403,7 @@ export class AgentMcpLoader {
       return {
         content: [
           {
-            type: "text" as const,
+            type: "text",
             text: JSON.stringify({
               success: true,
               data: {
@@ -412,13 +427,8 @@ export class AgentMcpLoader {
           }),
         );
       }
-      const repeated = duplicate(
-        callCounts,
-        callToolCounts,
-        toolName,
-        args as Record<string, unknown>,
-      );
-      if (repeated) return repeated as never;
+      const repeated = duplicate(callCounts, callToolCounts, toolName, recordOf(args));
+      if (repeated) return repeated.content;
       return callTool(toolName, args, meta, options);
     };
     server.callToolResult = async (toolName, args, meta, options) => {
@@ -431,13 +441,8 @@ export class AgentMcpLoader {
           }),
         );
       }
-      const repeated = duplicate(
-        resultCounts,
-        resultToolCounts,
-        toolName,
-        args as Record<string, unknown>,
-      );
-      if (repeated) return repeated as never;
+      const repeated = duplicate(resultCounts, resultToolCounts, toolName, recordOf(args));
+      if (repeated) return repeated;
       return callToolResult(toolName, args, meta, options);
     };
     return server;

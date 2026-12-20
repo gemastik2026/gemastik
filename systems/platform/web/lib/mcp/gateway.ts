@@ -7,6 +7,7 @@ import { decryptCredential, credentialKeyFromEnv } from "./crypto";
 import { mcpEndpointOptions, prepareMcpEndpoint } from "./endpoint-policy";
 import { validateToolSchema } from "./policy";
 import { sanitizeTrace } from "./sanitize";
+import { arrayOf, isRecord, optionalRecordOf, recordOf } from "@/lib/validation";
 import type { McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth } from "./types";
 
 const HEALTH_TIMEOUT_MS = 10_000;
@@ -35,7 +36,7 @@ function normalizeAttachmentRequirements(value: unknown) {
       Array.isArray(raw)
     )
       continue;
-    const item = raw as Record<string, unknown>;
+    const item = recordOf(raw);
     const format = Array.isArray(item["format"])
       ? [
           ...new Set(
@@ -107,13 +108,15 @@ function boundedValidationFeedback(value: unknown): string | undefined {
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? recordOf(value)
     : null;
 }
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string").slice(0, 20)
+    ? arrayOf(value)
+        .filter((item): item is string => typeof item === "string")
+        .slice(0, 20)
     : [];
 }
 
@@ -138,24 +141,13 @@ function validationFeedbackFromStructured(value: unknown): string | undefined {
 }
 
 function validationFeedbackFromToolResult(result: unknown): string | undefined {
-  if (
-    !result ||
-    typeof result !== "object" ||
-    !Array.isArray((result as { content?: unknown }).content)
-  ) {
-    return undefined;
-  }
-  const structured = validationFeedbackFromStructured(
-    (result as { structuredContent?: unknown }).structuredContent,
-  );
+  if (!isRecord(result) || !Array.isArray(result["content"])) return undefined;
+  const structured = validationFeedbackFromStructured(result["structuredContent"]);
   if (structured) return structured;
-  const text = (result as { content: unknown[] }).content
+  const text = arrayOf(result["content"])
     .map((item) =>
-      item &&
-      typeof item === "object" &&
-      (item as { type?: unknown }).type === "text" &&
-      typeof (item as { text?: unknown }).text === "string"
-        ? (item as { text: string }).text
+      isRecord(item) && item["type"] === "text" && typeof item["text"] === "string"
+        ? item["text"]
         : null,
     )
     .filter((item): item is string => item !== null)
@@ -242,7 +234,7 @@ export async function checkMcpConnection(connection: McpConnectionSecret): Promi
     return {
       status: "unhealthy",
       checkedAt,
-      metadata: sanitizeTrace({ error: errorMessage(error) }) as Record<string, unknown>,
+      metadata: recordOf(sanitizeTrace({ error: errorMessage(error) })),
     };
   }
 }
@@ -265,8 +257,9 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
       Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024
     )
       throw new Error("MCP discovery returned an invalid tool schema");
-    const meta = (tool as Record<string, unknown>)["_meta"] as Record<string, unknown> | undefined;
-    const annotations = (tool as { annotations?: Record<string, unknown> | undefined }).annotations;
+    const toolRecord = recordOf(tool);
+    const meta = optionalRecordOf(toolRecord["_meta"]);
+    const annotations = optionalRecordOf(toolRecord["annotations"]);
     const documentPolicy =
       meta?.["gov.gemastik/documentPolicy"] ?? annotations?.["gov.gemastik/documentPolicy"];
     const validationTool = normalizeValidationTool(
@@ -278,11 +271,13 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
     const operationRole = normalizeOperationRole(
       meta?.["gov.gemastik/operationRole"] ?? annotations?.["gov.gemastik/operationRole"],
     );
-    const safeMetadata = sanitizeTrace({
-      annotations: tool.annotations,
-      execution: tool.execution,
-      title: tool.title,
-    }) as Record<string, unknown>;
+    const safeMetadata = recordOf(
+      sanitizeTrace({
+        annotations: tool.annotations,
+        execution: tool.execution,
+        title: tool.title,
+      }),
+    );
     const attachmentRequirements = normalizeAttachmentRequirements(documentPolicy);
     return {
       name: tool.name,
@@ -315,9 +310,7 @@ async function invokeMcpTool(
       return client.callTool(
         {
           name,
-          arguments: (input && typeof input === "object" && !Array.isArray(input)
-            ? input
-            : {}) as Record<string, unknown>,
+          arguments: isRecord(input) ? input : {},
           _meta: idempotencyKey ? { idempotencyKey } : undefined,
         },
         {

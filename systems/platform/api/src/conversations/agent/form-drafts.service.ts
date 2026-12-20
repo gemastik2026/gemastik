@@ -22,6 +22,7 @@ import {
   type FormDefinition,
   type FormFieldDefinition,
 } from "./form-contract";
+import { arrayOf, recordOf } from "../../common/value";
 
 type DraftRow = {
   id: string;
@@ -43,6 +44,15 @@ type DraftRow = {
 };
 
 type FieldRow = { field_key: string; value: unknown };
+type FormDocumentInfo = {
+  attachmentId: string;
+  displayName: string;
+  detectedMime: string | null;
+  byteSize: number;
+  checksum: string;
+  eligible: boolean;
+};
+
 type DocumentRow = {
   field_key: string;
   attachment_id: string;
@@ -209,7 +219,7 @@ function stableStringify(value: unknown): string {
   if (value === null || value === undefined) return "null";
   if (typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  const record = value as Record<string, unknown>;
+  const record = recordOf(value);
   return `{${Object.keys(record)
     .sort()
     .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
@@ -218,7 +228,7 @@ function stableStringify(value: unknown): string {
 
 function pgErrorCode(error: unknown): string | null {
   if (!error || typeof error !== "object") return null;
-  const message = (error as { message?: unknown }).message;
+  const message = isRecord(error) ? error["message"] : undefined;
   if (typeof message !== "string") return null;
   const codes = [
     "FORM_DRAFT_INPUT_INVALID",
@@ -409,7 +419,7 @@ export class FormDraftsService {
     return Object.fromEntries(rows.map((row) => [row.field_key, row.value]));
   }
 
-  private async documents(draftId: string): Promise<Record<string, unknown>> {
+  private async documents(draftId: string): Promise<Record<string, FormDocumentInfo>> {
     const rows = await this.dataSource.query<DocumentRow[]>(
       `select d.field_key, d.attachment_id, d.checksum, d.display_name,
               d.detected_mime, d.byte_size,
@@ -701,7 +711,7 @@ export class FormDraftsService {
   private localIssues(
     definition: FormDefinition,
     values: Record<string, unknown>,
-    documents: Record<string, unknown>,
+    documents: Record<string, FormDocumentInfo>,
   ): Array<{ fieldKey: string; message: string }> {
     const issues: Array<{ fieldKey: string; message: string }> = [];
     for (const field of definition.fields) {
@@ -727,14 +737,7 @@ export class FormDraftsService {
       }
     }
     for (const document of definition.documents) {
-      const entry = documents[document.fieldKey] as
-        | {
-            eligible?: boolean | undefined;
-            displayName?: string | undefined;
-            detectedMime?: string | null | undefined;
-            byteSize?: number | undefined;
-          }
-        | undefined;
+      const entry = documents[document.fieldKey];
       if (!entry) {
         if (document.required) {
           issues.push({
@@ -761,9 +764,9 @@ export class FormDraftsService {
       for (const message of documentPolicyIssues({
         policy,
         fieldKey: document.fieldKey,
-        displayName: entry.displayName ?? document.label,
+        displayName: entry.displayName,
         detectedMime: entry.detectedMime ?? "application/octet-stream",
-        byteSize: entry.byteSize ?? 0,
+        byteSize: entry.byteSize,
       })) {
         issues.push({ fieldKey: document.fieldKey, message });
       }
@@ -780,7 +783,7 @@ export class FormDraftsService {
   private async validateWithInstitution(input: {
     context: Awaited<ReturnType<FormDraftsService["context"]>>;
     values: Record<string, unknown>;
-    documents: Record<string, unknown>;
+    documents: Record<string, FormDocumentInfo>;
   }): Promise<{
     valid: boolean;
     fields: string[];
@@ -813,26 +816,16 @@ export class FormDraftsService {
       shape === "payload_documents"
         ? {
             payload: input.values,
-            documents: Object.entries(input.documents).map(([fieldKey, value]) => {
-              const document = value as {
-                displayName?: string | undefined;
-                detectedMime?: string | null | undefined;
-                byteSize?: number | undefined;
-              };
-              return {
-                field_key: fieldKey,
-                filename: document.displayName ?? "lampiran",
-                mime_type: document.detectedMime ?? "application/octet-stream",
-                size_bytes: document.byteSize ?? 1,
-              };
-            }),
+            documents: Object.entries(input.documents).map(([fieldKey, document]) => ({
+              field_key: fieldKey,
+              filename: document.displayName,
+              mime_type: document.detectedMime ?? "application/octet-stream",
+              size_bytes: document.byteSize,
+            })),
           }
         : input.values;
     try {
-      const raw = (await this.mcp.call(transaction.connection, validationTool, args)) as Record<
-        string,
-        unknown
-      >;
+      const raw = recordOf(await this.mcp.call(transaction.connection, validationTool, args));
       const envelope = extractValidation(raw);
       envelope.missingDocuments = envelope.missingDocuments.filter((key) => !input.documents[key]);
       return envelope;
@@ -871,10 +864,13 @@ export class FormDraftsService {
             operation: existing,
             connection: transaction.connection,
             reconcile: async (connection, key) => {
-              const raw = (await this.mcp.call(connection, reconcileTool, {
-                idempotency_key: key,
-              })) as Record<string, unknown>;
-              return (raw["structuredContent"] ?? raw) as Record<string, unknown>;
+              const raw = recordOf(
+                await this.mcp.call(connection, reconcileTool, {
+                  idempotency_key: key,
+                }),
+              );
+              const structured = raw["structuredContent"];
+              return isRecord(structured) ? structured : raw;
             },
           });
           ticket = result.ticketNumber;
@@ -957,14 +953,7 @@ export class FormDraftsService {
     }
 
     const review = context.transaction.tool.reviewMetadata;
-    const attachments = Object.entries(documents).map(([fieldKey, value]) => {
-      const document = value as {
-        attachmentId: string;
-        checksum: string;
-        displayName: string;
-        detectedMime: string | null;
-        byteSize: number;
-      };
+    const attachments = Object.entries(documents).map(([fieldKey, document]) => {
       return {
         attachmentId: document.attachmentId,
         fieldKey,
@@ -1030,10 +1019,13 @@ export class FormDraftsService {
       call: (connection, name, args) => this.mcp.call(connection, name, args),
       reconcile: async (connection, key) => {
         if (!transaction.tool.reconcileTool) return {};
-        const raw = (await this.mcp.call(connection, transaction.tool.reconcileTool, {
-          idempotency_key: key,
-        })) as Record<string, unknown>;
-        return (raw["structuredContent"] ?? raw) as Record<string, unknown>;
+        const raw = recordOf(
+          await this.mcp.call(connection, transaction.tool.reconcileTool, {
+            idempotency_key: key,
+          }),
+        );
+        const structured = raw["structuredContent"];
+        return isRecord(structured) ? structured : raw;
       },
     });
     if (result.status === "submitted" && result.ticketNumber) {
@@ -1167,15 +1159,9 @@ export class FormDraftsService {
       operation: draft.operation,
       frozen: draft.frozen_at !== null,
       fields,
-      values: redactSecrets(values, secretPaths) as Record<string, unknown>,
+      values: recordOf(redactSecrets(values, secretPaths)),
       documents: Object.fromEntries(
-        Object.entries(documents).map(([key, value]) => {
-          const document = value as {
-            displayName: string;
-            detectedMime: string | null;
-            byteSize: number;
-            eligible: boolean;
-          };
+        Object.entries(documents).map(([key, document]) => {
           return [
             key,
             {
@@ -1435,17 +1421,19 @@ function extractValidation(raw: Record<string, unknown>): {
 } {
   const envelope =
     raw["structuredContent"] && typeof raw["structuredContent"] === "object"
-      ? (raw["structuredContent"] as Record<string, unknown>)
+      ? recordOf(raw["structuredContent"])
       : raw;
   const data =
     envelope["success"] === true &&
     envelope["data"] &&
     typeof envelope["data"] === "object" &&
     !Array.isArray(envelope["data"])
-      ? (envelope["data"] as Record<string, unknown>)
+      ? recordOf(envelope["data"])
       : envelope;
   const strings = (value: unknown) =>
-    Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+    Array.isArray(value)
+      ? arrayOf(value).filter((entry): entry is string => typeof entry === "string")
+      : [];
   return {
     valid: data["valid"] === true,
     fields: [...strings(data["missing_fields"]), ...strings(data["missingFields"])],

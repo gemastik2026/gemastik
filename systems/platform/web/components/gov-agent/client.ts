@@ -1,4 +1,4 @@
-import { streamEventSchema, type ConversationView } from "@/lib/gov-agent/contracts";
+import { conversationViewSchema, streamEventSchema } from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAction } from "./reducer";
 
@@ -33,7 +33,7 @@ export async function createConversation(dispatch: (action: ClientAction) => voi
       dispatch({ type: "error", code: "CREATE_FAILED", retryable: true });
       return;
     }
-    const conversation = (await res.json()) as ConversationView;
+    const conversation = conversationViewSchema.parse(await res.json());
     dispatch({ type: "connected", conversation });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
@@ -52,7 +52,7 @@ export async function startNewConversation(
       dispatch({ type: "error", code: "CREATE_FAILED", retryable: true });
       return;
     }
-    const conversation = (await res.json()) as ConversationView;
+    const conversation = conversationViewSchema.parse(await res.json());
     dispatch({ type: "connected", conversation });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
@@ -72,7 +72,7 @@ export async function reloadConversation(
       dispatch({ type: "error", code: "LOAD_FAILED", retryable: true });
       return false;
     }
-    const conversation = (await res.json()) as ConversationView;
+    const conversation = conversationViewSchema.parse(await res.json());
     dispatch({ type: "conversation_loaded", conversation });
     return true;
   } catch {

@@ -77,10 +77,7 @@ function knowledgeCountsFromStatusCounts(
   counts: Record<string, number | undefined>,
 ): WorkspaceKnowledgeCounts {
   const count = (status: KnowledgeStatus) => safeCount(counts[status]);
-  const total = (Object.keys(counts) as KnowledgeStatus[]).reduce(
-    (sum, status) => sum + count(status),
-    0,
-  );
+  const total = Object.values(counts).reduce<number>((sum, value) => sum + safeCount(value), 0);
   return {
     total,
     awaitingReview: count("awaiting_review"),
