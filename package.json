@@ -35,7 +35,7 @@
     "up:dpmptsp": "docker compose -f systems/dpmptsp/compose.yml --env-file systems/dpmptsp/.env up -d --build",
     "build": "node scripts/compose-build.mjs",
     "lint": "npm run lint:root && npm run lint --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck:root && npm run typecheck --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:python": "ruff check . --ignore-noqa",
@@ -100,7 +100,8 @@
     "test:unit": "node scripts/ci/run-tests.mjs --kind unit --all",
     "test:integration": "node scripts/ci/run-tests.mjs --kind integration --all",
     "test:eslint-config": "node scripts/test-eslint-config.mjs",
-    "test:nest-modules": "node --test scripts/test-nest-modules.mjs"
+    "test:nest-modules": "node --test scripts/test-nest-modules.mjs",
+    "postinstall": "node scripts/ci/patch-vendor-types.mjs"
   },
   "engines": {
     "node": ">=22.24.0 <23",
