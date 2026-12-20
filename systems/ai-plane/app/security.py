@@ -4,10 +4,10 @@ import hmac
 import json
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Protocol
 
 import asyncpg
 
@@ -55,7 +55,7 @@ class PostgresSecurityLedger:
 
     async def begin_mutation(
         self, idempotency_key: str, request_hash: str
-    ) -> tuple[str, int | None, dict[str, Any] | None]:
+    ) -> tuple[str, int | None, dict[str, object] | None]:
         async with self.pool.acquire() as connection:
             async with connection.transaction():
                 row = await connection.fetchrow(
@@ -101,7 +101,7 @@ class PostgresSecurityLedger:
         idempotency_key: str,
         request_hash: str,
         status_code: int,
-        response: dict[str, Any],
+        response: dict[str, object],
     ) -> None:
         async with self.pool.acquire() as connection:
             result = await connection.execute(

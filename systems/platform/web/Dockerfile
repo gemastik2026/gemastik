@@ -2,7 +2,8 @@ FROM node:22-alpine AS base
 
 WORKDIR /usr/src/app
 
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
 COPY systems/platform/web/package.json systems/platform/web/
 
 RUN --mount=type=cache,target=/root/.npm \

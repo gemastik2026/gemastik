@@ -73,11 +73,17 @@ const storedDocumentSchema: z.ZodType<StoredDocument> = z.object({
   sha256: z.string().optional(),
 });
 
-function parseStoredDocuments(raw: string): StoredDocument[] {
+export function parseStoredDocuments(raw: string): StoredDocument[] {
   try {
     const parsed: unknown = JSON.parse(raw);
-    const result = z.array(storedDocumentSchema).safeParse(parsed);
-    return result.success ? result.data : [];
+    const items = z.array(z.unknown()).safeParse(parsed);
+    if (!items.success) return [];
+    const documents: StoredDocument[] = [];
+    for (const item of items.data) {
+      const result = storedDocumentSchema.safeParse(item);
+      if (result.success) documents.push(result.data);
+    }
+    return documents;
   } catch {
     return [];
   }

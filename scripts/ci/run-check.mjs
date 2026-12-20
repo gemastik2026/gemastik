@@ -106,9 +106,10 @@ function main() {
       runNpm("verify:comments");
       run("test:comments", node, [path.join(scriptsDir, "test-comments.mjs")]);
       if (
-        selection.fullCoverage ||
-        (selection.files ?? []).some((file) => /\.(?:md|mdx)$/i.test(file)) ||
-        rootFilesChanged(selection)
+        !selection.jobs?.[selection.mode]?.includes("docs") &&
+        (selection.fullCoverage ||
+          (selection.files ?? []).some((file) => /\.(?:md|mdx)$/i.test(file)) ||
+          rootFilesChanged(selection))
       ) {
         runNpm("verify:layout");
         runNpm("verify:docs");
@@ -118,7 +119,8 @@ function main() {
         workspaceNames.some((workspace) => workspace.startsWith("systems/ppid")) ||
         (selection.files ?? []).some((file) => file.startsWith("contracts/"))
       ) {
-        runNpm("verify:ppid-mcp-cutover");
+        if (!selection.jobs?.[selection.mode]?.includes("contract-checks"))
+          runNpm("verify:ppid-mcp-cutover");
       }
       if (
         selection.fullCoverage ||
@@ -128,8 +130,18 @@ function main() {
           ),
         )
       ) {
-        run("test:quality-policy", node, [path.join(scriptsDir, "test-quality-policy.mjs")]);
-        run("test:strict-lint", node, [path.join(scriptsDir, "test-strict-lint.mjs")]);
+        if (selection.mode !== "fast") {
+          for (const script of [
+            "test:ci-inventory",
+            "test:ci-impact",
+            "test:static-analysis",
+            "test:eslint-config",
+            "test:nest-modules",
+          ])
+            runNpm(script);
+          run("test:quality-policy", node, [path.join(scriptsDir, "test-quality-policy.mjs")]);
+          run("test:strict-lint", node, [path.join(scriptsDir, "test-strict-lint.mjs")]);
+        }
       }
       break;
     }
@@ -195,13 +207,10 @@ function main() {
       const sqlFiles = (selection.files ?? []).filter(
         (file) => /\.sql$/i.test(file) && existsSync(path.join(root, file)),
       );
-      if (selection.fullCoverage || sqlFiles.length === 0) {
-        run("sqlfluff", "sqlfluff", ["lint", ".", "--disable-noqa"]);
-      } else {
-        run("sqlfluff", "sqlfluff", ["lint", "--disable-noqa", ...sqlFiles], {
-          files: sqlFiles.length,
-        });
-      }
+      run("sqlfluff", node, [
+        path.join(scriptsDir, "ci", "lint-sql.mjs"),
+        ...(selection.fullCoverage ? [] : sqlFiles),
+      ]);
       break;
     }
     case "docker-lint":

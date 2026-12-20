@@ -1,5 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseStoredDocuments } from "../src/applications/applications.service";
 import {
   arrayOf,
   bodyOf,
@@ -104,5 +105,39 @@ describe("Dukcapil service catalog", () => {
     );
     expect((await request(http).post("/api/public/status").send({})).status).toBe(404);
     expect((await request(http).get("/api/officer/applications")).status).toBe(404);
+  });
+});
+
+describe("Dukcapil stored document parsing", () => {
+  const currentDocument = {
+    field_key: "birth_statement",
+    filename: "surat-lahir.pdf",
+    mime_type: "application/pdf",
+    size_bytes: 1200,
+    document_id: "document-current",
+    storage_key: "application/document-current",
+    sha256: "a".repeat(64),
+  };
+  const legacyDocument = {
+    field_key: "family_card",
+    filename: "kk-lama.png",
+    mime_type: "image/png",
+    size_bytes: 900,
+  };
+
+  it("keeps valid current and legacy documents in a mixed stored list", () => {
+    const raw = JSON.stringify([
+      currentDocument,
+      { field_key: "rusak", filename: 42 },
+      legacyDocument,
+      null,
+    ]);
+
+    expect(parseStoredDocuments(raw)).toEqual([currentDocument, legacyDocument]);
+  });
+
+  it("returns an empty list for malformed or non-array stored documents", () => {
+    expect(parseStoredDocuments("not-json")).toEqual([]);
+    expect(parseStoredDocuments(JSON.stringify({ field_key: "birth_statement" }))).toEqual([]);
   });
 });

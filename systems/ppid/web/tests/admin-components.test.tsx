@@ -26,7 +26,7 @@ function isUnknownArray(value: unknown): value is unknown[] {
 }
 
 const { apiFetchMock, downloadFileMock, authState, toastSuccessMock } = vi.hoisted(() => ({
-  apiFetchMock: vi.fn(),
+  apiFetchMock: vi.fn<(path: string, ...options: unknown[]) => Promise<unknown>>(),
   downloadFileMock: vi.fn(),
   toastSuccessMock: vi.fn(),
   authState: {

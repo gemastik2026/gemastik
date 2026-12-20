@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -60,7 +61,7 @@ def test_vlm_environment_overrides_are_not_accepted_as_runtime_inputs() -> None:
 
 def test_one_child_exit_returns_failure_and_cleans_runtime_files(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     exited = MagicMock(pid=101)
     exited.poll.return_value = 17
@@ -85,7 +86,7 @@ def test_one_child_exit_returns_failure_and_cleans_runtime_files(
 
 def test_child_start_failure_cleans_started_reranker(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
         inference_supervisor.subprocess,
@@ -133,7 +134,7 @@ def test_rerank_warmup_requires_first_document_to_win_with_finite_scores() -> No
 
 def test_inference_health_requires_marker_reranker_pid_and_one_endpoint(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     marker = tmp_path / "ready"
     marker.write_text("ready\n")
@@ -157,12 +158,16 @@ def test_inference_health_requires_marker_reranker_pid_and_one_endpoint(
 
 def test_warmup_uses_only_reranker_and_creates_marker_last(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     marker = tmp_path / "ready"
     requests: list[tuple[str, dict[str, object] | None]] = []
 
-    def fake_json_request(url: str, payload=None, timeout=5):
+    def fake_json_request(
+        url: str,
+        payload: dict[str, object] | None = None,
+        timeout: int = 5,
+    ) -> dict[str, object]:
         requests.append((url, payload))
         assert not marker.exists()
         if url.endswith("/v1/rerank"):

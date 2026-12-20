@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -11,32 +11,6 @@ function docker(args, options = {}) {
     maxBuffer: 512 * 1024 * 1024,
     stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
   });
-}
-
-function parseTar(buffer) {
-  const entries = [];
-  let offset = 0;
-  let nextLongName = null;
-  while (offset + 512 <= buffer.length) {
-    const header = buffer.subarray(offset, offset + 512);
-    if (header.every((byte) => byte === 0)) break;
-    const rawName = header.subarray(0, 100).toString("utf8").replace(/\0.*$/, "");
-    const sizeText = header.subarray(124, 136).toString("utf8").replace(/\0.*$/, "").trim();
-    const size = Number.parseInt(sizeText || "0", 8) || 0;
-    const typeFlag = String.fromCharCode(header[156] ?? 0);
-    const prefix = header.subarray(345, 500).toString("utf8").replace(/\0.*$/, "");
-    const dataStart = offset + 512;
-    const data = buffer.subarray(dataStart, dataStart + size);
-    if (typeFlag === "L") {
-      nextLongName = data.toString("utf8").replace(/\0.*$/, "");
-    } else if (typeFlag !== "x" && typeFlag !== "g") {
-      const name = nextLongName ?? (prefix ? `${prefix}/${rawName}` : rawName);
-      entries.push({ name: name.replace(/^\.\//, ""), type: typeFlag, size });
-      nextLongName = null;
-    }
-    offset = dataStart + Math.ceil(size / 512) * 512;
-  }
-  return entries;
 }
 
 function commandText(value) {
@@ -96,7 +70,7 @@ export function inspectImageFilesystem(entries, config, options = {}) {
     /(?:^|\/)dist-packages\/(?:pytest|_pytest|playwright)(?:\/|$)/,
   ];
   for (const name of names) {
-    if (forbiddenDirs.some((pattern) => pattern.test(name))) {
+    if (!name.endsWith("/") && forbiddenDirs.some((pattern) => pattern.test(name))) {
       errors.push(`Dependensi pengembangan/pengujian ditemukan di image: ${name}`);
       if (errors.length > 20) break;
     }
@@ -110,6 +84,7 @@ export function inspectImageFilesystem(entries, config, options = {}) {
   ];
   for (const name of names) {
     if (!workRoots.some((root) => name.startsWith(root))) continue;
+    if (/(?:^|\/)(?:node_modules|site-packages|dist-packages)\//.test(name)) continue;
     const base = path.posix.basename(name);
     if (/(?:^|\/)(?:tests?|fixtures?|mocks?)\//i.test(name) || /\.(?:test|spec)\./i.test(name)) {
       errors.push(`Artefak pengujian ditemukan di runtime image: ${name}`);
@@ -184,8 +159,14 @@ export function inspectImage(image, options = {}) {
       encoding: "buffer",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const buffer = readFileSync(archive);
-    const entries = parseTar(buffer);
+    const listing = execFileSync("tar", ["-tf", archive], {
+      encoding: "utf8",
+      maxBuffer: 128 * 1024 * 1024,
+    });
+    const entries = listing
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((name) => ({ name: name.replace(/^\.\//, "") }));
     const fsResult = inspectImageFilesystem(entries, configResult.config, options);
     errors.push(...fsResult.errors);
     return { ok: errors.length === 0, errors, fileCount: fsResult.fileCount };

@@ -252,7 +252,7 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
   ensure("format:check", ["prettier --check"]);
   ensure("lint:python", ["--ignore-noqa"]);
   ensure("format:check:python", ["ruff format --check"]);
-  ensure("lint:sql", ["--disable-noqa"]);
+  ensure("lint:sql", ["scripts/ci/lint-sql.mjs"]);
   ensure("lint:docker", ["scripts/lint-dockerfiles.mjs"]);
   for (const [key, before] of Object.entries(baseManifest?.scripts ?? {})) {
     if (typeof before !== "string") continue;
@@ -355,6 +355,10 @@ export function verifyToolConfigs(files, readFile, baseFiles = new Set()) {
       errors.push("Hadolint wajib memakai failure-threshold style");
     }
   }
+  if (exists("scripts/ci/lint-sql.mjs")) {
+    const content = readFile("scripts/ci/lint-sql.mjs") ?? "";
+    if (!content.includes("--disable-noqa")) errors.push("SQLFluff wajib menolak noqa");
+  } else if (baseFiles.has("scripts/ci/lint-sql.mjs")) errors.push("Pemeriksa SQL dihapus");
   if (exists("scripts/lint-dockerfiles.mjs")) {
     const content = readFile("scripts/lint-dockerfiles.mjs") ?? "";
     for (const fragment of ["--disable-ignore-pragma", "--failure-threshold", '"style"']) {

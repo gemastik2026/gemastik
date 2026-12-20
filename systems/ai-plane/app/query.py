@@ -1,27 +1,31 @@
 import asyncio
 import hashlib
+import logging
 import re
 from collections.abc import AsyncIterator
 from pathlib import Path
+
+from lightrag import LightRAG, QueryParam
+from pydantic import BaseModel
 
 from app.contracts import (
     DoneEvent,
     QueryRequest,
     Reference,
     ReferenceEvent,
+    RetrievedChunk,
     RetrieveRequest,
     RetrieveResponse,
-    RetrievedChunk,
     StreamErrorEvent,
     TokenEvent,
 )
 from app.errors import DependencyFailure
-from lightrag import QueryParam
 
 OPAQUE_FILE = re.compile(r"^(?P<key>[a-f0-9]{64})\.(pdf|txt|md|html)$")
+logger = logging.getLogger("uvicorn.error")
 
 
-def ndjson(event) -> str:
+def ndjson(event: BaseModel) -> str:
     return event.model_dump_json(by_alias=True) + "\n"
 
 
@@ -57,7 +61,7 @@ class RetrieveService:
     def __init__(self, timeout_seconds: int) -> None:
         self.timeout_seconds = timeout_seconds
 
-    async def retrieve(self, rag, request: RetrieveRequest) -> RetrieveResponse:
+    async def retrieve(self, rag: LightRAG, request: RetrieveRequest) -> RetrieveResponse:
         async with asyncio.timeout(self.timeout_seconds):
             result = await rag.aquery_data(
                 request.query,
@@ -101,8 +105,8 @@ class RetrieveService:
                 naive_chunks = naive_data.get("chunks") if isinstance(naive_data, dict) else None
                 if isinstance(naive_chunks, list):
                     raw_chunks = list(raw_chunks) + naive_chunks
-            except Exception:
-                pass
+            except Exception as error:
+                logger.debug("naive_query_fallback_failed: %s", type(error).__name__)
 
         chunks: list[RetrievedChunk] = []
         seen: set[tuple[str, str]] = set()
@@ -120,7 +124,7 @@ class RetrieveService:
                 continue
             chunk_id = str(item.get("chunk_id") or "")
             if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", chunk_id):
-                chunk_id = hashlib.sha256(f"{document_key}:{text}".encode("utf-8")).hexdigest()[:40]
+                chunk_id = hashlib.sha256(f"{document_key}:{text}".encode()).hexdigest()[:40]
             key = (document_key, chunk_id)
             if key in seen:
                 dropped += 1
@@ -141,7 +145,7 @@ class QueryService:
     def __init__(self, timeout_seconds: int) -> None:
         self.timeout_seconds = timeout_seconds
 
-    async def stream(self, rag, request: QueryRequest) -> AsyncIterator[str]:
+    async def stream(self, rag: LightRAG, request: QueryRequest) -> AsyncIterator[str]:
         references_sent = False
         try:
             async with asyncio.timeout(self.timeout_seconds):

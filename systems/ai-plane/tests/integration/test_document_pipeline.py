@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from app.config import Settings
 from app.admission import AdmissionController
+from app.config import Settings
 from app.contracts import DocumentMetadata
 from app.documents import DocumentService
 from app.instances import WorkspaceCache
@@ -21,7 +21,7 @@ FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 
 
 @pytest.mark.asyncio
-async def test_text_and_pdf_reach_processed_and_delete(tmp_path):
+async def test_text_and_pdf_reach_processed_and_delete(tmp_path: Path) -> None:
     settings = Settings()
     cache = WorkspaceCache(
         settings.workspace_cache_limit,
@@ -60,7 +60,7 @@ async def test_text_and_pdf_reach_processed_and_delete(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_docx_format_pipeline(tmp_path):
+async def test_docx_format_pipeline(tmp_path: Path) -> None:
     settings = Settings()
     cache = WorkspaceCache(
         settings.workspace_cache_limit,

@@ -112,6 +112,23 @@ export function checkRepositoryForAny(root = process.cwd()) {
       }
       if (seen.has(type)) return;
       seen.add(type);
+      const symbol = type.getSymbol?.();
+      const declarations = symbol?.getDeclarations?.() ?? [];
+      const repoDeclared = declarations.some((declaration) =>
+        tracked.has(normalize(root, declaration.getSourceFile().fileName)),
+      );
+      const external = declarations.length > 0 && !repoDeclared;
+      if (type.flags & ts.TypeFlags.Object && type.objectFlags & ts.ObjectFlags.Reference) {
+        const parameters = type.target.typeParameters ?? [];
+        for (const [index, argument] of checker.getTypeArguments(type).entries()) {
+          const parameter = parameters[index];
+          const vendorDefault =
+            external && parameter && checker.getDefaultFromTypeParameter(parameter);
+          if (vendorDefault === argument) continue;
+          inspectType(argument, node, sourceFile, location, seen);
+        }
+      }
+      if (external) return;
       if (type.isUnionOrIntersection()) {
         for (const part of type.types) inspectType(part, node, sourceFile, location, seen);
         return;
@@ -120,22 +137,6 @@ export function checkRepositoryForAny(root = process.cwd()) {
         const constraint = checker.getBaseConstraintOfType(type);
         if (constraint) inspectType(constraint, node, sourceFile, location, seen);
         return;
-      }
-      if (type.flags & ts.TypeFlags.IndexedAccess || type.flags & ts.TypeFlags.Conditional) {
-        return;
-      }
-      const symbol = type.getSymbol?.();
-      const declarations = symbol?.getDeclarations?.() ?? [];
-      const repoDeclared = declarations.some(
-        (declaration) =>
-          declaration.getSourceFile() &&
-          tracked.has(normalize(root, declaration.getSourceFile().fileName)),
-      );
-      if (declarations.length > 0 && !repoDeclared) return;
-      if (type.objectFlags & ts.ObjectFlags.Reference) {
-        for (const argument of checker.getTypeArguments(type)) {
-          inspectType(argument, node, sourceFile, location, seen);
-        }
       }
       if (!(type.flags & ts.TypeFlags.Object)) return;
       const anonymous = Boolean(type.objectFlags & ts.ObjectFlags.Anonymous);

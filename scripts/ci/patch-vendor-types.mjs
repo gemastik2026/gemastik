@@ -15,9 +15,11 @@ function inspectNodeModules(nodeModules) {
   for (const name of readdirSync(openai)) {
     const packageDir = path.join(openai, name);
     candidates.add(path.join(packageDir, "dist", "result.d.ts"));
+    candidates.add(path.join(packageDir, "dist", "openaiClient.d.ts"));
     const nested = path.join(packageDir, "node_modules", "@openai");
     if (!existsSync(nested)) continue;
     for (const nestedName of readdirSync(nested)) {
+      candidates.add(path.join(nested, nestedName, "dist", "openaiClient.d.ts"));
       candidates.add(path.join(nested, nestedName, "dist", "result.d.ts"));
     }
   }
@@ -28,10 +30,15 @@ let patched = 0;
 for (const file of candidates) {
   if (!existsSync(file)) continue;
   const content = readFileSync(file, "utf8");
-  const next = content.replaceAll(
-    "agentToolInvocation?: AgentToolInvocation;",
-    "agentToolInvocation?: AgentToolInvocation | undefined;",
-  );
+  const next = content
+    .replaceAll(
+      "agentToolInvocation?: AgentToolInvocation;",
+      "agentToolInvocation?: AgentToolInvocation | undefined;",
+    )
+    .replaceAll(
+      "import('openai/index.mjs')",
+      `import('openai/index.mjs', { with: { "resolution-mode": "import" } })`,
+    );
   if (next !== content) {
     writeFileSync(file, next);
     patched += 1;

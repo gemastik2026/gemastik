@@ -1,8 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { collectSuiteTests, validateVitestReportFile } from "./ci/test-inventory.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const container = "quality-pg-" + randomUUID();
@@ -11,6 +14,32 @@ const token = randomBytes(24).toString("hex");
 const integrationToken = randomBytes(24).toString("hex");
 const api = resolve(root, "systems/platform/api");
 const mcp = resolve(root, "systems/ppid/mcp-server");
+const cliArgs = process.argv.slice(2);
+let reportFile = null;
+let tempReportDir = null;
+for (let index = 0; index < cliArgs.length; index += 1) {
+  const arg = cliArgs[index];
+  if (arg === "--outputFile") {
+    const value = cliArgs[index + 1];
+    if (value) reportFile = value;
+    index += 1;
+  } else if (arg.startsWith("--outputFile=")) {
+    reportFile = arg.slice("--outputFile=".length);
+  }
+}
+if (!reportFile) {
+  tempReportDir = mkdtempSync(resolve(tmpdir(), "platform-db-report-"));
+  reportFile = resolve(tempReportDir, "vitest-report.json");
+} else {
+  reportFile = resolve(api, reportFile);
+}
+const reporterArgs = [];
+if (!cliArgs.some((arg) => arg === "--reporter" || arg.startsWith("--reporter="))) {
+  reporterArgs.push("--reporter=json");
+}
+if (!cliArgs.some((arg) => arg === "--outputFile" || arg.startsWith("--outputFile="))) {
+  reporterArgs.push(`--outputFile=${reportFile}`);
+}
 
 function docker(args) {
   return execFileSync("docker", args, { encoding: "utf8" }).trim();
@@ -111,14 +140,29 @@ try {
   runNode(tsx, ["test/seed-integration-catalog.ts"], api, env);
   runNode(
     "node_modules/vitest/vitest.mjs",
-    ["run", "--config", "vitest.integration.config.ts", "--maxWorkers=1", "test/integration"],
+    [
+      "run",
+      "--config",
+      "vitest.integration.config.ts",
+      "--maxWorkers=1",
+      ...reporterArgs,
+      ...cliArgs,
+      "test/integration",
+    ],
     api,
     {
       ...env,
       NODE_ENV: "test",
     },
   );
+  const expected = collectSuiteTests(root, "systems/platform/api", "test:integration", "WORKTREE");
+  const validation = validateVitestReportFile(reportFile, expected, root);
+  if (!validation.ok) {
+    for (const violation of validation.violations) console.error(violation);
+    throw new Error("Validasi laporan Vitest integrasi Platform gagal");
+  }
 } finally {
   server?.kill();
   if (started) docker(["stop", container]);
+  if (tempReportDir) rmSync(tempReportDir, { recursive: true, force: true });
 }

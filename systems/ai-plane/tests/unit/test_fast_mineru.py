@@ -9,7 +9,9 @@ from app.fast_mineru import FastMinerUClient
 
 
 @pytest.mark.asyncio
-async def test_fast_mineru_uses_pipeline_backend_and_extracts_markdown(tmp_path: Path):
+async def test_fast_mineru_uses_pipeline_backend_and_extracts_markdown(
+    tmp_path: Path,
+) -> None:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
         archive.writestr(

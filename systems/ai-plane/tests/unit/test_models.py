@@ -71,7 +71,9 @@ def test_storage_workspace_name_is_stable_and_age_safe() -> None:
         [[0.0] * 1024, [0.0] * 1024],
     ],
 )
-def test_embedding_validation_rejects_wrong_shape_or_non_finite(payload) -> None:
+def test_embedding_validation_rejects_wrong_shape_or_non_finite(
+    payload: list[list[float]],
+) -> None:
     with pytest.raises(DependencyFailure, match="EMBEDDING_INVALID"):
         validate_embeddings(payload, expected_count=1)
 
@@ -88,7 +90,7 @@ def test_embedding_validation_returns_finite_float32_matrix() -> None:
 async def test_ollama_role_owns_the_host_argument(monkeypatch: pytest.MonkeyPatch) -> None:
     received: dict[str, object] = {}
 
-    async def fake_model(*_args, **kwargs):
+    async def fake_model(*_args: object, **kwargs: object) -> str:
         received.update(kwargs)
         return "ok"
 

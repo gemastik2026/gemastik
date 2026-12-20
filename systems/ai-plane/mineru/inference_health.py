@@ -30,7 +30,7 @@ def healthy() -> bool:
             with urllib.request.urlopen(endpoint, timeout=2) as response:
                 if response.status != 200:
                     return False
-        except Exception:
+        except (OSError, ValueError):
             return False
     return True
 

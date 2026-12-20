@@ -123,12 +123,10 @@ async function effective(root, workspace, files, requireInlineConfig) {
 function verifyAbsoluteEslint(workspace, candidate) {
   const errors = [];
   const review = [];
-  for (const file of [
-    "src/main.ts",
-    "src/main.test.ts",
-    "tests/main.ts",
-    "tests/fixtures/demo.ts",
-  ]) {
+  const typedFiles = Object.keys(candidate.entries).filter(
+    (file) => /\.[cm]?tsx?$/.test(file) && file !== "dist/main.ts",
+  );
+  for (const file of typedFiles) {
     const config = candidate.entries[file];
     if (!config) {
       errors.push(`Konfigurasi ESLint tidak tersedia untuk ${workspace}/${file}`);
@@ -145,7 +143,7 @@ function verifyAbsoluteEslint(workspace, candidate) {
     }
   }
   if (NEST_WORKSPACES.has(workspace)) {
-    for (const file of ["src/main.ts", "src/main.test.ts"]) {
+    for (const file of typedFiles.filter((file) => file.endsWith(".ts"))) {
       const config = candidate.entries[file];
       if (!config) continue;
       for (const rule of NEST_RULE_PROBES) {
@@ -160,13 +158,15 @@ function verifyAbsoluteEslint(workspace, candidate) {
         errors.push(`Plugin NestJS tidak aktif untuk ${workspace}/${file}`);
       }
     }
-    const moduleConfig = candidate.entries["src/demo.module.ts"];
-    if (moduleConfig) {
-      if (severity(moduleConfig["@typescript-eslint/no-extraneous-class"]) !== 2) {
-        errors.push(`Aturan no-extraneous-class bukan error untuk berkas modul ${workspace}`);
-      }
-      if (severity(moduleConfig["local/require-nest-module-decorator"]) !== 2) {
-        errors.push(`Pemeriksaan dekorator modul tidak aktif untuk ${workspace}`);
+    for (const file of typedFiles.filter((file) => file.endsWith(".module.ts"))) {
+      const moduleConfig = candidate.entries[file];
+      if (moduleConfig) {
+        if (severity(moduleConfig["@typescript-eslint/no-extraneous-class"]) !== 2) {
+          errors.push(`Aturan no-extraneous-class bukan error untuk berkas modul ${workspace}`);
+        }
+        if (severity(moduleConfig["local/require-nest-module-decorator"]) !== 2) {
+          errors.push(`Pemeriksaan dekorator modul tidak aktif untuk ${workspace}/${file}`);
+        }
       }
     }
   }

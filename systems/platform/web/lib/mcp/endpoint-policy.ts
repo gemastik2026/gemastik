@@ -144,7 +144,7 @@ export async function prepareMcpEndpoint(
       return fail("MCP_REDIRECT_FORBIDDEN", "MCP transport left the approved endpoint");
     const response = await fetchWithAgent(
       requestUrl,
-      { ...requiredValue(init), redirect: "manual" },
+      { ...(init ?? {}), redirect: "manual" },
       dispatcher,
     );
     if (response.status >= 300 && response.status < 400) {
@@ -159,9 +159,4 @@ export async function validateMcpEndpoint(raw: string, options: McpEndpointOptio
   const prepared = await prepareMcpEndpoint(raw, options);
   await prepared.close();
   return prepared.endpoint;
-}
-
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
 }

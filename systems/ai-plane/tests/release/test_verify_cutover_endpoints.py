@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from release.preflight import check_http_health
 
 
-def test_check_http_health_success():
+def test_check_http_health_success() -> None:
     mock_response = MagicMock()
     mock_response.status = 200
     mock_response.read.return_value = b'{"status":"ok"}'
@@ -19,7 +19,7 @@ def test_check_http_health_success():
         assert res["code"] == "LIGHTRAG_ADAPTER_HEALTH"
 
 
-def test_check_http_health_failure():
+def test_check_http_health_failure() -> None:
     with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("Connection refused")):
         res = check_http_health("http://127.0.0.1:9621/health", "LIGHTRAG_ADAPTER")
         assert res["status"] == "FAIL"
