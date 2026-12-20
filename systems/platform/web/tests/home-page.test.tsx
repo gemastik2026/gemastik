@@ -37,6 +37,8 @@ vi.mock("@/components/gov-agent/client", () => ({
       state: "active" as const,
       messages: [],
       prompt: null,
+      activeService: null,
+      mcpApp: null,
     };
     dispatch({ type: "connected", conversation });
   }),

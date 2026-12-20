@@ -13,6 +13,7 @@ const tenantActor = {
       institutionId: "guard-institution",
       institutionSlug: "ppid",
       institutionName: "PPID",
+      institutionLogoUrl: "",
       institutionStatus: "active" as const,
       membershipStatus: "active" as const,
       role: "institution_admin",

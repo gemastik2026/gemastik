@@ -89,6 +89,7 @@ async function startMcpServer(port?: number) {
 
 function makeConnection(endpoint: string, id = "test-1"): McpConnectionSecret {
   return {
+    ownerScope: "institution",
     id,
     institutionId: "test-inst",
     endpoint,

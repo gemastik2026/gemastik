@@ -280,6 +280,8 @@ describe("interactive service form", () => {
               },
             ],
             prompt: null,
+            activeService: null,
+            mcpApp: null,
           },
         }}
         form={formRuntime}
