@@ -46,7 +46,7 @@ function databaseSsl(): false | { rejectUnauthorized: false } {
   return value === "true" || value === "1" ? { rejectUnauthorized: false } : false;
 }
 
-export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
+function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
   const base: DataSourceOptions = {
     type: "postgres",
     url: envDatabaseUrl(),

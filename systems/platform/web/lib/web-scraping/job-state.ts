@@ -7,6 +7,43 @@ import type {
   ScrapeResultSummary,
 } from "./job-types";
 
+const CANCEL: ScrapeJobAction[] = ["cancel"];
+const REVIEW_OR_FAIL: ScrapeJobAction[] = ["review", "fail"];
+const RETRY_OR_DELETE: ScrapeJobAction[] = ["retry", "delete"];
+const NONE: ScrapeJobAction[] = [];
+const OPEN_KNOWLEDGE_ITEMS: ScrapeJobAction[] = ["open_knowledge_items"];
+
+for (const actions of [CANCEL, REVIEW_OR_FAIL, RETRY_OR_DELETE, NONE, OPEN_KNOWLEDGE_ITEMS]) {
+  Object.freeze(actions);
+}
+
+export function allowedActionsForJob(state: ScrapeJobState): ScrapeJobAction[] {
+  switch (state) {
+    case "queued":
+    case "scraping":
+    case "retrying":
+      return CANCEL;
+    case "needs_review":
+      return REVIEW_OR_FAIL;
+    case "failed":
+    case "cancelled":
+      return RETRY_OR_DELETE;
+    case "indexing":
+    case "purging":
+      return NONE;
+    case "completed":
+      return OPEN_KNOWLEDGE_ITEMS;
+  }
+}
+
+export function selectRetryTargets(results: ScrapeResultSummary[]): ScrapeResultSummary[] {
+  return results.filter(
+    (result) =>
+      (result.kind === "content" && result.state === "failed") ||
+      (result.kind === "discovery" && result.state === "discovered"),
+  );
+}
+
 export const JOB_TRANSITIONS: Record<ScrapeJobState, readonly ScrapeJobState[]> = {
   queued: ["scraping", "cancelled"],
   scraping: ["needs_review", "failed", "cancelled", "purging"],
@@ -63,41 +100,4 @@ export function derivePurgeEligibility(input: {
     return { eligible: false, reason: "Content results are not terminal." };
   }
   return { eligible: true, reason: null };
-}
-
-const CANCEL: ScrapeJobAction[] = ["cancel"];
-const REVIEW_OR_FAIL: ScrapeJobAction[] = ["review", "fail"];
-const RETRY_OR_DELETE: ScrapeJobAction[] = ["retry", "delete"];
-const NONE: ScrapeJobAction[] = [];
-const OPEN_KNOWLEDGE_ITEMS: ScrapeJobAction[] = ["open_knowledge_items"];
-
-for (const actions of [CANCEL, REVIEW_OR_FAIL, RETRY_OR_DELETE, NONE, OPEN_KNOWLEDGE_ITEMS]) {
-  Object.freeze(actions);
-}
-
-export function allowedActionsForJob(state: ScrapeJobState): ScrapeJobAction[] {
-  switch (state) {
-    case "queued":
-    case "scraping":
-    case "retrying":
-      return CANCEL;
-    case "needs_review":
-      return REVIEW_OR_FAIL;
-    case "failed":
-    case "cancelled":
-      return RETRY_OR_DELETE;
-    case "indexing":
-    case "purging":
-      return NONE;
-    case "completed":
-      return OPEN_KNOWLEDGE_ITEMS;
-  }
-}
-
-export function selectRetryTargets(results: ScrapeResultSummary[]): ScrapeResultSummary[] {
-  return results.filter(
-    (result) =>
-      (result.kind === "content" && result.state === "failed") ||
-      (result.kind === "discovery" && result.state === "discovered"),
-  );
 }

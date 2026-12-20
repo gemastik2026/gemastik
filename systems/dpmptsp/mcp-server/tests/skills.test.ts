@@ -14,6 +14,11 @@ import {
   type InstitutionService,
 } from "../src/institution/skill.js";
 
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
 function mockClient(): InstitutionClient {
   return {
     ready: vi.fn().mockResolvedValue(true),
@@ -62,9 +67,9 @@ describe("DPMPTSP service skills", () => {
 
   it("keeps fields, select values, and documents equal to the API catalogue", () => {
     for (const service of SERVICE_CATALOG) {
-      const configured = DPMPTSP_CONFIG.services.find(
-        (candidate) => candidate.code === service.code,
-      ) as InstitutionService;
+      const configured: InstitutionService = requiredValue(
+        DPMPTSP_CONFIG.services.find((candidate) => candidate.code === service.code),
+      );
       expect(configured.fields.map((field) => field.key)).toEqual(
         service.fields.map((field) => field.key),
       );

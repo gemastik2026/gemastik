@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-export const opaqueKeySchema = z.string().regex(/^[a-f0-9]{64}$/);
+const opaqueKeySchema = z.string().regex(/^[a-f0-9]{64}$/);
 
-export const adapterMediaTypeSchema = z.enum([
+const adapterMediaTypeSchema = z.enum([
   "application/pdf",
   "text/plain",
   "text/markdown",
@@ -15,8 +15,6 @@ export const adapterMediaTypeSchema = z.enum([
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ]);
-export type AdapterMediaType = z.infer<typeof adapterMediaTypeSchema>;
-
 export const documentMetadataSchema = z
   .object({
     documentKey: opaqueKeySchema,
@@ -28,7 +26,7 @@ export const documentMetadataSchema = z
   .strict();
 export type DocumentMetadata = z.infer<typeof documentMetadataSchema>;
 
-export const documentStateSchema = z.enum([
+const documentStateSchema = z.enum([
   "pending",
   "processing",
   "processed",
@@ -71,8 +69,6 @@ export const documentStatusResponseSchema = z
       .optional(),
   })
   .loose();
-export type DocumentStatusResponse = z.infer<typeof documentStatusResponseSchema>;
-
 export const queryRequestSchema = z
   .object({
     query: z.string().trim().min(1).max(8_000),
@@ -80,23 +76,19 @@ export const queryRequestSchema = z
   })
   .strict();
 
-export const referenceSchema = z
+const referenceSchema = z
   .object({
     referenceId: z.string().regex(/^[1-9][0-9]{0,3}$/),
     documentKey: opaqueKeySchema,
   })
   .strict();
-export type Reference = z.infer<typeof referenceSchema>;
-
 export const retrieveRequestSchema = z
   .object({
     query: z.string().trim().min(1).max(8_000),
     limit: z.number().int().min(1).max(24).default(12),
   })
   .strict();
-export type RetrieveRequest = z.infer<typeof retrieveRequestSchema>;
-
-export const retrievedChunkSchema = z
+const retrievedChunkSchema = z
   .object({
     chunkId: z.string().min(1).max(200),
     documentKey: opaqueKeySchema,
@@ -104,8 +96,6 @@ export const retrievedChunkSchema = z
     rank: z.number().int().min(0).max(23),
   })
   .strict();
-export type RetrievedChunk = z.infer<typeof retrievedChunkSchema>;
-
 export const retrieveResponseSchema = z
   .object({
     apiVersion: z.literal("1"),
@@ -119,14 +109,14 @@ const needIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/);
 const targetAliasSchema = z.string().regex(/^[a-z0-9-]{1,40}$/);
 const evidenceIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/);
 
-export const planNeedSchema = z
+const planNeedSchema = z
   .object({
     id: needIdSchema,
     text: z.string().trim().min(1).max(600),
     status: z.enum(["answered", "partial", "conflicting", "missing", "clarify"]),
   })
   .strict();
-export const planTargetSchema = z
+const planTargetSchema = z
   .object({
     alias: targetAliasSchema,
     name: z.string().trim().min(1).max(120),
@@ -134,7 +124,7 @@ export const planTargetSchema = z
     topic: z.string().max(500).default(""),
   })
   .strict();
-export const planEvidenceSchema = z
+const planEvidenceSchema = z
   .object({
     id: evidenceIdSchema,
     needId: needIdSchema,
@@ -144,7 +134,7 @@ export const planEvidenceSchema = z
   })
   .strict();
 export type PlanEvidence = z.infer<typeof planEvidenceSchema>;
-export const planHistoryEntrySchema = z
+const planHistoryEntrySchema = z
   .object({
     needId: needIdSchema,
     target: targetAliasSchema,

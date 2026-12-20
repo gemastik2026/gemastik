@@ -9,7 +9,7 @@ export type ApiResponse<T> = {
   error: string | null;
 };
 
-export function apiInternalUrl(): string {
+function apiInternalUrl(): string {
   return (
     process.env["API_INTERNAL_URL"] ??
     process.env["NEXT_PUBLIC_API_URL"] ??
@@ -62,7 +62,9 @@ function parseSetCookie(
 }
 
 async function copySetCookies(response: Response): Promise<void> {
-  const headers = response.headers as { getSetCookie?: (() => string[]) | undefined };
+  const headers = response.headers as {
+    getSetCookie?: (() => string[]) | undefined;
+  };
   const rawSetCookie = response.headers.get("set-cookie");
   const setCookies =
     typeof headers.getSetCookie === "function"
@@ -83,7 +85,10 @@ async function copySetCookies(response: Response): Promise<void> {
 
 export async function apiServerFetch(
   path: string,
-  init: { method?: string | undefined; headers?: Record<string, string> | undefined } = {},
+  init: {
+    method?: string | undefined;
+    headers?: Record<string, string> | undefined;
+  } = {},
 ): Promise<Response> {
   const store = await cookies();
   const cookieHeader = store

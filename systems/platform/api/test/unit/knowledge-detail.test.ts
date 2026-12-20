@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate } from "../helpers/runtime";
 import { AppError } from "../../src/common/errors";
 import { KnowledgeService, type KnowledgeScope } from "../../src/knowledge/knowledge.service";
 
@@ -49,7 +50,10 @@ function sourceRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function createService(rows: Rows, readText = () => Promise.resolve(null as string | null)) {
+function createService(
+  rows: Rows,
+  readText: () => Promise<string | null> = () => Promise.resolve(null),
+) {
   const query = vi.fn((sql: string, _params?: unknown[]) =>
     Promise.resolve().then(() => {
       if (sql.includes("from public.knowledge_spaces")) return [{ id: SPACE_ID }];
@@ -63,13 +67,13 @@ function createService(rows: Rows, readText = () => Promise.resolve(null as stri
     const text = await readText();
     return Buffer.from(text ?? `content:${key}`, "utf8");
   });
-  const service = new KnowledgeService(
-    { query } as never,
+  const service = instantiate(KnowledgeService, [
+    { query },
     {
       buckets: { knowledge: "knowledge-files" },
       getObjectBytes,
-    } as never,
-  );
+    },
+  ]);
   return { service, query, getObjectBytes };
 }
 
@@ -188,13 +192,13 @@ describe("KnowledgeService.detail", () => {
         return [];
       }),
     );
-    const service = new KnowledgeService(
-      { query } as never,
+    const service = instantiate(KnowledgeService, [
+      { query },
       {
         buckets: { knowledge: "knowledge-files" },
         getObjectBytes: vi.fn(() => Promise.resolve(Buffer.from("content", "utf8"))),
-      } as never,
-    );
+      },
+    ]);
 
     const original = await service.original(workspaceScope, SOURCE_ID);
 
@@ -254,7 +258,7 @@ describe("KnowledgeService.detail", () => {
         return [];
       }),
     );
-    const service = new KnowledgeService({ query } as never, {} as never);
+    const service = instantiate(KnowledgeService, [{ query }, {}]);
 
     await service.publish({
       scope: platformScope,
@@ -278,7 +282,7 @@ describe("KnowledgeService.detail", () => {
         return [];
       }),
     );
-    const service = new KnowledgeService({ query } as never, {} as never);
+    const service = instantiate(KnowledgeService, [{ query }, {}]);
 
     await service.publish({
       scope: workspaceScope,
@@ -301,7 +305,8 @@ describe("KnowledgeService.detail", () => {
     );
 
     expect(error).toBeInstanceOf(AppError);
-    expect((error as AppError).status).toBe(404);
+    if (!(error instanceof AppError)) throw new Error("Bukan AppError");
+    expect(error.status).toBe(404);
     expect(query).not.toHaveBeenCalled();
   });
 

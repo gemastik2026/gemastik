@@ -17,7 +17,7 @@ import {
   type StoredDocument,
 } from "../documents/documents.service";
 
-export interface SafeEvent {
+interface SafeEvent {
   status: string;
   reason: string;
   created_at: string;
@@ -111,11 +111,17 @@ function requestHash(serviceCode: string, body: DraftRequestDto): string {
     sha256: document.sha256 ?? null,
   }));
   return createHash("sha256")
-    .update(canonicalJson({ service_code: serviceCode, payload: body.payload, documents }))
+    .update(
+      canonicalJson({
+        service_code: serviceCode,
+        payload: body.payload,
+        documents,
+      }),
+    )
     .digest("hex");
 }
 
-export function safeName(payload: Record<string, unknown>): string {
+function safeName(payload: Record<string, unknown>): string {
   const name = typeof payload["full_name"] === "string" ? payload["full_name"] : "Warga";
   return name ? `${name.slice(0, 1)}***` : "Warga";
 }
@@ -172,7 +178,10 @@ function safeApplication(
       ...(document["document_id"] ? { document_id: document["document_id"] } : {}),
     }));
     if (options.admin) {
-      result.admin_context = { id: options.admin.id, username: options.admin.username };
+      result.admin_context = {
+        id: options.admin.id,
+        username: options.admin.username,
+      };
     }
   }
   return result;
@@ -203,7 +212,9 @@ export class ApplicationsService {
     }
 
     const hash = requestHash(serviceCode, body);
-    const existing = await this.applications.findOne({ where: { idempotencyKey: key } });
+    const existing = await this.applications.findOne({
+      where: { idempotencyKey: key },
+    });
     if (existing) {
       if (existing.requestHash !== hash) {
         throw new HttpException("Idempotency-Key sudah dipakai untuk payload lain", 409);
@@ -257,7 +268,9 @@ export class ApplicationsService {
   async reconcile(serviceCode: string, idempotencyKey: string) {
     const key = idempotencyKey.trim();
     if (!key) throw new HttpException("idempotency_key wajib diisi", 400);
-    const application = await this.applications.findOne({ where: { idempotencyKey: key } });
+    const application = await this.applications.findOne({
+      where: { idempotencyKey: key },
+    });
     if (!application || application.serviceCode !== serviceCode) {
       return { found: false, status: "unknown", ticket_number: null };
     }
@@ -283,7 +296,13 @@ export class ApplicationsService {
         where: { ticketNumber: body.ticket_number.trim().toUpperCase() },
       });
       if (!application) {
-        return { items: [], page: 1, page_size: 1, total_items: 0, total_pages: 0 };
+        return {
+          items: [],
+          page: 1,
+          page_size: 1,
+          total_items: 0,
+          total_pages: 0,
+        };
       }
       return {
         items: [safeApplication(application, await this.applicationEvents(application.id))],
@@ -436,7 +455,9 @@ export class ApplicationsService {
       ["under_review", ["approved", "rejected"]],
     ]);
     const updated = await this.dataSource.transaction(async (manager) => {
-      const application = await manager.findOne(Application, { where: { ticketNumber: ticket } });
+      const application = await manager.findOne(Application, {
+        where: { ticketNumber: ticket },
+      });
       if (!application) throw new HttpException("Permohonan tidak ditemukan", 404);
       if (!allowed.get(application.status)?.includes(decision.status)) {
         throw new HttpException("Perubahan status tidak diperbolehkan", 409);

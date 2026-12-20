@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type FormFieldDefinition = {
+type FormFieldDefinition = {
   path: string;
   label: string;
   group: string;
@@ -15,13 +15,13 @@ export type FormFieldDefinition = {
   readOnly: boolean;
 };
 
-export type FormGroupDefinition = {
+type FormGroupDefinition = {
   id: string;
   label: string;
   description: string | null;
 };
 
-export type FormDocumentDefinition = {
+type FormDocumentDefinition = {
   fieldKey: string;
   label: string;
   group: string;
@@ -32,7 +32,7 @@ export type FormDocumentDefinition = {
   aiRead: boolean;
 };
 
-export type FormDocumentSummary = {
+type FormDocumentSummary = {
   attachmentId: string;
   displayName: string;
   detectedMime: string | null;
@@ -41,7 +41,7 @@ export type FormDocumentSummary = {
   eligible: boolean;
 };
 
-export type FormDefinition = {
+type FormDefinition = {
   schemaVersion: 1;
   serviceName: string;
   action: string;
@@ -152,7 +152,11 @@ export const formDraftViewSchema: z.ZodType<FormDraftView> = z.object({
   definition: formDefinitionSchema,
   values: z.record(z.string(), z.unknown()),
   documents: z.record(z.string(), formDocumentSummarySchema),
-  switches: z.object({ form: z.boolean(), aiHelp: z.boolean(), mcpApps: z.boolean() }),
+  switches: z.object({
+    form: z.boolean(),
+    aiHelp: z.boolean(),
+    mcpApps: z.boolean(),
+  }),
   frozen: z.boolean(),
   updatedAt: z.string(),
   expiresAt: z.string(),

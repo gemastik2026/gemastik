@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource, QueryRunner } from "typeorm";
+import { maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -59,24 +60,26 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
   });
 
   afterAll(async () => {
-    if (runner && conversationId && otherConversationId) {
-      await runner
+    const activeRunner = maybeValue(runner);
+    const source = maybeValue(dataSource);
+    if (activeRunner && conversationId && otherConversationId) {
+      await activeRunner
         .query(`delete from public.agent_attachments where conversation_id = any($1::uuid[])`, [
           [conversationId, otherConversationId],
         ])
         .catch(() => undefined);
-      await runner
+      await activeRunner
         .query(`delete from public.agent_conversations where id = any($1::uuid[])`, [
           [conversationId, otherConversationId],
         ])
         .catch(() => undefined);
     }
-    await runner?.release();
-    await dataSource?.destroy();
+    await activeRunner?.release();
+    await source?.destroy();
   });
 
   function q<T = unknown>(sql: string, params?: unknown[]): Promise<T> {
-    return runner.query(sql, params) as Promise<T>;
+    return runner.manager.query<T>(sql, params);
   }
 
   function definition() {

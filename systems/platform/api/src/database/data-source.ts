@@ -1,7 +1,7 @@
 import { DataSource, type DataSourceOptions } from "typeorm";
 import { migrations } from "./migrations/migrations";
 
-export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
+function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
   const url = process.env["DATABASE_URL"] ?? "postgres://govagent:govagent@localhost:5432/govagent";
   const ssl =
     process.env["DATABASE_SSL"] === "true" || process.env["DATABASE_SSL"] === "1"

@@ -24,7 +24,7 @@ describe("serverEnv locked generation model", () => {
   beforeEach(setValidServerEnvironment);
 
   afterEach(() => {
-    for (const name of Object.keys(process.env)) delete process.env[name];
+    for (const name of Object.keys(process.env)) Reflect.deleteProperty(process.env, name);
     Object.assign(process.env, originalEnv);
   });
 

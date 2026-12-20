@@ -75,9 +75,6 @@ export const OBJECTION_POLICY: UploadPolicy = {
   maxBytes: 10 * 1024 * 1024,
 };
 
-export const OBJECTION_KTP_POLICY = KTP_POLICY;
-export const OBJECTION_SUPPORTING_POLICY = TOR_POLICY;
-
 function safeBasename(filename: string): string {
   const basename = posix
     .basename(filename.replaceAll("\\", "/"))

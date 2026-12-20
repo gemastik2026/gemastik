@@ -148,7 +148,11 @@ describe("owner-scoped cutover", () => {
       {
         syntheticSmoke: () =>
           Promise.resolve().then(() => {
-            throw { code: "PGRST202", message: "function signature mismatch" };
+            const failure: unknown = {
+              code: "PGRST202",
+              message: "function signature mismatch",
+            };
+            throw failure;
           }),
       },
     );

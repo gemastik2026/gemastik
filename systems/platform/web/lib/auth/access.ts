@@ -14,10 +14,8 @@ import {
   type PlatformManagementActorContext,
 } from "@/lib/resources/management-context";
 
-export type { ManagementActorContext } from "@/lib/resources/management-context";
-
 export { authorizeInstitutionAdmin, authorizePlatform, authorizeWorkspace } from "./authorization";
-export type { AuthorizedInstitutionAdmin, InstitutionAdminMembership } from "./authorization";
+export type { AuthorizedInstitutionAdmin } from "./authorization";
 
 type SessionResponse = {
   user: {
@@ -121,6 +119,3 @@ export async function requireInstitutionManagementContext(
     redirect("/login?error=workspace-blocked");
   }
 }
-
-export const requirePlatformAdminManagementContext = requirePlatformManagementContext;
-export const requireInstitutionAdminManagementContext = requireInstitutionManagementContext;

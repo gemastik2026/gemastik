@@ -2,12 +2,24 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
-const compose = YAML.parse(readFileSync(resolve(process.cwd(), "../compose.yml"), "utf8")) as {
-  services: Record<string, { ports?: unknown; environment?: Record<string, unknown> | undefined }>;
-  networks?: Record<string, unknown> | undefined;
-  volumes?: Record<string, unknown> | undefined;
-};
+const composeSchema = z.object({
+  services: z.record(
+    z.string(),
+    z.object({
+      ports: z.unknown().optional(),
+      environment: z.record(z.string(), z.unknown()).optional(),
+    }),
+  ),
+  networks: z.record(z.string(), z.unknown()).optional(),
+  volumes: z.record(z.string(), z.unknown()).optional(),
+});
+
+const parsedCompose: unknown = YAML.parse(
+  readFileSync(resolve(process.cwd(), "../compose.yml"), "utf8"),
+);
+const compose = composeSchema.parse(parsedCompose);
 
 function publishedHostPorts(ports: unknown): string[] {
   const entries = Array.isArray(ports) ? ports.map(String) : [];
@@ -35,16 +47,18 @@ describe("self-hosted Firecrawl deployment", () => {
     expect(compose.networks?.["firecrawl-backend"]).toBeUndefined();
     expect(compose.networks?.["firecrawl-egress"]).toBeUndefined();
     expect(compose.volumes?.["firecrawl_postgres"]).toBeUndefined();
-    expect(requiredValue(compose.services["platform-web"]).environment!["FIRECRAWL_BASE_URL"]).toBe(
-      "${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}",
-    );
     expect(
-      requiredValue(compose.services["platform-scraping-worker"]).environment![
+      requiredValue(requiredValue(compose.services["platform-web"]).environment)[
         "FIRECRAWL_BASE_URL"
       ],
     ).toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
     expect(
-      requiredValue(compose.services["platform-knowledge-worker"]).environment![
+      requiredValue(requiredValue(compose.services["platform-scraping-worker"]).environment)[
+        "FIRECRAWL_BASE_URL"
+      ],
+    ).toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
+    expect(
+      requiredValue(requiredValue(compose.services["platform-knowledge-worker"]).environment)[
         "FIRECRAWL_BASE_URL"
       ],
     ).toBeUndefined();

@@ -4,7 +4,7 @@ import { Injectable } from "@nestjs/common";
 import { StorageService } from "../../storage/storage.service";
 import { recordOf } from "../../common/value";
 
-export type SkillResource = {
+type SkillResource = {
   path: string;
   mimeType: string;
   byteSize: number;
@@ -13,7 +13,7 @@ export type SkillResource = {
   content?: string | undefined;
 };
 
-export type SkillToolPermission = {
+type SkillToolPermission = {
   connectionId: string;
   toolName: string;
   shared: boolean;
@@ -435,7 +435,13 @@ export class SkillRuntimeLoader {
     offset: number;
     limit: number;
   }): Promise<
-    | { kind: "text"; path: string; mimeType: string; content: string; nextOffset: number | null }
+    | {
+        kind: "text";
+        path: string;
+        mimeType: string;
+        content: string;
+        nextOffset: number | null;
+      }
     | { kind: "image"; path: string; mimeType: string; dataUrl: string }
   > {
     const resource = input.entry.resources.find((candidate) => candidate.path === input.path);

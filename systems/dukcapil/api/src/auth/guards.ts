@@ -11,7 +11,7 @@ function safeEqual(provided: string, expected: string): boolean {
   return timingSafeEqual(left, right);
 }
 
-export function normalizeOrigin(value: string | undefined): string | null {
+function normalizeOrigin(value: string | undefined): string | null {
   if (!value) return null;
   try {
     const parsed = new URL(value.trim());

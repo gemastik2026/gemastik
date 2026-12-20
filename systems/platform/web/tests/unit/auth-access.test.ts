@@ -218,8 +218,9 @@ describe("requireApiInstitutionAdmin", () => {
       (error: unknown) => error,
     );
     expect(caught).toBeInstanceOf(ApiRequestError);
-    expect((caught as ApiRequestError).status).toBe(401);
-    expect((caught as ApiRequestError).code).toBe("UNAUTHENTICATED");
+    const error = requireApiRequestError(caught);
+    expect(error.status).toBe(401);
+    expect(error.code).toBe("UNAUTHENTICATED");
   });
 
   it("rejects a regular active institution member with the established 403 API authorization response", async () => {
@@ -229,8 +230,9 @@ describe("requireApiInstitutionAdmin", () => {
       (error: unknown) => error,
     );
     expect(caught).toBeInstanceOf(ApiRequestError);
-    expect((caught as ApiRequestError).status).toBe(403);
-    expect((caught as ApiRequestError).code).toBe("INSTITUTION_ADMIN_REQUIRED");
+    const error = requireApiRequestError(caught);
+    expect(error.status).toBe(403);
+    expect(error.code).toBe("INSTITUTION_ADMIN_REQUIRED");
   });
 
   it("returns the established 403 for a tenant mismatch", async () => {
@@ -240,8 +242,9 @@ describe("requireApiInstitutionAdmin", () => {
       (error: unknown) => error,
     );
     expect(caught).toBeInstanceOf(ApiRequestError);
-    expect((caught as ApiRequestError).status).toBe(403);
-    expect((caught as ApiRequestError).code).toBe("INSTITUTION_ADMIN_REQUIRED");
+    const error = requireApiRequestError(caught);
+    expect(error.status).toBe(403);
+    expect(error.code).toBe("INSTITUTION_ADMIN_REQUIRED");
   });
 
   it("resolves the authorized admin for a valid institution admin", async () => {
@@ -264,8 +267,9 @@ describe("requireApiPlatformAdmin", () => {
       (error: unknown) => error,
     );
     expect(caught).toBeInstanceOf(ApiRequestError);
-    expect((caught as ApiRequestError).status).toBe(401);
-    expect((caught as ApiRequestError).code).toBe("UNAUTHENTICATED");
+    const error = requireApiRequestError(caught);
+    expect(error.status).toBe(401);
+    expect(error.code).toBe("UNAUTHENTICATED");
   });
 
   it("rejects a verified actor without the platform role", async () => {
@@ -275,8 +279,9 @@ describe("requireApiPlatformAdmin", () => {
       (error: unknown) => error,
     );
     expect(caught).toBeInstanceOf(ApiRequestError);
-    expect((caught as ApiRequestError).status).toBe(403);
-    expect((caught as ApiRequestError).code).toBe("PLATFORM_ADMIN_REQUIRED");
+    const error = requireApiRequestError(caught);
+    expect(error.status).toBe(403);
+    expect(error.code).toBe("PLATFORM_ADMIN_REQUIRED");
   });
 
   it("returns the verified active platform admin", async () => {
@@ -291,5 +296,10 @@ describe("requireApiPlatformAdmin", () => {
 
 function requiredValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requireApiRequestError(value: unknown): ApiRequestError {
+  if (!(value instanceof ApiRequestError)) throw new Error("Error API tidak tersedia");
   return value;
 }

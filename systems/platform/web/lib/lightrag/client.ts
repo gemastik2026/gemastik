@@ -61,8 +61,6 @@ function parseMultipart(metadata: ParseJobMetadata, file: Uint8Array) {
   return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-export type { AdapterMediaType } from "./contracts";
-
 export class LightRagClient {
   constructor(
     private readonly config: ClientConfig,
@@ -286,7 +284,9 @@ export class LightRagClient {
       signal,
     );
     if (!response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
-      throw Object.assign(new Error("INVALID_CONTENT_TYPE"), { code: "INVALID_CONTENT_TYPE" });
+      throw Object.assign(new Error("INVALID_CONTENT_TYPE"), {
+        code: "INVALID_CONTENT_TYPE",
+      });
     }
     if (!response.body) throw new Error("EMPTY_STREAM");
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

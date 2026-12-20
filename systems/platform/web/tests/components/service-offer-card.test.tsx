@@ -49,7 +49,7 @@ afterEach(() => {
 function expectNoTimeInfo(card: HTMLElement) {
   expect(card.querySelector("time")).toBeNull();
   expect(card.querySelector(".review-card__expiry")).toBeNull();
-  expect(card.textContent ?? "").not.toMatch(
+  expect(card.textContent).not.toMatch(
     /\bWIB\b|\bBatas waktu\b|\bWaktu keputusan\b|\b\d{1,2}[.:]\d{2}\b/,
   );
 }

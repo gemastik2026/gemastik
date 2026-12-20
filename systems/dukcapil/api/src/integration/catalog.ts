@@ -1,4 +1,4 @@
-export interface ServiceField {
+interface ServiceField {
   key: string;
   label: string;
   type: string;
@@ -7,7 +7,7 @@ export interface ServiceField {
   options?: string[] | undefined;
 }
 
-export interface ServiceDocumentPolicy {
+interface ServiceDocumentPolicy {
   field_key: string;
   label: string;
   required: boolean;
@@ -23,7 +23,7 @@ export interface ServiceDefinition {
   documents: ServiceDocumentPolicy[];
 }
 
-export interface DraftDocument {
+interface DraftDocument {
   field_key: string;
   filename: string;
   mime_type: string;
@@ -61,8 +61,18 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
         required: true,
         pattern: "^[0-9]{16}$",
       },
-      { key: "birth_date", label: "Tanggal lahir", type: "date", required: true },
-      { key: "birth_place", label: "Tempat lahir", type: "text", required: true },
+      {
+        key: "birth_date",
+        label: "Tanggal lahir",
+        type: "date",
+        required: true,
+      },
+      {
+        key: "birth_place",
+        label: "Tempat lahir",
+        type: "text",
+        required: true,
+      },
       { key: "father_name", label: "Nama ayah", type: "text", required: true },
       { key: "mother_name", label: "Nama ibu", type: "text", required: true },
     ],
@@ -161,7 +171,12 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
         type: "textarea",
         required: true,
       },
-      { key: "reason", label: "Alasan pindah", type: "textarea", required: true },
+      {
+        key: "reason",
+        label: "Alasan pindah",
+        type: "textarea",
+        required: true,
+      },
     ],
     documents: [
       {
@@ -187,7 +202,11 @@ export function serviceDefinition(serviceCode: string): ServiceDefinition | unde
 }
 
 export function catalogSummary(): Array<Omit<ServiceDefinition, "fields" | "documents">> {
-  return SERVICE_CATALOG.map(({ code, name, description }) => ({ code, name, description }));
+  return SERVICE_CATALOG.map(({ code, name, description }) => ({
+    code,
+    name,
+    description,
+  }));
 }
 
 export function validateDraft(serviceCode: string, draft: DraftPayload): DraftValidation {

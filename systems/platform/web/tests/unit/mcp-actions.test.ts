@@ -1,11 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { requiredValue } from "../helpers/http";
+
+type TestToolInput = {
+  connectionId: string;
+  toolId: string;
+  input: Record<string, unknown>;
+  idempotencyKey?: string | undefined;
+};
 
 const mocks = vi.hoisted(() => ({
   requireInstitutionManagementContext: vi.fn(),
   saveConnection: vi.fn(),
   checkConnection: vi.fn(),
   discoverConnectionTools: vi.fn(),
-  testTool: vi.fn(),
+  testTool: vi.fn<(context: unknown, input: TestToolInput) => Promise<unknown>>(),
   revalidatePath: vi.fn(),
 }));
 
@@ -117,15 +125,16 @@ describe("MCP server actions", () => {
     await testToolAction("ppid", { connectionId, toolId, input: {} });
 
     expect(mocks.requireInstitutionManagementContext).toHaveBeenCalledWith("ppid");
-    expect(mocks.testTool).toHaveBeenCalledWith(
-      { management },
-      {
-        connectionId,
-        toolId,
-        input: {},
-        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
-      },
-    );
+    expect(mocks.testTool).toHaveBeenCalledTimes(1);
+    const [context, payload] = requiredValue(mocks.testTool.mock.calls[0]);
+    expect(context).toEqual({ management });
+    expect(payload).toEqual({
+      connectionId,
+      toolId,
+      input: {},
+      idempotencyKey: requiredValue(payload.idempotencyKey),
+    });
+    expect(payload.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
   it("reuses an explicit schema-valid UUID for reference-adapter replay testing", async () => {

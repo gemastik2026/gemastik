@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-export const QUALITY_TOOL_PACKAGES = [
+const QUALITY_TOOL_PACKAGES = [
   "@darraghor/eslint-plugin-nestjs-typed",
   "@eslint/js",
   "@typescript-eslint/parser",
@@ -63,7 +63,11 @@ const TEST_FILE =
   /(?:^|\/)(?:[^/]+\.(?:test|spec)\.[cm]?[jt]sx?|[^/]+_test\.py|test_[^/]+\.py|[^/]+\.bats)$/i;
 
 function exec(root, args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }
 
 function showJson(root, revision, file) {
@@ -86,7 +90,11 @@ function manifestChangeClassification(root, base, candidate, file) {
   const before = showJson(root, base, file);
   const after = showJson(root, candidate, file);
   if (!before || !after)
-    return { ciControl: true, broadImpact: true, reasons: ["manifest ditambah atau dihapus"] };
+    return {
+      ciControl: true,
+      broadImpact: true,
+      reasons: ["manifest ditambah atau dihapus"],
+    };
   const reasons = [];
   let ciControl = false;
   let broadImpact = false;
@@ -197,7 +205,7 @@ export function isTestFile(file) {
   return TEST_FILE.test(file);
 }
 
-export function isTestDataFixture(file) {
+function isTestDataFixture(file) {
   return TEST_DATA_FIXTURE.test(file);
 }
 
@@ -207,7 +215,7 @@ export function isSharedTestHelper(file) {
   return SHARED_TEST_HELPER_PATTERNS.some((pattern) => pattern.test(file));
 }
 
-export function isCiControlPath(file) {
+function isCiControlPath(file) {
   if (file.startsWith(".github/workflows/")) return true;
   if (file === ".github/CODEOWNERS") return true;
   if (file.startsWith(".github/ci/")) return true;
@@ -221,7 +229,7 @@ export function isCiControlPath(file) {
   return false;
 }
 
-export function isBroadImpactPath(file) {
+function isBroadImpactPath(file) {
   if (file === "compose.yml" || file === "compose.dev.yml") return true;
   if (BROAD_CONFIG_PATTERNS.some((pattern) => pattern.test(file))) return true;
   if (file === "package.json" || file === "package-lock.json") return true;
@@ -230,11 +238,7 @@ export function isBroadImpactPath(file) {
   return false;
 }
 
-export function isProtectedQualityInput(file) {
-  return isCiControlPath(file) || isBroadImpactPath(file);
-}
-
-export function classifyPath(file) {
+function classifyPath(file) {
   if (isCiControlPath(file)) {
     return {
       category: "ci-control",
@@ -244,15 +248,30 @@ export function classifyPath(file) {
     };
   }
   if (isBroadImpactPath(file)) {
-    return { category: "broad-impact", broadImpact: true, requiresTag: false, requiresOwner: true };
+    return {
+      category: "broad-impact",
+      broadImpact: true,
+      requiresTag: false,
+      requiresOwner: true,
+    };
   }
   if (isTestFile(file) || isTestDataFixture(file)) {
-    return { category: "routine", broadImpact: false, requiresTag: false, requiresOwner: false };
+    return {
+      category: "routine",
+      broadImpact: false,
+      requiresTag: false,
+      requiresOwner: false,
+    };
   }
-  return { category: "routine", broadImpact: false, requiresTag: false, requiresOwner: false };
+  return {
+    category: "routine",
+    broadImpact: false,
+    requiresTag: false,
+    requiresOwner: false,
+  };
 }
 
-export function readChangeDetails(root, base, candidate, files) {
+function readChangeDetails(root, base, candidate, files) {
   return files.map(({ status, file }) => {
     if (file === "package.json" || file === "package-lock.json" || file.endsWith("/package.json")) {
       const manifest = manifestChangeClassification(root, base, candidate, file);

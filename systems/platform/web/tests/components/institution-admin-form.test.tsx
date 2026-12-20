@@ -2,7 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createInstitutionAdmin } = vi.hoisted(() => ({ createInstitutionAdmin: vi.fn() }));
+type ActionResult = { ok: true } | { ok: false; error: string };
+
+const { createInstitutionAdmin } = vi.hoisted(() => ({
+  createInstitutionAdmin: vi.fn<(formData: FormData) => Promise<ActionResult>>(),
+}));
 
 vi.mock("@/app/(management)/platform/actions", () => ({ createInstitutionAdmin }));
 
@@ -33,7 +37,7 @@ describe("InstitutionAdminForm", () => {
     await user.click(screen.getByRole("button", { name: "Tambah admin" }));
 
     expect(createInstitutionAdmin).toHaveBeenCalledOnce();
-    const data = requiredValue(createInstitutionAdmin.mock.calls[0])[0] as FormData;
+    const data = requiredValue(createInstitutionAdmin.mock.calls[0])[0];
     expect(data.get("institutionId")).toBe(institutionId);
     expect(data.get("displayName")).toBe("Siti Rahma");
     expect(data.get("email")).toBe("siti.rahma@example.go.id");

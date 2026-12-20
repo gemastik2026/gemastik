@@ -1,12 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { type AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
 
+function listeningPort(server: Server): string {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Server tidak memiliki port");
+  }
+  return String(address.port);
+}
+
+async function responseJson(response: Response): Promise<unknown> {
+  return z.unknown().parse(JSON.parse(await response.text()));
+}
+
 describe("createPpidMcpRuntime", () => {
   const logger = createLogger("error");
   const token = "x".repeat(32);
+  const greeting = { type: "text", text: "hello" } satisfies { type: "text"; text: string };
 
   function createRuntime(overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {}) {
     return createPpidMcpRuntime({
@@ -14,7 +28,7 @@ describe("createPpidMcpRuntime", () => {
         Promise.resolve().then(() => {
           const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
           server.registerTool("greet", { description: "A greeting tool" }, () => ({
-            content: [{ type: "text" as const, text: "hello" }],
+            content: [greeting],
           }));
           return server;
         }),
@@ -30,12 +44,12 @@ describe("createPpidMcpRuntime", () => {
   it("serves healthz", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/healthz`);
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = z.object({ status: z.string() }).parse(await responseJson(res));
       expect(body).toEqual({ status: "ok" });
     } finally {
       await runtime.close();
@@ -45,12 +59,12 @@ describe("createPpidMcpRuntime", () => {
   it("serves readyz when upstream is ready", async () => {
     const runtime = createRuntime({ readiness: () => Promise.resolve(true) });
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/readyz`);
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = z.object({ status: z.string() }).parse(await responseJson(res));
       expect(body).toEqual({ status: "ready" });
     } finally {
       await runtime.close();
@@ -60,12 +74,12 @@ describe("createPpidMcpRuntime", () => {
   it("serves readyz 503 when upstream is unavailable", async () => {
     const runtime = createRuntime({ readiness: () => Promise.resolve(false) });
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/readyz`);
       expect(res.status).toBe(503);
-      const body = await res.json();
+      const body = z.object({ status: z.string() }).parse(await responseJson(res));
       expect(body).toEqual({ status: "unavailable" });
     } finally {
       await runtime.close();
@@ -75,7 +89,7 @@ describe("createPpidMcpRuntime", () => {
   it("keeps liveness healthy while readiness reports upstream unavailable", async () => {
     const runtime = createRuntime({ readiness: () => Promise.resolve(false) });
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       await expect(fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.status)).resolves.toBe(
@@ -92,7 +106,7 @@ describe("createPpidMcpRuntime", () => {
   it("returns 401 for unauthenticated mcp request", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -109,7 +123,7 @@ describe("createPpidMcpRuntime", () => {
   it("accepts valid auth token on mcp request", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -129,7 +143,7 @@ describe("createPpidMcpRuntime", () => {
   it("returns 404 for unknown mcp subpath", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp/unknown`, {
@@ -149,7 +163,7 @@ describe("createPpidMcpRuntime", () => {
   it("returns 400 for non-initialize first request", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -169,7 +183,7 @@ describe("createPpidMcpRuntime", () => {
   it("gracefully shuts down", async () => {
     const runtime = createRuntime();
     const httpServer = await runtime.listen(0);
-    const port = (httpServer.address() as AddressInfo).port;
+    const port = listeningPort(httpServer);
 
     const fetchPromise = fetch(`http://127.0.0.1:${port}/healthz`);
     const res = await fetchPromise;

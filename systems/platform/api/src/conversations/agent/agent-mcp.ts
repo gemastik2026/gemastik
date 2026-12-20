@@ -73,7 +73,7 @@ type SkillRow = {
   is_active: boolean;
 };
 
-export type AgentMcpSkillResource = {
+type AgentMcpSkillResource = {
   uri: string;
   path: string;
   mimeType: string;
@@ -81,7 +81,7 @@ export type AgentMcpSkillResource = {
   content: string;
 };
 
-export type AgentMcpSkill = {
+type AgentMcpSkill = {
   id: string;
   connectionId: string;
   connectionName: string;
@@ -139,10 +139,6 @@ export type AgentMcpConnection = {
   skills: AgentMcpSkill[];
   secret: McpConnectionSecret;
 };
-
-export function toolName(name: string): string {
-  return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
-}
 
 function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | null {
   const raw = metadata["gov.gemastik/mcpApp"];

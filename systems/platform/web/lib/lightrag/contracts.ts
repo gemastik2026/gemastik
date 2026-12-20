@@ -63,8 +63,6 @@ export const parseJobResponseSchema = z
       .nullable(),
   })
   .strict();
-export type ParseJobResponse = z.infer<typeof parseJobResponseSchema>;
-
 const canonicalMediaTypeSchema = z.enum([
   "application/pdf",
   "text/plain",
@@ -105,9 +103,7 @@ export const parseManifestSchema = z
     expiresAt: z.iso.datetime({ offset: true }),
   })
   .strict();
-export type ParseManifest = z.infer<typeof parseManifestSchema>;
-
-export const documentStateSchema = z.enum([
+const documentStateSchema = z.enum([
   "pending",
   "processing",
   "processed",
@@ -123,15 +119,13 @@ export const documentMutationResponseSchema = z
     replayed: z.boolean(),
   })
   .strict();
-export const derivativeInfoSchema = z
+const derivativeInfoSchema = z
   .object({
     mediaType: z.literal("application/pdf"),
     contentChecksum: z.string(),
     byteSize: z.number().int(),
   })
   .strict();
-export type DerivativeInfo = z.infer<typeof derivativeInfoSchema>;
-
 export const documentStatusResponseSchema = z
   .object({
     apiVersion: z.literal("1"),
@@ -168,13 +162,12 @@ export const queryRequestSchema = z
   })
   .strict();
 
-export const referenceSchema = z
+const referenceSchema = z
   .object({
     referenceId: z.string().regex(/^[1-9][0-9]{0,3}$/),
     documentKey: opaqueKeySchema,
   })
   .strict();
-export type Reference = z.infer<typeof referenceSchema>;
 export const adapterStreamEventSchema = z.discriminatedUnion("type", [
   z
     .object({

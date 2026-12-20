@@ -1,5 +1,4 @@
 export const GENERATION_MODEL = "gemma4:26b" as const;
-export type GenerationModel = typeof GENERATION_MODEL;
 export const EMBEDDING_MODEL = "bge-m3" as const;
 export const EMBEDDING_DIMENSIONS = 1024 as const;
 
@@ -18,13 +17,13 @@ export type GenerateResult = {
   completionTokens: number;
 };
 
-export type AiToolDefinition = {
+type AiToolDefinition = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
 };
 
-export type AiToolMessage = {
+type AiToolMessage = {
   role: "system" | "user" | "assistant";
   content: string;
 };
@@ -49,7 +48,11 @@ export type AiToolTurnResult = {
 };
 
 export type AiHealth =
-  | { status: "healthy"; models: string[]; dependencies: Record<string, string> }
+  | {
+      status: "healthy";
+      models: string[];
+      dependencies: Record<string, string>;
+    }
   | { status: "tunnel_unavailable"; message: string }
   | { status: "ollama_unavailable"; message: string }
   | { status: "model_missing"; missingModels: string[]; models: string[] }

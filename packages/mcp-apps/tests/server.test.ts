@@ -47,7 +47,7 @@ describe("registerUiApp", () => {
         resourceUri: "ui://ppid/form.html",
         visibility: ["model", "app"],
       });
-      expect((meta["gov.gemastik/mcpApp"] as { view: string }).view).toBe("form");
+      expect(meta["gov.gemastik/mcpApp"]).toMatchObject({ view: "form" });
       expect(meta["gov.gemastik/skillUri"]).toBe("skill://ppid/permohonan-informasi/SKILL.md");
       expect(meta["gov.gemastik/operationRole"]).toBe("read");
 

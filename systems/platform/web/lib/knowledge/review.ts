@@ -8,7 +8,6 @@ import {
   knowledgeDraftResultSchema,
   knowledgeNewVersionSchema,
   knowledgeParsePreviewSchema,
-  knowledgeRetryResultSchema,
 } from "./api-schemas";
 import { sourceIdSchema } from "./schema";
 import type { KnowledgeAuthorizationContext } from "./context";
@@ -161,20 +160,6 @@ export async function reparseKnowledgeSource(input: {
     { method: "POST", body: { contentChecksum: input.contentChecksum } },
   );
   if (!response.ok || !response.data) throw new Error("REPARSE_FAILED");
-  return response.data;
-}
-
-export async function retryKnowledgeParse(input: {
-  context: KnowledgeAuthorizationContext;
-  sourceId: string;
-}): Promise<{ jobId: string }> {
-  sourceIdSchema.parse(input.sourceId);
-  const response = await apiServerRequestData(
-    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/retry`,
-    knowledgeRetryResultSchema,
-    { method: "POST", body: {} },
-  );
-  if (!response.ok || !response.data) throw new Error("RETRY_PARSE_FAILED");
   return response.data;
 }
 

@@ -1,24 +1,3 @@
-import type {
-  Citation,
-  ConversationView,
-  PromptDescriptor,
-  TurnInput,
-} from "@/lib/gov-agent/contracts";
-
-export type { ConversationView, PromptDescriptor, TurnInput };
-
-export type GovAgentViewState = {
-  isOpen: boolean;
-  conversation: ConversationView | null;
-  draftAssistant: {
-    content: string;
-    citations: Citation[];
-  } | null;
-  toolStatuses: Record<string, string>;
-  status: "idle" | "creating" | "streaming" | "reloading" | "error";
-  error: { code: string; retryable: boolean } | null;
-};
-
 export type ClientAttachment = {
   clientId: string;
   file: File;

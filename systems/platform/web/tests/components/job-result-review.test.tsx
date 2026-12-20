@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { JobResultReview } from "@/components/web-scraping/job-result-review";
 import type { ScrapeResultSummary } from "@/lib/web-scraping/job-types";
+import { headerValue, jsonResponse, parseJsonValue, textResponse } from "../helpers/http";
 
 function makeResult(overrides: Partial<ScrapeResultSummary> = {}): ScrapeResultSummary {
   return {
@@ -55,12 +57,13 @@ function discovery(id: string, overrides: Partial<ScrapeResultSummary> = {}): Sc
 }
 
 function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<unknown>) {
-  vi.stubGlobal("fetch", vi.fn(implementation));
-  return vi.mocked(globalThis.fetch);
+  const fetchMock = vi.fn(implementation);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
+  return jsonResponse(body);
 }
 
 function stubClipboard() {
@@ -88,13 +91,7 @@ describe("JobResultReview", () => {
 
   it("previews one selected result with its safe details and stored content", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubFetch(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve("# Isi pratinjau"),
-      } as unknown as Response),
-    );
+    const fetchMock = stubFetch(() => Promise.resolve(textResponse("# Isi pratinjau")));
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
     expect(screen.queryByLabelText("Preview")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Preview Hasil satu" }));
@@ -114,11 +111,7 @@ describe("JobResultReview", () => {
       if (url.endsWith("/markdown-draft")) {
         return Promise.resolve(okResponse({ checksum: "b".repeat(64), markdown: saved }));
       }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve(original),
-      } as unknown as Response);
+      return Promise.resolve(textResponse(original));
     });
     render(
       <JobResultReview
@@ -140,10 +133,10 @@ describe("JobResultReview", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
-    const [url, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[1]);
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/results/result-1/markdown-draft");
-    expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body as string)).toEqual({
+    expect(requiredValue(init).method).toBe("PUT");
+    expect(parseJsonValue(requiredValue(init).body)).toEqual({
       markdown: saved,
       expectedChecksum: "a".repeat(64),
     });
@@ -155,13 +148,7 @@ describe("JobResultReview", () => {
 
   it("cancels an edit without saving or replacing the previewed Markdown", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubFetch(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve("# Isi asli"),
-      } as unknown as Response),
-    );
+    const fetchMock = stubFetch(() => Promise.resolve(textResponse("# Isi asli")));
     render(
       <JobResultReview
         institutionSlug="acme"
@@ -191,17 +178,9 @@ describe("JobResultReview", () => {
     const user = userEvent.setup();
     stubFetch((url) => {
       if (url.endsWith("/markdown-draft")) {
-        return Promise.resolve({
-          ok: false,
-          status: 409,
-          json: () => Promise.resolve({ error: "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT" }),
-        } as unknown as Response);
+        return Promise.resolve(jsonResponse({ error: "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT" }, 409));
       }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve("# Isi awal"),
-      } as unknown as Response);
+      return Promise.resolve(textResponse("# Isi awal"));
     });
     render(
       <JobResultReview
@@ -228,13 +207,7 @@ describe("JobResultReview", () => {
 
   it("opens the editor with the saved draft and version checksum after reload", async () => {
     const user = userEvent.setup();
-    stubFetch(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve("# Draf tersimpan"),
-      } as unknown as Response),
-    );
+    stubFetch(() => Promise.resolve(textResponse("# Draf tersimpan")));
     const checksum = "d".repeat(64);
     render(
       <JobResultReview
@@ -270,8 +243,8 @@ describe("JobResultReview", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({
+    const [, init] = requiredValue(fetchMock.mock.calls[0]);
+    expect(parseJsonValue(requiredValue(init).body)).toEqual({
       decisions: [{ resultId: "result-1", decision: "approve", checksum }],
     });
   });
@@ -295,13 +268,14 @@ describe("JobResultReview", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/review");
-    expect(init.method).toBe("POST");
-    const headers = init.headers as Record<string, string>;
-    expect(headers["idempotency-key"]).toBe("11111111-1111-4111-8111-111111111111");
-    expect(headers["origin"]).toBe(window.location.origin);
-    expect(JSON.parse(init.body as string)).toEqual({
+    expect(requiredValue(init).method).toBe("POST");
+    expect(headerValue(requiredValue(init).headers, "idempotency-key")).toBe(
+      "11111111-1111-4111-8111-111111111111",
+    );
+    expect(headerValue(requiredValue(init).headers, "origin")).toBe(window.location.origin);
+    expect(parseJsonValue(requiredValue(init).body)).toEqual({
       decisions: [
         { resultId: "result-1", decision: "approve" },
         { resultId: "result-2", decision: "approve" },
@@ -322,8 +296,8 @@ describe("JobResultReview", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({
+    const [, init] = requiredValue(fetchMock.mock.calls[0]);
+    expect(parseJsonValue(requiredValue(init).body)).toEqual({
       decisions: [{ resultId: "result-1", decision: "reject" }],
     });
   });
@@ -333,9 +307,9 @@ describe("JobResultReview", () => {
     const fetchMock = stubFetch(() => Promise.resolve(okResponse({ id: "job-1" })));
     const many = Array.from({ length: 101 }, (_, index) =>
       makeResult({
-        id: `result-${index}`,
-        title: `Hasil ${index}`,
-        description: `Deskripsi ${index}`,
+        id: `result-${String(index)}`,
+        title: `Hasil ${String(index)}`,
+        description: `Deskripsi ${String(index)}`,
       }),
     );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={many} />);
@@ -351,8 +325,11 @@ describe("JobResultReview", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string).decisions).toHaveLength(100);
+    const [, init] = requiredValue(fetchMock.mock.calls[0]);
+    expect(
+      z.object({ decisions: z.array(z.unknown()) }).parse(parseJsonValue(requiredValue(init).body))
+        .decisions,
+    ).toHaveLength(100);
   }, 30_000);
 
   it("shows per-result errors for failed results without offering review", () => {
@@ -401,11 +378,7 @@ describe("JobResultReview", () => {
   it("asks the reviewer to reload when Approve detects a newer saved version", async () => {
     const user = userEvent.setup();
     stubFetch(() =>
-      Promise.resolve({
-        ok: false,
-        status: 409,
-        json: () => Promise.resolve({ error: "WEB_SCRAPE_REVIEW_VERSION_CONFLICT" }),
-      } as unknown as Response),
+      Promise.resolve(jsonResponse({ error: "WEB_SCRAPE_REVIEW_VERSION_CONFLICT" }, 409)),
     );
     render(
       <JobResultReview
@@ -491,7 +464,7 @@ describe("JobResultReview", () => {
     expect(clickSpy).toHaveBeenCalled();
     const blob = requiredValue(createObjectURL.mock.calls[0])[0];
     expect(blob.type).toBe("application/json");
-    const payload = JSON.parse(await blob.text());
+    const payload = parseJsonValue(await blob.text());
     expect(payload).toEqual([
       {
         canonicalUrl: "https://maps.example.go.id/d1",
@@ -543,10 +516,10 @@ describe("JobResultReview", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/selections");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ resultIds: ["d1", "d2"] });
+    expect(requiredValue(init).method).toBe("POST");
+    expect(parseJsonValue(requiredValue(init).body)).toEqual({ resultIds: ["d1", "d2"] });
 
     const jobLinkD1 = screen.getByRole("link", { name: "https://maps.example.go.id/d1" });
     expect(jobLinkD1).toHaveAttribute("href", "/workspace/acme/knowledge/web-scraping/jobs/job-a");

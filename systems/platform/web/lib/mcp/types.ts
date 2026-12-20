@@ -1,14 +1,14 @@
-import type { ResourceOwnerScope, ResourceScope } from "@/lib/resources/scope";
+import type { ResourceOwnerScope } from "@/lib/resources/scope";
 import type {
   ManagementActorContext,
-  ResourceOwnerFilter,
   ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
 
-export type { ResourceScope, ResourceOwnerScope };
-export type { ManagementActorContext, ResourceOwnerFilter, ResourceOwnerSummary };
-
-export type EncryptedCredential = { ciphertext: Buffer; iv: Buffer; tag: Buffer };
+export type EncryptedCredential = {
+  ciphertext: Buffer;
+  iv: Buffer;
+  tag: Buffer;
+};
 export type McpHealth = {
   status: "healthy" | "unhealthy";
   checkedAt: string;
@@ -85,7 +85,7 @@ export type McpConnectionTool = {
   adminDisabled?: boolean | undefined;
 };
 
-export type McpRemoteSkill = {
+type McpRemoteSkill = {
   id: string;
   uri: string;
   name: string;
@@ -115,36 +115,4 @@ export type McpConnectionDetail = {
         totalPages: number;
       }
     | undefined;
-};
-
-export type TransferMode = "direct" | "upload_intent" | "opaque_reference";
-
-export type DeliveryRecord = {
-  id: string;
-  attachmentId: string;
-  operation: string;
-  publishedVersionId: string;
-  idempotencyKey: string;
-  mode: TransferMode;
-  outcome: "success" | "failed" | "unknown";
-  createdAt: string;
-};
-
-export type DispatchResult =
-  | {
-      status: "success";
-      mode: TransferMode;
-      deliveryId?: string | undefined;
-      toolResult?: unknown;
-    }
-  | { status: "failed"; code: string; message?: string | undefined }
-  | { status: "unknown"; verificationHint?: string | undefined };
-
-export type DocumentEnvelope = {
-  fieldKey: string;
-  filename: string;
-  mimeType: string;
-  byteSize: number;
-  checksum: string;
-  contentBase64: string;
 };

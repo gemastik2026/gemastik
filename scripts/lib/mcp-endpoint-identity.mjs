@@ -19,7 +19,3 @@ export function canonicalMcpEndpoint(endpoint) {
   const path = parsed.pathname.replace(/\/+$/, "") || "/";
   return `${parsed.protocol.toLowerCase()}//${host}${parsed.port ? `:${parsed.port}` : ""}${path}`;
 }
-
-export function sameMcpEndpoint(left, right) {
-  return canonicalMcpEndpoint(left) === canonicalMcpEndpoint(right);
-}

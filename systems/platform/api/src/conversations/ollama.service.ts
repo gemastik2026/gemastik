@@ -9,8 +9,6 @@ export type ChatMessage = {
   images?: string[] | undefined;
 };
 
-export type TokenSink = (delta: string) => void;
-
 const TOKENS_PER_IMAGE_ESTIMATE = 1_024;
 const RESERVED_OUTPUT_TOKENS = 4_096;
 const MAX_IMAGES_PER_REQUEST = 24;

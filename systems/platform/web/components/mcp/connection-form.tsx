@@ -34,7 +34,7 @@ export type ConnectionFormInput = {
 
 export type ConnectionSaveResult = { ok: true; id: string } | { ok: false; message: string };
 
-export function isFailedSave(value: unknown): value is { ok: false; message: string } {
+function isFailedSave(value: unknown): value is { ok: false; message: string } {
   return isRecord(value) && value["ok"] === false && typeof value["message"] === "string";
 }
 

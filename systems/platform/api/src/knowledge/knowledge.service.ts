@@ -17,7 +17,7 @@ import { StorageService } from "../storage/storage.service";
 
 export const MAX_KNOWLEDGE_FILES = 20;
 export const MAX_KNOWLEDGE_FILE_BYTES = 100 * 1024 * 1024;
-export const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
+const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
 const MAX_KNOWLEDGE_TEXT_CHARS = 2_000_000;
 
 export type UploadedKnowledgeFile = {
@@ -217,14 +217,22 @@ function validateKnowledgeFile(file: UploadedKnowledgeFile): FileValidation {
   const extension = name.toLowerCase().split(".").pop() ?? "";
   const expectedMediaType = extensionMediaTypes[extension];
   if (!expectedMediaType) {
-    return { ok: false, name, error: `Format .${extension || "?"} tidak didukung.` };
+    return {
+      ok: false,
+      name,
+      error: `Format .${extension || "?"} tidak didukung.`,
+    };
   }
   if (
     file.mimetype &&
     file.mimetype !== "application/octet-stream" &&
     file.mimetype !== expectedMediaType
   ) {
-    return { ok: false, name, error: "Tipe MIME tidak sesuai dengan ekstensi file." };
+    return {
+      ok: false,
+      name,
+      error: "Tipe MIME tidak sesuai dengan ekstensi file.",
+    };
   }
 
   const bytes = Buffer.from(file.buffer);
@@ -426,7 +434,10 @@ export class KnowledgeService {
         });
         uploaded.push({ inspection, sourceId, storagePath });
       } catch {
-        results.push({ name: inspection.name, error: "File tidak dapat diunggah." });
+        results.push({
+          name: inspection.name,
+          error: "File tidak dapat diunggah.",
+        });
       }
     }
     if (uploaded.length === 0) return { batchId: "", files: results };
@@ -776,7 +787,11 @@ export class KnowledgeService {
           [sourceId, source.knowledge_space_id],
         ),
         this.dataSource.query<
-          Array<{ status: string; failure_code: string | null; failure_summary: string | null }>
+          Array<{
+            status: string;
+            failure_code: string | null;
+            failure_summary: string | null;
+          }>
         >(
           `select status::text as status, failure_code, failure_summary
              from public.knowledge_publication_jobs
@@ -1052,7 +1067,12 @@ export class KnowledgeService {
 
   async saveDraft(
     scope: KnowledgeScope,
-    input: { sourceId: string; draftId: string; markdown: string; expectedVersion: number },
+    input: {
+      sourceId: string;
+      draftId: string;
+      markdown: string;
+      expectedVersion: number;
+    },
   ) {
     const spaceId = await this.spaceId(scope);
     const drafts = await this.dataSource.query<Array<{ id: string }>>(
@@ -1171,7 +1191,12 @@ export class KnowledgeService {
     });
     try {
       const rows = await this.dataSource.query<
-        Array<{ revision_id: string; edit_version: number; job_id: string; status: string }>
+        Array<{
+          revision_id: string;
+          edit_version: number;
+          job_id: string;
+          status: string;
+        }>
       >(
         `select * from public.approve_knowledge_parse_draft(
            $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid, $7::int,

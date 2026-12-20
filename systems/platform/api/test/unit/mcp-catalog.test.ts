@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate, requiredValue } from "../helpers/runtime";
 import { McpService } from "../../src/mcp/mcp.service";
 
 function row(overrides: Record<string, unknown> = {}) {
@@ -40,7 +41,7 @@ function serviceFor(rows: unknown[]) {
   const configService = {
     getOrThrow: () => ({ MCP_CREDENTIAL_KEY_BASE64: Buffer.alloc(32).toString("base64") }),
   };
-  const service = new McpService(dataSource as never, configService as never);
+  const service = instantiate(McpService, [dataSource, configService]);
   return { service, calls, dataSource };
 }
 
@@ -128,10 +129,10 @@ describe("MCP connection ownership", () => {
     await expect(
       service.testConnection({ actorId, institutionId: dukcapilId, connectionId }),
     ).rejects.toMatchObject({ status: 404, code: "MCP_CONNECTION_NOT_FOUND" });
-    expect(dataSource.query).toHaveBeenCalledWith(expect.any(String) as unknown, [
-      connectionId,
-      dukcapilId,
-    ]);
+    expect(dataSource.query).toHaveBeenCalledTimes(1);
+    const [sql, params] = requiredValue(dataSource.query.mock.calls[0]);
+    expect(typeof sql).toBe("string");
+    expect(params).toEqual([connectionId, dukcapilId]);
   });
 
   it("rejects discovery and skill activation before contacting a foreign connection", async () => {
@@ -158,17 +159,20 @@ describe("MCP connection ownership", () => {
       status: 404,
       code: "MCP_CONNECTION_NOT_FOUND",
     });
-    const lookup = dataSource.query.mock.calls[0] as [string, unknown[]];
-    expect(lookup[0]).toContain("c.institution_id = $2");
-    expect(lookup[0]).toContain("c.owner_scope = 'institution'");
-    expect(lookup[1]).toEqual([connectionId, dukcapilId]);
+    const [lookupSql, lookupParams] = requiredValue(dataSource.query.mock.calls[0]);
+    expect(lookupSql).toContain("c.institution_id = $2");
+    expect(lookupSql).toContain("c.owner_scope = 'institution'");
+    expect(lookupParams).toEqual([connectionId, dukcapilId]);
   });
 
   it("maps endpoint identity unique violations to 409 without changing name conflicts", () => {
     const { service } = serviceFor([]);
-    const mapError = (
-      service as unknown as { mutationError(error: unknown): unknown }
-    ).mutationError.bind(service);
+    const mutationError: unknown = Reflect.get(service, "mutationError");
+    if (typeof mutationError !== "function") throw new Error("mutationError tidak tersedia");
+    const mapError = (error: unknown): unknown => {
+      const result: unknown = Reflect.apply(mutationError, service, [error]);
+      return result;
+    };
 
     expect(
       mapError({

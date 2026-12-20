@@ -25,7 +25,7 @@ type ReviewPrompt = Extract<
   { kind: "review" | "review_consent" | "confirmation" | "service_offer" }
 >;
 
-export type ServiceOfferActivity = "processing" | "checking" | "check_failed";
+type ServiceOfferActivity = "processing" | "checking" | "check_failed";
 
 type ReviewCardProps = {
   prompt: ReviewPrompt;

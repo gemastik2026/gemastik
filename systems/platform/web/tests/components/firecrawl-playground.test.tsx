@@ -13,6 +13,8 @@ import { FirecrawlPlayground } from "@/components/web-scraping/firecrawl-playgro
 import { useScrapeJobPolling } from "@/components/web-scraping/use-scrape-job-polling";
 import { POLL_DELAYS_MS } from "@/hooks/use-visibility-polling";
 import type { ScrapeJobDetailView, ScrapeJobCounts } from "@/lib/web-scraping/job-types";
+import { z } from "zod";
+import { headerValue, jsonResponse, parseJson, parseJsonValue } from "../helpers/http";
 
 const ZERO_COUNTS: ScrapeJobCounts = {
   discovered: 0,
@@ -63,12 +65,23 @@ async function addValue(user: ReturnType<typeof userEvent.setup>, label: string,
 }
 
 function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<unknown>) {
-  vi.stubGlobal("fetch", vi.fn(implementation));
-  return vi.mocked(globalThis.fetch);
+  const fetchMock = vi.fn(implementation);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 201, json: () => Promise.resolve(body) } as unknown as Response;
+  return jsonResponse(body, 201);
+}
+
+const crawlSubmissionSchema = z.object({
+  operation: z.literal("crawl"),
+  options: z.object({ autoPublish: z.boolean() }),
+});
+
+function requireHtmlElement(value: Element | null): HTMLElement {
+  if (!(value instanceof HTMLElement)) throw new Error("Elemen HTML tidak tersedia");
+  return value;
 }
 
 describe("FirecrawlPlayground forms and composition", () => {
@@ -181,8 +194,8 @@ describe("FirecrawlPlayground forms and composition", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const body = JSON.parse(init.body as string);
+    const [, init] = requiredValue(fetchMock.mock.calls[0]);
+    const body = parseJson(requiredValue(init).body, crawlSubmissionSchema);
     expect(body.operation).toBe("crawl");
     expect(body.options.autoPublish).toBe(true);
   });
@@ -239,13 +252,14 @@ describe("FirecrawlPlayground forms and composition", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/ppid/scrape-jobs");
-    expect(init.method).toBe("POST");
-    const headers = init.headers as Record<string, string>;
-    expect(headers["Idempotency-Key"]).toBe("11111111-1111-4111-8111-111111111111");
-    expect(headers["Origin"]).toBe(window.location.origin);
-    const body = JSON.parse(init.body as string);
+    expect(requiredValue(init).method).toBe("POST");
+    expect(headerValue(requiredValue(init).headers, "Idempotency-Key")).toBe(
+      "11111111-1111-4111-8111-111111111111",
+    );
+    expect(headerValue(requiredValue(init).headers, "Origin")).toBe(window.location.origin);
+    const body = parseJsonValue(requiredValue(init).body);
     expect(body).toEqual({
       operation: "scrape",
       sourceUrl: "https://example.go.id/informasi",
@@ -305,7 +319,7 @@ describe("FirecrawlPlayground forms and composition", () => {
     expect(screen.getByText("Permintaan ditolak.")).toBeInTheDocument();
     const urlField = screen.getByLabelText("Public URL").closest('[data-slot="field"]');
     expect(urlField).toHaveAttribute("data-invalid", "true");
-    expect(within(urlField as HTMLElement).getByRole("alert")).toHaveTextContent(
+    expect(within(requireHtmlElement(urlField)).getByRole("alert")).toHaveTextContent(
       "Only public HTTP(S) URLs are allowed.",
     );
     expect(screen.getByLabelText("Public URL")).toHaveValue("https://example.go.id/informasi");

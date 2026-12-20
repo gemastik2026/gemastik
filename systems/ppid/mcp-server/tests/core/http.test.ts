@@ -1,14 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { type AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { z } from "zod";
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
 
+function listeningPort(server: Server): string {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Server tidak memiliki port");
+  }
+  return String(address.port);
+}
+
+async function responseJson(response: Response): Promise<unknown> {
+  return z.unknown().parse(JSON.parse(await response.text()));
+}
+
 describe("MCP HTTP endpoints", () => {
   const token = "x".repeat(32);
   const logger = createLogger("error");
+  const greeting = { type: "text", text: "hello" } satisfies { type: "text"; text: string };
 
   function createRuntime(overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {}) {
     return createPpidMcpRuntime({
@@ -16,7 +30,7 @@ describe("MCP HTTP endpoints", () => {
         Promise.resolve().then(() => {
           const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
           server.registerTool("greet", { description: "A greeting tool" }, () => ({
-            content: [{ type: "text" as const, text: "hello" }],
+            content: [greeting],
           }));
           return server;
         }),
@@ -32,13 +46,13 @@ describe("MCP HTTP endpoints", () => {
   it("healthz returns 200 and ok status", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/healthz`);
       expect(res.status).toBe(200);
       expect(res.headers.get("x-powered-by")).toBeNull();
-      const body = await res.json();
+      const body = z.object({ status: z.string() }).parse(await responseJson(res));
       expect(body).toEqual({ status: "ok" });
     } finally {
       await runtime.close();
@@ -48,7 +62,7 @@ describe("MCP HTTP endpoints", () => {
   it("initializes, pings, and lists tools at canonical /mcp", async () => {
     const runtime = createRuntime();
     const httpServer = await runtime.listen(0);
-    const port = (httpServer.address() as AddressInfo).port;
+    const port = listeningPort(httpServer);
     const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
       requestInit: { headers: { Authorization: `Bearer ${token}` } },
     });
@@ -56,9 +70,8 @@ describe("MCP HTTP endpoints", () => {
     try {
       await client.connect(transport);
       await expect(client.ping()).resolves.toEqual({});
-      await expect(client.listTools()).resolves.toMatchObject({
-        tools: expect.any(Array) as unknown,
-      });
+      const listed = await client.listTools();
+      expect(Array.isArray(listed.tools)).toBe(true);
     } finally {
       await client.close();
       await runtime.close();
@@ -68,7 +81,7 @@ describe("MCP HTTP endpoints", () => {
   it("does not retain /mcp/ppid", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const response = await fetch(`http://127.0.0.1:${port}/mcp/ppid`, {
@@ -85,7 +98,7 @@ describe("MCP HTTP endpoints", () => {
   it("mcp POST requires auth", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -101,7 +114,7 @@ describe("MCP HTTP endpoints", () => {
   it("mcp POST with wrong auth returns 401", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -120,7 +133,7 @@ describe("MCP HTTP endpoints", () => {
   it("mcp POST without session id and non-initialize returns 400", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -132,7 +145,7 @@ describe("MCP HTTP endpoints", () => {
         body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", id: 1 }),
       });
       expect(res.status).toBe(400);
-      const body = await res.json();
+      const body = z.object({ error: z.string() }).parse(await responseJson(res));
       expect(body.error).toBe("First request must be initialize");
     } finally {
       await runtime.close();
@@ -142,7 +155,7 @@ describe("MCP HTTP endpoints", () => {
   it("mcp POST with fake session id returns 404", async () => {
     const runtime = createRuntime();
     const server = await runtime.listen(0);
-    const port = (server.address() as AddressInfo).port;
+    const port = listeningPort(server);
 
     try {
       const res = await fetch(`http://127.0.0.1:${port}/mcp`, {

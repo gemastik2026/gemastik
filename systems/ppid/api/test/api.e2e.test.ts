@@ -578,9 +578,9 @@ describe("PPID API with real PostgreSQL", () => {
       .get("/api/admin/dashboard/activity")
       .query({ days: "30" })
       .expect(200);
-    expect(bodyOf(activity)).toHaveLength(30);
+    expect(arrayBodyOf(activity)).toHaveLength(30);
     const recent = await agent.get("/api/admin/dashboard/recent").query({ limit: "1" }).expect(200);
-    expect(bodyOf(recent)).toHaveLength(1);
+    expect(arrayBodyOf(recent)).toHaveLength(1);
 
     const queue = await agent.get("/api/admin/permohonan").query({ status: "pending" }).expect(200);
     expect(recordArrayOf(bodyOf(queue)["items"]).map((item) => item["id"])).toEqual([
@@ -1028,14 +1028,15 @@ describe("PPID API with real PostgreSQL", () => {
     const missing = await integration("/information-requests/lookup")
       .send({ ticket_number: "missing-ticket" })
       .expect(200);
-    expect(bodyOf(missing)).toEqual({
+    const missingBody = bodyOf(missing);
+    expect(missingBody).toMatchObject({
       items: [],
-      server_now: expect.any(String) as unknown as unknown,
       page: 1,
       page_size: 1,
       total_items: 0,
       total_pages: 0,
     });
+    expect(typeof missingBody["server_now"]).toBe("string");
 
     const tickets: string[] = [];
     for (let index = 0; index < 6; index++) {
@@ -1156,6 +1157,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function bodyOf(response: { body: unknown }): Record<string, unknown> {
   if (!isRecord(response.body)) throw new Error("Body respons bukan objek");
+  return response.body;
+}
+
+function arrayBodyOf(response: { body: unknown }): unknown[] {
+  if (!Array.isArray(response.body)) throw new Error("Body respons bukan array");
   return response.body;
 }
 

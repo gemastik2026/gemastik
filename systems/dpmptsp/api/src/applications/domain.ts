@@ -1,4 +1,4 @@
-export type ServiceField = {
+type ServiceField = {
   key: string;
   label: string;
   type: "text" | "textarea" | "date" | "select";
@@ -7,7 +7,7 @@ export type ServiceField = {
   pattern?: string | undefined;
 };
 
-export type ServiceDocumentPolicy = {
+type ServiceDocumentPolicy = {
   field_key: string;
   label: string;
   required: boolean;
@@ -50,7 +50,12 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
     external_handoff: false,
     handoff_message: "",
     fields: [
-      { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },
+      {
+        key: "applicant_name",
+        label: "Nama pemohon",
+        type: "text",
+        required: true,
+      },
       {
         key: "applicant_type",
         label: "Jenis pemohon",
@@ -58,10 +63,30 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
         required: true,
         options: ["individual", "organization"],
       },
-      { key: "project_title", label: "Judul kegiatan", type: "text", required: true },
-      { key: "location", label: "Lokasi kegiatan", type: "textarea", required: true },
-      { key: "start_date", label: "Tanggal mulai", type: "date", required: true },
-      { key: "end_date", label: "Tanggal selesai", type: "date", required: true },
+      {
+        key: "project_title",
+        label: "Judul kegiatan",
+        type: "text",
+        required: true,
+      },
+      {
+        key: "location",
+        label: "Lokasi kegiatan",
+        type: "textarea",
+        required: true,
+      },
+      {
+        key: "start_date",
+        label: "Tanggal mulai",
+        type: "date",
+        required: true,
+      },
+      {
+        key: "end_date",
+        label: "Tanggal selesai",
+        type: "date",
+        required: true,
+      },
     ],
     documents: [
       {
@@ -87,7 +112,12 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
     external_handoff: false,
     handoff_message: "",
     fields: [
-      { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },
+      {
+        key: "applicant_name",
+        label: "Nama pemohon",
+        type: "text",
+        required: true,
+      },
       {
         key: "business_name",
         label: "Nama usaha atau organisasi",
@@ -100,8 +130,18 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
         type: "textarea",
         required: true,
       },
-      { key: "dimensions", label: "Ukuran reklame", type: "text", required: true },
-      { key: "duration", label: "Durasi pemasangan", type: "text", required: true },
+      {
+        key: "dimensions",
+        label: "Ukuran reklame",
+        type: "text",
+        required: true,
+      },
+      {
+        key: "duration",
+        label: "Durasi pemasangan",
+        type: "text",
+        required: true,
+      },
     ],
     documents: [
       {
@@ -148,7 +188,12 @@ export const SERVICE_CATALOG: ServiceDefinition[] = [
         required: true,
         options: ["nurse", "midwife", "pharmacist", "doctor", "other"],
       },
-      { key: "facility_name", label: "Nama fasilitas", type: "text", required: true },
+      {
+        key: "facility_name",
+        label: "Nama fasilitas",
+        type: "text",
+        required: true,
+      },
       {
         key: "service_address",
         label: "Alamat praktik",

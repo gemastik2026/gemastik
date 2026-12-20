@@ -1,32 +1,36 @@
 import { describe, expect, it, vi } from "vitest";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createReadAppMcpServer } from "../../src/conversations/read-app-mcp.controller";
-import type {
+import type { AgentMcpAppProjection } from "../../src/conversations/agent/agent-mcp";
+import {
   McpAppSessionService,
-  ReadAppState,
+  type ReadAppState,
 } from "../../src/conversations/agent/mcp-app-session.service";
+import { instantiate } from "../helpers/runtime";
+
+const appProjection: AgentMcpAppProjection = {
+  schemaVersion: 1,
+  view: "status",
+  skillUri: "skill://ppid/status-ppid/SKILL.md",
+  openerTool: "ppid.open_status",
+  resourceUri: "ui://ppid/status.html",
+  operations: { status: "ppid.lookup_status" },
+  appTools: ["read_app_state"],
+};
 
 function fakeService(state: ReadAppState) {
-  return {
-    describe: vi.fn().mockResolvedValue({
-      app: {
-        schemaVersion: 1,
-        view: "status",
-        skillUri: "skill://ppid/status-ppid/SKILL.md",
-        openerTool: "ppid.open_status",
-        resourceUri: "ui://ppid/status.html",
-        operations: { status: "ppid.lookup_status" },
-        appTools: ["read_app_state"],
-      },
-      title: "Status PPID",
-    }),
-    resource: vi.fn().mockResolvedValue({
-      uri: "ui://ppid/status.html",
-      html: "<!doctype html><title>status</title>",
-      app: {},
-    }),
-    state: vi.fn().mockResolvedValue(state),
-  } as unknown as McpAppSessionService;
+  const service = instantiate(McpAppSessionService, [{}, {}, {}, {}]);
+  vi.spyOn(service, "describe").mockResolvedValue({
+    app: appProjection,
+    title: "Status PPID",
+  });
+  vi.spyOn(service, "resource").mockResolvedValue({
+    uri: "ui://ppid/status.html",
+    html: "<!doctype html><title>status</title>",
+    app: appProjection,
+  });
+  const stateMock = vi.spyOn(service, "state").mockResolvedValue(state);
+  return { service, state: stateMock };
 }
 
 async function connect(server: ReturnType<typeof createReadAppMcpServer>) {
@@ -38,7 +42,7 @@ async function connect(server: ReturnType<typeof createReadAppMcpServer>) {
 
 describe("read app MCP adapter", () => {
   it("exposes only the app-only read tool and the ui:// resource", async () => {
-    const service = fakeService({
+    const { service, state } = fakeService({
       kind: "status",
       status: "ok",
       items: [{ ticket_number: "PPID-1", status: "selesai" }],
@@ -71,7 +75,7 @@ describe("read app MCP adapter", () => {
       expect(result.structuredContent).toMatchObject({
         state: { status: "ok", items: [{ ticket_number: "PPID-1" }] },
       });
-      expect(service.state).toHaveBeenCalledWith(
+      expect(state).toHaveBeenCalledWith(
         expect.objectContaining({ args: { ticket_number: "PPID-1" } }),
       );
     } finally {
@@ -81,7 +85,7 @@ describe("read app MCP adapter", () => {
   });
 
   it("rejects retired archive search arguments", async () => {
-    const service = fakeService({
+    const { service, state } = fakeService({
       kind: "status",
       status: "empty",
       items: [],
@@ -105,7 +109,7 @@ describe("read app MCP adapter", () => {
         arguments: { search: "anggaran" },
       });
       expect(result.isError).toBe(true);
-      expect(service.state).not.toHaveBeenCalled();
+      expect(state).not.toHaveBeenCalled();
     } finally {
       await client.close();
       await server.close();

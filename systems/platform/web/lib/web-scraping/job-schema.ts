@@ -66,10 +66,16 @@ const publicHttpUrlSchema = z
   .superRefine((value, ctx) => {
     const url = new URL(value);
     if (!["http:", "https:"].includes(url.protocol)) {
-      ctx.addIssue({ code: "custom", message: "Only HTTP(S) URLs are allowed." });
+      ctx.addIssue({
+        code: "custom",
+        message: "Only HTTP(S) URLs are allowed.",
+      });
     }
     if (url.username || url.password || url.port) {
-      ctx.addIssue({ code: "custom", message: "Credentials and custom ports are not allowed." });
+      ctx.addIssue({
+        code: "custom",
+        message: "Credentials and custom ports are not allowed.",
+      });
     }
   });
 const selectorSchema = z.string().trim().min(1).max(120);
@@ -192,7 +198,6 @@ export const scrapeJobCreateSchema = z.discriminatedUnion("operation", [
 ]);
 
 export type ScrapeJobRequest = z.infer<typeof scrapeJobCreateSchema>;
-export type ScrapeJobRequestOptions = ScrapeJobRequest["options"];
 export type ScrapeOptions = Extract<ScrapeJobRequest, { operation: "scrape" }>["options"];
 export type CrawlOptions = Extract<ScrapeJobRequest, { operation: "crawl" }>["options"];
 export type MapOptions = Extract<ScrapeJobRequest, { operation: "map" }>["options"];
@@ -239,6 +244,7 @@ const resultArtifactKindSchema = z.enum([
   "screenshot",
   "json",
 ]);
+
 export const scrapeJobListQuerySchema = z
   .object({
     operation: scrapeJobOperationSchema.nullable().default(null),
@@ -251,6 +257,7 @@ export const scrapeJobListQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).default(25),
   })
   .strict();
+
 export const scrapeJobDetailQuerySchema = z
   .object({
     cursor: z.string().max(512).nullable().default(null),
@@ -292,6 +299,7 @@ export const reviewScrapeResultsSchema = z
       ctx.addIssue({ code: "custom", path: ["decisions"], message: "Result IDs must be unique." });
     }
   });
+
 export const mapSelectionSchema = z
   .object({
     resultIds: z.array(z.uuid()).min(1).max(100),
@@ -302,6 +310,7 @@ export const mapSelectionSchema = z
       ctx.addIssue({ code: "custom", path: ["resultIds"], message: "Result IDs must be unique." });
     }
   });
+
 export const idempotencyKeySchema = z.uuid();
 
 export function parseScrapeJobRequest(value: unknown): ScrapeJobRequest {

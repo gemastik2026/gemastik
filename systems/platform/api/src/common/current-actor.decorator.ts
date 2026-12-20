@@ -10,9 +10,3 @@ export const CurrentActor = createParamDecorator(
     return request.actor;
   },
 );
-
-export const CurrentRequest = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): Request => {
-    return context.switchToHttp().getRequest<Request>();
-  },
-);

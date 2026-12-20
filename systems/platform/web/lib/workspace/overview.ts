@@ -19,7 +19,7 @@ export type WorkspaceKnowledgeCounts = {
   failed: number;
 };
 
-export type WorkspaceOverviewLinks = {
+type WorkspaceOverviewLinks = {
   connections: string;
   addConnection: string;
   unhealthyConnections: string;
@@ -139,7 +139,11 @@ async function loadConnectionCount(
   base: string,
   health?: "healthy" | "unhealthy" | "unknown",
 ): Promise<number> {
-  const params = new URLSearchParams({ mode: "numbered", page: "1", pageSize: "1" });
+  const params = new URLSearchParams({
+    mode: "numbered",
+    page: "1",
+    pageSize: "1",
+  });
   if (health) params.set("health", health);
   const result = await apiServerRequestData(
     `${base}/mcp/collection?${params}`,

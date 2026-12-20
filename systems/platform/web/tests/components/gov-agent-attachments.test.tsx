@@ -29,15 +29,16 @@ function renderAgent() {
   return render(
     <GovAgent>
       {({ openAgent, heroEntryRef }) => (
-        <button
-          ref={heroEntryRef as unknown as React.RefObject<HTMLButtonElement | null>}
-          type="button"
-          onClick={(event) => {
-            openAgent(event.currentTarget);
-          }}
-        >
-          Ceritakan kebutuhan Anda
-        </button>
+        <form ref={heroEntryRef}>
+          <button
+            type="button"
+            onClick={(event) => {
+              openAgent(event.currentTarget);
+            }}
+          >
+            Ceritakan kebutuhan Anda
+          </button>
+        </form>
       )}
     </GovAgent>,
   );
@@ -90,7 +91,7 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
     },
     ...overrides,
   };
-  const form = {
+  const form: FormRuntime = {
     status: "unavailable",
     view: null,
     values: {},
@@ -99,9 +100,9 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
     conflict: null,
     uploads: [],
     fieldErrors: {},
-    reviewStatus: "idle",
-    reviewMessage: null,
-    appliedProposals: [],
+    submitStatus: "idle",
+    submitMessage: null,
+    receipt: null,
     open: vi.fn(() => Promise.resolve(undefined)),
     refresh: vi.fn(() => Promise.resolve(undefined)),
     reset: vi.fn(),
@@ -114,12 +115,10 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
     retryUpload: vi.fn(() => Promise.resolve(undefined)),
     removeDocument: vi.fn(() => Promise.resolve(undefined)),
     consentDocument: vi.fn(() => Promise.resolve(false)),
-    proposeChanges: vi.fn(() => Promise.resolve(null)),
-    review: vi.fn(() => Promise.resolve(null)),
-    applyProposal: vi.fn(() => Promise.resolve(false)),
-    rejectProposal: vi.fn(() => Promise.resolve(false)),
-    undoProposal: vi.fn(() => Promise.resolve(false)),
-  } as unknown as FormRuntime;
+    submit: vi.fn(() => Promise.resolve(undefined)),
+    nextDraft: vi.fn(() => Promise.resolve(undefined)),
+    dismissReceipt: vi.fn(),
+  };
   return render(
     <GovAgentDialog
       state={state}

@@ -65,7 +65,7 @@ export type ServicePlanItem = {
   evidenceOperationId: string | null;
 };
 
-export type ServiceDecisionOutcome = "accepted" | "rejected" | "stale" | "expired" | "unavailable";
+type ServiceDecisionOutcome = "accepted" | "rejected" | "stale" | "expired" | "unavailable";
 
 export type ServiceDecision = {
   outcome: ServiceDecisionOutcome;
@@ -466,7 +466,10 @@ export class ServiceRegistryService {
     );
     const row = rows.at(0);
     if (!row) {
-      return { outcome: "stale", state: await this.loadState(input.conversationId) };
+      return {
+        outcome: "stale",
+        state: await this.loadState(input.conversationId),
+      };
     }
     return {
       outcome: row.outcome,
@@ -488,13 +491,19 @@ export class ServiceRegistryService {
     } catch (error) {
       const code = isRecord(error) && typeof error["code"] === "string" ? error["code"] : undefined;
       if (code === "40001") {
-        return { outcome: "stale", state: await this.loadState(input.conversationId) };
+        return {
+          outcome: "stale",
+          state: await this.loadState(input.conversationId),
+        };
       }
       throw error;
     }
     const row = rows.at(0);
     if (!row) {
-      return { outcome: "stale", state: await this.loadState(input.conversationId) };
+      return {
+        outcome: "stale",
+        state: await this.loadState(input.conversationId),
+      };
     }
     return {
       outcome: row.outcome,
@@ -527,7 +536,11 @@ export class ServiceRegistryService {
 
   async replacePlan(input: {
     conversationId: string;
-    entries: Array<{ skillId: string; serviceName: string; institution: string }>;
+    entries: Array<{
+      skillId: string;
+      serviceName: string;
+      institution: string;
+    }>;
   }): Promise<ServicePlanItem[]> {
     const items = input.entries.map((entry, position) => ({
       skillId: entry.skillId,
