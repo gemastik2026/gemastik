@@ -8,19 +8,9 @@ import {
   type ManagementActorContext,
 } from "@/lib/resources/management-context";
 import type { ResourceScope } from "@/lib/resources/scope";
-import { sourceIdSchema } from "./schema";
 import type { KnowledgeRouteDescriptor } from "./types";
 
-export type KnowledgePortal = "platform" | "workspace";
-
-export type KnowledgeSpace = {
-  id: string;
-  ownerScope: "platform" | "institution";
-  institutionId: string | null;
-  institutionSlug: string | null;
-  institutionName: string | null;
-  institutionStatus: "active" | "inactive" | null;
-};
+type KnowledgePortal = "platform" | "workspace";
 
 export type KnowledgeAuthorizationContext = {
   actorId: string;
@@ -82,54 +72,6 @@ export function createWorkspaceKnowledgeContext(
   });
 }
 
-export function createSystemKnowledgeContext(input: {
-  actorId: string;
-  institutionId: string;
-  institutionSlug: string;
-}): KnowledgeAuthorizationContext {
-  const actorId = sourceIdSchema.parse(input.actorId);
-  const institutionId = sourceIdSchema.parse(input.institutionId);
-  const management = createInstitutionManagementContext(
-    {
-      actor: {
-        id: actorId,
-        email: "",
-        displayName: null,
-        globalRole: null,
-        disabled: false,
-        memberships: [
-          {
-            institutionId,
-            institutionSlug: input.institutionSlug,
-            institutionName: "",
-            institutionLogoUrl: "",
-            institutionStatus: "active",
-            membershipStatus: "active",
-            role: "institution_admin",
-          },
-        ],
-      },
-      membership: {
-        institutionId,
-        institutionSlug: input.institutionSlug,
-        institutionName: "",
-        institutionLogoUrl: "",
-        institutionStatus: "active",
-        membershipStatus: "active",
-        role: "institution_admin",
-      },
-    },
-    input.institutionSlug,
-  );
-  return trustedKnowledgeContext({
-    actorId: management.actorId,
-    portal: "workspace",
-    management,
-    contextInstitutionId: management.scope.institutionId,
-    contextInstitutionSlug: management.scope.institutionSlug,
-  });
-}
-
 export function createKnowledgeRouteDescriptor(
   context: KnowledgeAuthorizationContext,
 ): KnowledgeRouteDescriptor {
@@ -152,30 +94,4 @@ export function createKnowledgeRouteDescriptor(
     apiBasePath: `/api/workspaces/${context.contextInstitutionSlug}/knowledge`,
     contextInstitutionSlug: context.contextInstitutionSlug,
   };
-}
-
-export function canManageKnowledgeSpace(
-  context: KnowledgeAuthorizationContext,
-  space: KnowledgeSpace,
-): boolean {
-  if (!isTrustedKnowledgeAuthorizationContext(context)) return false;
-  return (
-    context.management.kind === "platform_admin" ||
-    (space.ownerScope === "institution" &&
-      space.institutionId === context.management.scope.institutionId)
-  );
-}
-
-export function knowledgeOwnerPrefix(space: KnowledgeSpace): string {
-  if (space.ownerScope === "platform") return "platform";
-  if (!space.institutionId) throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
-  return space.institutionId;
-}
-
-export function knowledgeStoragePath(
-  space: KnowledgeSpace,
-  sourceId: string,
-  suffix: string,
-): string {
-  return knowledgeOwnerPrefix(space) + "/" + sourceId + "/" + suffix;
 }

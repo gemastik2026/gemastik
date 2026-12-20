@@ -14,13 +14,10 @@ import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { plainToInstance } from "class-transformer";
 import { validateSync, type ValidationError } from "class-validator";
 import type { Request, Response } from "express";
-import { memoryStorage } from "multer";
 import { InformationRequestDraftDto, ObjectionDraftDto } from "../common/dto";
 import { PpidHttpError } from "../common/errors";
 import { torRequiredForPurpose } from "../information-requests/information-request-policy";
 import {
-  OBJECTION_KTP_POLICY,
-  OBJECTION_SUPPORTING_POLICY,
   KTP_POLICY,
   TOR_POLICY,
   validateUpload,
@@ -107,7 +104,7 @@ export class IntegrationController {
         { name: "dokumen_pendukung", maxCount: 1 },
         { name: "file_pendukung", maxCount: 1 },
       ],
-      { storage: memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } },
+      { limits: { fileSize: 25 * 1024 * 1024 } },
     ),
   )
   async createInformationRequest(
@@ -168,7 +165,7 @@ export class IntegrationController {
         { name: "dokumen_pendukung", maxCount: 1 },
         { name: "file_pendukung", maxCount: 1 },
       ],
-      { storage: memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } },
+      { limits: { fileSize: 25 * 1024 * 1024 } },
     ),
   )
   async createObjection(
@@ -219,10 +216,10 @@ export class IntegrationController {
       }
 
       const ktpFile = files?.ktp?.[0];
-      ktp = ktpFile ? validateUpload(ktpFile, OBJECTION_KTP_POLICY, "KTP") : null;
+      ktp = ktpFile ? validateUpload(ktpFile, KTP_POLICY, "KTP") : null;
       const supportingFile = canonical ?? legacy;
       supporting = supportingFile
-        ? validateUpload(supportingFile, OBJECTION_SUPPORTING_POLICY, "dokumen pendukung")
+        ? validateUpload(supportingFile, TOR_POLICY, "dokumen pendukung")
         : null;
     } else {
       try {

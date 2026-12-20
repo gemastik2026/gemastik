@@ -24,7 +24,8 @@ async function startMcpServer(port?: number) {
   >();
 
   app.all("/mcp", async (req, res) => {
-    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    const sessionHeader = req.headers["mcp-session-id"];
+    const sessionId = typeof sessionHeader === "string" ? sessionHeader : undefined;
     const active = sessionId ? sessions.get(sessionId) : undefined;
     if (active) {
       await active.transport.handleRequest(req, res, req.body);
@@ -34,7 +35,7 @@ async function startMcpServer(port?: number) {
       res.sendStatus(404);
       return;
     }
-    if (req.method !== "POST" || req.body?.method !== "initialize") {
+    if (req.method !== "POST" || !hasInitializeMethod(req.body)) {
       res.sendStatus(400);
       return;
     }
@@ -87,6 +88,11 @@ async function startMcpServer(port?: number) {
   };
 }
 
+function hasInitializeMethod(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  return "method" in value && value.method === "initialize";
+}
+
 function makeConnection(endpoint: string, id = "test-1"): McpConnectionSecret {
   return {
     ownerScope: "institution",
@@ -104,12 +110,12 @@ function makeConnection(endpoint: string, id = "test-1"): McpConnectionSecret {
 describe("MCP remote recovery", () => {
   it("recovers from an endpoint outage without restart", async () => {
     const ppid = await startMcpServer();
-    const ppidConnection = makeConnection(`http://127.0.0.1:${ppid.port}/mcp`);
+    const ppidConnection = makeConnection(`http://127.0.0.1:${String(ppid.port)}/mcp`);
 
     expect((await checkMcpConnection(ppidConnection)).status).toBe("healthy");
 
     const other = await startMcpServer();
-    const otherConnection = makeConnection(`http://127.0.0.1:${other.port}/mcp`, "test-2");
+    const otherConnection = makeConnection(`http://127.0.0.1:${String(other.port)}/mcp`, "test-2");
 
     expect((await checkMcpConnection(otherConnection)).status).toBe("healthy");
     const otherToolResult = await callMcpTool(otherConnection, "test_tool", {}, false);

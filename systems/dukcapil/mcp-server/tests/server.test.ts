@@ -3,56 +3,89 @@ import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
   DUKCAPIL_CONFIG,
   createInstitutionMcpServer,
   type InstitutionClient,
 } from "../src/institution/server.js";
 
-interface ContractManifest {
-  version: string;
-  institution: string;
-  services: string[];
-  toolNames: string[];
+const contractSource: unknown = JSON.parse(
+  readFileSync(join(process.cwd(), "..", "contracts", "contract.json"), "utf8"),
+);
+const contract = z
+  .object({
+    version: z.string(),
+    institution: z.string(),
+    services: z.array(z.string()),
+    toolNames: z.array(z.string()),
+  })
+  .parse(contractSource);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const contract = JSON.parse(
-  readFileSync(join(process.cwd(), "..", "contracts", "contract.json"), "utf8"),
-) as ContractManifest;
+function recordOf(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error("Nilai bukan objek");
+  return value;
+}
 
-function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
-  return {
-    ready: vi.fn().mockResolvedValue(true),
-    reconcile: vi.fn().mockResolvedValue({ found: false, status: "unknown", ticket_number: null }),
-    listServices: vi.fn().mockResolvedValue([
-      { code: "birth_certificate", name: "Akta Kelahiran" },
-      { code: "e_ktp", name: "KTP-el" },
-      { code: "migration", name: "Pindah Datang Penduduk" },
-    ]),
-    getRequirements: vi
-      .fn()
-      .mockResolvedValue({ service_code: "birth_certificate", fields: [], documents: [] }),
-    validate: vi
-      .fn()
-      .mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
-    submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DUK-2026-0001" }),
-    status: vi.fn().mockResolvedValue({
-      items: [
-        {
-          ticket_number: "DUK-2026-0001",
-          service_code: "birth_certificate",
-          status: "under_review",
-          submitted_at: "2026-08-14T00:00:00Z",
-          updated_at: "2026-08-14T00:00:00Z",
-        },
-      ],
-      page: 1,
-      page_size: 5,
-      total_items: 1,
-      total_pages: 1,
-    }),
-    ...overrides,
+function arrayOf(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new Error("Nilai bukan array");
+  return value;
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function mockClient() {
+  const ready = vi.fn<InstitutionClient["ready"]>().mockResolvedValue(true);
+  const reconcile = vi
+    .fn<InstitutionClient["reconcile"]>()
+    .mockResolvedValue({ found: false, status: "unknown", ticket_number: null });
+  const listServices = vi.fn<InstitutionClient["listServices"]>().mockResolvedValue([
+    { code: "birth_certificate", name: "Akta Kelahiran" },
+    { code: "e_ktp", name: "KTP-el" },
+    { code: "migration", name: "Pindah Datang Penduduk" },
+  ]);
+  const getRequirements = vi
+    .fn<InstitutionClient["getRequirements"]>()
+    .mockResolvedValue({ service_code: "birth_certificate", fields: [], documents: [] });
+  const validate = vi
+    .fn<InstitutionClient["validate"]>()
+    .mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] });
+  const submit = vi
+    .fn<InstitutionClient["submit"]>()
+    .mockResolvedValue({ status: "submitted", ticket_number: "DUK-2026-0001" });
+  const status = vi.fn<InstitutionClient["status"]>().mockResolvedValue({
+    items: [
+      {
+        ticket_number: "DUK-2026-0001",
+        service_code: "birth_certificate",
+        status: "under_review",
+        submitted_at: "2026-08-14T00:00:00Z",
+        updated_at: "2026-08-14T00:00:00Z",
+      },
+    ],
+    page: 1,
+    page_size: 5,
+    total_items: 1,
+    total_pages: 1,
+  });
+  const client: InstitutionClient = {
+    ready,
+    reconcile,
+    listServices,
+    getRequirements,
+    validate,
+    submit,
+    status,
   };
+  const mocks = { ready, reconcile, listServices, getRequirements, validate, submit, status };
+  return { client, mocks };
 }
 
 async function connected(client: InstitutionClient) {
@@ -66,7 +99,7 @@ async function connected(client: InstitutionClient) {
 
 describe("Dukcapil MCP contract", () => {
   it("publishes the nine qualified tools with schemas and metadata", async () => {
-    const { server, mcpClient } = await connected(mockClient());
+    const { server, mcpClient } = await connected(mockClient().client);
     try {
       const listed = await mcpClient.listTools();
       expect(listed.tools.map((tool) => tool.name).sort()).toEqual(
@@ -95,11 +128,12 @@ describe("Dukcapil MCP contract", () => {
   });
 
   it("delegates catalog, requirements, and status reads to the institution API", async () => {
-    const client = mockClient();
+    const { client, mocks } = mockClient();
     const { server, mcpClient } = await connected(client);
     try {
       const services = await mcpClient.callTool({ name: "dukcapil.list_services", arguments: {} });
-      expect((services.structuredContent as { data: unknown[] }).data).toHaveLength(3);
+      const structured = z.object({ data: z.array(z.unknown()) }).parse(services.structuredContent);
+      expect(structured.data).toHaveLength(3);
       await mcpClient.callTool({
         name: "dukcapil.get_requirements",
         arguments: { service_code: "birth_certificate" },
@@ -108,15 +142,15 @@ describe("Dukcapil MCP contract", () => {
         name: "dukcapil.get_application_status",
         arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
-      expect(client.listServices).toHaveBeenCalledTimes(1);
-      expect(client.getRequirements).toHaveBeenCalledWith(
-        "birth_certificate",
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.status).toHaveBeenCalledWith(
-        { nik: "1234567890123456", page: 2, page_size: 5 },
-        expect.any(AbortSignal) as unknown,
-      );
+      expect(mocks.listServices).toHaveBeenCalledTimes(1);
+      expect(mocks.getRequirements.mock.calls).toHaveLength(1);
+      const getRequirementsCall = requiredValue(mocks.getRequirements.mock.calls[0]);
+      expect(getRequirementsCall[0]).toBe("birth_certificate");
+      expect(getRequirementsCall[1]).toBeInstanceOf(AbortSignal);
+      expect(mocks.status.mock.calls).toHaveLength(1);
+      const statusCall = requiredValue(mocks.status.mock.calls[0]);
+      expect(statusCall[0]).toEqual({ nik: "1234567890123456", page: 2, page_size: 5 });
+      expect(statusCall[1]).toBeInstanceOf(AbortSignal);
     } finally {
       await mcpClient.close();
       await server.close();
@@ -124,13 +158,12 @@ describe("Dukcapil MCP contract", () => {
   });
 
   it("always validates before submitting and blocks an invalid mutation", async () => {
-    const client = mockClient({
-      validate: vi.fn().mockResolvedValue({
-        valid: false,
-        missing_fields: ["nama_lengkap"],
-        missing_documents: [],
-        issues: ["nama_lengkap wajib diisi"],
-      }),
+    const { client, mocks } = mockClient();
+    mocks.validate.mockResolvedValue({
+      valid: false,
+      missing_fields: ["nama_lengkap"],
+      missing_documents: [],
+      issues: ["nama_lengkap wajib diisi"],
     });
     const { server, mcpClient } = await connected(client);
     try {
@@ -142,7 +175,7 @@ describe("Dukcapil MCP contract", () => {
         },
       });
       expect(partial.isError).not.toBe(true);
-      expect(client.validate).toHaveBeenCalledTimes(1);
+      expect(mocks.validate).toHaveBeenCalledTimes(1);
       const result = await mcpClient.callTool({
         name: "dukcapil.submit_birth_certificate",
         arguments: {
@@ -152,7 +185,7 @@ describe("Dukcapil MCP contract", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.submit).not.toHaveBeenCalled();
+      expect(mocks.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
@@ -160,7 +193,7 @@ describe("Dukcapil MCP contract", () => {
   });
 
   it("submits only after successful validation and passes idempotency", async () => {
-    const client = mockClient();
+    const { client, mocks } = mockClient();
     const { server, mcpClient } = await connected(client);
     try {
       const result = await mcpClient.callTool({
@@ -187,36 +220,30 @@ describe("Dukcapil MCP contract", () => {
         },
       });
       expect(result.isError).not.toBe(true);
-      expect(client.validate).toHaveBeenCalledWith(
-        "e_ktp",
-        expect.objectContaining({ payload: expect.any(Object) as unknown }),
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.validate).not.toHaveBeenCalledWith(
-        "e_ktp",
-        expect.objectContaining({ idempotency_key: expect.any(String) as unknown }),
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.submit).toHaveBeenCalledWith(
-        "e_ktp",
-        expect.objectContaining({
-          payload: expect.any(Object) as unknown,
-          documents: [
-            expect.objectContaining({ data: "AQI=", sha256: expect.any(String) as unknown }),
-          ],
-        }),
-        "00000000-0000-4000-8000-000000000096",
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.submit).not.toHaveBeenCalledWith(
-        "e_ktp",
-        expect.objectContaining({ idempotency_key: expect.any(String) as unknown }),
-        expect.any(String) as unknown,
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(
-        (result.structuredContent as { data: { ticket_number: string } }).data.ticket_number,
-      ).toBe("DUK-2026-0001");
+      expect(mocks.validate.mock.calls).toHaveLength(1);
+      const validateCall = requiredValue(mocks.validate.mock.calls[0]);
+      expect(validateCall[0]).toBe("e_ktp");
+      const validateDraft = recordOf(validateCall[1]);
+      recordOf(validateDraft["payload"]);
+      expect(validateDraft["idempotency_key"]).toBeUndefined();
+      expect(validateCall[2]).toBeInstanceOf(AbortSignal);
+      expect(mocks.submit.mock.calls).toHaveLength(1);
+      const submitCall = requiredValue(mocks.submit.mock.calls[0]);
+      expect(submitCall[0]).toBe("e_ktp");
+      const submitDraft = recordOf(submitCall[1]);
+      recordOf(submitDraft["payload"]);
+      expect(submitDraft["idempotency_key"]).toBeUndefined();
+      const documents = arrayOf(submitDraft["documents"]);
+      expect(documents).toHaveLength(1);
+      const document = recordOf(documents[0]);
+      expect(document["data"]).toBe("AQI=");
+      expect(typeof document["sha256"]).toBe("string");
+      expect(submitCall[2]).toBe("00000000-0000-4000-8000-000000000096");
+      expect(submitCall[3]).toBeInstanceOf(AbortSignal);
+      const structured = z
+        .object({ data: z.object({ ticket_number: z.string() }) })
+        .parse(result.structuredContent);
+      expect(structured.data.ticket_number).toBe("DUK-2026-0001");
     } finally {
       await mcpClient.close();
       await server.close();
@@ -224,7 +251,7 @@ describe("Dukcapil MCP contract", () => {
   });
 
   it("rejects submit documents without content before calling the institution API", async () => {
-    const client = mockClient();
+    const { client, mocks } = mockClient();
     const { server, mcpClient } = await connected(client);
     try {
       const result = await mcpClient.callTool({
@@ -238,7 +265,7 @@ describe("Dukcapil MCP contract", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.submit).not.toHaveBeenCalled();
+      expect(mocks.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();

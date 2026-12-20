@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-export type SkillField = {
+type SkillField = {
   key: string;
   label: string;
   type: "text" | "textarea" | "date" | "select";
@@ -13,7 +13,7 @@ export type SkillField = {
   optionLabels?: Readonly<Record<string, string>> | undefined;
 };
 
-export type SkillDocument = {
+type SkillDocument = {
   fieldKey: string;
   label: string;
   required: boolean;
@@ -39,7 +39,7 @@ export type InstitutionService = {
   externalHandoff?: string | undefined;
 };
 
-export type StatusSkill = {
+type StatusSkill = {
   slug: string;
   name: string;
   description: string;
@@ -57,7 +57,7 @@ export type InstitutionConfig = {
   statusSkill: StatusSkill;
 };
 
-export type InstitutionSkillResource = {
+type InstitutionSkillResource = {
   uri: string;
   path: string;
   mimeType: string;
@@ -180,7 +180,7 @@ ${listLines(
 `;
 }
 
-export function buildServiceSkill(
+function buildServiceSkill(
   config: InstitutionConfig,
   service: InstitutionService,
 ): InstitutionSkill {
@@ -286,7 +286,7 @@ ${listLines(service.sourceLimits ?? [], "")}
   };
 }
 
-export function buildStatusSkill(config: InstitutionConfig): InstitutionSkill {
+function buildStatusSkill(config: InstitutionConfig): InstitutionSkill {
   const status = config.statusSkill;
   const referencePath = `references/${status.slug}.md`;
   const referenceUri = `skill://${config.institution}/${status.slug}/${referencePath}`;
@@ -371,7 +371,10 @@ export function reviewMetadata(config: InstitutionConfig, service: InstitutionSe
     action: `Kirim pengajuan ${service.name}`,
     consequence: `Setelah dikirim, ${config.displayName} mencatat pengajuan resmi dan menerbitkan nomor tiket. Data dan dokumen yang dipilih akan dibagikan kepada ${config.displayName}.`,
     draftShape: "payload_documents",
-    fields: service.fields.map((field) => ({ path: field.key, label: field.label })),
+    fields: service.fields.map((field) => ({
+      path: field.key,
+      label: field.label,
+    })),
     documents: service.documents.map((document) => ({
       fieldKey: document.fieldKey,
       label: document.label,
@@ -421,7 +424,13 @@ export function registerInstitutionSkills(server: McpServer, config: Institution
         mimeType: "text/markdown",
       },
       () => ({
-        contents: [{ uri: skill.uri, mimeType: "text/markdown", text: skill.instructions }],
+        contents: [
+          {
+            uri: skill.uri,
+            mimeType: "text/markdown",
+            text: skill.instructions,
+          },
+        ],
       }),
     );
     for (const resource of skill.resources) {
@@ -434,7 +443,13 @@ export function registerInstitutionSkills(server: McpServer, config: Institution
           mimeType: resource.mimeType,
         },
         () => ({
-          contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: resource.content }],
+          contents: [
+            {
+              uri: resource.uri,
+              mimeType: resource.mimeType,
+              text: resource.content,
+            },
+          ],
         }),
       );
     }

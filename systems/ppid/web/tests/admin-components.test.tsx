@@ -21,6 +21,10 @@ import { MetadataCard } from "@/components/admin/metadata-card";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminStatusBadge } from "@/components/admin/status-badge";
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 const { apiFetchMock, downloadFileMock, authState, toastSuccessMock } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
   downloadFileMock: vi.fn(),
@@ -1095,11 +1099,18 @@ describe("admin detail workflows", () => {
     });
     expect(toastSuccessMock).toHaveBeenCalledWith("Permohonan disetujui.");
 
-    const requestBody = apiFetchMock.mock.calls.at(-1)?.[1]?.body;
+    const lastCall: unknown = apiFetchMock.mock.calls.at(-1);
+    const requestInit =
+      isUnknownArray(lastCall) && lastCall.length > 1 && typeof lastCall[1] === "object"
+        ? lastCall[1]
+        : null;
+    const requestBody = requestInit && "body" in requestInit ? requestInit["body"] : undefined;
     expect(requestBody).toBeInstanceOf(FormData);
-    expect((requestBody as FormData).get("admin_response")).toBe("Jawaban final");
-    expect((requestBody as FormData).get("result")).toBeInstanceOf(File);
-    expect(((requestBody as FormData).get("result") as File).name).toBe("hasil.pdf");
+    if (!(requestBody instanceof FormData)) throw new Error("FormData request missing");
+    expect(requestBody.get("admin_response")).toBe("Jawaban final");
+    const uploadedResult = requestBody.get("result");
+    expect(uploadedResult).toBeInstanceOf(File);
+    expect(uploadedResult instanceof File ? uploadedResult.name : "").toBe("hasil.pdf");
   });
 
   it("disables the start button while saving and reloads the ticket after a failed start", async () => {

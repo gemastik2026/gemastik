@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { govAgentReducer, INITIAL_STATE } from "@/components/gov-agent/reducer";
-import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
+import type { ConversationAttachmentSummary, ConversationMessage } from "@/lib/gov-agent/contracts";
 
 const attachmentId = "00000000-0000-4000-8000-000000000001";
 
@@ -124,8 +124,8 @@ describe("govAgentReducer service offer card transitions", () => {
       type: "prompt",
       prompt: { ...pendingPrompt, serviceName: "Status PPID Terbaru" },
     });
-    const cards = second.conversation!.messages.filter(
-      (message) => "kind" in message && message.kind === "service_offer",
+    const cards = requiredValue(second.conversation).messages.filter(
+      (message) => "kind" in message,
     );
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({
@@ -153,15 +153,13 @@ describe("govAgentReducer service offer card transitions", () => {
     const reloading = govAgentReducer(done, { type: "reloading" });
     expect(reloading.offerActivity[offerId]).toBe("processing");
     expect(
-      reloading.conversation!.messages.filter(
-        (message) => "kind" in message && message.kind === "service_offer",
-      ),
+      requiredValue(reloading.conversation).messages.filter((message) => "kind" in message),
     ).toHaveLength(1);
 
     const loaded = govAgentReducer(reloading, {
       type: "conversation_loaded",
       conversation: {
-        ...reloading.conversation!,
+        ...requiredValue(reloading.conversation),
         version: 2,
         prompt: null,
         activeService: null,
@@ -188,7 +186,7 @@ describe("govAgentReducer service offer card transitions", () => {
       },
     });
     expect(loaded.offerActivity).toEqual({});
-    expect(loaded.conversation!.messages[1]).toMatchObject({
+    expect(requiredValue(loaded.conversation).messages[1]).toMatchObject({
       kind: "service_offer",
       state: "accepted",
       decidedAt: "2026-12-17T01:05:00.000Z",
@@ -248,8 +246,6 @@ function requiredValue<T>(value: T | null | undefined): T {
   return value;
 }
 
-function messageAttachments(
-  message: import("@/lib/gov-agent/contracts").ConversationMessage | undefined,
-) {
+function messageAttachments(message: ConversationMessage | undefined) {
   return message && !("kind" in message) ? message.attachments : undefined;
 }

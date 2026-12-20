@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate } from "../helpers/runtime";
 import {
   SkillRuntimeLoader,
   messageNamesService,
@@ -19,7 +20,7 @@ function loaderFor(rows: unknown[]) {
       }),
     ),
   };
-  const loader = new SkillRuntimeLoader(dataSource as never, {} as never);
+  const loader = instantiate(SkillRuntimeLoader, [dataSource, {}]);
   return { loader, calls };
 }
 

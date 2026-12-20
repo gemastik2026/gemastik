@@ -5,7 +5,7 @@ import type { Request } from "express";
 import type { PpidMcpConfig } from "../core/config.js";
 import { McpHttpError } from "./mcp-http-error.js";
 
-export type McpRequest = Request & {
+type McpRequest = Request & {
   credentialFingerprint?: string | undefined;
 };
 

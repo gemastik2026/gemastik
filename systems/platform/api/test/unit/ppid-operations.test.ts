@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate } from "../helpers/runtime";
 import {
   PpidOperationsService,
   normalizeValidation,
@@ -45,15 +46,15 @@ const operation: AgentOperationRow = {
 
 function createService() {
   const query = vi.fn(() => Promise.resolve([]));
-  const service = new PpidOperationsService(
-    { query } as never,
-    {} as never,
+  const service = instantiate(PpidOperationsService, [
+    { query },
+    {},
     {
       getOrThrow: () => ({
         GOV_AGENT_ATTACHMENT_KEY: Buffer.alloc(32, 1).toString("base64"),
       }),
-    } as never,
-  );
+    },
+  ]);
   return { service, query };
 }
 
@@ -66,7 +67,15 @@ const connection = {
   readOnlyTools: [],
   transactionTools: [],
   skills: [],
-  secret: {} as never,
+  secret: {
+    id: "d0000000-0000-4000-8000-000000000001",
+    endpoint: "https://example.test/mcp",
+    referenceAdapter: false,
+    authType: "none",
+    encryptedCredential: null,
+    credentialIv: null,
+    credentialTag: null,
+  },
 } satisfies AgentMcpConnection;
 
 describe("PpidOperationsService", () => {
@@ -75,15 +84,15 @@ describe("PpidOperationsService", () => {
       .fn()
       .mockResolvedValueOnce([[{ id: operation.id }], 1])
       .mockResolvedValueOnce([[], 0]);
-    const service = new PpidOperationsService(
-      { query } as never,
-      {} as never,
+    const service = instantiate(PpidOperationsService, [
+      { query },
+      {},
       {
         getOrThrow: () => ({
           GOV_AGENT_ATTACHMENT_KEY: Buffer.alloc(32, 1).toString("base64"),
         }),
-      } as never,
-    );
+      },
+    ]);
     await expect(service.confirm(operation.id)).resolves.toBe(true);
     await expect(service.confirm(operation.id)).resolves.toBe(false);
   });

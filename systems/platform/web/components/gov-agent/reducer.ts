@@ -9,7 +9,7 @@ import type {
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
 
-export type ServiceOfferActivityState = "processing" | "checking" | "check_failed";
+type ServiceOfferActivityState = "processing" | "checking" | "check_failed";
 
 export const INITIAL_STATE: GovAgentClientState = {
   conversation: null,
@@ -72,12 +72,21 @@ export type ClientAction =
   | { type: "reset" }
   | { type: "attachment_added"; attachment: ClientAttachment }
   | { type: "attachment_upload_progress"; clientId: string; progress: number }
-  | { type: "attachment_uploaded"; clientId: string; attachmentId: string; uploadUrl: string }
+  | {
+      type: "attachment_uploaded";
+      clientId: string;
+      attachmentId: string;
+      uploadUrl: string;
+    }
   | { type: "attachment_finalized"; clientId: string }
   | { type: "attachment_failed"; clientId: string; error: string }
   | { type: "attachment_removed"; clientId: string }
   | { type: "attachment_retrying"; clientId: string }
-  | { type: "attachment_context_updated"; clientId: string; contextStatus: string }
+  | {
+      type: "attachment_context_updated";
+      clientId: string;
+      contextStatus: string;
+    }
   | { type: "form_focus"; fieldKey: string; label: string }
   | { type: "form_focus_clear" };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate } from "../helpers/runtime";
 import { AuthService } from "../../src/auth/auth.service";
-import type { AppConfig } from "../../src/config/configuration";
 import { AppError } from "../../src/common/errors";
 import { WorkspacesService } from "../../src/workspaces/workspaces.service";
 
@@ -17,13 +17,13 @@ type InstitutionFixture = {
 function createWorkspaceHarness(
   options: {
     institution?: InstitutionFixture | null | undefined;
-    membershipError?: unknown;
-    accountError?: unknown;
+    membershipError?: Error | undefined;
+    accountError?: Error | undefined;
   } = {},
 ) {
   const institution =
     options.institution === undefined
-      ? { id: INSTITUTION_ID, name: "Dinas Kominfo", status: "active" as const }
+      ? { id: INSTITUTION_ID, name: "Dinas Kominfo", status: "active" }
       : options.institution;
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const manager = {
@@ -63,7 +63,7 @@ function createWorkspaceHarness(
       }),
     ),
   };
-  const service = new WorkspacesService(dataSource as never, auth as never);
+  const service = instantiate(WorkspacesService, [dataSource, auth]);
   return { service, dataSource, manager, auth, calls };
 }
 
@@ -208,17 +208,29 @@ describe("AuthService.createAccountInTransaction", () => {
         }),
       ),
     };
-    const service = new AuthService(
-      { transaction: vi.fn() } as never,
-      { getOrThrow: () => ({}) as AppConfig } as never,
-    );
+    const service = instantiate(AuthService, [
+      { transaction: vi.fn() },
+      { getOrThrow: () => ({}) },
+    ]);
     return { service, manager, calls };
+  }
+
+  async function createAccount(
+    service: AuthService,
+    manager: unknown,
+    input: Parameters<AuthService["createAccountInTransaction"]>[1],
+  ): Promise<string> {
+    const method: unknown = Reflect.get(service, "createAccountInTransaction");
+    if (typeof method !== "function") throw new Error("createAccountInTransaction tidak tersedia");
+    const result: unknown = await Reflect.apply(method, service, [manager, input]);
+    if (typeof result !== "string") throw new Error("Hasil pembuatan akun bukan teks");
+    return result;
   }
 
   it("stores the normalized email and supplied profile name", async () => {
     const harness = createAuthHarness();
 
-    const id = await harness.service.createAccountInTransaction(harness.manager as never, {
+    const id = await createAccount(harness.service, harness.manager, {
       email: "  ADMIN@Example.Go.Id ",
       password: "rahasia-kuat",
       displayName: "Admin Instansi",
@@ -227,7 +239,7 @@ describe("AuthService.createAccountInTransaction", () => {
     expect(id).toBe(USER_ID);
     const accountInsert = harness.calls.find((call) => call.sql.includes("insert into auth.users"));
     expect(accountInsert?.params[0]).toBe("admin@example.go.id");
-    expect(accountInsert?.params[1]).toEqual(expect.any(String) as unknown);
+    expect(typeof accountInsert?.params[1]).toBe("string");
     expect(accountInsert?.params[1]).not.toBe("rahasia-kuat");
     const profileInsert = harness.calls.find((call) =>
       call.sql.includes("insert into public.profiles"),
@@ -239,7 +251,7 @@ describe("AuthService.createAccountInTransaction", () => {
     const harness = createAuthHarness(true);
 
     await expect(
-      harness.service.createAccountInTransaction(harness.manager as never, {
+      createAccount(harness.service, harness.manager, {
         email: "ADMIN@example.go.id",
         password: "rahasia-kuat",
         displayName: "Admin Instansi",

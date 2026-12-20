@@ -5,7 +5,7 @@ import { AuthService } from "./auth.service";
 
 export type AdminRequest = Request & { admin?: AdminUser | undefined };
 
-export function readCookie(header: string | undefined, name: string): string | undefined {
+function readCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const index = part.indexOf("=");

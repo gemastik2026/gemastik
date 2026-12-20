@@ -150,11 +150,11 @@ describe("trusted management contexts", () => {
   });
 
   it("rejects a browser-shaped context that was not created on the server", () => {
-    const browserContext = {
+    const browserContext: ManagementActorContext = {
       kind: "platform_admin",
       actorId: "90000000-0000-4000-8000-000000000099",
       createScope: { kind: "platform" },
-    } as unknown as ManagementActorContext;
+    };
 
     expect(isTrustedManagementActorContext(browserContext)).toBe(false);
     expect(canManageOwner(browserContext, foreignOwner)).toBe(false);

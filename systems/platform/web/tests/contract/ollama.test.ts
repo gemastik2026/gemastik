@@ -1,4 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+
+const completionSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z.object({ content: z.string() }),
+      }),
+    )
+    .min(1),
+});
 
 const runOllamaContract = process.env["RUN_OLLAMA_CONTRACT"] === "true";
 const contract = runOllamaContract ? describe : describe.skip;
@@ -21,7 +32,8 @@ contract("Ollama contract", () => {
       }),
     });
     expect(response.ok).toBe(true);
-    const json = await response.json();
-    expect(json.choices?.[0]?.message?.content?.length).toBeGreaterThan(0);
+    const body: unknown = await response.json();
+    const json = completionSchema.parse(body);
+    expect(json.choices[0]?.message.content.length).toBeGreaterThan(0);
   });
 });

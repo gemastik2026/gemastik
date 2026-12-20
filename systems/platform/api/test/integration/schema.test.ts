@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource } from "typeorm";
+import { maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -13,7 +14,8 @@ describe.skipIf(!url)("database schema invariants", () => {
   });
 
   afterAll(async () => {
-    await dataSource?.destroy();
+    const source = maybeValue(dataSource);
+    await source?.destroy();
   });
 
   it("contains the atomic RPCs used by the API", async () => {

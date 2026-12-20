@@ -55,23 +55,6 @@ export interface ApplicationDetail extends ApplicationSummary {
   berkas: ApplicationFile[];
 }
 
-export interface PublicApplicationStatus {
-  ticket_number: string;
-  rincian_informasi: string;
-  status: ApplicationStatus;
-  created_at: string;
-  first_responded_at: string | null;
-  processed_at: string | null;
-  admin_response: string | null;
-  rejection_reason: string | null;
-  result_file: {
-    id: number;
-    nama_file_asli: string;
-    tipe_mime: string;
-    ukuran_file: number;
-  } | null;
-}
-
 export interface DashboardStats {
   total: number;
   pending: number;
@@ -126,26 +109,13 @@ export interface ObjectionDetail extends ObjectionSummary {
   berkas_items?: ObjectionFile[] | undefined;
 }
 
-export interface PublicApplicationArchive {
-  id: number;
-  ticket_number: string;
-  rincian_informasi: string;
-  status: Extract<ApplicationStatus, "approved" | "rejected">;
-  created_at: string;
-  processed_at: string | null;
-}
-
-export interface ApplicationArchiveResponse extends PaginatedResponse<PublicApplicationArchive> {
-  years: number[];
-}
-
 export interface DashboardActivityPoint {
   date: string;
   requests: number;
   objections: number;
 }
 
-export interface PerformanceMetric {
+interface PerformanceMetric {
   average_seconds: number | null;
   count: number;
 }
@@ -163,10 +133,4 @@ export interface DashboardPerformance {
   };
   requests: ServicePerformance;
   objections: ServicePerformance;
-}
-
-export interface DashboardData {
-  stats: DashboardStats;
-  activity: DashboardActivityPoint[];
-  recent_requests: ApplicationSummary[];
 }

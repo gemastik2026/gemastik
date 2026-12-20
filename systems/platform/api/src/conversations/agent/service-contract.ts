@@ -4,9 +4,9 @@ import { isArray, recordOf } from "../../common/value";
 export const operationClassSchema = z.enum(["read", "draft", "transaction", "unknown"]);
 export type OperationClass = z.infer<typeof operationClassSchema>;
 export const publishedOperationClassSchema = z.enum(["read", "draft", "transaction"]);
-export type PublishedOperationClass = z.infer<typeof publishedOperationClassSchema>;
+type PublishedOperationClass = z.infer<typeof publishedOperationClassSchema>;
 
-export const operationRoleSchema = z.enum([
+const operationRoleSchema = z.enum([
   "read",
   "validation",
   "draft",
@@ -14,25 +14,21 @@ export const operationRoleSchema = z.enum([
   "reconciliation",
   "status",
 ]);
-export type OperationRole = z.infer<typeof operationRoleSchema>;
+type OperationRole = z.infer<typeof operationRoleSchema>;
 
-export const reviewFieldSchema = z
+const reviewFieldSchema = z
   .object({
     path: z.string().min(1).max(200),
     label: z.string().min(1).max(120),
   })
   .strict();
-export type ReviewField = z.infer<typeof reviewFieldSchema>;
-
-export const reviewDocumentSchema = z
+const reviewDocumentSchema = z
   .object({
     fieldKey: z.string().min(1).max(80),
     label: z.string().min(1).max(120),
     required: z.boolean().default(false),
   })
   .strict();
-export type ReviewDocument = z.infer<typeof reviewDocumentSchema>;
-
 export const reviewMetadataSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -47,7 +43,7 @@ export const reviewMetadataSchema = z
   .strict();
 export type ReviewMetadata = z.infer<typeof reviewMetadataSchema>;
 
-export const documentPolicySchema = z.record(
+const documentPolicySchema = z.record(
   z.string().min(1).max(80),
   z
     .object({
@@ -64,12 +60,12 @@ export const documentPolicySchema = z.record(
 );
 export type DocumentPolicy = z.infer<typeof documentPolicySchema>;
 
-export const META_OPERATION_ROLE = "gov.gemastik/operationRole";
+const META_OPERATION_ROLE = "gov.gemastik/operationRole";
 export const META_OPERATION_CLASS = "gov.gemastik/operationClass";
-export const META_VALIDATION_TOOL = "gov.gemastik/validationTool";
-export const META_RECONCILE_TOOL = "gov.gemastik/reconcileTool";
-export const META_DOCUMENT_POLICY = "gov.gemastik/documentPolicy";
-export const META_REVIEW = "gov.gemastik/review";
+const META_VALIDATION_TOOL = "gov.gemastik/validationTool";
+const META_RECONCILE_TOOL = "gov.gemastik/reconcileTool";
+const META_DOCUMENT_POLICY = "gov.gemastik/documentPolicy";
+const META_REVIEW = "gov.gemastik/review";
 
 const ROLE_CLASS: Record<OperationRole, PublishedOperationClass> = {
   read: "read",
@@ -256,7 +252,7 @@ export function validateToolReferences(
   return [...issues].map(([name, list]) => ({ name, issues: list }));
 }
 
-export function valueAtPath(value: unknown, path: string): unknown {
+function valueAtPath(value: unknown, path: string): unknown {
   let current = value;
   for (const segment of path.split(".")) {
     if (!current || typeof current !== "object" || isArray(current)) return undefined;

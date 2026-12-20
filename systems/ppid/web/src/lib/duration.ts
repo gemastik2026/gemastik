@@ -30,7 +30,7 @@ export function formatDuration(totalSeconds: number | null | undefined): string 
     .join(" ");
 }
 
-export function useMinuteTick(): number {
+function useMinuteTick(): number {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {

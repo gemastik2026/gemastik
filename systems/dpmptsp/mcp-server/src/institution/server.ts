@@ -16,7 +16,7 @@ import {
   type InstitutionService,
 } from "./skill.js";
 
-export type InstitutionDocument = {
+type InstitutionDocument = {
   field_key: string;
   filename: string;
   mime_type: string;
@@ -38,7 +38,7 @@ export type InstitutionSubmission = {
   status: "submitted" | "duplicate" | "unknown";
   ticket_number: string;
 };
-export type InstitutionStatus = {
+type InstitutionStatus = {
   ticket_number: string;
   service_code: string;
   status: string;
@@ -147,7 +147,10 @@ const validationOutputSchema = z.object({
     issues: z.array(z.string()).max(20),
   }),
 });
-const genericOutputSchema = z.object({ success: z.literal(true), data: z.unknown() });
+const genericOutputSchema = z.object({
+  success: z.literal(true),
+  data: z.unknown(),
+});
 
 function signalOrNew(signal: AbortSignal | undefined): AbortSignal {
   return signal ?? new AbortController().signal;
@@ -406,7 +409,10 @@ export function createInstitutionMcpServer(
         resources: { listChanged: false },
         experimental: {
           "io.modelcontextprotocol/skills": { revision: "2026-07-28" },
-          "io.modelcontextprotocol/files": { mode: "out-of-band", revision: "draft" },
+          "io.modelcontextprotocol/files": {
+            mode: "out-of-band",
+            revision: "draft",
+          },
         },
       },
     },
@@ -543,19 +549,47 @@ export const DPMPTSP_CONFIG: InstitutionConfig = {
         "Jika warga meminta data atau arsip, gunakan alur pengetahuan untuk mencari dokumen yang sudah dipublikasikan. Tawarkan layanan Permohonan Informasi PPID hanya jika warga ingin mengajukan permohonan resmi dan layanan itu tersedia di katalog.",
       ],
       fields: [
-        { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },
+        {
+          key: "applicant_name",
+          label: "Nama pemohon",
+          type: "text",
+          required: true,
+        },
         {
           key: "applicant_type",
           label: "Jenis pemohon",
           type: "select",
           required: true,
           options: ["individual", "organization"],
-          optionLabels: { individual: "perorangan", organization: "organisasi" },
+          optionLabels: {
+            individual: "perorangan",
+            organization: "organisasi",
+          },
         },
-        { key: "project_title", label: "Judul kegiatan", type: "text", required: true },
-        { key: "location", label: "Lokasi kegiatan", type: "textarea", required: true },
-        { key: "start_date", label: "Tanggal mulai", type: "date", required: true },
-        { key: "end_date", label: "Tanggal selesai", type: "date", required: true },
+        {
+          key: "project_title",
+          label: "Judul kegiatan",
+          type: "text",
+          required: true,
+        },
+        {
+          key: "location",
+          label: "Lokasi kegiatan",
+          type: "textarea",
+          required: true,
+        },
+        {
+          key: "start_date",
+          label: "Tanggal mulai",
+          type: "date",
+          required: true,
+        },
+        {
+          key: "end_date",
+          label: "Tanggal selesai",
+          type: "date",
+          required: true,
+        },
       ],
       documents: [
         {
@@ -597,7 +631,12 @@ export const DPMPTSP_CONFIG: InstitutionConfig = {
         "Jangan menyatakan izin disetujui sebelum ada bukti dari instansi.",
       ],
       fields: [
-        { key: "applicant_name", label: "Nama pemohon", type: "text", required: true },
+        {
+          key: "applicant_name",
+          label: "Nama pemohon",
+          type: "text",
+          required: true,
+        },
         {
           key: "business_name",
           label: "Nama usaha atau organisasi",
@@ -610,8 +649,18 @@ export const DPMPTSP_CONFIG: InstitutionConfig = {
           type: "textarea",
           required: true,
         },
-        { key: "dimensions", label: "Ukuran reklame", type: "text", required: true },
-        { key: "duration", label: "Durasi pemasangan", type: "text", required: true },
+        {
+          key: "dimensions",
+          label: "Ukuran reklame",
+          type: "text",
+          required: true,
+        },
+        {
+          key: "duration",
+          label: "Durasi pemasangan",
+          type: "text",
+          required: true,
+        },
       ],
       documents: [
         {
@@ -680,7 +729,12 @@ export const DPMPTSP_CONFIG: InstitutionConfig = {
             other: "lainnya",
           },
         },
-        { key: "facility_name", label: "Nama fasilitas", type: "text", required: true },
+        {
+          key: "facility_name",
+          label: "Nama fasilitas",
+          type: "text",
+          required: true,
+        },
         {
           key: "service_address",
           label: "Alamat praktik",

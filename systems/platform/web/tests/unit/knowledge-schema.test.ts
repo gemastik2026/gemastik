@@ -172,7 +172,7 @@ describe("validateKnowledgeBatch", () => {
   it("rejects more than 20 files", () => {
     const files = Array.from(
       { length: 21 },
-      (_, i) => new File(["x"], `${i}.txt`, { type: "text/plain" }),
+      (_, i) => new File(["x"], `${String(i)}.txt`, { type: "text/plain" }),
     );
     const result = validateKnowledgeBatch(files);
     expect(result.ok).toBe(false);

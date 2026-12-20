@@ -307,7 +307,12 @@ export const PPID_SKILLS: PpidSkill[] = [
         { label: "Cara mendapatkan salinan", required: true },
       ],
       documents: [
-        { label: "KTP", required: true, formats: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
+        {
+          label: "KTP",
+          required: true,
+          formats: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
         {
           label: "TOR",
           required: false,
@@ -350,7 +355,12 @@ export const PPID_SKILLS: PpidSkill[] = [
         { label: "Kasus posisi", required: true },
       ],
       documents: [
-        { label: "KTP", required: false, formats: ["pdf", "jpeg", "png"], maxBytes: 5_242_880 },
+        {
+          label: "KTP",
+          required: false,
+          formats: ["pdf", "jpeg", "png"],
+          maxBytes: 5_242_880,
+        },
         {
           label: "Dokumen pendukung",
           required: false,
@@ -540,13 +550,19 @@ export const PPID_OBJECTION_REVIEW_METADATA = {
   ],
   documents: [
     { fieldKey: "ktp", label: "Identitas pemohon", required: false },
-    { fieldKey: "dokumen_pendukung", label: "Dokumen pendukung", required: false },
+    {
+      fieldKey: "dokumen_pendukung",
+      label: "Dokumen pendukung",
+      required: false,
+    },
   ],
   expiresInSeconds: 1_800,
 } as const;
 
 export const PPID_INFORMATION_FORM_METADATA = {
   schemaVersion: 1,
+  serviceName: "Permohonan informasi",
+  action: "Kirim permohonan",
   aiHelp: true,
   groups: [
     {
@@ -668,12 +684,14 @@ export const PPID_INFORMATION_FORM_METADATA = {
   documents: [
     {
       fieldKey: "ktp",
+      label: "Identitas pemohon",
       group: "dokumen",
       hint: "KTP wajib untuk memverifikasi identitas pemohon.",
       aiRead: true,
     },
     {
       fieldKey: "tor",
+      label: "TOR",
       group: "dokumen",
       hint: "Unggah TOR untuk tujuan seperti penelitian, pengumpulan data, atau tugas akhir.",
       aiRead: false,
@@ -683,6 +701,8 @@ export const PPID_INFORMATION_FORM_METADATA = {
 
 export const PPID_OBJECTION_FORM_METADATA = {
   schemaVersion: 1,
+  serviceName: "Keberatan informasi",
+  action: "Kirim keberatan",
   aiHelp: true,
   groups: [
     { id: "identitas", label: "Identitas pemohon" },
@@ -752,7 +772,17 @@ export const PPID_OBJECTION_FORM_METADATA = {
     },
   ],
   documents: [
-    { fieldKey: "ktp", group: "dokumen", aiRead: false },
-    { fieldKey: "dokumen_pendukung", group: "dokumen", aiRead: false },
+    {
+      fieldKey: "ktp",
+      label: "Identitas pemohon",
+      group: "dokumen",
+      aiRead: false,
+    },
+    {
+      fieldKey: "dokumen_pendukung",
+      label: "Dokumen pendukung",
+      group: "dokumen",
+      aiRead: false,
+    },
   ],
 } as const;

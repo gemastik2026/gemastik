@@ -2,8 +2,34 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { createPpidRepository, PpidIdempotencyConflictError } from "./repository.js";
+
+function parseJson(text: string): unknown {
+  return z.unknown().parse(JSON.parse(text));
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+async function captureError(operation: Promise<unknown>): Promise<unknown> {
+  try {
+    await operation;
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+function errorCode(error: unknown): string {
+  if (error instanceof Error && "code" in error && typeof error["code"] === "string") {
+    return error["code"];
+  }
+  return "";
+}
 
 const draft = {
   applicantName: "  Rina  Pratama ",
@@ -73,9 +99,11 @@ describe("PPID repository", () => {
 
     await repository.create(draft, "28d5b406-f1a9-4f96-b9d7-026b3fa2e90e");
 
-    await expect(readFile(dataFile, "utf8").then(JSON.parse)).resolves.toMatchObject({
-      applications: [expect.objectContaining({ reference: expect.stringMatching(/^PPID-TEST-/) })],
-    });
+    const persisted = z
+      .object({ applications: z.array(z.object({ reference: z.string() })) })
+      .parse(parseJson(await readFile(dataFile, "utf8")));
+    expect(persisted.applications).toHaveLength(1);
+    expect(requiredValue(persisted.applications[0]).reference).toMatch(/^PPID-TEST-/);
     await expect(readFile(`${dataFile}.tmp`, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
@@ -85,18 +113,18 @@ describe("PPID repository", () => {
     await repository.get("PPID-TEST-000000000000");
     await mkdir(dataFile);
 
-    await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({
-      code: expect.stringMatching(/^(EISDIR|EPERM)$/),
-    });
-    const failedApplication = (await readFile(`${dataFile}.tmp`, "utf8").then(JSON.parse))
-      .applications[0];
+    const firstFailure = await captureError(repository.createWithResult(draft, key));
+    expect(errorCode(firstFailure)).toMatch(/^(EISDIR|EPERM)$/);
+    const failedData = z
+      .object({ applications: z.array(z.object({ reference: z.string() })) })
+      .parse(parseJson(await readFile(`${dataFile}.tmp`, "utf8")));
+    const failedApplication = requiredValue(failedData.applications[0]);
 
     await expect(repository.get(failedApplication.reference)).resolves.toEqual({
       status: "not_found",
     });
-    await expect(repository.createWithResult(draft, key)).rejects.toMatchObject({
-      code: expect.stringMatching(/^(EISDIR|EPERM)$/),
-    });
+    const secondFailure = await captureError(repository.createWithResult(draft, key));
+    expect(errorCode(secondFailure)).toMatch(/^(EISDIR|EPERM)$/);
 
     await rm(dataFile, { recursive: true });
     const retry = await repository.createWithResult(draft, key);
@@ -105,8 +133,12 @@ describe("PPID repository", () => {
     await expect(repository.get(retry.application.reference)).resolves.toMatchObject({
       reference: retry.application.reference,
     });
-    await expect(readFile(dataFile, "utf8").then(JSON.parse)).resolves.toMatchObject({
-      applications: [expect.objectContaining({ reference: retry.application.reference })],
-    });
+    const persistedRetry = z
+      .object({ applications: z.array(z.object({ reference: z.string() })) })
+      .parse(parseJson(await readFile(dataFile, "utf8")));
+    expect(persistedRetry.applications).toHaveLength(1);
+    expect(requiredValue(persistedRetry.applications[0]).reference).toBe(
+      retry.application.reference,
+    );
   });
 });

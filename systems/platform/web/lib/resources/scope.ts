@@ -1,6 +1,4 @@
 import { z } from "zod";
-import { type GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 
 export type ResourceOwnerScope = "platform" | "institution";
@@ -59,12 +57,6 @@ export function qualifiedMcpToolName(scope: ResourceScope, toolName: string) {
   const namespace = scope.kind === "platform" ? "platform" : scope.institutionSlug;
   return `${namespace}/${toolName}`;
 }
-
-export type SkillMutationContext = {
-  management: ManagementActorContext;
-  targetScope: ResourceScope;
-  agentId: typeof GLOBAL_AGENT_ID;
-};
 
 export function resourceScopeFromOwner(owner: ResourceOwnerSummary): ResourceScope | null {
   if (owner.ownerScope === "platform") return { kind: "platform" };

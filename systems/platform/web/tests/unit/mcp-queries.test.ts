@@ -86,21 +86,20 @@ function item(id: string, name: string, owner: ResourceOwnerSummary): McpConnect
   };
 }
 
-function port(rows: McpConnectionListItem[]): McpConnectionQueryPort {
-  return {
-    list: vi.fn(({ ownerFilter }) =>
-      Promise.resolve().then(() => {
-        const items = rows.filter(
-          (row) =>
-            ownerFilter.kind === "all" ||
-            (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform") ||
-            (ownerFilter.kind === "institution" &&
-              row.owner.institutionId === ownerFilter.institutionId),
-        );
-        return { items, totalCount: items.length };
-      }),
-    ),
-  };
+function port(rows: McpConnectionListItem[]) {
+  const list = vi.fn<McpConnectionQueryPort["list"]>(({ ownerFilter }) =>
+    Promise.resolve().then(() => {
+      const items = rows.filter(
+        (row) =>
+          ownerFilter.kind === "all" ||
+          (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform") ||
+          (ownerFilter.kind === "institution" &&
+            row.owner.institutionId === ownerFilter.institutionId),
+      );
+      return { items, totalCount: items.length };
+    }),
+  );
+  return { port: { list } satisfies McpConnectionQueryPort, list };
 }
 
 const query = { search: undefined, health: undefined, cursor: null, limit: 25 } as const;
@@ -131,7 +130,7 @@ describe("MCP collection query", () => {
   });
 
   it("returns Platform aggregate rows with active and inactive owner summaries", async () => {
-    const queryPort = port([
+    const { port: queryPort } = port([
       item("00000000-0000-4000-8000-000000000201", "Platform", platformOwner),
       item("00000000-0000-4000-8000-000000000202", "Alpha", alphaOwner),
       item("00000000-0000-4000-8000-000000000203", "Beta", betaOwner),
@@ -151,7 +150,7 @@ describe("MCP collection query", () => {
   });
 
   it("applies a Platform institution filter, including inactive institutions", async () => {
-    const queryPort = port([
+    const { port: queryPort, list } = port([
       item("00000000-0000-4000-8000-000000000201", "Platform", platformOwner),
       item("00000000-0000-4000-8000-000000000203", "Beta", betaOwner),
     ]);
@@ -165,7 +164,7 @@ describe("MCP collection query", () => {
 
     expect(page.items).toHaveLength(1);
     expect(page.items[0]?.owner).toEqual(betaOwner);
-    expect(queryPort.list).toHaveBeenCalledWith(
+    expect(list).toHaveBeenCalledWith(
       expect.objectContaining({
         ownerFilter: { kind: "institution", institutionId: betaId },
       }),
@@ -174,15 +173,14 @@ describe("MCP collection query", () => {
   });
 
   it("forces a workspace collection to its verified owner and drops defensive foreign rows", async () => {
-    const queryPort: McpConnectionQueryPort = {
-      list: vi.fn().mockResolvedValue({
-        items: [
-          item("00000000-0000-4000-8000-000000000202", "Alpha", alphaOwner),
-          item("00000000-0000-4000-8000-000000000203", "Beta", betaOwner),
-        ],
-        totalCount: 2,
-      }),
-    };
+    const list = vi.fn<McpConnectionQueryPort["list"]>().mockResolvedValue({
+      items: [
+        item("00000000-0000-4000-8000-000000000202", "Alpha", alphaOwner),
+        item("00000000-0000-4000-8000-000000000203", "Beta", betaOwner),
+      ],
+      totalCount: 2,
+    });
+    const queryPort: McpConnectionQueryPort = { list };
 
     const page = await queryMcpConnectionPage({
       management: alphaManagement,
@@ -191,7 +189,7 @@ describe("MCP collection query", () => {
       port: queryPort,
     });
 
-    expect(queryPort.list).toHaveBeenCalledWith(
+    expect(list).toHaveBeenCalledWith(
       expect.objectContaining({
         ownerFilter: { kind: "institution", institutionId: alphaId },
       }),
@@ -206,7 +204,7 @@ describe("MCP collection query", () => {
         management: { ...platformManagement },
         ownerFilter: { kind: "all" },
         query,
-        port: port([]),
+        port: port([]).port,
       }),
     ).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
   });

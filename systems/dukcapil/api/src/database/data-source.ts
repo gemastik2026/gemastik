@@ -5,7 +5,7 @@ import { migrations } from "./migrations/migrations";
 
 export const entities = [Application, ApplicationEvent, AdminUser];
 
-export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
+function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
   const config = validateConfig(process.env);
   const base: DataSourceOptions = {
     type: "better-sqlite3",

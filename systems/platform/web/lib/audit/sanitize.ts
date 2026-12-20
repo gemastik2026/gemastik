@@ -38,15 +38,3 @@ export function assertNoSensitiveValue(value: unknown): void {
     }
   }
 }
-
-export function stableFailureCode(code: string | undefined): string | undefined {
-  if (typeof code !== "string" || code.length === 0) return undefined;
-  return /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : "UNKNOWN_TELEMETRY_FAILURE";
-}
-
-export function escapeCsvText(value: string): string {
-  let cell = value;
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
-  if (/[",\n\r]/.test(cell)) cell = `"${cell.replaceAll('"', '""')}"`;
-  return cell;
-}

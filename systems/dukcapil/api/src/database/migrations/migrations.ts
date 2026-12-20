@@ -97,7 +97,7 @@ async function createEventIndexes(queryRunner: QueryRunner): Promise<void> {
   );
 }
 
-export class Baseline1765000000001 implements MigrationInterface {
+class Baseline1765000000001 implements MigrationInterface {
   name = "Baseline1765000000001";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -131,7 +131,7 @@ export class Baseline1765000000001 implements MigrationInterface {
   }
 }
 
-export class LegacyUpgrade1765000000002 implements MigrationInterface {
+class LegacyUpgrade1765000000002 implements MigrationInterface {
   name = "LegacyUpgrade1765000000002";
 
   async up(queryRunner: QueryRunner): Promise<void> {

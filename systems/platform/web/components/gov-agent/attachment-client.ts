@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-const uploadIntentSchema = z.object({ attachmentId: z.string(), uploadUrl: z.string() });
+const uploadIntentSchema = z.object({
+  attachmentId: z.string(),
+  uploadUrl: z.string(),
+});
 const attachmentStatusSchema = z.object({
   transportState: z.string(),
   contextState: z.string(),
@@ -113,7 +116,7 @@ export type AttachmentStatusResponse = {
   failureCode: string | null;
 };
 
-export async function getAttachmentStatus(
+async function getAttachmentStatus(
   conversationId: string,
   attachmentId: string,
 ): Promise<AttachmentStatusResponse> {

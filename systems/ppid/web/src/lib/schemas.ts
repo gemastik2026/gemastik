@@ -9,7 +9,7 @@ export const authUserSchema = z.object({
   username: z.string(),
 });
 
-export const applicationFileSchema = z.object({
+const applicationFileSchema = z.object({
   id: z.number(),
   jenis_berkas: z.string(),
   nama_file_asli: z.string(),
@@ -47,7 +47,7 @@ export const applicationDetailSchema = applicationSummarySchema.extend({
   berkas: z.array(applicationFileSchema),
 });
 
-export const objectionFileSchema = z.object({
+const objectionFileSchema = z.object({
   id: z.number(),
   jenis_berkas: z.string().optional(),
   nama_file_asli: z.string(),
@@ -56,7 +56,7 @@ export const objectionFileSchema = z.object({
   uploaded_at: z.string(),
 });
 
-export const objectionSummarySchema = z.object({
+const objectionSummarySchema = z.object({
   id: z.number(),
   ticket_number: z.string(),
   nomor_permohonan: z.string(),

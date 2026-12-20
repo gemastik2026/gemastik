@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { instantiate, parseJson } from "../helpers/runtime";
 import { AppError } from "../../src/common/errors";
 import { ScrapingService, type ScrapeScope } from "../../src/scraping/scraping.service";
 
@@ -77,7 +78,7 @@ function createService(
       return [];
     }),
   );
-  const service = new ScrapingService({ query } as never, {} as never);
+  const service = instantiate(ScrapingService, [{ query }, {}]);
   return { service, query };
 }
 
@@ -178,7 +179,7 @@ function createDraftService(overrides: { saveError?: Error | undefined } = {}) {
     putObject: vi.fn().mockResolvedValue(undefined),
     deleteObject: vi.fn().mockResolvedValue(undefined),
   };
-  const service = new ScrapingService({ query } as never, storage as never);
+  const service = instantiate(ScrapingService, [{ query }, storage]);
   return { service, query, storage };
 }
 
@@ -283,7 +284,7 @@ describe("ScrapingService Markdown drafts", () => {
 
     const reviewCall = query.mock.calls.find(([sql]) => sql.includes("request_web_scrape_review"));
     expect(reviewCall).toBeTruthy();
-    const decisions = JSON.parse(String(reviewCall?.[1]?.[5])) as unknown[];
+    const decisions = parseJson(String(reviewCall?.[1]?.[5]));
     expect(decisions).toEqual([
       {
         result_id: RESULT_ID,

@@ -3,9 +3,9 @@ import { humanizeFieldKey, type DocumentPolicy, type ReviewMetadata } from "./se
 import { isArray, recordOf } from "../../common/value";
 
 export const FORM_META = "gov.gemastik/form";
-export const META_FORM_UI_RESOURCE = "gov.gemastik/formUiResource";
+const META_FORM_UI_RESOURCE = "gov.gemastik/formUiResource";
 
-export const formControlSchema = z.enum([
+const formControlSchema = z.enum([
   "text",
   "textarea",
   "select",
@@ -15,10 +15,10 @@ export const formControlSchema = z.enum([
   "date",
   "checkbox",
 ]);
-export type FormControl = z.infer<typeof formControlSchema>;
+type FormControl = z.infer<typeof formControlSchema>;
 
-export const formAiActionSchema = z.enum(["draft", "formalize", "shorten", "explain"]);
-export type FormAiAction = z.infer<typeof formAiActionSchema>;
+const formAiActionSchema = z.enum(["draft", "formalize", "shorten", "explain"]);
+type FormAiAction = z.infer<typeof formAiActionSchema>;
 
 export type FormFieldDefinition = {
   path: string;
@@ -37,13 +37,13 @@ export type FormFieldDefinition = {
   readOnly: boolean;
 };
 
-export type FormGroupDefinition = {
+type FormGroupDefinition = {
   id: string;
   label: string;
   description: string | null;
 };
 
-export type FormDocumentDefinition = {
+type FormDocumentDefinition = {
   fieldKey: string;
   label: string;
   group: string;
@@ -115,7 +115,10 @@ function optionList(value: unknown): Array<{ value: string; label: string }> {
       const optionValue = text(item?.["value"], 200);
       if (!optionValue) return [];
       return [
-        { value: optionValue, label: text(item?.["label"], 200) ?? humanizeFieldKey(optionValue) },
+        {
+          value: optionValue,
+          label: text(item?.["label"], 200) ?? humanizeFieldKey(optionValue),
+        },
       ];
     })
     .slice(0, 50);
@@ -376,7 +379,10 @@ export function formDefinitionForTool(input: {
       hint.options.length > 0
         ? hint.options
         : optionsFromSchema.length > 0
-          ? optionsFromSchema.map((value) => ({ value, label: humanizeFieldKey(value) }))
+          ? optionsFromSchema.map((value) => ({
+              value,
+              label: humanizeFieldKey(value),
+            }))
           : [];
     const definition: FormFieldDefinition = {
       path: hint.path,
@@ -434,7 +440,11 @@ export function formDefinitionForTool(input: {
   });
   if (documents.length > 0) {
     if (!groupsById.has("dokumen")) {
-      groupsById.set("dokumen", { id: "dokumen", label: "Dokumen", description: null });
+      groupsById.set("dokumen", {
+        id: "dokumen",
+        label: "Dokumen",
+        description: null,
+      });
       groupOrder.push("dokumen");
     }
   }

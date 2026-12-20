@@ -8,6 +8,7 @@ import type {
   ScrapeJobDetailView,
   ScrapeResultSummary,
 } from "@/lib/web-scraping/job-types";
+import { headerValue, jsonResponse, requiredValue, textResponse } from "../helpers/http";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -141,12 +142,13 @@ function completedJob(links: KnowledgeItemLink[]): ScrapeJobDetailView {
 }
 
 function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<unknown>) {
-  vi.stubGlobal("fetch", vi.fn(implementation));
-  return vi.mocked(globalThis.fetch);
+  const fetchMock = vi.fn(implementation);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
+  return jsonResponse(body);
 }
 
 afterEach(() => {
@@ -228,12 +230,11 @@ describe("ScrapeJobDetail", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/retry");
-    expect(init.method).toBe("POST");
-    const headers = init.headers as Record<string, string>;
-    expect(headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(headers["origin"]).toBe(window.location.origin);
+    expect(requiredValue(init).method).toBe("POST");
+    expect(headerValue(requiredValue(init).headers, "idempotency-key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(headerValue(requiredValue(init).headers, "origin")).toBe(window.location.origin);
   });
 
   it("shows a Delete confirmation only for failed or cancelled jobs", async () => {
@@ -249,10 +250,10 @@ describe("ScrapeJobDetail", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1");
-    expect(init.method).toBe("DELETE");
-    expect((init.headers as Record<string, string>)["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requiredValue(init).method).toBe("DELETE");
+    expect(headerValue(requiredValue(init).headers, "idempotency-key")).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("never shows Delete for a needs_review job", () => {
@@ -278,7 +279,7 @@ describe("ScrapeJobDetail", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    const [url] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/acme/scrape-jobs/job-1/fail");
   });
 
@@ -324,11 +325,7 @@ describe("ScrapeJobDetail", () => {
   it("loads the stored markdown preview when Preview is clicked", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve("# Panduan layanan\n\nIsi halaman."),
-      } as unknown as Response),
+      Promise.resolve(textResponse("# Panduan layanan\n\nIsi halaman.")),
     );
     render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);
 
@@ -343,13 +340,7 @@ describe("ScrapeJobDetail", () => {
 
   it("hides the preview again when the same Preview button is clicked", async () => {
     const user = userEvent.setup();
-    stubFetch(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: () => Promise.resolve("Isi halaman."),
-      } as unknown as Response),
-    );
+    stubFetch(() => Promise.resolve(textResponse("Isi halaman.")));
     render(<ScrapeJobDetail institutionSlug="acme" job={reviewJob()} />);
 
     const button = screen.getByRole("button", { name: "Preview Hasil satu" });

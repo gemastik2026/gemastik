@@ -4,7 +4,7 @@ import {
   requirePlatformAdmin,
   requireWorkspace,
 } from "../../src/common/access";
-import type { Membership, RequestActor } from "../../src/common/actor";
+import type { Membership, RequestActor, UserActor } from "../../src/common/actor";
 
 const DUKCAPIL_ID = "60000000-0000-4000-8000-000000000001";
 const DPMPTSP_ID = "60000000-0000-4000-8000-000000000002";
@@ -22,7 +22,7 @@ function membership(overrides: Partial<Membership> = {}): Membership {
   };
 }
 
-function actor(overrides: Partial<RequestActor> = {}): RequestActor {
+function actor(overrides: Partial<UserActor> = {}): RequestActor {
   return {
     kind: "user",
     userId: USER_ID,
@@ -30,6 +30,7 @@ function actor(overrides: Partial<RequestActor> = {}): RequestActor {
     displayName: "Admin",
     globalRole: null,
     disabled: false,
+    sessionId: "00000000-0000-4000-8000-000000000099",
     memberships: [
       membership(),
       membership({
@@ -39,7 +40,7 @@ function actor(overrides: Partial<RequestActor> = {}): RequestActor {
       }),
     ],
     ...overrides,
-  } as RequestActor;
+  };
 }
 
 describe("workspace request access", () => {

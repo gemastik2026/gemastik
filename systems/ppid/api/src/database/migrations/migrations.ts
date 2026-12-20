@@ -6,7 +6,7 @@ function readSql(name: string): string {
   return readFileSync(join(__dirname, "..", "sql", name), "utf8");
 }
 
-export class BaselinePpid1785000000001 implements MigrationInterface {
+class BaselinePpid1785000000001 implements MigrationInterface {
   name = "BaselinePpid1785000000001";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -18,7 +18,7 @@ export class BaselinePpid1785000000001 implements MigrationInterface {
   }
 }
 
-export class ServiceTimingPpid1785000000002 implements MigrationInterface {
+class ServiceTimingPpid1785000000002 implements MigrationInterface {
   name = "ServiceTimingPpid1785000000002";
 
   async up(queryRunner: QueryRunner): Promise<void> {

@@ -18,7 +18,7 @@ export type McpConnectionSecret = {
   credentialTag: Buffer | null;
 };
 
-export type DiscoveredTool = {
+type DiscoveredTool = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
@@ -26,7 +26,7 @@ export type DiscoveredTool = {
   operationClass?: OperationClass | undefined;
 };
 
-export type DiscoveredSkillResource = {
+type DiscoveredSkillResource = {
   uri: string;
   path: string;
   mimeType: string;
@@ -34,7 +34,7 @@ export type DiscoveredSkillResource = {
   content: string;
 };
 
-export type DiscoveredSkill = {
+type DiscoveredSkill = {
   uri: string;
   name: string;
   description: string;
@@ -68,7 +68,7 @@ const MAX_SKILLS = 50;
 
 export type ServiceProbeStage = "connection" | "tools_list" | "resources_list" | "resource_read";
 
-export type ServiceProbeReason =
+type ServiceProbeReason =
   "network" | "timeout" | "permission" | "publication_changed" | "invalid_resource";
 
 export type ServiceProbeFailure = {
@@ -173,7 +173,12 @@ export function classifyServiceProbeError(
   }
 
   if (stage === "connection" || stage === "tools_list" || stage === "resources_list") {
-    return { reason: "publication_changed", stage, retryable: false, technicalCode };
+    return {
+      reason: "publication_changed",
+      stage,
+      retryable: false,
+      technicalCode,
+    };
   }
   return { reason: "invalid_resource", stage, retryable: false, technicalCode };
 }
@@ -182,7 +187,10 @@ export async function probeServiceEndpoint(
   connection: McpConnectionSecret,
   key: Buffer,
   input: { requiredTools: string[]; uiResourceUri: string | null },
-  options: { timeoutMs?: number | undefined; dnsLookup?: DnsLookup | undefined } = {},
+  options: {
+    timeoutMs?: number | undefined;
+    dnsLookup?: DnsLookup | undefined;
+  } = {},
 ): Promise<ServiceProbeResult> {
   const timeout = options.timeoutMs ?? HEALTH_TIMEOUT_MS;
   let stage: ServiceProbeStage = "connection";
@@ -263,8 +271,13 @@ export async function probeServiceEndpoint(
       stage = "resource_read";
       const read = await client.readResource({ uri: input.uiResourceUri });
       const content = read.contents.find(
-        (entry): entry is { uri: string; text: string; mimeType?: string | undefined } =>
-          "text" in entry && typeof entry.text === "string",
+        (
+          entry,
+        ): entry is {
+          uri: string;
+          text: string;
+          mimeType?: string | undefined;
+        } => "text" in entry && typeof entry.text === "string",
       );
       if (!content) {
         return {
@@ -625,14 +638,6 @@ export async function discoverConnection(
   };
 }
 
-export async function discoverTools(
-  connection: McpConnectionSecret,
-  key: Buffer,
-): Promise<{ tools: DiscoveredTool[]; health: McpHealth }> {
-  const result = await discoverConnection(connection, key);
-  return { tools: result.tools, health: result.health };
-}
-
 export async function checkConnection(
   connection: McpConnectionSecret,
   key: Buffer,
@@ -681,8 +686,13 @@ export async function readUiResource(
   return withClient(connection, key, CALL_TIMEOUT_MS, async (client) => {
     const result = await client.readResource({ uri });
     const content = result.contents.find(
-      (entry): entry is { uri: string; text: string; mimeType?: string | undefined } =>
-        "text" in entry && typeof entry.text === "string" && entry.text.length > 0,
+      (
+        entry,
+      ): entry is {
+        uri: string;
+        text: string;
+        mimeType?: string | undefined;
+      } => "text" in entry && typeof entry.text === "string" && entry.text.length > 0,
     );
     if (!content) return null;
     return {

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 
 type McpConnectionConfig = {
   id: string;
@@ -8,15 +9,21 @@ type McpConnectionConfig = {
   type: "streamable-http";
 };
 
+const connectionConfigSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  url: z.string().min(1),
+  type: z.literal("streamable-http"),
+});
+
 export async function loadConnectionConfig(configPath?: string): Promise<McpConnectionConfig> {
-  const resolvedPath =
-    configPath ?? path.resolve(import.meta.dirname ?? __dirname, "mcp-connection.json");
+  const resolvedPath = configPath ?? path.resolve(import.meta.dirname, "mcp-connection.json");
   const raw = await readFile(resolvedPath, "utf8");
-  const config: McpConnectionConfig = JSON.parse(raw);
-  if (!config.id || !config.name || !config.url || config.type !== "streamable-http") {
+  const parsed = connectionConfigSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
     throw new Error("Invalid MCP connection configuration");
   }
-  return config;
+  return parsed.data;
 }
 
 export function toMcpConnectionSecret(config: McpConnectionConfig, institutionId?: string) {
@@ -25,7 +32,7 @@ export function toMcpConnectionSecret(config: McpConnectionConfig, institutionId
     institutionId: institutionId ?? config.id,
     endpoint: config.url,
     referenceAdapter: false,
-    authType: "none" as const,
+    authType: "none",
     encryptedCredential: null,
     credentialIv: null,
     credentialTag: null,

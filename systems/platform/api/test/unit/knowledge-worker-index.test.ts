@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { recordOf, textOf } from "../../src/common/value";
+import { instantiate, isUnknownArray, requiredValue } from "../helpers/runtime";
 import { KnowledgeWorkerService } from "../../src/workers/knowledge-worker.service";
 
 const SPACE_ID = "10000000-0000-4000-8000-000000000001";
@@ -59,7 +61,7 @@ function service() {
       return [];
     }),
   );
-  const putObject = vi.fn(() => Promise.resolve(undefined));
+  const putObject = vi.fn((_input: Record<string, unknown>) => Promise.resolve(undefined));
   const getObjectBytes = vi.fn(() => Promise.resolve(markdown));
   const getReadiness = vi.fn(() =>
     Promise.resolve({
@@ -67,14 +69,14 @@ function service() {
       pipelineHash: "a".repeat(64),
     }),
   );
-  const worker = new KnowledgeWorkerService(
-    { query } as never,
+  const worker = instantiate(KnowledgeWorkerService, [
+    { query },
     {
       buckets: { knowledge: "knowledge-files", scrape: "web-scrape-files" },
       putObject,
       getObjectBytes,
-    } as never,
-    { getReadiness, queryStream: vi.fn() } as never,
+    },
+    { getReadiness, queryStream: vi.fn() },
     {
       getOrThrow: () => ({
         WORKER_ID: "test-worker",
@@ -85,8 +87,8 @@ function service() {
         KNOWLEDGE_GENERATION_POLL_MS: 1_000,
         KNOWLEDGE_GENERATION_VERIFY_QUERY: "uji",
       }),
-    } as never,
-  );
+    },
+  ]);
   return { worker, query, putObject };
 }
 
@@ -96,26 +98,22 @@ describe("KnowledgeWorkerService index", () => {
 
     await expect(worker.tick()).resolves.toBe(true);
 
-    expect(putObject).toHaveBeenCalledWith(
-      expect.objectContaining({
-        bucket: "knowledge-files",
-        key: expect.stringContaining(`indexed/platform/${SOURCE_ID}/${REVISION_ID}/`),
-        contentType: "text/markdown",
-      }),
+    expect(putObject).toHaveBeenCalledTimes(1);
+    const putObjectInput = recordOf(requiredValue(putObject.mock.calls[0]?.[0]));
+    expect(putObjectInput["bucket"]).toBe("knowledge-files");
+    expect(textOf(putObjectInput["key"])).toContain(
+      `indexed/platform/${SOURCE_ID}/${REVISION_ID}/`,
     );
+    expect(putObjectInput["contentType"]).toBe("text/markdown");
     const completion = query.mock.calls.find(([sql]) =>
       sql.includes("complete_knowledge_revision_index"),
     );
     expect(completion).toBeDefined();
-    expect(completion?.[1]).toEqual(
-      expect.arrayContaining([
-        JOB_ID,
-        "test-worker",
-        REVISION_ID,
-        expect.any(String) as unknown,
-        expect.any(String) as unknown,
-        checksum,
-      ]),
+    const completionParams = requiredValue(completion?.[1]);
+    if (!isUnknownArray(completionParams)) throw new Error("Parameter bukan array");
+    const anyString: unknown = expect.any(String);
+    expect(completionParams).toEqual(
+      expect.arrayContaining([JOB_ID, "test-worker", REVISION_ID, anyString, anyString, checksum]),
     );
     expect(query.mock.calls.some(([sql]) => sql.includes("/api/embed"))).toBe(false);
   });

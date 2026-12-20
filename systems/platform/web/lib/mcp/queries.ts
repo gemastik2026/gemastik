@@ -22,7 +22,7 @@ import {
 import type { McpConnectionListItem } from "./types";
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 
-export type McpCollectionHealth = "unknown" | "healthy" | "unhealthy";
+type McpCollectionHealth = "unknown" | "healthy" | "unhealthy";
 
 export type McpCollectionQuery = {
   search?: string | undefined;
@@ -61,8 +61,6 @@ export type McpConnectionQueryPort = {
     totalPages?: number | undefined;
   }>;
 };
-
-export type McpConnectionListPort = McpConnectionQueryPort;
 
 export type McpOwnerFilterOption = {
   filter: Extract<ResourceOwnerFilter, { kind: "institution" }>;

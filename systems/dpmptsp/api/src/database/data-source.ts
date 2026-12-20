@@ -15,7 +15,7 @@ export const migrations = [
   DropDpmptspVerificationCode1700000000003,
 ];
 
-export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
+function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
   const database = process.env["DATABASE_URL"]
     ? loadConfig(process.env).databaseUrl
     : "./dpmptsp.db";

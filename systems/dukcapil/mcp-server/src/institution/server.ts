@@ -16,7 +16,7 @@ import {
   type InstitutionService,
 } from "./skill.js";
 
-export type InstitutionDocument = {
+type InstitutionDocument = {
   field_key: string;
   filename: string;
   mime_type: string;
@@ -42,7 +42,7 @@ export type InstitutionSubmission = {
   ticket_number: string;
 };
 
-export type InstitutionStatus = {
+type InstitutionStatus = {
   ticket_number: string;
   service_code: string;
   status: string;
@@ -437,7 +437,10 @@ export function createInstitutionMcpServer(
         resources: { listChanged: false },
         experimental: {
           "io.modelcontextprotocol/skills": { revision: "2026-07-28" },
-          "io.modelcontextprotocol/files": { mode: "out-of-band", revision: "draft" },
+          "io.modelcontextprotocol/files": {
+            mode: "out-of-band",
+            revision: "draft",
+          },
         },
       },
     },
@@ -577,7 +580,12 @@ export const DUKCAPIL_CONFIG: InstitutionConfig = {
         "Jangan menjanjikan KTP selesai pada tanggal tertentu atau biaya tertentu tanpa sumber instansi.",
       ],
       fields: [
-        { key: "full_name", label: "Nama lengkap", type: "text", required: true },
+        {
+          key: "full_name",
+          label: "Nama lengkap",
+          type: "text",
+          required: true,
+        },
         {
           key: "nik",
           label: "NIK",
@@ -647,7 +655,12 @@ export const DUKCAPIL_CONFIG: InstitutionConfig = {
         "Jika warga meminta perubahan kartu keluarga, jelaskan bahwa layanan itu belum tersedia di katalog ini.",
       ],
       fields: [
-        { key: "full_name", label: "Nama lengkap", type: "text", required: true },
+        {
+          key: "full_name",
+          label: "Nama lengkap",
+          type: "text",
+          required: true,
+        },
         {
           key: "nik",
           label: "NIK",
@@ -655,9 +668,24 @@ export const DUKCAPIL_CONFIG: InstitutionConfig = {
           required: true,
           pattern: "^[0-9]{16}$",
         },
-        { key: "birth_date", label: "Tanggal lahir", type: "date", required: true },
-        { key: "birth_place", label: "Tempat lahir", type: "text", required: true },
-        { key: "father_name", label: "Nama ayah", type: "text", required: true },
+        {
+          key: "birth_date",
+          label: "Tanggal lahir",
+          type: "date",
+          required: true,
+        },
+        {
+          key: "birth_place",
+          label: "Tempat lahir",
+          type: "text",
+          required: true,
+        },
+        {
+          key: "father_name",
+          label: "Nama ayah",
+          type: "text",
+          required: true,
+        },
         { key: "mother_name", label: "Nama ibu", type: "text", required: true },
       ],
       documents: [
@@ -707,7 +735,12 @@ export const DUKCAPIL_CONFIG: InstitutionConfig = {
         "Jangan menyatakan perpindahan sudah disetujui sebelum ada bukti dari instansi.",
       ],
       fields: [
-        { key: "full_name", label: "Nama lengkap", type: "text", required: true },
+        {
+          key: "full_name",
+          label: "Nama lengkap",
+          type: "text",
+          required: true,
+        },
         {
           key: "nik",
           label: "NIK",
@@ -727,7 +760,12 @@ export const DUKCAPIL_CONFIG: InstitutionConfig = {
           type: "textarea",
           required: true,
         },
-        { key: "reason", label: "Alasan pindah", type: "textarea", required: true },
+        {
+          key: "reason",
+          label: "Alasan pindah",
+          type: "textarea",
+          required: true,
+        },
       ],
       documents: [
         {

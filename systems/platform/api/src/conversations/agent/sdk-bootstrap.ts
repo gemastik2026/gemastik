@@ -113,7 +113,10 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
         try {
           return {
             ...toolCall,
-            function: { ...fn, arguments: JSON.parse(fn["arguments"]) as unknown },
+            function: {
+              ...fn,
+              arguments: JSON.parse(fn["arguments"]) as unknown,
+            },
           };
         } catch {
           return toolCall;
@@ -243,7 +246,7 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
   return `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`;
 }
 
-export function createBoundedOllamaFetch(
+function createBoundedOllamaFetch(
   baseUrl: string,
   contextLength: number,
   fetchImpl: typeof fetch = fetch,
@@ -303,7 +306,9 @@ export function createBoundedOllamaFetch(
       const parsed: unknown = JSON.parse(nativeText);
       if (isRecord(parsed)) nativeBodyResponse = parsed;
     } catch {
-      nativeBodyResponse = { error: nativeText || "Ollama returned an invalid response" };
+      nativeBodyResponse = {
+        error: nativeText || "Ollama returned an invalid response",
+      };
     }
     if (!nativeResponse.ok) {
       return new Response(
@@ -356,11 +361,10 @@ export function ensureAgentsSdkBootstrap(config: AppConfig): void {
     }),
   );
   chatModel = new OpenAIChatCompletionsModel(openAiClient, config.OLLAMA_MODEL);
-  bootstrapped = { baseUrl: config.OLLAMA_BASE_URL, model: config.OLLAMA_MODEL };
-}
-
-export function govAgentModel(): string {
-  return bootstrapped?.model ?? "gemma4:26b";
+  bootstrapped = {
+    baseUrl: config.OLLAMA_BASE_URL,
+    model: config.OLLAMA_MODEL,
+  };
 }
 
 export function govAgentModelInstance(): OpenAIChatCompletionsModel {

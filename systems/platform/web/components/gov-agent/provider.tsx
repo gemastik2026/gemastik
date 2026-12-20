@@ -3,7 +3,6 @@
 import {
   createContext,
   useCallback,
-  useContext,
   useEffect,
   useReducer,
   useRef,
@@ -52,12 +51,6 @@ type GovAgentContextValue = {
 };
 
 const GovAgentContext = createContext<GovAgentContextValue | null>(null);
-
-export function useGovAgent() {
-  const ctx = useContext(GovAgentContext);
-  if (!ctx) throw new Error("useGovAgent must be used within GovAgentProvider");
-  return ctx;
-}
 
 type GovAgentProviderProps = {
   children: ReactNode;
@@ -293,7 +286,11 @@ export function GovAgentProvider({
         }
 
         try {
-          dispatch({ type: "attachment_upload_progress", clientId, progress: 0 });
+          dispatch({
+            type: "attachment_upload_progress",
+            clientId,
+            progress: 0,
+          });
 
           const { attachmentId, uploadUrl } = await createUploadIntent(
             convId,
@@ -309,10 +306,18 @@ export function GovAgentProvider({
           });
 
           await uploadFile(uploadUrl, file, (pct) => {
-            dispatch({ type: "attachment_upload_progress", clientId, progress: pct });
+            dispatch({
+              type: "attachment_upload_progress",
+              clientId,
+              progress: pct,
+            });
           });
 
-          dispatch({ type: "attachment_upload_progress", clientId, progress: 100 });
+          dispatch({
+            type: "attachment_upload_progress",
+            clientId,
+            progress: 100,
+          });
 
           const status = await finalizeUpload(convId, attachmentId, idempotencyKey);
 
@@ -333,7 +338,11 @@ export function GovAgentProvider({
                 });
               })
               .catch(() => {
-                dispatch({ type: "attachment_context_updated", clientId, contextStatus: "failed" });
+                dispatch({
+                  type: "attachment_context_updated",
+                  clientId,
+                  contextStatus: "failed",
+                });
               });
           }
         } catch (err) {
@@ -665,7 +674,11 @@ export function GovAgentProvider({
       const attachmentId = att.attachmentId;
 
       dispatch({ type: "attachment_retrying", clientId });
-      dispatch({ type: "attachment_context_updated", clientId, contextStatus: "pending" });
+      dispatch({
+        type: "attachment_context_updated",
+        clientId,
+        contextStatus: "pending",
+      });
 
       void (async () => {
         try {
@@ -687,7 +700,11 @@ export function GovAgentProvider({
                 });
               })
               .catch(() => {
-                dispatch({ type: "attachment_context_updated", clientId, contextStatus: "failed" });
+                dispatch({
+                  type: "attachment_context_updated",
+                  clientId,
+                  contextStatus: "failed",
+                });
               });
           }
         } catch (err) {
@@ -714,11 +731,17 @@ export function GovAgentProvider({
         if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
           const convId = conversationIdRef.current;
           if (convId) {
-            void reloadAfterOfferDecision(convId, prompt.offerId, { checking: true });
+            void reloadAfterOfferDecision(convId, prompt.offerId, {
+              checking: true,
+            });
           }
           return;
         }
-        void doSend({ type: "service_selection", offerId: prompt.offerId, accepted });
+        void doSend({
+          type: "service_selection",
+          offerId: prompt.offerId,
+          accepted,
+        });
       } else if (prompt.kind === "review_consent") {
         void doSend({ type: "consent", consentId: prompt.consentId, accepted });
       } else if (prompt.kind === "review") {
@@ -729,7 +752,11 @@ export function GovAgentProvider({
           operationId: prompt.operationId,
         });
       } else if (prompt.kind === "confirmation") {
-        void doSend({ type: "confirmation", confirmationId: prompt.confirmationId, accepted });
+        void doSend({
+          type: "confirmation",
+          confirmationId: prompt.confirmationId,
+          accepted,
+        });
       }
     },
     [doSend, reloadAfterOfferDecision],
@@ -783,7 +810,10 @@ export function GovAgentProvider({
           if (conversationIdRef.current !== convId) return;
           if (!ok) {
             for (const entry of entries) {
-              dispatchRef.current({ type: "offer_check_failed", offerId: entry.offerId });
+              dispatchRef.current({
+                type: "offer_check_failed",
+                offerId: entry.offerId,
+              });
             }
           }
         })

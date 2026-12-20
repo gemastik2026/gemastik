@@ -23,7 +23,7 @@ const env = { ...file, ...process.env };
 
 export const ROOT_URL = ROOT;
 
-export function port(name, fallback) {
+function port(name, fallback) {
   const value = env[name];
   return value && /^\d+$/.test(value) ? value : fallback;
 }
@@ -37,8 +37,6 @@ export const PPID_MCP_BASE =
   env.PPID_MCP_BASE || `http://127.0.0.1:${port("PPID_MCP_PORT", "8001")}`;
 export const DUKCAPIL_API_BASE =
   env.DUKCAPIL_API_BASE || `http://127.0.0.1:${port("DUKCAPIL_API_HOST_PORT", "8100")}`;
-export const DPMPTSP_API_BASE =
-  env.DPMPTSP_API_BASE || `http://127.0.0.1:${port("DPMPTSP_API_HOST_PORT", "8200")}`;
 export const PPID_DB_CONTAINER =
   env.PPID_DB_CONTAINER || `${env.COMPOSE_PROJECT_NAME || "gemastik"}-ppid-db-1`;
 

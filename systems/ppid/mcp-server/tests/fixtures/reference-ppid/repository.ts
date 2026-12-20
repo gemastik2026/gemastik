@@ -90,20 +90,23 @@ function checksumDraft(draft: InformationRequestDraft) {
   return createHash("sha256").update(JSON.stringify(draft)).digest("hex");
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function isApplication(value: unknown): value is TestApplication {
-  if (!value || typeof value !== "object") return false;
-  const application = value as Record<string, unknown>;
-  const draft = application["draft"] as Record<string, unknown> | undefined;
+  if (!isRecord(value)) return false;
+  const draft = value["draft"];
+  if (!isRecord(draft)) return false;
   return (
-    typeof application["reference"] === "string" &&
-    typeof application["idempotencyKey"] === "string" &&
-    typeof application["inputChecksum"] === "string" &&
-    typeof application["createdAt"] === "string" &&
-    typeof application["updatedAt"] === "string" &&
-    (application["status"] === "submitted" ||
-      application["status"] === "under_review" ||
-      application["status"] === "completed") &&
-    !!draft &&
+    typeof value["reference"] === "string" &&
+    typeof value["idempotencyKey"] === "string" &&
+    typeof value["inputChecksum"] === "string" &&
+    typeof value["createdAt"] === "string" &&
+    typeof value["updatedAt"] === "string" &&
+    (value["status"] === "submitted" ||
+      value["status"] === "under_review" ||
+      value["status"] === "completed") &&
     typeof draft["applicantName"] === "string" &&
     typeof draft["email"] === "string" &&
     typeof draft["informationRequested"] === "string" &&
@@ -112,20 +115,19 @@ function isApplication(value: unknown): value is TestApplication {
 }
 
 function isPermohonan(value: unknown): value is PermohonanRecord {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  const draft = record["draft"] as Record<string, unknown> | undefined;
+  if (!isRecord(value)) return false;
+  const draft = value["draft"];
+  if (!isRecord(draft)) return false;
   return (
-    typeof record["ticket_number"] === "string" &&
-    typeof record["idempotency_key"] === "string" &&
-    typeof record["input_checksum"] === "string" &&
-    typeof record["createdAt"] === "string" &&
-    typeof record["updatedAt"] === "string" &&
-    (record["status"] === "submitted" ||
-      record["status"] === "under_review" ||
-      record["status"] === "completed" ||
-      record["status"] === "rejected") &&
-    !!draft &&
+    typeof value["ticket_number"] === "string" &&
+    typeof value["idempotency_key"] === "string" &&
+    typeof value["input_checksum"] === "string" &&
+    typeof value["createdAt"] === "string" &&
+    typeof value["updatedAt"] === "string" &&
+    (value["status"] === "submitted" ||
+      value["status"] === "under_review" ||
+      value["status"] === "completed" ||
+      value["status"] === "rejected") &&
     typeof draft["nama_lengkap"] === "string" &&
     typeof draft["nik"] === "string" &&
     typeof draft["alamat"] === "string" &&
@@ -137,6 +139,14 @@ function isPermohonan(value: unknown): value is PermohonanRecord {
     typeof draft["cara_memperoleh"] === "string" &&
     typeof draft["cara_mendapatkan_salinan"] === "string"
   );
+}
+
+function isApplicationArray(value: unknown): value is TestApplication[] {
+  return Array.isArray(value) && value.every(isApplication);
+}
+
+function isPermohonanArray(value: unknown): value is PermohonanRecord[] {
+  return Array.isArray(value) && value.every(isPermohonan);
 }
 
 function toPermohonanInfo(record: PermohonanRecord): PermohonanInfo {
@@ -159,20 +169,17 @@ function parseData(value: string): AdapterData {
     throw new PpidRepositoryDataError();
   }
 
-  if (!parsed || typeof parsed !== "object") throw new PpidRepositoryDataError();
+  if (!isRecord(parsed)) throw new PpidRepositoryDataError();
 
-  const data = parsed as Record<string, unknown>;
-
-  if (!Array.isArray(data["applications"]) || !data["applications"].every(isApplication)) {
+  const applications = parsed["applications"];
+  if (!isApplicationArray(applications)) {
     throw new PpidRepositoryDataError();
   }
 
-  const permohonans =
-    Array.isArray(data["permohonans"]) && data["permohonans"].every(isPermohonan)
-      ? data["permohonans"]
-      : [];
+  const permohonansValue = parsed["permohonans"];
+  const permohonans = isPermohonanArray(permohonansValue) ? permohonansValue : [];
 
-  return { applications: data["applications"], permohonans } as AdapterData;
+  return { applications, permohonans };
 }
 
 export function createPpidRepository(dataFile: string): PpidRepository {
@@ -186,8 +193,8 @@ export function createPpidRepository(dataFile: string): PpidRepository {
       loadPromise = readFile(dataFile, "utf8")
         .then(parseData)
         .catch((error: unknown) => {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT")
-            return { applications: [], permohonans: [] } as AdapterData;
+          if (error instanceof Error && "code" in error && error["code"] === "ENOENT")
+            return { applications: [], permohonans: [] };
           throw error;
         });
     }

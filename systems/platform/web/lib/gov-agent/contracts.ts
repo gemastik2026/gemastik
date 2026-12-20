@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const publicWorkflowStateSchema = z.enum([
+const publicWorkflowStateSchema = z.enum([
   "active",
   "awaiting_consent",
   "awaiting_review",
@@ -10,8 +10,6 @@ export const publicWorkflowStateSchema = z.enum([
   "handoff",
   "failed",
 ]);
-export type PublicWorkflowState = z.infer<typeof publicWorkflowStateSchema>;
-
 export const turnInputSchema = z.discriminatedUnion("type", [
   z
     .object({
@@ -83,33 +81,6 @@ export const turnInputSchema = z.discriminatedUnion("type", [
 ]);
 export type TurnInput = z.infer<typeof turnInputSchema>;
 
-export const turnRequestSchema = z
-  .object({
-    expectedVersion: z.number().int().nonnegative(),
-    idempotencyKey: z.uuid(),
-    input: turnInputSchema,
-  })
-  .strict();
-export type TurnRequest = z.infer<typeof turnRequestSchema>;
-
-export const skillActivationStateSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    activations: z
-      .array(
-        z
-          .object({
-            skillId: z.uuid(),
-            revisionId: z.uuid(),
-            activatedAtVersion: z.number().int().nonnegative(),
-          })
-          .strict(),
-      )
-      .max(32),
-  })
-  .strict();
-export type SkillActivationState = z.infer<typeof skillActivationStateSchema>;
-
 const citationUrlSchema = z
   .url()
   .max(2_048)
@@ -133,7 +104,7 @@ const citationSchema = z
   .strict();
 export type Citation = z.infer<typeof citationSchema>;
 
-export const promptDescriptorSchema = z.discriminatedUnion("kind", [
+const promptDescriptorSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("review_consent"),
@@ -360,9 +331,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
     })
     .strict(),
 ]);
-export type StreamEvent = z.infer<typeof streamEventSchema>;
-
-export const conversationAttachmentSummarySchema = z
+const conversationAttachmentSummarySchema = z
   .object({
     id: z.uuid(),
     displayName: z.string().min(1).max(260),
@@ -374,7 +343,7 @@ export const conversationAttachmentSummarySchema = z
   .strict();
 export type ConversationAttachmentSummary = z.infer<typeof conversationAttachmentSummarySchema>;
 
-export const conversationTextMessageSchema = z
+const conversationTextMessageSchema = z
   .object({
     id: z.uuid(),
     role: z.enum(["user", "assistant"]),
@@ -386,7 +355,7 @@ export const conversationTextMessageSchema = z
   .strict();
 export type ConversationTextMessage = z.infer<typeof conversationTextMessageSchema>;
 
-export const serviceOfferStateSchema = z.enum([
+const serviceOfferStateSchema = z.enum([
   "pending",
   "accepted",
   "rejected",
@@ -396,7 +365,7 @@ export const serviceOfferStateSchema = z.enum([
 ]);
 export type ServiceOfferState = z.infer<typeof serviceOfferStateSchema>;
 
-export const serviceOfferMessageSchema = z
+const serviceOfferMessageSchema = z
   .object({
     kind: z.literal("service_offer"),
     id: z.uuid(),
@@ -415,7 +384,7 @@ export const serviceOfferMessageSchema = z
   })
   .strict();
 export type ServiceOfferMessage = z.infer<typeof serviceOfferMessageSchema>;
-export const conversationMessageSchema = z.union([
+const conversationMessageSchema = z.union([
   conversationTextMessageSchema,
   serviceOfferMessageSchema,
 ]);
@@ -477,4 +446,3 @@ export const gateStateSchema = z
       .default(null),
   })
   .strict();
-export type GateState = z.infer<typeof gateStateSchema>;

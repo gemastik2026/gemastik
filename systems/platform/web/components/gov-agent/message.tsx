@@ -64,7 +64,7 @@ function linkifyCitationMarkers(content: string, referenceIds: Set<string>): str
 
 const modelReferenceHeading = /^[ \t]{0,3}#{1,6}[ \t]+(?:references|referensi)[ \t]*:?[ \t]*$/im;
 
-export function stripModelReferences(value: string): string {
+function stripModelReferences(value: string): string {
   const match = modelReferenceHeading.exec(value);
   return match ? value.slice(0, match.index).trimEnd() : value;
 }

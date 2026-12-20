@@ -5,6 +5,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isRecord } from "../../src/common/value";
 import {
   classifyServiceProbeError,
   probeServiceEndpoint,
@@ -44,11 +45,10 @@ async function startProbeServer(options: ProbeServerOptions = {}) {
   const createSession = async () => {
     const server = new McpServer({ name: "probe-fixture", version: "1.0.0" });
     for (const name of options.tools ?? ["service.read"]) {
-      server.registerTool(name, { description: name, inputSchema: z.object({}) }, () =>
-        Promise.resolve({
-          content: [{ type: "text" as const, text: "ok" }],
-        }),
-      );
+      server.registerTool(name, { description: name, inputSchema: z.object({}) }, () => {
+        const content: Array<{ type: "text"; text: string }> = [{ type: "text", text: "ok" }];
+        return Promise.resolve({ content });
+      });
     }
     for (const resource of options.resources ?? []) {
       server.registerResource(
@@ -94,7 +94,9 @@ async function startProbeServer(options: ProbeServerOptions = {}) {
       response.sendStatus(404);
       return;
     }
-    if (request.method !== "POST" || request.body?.method !== "initialize") {
+    const body: unknown = request.body;
+    const method = isRecord(body) ? body["method"] : undefined;
+    if (request.method !== "POST" || method !== "initialize") {
       response.sendStatus(400);
       return;
     }
@@ -114,7 +116,7 @@ async function startProbeServer(options: ProbeServerOptions = {}) {
   return {
     url: `http://127.0.0.1:${String(address.port)}/mcp`,
     close: async () => {
-      server.closeAllConnections?.();
+      server.closeAllConnections();
       await new Promise<void>((resolve) => {
         server.close(() => {
           resolve();
