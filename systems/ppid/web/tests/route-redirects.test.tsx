@@ -230,18 +230,12 @@ describe("route redirects", () => {
   });
 
   it("restores the original protected destination after login", async () => {
-    loginMock.mockImplementationOnce(() => {
-      try {
+    loginMock.mockImplementationOnce(() =>
+      Promise.resolve().then(() => {
         authState.isAuthenticated = true;
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-      return Promise.resolve();
-    });
+        return;
+      }),
+    );
 
     render(
       <MemoryRouter
@@ -278,18 +272,12 @@ describe("route redirects", () => {
   });
 
   it("preserves query and hash when ProtectedRoute sends an admin to login", async () => {
-    loginMock.mockImplementationOnce(() => {
-      try {
+    loginMock.mockImplementationOnce(() =>
+      Promise.resolve().then(() => {
         authState.isAuthenticated = true;
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-      return Promise.resolve();
-    });
+        return;
+      }),
+    );
 
     render(
       <MemoryRouter initialEntries={["/admin/permohonan/antrian?page=3&search=Siti#hasil"]}>

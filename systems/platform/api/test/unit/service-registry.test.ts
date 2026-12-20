@@ -183,18 +183,12 @@ describe("service session lifecycle", () => {
   it("only reports an ended service as withdrawn when the ending was a revocation", async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const dataSource = {
-      query: vi.fn((sql: string, params: unknown[] = []) => {
-        try {
+      query: vi.fn((sql: string, params: unknown[] = []) =>
+        Promise.resolve().then(() => {
           calls.push({ sql, params });
-          return Promise.resolve([{ service_name: "Bukti Melati", institution_name: "Dukcapil" }]);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      }),
+          return [{ service_name: "Bukti Melati", institution_name: "Dukcapil" }];
+        }),
+      ),
     };
     const service = new ServiceRegistryService(dataSource as never);
     const ended = await service.lastEndedService("00000000-0000-4000-8000-000000000001");
@@ -206,18 +200,12 @@ describe("service session lifecycle", () => {
   it("records voluntary and revoked endings through the reason-aware RPC", async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const dataSource = {
-      query: vi.fn((sql: string, params: unknown[] = []) => {
-        try {
+      query: vi.fn((sql: string, params: unknown[] = []) =>
+        Promise.resolve().then(() => {
           calls.push({ sql, params });
-          return Promise.resolve([{ end_agent_service_with_reason: 2 }]);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      }),
+          return [{ end_agent_service_with_reason: 2 }];
+        }),
+      ),
     };
     const service = new ServiceRegistryService(dataSource as never);
     expect(await service.end("conv")).toBe(2);
@@ -299,8 +287,8 @@ describe("service plan", () => {
   it("stores public order only and preserves the server positions", async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const dataSource = {
-      query: vi.fn((sql: string, params: unknown[] = []) => {
-        try {
+      query: vi.fn((sql: string, params: unknown[] = []) =>
+        Promise.resolve().then(() => {
           calls.push({ sql, params });
           const items = JSON.parse(String(params[1])) as Array<{
             skillId: string;
@@ -308,25 +296,17 @@ describe("service plan", () => {
             serviceName: string;
             institutionName: string;
           }>;
-          return Promise.resolve(
-            items.map((item) => ({
-              skill_id: item.skillId,
-              position: item.position,
-              service_name: item.serviceName,
-              institution_name: item.institutionName,
-              status: "planned",
-              draft_operation_id: null,
-              evidence_operation_id: null,
-            })),
-          );
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      }),
+          return items.map((item) => ({
+            skill_id: item.skillId,
+            position: item.position,
+            service_name: item.serviceName,
+            institution_name: item.institutionName,
+            status: "planned",
+            draft_operation_id: null,
+            evidence_operation_id: null,
+          }));
+        }),
+      ),
     };
     const service = new ServiceRegistryService(dataSource as never);
     const plan = await service.replacePlan({
@@ -369,18 +349,12 @@ describe("published revision validation", () => {
   it("records served candidates only when the skill exists in the published revision", async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const dataSource = {
-      query: vi.fn((sql: string, params: unknown[] = []) => {
-        try {
+      query: vi.fn((sql: string, params: unknown[] = []) =>
+        Promise.resolve().then(() => {
           calls.push({ sql, params });
-          return Promise.resolve([]);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      }),
+          return [];
+        }),
+      ),
     };
     const service = new ServiceRegistryService(dataSource as never);
     await service.recordServedCandidates("00000000-0000-4000-8000-000000000001", [
@@ -393,19 +367,13 @@ describe("published revision validation", () => {
   it("hides pending offers whose skill is no longer in the published revision or digest", async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const dataSource = {
-      query: vi.fn((sql: string, params: unknown[] = []) => {
-        try {
+      query: vi.fn((sql: string, params: unknown[] = []) =>
+        Promise.resolve().then(() => {
           calls.push({ sql, params });
-          if (sql.includes("from public.agent_service_sessions")) return Promise.resolve([]);
-          return Promise.resolve([]);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      }),
+          if (sql.includes("from public.agent_service_sessions")) return [];
+          return [];
+        }),
+      ),
     };
     const service = new ServiceRegistryService(dataSource as never);
     const state = await service.loadState("00000000-0000-4000-8000-000000000001");

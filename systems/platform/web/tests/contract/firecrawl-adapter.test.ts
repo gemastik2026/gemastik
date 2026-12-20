@@ -334,33 +334,24 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("omits an empty map search instead of sending it", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
-      try {
-        if (url.endsWith("/map"))
-          return Promise.resolve(Response.json({ success: true, links: [] }));
-        return Promise.resolve(
-          Response.json({
-            success: true,
-            data: {
-              markdown: "# Index",
-              html: "<a href='/x'>x</a>",
-              links: ["https://example.go.id/x"],
-              metadata: {
-                sourceURL: "https://example.go.id",
-                url: "https://example.go.id",
-                statusCode: 200,
-              },
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) =>
+      Promise.resolve().then(() => {
+        if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
+        return Response.json({
+          success: true,
+          data: {
+            markdown: "# Index",
+            html: "<a href='/x'>x</a>",
+            links: ["https://example.go.id/x"],
+            metadata: {
+              sourceURL: "https://example.go.id",
+              url: "https://example.go.id",
+              statusCode: 200,
             },
-          }),
-        );
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    });
+          },
+        });
+      }),
+    );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await client.map({ ...mapInput, search: "" }, AbortSignal.timeout(1000));
@@ -389,33 +380,24 @@ describe("pinned Firecrawl v2 adapter", () => {
   });
 
   it("falls back to Scrape links when self-hosted Map returns no discoveries", async () => {
-    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) => {
-      try {
-        if (url.endsWith("/map"))
-          return Promise.resolve(Response.json({ success: true, links: [] }));
-        return Promise.resolve(
-          Response.json({
-            success: true,
-            data: {
-              markdown: "# Index",
-              html: "<a href='/public'>Public</a>",
-              links: ["https://example.go.id/public", "https://example.go.id/public"],
-              metadata: {
-                sourceURL: "https://example.go.id",
-                url: "https://example.go.id",
-                statusCode: 200,
-              },
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((url) =>
+      Promise.resolve().then(() => {
+        if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
+        return Response.json({
+          success: true,
+          data: {
+            markdown: "# Index",
+            html: "<a href='/public'>Public</a>",
+            links: ["https://example.go.id/public", "https://example.go.id/public"],
+            metadata: {
+              sourceURL: "https://example.go.id",
+              url: "https://example.go.id",
+              statusCode: 200,
             },
-          }),
-        );
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    });
+          },
+        });
+      }),
+    );
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await expect(
@@ -482,7 +464,7 @@ describe("pinned Firecrawl v2 adapter", () => {
 
     await expect(
       client.getJobPage("crawl", "crawl-1", null, AbortSignal.timeout(1000)),
-    ).resolves.toMatchObject({ status: "completed", documents: expect.any(Array) });
+    ).resolves.toMatchObject({ status: "completed", documents: expect.any(Array) as unknown });
   });
 
   it("collects partial failures without losing successfully acquired pages", async () => {

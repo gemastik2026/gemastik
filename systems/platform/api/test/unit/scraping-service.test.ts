@@ -53,36 +53,30 @@ function createService(
   resolveInstitutionSpace: () => string | null,
   job?: Record<string, unknown> | null,
 ) {
-  const query = vi.fn((sql: string, params?: unknown[]) => {
-    try {
+  const query = vi.fn((sql: string, params?: unknown[]) =>
+    Promise.resolve().then(() => {
       if (sql.includes("select knowledge_space_id from public.web_scrape_jobs")) {
         const spaceId = resolveJobSpace();
-        return Promise.resolve(spaceId ? [{ knowledge_space_id: spaceId }] : []);
+        return spaceId ? [{ knowledge_space_id: spaceId }] : [];
       }
       if (sql.includes("from public.institutions")) {
-        return Promise.resolve([{ id: INSTITUTION_ID, slug: "acme" }]);
+        return [{ id: INSTITUTION_ID, slug: "acme" }];
       }
       if (sql.includes("from public.knowledge_spaces")) {
         const spaceId =
           params?.[0] === INSTITUTION_ID ? resolveInstitutionSpace() : PLATFORM_SPACE_ID;
-        return Promise.resolve(spaceId ? [{ id: spaceId }] : []);
+        return spaceId ? [{ id: spaceId }] : [];
       }
       if (sql.includes("from public.web_scrape_jobs j")) {
-        return Promise.resolve(job ? [job] : []);
+        return job ? [job] : [];
       }
-      if (sql.includes("count(*)")) return Promise.resolve([{ count: "0" }]);
+      if (sql.includes("count(*)")) return [{ count: "0" }];
       if (sql.includes("select public.create_web_scrape_job(")) {
-        return Promise.resolve([{ create_web_scrape_job: JOB_ID }]);
+        return [{ create_web_scrape_job: JOB_ID }];
       }
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      return [];
+    }),
+  );
   const service = new ScrapingService({ query } as never, {} as never);
   return { service, query };
 }
@@ -163,28 +157,22 @@ const RESULT_ID = "20000000-0000-4000-8000-000000000001";
 const ORIGINAL_CHECKSUM = "a".repeat(64);
 
 function createDraftService(overrides: { saveError?: Error | undefined } = {}) {
-  const query = vi.fn((sql: string, params?: unknown[]) => {
-    try {
+  const query = vi.fn((sql: string, params?: unknown[]) =>
+    Promise.resolve().then(() => {
       if (sql.includes("from public.knowledge_spaces")) {
-        if (params?.[0] === INSTITUTION_ID) return Promise.resolve([{ id: INSTITUTION_SPACE_ID }]);
+        if (params?.[0] === INSTITUTION_ID) return [{ id: INSTITUTION_SPACE_ID }];
         if (params?.[0] === INSTITUTION_SPACE_ID) {
-          return Promise.resolve([{ owner_scope: "institution", institution_id: INSTITUTION_ID }]);
+          return [{ owner_scope: "institution", institution_id: INSTITUTION_ID }];
         }
-        return Promise.resolve([{ owner_scope: "platform", institution_id: null }]);
+        return [{ owner_scope: "platform", institution_id: null }];
       }
       if (sql.includes("select public.save_web_scrape_markdown_draft(")) {
         if (overrides.saveError) throw overrides.saveError;
-        return Promise.resolve([{ checksum: params?.[7] }]);
+        return [{ checksum: params?.[7] }];
       }
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      return [];
+    }),
+  );
   const storage = {
     buckets: { scrape: "web-scrape-files" },
     putObject: vi.fn().mockResolvedValue(undefined),

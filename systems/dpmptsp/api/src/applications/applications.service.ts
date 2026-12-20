@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { z } from "zod";
 import { existsSync } from "node:fs";
 import { DataSource, Repository } from "typeorm";
 import type { AdminUserEntity } from "./admin-user.entity";
@@ -31,11 +32,37 @@ type SafeApplication = {
   events: EventView[];
 };
 
-function parseJson<T>(raw: string, fallback: T): T {
+function recordOf(value: unknown): Record<string, unknown> {
+  return z.record(z.string(), z.unknown()).parse(value);
+}
+
+const storedDocumentSchema: z.ZodType<StoredDocument> = z.object({
+  field_key: z.string(),
+  filename: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number(),
+  document_id: z.string().optional(),
+  storage_key: z.string().optional(),
+  sha256: z.string().optional(),
+});
+
+function parsePayload(raw: string): Record<string, unknown> {
   try {
-    return JSON.parse(raw) as T;
+    const parsed: unknown = JSON.parse(raw);
+    const result = z.record(z.string(), z.unknown()).safeParse(parsed);
+    return result.success ? result.data : {};
   } catch {
-    return fallback;
+    return {};
+  }
+}
+
+function parseStoredDocuments(raw: string): StoredDocument[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = z.array(storedDocumentSchema).safeParse(parsed);
+    return result.success ? result.data : [];
+  } catch {
+    return [];
   }
 }
 
@@ -50,7 +77,7 @@ function canonicalJson(value: unknown): string {
   if (typeof value === "boolean") return value ? "true" : "false";
   if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
   if (typeof value === "object") {
-    const record = value as Record<string, unknown>;
+    const record = recordOf(value);
     return `{${Object.keys(record)
       .filter((key) => record[key] !== undefined)
       .sort()
@@ -181,7 +208,10 @@ export class ApplicationsService {
       if (error instanceof DocumentInputError) {
         throw new HttpException({ detail: "Berkas tidak valid" }, HttpStatus.UNPROCESSABLE_ENTITY);
       }
-      const code = (error as { code?: string | undefined }).code;
+      const code =
+        error instanceof Error && "code" in error && typeof error.code === "string"
+          ? error.code
+          : undefined;
       if (code === "SQLITE_CONSTRAINT_UNIQUE") {
         const duplicate = await this.applications.findOneBy({ idempotencyKey });
         if (duplicate && duplicate.requestHash === requestHash) {
@@ -221,7 +251,7 @@ export class ApplicationsService {
       admin?: Pick<AdminUserEntity, "id" | "username"> | undefined;
     } = {},
   ): Promise<SafeApplication & Record<string, unknown>> {
-    const payload = parseJson<Record<string, unknown>>(application.payloadJson, {});
+    const payload = parsePayload(application.payloadJson);
     const result: SafeApplication & Record<string, unknown> = {
       ticket_number: application.ticketNumber,
       service_code: application.serviceCode,
@@ -232,7 +262,7 @@ export class ApplicationsService {
       events: await this.eventsFor(application.id, options.detail === true),
     };
     if (options.detail) {
-      const storedDocuments = parseJson<StoredDocument[]>(application.documentsJson, []);
+      const storedDocuments = parseStoredDocuments(application.documentsJson);
       result["payload"] = payload;
       result["documents"] = storedDocuments.map((document) => ({
         field_key: document.field_key,
@@ -363,7 +393,7 @@ export class ApplicationsService {
     if (query.search?.trim()) {
       const needle = query.search.trim().toLowerCase();
       applications = applications.filter((application) => {
-        const payload = parseJson<Record<string, unknown>>(application.payloadJson, {});
+        const payload = parsePayload(application.payloadJson);
         return (
           application.ticketNumber.toLowerCase().includes(needle) ||
           safeApplicantName(payload).toLowerCase().includes(needle)
@@ -405,7 +435,7 @@ export class ApplicationsService {
     if (!application) {
       throw new HttpException({ detail: "Berkas tidak ditemukan" }, HttpStatus.NOT_FOUND);
     }
-    const stored = parseJson<StoredDocument[]>(application.documentsJson, []);
+    const stored = parseStoredDocuments(application.documentsJson);
     const document = stored.find((candidate) => candidate.document_id === documentId);
     if (!document) {
       throw new HttpException({ detail: "Berkas tidak ditemukan" }, HttpStatus.NOT_FOUND);

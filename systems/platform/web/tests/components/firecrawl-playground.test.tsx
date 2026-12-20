@@ -322,18 +322,12 @@ describe("useScrapeJobPolling", () => {
   it("polls the same-origin job detail endpoint", async () => {
     vi.useFakeTimers();
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
-    stubFetch((url: string) => {
-      try {
+    stubFetch((url: string) =>
+      Promise.resolve().then(() => {
         expect(url).toBe("/api/workspaces/ppid/scrape-jobs/job-1");
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) });
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    });
+        return { ok: true, json: () => Promise.resolve(fetchJob()) };
+      }),
+    );
     renderHook(() =>
       useScrapeJobPolling({
         institutionSlug: "ppid",

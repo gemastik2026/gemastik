@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -14,6 +15,12 @@ interface Session {
   transport: NodeStreamableHTTPServerTransport;
   abortController: AbortController;
   inFlight: number;
+}
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
 }
 
 @Injectable()
@@ -36,7 +43,7 @@ export class McpService implements OnModuleDestroy {
   }
 
   async handlePost(request: Request, response: Response, body: unknown): Promise<void> {
-    const sessionId = request.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(request.headers["mcp-session-id"]);
     if (sessionId) {
       const stored = this.sessions.get(sessionId);
       if (!stored) {
@@ -54,7 +61,8 @@ export class McpService implements OnModuleDestroy {
       return;
     }
 
-    const candidate = body as Record<string, unknown> | undefined;
+    const parsedBody = z.record(z.string(), z.unknown()).safeParse(body);
+    const candidate = parsedBody.success ? parsedBody.data : undefined;
     if (!candidate || candidate["jsonrpc"] !== "2.0" || candidate["method"] !== "initialize") {
       response.status(400).json({ error: "First request must be initialize" });
       return;
@@ -105,7 +113,7 @@ export class McpService implements OnModuleDestroy {
   }
 
   async handleGet(request: Request, response: Response, body: unknown): Promise<void> {
-    const sessionId = request.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(request.headers["mcp-session-id"]);
     const stored = sessionId ? this.sessions.get(sessionId) : undefined;
     if (!sessionId || !stored) {
       response.status(404).json({ error: "Session not found" });
@@ -122,7 +130,7 @@ export class McpService implements OnModuleDestroy {
   }
 
   async handleDelete(request: Request, response: Response, body: unknown): Promise<void> {
-    const sessionId = request.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(request.headers["mcp-session-id"]);
     const stored = sessionId ? this.sessions.get(sessionId) : undefined;
     if (!sessionId || !stored) {
       response.status(404).json({ error: "Session not found" });

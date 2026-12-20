@@ -113,7 +113,7 @@ describe("PPID reference MCP adapter", () => {
       expect(first).toMatchObject({
         status: "submitted",
         duplicate: false,
-        reference: expect.any(String),
+        reference: expect.any(String) as unknown,
       });
       expect(duplicate).toEqual({
         status: "submitted",
@@ -130,7 +130,7 @@ describe("PPID reference MCP adapter", () => {
       expect(status).toMatchObject({
         status: "found",
         applicationStatus: "submitted",
-        updatedAt: expect.any(String),
+        updatedAt: expect.any(String) as unknown,
       });
 
       const missingFields = structuredContent(

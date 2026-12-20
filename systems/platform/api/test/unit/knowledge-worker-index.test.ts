@@ -10,10 +10,10 @@ const markdown = Buffer.from("# Judul\n\nFakta unik: ALPHA-2026.\n", "utf8");
 const checksum = createHash("sha256").update(markdown).digest("hex");
 
 function service() {
-  const query = vi.fn((sql: string, _params?: unknown[]) => {
-    try {
+  const query = vi.fn((sql: string, _params?: unknown[]) =>
+    Promise.resolve().then(() => {
       if (sql.includes("claim_knowledge_job")) {
-        return Promise.resolve([
+        return [
           {
             id: JOB_ID,
             knowledge_space_id: SPACE_ID,
@@ -23,10 +23,10 @@ function service() {
             operation: "index_revision",
             mapping_id: null,
           },
-        ]);
+        ];
       }
       if (sql.includes("from public.knowledge_sources")) {
-        return Promise.resolve([
+        return [
           {
             id: SOURCE_ID,
             knowledge_space_id: SPACE_ID,
@@ -38,13 +38,13 @@ function service() {
             mime_type: "text/markdown",
             is_active: true,
           },
-        ]);
+        ];
       }
       if (sql.includes("from public.knowledge_spaces")) {
-        return Promise.resolve([{ owner_scope: "platform", institution_id: null }]);
+        return [{ owner_scope: "platform", institution_id: null }];
       }
       if (sql.includes("from public.knowledge_source_revisions")) {
-        return Promise.resolve([
+        return [
           {
             id: REVISION_ID,
             content_storage_bucket: "knowledge-files",
@@ -52,19 +52,13 @@ function service() {
             content_checksum: checksum,
             title_snapshot: "Dokumen",
           },
-        ]);
+        ];
       }
-      if (sql.includes("claim_knowledge_publication_job_v2")) return Promise.resolve([]);
-      if (sql.includes("claim_knowledge_generation_cleanup")) return Promise.resolve([]);
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      if (sql.includes("claim_knowledge_publication_job_v2")) return [];
+      if (sql.includes("claim_knowledge_generation_cleanup")) return [];
+      return [];
+    }),
+  );
   const putObject = vi.fn(() => Promise.resolve(undefined));
   const getObjectBytes = vi.fn(() => Promise.resolve(markdown));
   const getReadiness = vi.fn(() =>
@@ -118,8 +112,8 @@ describe("KnowledgeWorkerService index", () => {
         JOB_ID,
         "test-worker",
         REVISION_ID,
-        expect.any(String),
-        expect.any(String),
+        expect.any(String) as unknown,
+        expect.any(String) as unknown,
         checksum,
       ]),
     );
