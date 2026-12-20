@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import httpx
 from fastapi.testclient import TestClient
@@ -26,14 +26,17 @@ MODEL_TAGS_RESPONSE = {
 }
 
 
-def _ok_response(*, json_data: object | None = None) -> MagicMock:
-    resp = MagicMock(spec=httpx.Response)
-    resp.raise_for_status = MagicMock()
-    if json_data is not None:
-        resp.json = MagicMock(return_value=json_data)
-    else:
-        resp.json = MagicMock(return_value={})
-    return resp
+def _probe_client(*, reranker_status: int = 200) -> httpx.AsyncClient:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json=MODEL_TAGS_RESPONSE)
+        if request.method == "POST" and request.url.path == "/v1/rerank":
+            return httpx.Response(reranker_status, json={})
+        if request.url.path == "/health":
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(respond))
 
 
 def test_health_is_public_but_every_other_operation_is_signed(
@@ -99,20 +102,21 @@ def test_parse_routes_do_not_acquire_workspace_cache(
     assert fake_runtime.cache.acquire.calls == 0
 
 
-def test_ready_response_shape(test_settings: Settings, fake_runtime: SimpleNamespace) -> None:
-    app = create_app(test_settings, fake_runtime)
-    headers = signed_headers(
-        method="GET",
-        path="/ready",
-        body=b"",
-        workspace="a" * 64,
-        settings=test_settings,
-    )
-    with TestClient(app) as client:
-        response = client.get("/ready", headers=headers)
-    assert response.status_code in (200, 503)
+async def test_ready_response_shape(test_settings: Settings, fake_runtime: SimpleNamespace) -> None:
+    async with _probe_client() as fake_runtime.http:
+        app = create_app(test_settings, fake_runtime)
+        headers = signed_headers(
+            method="GET",
+            path="/ready",
+            body=b"",
+            workspace="a" * 64,
+            settings=test_settings,
+        )
+        with TestClient(app) as client:
+            response = client.get("/ready", headers=headers)
+    assert response.status_code == 200
     data = response.json()
-    assert data["status"] in ("ready", "not_ready")
+    assert data["status"] == "ready"
     assert data["apiVersion"] == "1"
     assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
     assert "postgres" in data["dependencies"]
@@ -227,44 +231,24 @@ def test_retrieve_route_returns_chunks_through_the_workspace_cache(
     assert fake_runtime.cache.acquire.calls == 1
 
 
-def test_ready_reports_mineru_api_and_reranker_without_vlm(
+async def test_ready_reports_mineru_api_and_reranker_without_vlm(
     test_settings: Settings,
     fake_runtime: SimpleNamespace,
 ) -> None:
-    app = create_app(test_settings, fake_runtime)
-    headers = signed_headers(
-        method="GET",
-        path="/ready",
-        body=b"",
-        workspace="a" * 64,
-        settings=test_settings,
-    )
-    mock_get = AsyncMock(
-        side_effect=lambda url, **kw: (
-            httpx.Response(
-                200,
-                json={
-                    "models": [
-                        {
-                            "name": "gemma4:26b",
-                            "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c",
-                        },
-                        {
-                            "name": "bge-m3:latest",
-                            "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
-                        },
-                    ]
-                },
-            )
-            if "/api/tags" in str(url)
-            else httpx.Response(200)
+    async with _probe_client(reranker_status=503) as fake_runtime.http:
+        app = create_app(test_settings, fake_runtime)
+        headers = signed_headers(
+            method="GET",
+            path="/ready",
+            body=b"",
+            workspace="a" * 64,
+            settings=test_settings,
         )
-    )
-    with TestClient(app) as client:
-        client.app.state.http.get = mock_get
-        client.app.state.http.post = AsyncMock(return_value=httpx.Response(200))
-        response = client.get("/ready", headers=headers)
+        with TestClient(app) as client:
+            response = client.get("/ready", headers=headers)
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_ready"
     deps = response.json()["dependencies"]
-    assert "mineru_api" in deps
-    assert "reranker" in deps
+    assert deps["mineru_api"] == "healthy"
+    assert deps["reranker"] == "unhealthy"
     assert "mineru_vlm" not in deps
