@@ -196,7 +196,9 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
         ? checkedAt.getTime() - new Date(knowledgeValue.latestFailedAt).getTime()
         : null;
     const recentlyFailed = failedAge !== null && failedAge >= 0 && failedAge < 5 * 60_000;
-    const mcpCounts = diagnosticsValue.mcp.available ? { ...diagnosticsValue.mcp.counts } : {};
+    const mcpCounts = diagnosticsValue.mcp.available
+      ? { ...requiredValue_(diagnosticsValue.mcp.counts) }
+      : {};
     const firecrawlValue =
       firecrawl.status === "fulfilled" ? firecrawl.value : { status: "unhealthy" as const };
 
@@ -378,7 +380,12 @@ export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthS
   };
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

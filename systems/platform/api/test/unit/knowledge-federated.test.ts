@@ -162,10 +162,12 @@ type PlanScript = Array<{
 function fakeClient(input: {
   plans?: PlanScript | undefined;
   chunkOverrides?: Record<string, string> | undefined;
-  synthesize?: (request: {
-    needs: Array<{ id: string; text: string; status: string }>;
-    evidence: Array<{ id: string; needIds: string[]; text: string }>;
-  }) => unknown | undefined;
+  synthesize?:
+    | ((request: {
+        needs: Array<{ id: string; text: string; status: string }>;
+        evidence: Array<{ id: string; needIds: string[]; text: string }>;
+      }) => unknown)
+    | undefined;
 }) {
   const plans = [...(input.plans ?? [])];
   return {
@@ -367,7 +369,7 @@ describe("federated knowledge retrieval", () => {
         }
         if (request.workspaceKey === workspaceKey(DUKCAPIL) && ++dukcapilCalls === 1) {
           response.chunks[0] = {
-            ...response.chunks[0],
+            ...requiredValue__(response.chunks[0]),
             chunkId: "unrelated",
             text: "Untuk pindah domisili, isi formulir Pindah Nila.",
           };
@@ -445,7 +447,7 @@ describe("federated knowledge retrieval", () => {
       const response = await retrieve(request);
       if (request.workspaceKey === workspaceKey(DPMPTSP) && ++initialCalls > 1) {
         response.chunks[0] = {
-          ...response.chunks[0],
+          ...requiredValue__(response.chunks[0]),
           chunkId: "tariff",
           text: "Tarif validasi adalah Rp20.000.",
         };
@@ -699,7 +701,9 @@ describe("federated knowledge retrieval", () => {
     });
     const { retrieval } = service({
       client,
-      authorized: [{ ...descriptors[2], topic: "Arsip laporan reklame dan alamat Seruni" }],
+      authorized: [
+        { ...requiredValue__(descriptors[2]), topic: "Arsip laporan reklame dan alamat Seruni" },
+      ],
     });
     const sink = collect();
 
@@ -1055,12 +1059,17 @@ describe("federated knowledge retrieval", () => {
   });
 });
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }
 
-function requiredValue_<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue__<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

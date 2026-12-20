@@ -33,9 +33,10 @@ export async function ensureFirstAdmin(
     throw new Error("FIRST_ADMIN_USERNAME dan FIRST_ADMIN_PASSWORD harus diatur bersama");
   }
 
-  const [{ count }] = await dataSource.query<Array<{ count: string }>>(
+  const rows = await dataSource.query<Array<{ count: string }>>(
     "SELECT COUNT(*)::text AS count FROM ppid.users",
   );
+  const count = rows[0]?.count ?? "0";
   if (Number(count) > 0) return "preserved";
 
   if (!options.username || !options.password) {

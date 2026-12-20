@@ -208,7 +208,7 @@ export async function probeServiceEndpoint(
         : undefined;
     transport = new StreamableHTTPClientTransport(prepared.endpoint, {
       fetch: prepared.fetch,
-      requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
+      ...(bearer ? { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } } : {}),
       reconnectionOptions: {
         maxRetries: 0,
         initialReconnectionDelay: 1000,
@@ -374,7 +374,7 @@ async function withClient<T>(
       : undefined;
   const transport = new StreamableHTTPClientTransport(prepared.endpoint, {
     fetch: prepared.fetch,
-    requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
+    ...(bearer ? { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } } : {}),
     reconnectionOptions: {
       maxRetries: 0,
       initialReconnectionDelay: 1000,
@@ -428,7 +428,7 @@ function metadataWithOperationClass(input: {
   metadata: Record<string, unknown>;
   inputSchema: Record<string, unknown>;
 }): Record<string, unknown> {
-  const metadata = { ...input.metadata };
+  const metadata = { ...requiredValue(input.metadata) };
   if (!metadata["gov.gemastik/documentPolicy"]) {
     const derived = documentPolicyFromSchema(input.inputSchema);
     if (Object.keys(derived).length > 0) {
@@ -698,4 +698,9 @@ export async function readUiResource(
       text: content.text,
     };
   });
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

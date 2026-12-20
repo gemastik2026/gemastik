@@ -100,7 +100,7 @@ export async function sendTurn(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       credentials: "same-origin",
-      signal,
+      ...(signal ? { signal } : {}),
     });
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
@@ -162,7 +162,7 @@ export async function sendTurn(
               dispatch({ type: "token", delta: event.delta });
               break;
             case "citation":
-              dispatch({ type: "citation", ...event.citation });
+              dispatch({ type: "citation", ...requiredValue(event.citation) });
               break;
             case "prompt":
               dispatch({ type: "prompt", prompt: event.prompt });
@@ -205,4 +205,9 @@ export async function sendTurn(
   }
 
   return receivedError ? "failed" : "done";
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

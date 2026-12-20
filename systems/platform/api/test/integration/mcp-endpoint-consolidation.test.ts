@@ -59,7 +59,7 @@ async function runMigrationsOn(url: string, list = migrations) {
 }
 
 async function withDataSource<T>(url: string, fn: (ds: DataSource) => Promise<T>): Promise<T> {
-  const dataSource = createDataSource({ url });
+  const dataSource = createDataSource({ url: url ?? "" });
   await dataSource.initialize();
   try {
     return await fn(dataSource);

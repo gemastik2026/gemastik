@@ -351,7 +351,7 @@ export function FirecrawlPlayground({
   ownerOptions = [],
 }: {
   institutionSlug: string;
-  onJobCreated?: (job: ScrapeJobDetailView) => void | undefined;
+  onJobCreated?: ((job: ScrapeJobDetailView) => void) | undefined;
   apiBasePath?: string | undefined;
   ownerOptions?: PlatformOwnerOption[] | undefined;
 }) {
@@ -394,14 +394,23 @@ export function FirecrawlPlayground({
   function resetOptionsFor(current: Operation) {
     setDrafts((prev) => {
       if (current === "scrape")
-        return { ...prev, scrape: { ...prev.scrape, options: makeScrapeOptions() } };
+        return { ...prev, scrape: { ...requiredValue(prev.scrape), options: makeScrapeOptions() } };
       if (current === "crawl") {
         return {
           ...prev,
-          crawl: { ...prev.crawl, options: { ...makeDrafts().crawl.options } },
+          crawl: {
+            ...requiredValue(prev.crawl),
+            options: { ...requiredValue(makeDrafts().crawl.options) },
+          },
         };
       }
-      return { ...prev, map: { ...prev.map, options: { ...makeDrafts().map.options } } };
+      return {
+        ...prev,
+        map: {
+          ...requiredValue(prev.map),
+          options: { ...requiredValue(makeDrafts().map.options) },
+        },
+      };
     });
   }
 
@@ -485,4 +494,9 @@ export function FirecrawlPlayground({
       />
     </div>
   );
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

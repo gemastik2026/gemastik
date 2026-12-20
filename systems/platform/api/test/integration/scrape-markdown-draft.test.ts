@@ -11,7 +11,7 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: url ?? "" });
     await dataSource.initialize();
   });
 

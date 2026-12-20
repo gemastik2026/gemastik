@@ -66,7 +66,7 @@ const defaultState: KnowledgeEditorState = {
 };
 
 type RenderEditorOptions = {
-  onSave?: () => Promise<KnowledgeSaveResult> | undefined;
+  onSave?: (() => Promise<KnowledgeSaveResult>) | undefined;
   latestJob?: KnowledgeJobSummary | null | undefined;
   latestRevision?: KnowledgeRevisionSummary | null | undefined;
   initial?: Partial<KnowledgeEditorState> | undefined;

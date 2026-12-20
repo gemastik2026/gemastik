@@ -140,10 +140,10 @@ function nativeToolsFromOpenAi(value: unknown): unknown {
   const list: unknown[] = value;
   return list.map((tool) => {
     if (!isRecord(tool) || !isRecord(tool["function"])) return tool;
-    const fn = { ...tool["function"] };
+    const fn = { ...requiredValue_(tool["function"]) };
     delete fn["strict"];
     if (!isRecord(fn["parameters"])) return { ...tool, function: fn };
-    const parameters = { ...fn["parameters"] };
+    const parameters = { ...requiredValue_(fn["parameters"]) };
     delete parameters["$schema"];
     return { ...tool, function: { ...fn, parameters } };
   });
@@ -255,7 +255,7 @@ export function createBoundedOllamaFetch(
     if (hasImageInput(body["messages"])) {
       if (!hasNullableMessageContent(body["messages"])) return fetchImpl(input, init);
       return fetchImpl(input, {
-        ...init,
+        ...requiredValue(init),
         body: JSON.stringify({
           ...body,
           messages: normalizeNullableMessageContent(body["messages"]),
@@ -292,7 +292,7 @@ export function createBoundedOllamaFetch(
     if (nativeFormat !== undefined) nativeBody["format"] = nativeFormat;
 
     const nativeResponse = await fetchImpl(`${baseUrl}/api/chat`, {
-      ...init,
+      ...requiredValue(init),
       body: JSON.stringify(nativeBody),
     });
     const nativeText = await nativeResponse.text();
@@ -367,4 +367,14 @@ export function govAgentModel(): string {
 export function govAgentModelInstance(): OpenAIChatCompletionsModel {
   if (!chatModel) throw new Error("AGENTS_SDK_NOT_BOOTSTRAPPED");
   return chatModel;
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

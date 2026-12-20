@@ -49,7 +49,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
   ];
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: url ?? "" });
     await dataSource.initialize();
     runner = dataSource.createQueryRunner();
     await runner.connect();
@@ -218,7 +218,11 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       requiredValue(toolA[0]).id,
     ]);
     const revisionA2 = requiredValue(
-      (await discover(ids.connectionA, [{ ...tools[0], description: "Cek status KTP v2" }]))[0],
+      (
+        await discover(ids.connectionA, [
+          { ...requiredValue__(tools[0]), description: "Cek status KTP v2" },
+        ])
+      )[0],
     ).replace_mcp_discovery_v2;
     expect(revisionA2).toBe(revisionA + 1);
     const disabled = await q<{ is_active: boolean; admin_disabled: boolean }>(
@@ -353,7 +357,11 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       [ids.platformAdmin, ids.connectionB, published],
     );
     const draft = requiredValue(
-      (await discover(ids.connectionB, [{ ...tools[0], description: "Cek status KTP v2" }]))[0],
+      (
+        await discover(ids.connectionB, [
+          { ...requiredValue__(tools[0]), description: "Cek status KTP v2" },
+        ])
+      )[0],
     ).replace_mcp_discovery_v2;
     expect(draft).toBe(published + 1);
 
@@ -403,7 +411,11 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     );
 
     const r2 = requiredValue(
-      (await discover(tools, [{ ...skills[0], description: "Cek status KTP versi draft" }]))[0],
+      (
+        await discover(tools, [
+          { ...requiredValue__(skills[0]), description: "Cek status KTP versi draft" },
+        ])
+      )[0],
     ).replace_mcp_discovery_v2;
     expect(r2).toBe(r1 + 1);
     const publishedSkills = await q<{ name: string; is_active: boolean; revision: number }>(
@@ -511,7 +523,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       ...keepTool,
       name: "probe.removed",
       capabilityMetadata: {
-        ...keepTool.capabilityMetadata,
+        ...requiredValue___(keepTool.capabilityMetadata),
         "gov.gemastik/skillUri": removedUri,
       },
     };
@@ -585,7 +597,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       [keepConversation, keepId, "digest-keep"],
       [removedConversation, removedId, "digest-removed"],
     ]) {
-      await seedCandidate(requiredValue_(conversationId), skillId, connectionId);
+      await seedCandidate(requiredValue_(conversationId), requiredValue_(skillId), connectionId);
       const offer = await q<{ id: string }>(
         `select (public.create_agent_service_offer(
            $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, $5::text,
@@ -716,12 +728,22 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
   });
 });
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }
 
-function requiredValue_<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue__<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue___<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

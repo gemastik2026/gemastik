@@ -43,7 +43,7 @@ function SidebarProvider({
 }: React.ComponentProps<"div"> & {
   defaultOpen?: boolean | undefined;
   open?: boolean | undefined;
-  onOpenChange?: (open: boolean) => void | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const isMobile = useIsMobile();
   const [openMobile, _setOpenMobile] = React.useState(false);

@@ -44,7 +44,7 @@ type PublicObjectionFiles = {
 export class PublicObjectionsController {
   constructor(
     private readonly objections: ObjectionsService,
-    private readonly uploads: UploadsService,
+    _uploads: UploadsService,
   ) {}
 
   @Post("keberatan")

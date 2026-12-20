@@ -726,7 +726,7 @@ export class McpService {
           input.portal ?? "workspace",
         ],
       );
-      id = rows[0]?.create_mcp_connection;
+      id = requiredValue(rows[0]?.create_mcp_connection);
     } catch (error) {
       throw this.mutationError(error);
     }
@@ -1116,4 +1116,9 @@ export class McpService {
       credentialTag: row.credential_tag,
     };
   }
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

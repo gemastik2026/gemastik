@@ -155,7 +155,7 @@ function view(draftId: string): FormDraftView {
 }
 
 function renderFrame(
-  input: { draftId?: string | undefined; onFallback?: (reason: string) => void | undefined } = {},
+  input: { draftId?: string | undefined; onFallback?: ((reason: string) => void) | undefined } = {},
 ) {
   const flushRef = createRef<(() => Promise<boolean>) | null>();
   const draftId = input.draftId ?? "00000000-0000-4000-8000-000000000301";

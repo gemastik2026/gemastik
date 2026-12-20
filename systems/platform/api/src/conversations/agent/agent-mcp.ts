@@ -358,12 +358,13 @@ export class AgentMcpLoader {
       .map((tool) => tool.name)
       .filter((name) => permitted.has(name));
     const bearer = this.bearer(connection);
+    const toolFilter = createMCPToolStaticFilter({ allowed });
     const server = new MCPServerStreamableHttp({
       url: connection.secret.endpoint,
       name: `institution-mcp-${connection.id}`,
       cacheToolsList: false,
-      toolFilter: createMCPToolStaticFilter({ allowed }),
-      requestInit: bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : undefined,
+      ...(toolFilter ? { toolFilter } : {}),
+      ...(bearer ? { requestInit: { headers: { Authorization: `Bearer ${bearer}` } } } : {}),
     });
 
     const callTool = server.callTool.bind(server);

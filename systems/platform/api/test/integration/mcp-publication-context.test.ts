@@ -44,7 +44,7 @@ describe.skipIf(!url)("MCP publication workspace context isolation", () => {
   ];
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: url ?? "" });
     await dataSource.initialize();
 
     for (const [email] of [[`platform-${suffix}@example.test`]]) {

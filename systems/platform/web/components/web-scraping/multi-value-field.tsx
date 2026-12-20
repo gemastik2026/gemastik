@@ -85,7 +85,7 @@ export function MultiValueField({
           ))}
         </ul>
       ) : null}
-      <FieldError errors={errors?.map((message) => ({ message }))} />
+      <FieldError errors={errors?.map((message) => ({ message })) ?? []} />
     </Field>
   );
 }

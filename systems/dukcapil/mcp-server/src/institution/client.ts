@@ -40,7 +40,7 @@ export class InstitutionApiClient implements InstitutionClient {
       "X-Integration-Token": this.#token,
       "Content-Type": "application/json",
       Accept: "application/json",
-      ...extra,
+      ...requiredValue(extra),
     };
   }
 
@@ -216,4 +216,9 @@ export class InstitutionApiClient implements InstitutionClient {
       signal,
     });
   }
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }
