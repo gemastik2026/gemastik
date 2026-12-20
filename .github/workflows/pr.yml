@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       selection: ${{ steps.impact.outputs.selection }}
+      policy_base: ${{ steps.impact.outputs.policy_base }}
       jobs: ${{ steps.impact.outputs.jobs }}
       workspaces: ${{ steps.impact.outputs.workspaces }}
     steps:
@@ -30,26 +31,23 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22.24.0"
-      - name: Siapkan pemilih dampak dari base tepercaya
-        id: selector
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/trusted"
-          if git cat-file -e "$BASE_SHA:scripts/ci/impact.mjs" 2>/dev/null; then
-            git show "$BASE_SHA:scripts/ci/impact.mjs" > "$RUNNER_TEMP/trusted/impact.mjs"
-            echo "selector=$RUNNER_TEMP/trusted/impact.mjs" >> "$GITHUB_OUTPUT"
-          else
-            echo "selector=scripts/ci/impact.mjs" >> "$GITHUB_OUTPUT"
-            echo "Pemilih dampak belum tersedia di base; memakai versi kandidat" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Hitung dampak perubahan
+      - name: Hitung dampak dengan pemilih yang dipatok
         id: impact
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node "${{ steps.selector.outputs.selector }}" --mode pr --base "$BASE_SHA" --head "$HEAD_SHA" --github-summary --github-output
+        run: |
+          set -euo pipefail
+          source_sha="$BASE_SHA"
+          flags=()
+          if [[ "$BASE_SHA" == "24dca8be4f9441824b85b7d3a0acb6d6d980214e" ]] && ! git cat-file -e "$BASE_SHA:scripts/ci/impact.mjs" 2>/dev/null; then
+            source_sha=ac2ffc6c136cc82718db52fd53a2195ab46ba238
+            git merge-base --is-ancestor "$source_sha" "$HEAD_SHA"
+            flags+=(--force-full)
+          fi
+          git show "$source_sha:scripts/ci/impact.mjs" > "$RUNNER_TEMP/impact.mjs"
+          echo "policy_base=$source_sha" >> "$GITHUB_OUTPUT"
+          node "$RUNNER_TEMP/impact.mjs" --mode pr --base "$BASE_SHA" --head "$HEAD_SHA" "${flags[@]}" --github-summary --github-output
   policy-config:
     needs: changes
     if: (github.event.action != 'edited' || github.event.changes.base != null)
@@ -68,38 +66,17 @@ jobs:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
       - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
-      - name: Siapkan verifier dari base tepercaya
-        id: verifier
+      - name: Periksa konfigurasi efektif terhadap acuan tetap
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          POLICY_BASE: ${{ needs.changes.outputs.policy_base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          [[ "$POLICY_BASE" =~ ^[0-9a-f]{40}$ ]]
           mkdir -p "$RUNNER_TEMP/trusted"
-          if git cat-file -e "$BASE_SHA:scripts/verify-quality-policy.mjs" 2>/dev/null; then
-            for file in $(git ls-tree -r --name-only "$BASE_SHA" -- scripts/verify-quality-policy.mjs scripts/quality-protected-paths.mjs scripts/ci); do
-              mkdir -p "$RUNNER_TEMP/trusted/$(dirname "$file")"
-              git show "$BASE_SHA:$file" > "$RUNNER_TEMP/trusted/$file"
-            done
-            if [ -d scripts/ci ]; then
-              for file in scripts/ci/*.mjs; do
-                [ -e "$file" ] || continue
-                if [ ! -e "$RUNNER_TEMP/trusted/$file" ]; then
-                  mkdir -p "$RUNNER_TEMP/trusted/$(dirname "$file")"
-                  cp "$file" "$RUNNER_TEMP/trusted/$file"
-                fi
-              done
-            fi
-            ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/trusted/node_modules"
-            echo "verifier=$RUNNER_TEMP/trusted/scripts/verify-quality-policy.mjs" >> "$GITHUB_OUTPUT"
-          else
-            echo "verifier=scripts/verify-quality-policy.mjs" >> "$GITHUB_OUTPUT"
-            echo "Verifier tepercaya belum tersedia di base; memakai verifier kandidat" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Hitung konfigurasi efektif kandidat tanpa izin tulis
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node "${{ steps.verifier.outputs.verifier }}" "$BASE_SHA" "$HEAD_SHA"
+          git archive "$POLICY_BASE" scripts/verify-quality-policy.mjs scripts/quality-protected-paths.mjs scripts/ci | tar -x -C "$RUNNER_TEMP/trusted"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/trusted/node_modules"
+          node "$RUNNER_TEMP/trusted/scripts/verify-quality-policy.mjs" "$POLICY_BASE" "$HEAD_SHA"
   policy:
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'policy')
