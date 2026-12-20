@@ -100,7 +100,7 @@ function extractParagraphs(xml: string, paragraphTag: string): string[] {
 }
 
 function extractDocxText(entries: Record<string, Uint8Array>): string | null {
-  const docBytes = entries["word/document.xml"] as Uint8Array | undefined;
+  const docBytes = entries["word/document.xml"];
   if (!docBytes) return null;
   const xml = new TextDecoder("utf-8").decode(docBytes);
 
@@ -193,12 +193,12 @@ function parseAttribute(attrs: string, name: string): string | null {
 function resolveWorkbookSheets(
   entries: Record<string, Uint8Array>,
 ): Array<{ name: string; path: string }> {
-  const workbookBytes = entries["xl/workbook.xml"] as Uint8Array | undefined;
+  const workbookBytes = entries["xl/workbook.xml"];
   if (!workbookBytes) return [];
   const workbookXml = new TextDecoder("utf-8").decode(workbookBytes);
 
   const relTargets = new Map<string, string>();
-  const relsBytes = entries["xl/_rels/workbook.xml.rels"] as Uint8Array | undefined;
+  const relsBytes = entries["xl/_rels/workbook.xml.rels"];
   if (relsBytes) {
     const relsXml = new TextDecoder("utf-8").decode(relsBytes);
     const relRe = /<Relationship\b([^>]*)\/?>/g;
@@ -232,7 +232,7 @@ function resolveWorkbookSheets(
 }
 
 function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
-  const sharedStringsBytes = entries["xl/sharedStrings.xml"] as Uint8Array | undefined;
+  const sharedStringsBytes = entries["xl/sharedStrings.xml"];
   const sharedStrings = sharedStringsBytes
     ? parseSharedStrings(new TextDecoder("utf-8").decode(sharedStringsBytes))
     : [];
@@ -248,7 +248,7 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
 
   const sections: string[] = [];
   for (const sheet of sheets) {
-    const sheetBytes = entries[sheet.path] as Uint8Array | undefined;
+    const sheetBytes = entries[sheet.path];
     if (!sheetBytes) continue;
     const xml = new TextDecoder("utf-8").decode(sheetBytes);
 
@@ -335,10 +335,7 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
 function extractOfficeText(bytes: Uint8Array, mime?: string): string | null {
   try {
     const entries = unzipSync(bytes);
-    if (
-      mime === DOCX_MIME ||
-      (!mime && Boolean(entries["word/document.xml"] as Uint8Array | undefined))
-    ) {
+    if (mime === DOCX_MIME || (!mime && Boolean(entries["word/document.xml"]))) {
       return extractDocxText(entries);
     }
     if (
@@ -347,10 +344,7 @@ function extractOfficeText(bytes: Uint8Array, mime?: string): string | null {
     ) {
       return extractPptxText(entries);
     }
-    if (
-      mime === XLSX_MIME ||
-      (!mime && Boolean(entries["xl/workbook.xml"] as Uint8Array | undefined))
-    ) {
+    if (mime === XLSX_MIME || (!mime && Boolean(entries["xl/workbook.xml"]))) {
       return extractXlsxText(entries);
     }
     return null;
