@@ -30,6 +30,32 @@ try {
     0,
     JSON.stringify(valid),
   );
+  for (const [code, invalid] of [
+    [
+      'import { Module as Alias } from "@nestjs/common"; @Alias({}) export class GoodModule {}',
+      false,
+    ],
+    [
+      'import { Module } from "@nestjs/common"; const obj = { Module }; @obj.Module({}) export class WrongModule {}',
+      true,
+    ],
+    [
+      'import { Module } from "@nestjs/common"; function factory(Module: Function) { @Module({}) class Shadowed {} return Shadowed; }',
+      true,
+    ],
+  ]) {
+    const messages = await lint(moduleProbe, code, "src/__eslint_probe__.module.ts");
+    assert.equal(
+      messages.some((message) => message.fatal),
+      false,
+      JSON.stringify(messages),
+    );
+    assert.equal(
+      messages.some((message) => message.ruleId === "local/require-nest-module-decorator"),
+      invalid,
+      JSON.stringify(messages),
+    );
+  }
   const plain = await lint(
     moduleProbe,
     "export class EmptyModule {}\n",

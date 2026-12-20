@@ -625,11 +625,21 @@ function classifyChanged(path, status) {
   };
 }
 
+function nodeSuites(suites, workspaces) {
+  return suites.filter((suite) => {
+    const workspace = suite.split(":")[0];
+    return NODE_WORKSPACES.has(workspace) && workspaces.includes(workspace);
+  });
+}
+
 function jobsForFast(result) {
   const jobs = new Set(["changes"]);
   const { workspaces, flags } = result;
   if (workspaces.length === 0) {
-    if (flags.markdownOnly) jobs.add("docs");
+    if (flags.markdownOnly) {
+      jobs.add("docs");
+      jobs.add("format");
+    }
     return [...jobs];
   }
   const nodeWorkspaces = workspaces.filter((workspace) => NODE_WORKSPACES.has(workspace));
@@ -640,13 +650,7 @@ function jobsForFast(result) {
   }
   if (flags.comments || flags.policy) jobs.add("policy");
   if (flags.prettier) jobs.add("format");
-  const unitSuites = result.suites.unit.filter((suite) => {
-    if (suite === "systems/ai-plane:pytest" || suite === "systems/ai-plane:bats") {
-      return !result.fullCoverage && workspaces.includes("systems/ai-plane");
-    }
-    const workspace = suite.split(":")[0];
-    return workspaces.includes(workspace);
-  });
+  const unitSuites = nodeSuites(result.suites.unit, workspaces);
   if (workspaces.includes("systems/ai-plane")) {
     jobs.add("python-lint");
     if (flags.python) jobs.add("python-format");
@@ -670,6 +674,7 @@ function jobsForPr(result) {
   const aiPlane = workspaces.includes("systems/ai-plane");
   if (flags.markdownOnly && !result.fullCoverage) {
     jobs.add("docs");
+    jobs.add("format");
     jobs.add("policy");
     return [...jobs];
   }
@@ -692,10 +697,15 @@ function jobsForPr(result) {
     jobs.add("knip");
     jobs.add("ts-coverage");
   }
-  if (result.suites.unit.length > 0 && !(flags.markdownOnly && !result.fullCoverage)) {
+  if (
+    nodeSuites(result.suites.unit, workspaces).length > 0 &&
+    !(flags.markdownOnly && !result.fullCoverage)
+  ) {
     jobs.add("unit-tests");
   }
-  if (result.suites.integration.length > 0) jobs.add("integration-tests");
+  if (nodeSuites(result.suites.integration, workspaces).length > 0) {
+    jobs.add("integration-tests");
+  }
   if (aiPlane || flags.python || flags.fullCoverage) jobs.add("ai-plane");
   if (flags.sql || aiPlane || result.fullCoverage) jobs.add("sql-lint");
   if (flags.docker || flags.compose || result.fullCoverage) {
@@ -752,6 +762,7 @@ export function analyzeImpact({
   head = "HEAD",
   compare = "auto",
   skipGraph = false,
+  forceFull = false,
 } = {}) {
   const fallbackReasons = [];
   let baseCommit = null;
@@ -831,6 +842,7 @@ export function analyzeImpact({
     }
   }
   const fileClassifications = changes.map((item) => classifyChanged(item.file, item.status));
+  if (forceFull) fallbackReasons.push("aktivasi CI wajib memeriksa seluruh repositori");
   let fullCoverage = fallbackReasons.length > 0 || mode === "main";
   if (changes.some((item) => classifyChanged(item.file, item.status).unknown)) {
     fullCoverage = true;
@@ -1021,7 +1033,6 @@ export function analyzeImpact({
   if (mode === "fast") result.jobs.fast = jobsForFast(result);
   if (mode === "pr" || mode === "main") result.jobs.pr = jobsForPr(result);
   result.jobs.main = jobsForMain();
-  if (mode === "main") result.jobs.main = jobsForMain();
   return result;
 }
 
@@ -1081,7 +1092,8 @@ function parseArgs(argv) {
   const options = { mode: "pr", compare: "auto" };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--mode") options.mode = argv[++index];
+    if (arg === "--force-full") options.forceFull = true;
+    else if (arg === "--mode") options.mode = argv[++index];
     else if (arg === "--base") options.base = argv[++index];
     else if (arg === "--head") options.head = argv[++index];
     else if (arg === "--compare") options.compare = argv[++index];
@@ -1113,6 +1125,7 @@ async function main() {
     base: options.base,
     head: options.head ?? "HEAD",
     compare: options.compare,
+    forceFull: options.forceFull,
   });
   if (result.jobs.pr.length === 0 && options.mode === "pr") {
     console.error("Daftar job tidak dapat dibuat");
@@ -1145,10 +1158,11 @@ async function main() {
     const target = process.env.GITHUB_OUTPUT;
     if (target) {
       const line = JSON.stringify(selection);
+      const activeJobs = selection.jobs[selection.mode] ?? [];
       fs.appendFileSync(target, `selection<<__CI_SELECTION__\n${line}\n__CI_SELECTION__\n`);
       fs.appendFileSync(
         target,
-        `selection_json=${JSON.stringify(selection)}\nworkspaces=${JSON.stringify(selection.workspaces)}\nsuites=${JSON.stringify(selection.suites)}\njobs=${JSON.stringify(selection.jobs)}\nfiles=${JSON.stringify(selection.files)}\n`,
+        `selection_json=${JSON.stringify(selection)}\nworkspaces=${JSON.stringify(selection.workspaces)}\nsuites=${JSON.stringify(selection.suites)}\njobs=${JSON.stringify(activeJobs)}\nfiles=${JSON.stringify(selection.files)}\n`,
       );
     }
   }

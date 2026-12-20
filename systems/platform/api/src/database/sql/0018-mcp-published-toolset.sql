@@ -6,7 +6,7 @@ create unique index if not exists mcp_tools_active_revision_name_key
 
 update public.mcp_tools t
    set is_active = not t.admin_disabled
-  from public.mcp_connections as c
+  from public.mcp_connections c
  where c.id = t.connection_id
    and t.discovery_revision = c.published_revision
    and not t.is_active;
@@ -45,13 +45,14 @@ begin
      or (p_protocol_revision is not null and char_length(p_protocol_revision) > 64) then
     raise exception 'MCP_DISCOVERY_PAYLOAD_INVALID';
   end if;
-  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections
+  where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
   );
   prefix := case when connection_row.owner_scope = 'platform' then 'platform'
-    else (select i.slug::text from public.institutions as i where i.id = connection_row.institution_id) end;
+    else (select i.slug::text from public.institutions i where i.id = connection_row.institution_id) end;
 
   select md5(coalesce((
     select string_agg(md5(jsonb_build_object(
@@ -96,7 +97,7 @@ begin
 
   select
     exists (
-      select 1 from public.mcp_tools as t
+      select 1 from public.mcp_tools t
       where t.connection_id = p_connection_id
         and t.discovery_revision = connection_row.discovery_revision
     ),
@@ -108,7 +109,7 @@ begin
         'capabilityMetadata', t.capability_metadata,
         'operationClass', t.operation_class
       )::text), ',' order by t.name)
-      from public.mcp_tools as t
+      from public.mcp_tools t
       where t.connection_id = p_connection_id
         and t.discovery_revision = connection_row.discovery_revision
     ), '')),
@@ -121,7 +122,7 @@ begin
         'digest', s.digest,
         'resources', s.resources
       )::text), ',' order by s.uri)
-      from public.mcp_skills as s
+      from public.mcp_skills s
       where s.connection_id = p_connection_id
         and s.revision = connection_row.discovery_revision
     ), ''))
@@ -178,7 +179,7 @@ begin
   from jsonb_array_elements(p_tools) x(item)
   left join lateral (
     select t.admin_disabled
-    from public.mcp_tools as t
+    from public.mcp_tools t
     where t.connection_id = p_connection_id
       and t.name = x.item->>'name'
     order by t.discovery_revision desc
@@ -211,7 +212,7 @@ begin
   from jsonb_array_elements(p_skills) x(item)
   left join lateral (
     select s.admin_disabled
-    from public.mcp_skills as s
+    from public.mcp_skills s
     where s.connection_id = p_connection_id
       and s.uri = x.item->>'uri'
     order by s.revision desc
@@ -238,13 +239,13 @@ begin
   )
   select s.id, s.connection_id, s.revision, s.uri, s.name, s.description,
          s.instructions, s.digest, s.resources
-  from public.mcp_skills as s
+  from public.mcp_skills s
   where s.connection_id = p_connection_id
     and s.revision = next_revision
   on conflict (skill_id, revision) do nothing;
 
   select count(*)::integer into skill_count
-  from public.mcp_skills as s
+  from public.mcp_skills s
   where s.connection_id = p_connection_id
     and s.revision = next_revision;
 

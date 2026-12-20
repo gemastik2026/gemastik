@@ -1,11 +1,17 @@
+from __future__ import annotations
+
 import asyncio
 from collections import OrderedDict
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from lightrag import LightRAG
 
 
-def _default_factory(workspace: str) -> Any:
+def _default_factory(workspace: str) -> LightRAG:
     from app.models import create_lightrag
 
     return create_lightrag(workspace)
@@ -13,12 +19,12 @@ def _default_factory(workspace: str) -> Any:
 
 @dataclass
 class Entry:
-    rag: Any
+    rag: LightRAG
     leases: int = 0
 
 
 class WorkspaceCache:
-    def __init__(self, limit: int, factory: Callable[[str], Any] = _default_factory) -> None:
+    def __init__(self, limit: int, factory: Callable[[str], LightRAG] = _default_factory) -> None:
         self.limit = limit
         self.factory = factory
         self.entries: OrderedDict[str, Entry] = OrderedDict()
@@ -29,7 +35,7 @@ class WorkspaceCache:
         self._closed = False
 
     @asynccontextmanager
-    async def acquire(self, workspace: str):
+    async def acquire(self, workspace: str) -> AsyncIterator[LightRAG]:
         async with self.lock:
             if self._closed:
                 raise RuntimeError("WORKSPACE_CACHE_CLOSED")

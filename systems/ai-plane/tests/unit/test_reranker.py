@@ -1,5 +1,5 @@
-from unittest.mock import AsyncMock
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -37,7 +37,7 @@ def _fixed_rerank_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.asyncio
 async def test_reranker_rejects_invalid_identity_score_or_order(
     monkeypatch: pytest.MonkeyPatch,
-    results,
+    results: list[dict[str, object]],
 ) -> None:
     monkeypatch.setattr(models, "cohere_rerank", AsyncMock(return_value=results))
 

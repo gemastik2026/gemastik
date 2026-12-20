@@ -66,7 +66,7 @@ jobs:
         run: node scripts/ci/impact.mjs --mode fast --github-summary --github-output
   policy:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && contains(needs.changes.outputs.jobs, '"policy"')
+    if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'policy')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -76,18 +76,31 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in') }}
       - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - name: Siapkan Hadolint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          chmod +x "$RUNNER_TEMP/hadolint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Jalankan kebijakan dan dokumentasi
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check policy
   generated-ui:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && contains(needs.changes.outputs.jobs, '"generated-ui"')
+    if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'generated-ui')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -108,7 +121,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check generated-ui
   docs:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && contains(needs.changes.outputs.jobs, '"docs"')
+    if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'docs')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -129,7 +142,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check docs
   lint:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && contains(needs.changes.outputs.jobs, '"lint"')
+    if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -150,7 +163,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check lint
   typecheck:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && contains(needs.changes.outputs.jobs, '"typecheck"')
+    if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'typecheck')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -171,7 +184,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check typecheck
   unit-tests:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && contains(needs.changes.outputs.jobs, '"unit-tests"')
+    if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'unit-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -193,7 +206,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check unit-tests
   tools:
     needs: changes
-    if: github.event.deleted != true && needs.guard.outputs.open != 'true' && (contains(needs.changes.outputs.jobs, '"format"') || contains(needs.changes.outputs.jobs, '"python-lint"') || contains(needs.changes.outputs.jobs, '"python-format"') || contains(needs.changes.outputs.jobs, '"sql-lint"') || contains(needs.changes.outputs.jobs, '"docker-lint"'))
+    if: github.event.deleted != true && (contains(fromJSON(needs.changes.outputs.jobs), 'format') || contains(fromJSON(needs.changes.outputs.jobs), 'python-lint') || contains(fromJSON(needs.changes.outputs.jobs), 'python-format') || contains(fromJSON(needs.changes.outputs.jobs), 'sql-lint') || contains(fromJSON(needs.changes.outputs.jobs), 'docker-lint'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -222,27 +235,27 @@ jobs:
           chmod +x "$RUNNER_TEMP/hadolint"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Format terdampak
-        if: contains(needs.changes.outputs.jobs, '"format"')
+        if: contains(fromJSON(needs.changes.outputs.jobs), 'format')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check format
       - name: Lint Python
-        if: contains(needs.changes.outputs.jobs, '"python-lint"')
+        if: contains(fromJSON(needs.changes.outputs.jobs), 'python-lint')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check python-lint
       - name: Format Python
-        if: contains(needs.changes.outputs.jobs, '"python-format"')
+        if: contains(fromJSON(needs.changes.outputs.jobs), 'python-format')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check python-format
       - name: Lint SQL
-        if: contains(needs.changes.outputs.jobs, '"sql-lint"')
+        if: contains(fromJSON(needs.changes.outputs.jobs), 'sql-lint')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check sql-lint
       - name: Lint Dockerfile
-        if: contains(needs.changes.outputs.jobs, '"docker-lint"')
+        if: contains(fromJSON(needs.changes.outputs.jobs), 'docker-lint')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check docker-lint

@@ -2,8 +2,8 @@ import asyncio
 import json
 import math
 import re
-from typing import Any
 
+from app.config import Settings
 from app.contracts import (
     PlanRequest,
     PlanResponse,
@@ -11,13 +11,13 @@ from app.contracts import (
     RerankRequest,
     RerankResponse,
     RerankResult,
-    SynthesizeRequest,
     SynthesisClaim,
     SynthesisSection,
+    SynthesizeRequest,
     SynthesizeResponse,
 )
 from app.errors import DependencyFailure
-from app.models import ollama_role, validated_vllm_rerank
+from app.models import LeaseCoordinator, ollama_role, validated_vllm_rerank
 
 JSON_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
@@ -29,7 +29,7 @@ class KnowledgeValidationError(RuntimeError):
         self.status_code = status_code
 
 
-def parse_json_object(raw: str) -> dict[str, Any]:
+def parse_json_object(raw: str) -> dict[str, object]:
     text = JSON_FENCE.sub("", raw.strip())
     start = text.find("{")
     end = text.rfind("}")
@@ -49,7 +49,9 @@ def normalize_query(value: str) -> str:
 
 
 class KnowledgeService:
-    def __init__(self, settings, lease_coordinator=None) -> None:
+    def __init__(
+        self, settings: Settings, lease_coordinator: LeaseCoordinator | None = None
+    ) -> None:
         self.settings = settings
         self.timeout_seconds = settings.query_timeout_seconds
         self.llm = ollama_role(

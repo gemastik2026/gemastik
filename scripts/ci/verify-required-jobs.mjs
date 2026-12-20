@@ -86,8 +86,7 @@ function main() {
     else throw new Error(`Argumen tidak dikenal: ${args[index]}`);
   }
   const selection = readJson(process.env.CI_SELECTION, selectionFile, null);
-  const needs =
-    needsFile && existsSync(needsFile) ? JSON.parse(readFileSync(needsFile, "utf8")) : null;
+  const needs = readJson(process.env.NEEDS_JSON, needsFile, null);
   const jobResults = readJson(process.env.JOB_RESULTS_JSON, resultsFile, null);
   const result = verifyRequiredJobs({
     selection: selection ?? readJson(process.env.SELECTION_JSON, null, null),

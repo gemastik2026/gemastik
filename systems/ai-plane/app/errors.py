@@ -1,6 +1,5 @@
 from typing import Literal
 
-
 StableDependencyCode = Literal[
     "OLLAMA_UNAVAILABLE",
     "MINERU_UNAVAILABLE",

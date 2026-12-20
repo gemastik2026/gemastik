@@ -2,7 +2,8 @@ FROM node:22-alpine AS dependencies
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
 
 COPY systems/ppid/web/package.json systems/ppid/web/
 

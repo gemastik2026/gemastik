@@ -3,7 +3,8 @@ import hashlib
 import hmac
 import time
 import uuid
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,10 +17,10 @@ from app.security import SecurityVerifier
 
 
 class MemoryLedger:
-    def __init__(self):
+    def __init__(self) -> None:
         self.nonces: set[str] = set()
 
-    async def claim_nonce(self, fingerprint: str, _expires_at: int):
+    async def claim_nonce(self, fingerprint: str, _expires_at: int) -> bool:
         if fingerprint in self.nonces:
             return False
         self.nonces.add(fingerprint)
@@ -27,7 +28,7 @@ class MemoryLedger:
 
 
 @pytest.fixture
-def test_settings(monkeypatch):
+def test_settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("AI_PLANE_SERVICE_TOKEN", "s" * 40)
     monkeypatch.setenv(
         "AI_PLANE_SIGNING_SECRET",
@@ -37,7 +38,14 @@ def test_settings(monkeypatch):
     return Settings()
 
 
-def signed_headers(*, method, path, body, workspace, settings):
+def signed_headers(
+    *,
+    method: str,
+    path: str,
+    body: bytes,
+    workspace: str,
+    settings: Settings,
+) -> dict[str, str]:
     timestamp = str(int(time.time()))
     nonce, correlation = str(uuid.uuid4()), str(uuid.uuid4())
     canonical = "\n".join(
@@ -72,8 +80,8 @@ def signed_headers(*, method, path, body, workspace, settings):
 
 
 @pytest.fixture
-def fake_runtime(test_settings):
-    async def token_stream():
+def fake_runtime(test_settings: Settings) -> SimpleNamespace:
+    async def token_stream() -> AsyncIterator[str]:
         yield "Jawaban aman."
 
     rag = AsyncMock()
@@ -93,32 +101,32 @@ def fake_runtime(test_settings):
     }
 
     class AcquireTracker:
-        def __init__(self, impl):
+        def __init__(self, impl: Callable[[str], AbstractAsyncContextManager[AsyncMock]]) -> None:
             self.impl = impl
             self.calls = 0
 
         @asynccontextmanager
-        async def __call__(self, workspace):
+        async def __call__(self, workspace: str) -> AsyncIterator[AsyncMock]:
             self.calls += 1
             async with self.impl(workspace) as result:
                 yield result
 
     class Cache:
-        def __init__(self):
+        def __init__(self) -> None:
             self._acquire_impl = self._make_acquire()
             self.acquire = AcquireTracker(self._acquire_impl)
 
-        def _make_acquire(self):
+        def _make_acquire(self) -> Callable[[str], AbstractAsyncContextManager[AsyncMock]]:
             @asynccontextmanager
-            async def _impl(_workspace):
+            async def _impl(_workspace: str) -> AsyncIterator[AsyncMock]:
                 yield rag
 
             return _impl
 
-        def snapshot(self):
+        def snapshot(self) -> dict[str, int]:
             return {"size": 1}
 
-        async def close(self):
+        async def close(self) -> None:
             return None
 
     return SimpleNamespace(

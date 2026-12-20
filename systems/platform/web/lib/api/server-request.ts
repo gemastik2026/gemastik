@@ -100,7 +100,7 @@ export async function apiServerFetch(
     headers: {
       accept: "application/json, application/zip, application/octet-stream",
       ...(cookieHeader ? { cookie: cookieHeader } : {}),
-      ...requiredValue_(init.headers),
+      ...(init.headers ?? {}),
     },
     cache: "no-store",
   });
@@ -129,7 +129,7 @@ export async function apiServerRequest(
     origin: process.env["APP_URL"] ?? "http://localhost:3000",
     ...(init.body === undefined || formData ? {} : { "content-type": "application/json" }),
     ...(init.forwardCookies === false || !cookieHeader ? {} : { cookie: cookieHeader }),
-    ...requiredValue_(init.headers),
+    ...(init.headers ?? {}),
   };
 
   let response: Response;
@@ -168,11 +168,6 @@ export async function apiServerRequest(
 }
 
 function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
-}
-
-function requiredValue_<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

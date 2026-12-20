@@ -16,13 +16,13 @@ def office_zip(entries: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
-def test_office_rejects_parent_paths():
+def test_office_rejects_parent_paths() -> None:
     body = office_zip({"../escape.xml": b"x", "word/document.xml": b"x"})
     with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
         inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
-def test_office_rejects_external_relationships():
+def test_office_rejects_external_relationships() -> None:
     body = office_zip(
         {
             "word/document.xml": b"x",
@@ -34,7 +34,7 @@ def test_office_rejects_external_relationships():
         inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
-def test_office_allows_external_hyperlinks():
+def test_office_allows_external_hyperlinks() -> None:
     body = office_zip(
         {
             "word/document.xml": b"x",
@@ -46,7 +46,7 @@ def test_office_allows_external_hyperlinks():
     inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
-def test_office_allows_windows_local_attached_template_metadata():
+def test_office_allows_windows_local_attached_template_metadata() -> None:
     body = office_zip(
         {
             "word/document.xml": b"x",
@@ -58,7 +58,7 @@ def test_office_allows_windows_local_attached_template_metadata():
     inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
-def test_office_rejects_macros():
+def test_office_rejects_macros() -> None:
     body = office_zip(
         {
             "word/document.xml": b"x",
@@ -69,7 +69,7 @@ def test_office_rejects_macros():
         inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
-def test_office_rejects_encrypted_packages():
+def test_office_rejects_encrypted_packages() -> None:
     body = office_zip(
         {
             "word/document.xml": b"x",
@@ -80,7 +80,7 @@ def test_office_rejects_encrypted_packages():
         inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
-def test_html_markdown_drops_active_and_remote_content():
+def test_html_markdown_drops_active_and_remote_content() -> None:
     from app.parse_jobs import html_to_markdown
 
     markdown = html_to_markdown(

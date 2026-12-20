@@ -147,7 +147,7 @@ const baseManifest = {
     "format:check": "prettier --check .",
     "lint:python": "ruff check . --ignore-noqa",
     "format:check:python": "ruff format --check .",
-    "lint:sql": "sqlfluff lint . --disable-noqa",
+    "lint:sql": "node scripts/ci/lint-sql.mjs",
     "lint:docker": "node scripts/lint-dockerfiles.mjs",
     lint: "npm run lint --workspace app",
     typecheck: "npm run typecheck --workspace app",

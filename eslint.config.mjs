@@ -74,34 +74,33 @@ const localPlugin = {
         },
       },
       create(context) {
-        function moduleImported() {
-          const sourceCode = context.sourceCode ?? context.getSourceCode();
-          return sourceCode.ast.body.some(
-            (node) =>
-              node.type === "ImportDeclaration" &&
-              node.source.value === "@nestjs/common" &&
-              node.specifiers.some(
-                (specifier) =>
-                  specifier.type === "ImportSpecifier" &&
-                  (specifier.imported.name === "Module" || specifier.imported.value === "Module"),
-              ),
-          );
+        function isModuleDecorator(decorator) {
+          const expression = decorator.expression;
+          if (expression.type !== "CallExpression" || expression.callee.type !== "Identifier")
+            return false;
+          const identifier = expression.callee;
+          for (let scope = context.sourceCode.getScope(identifier); scope; scope = scope.upper) {
+            const binding = scope.set.get(identifier.name);
+            if (!binding) continue;
+            return (
+              binding.defs.length === 1 &&
+              binding.defs.every(
+                ({ type, node, parent }) =>
+                  type === "ImportBinding" &&
+                  node.type === "ImportSpecifier" &&
+                  parent?.source.value === "@nestjs/common" &&
+                  parent.importKind !== "type" &&
+                  node.importKind !== "type" &&
+                  node.imported.name === "Module",
+              )
+            );
+          }
+          return false;
         }
         return {
           ClassDeclaration(node) {
             if (!node.body || node.body.body.length > 0) return;
-            const decorators = node.decorators ?? [];
-            const hasModule = decorators.some((decorator) => {
-              const expression = decorator.expression;
-              const callee = expression.type === "CallExpression" ? expression.callee : expression;
-              return (
-                (callee.type === "Identifier" && callee.name === "Module") ||
-                (callee.type === "MemberExpression" &&
-                  callee.property.type === "Identifier" &&
-                  callee.property.name === "Module")
-              );
-            });
-            if (!hasModule || !moduleImported()) {
+            if (!(node.decorators ?? []).some(isModuleDecorator)) {
               context.report({ node, messageId: "missing" });
             }
           },
@@ -124,7 +123,7 @@ function javascript(environment) {
       },
       rules: {
         ...js.configs.recommended.rules,
-        "no-unused-vars": unusedVars,
+        "no-unused-vars": "error",
       },
     },
     {
@@ -137,7 +136,7 @@ function javascript(environment) {
       },
       rules: {
         ...js.configs.recommended.rules,
-        "no-unused-vars": unusedVars,
+        "no-unused-vars": "error",
       },
     },
   ];
@@ -281,7 +280,6 @@ export function createNextConfig(tsconfigRootDir) {
     ...nextTypescript,
     typescript(tsconfigRootDir, { ...globals.browser, ...globals.node }),
     {
-      files: ["**/*.{ts,tsx,mts,cts}"],
       rules: {
         "@typescript-eslint/no-unused-vars": unusedVars,
       },

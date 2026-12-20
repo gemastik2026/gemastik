@@ -1,11 +1,15 @@
 import hashlib
 import logging
+from types import SimpleNamespace
+from typing import NoReturn
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.dependencies import (
     DependencySnapshot,
     probe_dependencies,
@@ -37,7 +41,7 @@ MODEL_TAGS_RESPONSE = {
 }
 
 
-def _ok_response(*, json_data=None):
+def _ok_response(*, json_data: object | None = None) -> MagicMock:
     resp = MagicMock(spec=httpx.Response)
     resp.raise_for_status = MagicMock()
     if json_data is not None:
@@ -48,7 +52,7 @@ def _ok_response(*, json_data=None):
 
 
 @pytest.fixture
-def mock_http():
+def mock_http() -> MagicMock:
     client = MagicMock(spec=httpx.AsyncClient)
 
     def _default_get(url: str, **kwargs: object) -> httpx.Response:
@@ -65,13 +69,13 @@ def mock_http():
 
 
 @pytest.fixture
-def mock_pool():
+def mock_pool() -> AsyncMock:
     pool = AsyncMock()
     pool.fetchval = AsyncMock(return_value=1)
     return pool
 
 
-def _signed_ready(app, settings=None):
+def _signed_ready(app: FastAPI, settings: Settings | None = None) -> httpx.Response:
     if settings is None:
         from app.config import get_settings
 
@@ -88,7 +92,7 @@ def _signed_ready(app, settings=None):
 
 
 @pytest.fixture
-def runtime_client(test_settings, fake_runtime):
+def runtime_client(test_settings: Settings, fake_runtime: SimpleNamespace) -> FastAPI:
     runtime = fake_runtime
 
     def _default_get(url: str, **kwargs: object) -> httpx.Response:
@@ -107,24 +111,24 @@ def runtime_client(test_settings, fake_runtime):
 
 
 @pytest.mark.asyncio
-async def test_probe_postgres_healthy(mock_pool):
+async def test_probe_postgres_healthy(mock_pool: AsyncMock) -> None:
     assert await probe_postgres(mock_pool) is True
 
 
 @pytest.mark.asyncio
-async def test_probe_postgres_unhealthy(mock_pool):
+async def test_probe_postgres_unhealthy(mock_pool: AsyncMock) -> None:
     mock_pool.fetchval.side_effect = Exception("db down")
     assert await probe_postgres(mock_pool) is False
 
 
 @pytest.mark.asyncio
-async def test_probe_ollama_healthy(mock_http, test_settings):
+async def test_probe_ollama_healthy(mock_http: MagicMock, test_settings: Settings) -> None:
     assert await probe_ollama(mock_http, test_settings) is True
 
 
 @pytest.mark.asyncio
-async def test_probe_ollama_missing_model(mock_http, test_settings):
-    def _missing(*args: object, **kwargs: object):
+async def test_probe_ollama_missing_model(mock_http: MagicMock, test_settings: Settings) -> None:
+    def _missing(*args: object, **kwargs: object) -> MagicMock:
         return _ok_response(json_data={})
 
     mock_http.get = MagicMock(side_effect=_missing)
@@ -132,8 +136,8 @@ async def test_probe_ollama_missing_model(mock_http, test_settings):
 
 
 @pytest.mark.asyncio
-async def test_probe_ollama_digest_mismatch(mock_http, test_settings):
-    def _bad_digest(*args: object, **kwargs: object):
+async def test_probe_ollama_digest_mismatch(mock_http: MagicMock, test_settings: Settings) -> None:
+    def _bad_digest(*args: object, **kwargs: object) -> MagicMock:
         return _ok_response(
             json_data={
                 "models": [
@@ -151,18 +155,18 @@ async def test_probe_ollama_digest_mismatch(mock_http, test_settings):
 
 
 @pytest.mark.asyncio
-async def test_probe_mineru_api_healthy(mock_http, test_settings):
+async def test_probe_mineru_api_healthy(mock_http: MagicMock, test_settings: Settings) -> None:
     assert await probe_mineru_api(mock_http, test_settings) is True
 
 
 @pytest.mark.asyncio
-async def test_probe_reranker_healthy(mock_http, test_settings):
+async def test_probe_reranker_healthy(mock_http: MagicMock, test_settings: Settings) -> None:
     assert await probe_reranker(mock_http, test_settings) is True
 
 
 @pytest.mark.asyncio
-async def test_probe_reranker_unhealthy(mock_http, test_settings):
-    def _fail(*args: object, **kwargs: object):
+async def test_probe_reranker_unhealthy(mock_http: MagicMock, test_settings: Settings) -> None:
+    def _fail(*args: object, **kwargs: object) -> NoReturn:
         raise httpx.RequestError("rerank down")
 
     mock_http.post = MagicMock(side_effect=_fail)
@@ -170,20 +174,28 @@ async def test_probe_reranker_unhealthy(mock_http, test_settings):
 
 
 @pytest.mark.asyncio
-async def test_probe_pipeline_profile_healthy():
+async def test_probe_pipeline_profile_healthy() -> None:
     assert await probe_pipeline_profile() is True
 
 
 @pytest.mark.asyncio
-async def test_probe_dependencies_all_healthy(mock_http, test_settings, mock_pool):
+async def test_probe_dependencies_all_healthy(
+    mock_http: MagicMock,
+    test_settings: Settings,
+    mock_pool: AsyncMock,
+) -> None:
     result = await probe_dependencies(test_settings, mock_pool, mock_http)
     for key in DependencySnapshot.__annotations__:
         assert result[key] == "healthy"
 
 
 @pytest.mark.asyncio
-async def test_probe_dependencies_reranker_unhealthy(mock_http, test_settings, mock_pool):
-    def _selective_get(url: str, **kwargs: object):
+async def test_probe_dependencies_reranker_unhealthy(
+    mock_http: MagicMock,
+    test_settings: Settings,
+    mock_pool: AsyncMock,
+) -> None:
+    def _selective_get(url: str, **kwargs: object) -> MagicMock:
         if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
             raise httpx.RequestError("reranker down")
         return _ok_response(json_data=MODEL_TAGS_RESPONSE)
@@ -197,7 +209,7 @@ async def test_probe_dependencies_reranker_unhealthy(mock_http, test_settings, m
     assert result["pipeline_profile"] == "healthy"
 
 
-def _reranker_fail(url: str, **kwargs: object):
+def _reranker_fail(url: str, **kwargs: object) -> MagicMock:
     if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
         raise httpx.RequestError("reranker down")
     if "/api/tags" in str(url):
@@ -205,7 +217,9 @@ def _reranker_fail(url: str, **kwargs: object):
     return _ok_response()
 
 
-def test_readiness_reports_reranker_failure_without_vlm_dependency(runtime_client, test_settings):
+def test_readiness_reports_reranker_failure_without_vlm_dependency(
+    runtime_client: FastAPI, test_settings: Settings
+) -> None:
     headers = signed_headers(
         method="GET",
         path="/ready",
@@ -227,7 +241,7 @@ def test_readiness_reports_reranker_failure_without_vlm_dependency(runtime_clien
     assert "mineru_vlm" not in deps
 
 
-def test_readiness_healthy(runtime_client, test_settings):
+def test_readiness_healthy(runtime_client: FastAPI, test_settings: Settings) -> None:
     response = _signed_ready(runtime_client, test_settings)
     assert response.status_code == 200
     data = response.json()
@@ -235,7 +249,7 @@ def test_readiness_healthy(runtime_client, test_settings):
     assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
 
 
-def test_readiness_missing_model(runtime_client, test_settings):
+def test_readiness_missing_model(runtime_client: FastAPI, test_settings: Settings) -> None:
     headers = signed_headers(
         method="GET",
         path="/ready",
@@ -244,7 +258,7 @@ def test_readiness_missing_model(runtime_client, test_settings):
         settings=test_settings,
     )
 
-    def _empty(*args: object, **kwargs: object):
+    def _empty(*args: object, **kwargs: object) -> MagicMock:
         return _ok_response(json_data={})
 
     with TestClient(runtime_client) as client:
@@ -254,7 +268,7 @@ def test_readiness_missing_model(runtime_client, test_settings):
     assert response.json()["status"] == "not_ready"
 
 
-def test_readiness_digest_mismatch(runtime_client, test_settings):
+def test_readiness_digest_mismatch(runtime_client: FastAPI, test_settings: Settings) -> None:
     headers = signed_headers(
         method="GET",
         path="/ready",
@@ -263,7 +277,7 @@ def test_readiness_digest_mismatch(runtime_client, test_settings):
         settings=test_settings,
     )
 
-    def _bad_digest(*args: object, **kwargs: object):
+    def _bad_digest(*args: object, **kwargs: object) -> MagicMock:
         return _ok_response(
             json_data={
                 "models": [
@@ -283,7 +297,7 @@ def test_readiness_digest_mismatch(runtime_client, test_settings):
     assert response.json()["status"] == "not_ready"
 
 
-def test_workspace_fingerprint():
+def test_workspace_fingerprint() -> None:
     result = workspace_fingerprint("a" * 64)
     assert len(result) == 16
     assert result == hashlib.sha256(("a" * 64).encode()).hexdigest()[:16]
@@ -292,7 +306,7 @@ def test_workspace_fingerprint():
 
 
 @pytest.mark.asyncio
-async def test_stage_timer_logs_safe_dimensions(caplog):
+async def test_stage_timer_logs_safe_dimensions(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     workspace_key = "a" * 64
     async with stage_timer("query", workspace_key, model="gemma4:26b", queue_depth=2):
@@ -309,7 +323,7 @@ async def test_stage_timer_logs_safe_dimensions(caplog):
 
 
 @pytest.mark.asyncio
-async def test_stage_timer_logs_error_outcome(caplog):
+async def test_stage_timer_logs_error_outcome(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     workspace_key = "b" * 64
     with pytest.raises(ValueError):

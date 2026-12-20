@@ -7,9 +7,8 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Set
 
 GIB = 1024**3
 COMPOSE_PROJECT = "faishal-gemastik-ai-plane"
@@ -44,8 +43,8 @@ def safety_reserve(total_bytes: int) -> int:
 def calculate_preflight(
     total_bytes: int,
     free_bytes: int,
-    images: List[LockedImage],
-    present_references: Set[str],
+    images: list[LockedImage],
+    present_references: set[str],
 ) -> PreflightReport:
     missing_compressed = 0
     missing_unpacked = 0
@@ -69,17 +68,17 @@ def calculate_preflight(
 
 
 def cleanup_image_ids(
-    managed: Set[str],
-    active: Set[str],
-    in_use: Set[str],
-) -> Set[str]:
+    managed: set[str],
+    active: set[str],
+    in_use: set[str],
+) -> set[str]:
     return managed - active - in_use
 
 
 def inactive_release_names(
-    release_names: Set[str],
+    release_names: set[str],
     active: str,
-) -> Set[str]:
+) -> set[str]:
     return {name for name in release_names if name != active}
 
 
@@ -103,7 +102,7 @@ def _write_json(path: str, data: object) -> None:
         raise
 
 
-def _run(cmd: List[str], **kwargs) -> subprocess.CompletedProcess:
+def _run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
     use_capture = "stdout" not in kwargs and "stderr" not in kwargs
     if use_capture:
         kwargs.setdefault("capture_output", True)
@@ -113,7 +112,7 @@ def _run(cmd: List[str], **kwargs) -> subprocess.CompletedProcess:
 def cmd_resolve_lock(args: argparse.Namespace) -> None:
     lock_path: str = args.lock
     lock = _read_json(lock_path)
-    images: Dict[str, dict] = lock.setdefault("images", {})
+    images: dict[str, dict] = lock.setdefault("images", {})
 
     for name, info in images.items():
         ref = info["reference"]
@@ -205,7 +204,7 @@ def cmd_preflight(args: argparse.Namespace) -> None:
         for info in lock.get("images", {}).values()
     ]
 
-    present: Set[str] = set()
+    present: set[str] = set()
     for img in images:
         try:
             _run(["docker", "image", "inspect", img.reference], stdout=subprocess.DEVNULL)
@@ -239,7 +238,7 @@ def cmd_record_active(args: argparse.Namespace) -> None:
     compose = _read_json(compose_json)
     services = compose.get("services", {})
 
-    active_images: Dict[str, str] = {}
+    active_images: dict[str, str] = {}
     for svc_name, svc_config in services.items():
         image_ref = svc_config.get("image", "")
         if not image_ref:
@@ -267,7 +266,7 @@ def cmd_record_active(args: argparse.Namespace) -> None:
 
 def cmd_record_managed(args: argparse.Namespace) -> None:
     state_dir: str = args.state_dir
-    image_ids: List[str] = args.image_ids
+    image_ids: list[str] = args.image_ids
 
     path = os.path.join(state_dir, "managed-images.json")
     try:
@@ -285,7 +284,7 @@ def cmd_record_managed(args: argparse.Namespace) -> None:
     print(f"Recorded {len(existing)} managed images", file=sys.stderr)
 
 
-def _active_container_ids() -> Set[str]:
+def _active_container_ids() -> set[str]:
     try:
         result = _run(
             [
@@ -301,8 +300,8 @@ def _active_container_ids() -> Set[str]:
         return set()
 
 
-def _all_container_image_ids() -> Set[str]:
-    ids: Set[str] = set()
+def _all_container_image_ids() -> set[str]:
+    ids: set[str] = set()
     try:
         result = _run(["docker", "ps", "-a", "-q"])
         containers = list(filter(None, result.stdout.strip().splitlines()))
@@ -320,7 +319,7 @@ def _all_container_image_ids() -> Set[str]:
     return ids
 
 
-def _stopped_containers_for_project() -> List[str]:
+def _stopped_containers_for_project() -> list[str]:
     try:
         result = _run(
             [
@@ -339,7 +338,7 @@ def _stopped_containers_for_project() -> List[str]:
             ],
         )
         cids = list(filter(None, result.stdout.strip().splitlines()))
-        stopped: List[str] = []
+        stopped: list[str] = []
         for cid in cids:
             try:
                 cstate = _run(
@@ -418,10 +417,10 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
     plan_path = os.path.join(state_dir, "cleanup-plan.json")
     try:
         plan = _read_json(plan_path)
-    except FileNotFoundError:
-        raise SystemExit("cleanup-plan.json not found; run cleanup-plan first")
+    except FileNotFoundError as error:
+        raise SystemExit("cleanup-plan.json not found; run cleanup-plan first") from error
 
-    planned_active_containers: Set[str] = set(plan.get("active_container_ids", []))
+    planned_active_containers: set[str] = set(plan.get("active_container_ids", []))
     planned_active_release: str = plan.get("active_release", "")
 
     releases_path = Path(releases_dir)

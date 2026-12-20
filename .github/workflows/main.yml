@@ -443,8 +443,12 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Bangun image produksi
-        run: node scripts/ci/build-image.mjs --matrix-json '${{ toJSON(matrix) }}' --tag "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
+        env:
+          BUILD_MATRIX: ${{ toJSON(matrix) }}
+        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
       - name: Inspeksi image produksi secara offline
         run: node scripts/ci/inspect-image.mjs "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}" --require-nonroot
   build-ai-db:
@@ -473,8 +477,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libmagic1
       - working-directory: systems/ai-plane
         run: python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Bangun image PostgreSQL AI
-        run: node scripts/ci/build-image.mjs --matrix-json '${{ toJSON(matrix) }}' --tag "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}"
+        env:
+          BUILD_MATRIX: ${{ toJSON(matrix) }}
+        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}"
       - name: Inspeksi image PostgreSQL AI secara offline
         run: node scripts/ci/inspect-image.mjs "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}"
       - name: Jalankan integrasi database AI Plane memakai image hasil build
@@ -493,7 +501,11 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Bangun image AI berat
-        run: node scripts/ci/build-image.mjs --matrix-json '${{ toJSON(matrix) }}' --tag "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
+        env:
+          BUILD_MATRIX: ${{ toJSON(matrix) }}
+        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
       - name: Inspeksi image AI berat secara offline
         run: node scripts/ci/inspect-image.mjs "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}"

@@ -102,7 +102,7 @@ jobs:
         run: node "${{ steps.verifier.outputs.verifier }}" "$BASE_SHA" "$HEAD_SHA"
   policy:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"policy"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'policy')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -137,7 +137,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check policy
   generated-ui:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"generated-ui"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'generated-ui')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -159,7 +159,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check generated-ui
   docs:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"docs"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'docs')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -181,7 +181,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check docs
   contract-checks:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"contract-checks"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'contract-checks')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -203,7 +203,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check contract-checks
   lint:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"lint"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -226,7 +226,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check lint
   typecheck:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"typecheck"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'typecheck')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -248,7 +248,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check typecheck
   ts-no-any:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"ts-no-any"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'ts-no-any')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -270,7 +270,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check ts-no-any
   ts-coverage:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"ts-coverage"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'ts-coverage')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -292,7 +292,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check ts-coverage
   knip:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"knip"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'knip')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -314,7 +314,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check knip
   format:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"format"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'format')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -336,7 +336,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check format
   unit-tests:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"unit-tests"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'unit-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -359,7 +359,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check unit-tests
   integration-tests:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"integration-tests"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'integration-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -382,7 +382,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check integration-tests
   ai-plane:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"ai-plane"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'ai-plane')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -410,7 +410,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check ai-plane
   sql-lint:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"sql-lint"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'sql-lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -435,7 +435,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check sql-lint
   docker-lint:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"docker-lint"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'docker-lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -457,7 +457,7 @@ jobs:
         run: node scripts/ci/run-check.mjs --check docker-lint
   build-definition:
     needs: changes
-    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"build-definition"')
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'build-definition')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
