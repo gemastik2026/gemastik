@@ -1,4 +1,5 @@
 name: PR validation
+run-name: "${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'Metadata PR' || 'Validasi PR' }} #${{ github.event.pull_request.number }}"
 on:
   pull_request:
     branches:
@@ -202,6 +203,7 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check lint
   typecheck:
+    name: ${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'metadata-typecheck' || 'typecheck' }}
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'typecheck')
     runs-on: ubuntu-latest
@@ -455,7 +457,8 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check build-definition
   pr-validation:
-    if: always() && ((github.event.action != 'edited' || github.event.changes.base != null))
+    name: ${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'pr-metadata' || 'pr-validation' }}
+    if: always()
     needs:
       - changes
       - policy-config
@@ -478,14 +481,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Lewati validasi kode untuk perubahan metadata
+        if: github.event.action == 'edited' && github.event.changes.base == null
+        run: echo "Metadata PR berubah tanpa pergantian base." >> "$GITHUB_STEP_SUMMARY"
+      - if: github.event.action != 'edited' || github.event.changes.base != null
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - if: github.event.action != 'edited' || github.event.changes.base != null
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22.24.0"
       - name: Cocokkan hasil pekerjaan wajib
+        if: github.event.action != 'edited' || github.event.changes.base != null
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           SELECTION_JSON: ${{ needs.changes.outputs.selection }}

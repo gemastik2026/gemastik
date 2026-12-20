@@ -162,6 +162,7 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/run-check.mjs --check lint
   typecheck:
+    name: fast-typecheck
     needs: changes
     if: github.event.deleted != true && contains(fromJSON(needs.changes.outputs.jobs), 'typecheck')
     runs-on: ubuntu-latest
