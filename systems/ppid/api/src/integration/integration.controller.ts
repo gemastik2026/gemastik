@@ -126,7 +126,7 @@ export class IntegrationController {
     let tor: ValidatedUpload | null = null;
 
     if (multipart) {
-      const draftText = body.draft;
+      const draftText = body["draft"];
       if (typeof draftText !== "string" || draftText.length === 0) {
         throw new PpidHttpError(422, "Draft field required for multipart");
       }
@@ -187,7 +187,7 @@ export class IntegrationController {
     let supporting: ValidatedUpload | null = null;
 
     if (multipart) {
-      const draftText = body.draft;
+      const draftText = body["draft"];
       if (typeof draftText !== "string" || draftText.length === 0) {
         throw new PpidHttpError(422, "Draft field required for multipart");
       }
@@ -207,11 +207,11 @@ export class IntegrationController {
           "Gunakan salah satu field dokumen_pendukung atau file_pendukung",
         );
       }
-      if (body.ktp !== undefined && !files?.ktp?.[0]) {
+      if (body["ktp"] !== undefined && !files?.ktp?.[0]) {
         throw new PpidHttpError(422, "Field KTP harus berupa berkas");
       }
       if (
-        (body.dokumen_pendukung !== undefined || body.file_pendukung !== undefined) &&
+        (body["dokumen_pendukung"] !== undefined || body["file_pendukung"] !== undefined) &&
         !canonical &&
         !legacy
       ) {

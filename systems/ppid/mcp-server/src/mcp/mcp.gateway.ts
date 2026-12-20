@@ -42,7 +42,7 @@ export class McpGateway implements OnApplicationShutdown {
     }
 
     const payload = body as Record<string, unknown> | undefined;
-    if (!payload || payload.jsonrpc !== "2.0" || payload.method !== "initialize") {
+    if (!payload || payload["jsonrpc"] !== "2.0" || payload["method"] !== "initialize") {
       response.status(400).json({ error: "First request must be initialize" });
       return;
     }

@@ -643,7 +643,7 @@ export class ScrapingWorkerService {
       headers: { ...CRAWLER_HEADERS },
     };
     const search = typeof options.search === "string" ? options.search.trim() : "";
-    if (search) payload.search = search;
+    if (search) payload["search"] = search;
 
     let links: Array<{ url: string; title: string | null; description: string | null }> = [];
     try {
@@ -791,14 +791,15 @@ export class ScrapingWorkerService {
     const requested = new Set(options.additionalFormats ?? []);
     const metadata = reduceMetadata(document.metadata);
     const canonicalUrl =
-      (typeof document.metadata?.url === "string" && document.metadata.url) ||
-      (typeof document.metadata?.sourceURL === "string" && document.metadata.sourceURL) ||
+      (typeof document.metadata?.["url"] === "string" && document.metadata["url"]) ||
+      (typeof document.metadata?.["sourceURL"] === "string" && document.metadata["sourceURL"]) ||
       "";
     if (!canonicalUrl) return 0;
     const finalUrl =
-      (typeof document.metadata?.sourceURL === "string" && document.metadata.sourceURL) ||
+      (typeof document.metadata?.["sourceURL"] === "string" && document.metadata["sourceURL"]) ||
       canonicalUrl;
-    const title = typeof document.metadata?.title === "string" ? document.metadata.title : null;
+    const title =
+      typeof document.metadata?.["title"] === "string" ? document.metadata["title"] : null;
 
     const resultId = randomUUID();
     const markdown = Buffer.from(markdownText, "utf8");
@@ -944,7 +945,7 @@ export class ScrapingWorkerService {
           sha256(`${run.job_id}:${resultId}`),
           JSON.stringify(metadata),
           title,
-          typeof metadata.description === "string" ? metadata.description : null,
+          typeof metadata["description"] === "string" ? metadata["description"] : null,
           stringArray(document.links),
           stringArray(document.images),
           JSON.stringify(attributes),

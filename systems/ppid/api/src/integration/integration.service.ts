@@ -152,8 +152,8 @@ export class IntegrationService {
     idempotencyKey: string;
   }): Promise<IntegrationCreateResult> {
     const payload = informationDraftRecord(input.draft);
-    if (input.ktp) payload._ktp = attachmentRecord(input.ktp);
-    if (input.tor) payload._tor = attachmentRecord(input.tor);
+    if (input.ktp) payload["_ktp"] = attachmentRecord(input.ktp);
+    if (input.tor) payload["_tor"] = attachmentRecord(input.tor);
     const requestHash = hashPayload(payload);
 
     try {
@@ -212,8 +212,8 @@ export class IntegrationService {
     idempotencyKey: string;
   }): Promise<IntegrationCreateResult> {
     const payload = objectionDraftRecord(input.draft);
-    if (input.ktp) payload._ktp = attachmentRecord(input.ktp);
-    if (input.supporting) payload._dokumen_pendukung = attachmentRecord(input.supporting);
+    if (input.ktp) payload["_ktp"] = attachmentRecord(input.ktp);
+    if (input.supporting) payload["_dokumen_pendukung"] = attachmentRecord(input.supporting);
     const requestHash = hashPayload(payload);
 
     try {

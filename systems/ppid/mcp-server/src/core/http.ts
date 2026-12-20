@@ -53,7 +53,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
     }
 
     const body = req.body as Record<string, unknown> | undefined;
-    if (!body || body.jsonrpc !== "2.0" || body.method !== "initialize") {
+    if (!body || body["jsonrpc"] !== "2.0" || body["method"] !== "initialize") {
       res.status(400).json({ error: "First request must be initialize" });
       return;
     }

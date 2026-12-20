@@ -226,7 +226,7 @@ describe("ScrapeJobDetail", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     expect(headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(headers.origin).toBe(window.location.origin);
+    expect(headers["origin"]).toBe(window.location.origin);
   });
 
   it("shows a Delete confirmation only for failed or cancelled jobs", async () => {

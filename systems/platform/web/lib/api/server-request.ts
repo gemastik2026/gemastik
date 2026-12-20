@@ -11,8 +11,8 @@ export type ApiResponse<T> = {
 
 export function apiInternalUrl(): string {
   return (
-    process.env.API_INTERNAL_URL ??
-    process.env.NEXT_PUBLIC_API_URL ??
+    process.env["API_INTERNAL_URL"] ??
+    process.env["NEXT_PUBLIC_API_URL"] ??
     "http://127.0.0.1:4000"
   ).replace(/\/+$/, "");
 }
@@ -118,7 +118,7 @@ export async function apiServerRequest<T>(
   const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
   const headers: Record<string, string> = {
     accept: "application/json",
-    origin: process.env.APP_URL ?? "http://localhost:3000",
+    origin: process.env["APP_URL"] ?? "http://localhost:3000",
     ...(init.body === undefined || isFormData ? {} : { "content-type": "application/json" }),
     ...(init.forwardCookies === false || !cookieHeader ? {} : { cookie: cookieHeader }),
     ...init.headers,

@@ -37,9 +37,10 @@ export function verifyAccessToken(token: string, secret: string): JwtPayload | n
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as unknown;
     if (typeof decoded !== "object" || decoded === null) return null;
     const record = decoded as Record<string, unknown>;
-    if (typeof record.sub !== "string" || record.sub.length === 0) return null;
-    if (typeof record.exp !== "number" || record.exp <= Math.floor(Date.now() / 1000)) return null;
-    return { sub: record.sub, exp: record.exp };
+    if (typeof record["sub"] !== "string" || record["sub"].length === 0) return null;
+    if (typeof record["exp"] !== "number" || record["exp"] <= Math.floor(Date.now() / 1000))
+      return null;
+    return { sub: record["sub"], exp: record["exp"] };
   } catch {
     return null;
   }

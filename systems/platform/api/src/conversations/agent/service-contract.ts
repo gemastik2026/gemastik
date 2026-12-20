@@ -152,14 +152,14 @@ export function validateToolContract(input: ToolContractInput): string[] {
   if (typeof input.inputSchema !== "object" || Array.isArray(input.inputSchema)) {
     issues.push("input_schema_invalid");
   } else {
-    if ("type" in input.inputSchema && input.inputSchema.type !== "object") {
+    if ("type" in input.inputSchema && input.inputSchema["type"] !== "object") {
       issues.push("input_schema_not_object");
     }
     if (
       "properties" in input.inputSchema &&
-      (typeof input.inputSchema.properties !== "object" ||
-        input.inputSchema.properties === null ||
-        Array.isArray(input.inputSchema.properties))
+      (typeof input.inputSchema["properties"] !== "object" ||
+        input.inputSchema["properties"] === null ||
+        Array.isArray(input.inputSchema["properties"]))
     ) {
       issues.push("input_schema_properties_invalid");
     }
@@ -191,10 +191,10 @@ export function validateToolContract(input: ToolContractInput): string[] {
         }
         if (review.draftShape === "flat") {
           const properties =
-            input.inputSchema.properties &&
-            typeof input.inputSchema.properties === "object" &&
-            !Array.isArray(input.inputSchema.properties)
-              ? (input.inputSchema.properties as Record<string, unknown>)
+            input.inputSchema["properties"] &&
+            typeof input.inputSchema["properties"] === "object" &&
+            !Array.isArray(input.inputSchema["properties"])
+              ? (input.inputSchema["properties"] as Record<string, unknown>)
               : {};
           for (const key of Object.keys(parsedPolicy.data)) {
             if (!Object.hasOwn(properties, key)) {
@@ -332,14 +332,14 @@ export function draftInputSchema(input: {
   }
   for (const key of removed) Reflect.deleteProperty(properties, key);
   if (input.draftShape === "payload_documents") {
-    properties.payload = {
+    properties["payload"] = {
       type: "object",
       additionalProperties: true,
       description: "Isian draf yang sudah dikumpulkan dari warga.",
     };
   }
 
-  properties.attachments = {
+  properties["attachments"] = {
     type: "array",
     maxItems: 12,
     description:
@@ -363,7 +363,7 @@ export function draftInputSchema(input: {
 
   schema.required = [...new Set(required)];
   schema.additionalProperties = false;
-  schema.title = `Draf ${input.toolName}`;
+  schema["title"] = `Draf ${input.toolName}`;
   return schema;
 }
 

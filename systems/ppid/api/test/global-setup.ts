@@ -66,7 +66,7 @@ async function initializeDataSourceWithRetry() {
 
 export default async function setup(): Promise<() => void> {
   let container: string | null = null;
-  let databaseUrl = process.env.PPID_TEST_DATABASE_URL?.trim() ?? "";
+  let databaseUrl = process.env["PPID_TEST_DATABASE_URL"]?.trim() ?? "";
 
   if (!databaseUrl) {
     container = `ppid-api-test-${String(process.pid)}-${randomBytes(4).toString("hex")}`;
@@ -94,7 +94,7 @@ export default async function setup(): Promise<() => void> {
     await waitForPostgres(container);
   }
 
-  process.env.DATABASE_URL = databaseUrl;
+  process.env["DATABASE_URL"] = databaseUrl;
   writeFileSync(DATABASE_FILE, databaseUrl, { encoding: "utf8" });
   mkdirSync(UPLOAD_ROOT, { recursive: true });
   if (existsSync(join(UPLOAD_ROOT, "applications"))) {

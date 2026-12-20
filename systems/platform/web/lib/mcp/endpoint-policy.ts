@@ -34,7 +34,8 @@ export function mcpEndpointOptions(
     referenceAdapter,
     timeoutMs,
     allowAggregateDevelopment:
-      process.env.NODE_ENV === "development" && process.env.PLATFORM_MCP_AGGREGATE_DEV === "true",
+      process.env.NODE_ENV === "development" &&
+      process.env["PLATFORM_MCP_AGGREGATE_DEV"] === "true",
   };
 }
 const fail = (code: string, message: string): never => {

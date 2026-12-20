@@ -179,7 +179,7 @@ export function sanitizeKnowledgeHtml(html: string): string {
     },
     transformTags: {
       a: (_tagName, attribs): { tagName: "a"; attribs: Record<string, string> } => {
-        const href = typeof attribs.href === "string" ? attribs.href.trim() : "";
+        const href = typeof attribs["href"] === "string" ? attribs["href"].trim() : "";
         if (!/^https?:\/\//i.test(href)) return { tagName: "a", attribs: {} };
         return { tagName: "a", attribs: { href, target: "_blank", rel: "noopener noreferrer" } };
       },

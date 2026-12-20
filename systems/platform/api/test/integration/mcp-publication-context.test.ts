@@ -4,7 +4,7 @@ import { createDataSource } from "../../src/database/data-source";
 import { McpService } from "../../src/mcp/mcp.service";
 import type { DataSource } from "typeorm";
 
-const url = process.env.DATABASE_URL_TEST;
+const url = process.env["DATABASE_URL_TEST"];
 
 describe.skipIf(!url)("MCP publication workspace context isolation", () => {
   let dataSource: DataSource;

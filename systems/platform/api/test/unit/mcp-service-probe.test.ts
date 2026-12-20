@@ -139,15 +139,15 @@ const key = Buffer.alloc(32, 1);
 const restores: Array<() => void> = [];
 
 beforeEach(() => {
-  const nodeEnv = process.env.NODE_ENV;
-  const aggregate = process.env.PLATFORM_MCP_AGGREGATE_DEV;
-  process.env.NODE_ENV = "development";
-  process.env.PLATFORM_MCP_AGGREGATE_DEV = "true";
+  const nodeEnv = process.env["NODE_ENV"];
+  const aggregate = process.env["PLATFORM_MCP_AGGREGATE_DEV"];
+  process.env["NODE_ENV"] = "development";
+  process.env["PLATFORM_MCP_AGGREGATE_DEV"] = "true";
   restores.push(() => {
-    if (nodeEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = nodeEnv;
-    if (aggregate === undefined) delete process.env.PLATFORM_MCP_AGGREGATE_DEV;
-    else process.env.PLATFORM_MCP_AGGREGATE_DEV = aggregate;
+    if (nodeEnv === undefined) delete process.env["NODE_ENV"];
+    else process.env["NODE_ENV"] = nodeEnv;
+    if (aggregate === undefined) delete process.env["PLATFORM_MCP_AGGREGATE_DEV"];
+    else process.env["PLATFORM_MCP_AGGREGATE_DEV"] = aggregate;
   });
 });
 

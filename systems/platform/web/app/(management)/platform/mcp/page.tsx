@@ -30,7 +30,7 @@ export default async function PlatformMcpConnectionsPage({
 }) {
   const management = await requirePlatformManagementContext();
   const raw = await searchParams;
-  const ownerFilter = parseMcpOwnerFilter(raw.owner);
+  const ownerFilter = parseMcpOwnerFilter(raw["owner"]);
   const ownerFilterValue =
     ownerFilter.kind === "all"
       ? undefined

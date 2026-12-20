@@ -90,7 +90,7 @@ function requestHash(serviceCode: string, body: DraftRequestDto): string {
 }
 
 export function safeName(payload: Record<string, unknown>): string {
-  const name = typeof payload.full_name === "string" ? payload.full_name : "Warga";
+  const name = typeof payload["full_name"] === "string" ? payload["full_name"] : "Warga";
   return name ? `${name.slice(0, 1)}***` : "Warga";
 }
 
@@ -141,11 +141,11 @@ function safeApplication(
     result.documents = (
       JSON.parse(application.documentsJson) as Array<Record<string, unknown>>
     ).map((document) => ({
-      field_key: document.field_key,
-      filename: document.filename,
-      mime_type: document.mime_type,
-      size_bytes: document.size_bytes,
-      ...(document.document_id ? { document_id: document.document_id } : {}),
+      field_key: document["field_key"],
+      filename: document["filename"],
+      mime_type: document["mime_type"],
+      size_bytes: document["size_bytes"],
+      ...(document["document_id"] ? { document_id: document["document_id"] } : {}),
     }));
     if (options.admin) {
       result.admin_context = { id: options.admin.id, username: options.admin.username };
@@ -198,7 +198,7 @@ export class ApplicationsService {
       .toString("hex")
       .toUpperCase()}`;
     application.serviceCode = serviceCode;
-    const rawNik = body.payload.nik;
+    const rawNik = body.payload["nik"];
     application.nik =
       typeof rawNik === "string" && rawNik.trim().length === 16 && /^\d+$/.test(rawNik.trim())
         ? rawNik.trim()

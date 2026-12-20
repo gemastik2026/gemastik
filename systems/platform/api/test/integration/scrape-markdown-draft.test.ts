@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DataSource, QueryRunner } from "typeorm";
 import { createDataSource } from "../../src/database/data-source";
 
-const url = process.env.DATABASE_URL_TEST;
+const url = process.env["DATABASE_URL_TEST"];
 const ORIGINAL_CHECKSUM = "a".repeat(64);
 const DRAFT_CHECKSUM = "d".repeat(64);
 

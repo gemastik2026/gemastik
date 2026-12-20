@@ -35,7 +35,7 @@ export default async function McpConnectionsPage({
     query,
   });
   const addAction = (
-    <Dialog defaultOpen={raw.add === "1"}>
+    <Dialog defaultOpen={raw["add"] === "1"}>
       <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
       <DialogContent>
         <DialogHeader>

@@ -61,7 +61,7 @@ function canonicalJson(value: unknown): string {
 }
 
 function safeApplicantName(payload: Record<string, unknown>): string {
-  const raw = payload.applicant_name;
+  const raw = payload["applicant_name"];
   const name =
     typeof raw === "string"
       ? raw
@@ -145,7 +145,7 @@ export class ApplicationsService {
     if (!validation.valid) throw validationError(validation);
 
     const ticket = `DPM-${String(new Date().getUTCFullYear())}-${randomBytes(4).toString("hex").toUpperCase()}`;
-    const nik = body.payload.nik;
+    const nik = body.payload["nik"];
     const storedNik = typeof nik === "string" && /^\d{16}$/.test(nik.trim()) ? nik.trim() : null;
     const application: ApplicationEntity = {
       id: randomUUID(),
@@ -230,8 +230,8 @@ export class ApplicationsService {
     };
     if (options.detail) {
       const storedDocuments = parseJson<StoredDocument[]>(application.documentsJson, []);
-      result.payload = payload;
-      result.documents = storedDocuments.map((document) => ({
+      result["payload"] = payload;
+      result["documents"] = storedDocuments.map((document) => ({
         field_key: document.field_key,
         filename: document.filename,
         mime_type: document.mime_type,
@@ -239,7 +239,7 @@ export class ApplicationsService {
         ...(document.document_id ? { document_id: document.document_id } : {}),
       }));
       if (options.admin) {
-        result.admin_context = { id: options.admin.id, username: options.admin.username };
+        result["admin_context"] = { id: options.admin.id, username: options.admin.username };
       }
     }
     return result;
@@ -334,10 +334,10 @@ export class ApplicationsService {
     }
     return {
       total: applications.length,
-      queued: counts.submitted,
-      under_review: counts.under_review,
-      approved: counts.approved,
-      rejected: counts.rejected,
+      queued: counts["submitted"],
+      under_review: counts["under_review"],
+      approved: counts["approved"],
+      rejected: counts["rejected"],
     };
   }
 

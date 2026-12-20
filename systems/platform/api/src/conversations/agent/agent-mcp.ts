@@ -142,28 +142,30 @@ function readMcpApp(metadata: Record<string, unknown>): AgentMcpAppProjection | 
   const raw = metadata["gov.gemastik/mcpApp"];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
-  if (value.schemaVersion !== 1) return null;
-  if (value.view !== "status") return null;
+  if (value["schemaVersion"] !== 1) return null;
+  if (value["view"] !== "status") return null;
   for (const key of ["skillUri", "openerTool", "resourceUri"] as const) {
     if (typeof value[key] !== "string" || value[key].length === 0) return null;
   }
   const operations =
-    value.operations && typeof value.operations === "object" && !Array.isArray(value.operations)
-      ? (value.operations as Record<string, unknown>)
+    value["operations"] &&
+    typeof value["operations"] === "object" &&
+    !Array.isArray(value["operations"])
+      ? (value["operations"] as Record<string, unknown>)
       : {};
   const operation = (key: string): string | undefined => {
     const entry = operations[key];
     return typeof entry === "string" && entry.length > 0 ? entry : undefined;
   };
-  const appTools = Array.isArray(value.appTools)
-    ? value.appTools.filter((entry): entry is string => typeof entry === "string")
+  const appTools = Array.isArray(value["appTools"])
+    ? value["appTools"].filter((entry): entry is string => typeof entry === "string")
     : [];
   return {
     schemaVersion: 1,
-    view: value.view,
-    skillUri: value.skillUri as string,
-    openerTool: value.openerTool as string,
-    resourceUri: value.resourceUri as string,
+    view: value["view"],
+    skillUri: value["skillUri"] as string,
+    openerTool: value["openerTool"] as string,
+    resourceUri: value["resourceUri"] as string,
     operations: {
       ...(operation("status") ? { status: operation("status") } : {}),
     },

@@ -17,7 +17,7 @@ export default async function InstitutionDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ institutionId }, raw] = await Promise.all([params, searchParams]);
-  const membersPage = parsePageParam(raw.membersPage);
+  const membersPage = parsePageParam(raw["membersPage"]);
   const detail = await getPlatformInstitutionDetail(institutionId, { membersPage });
   if (!detail) notFound();
 

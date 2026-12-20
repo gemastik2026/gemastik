@@ -488,8 +488,8 @@ export class KnowledgeRetrievalService {
     };
     const links: string[] = [];
     if (row.source_url) {
-      location.type = "url";
-      location.url = row.source_url;
+      location["type"] = "url";
+      location["url"] = row.source_url;
       if (/^https?:\/\//i.test(row.source_url)) links.push(row.source_url);
     }
     return citationSchema.parse({

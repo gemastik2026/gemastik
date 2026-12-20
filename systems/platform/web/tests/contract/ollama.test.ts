@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-const runOllamaContract = process.env.RUN_OLLAMA_CONTRACT === "true";
+const runOllamaContract = process.env["RUN_OLLAMA_CONTRACT"] === "true";
 const contract = runOllamaContract ? describe : describe.skip;
 
 contract("Ollama contract", () => {
@@ -10,7 +10,7 @@ contract("Ollama contract", () => {
   }, 150_000);
 
   it("serves the OpenAI-compatible chat completions endpoint used by the SDK", async () => {
-    const baseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:21434";
+    const baseUrl = process.env["OLLAMA_BASE_URL"] ?? "http://127.0.0.1:21434";
     const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer ollama" },

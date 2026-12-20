@@ -432,7 +432,7 @@ export class ScrapingService {
     const knowledgeIds = [
       ...new Set(
         [...resultsPage.items, ...discoveriesPage.items]
-          .map((row) => row.knowledge_source_id)
+          .map((row) => row["knowledge_source_id"])
           .filter((value): value is string => typeof value === "string"),
       ),
     ];
@@ -445,53 +445,54 @@ export class ScrapingService {
         )
       : [];
     const knowledgeLinks = knowledgeRows.map((row) => ({
-      sourceId: row.id,
-      title: row.title,
+      sourceId: row["id"],
+      title: row["title"],
       href: `${
         scope.portal === "platform"
           ? "/platform/knowledge"
           : `/workspace/${String(scope.institutionSlug)}/knowledge`
-      }/${String(row.id)}`,
-      publicationState: row.active_revision_id ? "published" : "unpublished",
+      }/${String(row["id"])}`,
+      publicationState: row["active_revision_id"] ? "published" : "unpublished",
     }));
 
     const mapResult = (row: Record<string, unknown>) => {
-      const kind = row.result_kind as string;
-      const stored = Array.isArray(row.available_artifacts)
-        ? (row.available_artifacts as string[])
+      const kind = row["result_kind"] as string;
+      const stored = Array.isArray(row["available_artifacts"])
+        ? (row["available_artifacts"] as string[])
         : [];
       const artifacts = kind === "content" ? [...stored] : stored;
       if (kind === "content") {
         if (!artifacts.includes("preview")) artifacts.unshift("preview");
         if (!artifacts.includes("json")) artifacts.push("json");
       }
-      const sourceId = typeof row.knowledge_source_id === "string" ? row.knowledge_source_id : null;
+      const sourceId =
+        typeof row["knowledge_source_id"] === "string" ? row["knowledge_source_id"] : null;
       return {
-        id: row.id,
+        id: row["id"],
         kind,
-        state: row.state,
-        canonicalUrl: row.canonical_url,
-        finalUrl: row.final_url ?? null,
-        title: row.title ?? null,
-        description: row.description ?? null,
-        mediaType: row.media_type ?? null,
-        byteSize: row.byte_size ?? null,
-        normalizedChecksum: (row.normalized_checksum as string | null) ?? null,
+        state: row["state"],
+        canonicalUrl: row["canonical_url"],
+        finalUrl: row["final_url"] ?? null,
+        title: row["title"] ?? null,
+        description: row["description"] ?? null,
+        mediaType: row["media_type"] ?? null,
+        byteSize: row["byte_size"] ?? null,
+        normalizedChecksum: (row["normalized_checksum"] as string | null) ?? null,
         availableArtifacts: artifacts,
-        retryable: Boolean(row.retryable),
-        failure: row.failure_code
-          ? { code: row.failure_code, summary: (row.failed_phase as string | null) ?? "" }
+        retryable: Boolean(row["retryable"]),
+        failure: row["failure_code"]
+          ? { code: row["failure_code"], summary: (row["failed_phase"] as string | null) ?? "" }
           : null,
         knowledgeItem: sourceId
           ? (knowledgeLinks.find((link) => link.sourceId === sourceId) ?? null)
           : null,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
+        createdAt: row["created_at"],
+        updatedAt: row["updated_at"],
       };
     };
 
     const owner =
-      job.owner_scope === "platform" && job.institution_id === null
+      job["owner_scope"] === "platform" && job["institution_id"] === null
         ? {
             ownerScope: "platform",
             institutionId: null,
@@ -501,37 +502,37 @@ export class ScrapingService {
           }
         : {
             ownerScope: "institution",
-            institutionId: job.institution_id,
-            institutionSlug: job.institution_slug,
-            institutionName: job.institution_name,
-            institutionStatus: job.institution_status,
+            institutionId: job["institution_id"],
+            institutionSlug: job["institution_slug"],
+            institutionName: job["institution_name"],
+            institutionStatus: job["institution_status"],
           };
 
     return {
-      id: job.id,
-      operation: job.operation,
-      sourceUrl: job.source_url,
-      state: job.state,
-      counts: this.parseCounts(job.counts),
-      attemptCount: job.attempt_count,
-      allowedActions: this.allowedActions(job.state as string),
-      failure: job.last_error_code
-        ? { code: job.last_error_code, summary: job.last_error_summary ?? "" }
+      id: job["id"],
+      operation: job["operation"],
+      sourceUrl: job["source_url"],
+      state: job["state"],
+      counts: this.parseCounts(job["counts"]),
+      attemptCount: job["attempt_count"],
+      allowedActions: this.allowedActions(job["state"] as string),
+      failure: job["last_error_code"]
+        ? { code: job["last_error_code"], summary: job["last_error_summary"] ?? "" }
         : null,
-      optionsPurgedAt: job.options_purged_at ?? null,
+      optionsPurgedAt: job["options_purged_at"] ?? null,
       owner,
-      createdAt: job.created_at,
-      updatedAt: job.updated_at,
+      createdAt: job["created_at"],
+      updatedAt: job["updated_at"],
       attempts: attempts.map((row) => ({
-        id: row.id,
-        attempt: row.attempt,
-        state: row.state,
-        counts: this.parseCounts(row.counts),
-        failure: row.failure_code
-          ? { code: row.failure_code, summary: row.failure_summary ?? "" }
+        id: row["id"],
+        attempt: row["attempt"],
+        state: row["state"],
+        counts: this.parseCounts(row["counts"]),
+        failure: row["failure_code"]
+          ? { code: row["failure_code"], summary: row["failure_summary"] ?? "" }
           : null,
-        startedAt: row.started_at ?? null,
-        completedAt: row.completed_at ?? null,
+        startedAt: row["started_at"] ?? null,
+        completedAt: row["completed_at"] ?? null,
       })),
       attemptsPage: numberedPage({
         items: [],
@@ -557,8 +558,8 @@ export class ScrapingService {
       },
       allDiscoveries: discoveriesPage.items.map(mapResult),
       knowledgeLinks,
-      reviewedAt: job.reviewed_at ?? null,
-      terminalAt: job.terminal_at ?? null,
+      reviewedAt: job["reviewed_at"] ?? null,
+      terminalAt: job["terminal_at"] ?? null,
     };
   }
 
@@ -586,28 +587,28 @@ export class ScrapingService {
       return {
         contentType: "application/json",
         body: JSON.stringify({
-          id: result.id,
-          kind: result.result_kind,
-          state: result.state,
-          canonicalUrl: result.canonical_url,
-          finalUrl: result.final_url,
-          title: result.title,
-          description: result.description,
-          mediaType: result.media_type,
-          byteSize: result.byte_size,
-          normalizedChecksum: result.normalized_checksum ?? null,
-          availableArtifacts: result.available_artifacts,
-          retryable: result.retryable,
-          failure: result.failure_code
-            ? { code: result.failure_code, summary: result.failed_phase ?? "" }
+          id: result["id"],
+          kind: result["result_kind"],
+          state: result["state"],
+          canonicalUrl: result["canonical_url"],
+          finalUrl: result["final_url"],
+          title: result["title"],
+          description: result["description"],
+          mediaType: result["media_type"],
+          byteSize: result["byte_size"],
+          normalizedChecksum: result["normalized_checksum"] ?? null,
+          availableArtifacts: result["available_artifacts"],
+          retryable: result["retryable"],
+          failure: result["failure_code"]
+            ? { code: result["failure_code"], summary: result["failed_phase"] ?? "" }
             : null,
-          markdownExcerpt: result.markdown_excerpt,
-          links: result.links ?? [],
-          images: result.images ?? [],
-          attributes: result.attributes ?? [],
-          metadata: result.metadata ?? {},
-          createdAt: result.created_at,
-          updatedAt: result.updated_at,
+          markdownExcerpt: result["markdown_excerpt"],
+          links: result["links"] ?? [],
+          images: result["images"] ?? [],
+          attributes: result["attributes"] ?? [],
+          metadata: result["metadata"] ?? {},
+          createdAt: result["created_at"],
+          updatedAt: result["updated_at"],
         }),
       };
     }
@@ -637,14 +638,14 @@ export class ScrapingService {
     if (!manifest) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
     const bytes = await this.storage.getObjectBytes(
       this.storage.buckets.scrape,
-      manifest.storage_key as string,
+      manifest["storage_key"] as string,
     );
-    if (createHash("sha256").update(bytes).digest("hex") !== manifest.checksum) {
+    if (createHash("sha256").update(bytes).digest("hex") !== manifest["checksum"]) {
       throw new AppError(500, "WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH");
     }
     return {
-      contentType: manifest.format === "screenshot" ? "image/png" : "text/plain; charset=utf-8",
-      body: manifest.format === "screenshot" ? bytes : bytes.toString("utf8"),
+      contentType: manifest["format"] === "screenshot" ? "image/png" : "text/plain; charset=utf-8",
+      body: manifest["format"] === "screenshot" ? bytes : bytes.toString("utf8"),
     };
   }
 
@@ -908,9 +909,9 @@ export class ScrapingService {
           : `/workspace/${String(scope.institutionSlug)}/knowledge/web-scraping/jobs`;
       return {
         jobs: created.map((row) => ({
-          id: row.job_id,
-          sourceUrl: row.source_url,
-          href: `${basePath}/${String(row.job_id)}`,
+          id: row["job_id"],
+          sourceUrl: row["source_url"],
+          href: `${basePath}/${String(row["job_id"])}`,
         })),
       };
     } catch (error) {
