@@ -230,7 +230,7 @@ export function useFormDraft(input: {
           pendingRef.current.clear();
           const previousServer = serverValuesRef.current;
           update({ saveStatus: "saving", saveError: null });
-          let result;
+          let result: Awaited<ReturnType<typeof patchForm>>;
           try {
             result = await patchForm({
               conversationId,

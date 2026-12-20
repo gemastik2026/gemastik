@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { authorizePlatform } from "@/lib/auth/authorization";
 import type { VerifiedActor } from "@/lib/auth/types";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
 import { institutionScope, platformScope, type ResourceScope } from "./scope";
 
 export type PlatformOwnerRequest =
@@ -34,10 +34,17 @@ const ownerRequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("institution"), institutionId: z.uuid() }),
 ]);
 
+const institutionSchema: z.ZodType<LoadedInstitution> = z.object({
+  id: z.string(),
+  slug: z.string(),
+  status: z.enum(["active", "inactive"]),
+});
+
 const defaultDependencies: PlatformOwnerTargetDependencies = {
   async loadInstitution(institutionId) {
-    const response = await apiServerRequest<{ institution: LoadedInstitution }>(
+    const response = await apiServerRequestData(
       `/api/platform/institutions/${institutionId}`,
+      z.object({ institution: institutionSchema }),
     );
     return response.ok ? (response.data?.institution ?? null) : null;
   },

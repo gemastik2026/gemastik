@@ -56,10 +56,10 @@ export class InformationRequestDraftDto {
   tujuan_penggunaan!: string;
 
   @IsIn(ACQUISITION_METHODS)
-  cara_memperoleh!: (typeof ACQUISITION_METHODS)[number];
+  cara_memperoleh!: "melihat_membaca" | "mendengarkan" | "salinan";
 
   @IsIn(COPY_METHODS)
-  cara_mendapatkan_salinan!: (typeof COPY_METHODS)[number];
+  cara_mendapatkan_salinan!: "ambil_langsung" | "email" | "pos" | "kurir";
 }
 
 export class ObjectionDraftDto {

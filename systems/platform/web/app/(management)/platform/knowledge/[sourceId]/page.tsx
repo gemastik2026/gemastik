@@ -16,7 +16,7 @@ export default async function PlatformKnowledgeDetailPage({
   const { sourceId } = await params;
   if (!UUID_PATTERN.test(sourceId)) notFound();
   const context = createPlatformKnowledgeContext(await requirePlatformAdmin());
-  let item;
+  let item: Awaited<ReturnType<typeof getKnowledgeItemDetail>>;
   try {
     item = await getKnowledgeItemDetail(context, sourceId);
   } catch (error) {

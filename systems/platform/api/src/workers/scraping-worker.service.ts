@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
+import { z } from "zod";
 import { ConfigService } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import { StorageService } from "../storage/storage.service";
+import { isArray, isRecord } from "../common/value";
 
 type ClaimedRun = {
   id: string;
@@ -87,23 +89,42 @@ type FirecrawlResult = {
   metadata?: Record<string, unknown> | undefined;
 };
 
-type FirecrawlScrapeResponse = {
-  success?: boolean | undefined;
-  data?: FirecrawlResult | undefined;
-  warning?: string | undefined;
-};
-
-type FirecrawlMapResponse = {
-  success?: boolean | undefined;
-  links?:
-    | Array<{
-        url?: string | undefined;
-        title?: string | null | undefined;
-        description?: string | null | undefined;
-      }>
-    | undefined;
-  warning?: string | undefined;
-};
+const firecrawlResultSchema = z
+  .object({
+    markdown: z.string().optional(),
+    html: z.string().nullish(),
+    rawHtml: z.string().nullish(),
+    links: z.array(z.string()).optional(),
+    images: z.array(z.string()).optional(),
+    screenshot: z.string().nullish(),
+    attributes: z.unknown().optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+  })
+  .loose();
+const firecrawlScrapeResponseSchema = z
+  .object({
+    success: z.boolean().optional(),
+    data: firecrawlResultSchema.optional(),
+    warning: z.string().optional(),
+  })
+  .loose();
+const firecrawlMapResponseSchema = z
+  .object({
+    success: z.boolean().optional(),
+    links: z
+      .array(
+        z
+          .object({
+            url: z.string().optional(),
+            title: z.string().nullish(),
+            description: z.string().nullish(),
+          })
+          .loose(),
+      )
+      .optional(),
+    warning: z.string().optional(),
+  })
+  .loose();
 
 const METADATA_ALLOWLIST = [
   "title",
@@ -125,9 +146,7 @@ function sha256(value: string | Uint8Array): string {
 }
 
 function stringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
+  return isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
 function integer(value: unknown, fallback: number): number {
@@ -335,7 +354,7 @@ export class ScrapingWorkerService {
       timeoutMs: integer(options.timeoutMs, 30_000),
       mobile: boolean(options.mobile, false),
       blockAds: boolean(options.blockAds, true),
-      attributes: Array.isArray(options.attributes)
+      attributes: isArray(options.attributes)
         ? options.attributes.filter(
             (item): item is ScrapeAttribute =>
               Boolean(item) &&
@@ -399,16 +418,27 @@ export class ScrapingWorkerService {
     return baseUrl.replace(/\/+$/, "");
   }
 
-  private async firecrawlRequest<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  private async firecrawlRequest<T>(
+    path: string,
+    body: unknown,
+    schema: z.ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const response = await fetch(`${this.firecrawlUrl()}/v2${path}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
     });
-    const payload = (await response.json().catch(() => ({}))) as T & { code?: string | undefined };
+    let raw: unknown = {};
+    try {
+      raw = await response.json();
+    } catch {
+      raw = {};
+    }
+    const errorCode = isRecord(raw) && typeof raw["code"] === "string" ? raw["code"] : undefined;
     if (!response.ok) {
-      if (response.status === 408 || /TIMEOUT/i.test(payload.code ?? "")) {
+      if (response.status === 408 || /TIMEOUT/i.test(errorCode ?? "")) {
         throw new Error("FIRECRAWL_TIMEOUT");
       }
       throw new Error(
@@ -417,15 +447,16 @@ export class ScrapingWorkerService {
           : "FIRECRAWL_REJECTED",
       );
     }
-    if (/TIMEOUT/i.test(payload.code ?? "")) throw new Error("FIRECRAWL_TIMEOUT");
-    return payload;
+    if (/TIMEOUT/i.test(errorCode ?? "")) throw new Error("FIRECRAWL_TIMEOUT");
+    return schema.parse(raw);
   }
 
   private async scrape(run: ClaimedRun, job: JobRow, ownerPrefix: string): Promise<void> {
     const options = this.scrapeOptions(this.options(job));
-    const payload = await this.firecrawlRequest<FirecrawlScrapeResponse>(
+    const payload = await this.firecrawlRequest(
       "/scrape",
       this.buildScrapePayload(job.source_url, options),
+      firecrawlScrapeResponseSchema,
     );
     if (await this.isCancelled(run)) {
       await this.finishCancelled(run);
@@ -535,7 +566,11 @@ export class ScrapingWorkerService {
       const payload = this.buildScrapePayload(next.url, scrapeOptions, true);
       let document: FirecrawlResult | undefined;
       try {
-        const response = await this.firecrawlRequest<FirecrawlScrapeResponse>("/scrape", payload);
+        const response = await this.firecrawlRequest(
+          "/scrape",
+          payload,
+          firecrawlScrapeResponseSchema,
+        );
         if (await this.isCancelled(run)) {
           await this.finishCancelled(run);
           return;
@@ -634,7 +669,7 @@ export class ScrapingWorkerService {
 
     let links: Array<{ url: string; title: string | null; description: string | null }> = [];
     try {
-      const mapped = await this.firecrawlRequest<FirecrawlMapResponse>("/map", payload);
+      const mapped = await this.firecrawlRequest("/map", payload, firecrawlMapResponseSchema);
       links = (mapped.links ?? [])
         .filter(
           (
@@ -659,9 +694,10 @@ export class ScrapingWorkerService {
         onlyMainContent: false,
         timeoutMs: integer(options.timeoutMs, 30_000),
       });
-      const fallback = await this.firecrawlRequest<FirecrawlScrapeResponse>(
+      const fallback = await this.firecrawlRequest(
         "/scrape",
         this.buildScrapePayload(job.source_url, fallbackOptions, true),
+        firecrawlScrapeResponseSchema,
       );
       const seen = new Set<string>();
       for (const url of this.extractLinks(fallback.data ?? {})) {
@@ -874,7 +910,7 @@ export class ScrapingWorkerService {
     const availableArtifacts = artifacts.map((artifact) => artifact.format);
     const storedMetadata = requested.has("metadata") ? metadata : {};
     const attributes =
-      requested.has("attributes") && Array.isArray(document.attributes) ? document.attributes : [];
+      requested.has("attributes") && isArray(document.attributes) ? document.attributes : [];
 
     return this.dataSource.transaction(async (manager) => {
       const existing = await manager.query<Array<{ id: string }>>(

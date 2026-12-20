@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import {
   throwSafeApiError,
+  toSafeClientError,
   type SafeApiError,
 } from "@/components/web-scraping/playground-response";
 import type {
@@ -49,15 +50,7 @@ const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
 const PUBLICATION_REFRESH_INTERVAL_MS = 2_000;
 
 function toSafeError(caught: unknown): SafeApiError {
-  if (caught && typeof caught === "object" && "code" in caught && "message" in caught) {
-    return caught as SafeApiError;
-  }
-  return {
-    status: 0,
-    code: "REQUEST_FAILED",
-    message: caught instanceof Error ? caught.message : "Permintaan ditolak.",
-    fieldErrors: {},
-  };
+  return toSafeClientError(caught, "Permintaan ditolak.");
 }
 
 export function KnowledgeItemDetail({

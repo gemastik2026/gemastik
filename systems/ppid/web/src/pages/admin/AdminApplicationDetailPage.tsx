@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api";
+import { applicationDetailSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ApplicationDetail, ApplicationFile } from "@/types/api";
 import { toast } from "sonner";
@@ -109,11 +110,16 @@ function FileRow({
   );
 }
 
+function returnToFromState(state: unknown): string | undefined {
+  if (typeof state !== "object" || state === null || !("from" in state)) return undefined;
+  return typeof state["from"] === "string" ? state["from"] : undefined;
+}
+
 export default function AdminApplicationDetailPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const queueSummary = useQueueSummaryOptional();
-  const returnTo = (location.state as { from?: string | undefined } | null)?.from;
+  const returnTo = returnToFromState(location.state);
   const [application, setApplication] = useState<ApplicationDetail | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,10 +142,11 @@ export default function AdminApplicationDetailPage() {
     const controller = new AbortController();
     const key = `${id}:${String(refreshKey)}`;
 
-    apiFetch<ApplicationDetail>(`/api/admin/permohonan/${encodeURIComponent(id)}`, {
+    apiFetch(`/api/admin/permohonan/${encodeURIComponent(id)}`, {
       signal: controller.signal,
     })
-      .then((data) => {
+      .then((value) => {
+        const data = applicationDetailSchema.parse(value);
         setApplication(data);
         setError(null);
       })
@@ -187,9 +194,9 @@ export default function AdminApplicationDetailPage() {
     setStarting(true);
 
     try {
-      const updated = await apiFetch<ApplicationDetail>(`/api/admin/permohonan/${id}/start`, {
-        method: "POST",
-      });
+      const updated = applicationDetailSchema.parse(
+        await apiFetch(`/api/admin/permohonan/${id}/start`, { method: "POST" }),
+      );
       setApplication(updated);
       queueSummary?.refresh();
       toast.success("Permohonan mulai diproses.");
@@ -238,10 +245,9 @@ export default function AdminApplicationDetailPage() {
     setSubmitting(true);
 
     try {
-      const updated = await apiFetch<ApplicationDetail>(`/api/admin/permohonan/${id}/approve`, {
-        method: "POST",
-        body,
-      });
+      const updated = applicationDetailSchema.parse(
+        await apiFetch(`/api/admin/permohonan/${id}/approve`, { method: "POST", body }),
+      );
       setApplication(updated);
       setApproveOpen(false);
       setAdminResponse("");
@@ -268,10 +274,12 @@ export default function AdminApplicationDetailPage() {
     setSubmitting(true);
 
     try {
-      const updated = await apiFetch<ApplicationDetail>(`/api/admin/permohonan/${id}/reject`, {
-        method: "POST",
-        body: JSON.stringify({ rejection_reason: rejectionReason.trim() }),
-      });
+      const updated = applicationDetailSchema.parse(
+        await apiFetch(`/api/admin/permohonan/${id}/reject`, {
+          method: "POST",
+          body: JSON.stringify({ rejection_reason: rejectionReason.trim() }),
+        }),
+      );
       setApplication(updated);
       setRejectOpen(false);
       setRejectionReason("");

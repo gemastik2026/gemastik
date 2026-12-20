@@ -6,6 +6,7 @@ import {
   tool as sdkTool,
   type AgentInputItem,
   type RunStreamEvent,
+  type ToolInputParameters,
 } from "@openai/agents";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -78,7 +79,7 @@ import {
   reviewMetadataSchema,
   type ReviewMetadata,
 } from "./service-contract";
-import { optionalRecordOf, recordOf } from "../../common/value";
+import { isArray, isRecord, optionalRecordOf, recordOf } from "../../common/value";
 
 type ConversationRow = {
   id: string;
@@ -222,6 +223,105 @@ type FormState = {
   aiHelp: boolean;
 };
 
+type UserMessageItem = Extract<AgentInputItem, { role: "user" }>;
+type UserMessageContent = Exclude<UserMessageItem["content"], string>;
+type UserMessagePart = UserMessageContent[number];
+type SdkJsonObjectSchema = Extract<
+  NonNullable<ToolInputParameters>,
+  { additionalProperties: false }
+>;
+
+const formFieldStateSchema = z.object({
+  path: z.string(),
+  label: z.string(),
+  group: z.string(),
+  control: z.string(),
+  required: z.boolean(),
+  options: z.array(z.object({ value: z.string(), label: z.string() })),
+  hint: z.string().nullable(),
+  maxLength: z.number().nullable(),
+  aiHelp: z.array(z.string()),
+  aiWritable: z.boolean(),
+  readOnly: z.boolean(),
+  secret: z.boolean(),
+  writeAllowed: z.boolean(),
+});
+const formStateSchema: z.ZodType<FormState> = z.object({
+  draftId: z.string(),
+  revision: z.number(),
+  operation: z.string(),
+  frozen: z.boolean(),
+  fields: z.array(formFieldStateSchema),
+  values: z.record(z.string(), z.unknown()),
+  documents: z.record(
+    z.string(),
+    z.object({
+      displayName: z.string(),
+      detectedMime: z.string().nullable(),
+      byteSize: z.number(),
+      eligible: z.boolean(),
+    }),
+  ),
+  aiHelp: z.boolean(),
+});
+const parsedAttachmentArtifactSchema: z.ZodType<ParsedAttachmentArtifact> = z.object({
+  version: z.literal(1),
+  filename: z.string(),
+  mime: z.string(),
+  totalPages: z.number().optional(),
+  text: z.string(),
+  pageImages: z
+    .array(
+      z.object({
+        pageNumber: z.number(),
+        objectRef: z.string(),
+        iv: z.string(),
+        authenticationTag: z.string(),
+      }),
+    )
+    .optional(),
+});
+const requestedAttachmentsSchema = z.array(
+  z.object({ attachmentId: z.string(), fieldKey: z.string() }),
+);
+
+function sdkJsonObjectSchema(value: Record<string, unknown>): SdkJsonObjectSchema {
+  const properties = value["properties"];
+  const required = value["required"];
+  const additionalProperties = value["additionalProperties"];
+  const description = value["description"];
+  if (
+    value["type"] !== "object" ||
+    !isRecord(properties) ||
+    !isArray(required) ||
+    required.some((entry) => typeof entry !== "string") ||
+    additionalProperties !== false
+  ) {
+    throw new Error("INVALID_TOOL_SCHEMA");
+  }
+  const normalizedProperties: Record<string, Record<string, unknown>> = {};
+  for (const [key, property] of Object.entries(properties)) {
+    if (!isRecord(property)) throw new Error("INVALID_TOOL_SCHEMA");
+    normalizedProperties[key] = property;
+  }
+  const requiredKeys = required.filter((entry): entry is string => typeof entry === "string");
+  const common = {
+    type: "object" as const,
+    properties: normalizedProperties,
+    required: requiredKeys,
+    ...(typeof description === "string" ? { description } : {}),
+  };
+  return { ...common, additionalProperties: false };
+}
+
+function mcpErrorToolName(error: unknown): string {
+  if (isRecord(error)) {
+    const candidate = error["toolName"] ?? error["tool"];
+    if (typeof candidate === "string" && candidate.length > 0) return candidate;
+  }
+  return "institution-mcp";
+}
+
 const NO_EVIDENCE_TEXT =
   "Sumber terbit yang tersedia belum menjawab pertanyaan itu. Saya tidak menemukan bukti resmi yang cocok.";
 
@@ -335,7 +435,12 @@ export class AgentRuntimeService {
     conversationId: string,
   ): Promise<Array<{ role: "user" | "assistant"; content: string; attachmentIds: string[] }>> {
     const rows = await this.dataSource.query<
-      Array<{ role: "user" | "assistant"; content: string; attachment_ids: string[] }>
+      Array<{
+        role: "user" | "assistant";
+        content: string;
+        attachment_ids: string[];
+        metadata: unknown;
+      }>
     >(
       `select role::text as role, content, attachment_ids, metadata
          from public.agent_messages
@@ -345,7 +450,7 @@ export class AgentRuntimeService {
       [conversationId],
     );
     return rows
-      .filter((row) => !isAutomatedLegacyMessage((row as { metadata?: unknown }).metadata))
+      .filter((row) => !isAutomatedLegacyMessage(row.metadata))
       .reverse()
       .map((row) => ({
         role: row.role,
@@ -498,7 +603,7 @@ export class AgentRuntimeService {
           });
           const raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
           if (artifact.parser_version === "govagent-multimodal-v1") {
-            const parsed = JSON.parse(raw) as ParsedAttachmentArtifact;
+            const parsed = parsedAttachmentArtifactSchema.parse(JSON.parse(raw));
             if (parsed.text) {
               item.textBlocks.push(
                 `[Lampiran dokumen: ${row.display_name}]\n${parsed.text}\n[/Lampiran dokumen]`,
@@ -560,22 +665,22 @@ export class AgentRuntimeService {
     ]
       .filter((block) => block.length > 0)
       .join("\n\n");
-    const content: Array<Record<string, unknown>> = [
+    const content: UserMessagePart[] = [
       {
         type: "input_text",
         text,
       },
       ...images.map((image) => ({
-        type: "input_image",
+        type: "input_image" as const,
         image: `data:${image.mimeType};base64,${image.data}`,
-        detail: "auto",
+        detail: "auto" as const,
       })),
     ];
     return {
       type: "message",
       role: "user",
       content,
-    } as unknown as AgentInputItem;
+    };
   }
 
   private compileInstructions(input: {
@@ -707,7 +812,8 @@ export class AgentRuntimeService {
     const state = await this.forms
       .formState({ conversationId, bindingHash, includeSecrets: false })
       .catch(() => null);
-    return state as FormState | null;
+    const parsed = formStateSchema.safeParse(state);
+    return parsed.success ? parsed.data : null;
   }
 
   private formAssistInstruction(input: {
@@ -799,7 +905,7 @@ export class AgentRuntimeService {
         (permission) =>
           permission.connectionId === connectionId && permission.toolName === toolName,
       );
-    const platformTools: unknown[] = [];
+    const platformTools: ReturnType<typeof sdkTool>[] = [];
 
     platformTools.push(
       sdkTool({
@@ -1087,7 +1193,8 @@ export class AgentRuntimeService {
             sink.emit({ version: 1, type: "prompt", prompt });
             return `[Tawaran layanan ${entry.name} dari ${entry.institutionName} sudah ditampilkan. Tunggu keputusan warga; jangan menjalankan tool layanan ini sebelum disetujui.]`;
           } catch (error) {
-            const code = (error as { code?: string | undefined }).code;
+            const code =
+              isRecord(error) && typeof error["code"] === "string" ? error["code"] : undefined;
             this.emitTool(sink, "offer_service", "failed");
             if (code === "40001") {
               return "[Pilihan layanan berubah. Tampilkan tawaran baru setelah memastikan layanan yang dimaksud.]";
@@ -1372,13 +1479,14 @@ export class AgentRuntimeService {
           }
         }
       }
-      const parameters = z.fromJSONSchema(jsonSchema) as unknown as z.ZodType<
-        Record<string, unknown>
-      >;
+      const parameters = z.fromJSONSchema(jsonSchema);
+      const parametersSchema = sdkJsonObjectSchema(jsonSchema);
+      const validationTool = tool.validationTool;
+      if (!validationTool) continue;
       const prepTool = sdkTool({
         name: platformToolName,
         description: `Siapkan ${review.serviceName} untuk ${tool.connectionName}. Panggil segera setelah data warga tersedia; jika isian valid tetapi berkas wajib belum dipilih, minta berkas lalu panggil tool ini lagi dengan pasangan attachmentId dan fieldKey yang persis. Platform memvalidasi draf, memeriksa kepemilikan berkas, meminta izin berbagi, menampilkan review, lalu menunggu keputusan warga sebelum mengirim.`,
-        parameters: parameters as never,
+        parameters: parametersSchema,
         execute: async (raw: unknown) => {
           if (input.form) return "[Arahkan warga menggunakan tombol pengiriman di formulir.]";
           if (!toolAllowed(tool.connectionId, tool.name)) {
@@ -1396,13 +1504,12 @@ export class AgentRuntimeService {
               message: "Argumen tool belum sah. Perbaiki hanya field yang dilaporkan.",
             });
           }
-          const data = parsed.data;
+          const data = recordOf(parsed.data);
           const existingOperation = activeEntry
             ? await this.operations.active(input.conversationId, activeEntry.skillId)
             : null;
-          const requestedAttachments = Array.isArray(data["attachments"])
-            ? (data["attachments"] as Array<{ attachmentId: string; fieldKey: string }>)
-            : [];
+          const requestedAttachments =
+            requestedAttachmentsSchema.safeParse(data["attachments"]).data ?? [];
           const attachmentIssues: string[] = [];
           const seenAttachmentIds = new Set<string>();
           const seenFieldKeys = new Set<string>();
@@ -1483,7 +1590,7 @@ export class AgentRuntimeService {
                       .filter((path) => !path.includes(".") && data[path] !== undefined)
                       .map((path) => [path, data[path]]),
                   ),
-                  ...((data["payload"] ?? {}) as Record<string, unknown>),
+                  ...(optionalRecordOf(data["payload"]) ?? {}),
                 }
               : {
                   ...previousPayload,
@@ -1499,13 +1606,15 @@ export class AgentRuntimeService {
           if (missingDocuments.length > 0) {
             try {
               const preliminary = normalizeValidation(
-                (await this.mcp.call(
-                  transaction.connection,
-                  tool.validationTool as string,
-                  draftShape === "payload_documents"
-                    ? { payload: draftPayload, documents: [] }
-                    : draftPayload,
-                )) as Record<string, unknown>,
+                recordOf(
+                  await this.mcp.call(
+                    transaction.connection,
+                    validationTool,
+                    draftShape === "payload_documents"
+                      ? { payload: draftPayload, documents: [] }
+                      : draftPayload,
+                  ),
+                ),
               );
               if (preliminary.missingFields.length > 0 || preliminary.issues.length > 0) {
                 this.emitTool(sink, platformToolName, "failed");
@@ -1566,17 +1675,19 @@ export class AgentRuntimeService {
                 }
               : draftPayload;
           const validation = normalizeValidation(
-            (await this.mcp.call(
-              transaction.connection,
-              tool.validationTool as string,
-              draftShape === "payload_documents"
-                ? {
-                    payload: draftPayload,
+            recordOf(
+              await this.mcp.call(
+                transaction.connection,
+                validationTool,
+                draftShape === "payload_documents"
+                  ? {
+                      payload: draftPayload,
 
-                    documents: [],
-                  }
-                : validationArgs,
-            )) as Record<string, unknown>,
+                      documents: [],
+                    }
+                  : validationArgs,
+              ),
+            ),
           );
           if (
             !validation.valid &&
@@ -1736,14 +1847,18 @@ export class AgentRuntimeService {
                 ),
               );
               try {
+                const draftValidationTool = transaction.tool.validationTool;
+                if (!draftValidationTool) throw new Error("VALIDATION_TOOL_MISSING");
                 const validation = normalizeValidation(
-                  (await this.mcp.call(
-                    transaction.connection,
-                    transaction.tool.validationTool as string,
-                    transaction.draftShape === "payload_documents"
-                      ? { payload, documents: [] }
-                      : payload,
-                  )) as Record<string, unknown>,
+                  recordOf(
+                    await this.mcp.call(
+                      transaction.connection,
+                      draftValidationTool,
+                      transaction.draftShape === "payload_documents"
+                        ? { payload, documents: [] }
+                        : payload,
+                    ),
+                  ),
                 );
                 if (validation.missingFields.length > 0 || validation.issues.length > 0) {
                   return `[Isian belum valid. Field kurang atau salah: ${
@@ -1850,13 +1965,11 @@ export class AgentRuntimeService {
         parallelToolCalls: false,
         toolChoice: "auto",
       },
-      tools: platformTools as never,
+      tools: platformTools,
       mcpServers: servers,
       mcpConfig: {
-        errorFunction: ((context: never) => {
-          const toolName =
-            (context as { tool?: { name?: string | undefined } | undefined } | null)?.tool?.name ??
-            "institution-mcp";
+        errorFunction: ({ error }) => {
+          const toolName = mcpErrorToolName(error);
           this.emitTool(sink, toolName, "failed");
           return JSON.stringify({
             status: "tool_unavailable",
@@ -1864,7 +1977,7 @@ export class AgentRuntimeService {
             message:
               "Tool instansi tidak tersedia atau nama tidak cocok persis dengan daftar aktif. Gunakan nama tool yang tampil, jangan menebak, dan sampaikan kegagalan yang dapat dicoba ulang.",
           });
-        }) as never,
+        },
       },
     });
     return {
@@ -2121,11 +2234,20 @@ export class AgentRuntimeService {
   }): Promise<string> {
     const history: AgentInputItem[] = [];
     for (const message of input.history) {
-      history.push({
-        type: "message",
-        role: message.role,
-        content: message.content,
-      } as unknown as AgentInputItem);
+      if (message.role === "assistant") {
+        history.push({
+          type: "message",
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text: message.content }],
+        });
+      } else {
+        history.push({
+          type: "message",
+          role: "user",
+          content: message.content,
+        });
+      }
     }
     const current = this.modelInput({
       text: input.currentText,
@@ -2139,7 +2261,7 @@ export class AgentRuntimeService {
       let attempts = 0;
       for (;;) {
         try {
-          const stream = await run(input.agent, [...history, currentInput] as never, {
+          const stream = await run(input.agent, [...history, currentInput], {
             stream: true,
             maxTurns: this.config.GOV_AGENT_MAX_TOOL_STEPS,
             signal: input.signal,
@@ -2413,17 +2535,22 @@ export class AgentRuntimeService {
     if (review.draftShape === "flat") {
       return { valid: true, message: null };
     }
+    const validationTool = tool.validationTool;
+    if (!validationTool)
+      return { valid: false, message: "Layanan validasi instansi tidak tersedia." };
     const attachments = await this.promptAttachments(input.operation);
     const validation = normalizeValidation(
-      (await this.mcp.call(found.connection, tool.validationTool as string, {
-        payload: this.operationPayload(input.operation),
-        documents: attachments.map((attachment) => ({
-          field_key: attachment.fieldKey,
-          filename: attachment.displayName,
-          mime_type: attachment.detectedMime ?? "application/octet-stream",
-          size_bytes: attachment.byteSize,
-        })),
-      })) as Record<string, unknown>,
+      recordOf(
+        await this.mcp.call(found.connection, validationTool, {
+          payload: this.operationPayload(input.operation),
+          documents: attachments.map((attachment) => ({
+            field_key: attachment.fieldKey,
+            filename: attachment.displayName,
+            mime_type: attachment.detectedMime ?? "application/octet-stream",
+            size_bytes: attachment.byteSize,
+          })),
+        }),
+      ),
     );
     if (validation.valid) return { valid: true, message: null };
     const documents = validation.missingDocuments.join(", ") || "-";
@@ -2481,14 +2608,9 @@ export class AgentRuntimeService {
         const raw = await this.mcp.call(connection, reconcileTool, {
           idempotency_key: key,
         });
-        const record =
-          raw && typeof raw === "object" && "structuredContent" in raw
-            ? ((raw as { structuredContent?: unknown }).structuredContent as Record<
-                string,
-                unknown
-              >)
-            : recordOf(raw);
-        return record;
+        const rawRecord = recordOf(raw);
+        const structured = rawRecord["structuredContent"];
+        return isRecord(structured) ? structured : rawRecord;
       },
     });
     if (result.status === "submitted" && result.ticketNumber) {
@@ -2598,7 +2720,7 @@ export class AgentRuntimeService {
     if (!form) return payload;
     const secret = new Set(form.fields.filter((field) => field.secret).map((field) => field.path));
     const redact = (value: unknown, prefix = ""): unknown => {
-      if (Array.isArray(value)) return value.map((entry) => redact(entry, prefix));
+      if (isArray(value)) return value.map((entry) => redact(entry, prefix));
       if (!value || typeof value !== "object") return value;
       const output: Record<string, unknown> = {};
       for (const [key, entry] of Object.entries(recordOf(value))) {
@@ -2608,7 +2730,8 @@ export class AgentRuntimeService {
       }
       return output;
     };
-    return redact(payload) as Record<string, unknown>;
+    const redacted = redact(payload);
+    return isRecord(redacted) ? redacted : {};
   }
 
   private async relevantTicketsNote(conversationId: string): Promise<string> {
@@ -2850,10 +2973,12 @@ export class AgentRuntimeService {
           const outcome = await this.operations.reconcileUnknown({
             operation: activeOperation,
             connection: owner,
-            reconcile: (connection, key) =>
-              this.mcp.call(connection, reconcileTool, {
-                idempotency_key: key,
-              }) as Promise<Record<string, unknown>>,
+            reconcile: async (connection, key) =>
+              recordOf(
+                await this.mcp.call(connection, reconcileTool, {
+                  idempotency_key: key,
+                }),
+              ),
           });
           if (outcome.status === "submitted") {
             const refreshed = await this.operations.byId(activeOperation.id);

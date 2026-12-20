@@ -88,7 +88,7 @@ export class LightRagParseClient {
         ...(contentType ? { "content-type": contentType } : {}),
       }),
 
-      body: body.length ? (body as BodyInit) : null,
+      body: body.length ? new Uint8Array(body) : null,
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(this.config.timeoutMs)])
         : AbortSignal.timeout(this.config.timeoutMs),

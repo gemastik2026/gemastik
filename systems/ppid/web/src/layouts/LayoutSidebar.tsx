@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { CSSProperties } from "react";
+import { cssVariables } from "@/lib/css-variables";
 import { Outlet, useLocation } from "react-router-dom";
 import { AppHeader } from "@/components/app-header";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -59,11 +59,11 @@ function AdminShell() {
 }
 
 export default function LayoutSidebar() {
-  const layoutStyle = {
+  const layoutStyle = cssVariables({
     "--ppid-header-height": "4rem",
     "--sidebar-width": "14rem",
     "--sidebar-width-icon": "4rem",
-  } as CSSProperties;
+  });
 
   return (
     <QueueSummaryProvider>

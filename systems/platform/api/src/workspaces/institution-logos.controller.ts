@@ -4,7 +4,7 @@ import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireUser } from "../common/access";
 import { AppError } from "../common/errors";
-import { StorageService } from "../storage/storage.service";
+import { StorageService, type StoredObject } from "../storage/storage.service";
 
 @Controller("institution-logos")
 export class InstitutionLogosController {
@@ -22,7 +22,7 @@ export class InstitutionLogosController {
     if (!path || path.startsWith("/") || path.includes("..") || path.includes("\\")) {
       throw new AppError(404, "LOGO_NOT_FOUND");
     }
-    let object;
+    let object: StoredObject;
     try {
       object = await this.storage.getObject(this.storage.buckets.logos, path);
     } catch {

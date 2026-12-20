@@ -1,7 +1,8 @@
 import { lookup as nodeLookup } from "node:dns/promises";
 import type { LookupFunction } from "node:net";
 import ipaddr from "ipaddr.js";
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent } from "undici";
+import { fetchWithAgent } from "../common/undici-fetch";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -158,11 +159,11 @@ export async function fetchPublicDocument(
         },
       });
       try {
-        const response = (await undiciFetch(current, {
-          redirect: "manual",
-          signal: controller.signal,
+        const response = await fetchWithAgent(
+          current,
+          { redirect: "manual", signal: controller.signal },
           dispatcher,
-        })) as unknown as Response;
+        );
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           await response.body?.cancel().catch(() => undefined);
           if (redirectCount >= MAX_REDIRECTS) {

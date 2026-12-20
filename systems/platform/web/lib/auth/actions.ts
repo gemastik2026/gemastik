@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
 
 const loginSchema = z.object({
   email: z.email(),
@@ -24,11 +25,28 @@ type SessionUser = {
   };
 };
 
+const sessionUserSchema: z.ZodType<SessionUser> = z.object({
+  user: z.object({
+    userId: z.string(),
+    email: z.string(),
+    displayName: z.string().nullable(),
+    globalRole: z.enum(["platform_admin"]).nullable(),
+    memberships: z.array(
+      z.object({
+        institutionSlug: z.string(),
+        institutionStatus: z.enum(["active", "inactive"]),
+        membershipStatus: z.enum(["active", "inactive"]),
+        role: z.literal("institution_admin"),
+      }),
+    ),
+  }),
+});
+
 export async function login(formData: FormData) {
   const input = loginSchema.safeParse(Object.fromEntries(formData));
   if (!input.success) return { error: "Email atau password tidak valid." };
 
-  const result = await apiServerRequest<SessionUser>("/api/auth/login", {
+  const result = await apiServerRequestData("/api/auth/login", sessionUserSchema, {
     method: "POST",
     body: input.data,
   });
@@ -53,7 +71,7 @@ export async function login(formData: FormData) {
 }
 
 export async function logout() {
-  const result = await apiServerRequest<{ ok: true }>("/api/auth/logout", {
+  const result = await apiServerRequest("/api/auth/logout", {
     method: "POST",
   });
   if (!result.ok) throw new Error("Sesi tidak dapat diakhiri.");

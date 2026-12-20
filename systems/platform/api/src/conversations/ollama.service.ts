@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { AppConfig } from "../config/configuration";
+import { isRecord } from "../common/value";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -64,10 +65,8 @@ export class OllamaService {
         signal: signal ?? AbortSignal.timeout(5_000),
       });
       if (response.ok) {
-        const data = (await response.json()) as {
-          model_info?: Record<string, unknown> | undefined;
-        };
-        const info = data.model_info ?? {};
+        const raw: unknown = await response.json();
+        const info = isRecord(raw) && isRecord(raw["model_info"]) ? raw["model_info"] : {};
         for (const [key, value] of Object.entries(info)) {
           if (key.endsWith(".context_length") && typeof value === "number" && value > 0) {
             this.cachedContextLength = value;
@@ -143,13 +142,15 @@ export class OllamaService {
         buffer = buffer.slice(newline + 1);
         if (line) {
           try {
-            const parsed = JSON.parse(line) as {
-              message?: { content?: string | undefined } | undefined;
-              done?: boolean | undefined;
-            };
-            const delta = parsed.message?.content;
+            const parsed: unknown = JSON.parse(line);
+            if (!isRecord(parsed)) continue;
+            const message = parsed["message"];
+            const delta =
+              isRecord(message) && typeof message["content"] === "string"
+                ? message["content"]
+                : undefined;
             if (delta) yield delta;
-            if (parsed.done) return;
+            if (parsed["done"] === true) return;
           } catch {}
         }
         newline = buffer.indexOf("\n");

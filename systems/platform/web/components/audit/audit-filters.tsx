@@ -27,15 +27,17 @@ export function AuditFilters({
             alwaysShow
           />
         ) : null}
-        {[
-          { name: "actor", label: "Aktor" },
-          { name: "action", label: "Aksi" },
-          { name: "object", label: "Objek" },
-          { name: "result", label: "Hasil" },
-        ].map(({ name, label }) => (
+        {(
+          [
+            { name: "actor", label: "Aktor" },
+            { name: "action", label: "Aksi" },
+            { name: "object", label: "Objek" },
+            { name: "result", label: "Hasil" },
+          ] as const
+        ).map(({ name, label }) => (
           <Field key={name}>
             <FieldLabel htmlFor={`audit-${name}`}>{label}</FieldLabel>
-            <Input id={`audit-${name}`} name={name} defaultValue={values[name as keyof Values]} />
+            <Input id={`audit-${name}`} name={name} defaultValue={values[name]} />
           </Field>
         ))}
         <Field>

@@ -346,7 +346,7 @@ function ResultTabs({
   return (
     <Tabs
       value={activeTab}
-      onValueChange={(value) => {
+      onValueChange={(value: unknown) => {
         if (isResponseTab(value)) setActiveTab(value);
       }}
     >

@@ -1,7 +1,9 @@
 import "server-only";
 
 import { z } from "zod";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { institutionOwnerSchema } from "@/lib/api/schemas";
+import { knowledgeCollectionResponseSchema, knowledgeStatusCountsSchema } from "./api-schemas";
 import {
   cursorPage,
   parseCursor,
@@ -152,13 +154,6 @@ type KnowledgeCollectionApiRow = {
   institution_status: "active" | "inactive" | null;
 };
 
-type InstitutionApiRow = {
-  id: string;
-  slug: string;
-  name: string;
-  status: "active" | "inactive";
-};
-
 function knowledgeApiBasePath(management: ManagementActorContext): string {
   if (management.kind === "platform_admin") return "/api/platform/knowledge";
   return `/api/workspaces/${encodeURIComponent(management.scope.institutionSlug)}/knowledge`;
@@ -227,14 +222,10 @@ function createApiKnowledgeCollectionPort(
       params.set("limit", String(input.limit));
     }
 
-    const result = await apiServerRequest<{
-      items: KnowledgeCollectionApiRow[];
-      totalCount: number;
-      page?: number | undefined;
-      pageSize?: number | undefined;
-      totalItems?: number | undefined;
-      totalPages?: number | undefined;
-    }>(`${basePath}/collection?${params.toString()}`);
+    const result = await apiServerRequestData(
+      `${basePath}/collection?${params.toString()}`,
+      knowledgeCollectionResponseSchema,
+    );
     if (!result.ok || !result.data) {
       throw new Error("Daftar sumber pengetahuan tidak dapat dimuat.");
     }
@@ -259,9 +250,10 @@ function createApiKnowledgeCollectionPort(
     const params = new URLSearchParams({
       owner: ownerQueryValue(input.ownerFilter),
     });
-    const result = await apiServerRequest<{
-      counts: Record<KnowledgeProcessingStatus, number>;
-    }>(`${basePath}/status-counts?${params.toString()}`);
+    const result = await apiServerRequestData(
+      `${basePath}/status-counts?${params.toString()}`,
+      knowledgeStatusCountsSchema,
+    );
     if (!result.ok || !result.data) {
       throw new Error("Status sumber pengetahuan tidak dapat dimuat.");
     }
@@ -379,8 +371,9 @@ export async function getKnowledgeOwnerFilterOptions(
     throw new Error("MANAGEMENT_CONTEXT_INVALID");
   }
   if (management.kind !== "platform_admin") return [];
-  const result = await apiServerRequest<{ institutions: InstitutionApiRow[] }>(
+  const result = await apiServerRequestData(
     "/api/platform/institutions",
+    z.object({ institutions: z.array(institutionOwnerSchema) }),
   );
   if (!result.ok || !result.data) {
     throw new Error("Daftar pemilik Knowledge tidak dapat dimuat.");
