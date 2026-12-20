@@ -77,7 +77,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         sync_models(args.root.resolve(), args.lock.resolve())
-    except Exception as e:
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
         print(f"Model sync failed: {e}", file=sys.stderr)
         return 1
     return 0

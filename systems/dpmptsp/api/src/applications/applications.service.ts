@@ -60,11 +60,16 @@ function parsePayload(raw: string): Record<string, unknown> {
   }
 }
 
-function parseStoredDocuments(raw: string): StoredDocument[] {
+export function parseStoredDocuments(raw: string): StoredDocument[] {
   try {
     const parsed: unknown = JSON.parse(raw);
-    const result = z.array(storedDocumentSchema).safeParse(parsed);
-    return result.success ? result.data : [];
+    if (!isUnknownArray(parsed)) return [];
+    const documents: StoredDocument[] = [];
+    for (const item of parsed) {
+      const result = storedDocumentSchema.safeParse(item);
+      if (result.success) documents.push(result.data);
+    }
+    return documents;
   } catch {
     return [];
   }

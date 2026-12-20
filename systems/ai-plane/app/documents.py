@@ -6,10 +6,12 @@ import shutil
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path, PurePosixPath
 
 import magic
+from lightrag import LightRAG
 from lightrag.api.routers.document_routes import pipeline_enqueue_file
 from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
 from lightrag.utils import compute_mdhash_id
@@ -94,7 +96,7 @@ def opaque_filename(document_key: str, media_type: str) -> str:
         raise DocumentError("UNSUPPORTED_MEDIA_TYPE") from error
 
 
-def _pdf_image_dimensions(reader: PdfReader):
+def _pdf_image_dimensions(reader: PdfReader) -> Iterator[tuple[int, int]]:
     for page in reader.pages:
         resources = page.get("/Resources") or {}
         xobjects = resources.get("/XObject") or {}
@@ -336,10 +338,10 @@ class DocumentService:
     _MAX_IMAGES = 3000
     _MAX_PIXELS = 25_000_000
 
-    async def _enqueue_file(self, rag, path: Path):
+    async def _enqueue_file(self, rag: LightRAG, path: Path) -> tuple[bool, str | None]:
         return await pipeline_enqueue_file(rag, path)
 
-    async def _cancel_pipeline(self, rag) -> None:
+    async def _cancel_pipeline(self, rag: LightRAG) -> None:
         status = await get_namespace_data("pipeline_status", workspace=rag.workspace)
         lock = get_namespace_lock("pipeline_status", workspace=rag.workspace)
         async with lock:
@@ -350,9 +352,9 @@ class DocumentService:
 
     def _start_processing(
         self,
-        rag,
+        rag: LightRAG,
         source_path: Path,
-        admission_lease,
+        admission_lease: AbstractAsyncContextManager[None],
         on_complete: Callable[[], Awaitable[None]] | None,
     ) -> None:
         async def process() -> None:
@@ -398,7 +400,7 @@ class DocumentService:
 
     async def enqueue(
         self,
-        rag,
+        rag: LightRAG,
         metadata: DocumentMetadata,
         body: bytes,
         *,
@@ -445,7 +447,7 @@ class DocumentService:
             if admission_entered:
                 await admission_lease.__aexit__(None, None, None)
 
-    async def status(self, rag, metadata: DocumentMetadata) -> DocumentStatusResponse:
+    async def status(self, rag: LightRAG, metadata: DocumentMetadata) -> DocumentStatusResponse:
         identity = (rag.workspace, metadata.documentKey)
         if identity in self.deleted:
             state = "deleted"
@@ -492,7 +494,7 @@ class DocumentService:
             derivative=None,
         )
 
-    async def delete(self, rag, metadata: DocumentMetadata) -> DocumentMutationResponse:
+    async def delete(self, rag: LightRAG, metadata: DocumentMetadata) -> DocumentMutationResponse:
         identity = (rag.workspace, metadata.documentKey)
         if identity in self.deleted:
             return DocumentMutationResponse(

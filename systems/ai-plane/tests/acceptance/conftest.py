@@ -10,6 +10,7 @@ import time
 import urllib.parse
 import uuid
 from collections import Counter
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import httpx
@@ -39,7 +40,7 @@ EXPECTED_CATEGORIES = set(EXPECTED_DISTRIBUTION.keys())
 EXPECTED_TOTAL = sum(EXPECTED_DISTRIBUTION.values())
 
 
-def load_golden_cases():
+def load_golden_cases() -> list[dict[str, object]]:
     records = []
     seen_ids = set()
     category_counts: Counter = Counter()
@@ -631,17 +632,17 @@ def build_adapter(scope: str | None = None) -> LiveAdapter:
 
 
 @pytest.fixture(scope="session")
-def golden_cases():
+def golden_cases() -> list[dict[str, object]]:
     return GOLDEN_CASES
 
 
 @pytest.fixture(scope="session")
-def golden_path():
+def golden_path() -> Path:
     return GOLDEN_PATH
 
 
 @pytest.fixture(scope="session")
-def adapter_factory():
+def adapter_factory() -> Callable[[str | None], LiveAdapter]:
     def factory(scope: str | None = None) -> LiveAdapter:
         return build_adapter(scope)
 
@@ -649,17 +650,17 @@ def adapter_factory():
 
 
 @pytest.fixture(scope="session")
-def adapter(adapter_factory):
+def adapter(adapter_factory: Callable[[str | None], LiveAdapter]) -> LiveAdapter:
     return adapter_factory("session")
 
 
 @pytest.fixture(scope="session")
-def settings():
+def settings() -> Settings:
     return build_test_settings()
 
 
 @pytest.fixture(scope="module")
-async def live_adapter(adapter, settings):
+async def live_adapter(adapter: LiveAdapter, settings: Settings) -> AsyncIterator[LiveAdapter]:
     try:
         for workspace, docs in FIXTURE_DOCUMENTS.items():
             await adapter.create_workspace(workspace)
@@ -674,7 +675,7 @@ async def live_adapter(adapter, settings):
         await adapter.cleanup()
 
 
-def pytest_configure(config):
+def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
         "integration: mark test as requiring AI_PLANE_INTEGRATION=1",

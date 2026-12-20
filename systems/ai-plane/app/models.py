@@ -4,10 +4,12 @@ import logging
 import math
 import os
 import re
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from functools import partial
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable
-from uuid import uuid4
+from typing import Protocol
+from uuid import UUID, uuid4
 
 import numpy as np
 from lightrag import LightRAG, RoleLLMConfig
@@ -20,6 +22,10 @@ from app.errors import DependencyFailure
 
 logger = logging.getLogger("uvicorn.error")
 OPAQUE_REFERENCE = re.compile(r"^([a-f0-9]{64})(?:\.\[[^\]]+\])?(?:\.[A-Za-z0-9]+)?$")
+
+
+class LeaseCoordinator(Protocol):
+    def acquire(self, workload: str, owner_id: UUID) -> AbstractAsyncContextManager[None]: ...
 
 
 def storage_workspace_name(workspace: str) -> str:
@@ -50,15 +56,15 @@ def ollama_role(
     timeout: int,
     num_ctx: int = 32768,
     max_output: int | None = None,
-    lease_coordinator=None,
+    lease_coordinator: LeaseCoordinator | None = None,
     workload: str = "query",
-) -> Callable[..., Any]:
+) -> Callable[..., Awaitable[str | AsyncIterator[str]]]:
     async def _call(
         prompt: str,
         system_prompt: str | None,
         history_messages: list[dict[str, str]] | None,
         enable_cot: bool,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> str | AsyncIterator[str]:
         kwargs.pop("host", None)
         options = dict(kwargs.pop("options", {}))
@@ -83,7 +89,7 @@ def ollama_role(
         system_prompt: str | None = None,
         history_messages: list[dict[str, str]] | None = None,
         enable_cot: bool = False,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> str | AsyncIterator[str]:
         if lease_coordinator is not None:
             owner_id = uuid4()
@@ -104,7 +110,7 @@ def validate_embeddings(values: object, expected_count: int) -> np.ndarray:
     return vectors
 
 
-async def safe_ollama_embed(*args: Any, **kwargs: Any) -> np.ndarray:
+async def safe_ollama_embed(*args: object, **kwargs: object) -> np.ndarray:
     texts = args[0] if args else kwargs.get("texts", [])
     try:
         result = await ollama_embed.func(*args, **kwargs)
@@ -124,7 +130,7 @@ async def validated_vllm_rerank(
     query: str,
     documents: list[str],
     top_n: int | None = None,
-    **_: Any,
+    **_: object,
 ) -> list[dict[str, int | float]]:
     try:
         results = await cohere_rerank(
@@ -147,7 +153,9 @@ async def validated_vllm_rerank(
         type(index) is int and 0 <= index < len(documents) for index in indices
     ) and len(indices) == len(set(indices))
     valid_scores = all(type(score) in (int, float) and math.isfinite(score) for score in scores)
-    ordered = valid_scores and all(left >= right for left, right in zip(scores, scores[1:]))
+    ordered = valid_scores and all(
+        left >= right for left, right in zip(scores, scores[1:], strict=False)
+    )
     if not results or not valid_indices or not valid_scores or not ordered:
         raise DependencyFailure("RERANKER_UNAVAILABLE")
     return results
@@ -160,7 +168,7 @@ def enforce_postgres_age_compat() -> None:
     if getattr(current, "_gemastik_duplicate_graph_compatible", False):
         return
 
-    async def configure_age(connection: Any, graph_name: str) -> None:
+    async def configure_age(connection: object, graph_name: str) -> None:
         try:
             await current(connection, graph_name)
         except Exception as error:
@@ -187,7 +195,9 @@ def configure_mineru_environment(settings: Settings) -> None:
 
 
 def create_lightrag(
-    workspace: str, settings: Settings | None = None, lease_coordinator=None
+    workspace: str,
+    settings: Settings | None = None,
+    lease_coordinator: LeaseCoordinator | None = None,
 ) -> LightRAG:
     settings = settings or get_settings()
     configure_mineru_environment(settings)

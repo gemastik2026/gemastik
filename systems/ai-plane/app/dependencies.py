@@ -82,7 +82,8 @@ async def probe_ollama(client: httpx.AsyncClient, settings: Settings) -> bool:
         for m in models:
             available[str(m["name"])] = str(m["digest"])
         locked = load_models_lock()["ollama"]
-        assert isinstance(locked, dict)
+        if not isinstance(locked, dict):
+            return False
         for required in ("gemma4:26b", "bge-m3:latest"):
             digest = available.get(required)
             if digest is None:

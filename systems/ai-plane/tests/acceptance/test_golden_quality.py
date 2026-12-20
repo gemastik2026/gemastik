@@ -1,6 +1,12 @@
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from tests.acceptance.conftest import LiveAdapter
 
 pytestmark = pytest.mark.skipif(
     os.getenv("AI_PLANE_INTEGRATION") != "1",
@@ -9,7 +15,10 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.asyncio
-async def test_golden_retrieval_and_answers(live_adapter, golden_cases):
+async def test_golden_retrieval_and_answers(
+    live_adapter: LiveAdapter,
+    golden_cases: list[dict[str, object]],
+) -> None:
     retrieval_hits = 0
     answer_hits = 0
     scored = [case for case in golden_cases if case["category"] != "no_evidence"]

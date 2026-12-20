@@ -62,9 +62,13 @@ export function requiredValue<T>(value: T | null | undefined): T {
 }
 
 export function requiredFetchCall(
-  calls: Array<[string, RequestInit | undefined]>,
+  calls: ReadonlyArray<readonly [input: string | URL | Request, init?: RequestInit | undefined]>,
   index = 0,
 ): [string, RequestInit] {
   const call = requiredValue(calls[index]);
-  return [call[0], requiredValue(call[1])];
+  const input = call[0];
+  return [
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    requiredValue(call[1]),
+  ];
 }

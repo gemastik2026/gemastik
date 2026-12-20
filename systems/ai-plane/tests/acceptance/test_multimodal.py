@@ -1,8 +1,15 @@
+from __future__ import annotations
+
 import hashlib
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from app.config import Settings
+    from tests.acceptance.conftest import LiveAdapter
 
 pytestmark = [
     pytest.mark.skipif(
@@ -34,8 +41,11 @@ FORMATS = [
 
 @pytest.mark.parametrize(("fixture_name", "media_type"), FORMATS)
 async def test_supported_format_is_grounded_and_cited(
-    live_adapter, settings, fixture_name, media_type
-):
+    live_adapter: LiveAdapter,
+    settings: Settings,
+    fixture_name: str,
+    media_type: str,
+) -> None:
     fixture_path = FIXTURES_DIR / fixture_name
     assert fixture_path.exists(), f"Fixture not found: {fixture_path}"
     body = fixture_path.read_bytes()

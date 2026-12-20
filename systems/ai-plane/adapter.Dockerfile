@@ -18,7 +18,10 @@ ENV PATH="/opt/venv/bin:$PATH"
 WORKDIR /build
 
 COPY pyproject.toml requirements.lock models.lock.json ./
-RUN pip install --require-hashes -r requirements.lock
+RUN \
+    awk '/^[[:alnum:]]/ {skip = /^(pytest|pytest-asyncio|ruff|iniconfig|pluggy)==/} !skip' requirements.lock > runtime.lock \
+ && pip install --require-hashes -r runtime.lock \
+ && pip check
 
 COPY app ./app
 RUN pip install --no-deps --no-build-isolation .

@@ -6,11 +6,11 @@ import pytest
 from app.contracts import (
     PlanRequest,
     RerankCandidate,
-    RerankRequest,
     RerankNeed,
+    RerankRequest,
     SynthesizeEvidence,
-    SynthesizeRequest,
     SynthesizeNeed,
+    SynthesizeRequest,
 )
 from app.knowledge import KnowledgeService, KnowledgeValidationError
 
@@ -22,7 +22,7 @@ def service_with(raw: dict) -> KnowledgeService:
     return service
 
 
-def plan_request(**overrides) -> PlanRequest:
+def plan_request(**overrides: object) -> PlanRequest:
     payload = {
         "question": "Apa syarat izin reklame Lazuardi?",
         "needs": [{"id": "n1", "text": "Syarat izin reklame", "status": "partial"}],
@@ -120,8 +120,10 @@ async def test_plan_finishes_when_no_budget_remains_without_calling_the_model() 
 
 
 @pytest.mark.asyncio
-async def test_rerank_rejects_duplicate_or_unknown_ids(monkeypatch) -> None:
-    async def duplicate_rerank(*_args, **_kwargs):
+async def test_rerank_rejects_duplicate_or_unknown_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def duplicate_rerank(*_args: object, **_kwargs: object) -> list[dict[str, object]]:
         return [
             {"index": 0, "relevance_score": 1.0},
             {"index": 0, "relevance_score": 0.5},

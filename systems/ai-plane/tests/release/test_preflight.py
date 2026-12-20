@@ -9,17 +9,17 @@ from release.preflight import build_report, evaluate_headroom
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 
-def test_preflight_rejects_insufficient_headroom():
+def test_preflight_rejects_insufficient_headroom() -> None:
     result = evaluate_headroom(free_bytes=50, required_bytes=100)
     assert result == "DISK_HEADROOM_INSUFFICIENT"
 
 
-def test_preflight_accepts_sufficient_headroom():
+def test_preflight_accepts_sufficient_headroom() -> None:
     result = evaluate_headroom(free_bytes=200, required_bytes=100)
     assert result is None
 
 
-def test_preflight_never_returns_ollama_mutation_actions():
+def test_preflight_never_returns_ollama_mutation_actions() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         report = build_report(
@@ -34,7 +34,7 @@ def test_preflight_never_returns_ollama_mutation_actions():
         assert forbidden not in serialized
 
 
-def test_preflight_checks_all_have_status():
+def test_preflight_checks_all_have_status() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         report = build_report(
@@ -50,7 +50,7 @@ def test_preflight_checks_all_have_status():
         assert check["status"] in ("PASS", "FAIL")
 
 
-def test_preflight_compose_ports_check_expected():
+def test_preflight_compose_ports_check_expected() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         report = build_report(

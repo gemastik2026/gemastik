@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync, appendFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, rmSync, appendFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { extractTestEntries } from "./test-inventory.mjs";
 
 const root = process.cwd();
 const aiRoot = path.join(root, "systems", "ai-plane");
@@ -44,28 +46,72 @@ function run(label, command, args, options = {}) {
   return { ok: status === "passed", output };
 }
 
-function countCollected(output) {
-  return output.split(/\r?\n/).filter((line) => /::/.test(line) && !/^\s*$/.test(line)).length;
-}
-
-function parsePytestCounts(output, label) {
-  const passed = Number(/(\d+)\s+passed/.exec(output)?.[1] ?? 0);
-  const failed = Number(/(\d+)\s+failed/.exec(output)?.[1] ?? 0);
-  const skipped = Number(/(\d+)\s+skipped/.exec(output)?.[1] ?? 0);
-  if (failed > 0) failures.push(`${label} memiliki ${failed} tes gagal`);
-  return { passed, failed, skipped };
-}
-
-function checkCollectedByDirectory(output, directories) {
-  const counts = new Map(directories.map((dir) => [dir, 0]));
-  for (const line of output.split(/\r?\n/)) {
-    if (!line.includes("::")) continue;
-    for (const dir of directories) {
-      if (line.startsWith(`${dir}/`)) counts.set(dir, (counts.get(dir) ?? 0) + 1);
+function verifyPytest(label, files, collection, execution) {
+  const collected = collection.output
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("tests/") && line.includes("::"));
+  const passed = new Set(
+    execution.output
+      .split(/\r?\n/)
+      .map((line) => /^(tests\/.*?::.*?) PASSED\b/.exec(line)?.[1])
+      .filter(Boolean),
+  );
+  if (!collected.length || collected.length !== new Set(collected).size)
+    failures.push(label + " kosong atau duplikat");
+  for (const file of files) {
+    const entries = extractTestEntries(readFileSync(path.join(aiRoot, file), "utf8"), file);
+    if (!entries.length) failures.push("File tes kosong: " + file);
+    for (const entry of entries) {
+      if (
+        !collected.some(
+          (id) => id.startsWith(file + "::") && id.split("[")[0].split("::").at(-1) === entry.title,
+        )
+      )
+        failures.push("Tes tidak terkoleksi: " + entry.id);
     }
   }
-  const empty = directories.filter((dir) => (counts.get(dir) ?? 0) === 0);
-  return { counts, empty };
+  for (const id of collected)
+    if (!passed.has(id)) failures.push("Tes tidak lulus atau dilewati: " + id);
+  summaries.push({
+    label,
+    status: collected.length && passed.size === collected.length ? "passed" : "failed",
+    durationMs: 0,
+    tests: passed.size,
+    files: files.length,
+  });
+}
+
+function runSuite(label, files, env = {}) {
+  const args = ["-m", "pytest", "--color=no"];
+  const collect = run("koleksi " + label, PYTHON, [...args, "--collect-only", "-q", ...files], {
+    cwd: aiRoot,
+    env,
+  });
+  if (!collect.ok) return;
+  const result = run(label, PYTHON, [...args, "-vv", ...files], { cwd: aiRoot, env });
+  verifyPytest(label, files, collect, result);
+}
+
+const databaseTests = [
+  "tests/integration/test_restore.py",
+  "tests/integration/test_security_ledger.py",
+];
+const liveTests = new Set([
+  "tests/integration/test_document_pipeline.py",
+  "tests/failure/test_dependency_failures.py",
+  "tests/failure/test_inference_children.py",
+]);
+function offlineTests() {
+  return readdirSync(path.join(aiRoot, "tests"), { recursive: true })
+    .map((file) => "tests/" + file.replaceAll("\\", "/"))
+    .filter(
+      (file) =>
+        !file.startsWith("tests/acceptance/") &&
+        /\/(?:test_[^/]+|[^/]+_test)\.py$/.test(file) &&
+        !databaseTests.includes(file) &&
+        !liveTests.has(file),
+    )
+    .sort();
 }
 
 function sleep(ms) {
@@ -114,50 +160,7 @@ async function main() {
           cwd: aiRoot,
         },
       );
-      const unitDirs = [
-        "tests/unit",
-        "tests/contract",
-        "tests/failure",
-        "tests/security",
-        "tests/release",
-      ];
-      const collect = run(
-        "koleksi Pytest non-live",
-        PYTHON,
-        [
-          "-m",
-          "pytest",
-          "--collect-only",
-          "-q",
-          ...unitDirs,
-          "tests/integration/test_compose_profile.py",
-        ],
-        { cwd: aiRoot },
-      );
-      if (collect.ok) {
-        const { empty } = checkCollectedByDirectory(collect.output, unitDirs);
-        if (empty.length > 0) {
-          failures.push(`Suite wajib kosong atau terlewat: ${empty.join(", ")}`);
-        }
-        const total = countCollected(collect.output);
-        summaries.push({
-          label: "jumlah tes terkoleksi",
-          status: total > 0 ? "passed" : "failed",
-          durationMs: 1,
-          tests: total,
-          files: unitDirs.length,
-        });
-      }
-      const unitRun = run(
-        "pytest non-live",
-        PYTHON,
-        ["-m", "pytest", "-q", ...unitDirs, "tests/integration/test_compose_profile.py"],
-        { cwd: aiRoot },
-      );
-      if (unitRun.ok) {
-        const counts = parsePytestCounts(unitRun.output, "pytest non-live");
-        if (counts.passed === 0) failures.push("pytest non-live tidak menjalankan tes wajib");
-      }
+      runSuite("pytest non-live", offlineTests());
       if (commandAvailable("bats")) {
         run("Bats skrip release", "bats", [
           "systems/ai-plane/tests/release/test_release_scripts.bats",
@@ -172,16 +175,6 @@ async function main() {
     }
 
     if (integration) {
-      if (!integrationOnly) {
-        run(
-          "bangun fixture knowledge",
-          PYTHON,
-          ["tests/fixtures/build_knowledge_parse_fixtures.py"],
-          {
-            cwd: aiRoot,
-          },
-        );
-      }
       if (!postgresImage) {
         postgresImage = `ci-ai-plane-postgres-${process.pid}`;
         const build = run("build image PostgreSQL AI", "docker", [
@@ -223,40 +216,7 @@ async function main() {
         AI_PLANE_TEST_DATABASE_CONTAINER: container,
         AI_PLANE_TEST_DATABASE_URL: `postgresql://qa:quality-isolated-password@127.0.0.1:${port}/qa`,
       };
-      const collectIntegration = run(
-        "koleksi Pytest integrasi database",
-        PYTHON,
-        [
-          "-m",
-          "pytest",
-          "--collect-only",
-          "-q",
-          "tests/integration/test_restore.py",
-          "tests/integration/test_security_ledger.py",
-        ],
-        { cwd: aiRoot, env: dbEnv },
-      );
-      if (collectIntegration.ok && countCollected(collectIntegration.output) === 0) {
-        failures.push("Suite integrasi database AI Plane kosong");
-      }
-      const integrationRun = run(
-        "pytest integrasi database",
-        PYTHON,
-        [
-          "-m",
-          "pytest",
-          "-q",
-          "tests/integration/test_restore.py",
-          "tests/integration/test_security_ledger.py",
-        ],
-        { cwd: aiRoot, env: dbEnv },
-      );
-      if (integrationRun.ok) {
-        const counts = parsePytestCounts(integrationRun.output, "pytest integrasi database");
-        if (counts.passed === 0)
-          failures.push("Suite integrasi database tidak menjalankan tes wajib");
-        if (counts.skipped > 0) failures.push("Suite integrasi database memiliki tes terlewat");
-      }
+      runSuite("pytest integrasi database", databaseTests, dbEnv);
     }
   } finally {
     if (container) {

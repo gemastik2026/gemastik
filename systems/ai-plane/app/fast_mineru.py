@@ -6,7 +6,6 @@ from pathlib import Path
 
 import httpx
 
-
 FAST_PARSER_VERSION = "mineru-pipeline-fast-v1"
 MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
