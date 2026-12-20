@@ -166,11 +166,7 @@ export function GovAgentProvider({
   );
 
   const doSend = useCallback(
-    async (
-      input: TurnInput,
-      optimisticType?: string,
-      optimisticAttachments: ConversationAttachmentSummary[] = [],
-    ) => {
+    async (input: TurnInput, optimisticAttachments: ConversationAttachmentSummary[] = []) => {
       const convId = conversationIdRef.current;
       const ver = versionRef.current;
       if (!convId) return;
@@ -196,15 +192,6 @@ export function GovAgentProvider({
       };
       lastPendingTurnRef.current = pending;
       dispatch({ type: "pending_turn_stored", pending });
-
-      if (optimisticType) {
-        dispatch({
-          type: optimisticType as never,
-          ...("text" in input ? { text: input.text } : {}),
-          ...("accepted" in input ? { accepted: input.accepted } : {}),
-          ...("label" in input ? { label: input.label } : {}),
-        });
-      }
 
       if (input.type === "message") {
         dispatch({
@@ -588,13 +575,13 @@ export function GovAgentProvider({
       };
 
       if (!form.view) {
-        void doSend(input, undefined, optimisticAttachments);
+        void doSend(input, optimisticAttachments);
         return;
       }
 
       void (async () => {
         await form.flush();
-        await doSend(input, undefined, optimisticAttachments);
+        await doSend(input, optimisticAttachments);
       })();
     },
     [doSend, form, state.attachments, state.formFocus],

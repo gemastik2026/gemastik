@@ -9,6 +9,7 @@ import type {
   ScrapeResultDetail,
   ScrapeResultSummary,
 } from "@/lib/web-scraping/job-types";
+import { scrapeResultDetailSchema } from "@/lib/web-scraping/job-schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,8 @@ const safeApiErrorSchema = z
     fieldErrors: z.record(z.string(), z.array(z.string().max(300)).max(20)).default({}),
   })
   .strict();
+
+const clientErrorSchema = safeApiErrorSchema.extend({ status: z.number() });
 
 const apiErrorEnvelopeSchema = z
   .object({
@@ -82,6 +85,17 @@ export async function readSafeApiError(response: Response): Promise<SafeApiError
     status: response.status,
     code: "REQUEST_FAILED",
     message: SAFE_GENERIC_MESSAGE,
+    fieldErrors: {},
+  };
+}
+
+export function toSafeClientError(caught: unknown, fallback: string): SafeApiError {
+  const parsed = clientErrorSchema.safeParse(caught);
+  if (parsed.success) return parsed.data;
+  return {
+    status: 0,
+    code: "REQUEST_FAILED",
+    message: caught instanceof Error ? caught.message : fallback,
     fieldErrors: {},
   };
 }
@@ -213,7 +227,7 @@ function useJsonDetail(href: string | null) {
           setState({ href, detail: null, failed: true });
           return;
         }
-        const detail = (await response.json()) as ScrapeResultDetail;
+        const detail = scrapeResultDetailSchema.parse(await response.json());
         if (isCancelled()) return;
         setState({ href, detail, failed: false });
       })
@@ -333,7 +347,7 @@ function ResultTabs({
     <Tabs
       value={activeTab}
       onValueChange={(value) => {
-        setActiveTab(value as ResponseTab);
+        if (isResponseTab(value)) setActiveTab(value);
       }}
     >
       <TabsList>
@@ -591,4 +605,17 @@ export function PlaygroundResponse({
 function requiredValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
+}
+
+function isResponseTab(value: unknown): value is ResponseTab {
+  return (
+    value === "preview" ||
+    value === "markdown" ||
+    value === "html" ||
+    value === "links" ||
+    value === "images" ||
+    value === "screenshot" ||
+    value === "metadata" ||
+    value === "json"
+  );
 }

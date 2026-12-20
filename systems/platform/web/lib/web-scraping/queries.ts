@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { nullableTextOf, numberOf, recordOf, textOf } from "@/lib/validation";
 import { readSearchParam, type SearchParamValue } from "@/lib/management/query";
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 import { apiServerRequest } from "@/lib/api/server-request";
@@ -117,16 +118,9 @@ export function parseScrapeJobCollectionQuery(
   input: Record<string, SearchParamValue>,
 ): ScrapeJobListQuery {
   const operationValue = readSearchParam(input["operation"]);
-  const operation =
-    operationValue !== undefined &&
-    (validScrapeJobOperations as readonly string[]).includes(operationValue)
-      ? (operationValue as ScrapeJobOperation)
-      : null;
+  const operation = isScrapeJobOperation(operationValue) ? operationValue : null;
   const stateValue = readSearchParam(input["state"]);
-  const state =
-    stateValue !== undefined && (validScrapeJobStates as readonly string[]).includes(stateValue)
-      ? (stateValue as ScrapeJobState)
-      : null;
+  const state = isScrapeJobState(stateValue) ? stateValue : null;
   const search = readSearchParam(input["search"])?.slice(0, 200) ?? null;
   let cursor: string | null = null;
   const rawCursor = readSearchParam(input["cursor"]);
@@ -163,11 +157,32 @@ function decodeCursor(cursor: string): [string, string] {
   return [decoded.slice(0, separator), decoded.slice(separator + 1)];
 }
 
+function isScrapeJobOperation(value: string | undefined): value is ScrapeJobOperation {
+  return typeof value === "string" && validScrapeJobOperations.some((item) => item === value);
+}
+
+function isScrapeJobState(value: string | undefined): value is ScrapeJobState {
+  return typeof value === "string" && validScrapeJobStates.some((item) => item === value);
+}
+
+function scrapeJobOperationOf(value: unknown): ScrapeJobOperation {
+  const text = textOf(value);
+  if (!isScrapeJobOperation(text)) throw new Error("OPERATION_INVALID");
+  return text;
+}
+
+function scrapeJobStateOf(value: unknown): ScrapeJobState {
+  const text = textOf(value);
+  if (!isScrapeJobState(text)) throw new Error("STATE_INVALID");
+  return text;
+}
+
 function parseCounts(value: unknown) {
-  const counts = (
-    value && typeof value === "object" && !Array.isArray(value) ? value : {}
-  ) as Record<string, unknown>;
-  const number = (key: string) => (typeof counts[key] === "number" ? counts[key] : 0);
+  const counts = value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : {};
+  const number = (key: string) => {
+    const entry = counts[key];
+    return typeof entry === "number" ? entry : 0;
+  };
   return {
     discovered: number("discovered"),
     acquired: number("acquired"),
@@ -183,24 +198,26 @@ function mapJobSummary(
   row: Record<string, unknown>,
   owner: ResourceOwnerSummary,
 ): ScrapeJobSummary {
+  const state = scrapeJobStateOf(row["state"]);
+  const failureCode = nullableTextOf(row["last_error_code"]);
   return {
-    id: row["id"] as string,
-    operation: row["operation"] as ScrapeJobOperation,
-    sourceUrl: row["source_url"] as string,
-    state: row["state"] as ScrapeJobState,
+    id: textOf(row["id"]),
+    operation: scrapeJobOperationOf(row["operation"]),
+    sourceUrl: textOf(row["source_url"]),
+    state,
     counts: parseCounts(row["counts"]),
-    attemptCount: row["attempt_count"] as number,
-    allowedActions: allowedActionsForJob(row["state"] as ScrapeJobState),
-    failure: row["last_error_code"]
+    attemptCount: numberOf(row["attempt_count"]),
+    allowedActions: allowedActionsForJob(state),
+    failure: failureCode
       ? {
-          code: row["last_error_code"] as string,
-          summary: (row["last_error_summary"] as string | null) ?? "",
+          code: failureCode,
+          summary: nullableTextOf(row["last_error_summary"]) ?? "",
         }
       : null,
-    optionsPurgedAt: (row["options_purged_at"] as string | null) ?? null,
+    optionsPurgedAt: nullableTextOf(row["options_purged_at"]),
     owner,
-    createdAt: row["created_at"] as string,
-    updatedAt: row["updated_at"] as string,
+    createdAt: textOf(row["created_at"]),
+    updatedAt: textOf(row["updated_at"]),
   };
 }
 

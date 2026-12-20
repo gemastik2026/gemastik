@@ -1,14 +1,18 @@
-import type { FormDraftView } from "./form-types";
+import { z } from "zod";
+import { formDraftViewSchema, type FormDraftView } from "./form-types";
+import { isRecord } from "@/lib/validation";
 
 async function readBody(res: Response): Promise<unknown> {
   return res.json().catch(() => null);
 }
 
 function errorCode(body: unknown): string {
-  if (body && typeof body === "object" && "error" in body && typeof body.error === "string") {
-    return body.error;
-  }
+  if (isRecord(body) && typeof body["error"] === "string") return body["error"];
   return "REQUEST_FAILED";
+}
+
+function errorDetails(body: unknown): unknown {
+  return isRecord(body) ? body["details"] : null;
 }
 
 export type FormResult<T> =
@@ -25,10 +29,10 @@ export async function openForm(conversationId: string): Promise<FormResult<FormD
       ok: false,
       status: res.status,
       code: errorCode(body),
-      details: body && typeof body === "object" ? (body as { details?: unknown }).details : null,
+      details: errorDetails(body),
     };
   }
-  return { ok: true, data: body as FormDraftView };
+  return { ok: true, data: formDraftViewSchema.parse(body) };
 }
 
 export async function getForm(
@@ -43,7 +47,7 @@ export async function getForm(
   if (!res.ok) {
     return { ok: false, status: res.status, code: errorCode(body) };
   }
-  return { ok: true, data: body as FormDraftView };
+  return { ok: true, data: formDraftViewSchema.parse(body) };
 }
 
 export async function patchForm(input: {
@@ -74,10 +78,10 @@ export async function patchForm(input: {
       ok: false,
       status: res.status,
       code: errorCode(body),
-      details: body && typeof body === "object" ? (body as { details?: unknown }).details : null,
+      details: errorDetails(body),
     };
   }
-  return { ok: true, data: body as FormDraftView };
+  return { ok: true, data: formDraftViewSchema.parse(body) };
 }
 
 export type FormSubmitResult =
@@ -108,10 +112,18 @@ export async function submitForm(input: {
   if (!res.ok) {
     return { ok: false, status: res.status, code: errorCode(body) };
   }
+  const invalid = formSubmitInvalidSchema.safeParse(body);
+  if (invalid.success) return { ok: true, ...invalid.data };
+  const accepted = formSubmitAcceptedSchema.safeParse(body);
+  if (!accepted.success)
+    return { ok: false, status: res.status, code: "FORM_SUBMIT_RESPONSE_INVALID" };
   return {
     ok: true,
-    ...(body as { status: "invalid" | "submitted" | "unknown" }),
-  } as FormSubmitResult;
+    status: accepted.data.status,
+    ...(accepted.data.ticketNumber !== undefined
+      ? { ticketNumber: accepted.data.ticketNumber }
+      : {}),
+  };
 }
 
 export async function consentFormDocument(input: {
@@ -131,5 +143,23 @@ export async function consentFormDocument(input: {
   );
   const body = await readBody(res);
   if (!res.ok) return { ok: false, status: res.status, code: errorCode(body) };
-  return { ok: true, data: body as { fieldKey: string; status: string; displayName: string } };
+  const parsed = formConsentSchema.parse(body);
+  return { ok: true, data: parsed };
 }
+
+const formSubmitInvalidSchema = z.object({
+  status: z.literal("invalid"),
+  revision: z.number(),
+  errors: z.array(z.object({ fieldKey: z.string(), messages: z.array(z.string()) })),
+});
+
+const formSubmitAcceptedSchema = z.object({
+  status: z.enum(["submitted", "unknown"]),
+  ticketNumber: z.string().optional(),
+});
+
+const formConsentSchema = z.object({
+  fieldKey: z.string(),
+  status: z.string(),
+  displayName: z.string(),
+});

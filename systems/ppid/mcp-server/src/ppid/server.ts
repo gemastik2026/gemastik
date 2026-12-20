@@ -1,5 +1,5 @@
 import { McpServer, type ServerContext } from "@modelcontextprotocol/server";
-import type { InformationRequestDraft, ObjectionDraft, PpidClient } from "./client.js";
+import type { PpidClient } from "./client.js";
 import { projectSafeStatus, projectSafeStatusPage, assertSafeOutput } from "./projection.js";
 import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
 import {
@@ -20,7 +20,7 @@ import {
 } from "./form-app.js";
 
 import { formOpenMetadata, registerAppAwareTool, registerUiApp } from "@gemastik/mcp-apps/server";
-import { buildAppMetadata, type FormMetadata } from "@gemastik/mcp-apps/contract";
+import { buildAppMetadata, parseFormMetadata } from "@gemastik/mcp-apps/contract";
 import { STATUS_APP_HTML } from "@gemastik/mcp-apps/ui";
 
 const draftSchema = z.object({
@@ -132,10 +132,7 @@ function localPartialValidation(
   requiredFields: string[],
 ): { valid: boolean; missing_fields: string[]; issues?: string[] | undefined } {
   const parsed = schema.safeParse(input);
-  const record =
-    input && typeof input === "object" && !Array.isArray(input)
-      ? (input as Record<string, unknown>)
-      : {};
+  const record = input && typeof input === "object" && !Array.isArray(input) ? recordOf(input) : {};
   const missingFields = requiredFields.filter((field) => !(field in record));
   const issues = parsed.success ? { fields: [], issues: [] } : validationIssues(parsed.error);
   const missing = [...new Set([...missingFields, ...issues.fields])].slice(0, 20);
@@ -277,8 +274,12 @@ function errorResult(error: PpidError) {
   });
 }
 
+function recordOf(value: unknown): Record<string, unknown> {
+  return z.record(z.string(), z.unknown()).parse(value);
+}
+
 function toRecord(value: unknown): Record<string, unknown> {
-  return value as Record<string, unknown>;
+  return recordOf(value);
 }
 
 function registerPpidTools(server: McpServer, client: PpidClient) {
@@ -312,7 +313,7 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
             data: local,
           });
         }
-        const data = await client.validate(input as InformationRequestDraft, signal);
+        const data = await client.validate(draftSchema.parse(input), signal);
         return result(validationOutputSchema, {
           success: true,
           data: toRecord(data),
@@ -367,14 +368,7 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
     ) => {
       const signal = ctx.mcpReq.signal;
       try {
-        const validation = await client.validate(
-          Object.fromEntries(
-            Object.entries(input).filter(
-              ([key]) => !["idempotency_key", "ktp", "tor"].includes(key),
-            ),
-          ) as unknown as InformationRequestDraft,
-          signal,
-        );
+        const validation = await client.validate(draftSchema.parse(input), signal);
         if (!validation.valid) throw invalidValidationError(validation);
         const data = await client.createWithDocuments(input, signal);
         return result(createOutputSchema, {
@@ -421,7 +415,7 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
         if (!local.valid) {
           return result(validationOutputSchema, { success: true, data: local });
         }
-        const data = await client.validateObjection(input as ObjectionDraft, signal);
+        const data = await client.validateObjection(objectionDraftSchema.parse(input), signal);
         return result(validationOutputSchema, {
           success: true,
           data: toRecord(data),
@@ -482,11 +476,7 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
       const signal = ctx.mcpReq.signal;
       try {
         const validation = await client.validateObjection(
-          Object.fromEntries(
-            Object.entries(input).filter(
-              ([key]) => !["idempotency_key", "ktp", "dokumen_pendukung"].includes(key),
-            ),
-          ) as unknown as ObjectionDraft,
+          objectionDraftSchema.parse(input),
           signal,
         );
         if (!validation.valid) throw invalidValidationError(validation);
@@ -625,7 +615,7 @@ export function createPpidMcpServer(client: PpidClient): McpServer {
     summary:
       "Formulir Permohonan Informasi siap diisi. Pengiriman tetap dilakukan warga melalui tombol Kirim setelah data dan berkas diperiksa.",
     metadata: formOpenMetadata({
-      form: PPID_INFORMATION_FORM_METADATA as unknown as FormMetadata,
+      form: parseFormMetadata(PPID_INFORMATION_FORM_METADATA),
       policy: informationRequestDocumentPolicy,
       app: informationApp,
     }),
@@ -655,7 +645,7 @@ export function createPpidMcpServer(client: PpidClient): McpServer {
     summary:
       "Formulir Keberatan Informasi siap diisi. Nomor permohonan induk dan jenis keberatan diperiksa sebelum pengiriman.",
     metadata: formOpenMetadata({
-      form: PPID_OBJECTION_FORM_METADATA as unknown as FormMetadata,
+      form: parseFormMetadata(PPID_OBJECTION_FORM_METADATA),
       policy: objectionDocumentPolicy,
       app: objectionApp,
     }),

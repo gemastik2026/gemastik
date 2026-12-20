@@ -2,9 +2,11 @@ import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { operationClassSchema } from "../conversations/agent/service-contract";
 import { mcpEndpointOptions, prepareMcpEndpoint, type DnsLookup } from "./mcp.endpoint";
 import { decryptCredential } from "./mcp.crypto";
 import { META_OPERATION_CLASS, type OperationClass } from "../conversations/agent/service-contract";
+import { isRecord, recordOf } from "../common/value";
 
 export type McpConnectionSecret = {
   id: string;
@@ -104,7 +106,7 @@ function errorChain(error: unknown): Array<Record<string, unknown>> {
   let current: unknown = error;
   for (let depth = 0; depth < 8 && current; depth += 1) {
     if (typeof current !== "object") break;
-    const entry = current as Record<string, unknown>;
+    const entry = recordOf(current);
     if (chain.includes(entry)) break;
     chain.push(entry);
     current = entry["cause"];
@@ -348,6 +350,17 @@ const skillGetSchema = z.looseObject({
   }),
 });
 
+function operationClassOf(value: unknown): OperationClass {
+  const parsed = operationClassSchema.safeParse(value);
+  return parsed.success ? parsed.data : "unknown";
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (!isRecord(error)) return undefined;
+  const value = error["code"];
+  return typeof value === "string" ? value : undefined;
+}
+
 async function withClient<T>(
   connection: McpConnectionSecret,
   key: Buffer,
@@ -404,9 +417,9 @@ function documentPolicyFromSchema(inputSchema: Record<string, unknown>): Record<
   const policy: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(properties)) {
     if (!raw || typeof raw !== "object") continue;
-    const file = (raw as Record<string, unknown>)["x-mcp-file"];
+    const file = recordOf(raw)["x-mcp-file"];
     if (!file || typeof file !== "object") continue;
-    const descriptor = file as Record<string, unknown>;
+    const descriptor = recordOf(file);
     policy[key] = {
       required: Array.isArray(inputSchema["required"])
         ? (inputSchema["required"] as unknown[]).includes(key)
@@ -456,16 +469,6 @@ function resourceText(
 
 async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
   const skills: DiscoveredSkill[] = [];
-  type SkillListPage = {
-    skills: Array<{
-      uri: string;
-      name?: string | undefined;
-      description?: string | undefined;
-      digest?: string | undefined;
-      publicMetadata?: Record<string, unknown> | undefined;
-    }>;
-    nextCursor?: string | undefined;
-  };
   type SkillDetail = {
     skill: {
       uri: string;
@@ -486,24 +489,19 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
         | undefined;
     };
   };
-  const request = client.request.bind(client) as unknown as (
-    request: unknown,
-    schema: unknown,
-  ) => Promise<unknown>;
   try {
     let cursor: string | undefined;
     do {
-      const page = (await request(
+      const page = await client.request(
         { method: "skills/list", params: cursor ? { cursor } : {} },
         skillListSchema,
-      )) as SkillListPage;
+      );
       for (const entry of page.skills) {
         const uri = entry.uri;
         if (!uri || skills.some((skill) => skill.uri === uri)) continue;
-        const detail = (await request(
-          { method: "skills/get", params: { uri } },
-          skillGetSchema,
-        ).catch(() => null)) as SkillDetail | null;
+        const detail: SkillDetail | null = await client
+          .request({ method: "skills/get", params: { uri } }, skillGetSchema)
+          .catch(() => null);
         const skill = detail?.skill;
         const instructions =
           skill?.instructions ?? skill?.content ?? (await readSkillText(client, uri));
@@ -609,7 +607,7 @@ export async function discoverConnection(
           description: tool.description ?? "",
           inputSchema: inputSchema,
           capabilityMetadata: metadata,
-          operationClass: metadata["gov.gemastik/operationClass"] as OperationClass,
+          operationClass: operationClassOf(metadata["gov.gemastik/operationClass"]),
         });
         if (tools.length >= 100) break;
       }
@@ -662,7 +660,7 @@ export async function checkConnection(
     return {
       status: "unhealthy",
       checkedAt: new Date().toISOString(),
-      code: (error as { code?: string | undefined }).code ?? "MCP_UNAVAILABLE",
+      code: errorCodeOf(error) ?? "MCP_UNAVAILABLE",
       latencyMs: Date.now() - startedAt,
     };
   }

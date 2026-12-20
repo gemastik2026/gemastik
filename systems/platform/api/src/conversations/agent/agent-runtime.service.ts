@@ -78,6 +78,7 @@ import {
   reviewMetadataSchema,
   type ReviewMetadata,
 } from "./service-contract";
+import { optionalRecordOf, recordOf } from "../../common/value";
 
 type ConversationRow = {
   id: string;
@@ -1363,7 +1364,7 @@ export class AgentRuntimeService {
         draftShape,
       });
       if (draftShape === "payload_documents") {
-        const properties = jsonSchema["properties"] as Record<string, unknown> | undefined;
+        const properties = optionalRecordOf(jsonSchema["properties"]);
         if (properties) {
           for (const field of review.fields) {
             if (field.path.includes(".") || properties[field.path]) continue;
@@ -2302,7 +2303,7 @@ export class AgentRuntimeService {
     return payload["payload"] &&
       typeof payload["payload"] === "object" &&
       !Array.isArray(payload["payload"])
-      ? (payload["payload"] as Record<string, unknown>)
+      ? recordOf(payload["payload"])
       : payload;
   }
 
@@ -2486,7 +2487,7 @@ export class AgentRuntimeService {
                 string,
                 unknown
               >)
-            : (raw as Record<string, unknown>);
+            : recordOf(raw);
         return record;
       },
     });
@@ -2600,7 +2601,7 @@ export class AgentRuntimeService {
       if (Array.isArray(value)) return value.map((entry) => redact(entry, prefix));
       if (!value || typeof value !== "object") return value;
       const output: Record<string, unknown> = {};
-      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      for (const [key, entry] of Object.entries(recordOf(value))) {
         const path = prefix ? `${prefix}.${key}` : key;
         if (secret.has(path) || secret.has(key)) continue;
         output[key] = redact(entry, path);
@@ -3753,7 +3754,7 @@ function sha256(value: string): string {
 
 export function isAutomatedLegacyMessage(metadata: unknown): boolean {
   if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return false;
-  const record = metadata as Record<string, unknown>;
+  const record = recordOf(metadata);
   if (record["automated"] === true || record["synthetic"] === true) return true;
   const source = record["source"] ?? record["origin"];
   return (

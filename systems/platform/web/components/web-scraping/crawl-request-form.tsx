@@ -146,7 +146,10 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             role="radio"
             value={[value.options.sitemap]}
             onValueChange={(values) => {
-              const next = values.find(Boolean) as CrawlOptions["sitemap"] | undefined;
+              const next = values.find(
+                (mode): mode is CrawlOptions["sitemap"] =>
+                  mode === "include" || mode === "skip" || mode === "only",
+              );
               if (next) update({ ...requiredValue(value.options), sitemap: next });
             }}
           >

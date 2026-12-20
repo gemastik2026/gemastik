@@ -1,4 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
+import { z } from "zod";
 
 type FormField = {
   path: string;
@@ -44,6 +45,63 @@ type HostState = FormState & {
   form?: FormState | undefined;
 };
 
+const formFieldSchema: z.ZodType<FormField> = z.object({
+  path: z.string(),
+  label: z.string(),
+  group: z.string(),
+  control: z.string(),
+  required: z.boolean(),
+  options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  hint: z.string().nullable().optional(),
+  maxLength: z.number().nullable().optional(),
+  readOnly: z.boolean().optional(),
+});
+
+const formGroupSchema: z.ZodType<FormGroup> = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().nullable().optional(),
+});
+
+const formDocumentSchema: z.ZodType<FormDocument> = z.object({
+  fieldKey: z.string(),
+  label: z.string(),
+  group: z.string(),
+  required: z.boolean(),
+  formats: z.array(z.string()),
+  maxBytes: z.number(),
+  hint: z.string().nullable().optional(),
+});
+
+const formDefinitionSchema: z.ZodType<FormDefinition> = z.object({
+  serviceName: z.string().optional(),
+  action: z.string().optional(),
+  groups: z.array(formGroupSchema).optional(),
+  fields: z.array(formFieldSchema).optional(),
+  documents: z.array(formDocumentSchema).optional(),
+});
+
+const formStateObject = z.object({
+  revision: z.number().optional(),
+  frozen: z.boolean().optional(),
+  values: z.record(z.string(), z.unknown()).optional(),
+  fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
+  definition: formDefinitionSchema.optional(),
+});
+
+const hostStateSchema: z.ZodType<HostState> = formStateObject.extend({
+  form: formStateObject.optional(),
+});
+
+function hostStateOf(value: unknown): HostState | undefined {
+  const parsed = hostStateSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 const root = document.getElementById("app");
 const statusLine = document.getElementById("status");
 const serviceTitle = document.getElementById("service");
@@ -65,6 +123,8 @@ let revision = 0;
 let lastSignature = "";
 const dirty = new Map<string, string | boolean>();
 const saving = new Map<string, Promise<boolean>>();
+
+const fieldErrorsSchema = z.record(z.string(), z.array(z.string()));
 
 function stringValue(value: unknown): string {
   if (typeof value === "string") return value;
@@ -112,15 +172,15 @@ function saveField(fieldKey: string): Promise<boolean> {
       if (result.isError) {
         if (remaining <= 0) return false;
         const read = await app.callServerTool({ name: "read_form_draft", arguments: {} });
-        const latest = (read.structuredContent as HostState | undefined)?.form;
+        const latest = hostStateOf(read.structuredContent)?.form;
         if (latest && typeof latest.revision === "number") revision = latest.revision;
         return await attempt(remaining - 1);
       }
-      const state = (result.structuredContent as HostState | undefined)?.form;
+      const state = hostStateOf(result.structuredContent)?.form;
       if (state && typeof state.revision === "number") revision = state.revision;
       if (dirty.get(fieldKey) === value) dirty.delete(fieldKey);
       const read = await app.callServerTool({ name: "read_form_draft", arguments: {} });
-      const latest = (read.structuredContent as HostState | undefined)?.form;
+      const latest = hostStateOf(read.structuredContent)?.form;
       if (latest) {
         latest.fieldErrors = fieldErrors;
         applyState(latest);
@@ -241,10 +301,17 @@ function render(): void {
 
 function updateFields(): void {
   for (const field of fields) {
-    const control = document.getElementById(`f-${field.path}`) as
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+    const control = document.getElementById(`f-${field.path}`);
     const error = document.getElementById(`error-${field.path}`);
-    if (!control || !error) continue;
+    if (
+      !(
+        control instanceof HTMLInputElement ||
+        control instanceof HTMLTextAreaElement ||
+        control instanceof HTMLSelectElement
+      ) ||
+      !error
+    )
+      continue;
     control.disabled = frozen || field.readOnly === true;
     if (!dirty.has(field.path) && document.activeElement !== control) {
       if (control instanceof HTMLInputElement && control.type === "checkbox") {
@@ -297,12 +364,14 @@ function applyState(payload: HostState | undefined): void {
 }
 
 app.addEventListener("toolinput", (params) => {
-  const payload = (params.arguments ?? {}) as { revision?: unknown | undefined };
-  if (typeof payload.revision === "number") revision = payload.revision;
+  const payload = params.arguments;
+  if (isRecord(payload) && typeof payload["revision"] === "number") {
+    revision = payload["revision"];
+  }
 });
 
 app.addEventListener("toolresult", (params) => {
-  applyState(params.structuredContent as HostState | undefined);
+  applyState(hostStateOf(params.structuredContent));
 });
 
 app.onteardown = () => {
@@ -322,11 +391,13 @@ app.oncalltool = async (params) => {
     return { isError: pending, content: [] };
   }
   if (params.name === "refresh_form") {
-    const args = (params.arguments ?? {}) as { fieldErrors?: Record<string, string[]> | undefined };
+    const args = params.arguments;
+    const fieldErrorsRaw = isRecord(args) ? args["fieldErrors"] : undefined;
+    const parsedErrors = fieldErrorsSchema.safeParse(fieldErrorsRaw);
     const result = await app.callServerTool({ name: "read_form_draft", arguments: {} });
-    const state = (result.structuredContent as HostState | undefined)?.form;
+    const state = hostStateOf(result.structuredContent)?.form;
     if (state) {
-      state.fieldErrors = args.fieldErrors ?? {};
+      state.fieldErrors = parsedErrors.success ? parsedErrors.data : {};
       applyState(state);
     }
     return { isError: false, content: [] };

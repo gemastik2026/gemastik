@@ -6,6 +6,7 @@ import {
   reviewFields,
   reviewMetadataSchema,
 } from "../../src/conversations/agent/service-contract";
+import { recordOf } from "../../src/common/value";
 
 const ppidReview = {
   schemaVersion: 1,
@@ -69,7 +70,7 @@ describe("service contract", () => {
       },
       draftShape: "flat",
     });
-    const properties = schema["properties"] as Record<string, unknown>;
+    const properties = recordOf(schema["properties"]);
     expect(properties).toHaveProperty("attachments");
     expect(properties).not.toHaveProperty("ktp");
     expect(properties).not.toHaveProperty("idempotency_key");
@@ -93,7 +94,7 @@ describe("service contract", () => {
       },
       draftShape: "payload_documents",
     });
-    const properties = schema["properties"] as Record<string, unknown>;
+    const properties = recordOf(schema["properties"]);
     expect(properties).toHaveProperty("payload");
     expect(properties).toHaveProperty("attachments");
     expect(properties).not.toHaveProperty("documents");

@@ -16,6 +16,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import type { McpCallResult } from "@/lib/mcp/types";
+import { recordOf } from "@/lib/validation";
 
 export type TestToolInput = {
   connectionId: string;
@@ -31,7 +32,7 @@ function safeDisplay(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(safeDisplay);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+    Object.entries(recordOf(value)).map(([key, entry]) => [
       key,
       sensitiveKey.test(key) ? "[REDACTED]" : safeDisplay(entry),
     ]),
