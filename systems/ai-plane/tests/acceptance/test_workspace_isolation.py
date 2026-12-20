@@ -1,7 +1,14 @@
+from __future__ import annotations
+
 import os
 import uuid
+from collections.abc import AsyncIterator, Callable
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from tests.acceptance.conftest import LiveAdapter
 
 pytestmark = pytest.mark.skipif(
     os.getenv("AI_PLANE_INTEGRATION") != "1",
@@ -48,7 +55,9 @@ CANARY_DOCUMENTS = {
 
 
 @pytest.fixture
-async def live_adapter(adapter_factory):
+async def live_adapter(
+    adapter_factory: Callable[[str | None], LiveAdapter],
+) -> AsyncIterator[LiveAdapter]:
     adapter = adapter_factory("workspace-isolation")
     try:
         yield adapter
@@ -57,7 +66,7 @@ async def live_adapter(adapter_factory):
 
 
 @pytest.mark.asyncio
-async def test_zero_cross_workspace_references(live_adapter):
+async def test_zero_cross_workspace_references(live_adapter: LiveAdapter) -> None:
     for src_workspace in CANARY_WORKSPACES:
         src_docs = CANARY_DOCUMENTS[src_workspace]
         for doc in src_docs:
@@ -90,7 +99,7 @@ async def test_zero_cross_workspace_references(live_adapter):
 
 
 @pytest.mark.asyncio
-async def test_successive_revisions_isolated(live_adapter):
+async def test_successive_revisions_isolated(live_adapter: LiveAdapter) -> None:
     workspace = "institution-a-agent-a"
     old_doc = {
         "documentKey": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -118,13 +127,13 @@ async def test_successive_revisions_isolated(live_adapter):
 
 
 @pytest.mark.asyncio
-async def test_forged_header_rejected(live_adapter):
+async def test_forged_header_rejected(live_adapter: LiveAdapter) -> None:
     with pytest.raises(Exception, match="UNAUTHORIZED|SIGNATURE_INVALID"):
         await live_adapter.query("institution-a-agent-a", "test query", forge_signature=True)
 
 
 @pytest.mark.asyncio
-async def test_valid_signature_wrong_workspace_rejected(live_adapter):
+async def test_valid_signature_wrong_workspace_rejected(live_adapter: LiveAdapter) -> None:
     with pytest.raises(Exception, match="WORKSPACE_MISMATCH|UNAUTHORIZED"):
         await live_adapter.query(
             "institution-a-agent-a",
@@ -134,7 +143,7 @@ async def test_valid_signature_wrong_workspace_rejected(live_adapter):
 
 
 @pytest.mark.asyncio
-async def test_replayed_nonce_rejected(live_adapter):
+async def test_replayed_nonce_rejected(live_adapter: LiveAdapter) -> None:
     nonce = str(uuid.uuid4())
     await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?", nonce=nonce)
     with pytest.raises(Exception, match="NONCE_REPLAY|IDEMPOTENCY"):
@@ -142,7 +151,7 @@ async def test_replayed_nonce_rejected(live_adapter):
 
 
 @pytest.mark.asyncio
-async def test_reused_idempotency_changed_body_rejected(live_adapter):
+async def test_reused_idempotency_changed_body_rejected(live_adapter: LiveAdapter) -> None:
     doc = CANARY_DOCUMENTS["institution-a-agent-a"][0]
     await live_adapter.ingest_document("institution-a-agent-a", doc)
     await live_adapter.wait_processed("institution-a-agent-a", doc)
@@ -152,7 +161,7 @@ async def test_reused_idempotency_changed_body_rejected(live_adapter):
 
 
 @pytest.mark.asyncio
-async def test_invalid_reference_among_valid_rejected(live_adapter):
+async def test_invalid_reference_among_valid_rejected(live_adapter: LiveAdapter) -> None:
     with pytest.raises(Exception, match="INVALID|REJECTED|FAILED"):
         await live_adapter.query(
             "institution-a-agent-a",

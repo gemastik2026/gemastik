@@ -215,7 +215,7 @@ export class PpidClient {
       Authorization: `Bearer ${this.#token}`,
       "Content-Type": "application/json",
       Accept: "application/json",
-      ...requiredValue(extra),
+      ...(extra ?? {}),
     };
   }
 
@@ -252,10 +252,7 @@ export class PpidClient {
     };
 
     const attempt = async (): Promise<{ status: number; data: unknown }> => {
-      const extraHeaders: Record<string, string> = {};
-      if (idempotencyKey) {
-        extraHeaders["Idempotency-Key"] = idempotencyKey;
-      }
+      const extraHeaders = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
 
       const response = await fetch(`${this.#baseUrl}${urlPath}`, {
         method: "POST",
@@ -640,9 +637,4 @@ export class PpidClient {
       return false;
     }
   }
-}
-
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
 }

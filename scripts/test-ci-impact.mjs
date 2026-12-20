@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -118,25 +118,242 @@ function createRepo() {
 }
 
 let counter = 0;
-function change(root, base, mutate) {
+function commitChange(root, base, mutate) {
   execFileSync("git", ["checkout", "-q", "-B", `case-${++counter}`, base], { cwd: root });
   mutate(root);
   execFileSync("git", ["add", "-A"], { cwd: root });
   execFileSync("git", ["commit", "-qm", "change"], { cwd: root });
-  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-  return analyzeImpact({ root, mode: "pr", base, head });
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 }
 
-test("Markdown biasa hanya memilih dokumentasi dan kebijakan", () => {
+function change(root, base, mutate, mode = "pr") {
+  const head = commitChange(root, base, mutate);
+  return analyzeImpact({ root, mode, base, head });
+}
+
+function readWorkflowJobs(relativePath) {
+  const content = readFileSync(path.join(import.meta.dirname, "..", relativePath), "utf8");
+  const jobs = new Map();
+  let inJobs = false;
+  let current = null;
+  for (const line of content.split(/\r?\n/)) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (!inJobs) continue;
+    if (/^\S/.test(line) && !line.startsWith("jobs:")) {
+      inJobs = false;
+      continue;
+    }
+    const jobMatch = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (jobMatch) {
+      current = jobMatch[1];
+      jobs.set(current, { condition: "", jobTokens: [] });
+      continue;
+    }
+    if (!current) continue;
+    const conditionMatch = /^ {4}if:\s+(.+)$/.exec(line);
+    if (conditionMatch) {
+      const condition = conditionMatch[1];
+      jobs.set(current, {
+        condition,
+        jobTokens: [
+          ...condition.matchAll(
+            /contains\(fromJSON\(needs\.changes\.outputs\.jobs\), '([^']+)'\)/g,
+          ),
+        ].map((match) => match[1]),
+      });
+    }
+  }
+  return jobs;
+}
+
+function gatedWorkflowJobs(jobs, selectedJobs) {
+  const selected = new Set(selectedJobs);
+  const result = new Set();
+  for (const [name, job] of jobs) {
+    if (name === "pr-validation") continue;
+    if (job.jobTokens.length === 0 || job.jobTokens.some((token) => selected.has(token))) {
+      result.add(name);
+    }
+  }
+  return result;
+}
+
+test("Markdown biasa memilih dokumentasi, format, dan kebijakan", () => {
   const { root, base } = createRepo();
   try {
     const result = change(root, base, (cwd) => write(cwd, "docs/catatan.md", "# Catatan\n"));
     assert.equal(result.fullCoverage, false);
     assert.deepEqual(result.workspaces, []);
-    assert.deepEqual(result.jobs.pr.sort(), ["changes", "docs", "policy", "policy-config"]);
+    assert.deepEqual(result.jobs.pr.sort(), [
+      "changes",
+      "docs",
+      "format",
+      "policy",
+      "policy-config",
+    ]);
+    assert.equal(result.jobs.pr.includes("format"), true);
     assert.equal(result.jobs.pr.includes("unit-tests"), false);
     assert.equal(result.jobs.pr.includes("integration-tests"), false);
     assert.match(formatSummary(result), /Cakupan penuh: `false`/);
+    const fast = change(root, base, (cwd) => write(cwd, "docs/catatan.md", "# Catatan\n"), "fast");
+    assert.deepEqual(fast.jobs.fast.sort(), ["changes", "docs", "format"]);
+    const prWorkflow = readWorkflowJobs(".github/workflows/pr.yml");
+    assert.deepEqual(
+      [...gatedWorkflowJobs(prWorkflow, result.jobs.pr)].sort(),
+      [...result.jobs.pr].sort(),
+    );
+    const fastWorkflow = readWorkflowJobs(".github/workflows/fast.yml");
+    assert.deepEqual([...gatedWorkflowJobs(fastWorkflow, fast.jobs.fast)].sort(), [
+      "changes",
+      "docs",
+      "guard",
+      "tools",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Perubahan global memilih seluruh pekerjaan PR terdaftar", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) =>
+      write(cwd, ".github/workflows/contoh.yml", "name: Contoh\n"),
+    );
+    const expected = [
+      "changes",
+      "policy-config",
+      "policy",
+      "generated-ui",
+      "contract-checks",
+      "lint",
+      "typecheck",
+      "ts-no-any",
+      "ts-coverage",
+      "knip",
+      "format",
+      "unit-tests",
+      "integration-tests",
+      "ai-plane",
+      "sql-lint",
+      "docker-lint",
+      "build-definition",
+    ];
+    assert.equal(result.fullCoverage, true);
+    assert.deepEqual([...result.jobs.pr].sort(), [...expected].sort());
+    const prWorkflow = readWorkflowJobs(".github/workflows/pr.yml");
+    assert.deepEqual(
+      [...prWorkflow.keys()].filter((name) => name !== "pr-validation").sort(),
+      [...expected, "docs"].sort(),
+    );
+    assert.deepEqual(
+      [...gatedWorkflowJobs(prWorkflow, result.jobs.pr)].sort(),
+      [...expected].sort(),
+    );
+    for (const file of [".github/workflows/fast.yml", ".github/workflows/pr.yml"]) {
+      const content = readFileSync(path.join(import.meta.dirname, "..", file), "utf8");
+      assert.equal(content.includes("contains(needs.changes.outputs.jobs"), false);
+      assert.equal(content.includes("contains(fromJSON(needs.changes.outputs.jobs)"), true);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Perubahan AI Plane saja tidak memilih job tes Node", () => {
+  const { root, base } = createRepo();
+  try {
+    const mutate = (cwd) =>
+      write(cwd, "systems/ai-plane/app/main.py", "def create_app():\n    return 1\n");
+    const pr = change(root, base, mutate);
+    assert.equal(pr.fullCoverage, false);
+    assert.deepEqual(pr.workspaces, ["systems/ai-plane"]);
+    assert.deepEqual(pr.suites.unit, ["systems/ai-plane:pytest"]);
+    assert.equal(pr.jobs.pr.includes("unit-tests"), false);
+    assert.equal(pr.jobs.pr.includes("integration-tests"), false);
+    assert.equal(pr.jobs.pr.includes("lint"), false);
+    assert.equal(pr.jobs.pr.includes("typecheck"), false);
+    assert.equal(pr.jobs.pr.includes("ai-plane"), true);
+    const fast = change(root, base, mutate, "fast");
+    assert.equal(fast.jobs.fast.includes("unit-tests"), false);
+    assert.equal(fast.jobs.fast.includes("lint"), false);
+    assert.equal(fast.jobs.fast.includes("python-lint"), true);
+    assert.equal(fast.jobs.fast.includes("python-format"), true);
+    assert.equal(fast.jobs.fast.includes("policy"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Perubahan AI Plane bersama Node memilih job Node dan AI Plane", () => {
+  const { root, base } = createRepo();
+  try {
+    const mutate = (cwd) => {
+      write(cwd, "systems/ai-plane/app/main.py", "def create_app():\n    return 2\n");
+      write(cwd, "systems/platform/web/src/index.ts", "export const value = 9;\n");
+    };
+    const pr = change(root, base, mutate);
+    assert.equal(pr.fullCoverage, false);
+    assert.ok(pr.workspaces.includes("systems/ai-plane"));
+    assert.ok(pr.workspaces.includes("systems/platform/web"));
+    assert.equal(pr.jobs.pr.includes("unit-tests"), true);
+    assert.equal(pr.jobs.pr.includes("integration-tests"), true);
+    assert.equal(pr.jobs.pr.includes("lint"), true);
+    assert.equal(pr.jobs.pr.includes("typecheck"), true);
+    assert.equal(pr.jobs.pr.includes("ai-plane"), true);
+    const fast = change(root, base, mutate, "fast");
+    assert.equal(fast.jobs.fast.includes("unit-tests"), true);
+    assert.equal(fast.jobs.fast.includes("lint"), true);
+    assert.equal(fast.jobs.fast.includes("python-lint"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI impact menulis array pekerjaan aktif ke GITHUB_OUTPUT", () => {
+  const { root, base } = createRepo();
+  try {
+    const head = commitChange(root, base, (cwd) => write(cwd, "docs/catatan.md", "# Catatan\n"));
+    const output = path.join(root, "github-output.txt");
+    const summary = path.join(root, "github-summary.md");
+    execFileSync(
+      process.execPath,
+      [
+        path.join(import.meta.dirname, "ci", "impact.mjs"),
+        "--mode",
+        "pr",
+        "--base",
+        base,
+        "--head",
+        head,
+        "--github-summary",
+        "--github-output",
+      ],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+      },
+    );
+    const lines = readFileSync(output, "utf8").split(/\r?\n/);
+    const jobsLine = lines.find((line) => line.startsWith("jobs="));
+    assert.ok(jobsLine);
+    const jobs = JSON.parse(jobsLine.slice("jobs=".length));
+    assert.equal(Array.isArray(jobs), true);
+    assert.deepEqual([...jobs].sort(), ["changes", "docs", "format", "policy", "policy-config"]);
+    const selectionLine = lines.find((line) => line.startsWith("selection_json="));
+    assert.ok(selectionLine);
+    const selection = JSON.parse(selectionLine.slice("selection_json=".length));
+    assert.equal(Array.isArray(selection.jobs.pr), true);
+    assert.equal(selection.jobs.main.includes("images"), true);
+    const heredocIndex = lines.indexOf("selection<<__CI_SELECTION__");
+    assert.ok(heredocIndex >= 0);
+    const heredocSelection = JSON.parse(lines[heredocIndex + 1]);
+    assert.deepEqual(heredocSelection, selection);
+    assert.equal(lines[heredocIndex + 2], "__CI_SELECTION__");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

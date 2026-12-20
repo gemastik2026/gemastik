@@ -2,7 +2,6 @@ import base64
 
 import httpx
 
-
 MAX_DESCRIPTION_CHARS = 20_000
 
 

@@ -6,7 +6,6 @@ import {
   tool as sdkTool,
   type AgentInputItem,
   type RunStreamEvent,
-  type ToolInputParameters,
 } from "@openai/agents";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -226,10 +225,13 @@ type FormState = {
 type UserMessageItem = Extract<AgentInputItem, { role: "user" }>;
 type UserMessageContent = Exclude<UserMessageItem["content"], string>;
 type UserMessagePart = UserMessageContent[number];
-type SdkJsonObjectSchema = Extract<
-  NonNullable<ToolInputParameters>,
-  { additionalProperties: false }
->;
+type SdkJsonObjectSchema = {
+  type: "object";
+  required: string[];
+  properties: Record<string, Record<string, unknown>>;
+  description?: string;
+  additionalProperties: false;
+};
 
 const formFieldStateSchema = z.object({
   path: z.string(),

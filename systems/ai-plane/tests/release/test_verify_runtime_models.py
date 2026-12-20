@@ -3,7 +3,10 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+if TYPE_CHECKING:
+    import pytest
 
 MODULE_PATH = Path(__file__).parents[2] / "release" / "verify-runtime-models.py"
 SPEC = importlib.util.spec_from_file_location("verify_runtime_models", MODULE_PATH)
@@ -29,7 +32,9 @@ def _write_lock(path: Path, model_name: str) -> None:
     )
 
 
-def test_verify_uses_candidate_lock_before_current_release(tmp_path, monkeypatch) -> None:
+def test_verify_uses_candidate_lock_before_current_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = tmp_path / "ai-plane"
     current_release = root / "releases" / "old" / "systems" / "ai-plane"
     candidate_release = root / "releases" / "candidate" / "systems" / "ai-plane"

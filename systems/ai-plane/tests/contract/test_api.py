@@ -1,9 +1,11 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 from fastapi.testclient import TestClient
 
-from app.contracts import PlanResponse, RetrieveResponse
+from app.config import Settings
+from app.contracts import PlanRequest, PlanResponse, RetrieveRequest, RetrieveResponse
 from app.main import create_app
 from app.security import derive_operation_context_key
 from tests.helpers import signed_headers
@@ -24,7 +26,7 @@ MODEL_TAGS_RESPONSE = {
 }
 
 
-def _ok_response(*, json_data=None):
+def _ok_response(*, json_data: object | None = None) -> MagicMock:
     resp = MagicMock(spec=httpx.Response)
     resp.raise_for_status = MagicMock()
     if json_data is not None:
@@ -34,7 +36,10 @@ def _ok_response(*, json_data=None):
     return resp
 
 
-def test_health_is_public_but_every_other_operation_is_signed(test_settings, fake_runtime) -> None:
+def test_health_is_public_but_every_other_operation_is_signed(
+    test_settings: Settings,
+    fake_runtime: SimpleNamespace,
+) -> None:
     app = create_app(test_settings, fake_runtime)
     with TestClient(app) as client:
         assert client.get("/health").json() == {"status": "alive"}
@@ -42,7 +47,10 @@ def test_health_is_public_but_every_other_operation_is_signed(test_settings, fak
         assert client.get(f"/v1/workspaces/{'a' * 64}/documents/{'b' * 64}").status_code == 401
 
 
-def test_query_stream_has_strict_media_type_and_correlation(test_settings, fake_runtime) -> None:
+def test_query_stream_has_strict_media_type_and_correlation(
+    test_settings: Settings,
+    fake_runtime: SimpleNamespace,
+) -> None:
     app = create_app(test_settings, fake_runtime)
     body = b'{"query":"Apa aturannya?"}'
     headers = signed_headers(
@@ -62,7 +70,10 @@ def test_query_stream_has_strict_media_type_and_correlation(test_settings, fake_
     assert response.headers["x-correlation-id"] == headers["x-gemastik-correlation-id"]
 
 
-def test_parse_routes_do_not_acquire_workspace_cache(test_settings, fake_runtime) -> None:
+def test_parse_routes_do_not_acquire_workspace_cache(
+    test_settings: Settings,
+    fake_runtime: SimpleNamespace,
+) -> None:
     app = create_app(test_settings, fake_runtime)
     headers = signed_headers(
         method="POST",
@@ -88,7 +99,7 @@ def test_parse_routes_do_not_acquire_workspace_cache(test_settings, fake_runtime
     assert fake_runtime.cache.acquire.calls == 0
 
 
-def test_ready_response_shape(test_settings, fake_runtime) -> None:
+def test_ready_response_shape(test_settings: Settings, fake_runtime: SimpleNamespace) -> None:
     app = create_app(test_settings, fake_runtime)
     headers = signed_headers(
         method="GET",
@@ -110,10 +121,11 @@ def test_ready_response_shape(test_settings, fake_runtime) -> None:
 
 
 def test_workspace_free_operations_require_their_derived_context_key(
-    test_settings, fake_runtime
+    test_settings: Settings,
+    fake_runtime: SimpleNamespace,
 ) -> None:
     class FakeKnowledge:
-        async def plan(self, _request):
+        async def plan(self, _request: PlanRequest) -> PlanResponse:
             return PlanResponse(action="finish", reason="Bukti cukup.")
 
     fake_runtime.knowledge = FakeKnowledge()
@@ -187,10 +199,11 @@ def test_workspace_free_operations_require_their_derived_context_key(
 
 
 def test_retrieve_route_returns_chunks_through_the_workspace_cache(
-    test_settings, fake_runtime
+    test_settings: Settings,
+    fake_runtime: SimpleNamespace,
 ) -> None:
     class FakeRetrieve:
-        async def retrieve(self, _rag, _request):
+        async def retrieve(self, _rag: AsyncMock, _request: RetrieveRequest) -> RetrieveResponse:
             return RetrieveResponse(chunks=[])
 
     fake_runtime.retrieve = FakeRetrieve()
@@ -214,7 +227,10 @@ def test_retrieve_route_returns_chunks_through_the_workspace_cache(
     assert fake_runtime.cache.acquire.calls == 1
 
 
-def test_ready_reports_mineru_api_and_reranker_without_vlm(test_settings, fake_runtime) -> None:
+def test_ready_reports_mineru_api_and_reranker_without_vlm(
+    test_settings: Settings,
+    fake_runtime: SimpleNamespace,
+) -> None:
     app = create_app(test_settings, fake_runtime)
     headers = signed_headers(
         method="GET",

@@ -102,7 +102,7 @@ def main() -> int:
             args.ollama_url,
             release_dir=args.release_dir.resolve() if args.release_dir else None,
         )
-    except Exception as error:
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
         print(f"runtime model verification failed: {error}", file=sys.stderr)
         return 1
     print("runtime model verification passed")

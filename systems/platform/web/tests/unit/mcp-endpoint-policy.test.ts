@@ -1,7 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import type { fetchWithAgent } from "@/lib/undici-fetch";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  fetchWithAgent: vi.fn<typeof fetchWithAgent>(),
+}));
+
+vi.mock("@/lib/undici-fetch", () => ({
+  fetchWithAgent: mocks.fetchWithAgent,
+}));
+
 import {
   McpEndpointError,
   mcpEndpointOptions,
+  prepareMcpEndpoint,
   validateMcpEndpoint,
 } from "@/lib/mcp/endpoint-policy";
 
@@ -128,5 +139,50 @@ describe("validateMcpEndpoint", () => {
         McpEndpointError,
       );
     }
+  });
+});
+
+describe("prepared MCP endpoint fetch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("handles fetch calls without optional init", async () => {
+    mocks.fetchWithAgent.mockResolvedValue(new Response(null, { status: 200 }));
+    const prepared = await prepareMcpEndpoint("https://mcp.example.go.id/mcp", {
+      nodeEnv: "production",
+      referenceAdapter: false,
+      dnsLookup: () => Promise.resolve([{ address: "93.184.216.34", family: 4 }]),
+    });
+
+    const response = await prepared.fetch("https://mcp.example.go.id/mcp");
+
+    expect(response.status).toBe(200);
+    const call = mocks.fetchWithAgent.mock.calls[0];
+    expect(call?.[0]).toBeInstanceOf(URL);
+    expect(call?.[1]).toEqual({ redirect: "manual" });
+    await prepared.close();
+  });
+
+  it("keeps request init while enforcing manual redirects", async () => {
+    mocks.fetchWithAgent.mockResolvedValue(new Response(null, { status: 200 }));
+    const prepared = await prepareMcpEndpoint("https://mcp.example.go.id/mcp", {
+      nodeEnv: "production",
+      referenceAdapter: false,
+      dnsLookup: () => Promise.resolve([{ address: "93.184.216.34", family: 4 }]),
+    });
+
+    await prepared.fetch("https://mcp.example.go.id/mcp", {
+      method: "POST",
+      headers: { "x-test": "1" },
+    });
+
+    const call = mocks.fetchWithAgent.mock.calls[0];
+    expect(call?.[1]).toEqual({
+      method: "POST",
+      headers: { "x-test": "1" },
+      redirect: "manual",
+    });
+    await prepared.close();
   });
 });

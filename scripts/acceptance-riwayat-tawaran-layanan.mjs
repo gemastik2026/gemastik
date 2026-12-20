@@ -246,7 +246,7 @@ async function openAgentOnPage(page) {
   return dialog;
 }
 
-async function openBrowserPage(context, _cookie, _viewport) {
+async function openBrowserPage(context) {
   const page = await context.newPage();
   page.on("pageerror", (error) => {
     artifacts.pageErrors = [...(artifacts.pageErrors ?? []), error.message];
@@ -413,7 +413,7 @@ try {
     );
 
     const context = await newContext(browser, data.cookie, { width: 1280, height: 950 });
-    const page = await openBrowserPage(context, data.cookie, { width: 1280, height: 950 });
+    const page = await openBrowserPage(context);
     const card = cardById(page, offer.id);
     await card.waitFor({ timeout: 30_000 });
     check(
@@ -532,7 +532,7 @@ try {
       activationVersion: 0,
     });
     const context = await newContext(browser, data.cookie, { width: 320, height: 720 });
-    const page = await openBrowserPage(context, data.cookie, { width: 320, height: 720 });
+    const page = await openBrowserPage(context);
     let turnPosts = 0;
     page.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/turns")) turnPosts += 1;
@@ -639,7 +639,7 @@ try {
       activationVersion: 1,
     });
     const context = await newContext(browser, data.cookie, { width: 1280, height: 950 });
-    const page = await openBrowserPage(context, data.cookie, { width: 1280, height: 950 });
+    const page = await openBrowserPage(context);
     const card = cardById(page, offer.id);
     await card.waitFor({ timeout: 30_000 });
     check(
@@ -691,7 +691,7 @@ try {
       activationVersion: 0,
     });
     const context = await newContext(browser, data.cookie, { width: 1280, height: 950 });
-    const page = await openBrowserPage(context, data.cookie, { width: 1280, height: 950 });
+    const page = await openBrowserPage(context);
     const card = cardById(page, offer.id);
     await card.waitFor({ timeout: 30_000 });
     const followUp = "Terima kasih, saya sedang menyiapkan berkas.";
@@ -802,7 +802,7 @@ try {
     );
 
     const context = await newContext(browser, data.cookie, { width: 1280, height: 950 });
-    const page = await openBrowserPage(context, data.cookie, { width: 1280, height: 950 });
+    const page = await openBrowserPage(context);
     const checks = [
       [expiredPending.id, "expired", "Tawaran kedaluwarsa"],
       [superseded.id, "superseded", "Tawaran ini sudah tidak berlaku"],
@@ -856,8 +856,8 @@ try {
     });
     const contextA = await newContext(browser, data.cookie, { width: 1280, height: 950 });
     const contextB = await newContext(browser, data.cookie, { width: 1280, height: 950 });
-    const pageA = await openBrowserPage(contextA, data.cookie, { width: 1280, height: 950 });
-    const pageB = await openBrowserPage(contextB, data.cookie, { width: 1280, height: 950 });
+    const pageA = await openBrowserPage(contextA);
+    const pageB = await openBrowserPage(contextB);
     const cardA = cardById(pageA, offer.id);
     const cardB = cardById(pageB, offer.id);
     await cardA.waitFor({ timeout: 30_000 });
@@ -931,7 +931,7 @@ try {
       activationVersion: 0,
     });
     const context = await newContext(browser, data.cookie, { width: 1280, height: 950 });
-    const page = await openBrowserPage(context, data.cookie, { width: 1280, height: 950 });
+    const page = await openBrowserPage(context);
     const card = cardById(page, offer.id);
     await card.waitFor({ timeout: 30_000 });
     let aborted = false;

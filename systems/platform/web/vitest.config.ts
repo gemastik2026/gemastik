@@ -8,6 +8,8 @@ for (const [key, value] of Object.entries(localEnv)) {
   if (process.env[key] === undefined) process.env[key] = value;
 }
 
+const runOllamaContract = process.env["RUN_OLLAMA_CONTRACT"] === "true";
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -24,6 +26,11 @@ export default defineConfig({
     testTimeout: 10_000,
     setupFiles: ["./vitest.setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
-    exclude: [...configDefaults.exclude, "tests/acceptance/**", "tests/integration/**"],
+    exclude: [
+      ...configDefaults.exclude,
+      "tests/acceptance/**",
+      "tests/integration/**",
+      runOllamaContract === "true" ? "" : "tests/contract/ollama.test.ts",
+    ],
   },
 });

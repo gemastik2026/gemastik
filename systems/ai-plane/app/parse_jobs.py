@@ -20,7 +20,7 @@ from app.contracts import (
     ParseManifest,
     ParseStatistics,
 )
-from app.documents import DocumentError, MEDIA_EXTENSIONS, OFFICE_TYPES, inspect_document
+from app.documents import MEDIA_EXTENSIONS, OFFICE_TYPES, DocumentError, inspect_document
 from app.visual_description import VisualDescriptionError
 
 logger = logging.getLogger("uvicorn.error")
@@ -177,12 +177,12 @@ class AllowlistHTMLParser(HTMLParser):
         }
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self._parts: list[str] = []
         self._skip = 0
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in ("script", "style", "iframe", "object", "embed", "form"):
             self._skip += 1
             return
@@ -195,7 +195,7 @@ class AllowlistHTMLParser(HTMLParser):
         if tag in self.ALLOWED_TAGS:
             self._parts.append(f"<{tag}>")
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style", "iframe", "object", "embed", "form"):
             self._skip -= 1
             return
@@ -204,7 +204,7 @@ class AllowlistHTMLParser(HTMLParser):
         if tag in self.ALLOWED_TAGS:
             self._parts.append(f"</{tag}>")
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         if not self._skip:
             self._parts.append(data)
 
@@ -255,7 +255,7 @@ class ParseJobService:
         max_office_entries: int = 10_000,
         max_office_expanded: int = 209_715_200,
         prefer_fast_pdf: bool = False,
-    ):
+    ) -> None:
         self.root = root
         self.states: dict[tuple[str, str, str], dict] = {}
         self.deleted: set[tuple[str, str]] = set()

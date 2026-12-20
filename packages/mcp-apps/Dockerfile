@@ -2,7 +2,8 @@ FROM node:22-bookworm-slim AS dependencies
 
 WORKDIR /usr/src/app
 
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
 COPY packages/mcp-apps/package.json packages/mcp-apps/
 
 RUN --mount=type=cache,target=/root/.npm \

@@ -25,7 +25,7 @@ async function createTempDatabase(): Promise<{ name: string; url: string }> {
   const admin = createDataSource({ url: databaseUrl("postgres") });
   await admin.initialize();
   try {
-    await queryRows(admin, `create database "${name}"`);
+    await admin.query<unknown>(`create database "${name}"`);
   } finally {
     await admin.destroy();
   }
@@ -43,7 +43,7 @@ async function dropTempDatabase(name: string): Promise<void> {
         where datname = $1 and pid <> pg_backend_pid()`,
       [name],
     );
-    await queryRows(admin, `drop database if exists "${name}"`);
+    await admin.query<unknown>(`drop database if exists "${name}"`);
   } finally {
     await admin.destroy();
   }
@@ -106,24 +106,21 @@ async function seedDuplicatePair(
   const adminId = randomUUID();
   const institutionId = randomUUID();
   const agentId = "00000000-0000-4000-8000-000000000001";
-  await queryRows(dataSource, `insert into auth.users (id, email) values ($1, $2)`, [
+  await dataSource.query<unknown>(`insert into auth.users (id, email) values ($1, $2)`, [
     adminId,
     `admin-${adminId}@example.test`,
   ]);
-  await queryRows(
-    dataSource,
+  await dataSource.query<unknown>(
     `insert into public.profiles (id, email, display_name, global_role)
      values ($1, $2, 'Platform Admin', 'platform_admin')`,
     [adminId, `admin-${adminId}@example.test`],
   );
-  await queryRows(
-    dataSource,
+  await dataSource.query<unknown>(
     `insert into public.institutions (id, name, slug, created_by)
      values ($1, 'Dukcapil', 'dukcapil', $2)`,
     [institutionId, adminId],
   );
-  await queryRows(
-    dataSource,
+  await dataSource.query<unknown>(
     `insert into public.agents (id, name, instructions, created_by)
      values ($1, 'GovAgent', 'Bantu warga.', $2)`,
     [agentId, adminId],
@@ -207,16 +204,14 @@ async function seedDuplicatePair(
   const conversationId = randomUUID();
   const sourceOnlyConversationId = randomUUID();
   for (const id of [conversationId, sourceOnlyConversationId]) {
-    await queryRows(
-      dataSource,
+    await dataSource.query<unknown>(
       `insert into public.agent_conversations
          (id, binding_hash, institution_id, agent_id, public_state, expires_at)
        values ($1, $2, $3, $4, 'active', now() + interval '1 day')`,
       [id, randomUUID().replace(/-/g, "").repeat(2), institutionId, agentId],
     );
   }
-  await queryRows(
-    dataSource,
+  await dataSource.query<unknown>(
     `insert into public.agent_service_sessions (
        conversation_id, active_skill_id, active_revision_id, active_connection_id,
        active_skill_name, active_institution_name, active_skill_revision,
@@ -224,8 +219,7 @@ async function seedDuplicatePair(
      ) values ($1, $2, $2, $3, 'Status Pengajuan Dukcapil', 'Dukcapil', $4, $5, 3)`,
     [conversationId, sourceSkillId, sourceId, sourceRevision, sourceDigest],
   );
-  await queryRows(
-    dataSource,
+  await dataSource.query<unknown>(
     `insert into public.agent_service_candidates
        (conversation_id, skill_id, connection_id, first_served_at, last_served_at)
      values
@@ -233,8 +227,7 @@ async function seedDuplicatePair(
        ($4, $2, $3, '2026-01-02T03:00:00Z', '2026-01-02T04:00:00Z')`,
     [conversationId, sourceSkillId, sourceId, sourceOnlyConversationId],
   );
-  await queryRows(
-    dataSource,
+  await dataSource.query<unknown>(
     `insert into public.agent_service_candidates
        (conversation_id, skill_id, connection_id, first_served_at, last_served_at)
      values ($1, $2, $3, '2025-12-31T23:00:00Z', '2026-01-01T01:30:00Z')`,
@@ -294,18 +287,16 @@ describe.skipIf(!baseUrl)("MCP endpoint consolidation migration", () => {
       await withDataSource(created.url, async (ds) => {
         const adminId = randomUUID();
         const institutionId = randomUUID();
-        await queryRows(ds, `insert into auth.users (id, email) values ($1, $2)`, [
+        await ds.query<unknown>(`insert into auth.users (id, email) values ($1, $2)`, [
           adminId,
           `single-${adminId}@example.test`,
         ]);
-        await queryRows(
-          ds,
+        await ds.query<unknown>(
           `insert into public.profiles (id, email, display_name, global_role)
              values ($1, $2, 'Platform Admin', 'platform_admin')`,
           [adminId, `single-${adminId}@example.test`],
         );
-        await queryRows(
-          ds,
+        await ds.query<unknown>(
           `insert into public.institutions (id, name, slug, created_by)
              values ($1, 'Dukcapil', 'dukcapil', $2)`,
           [institutionId, adminId],
@@ -568,9 +559,7 @@ describe.skipIf(!baseUrl)("MCP endpoint consolidation migration", () => {
       let seeded: Awaited<ReturnType<typeof seedDuplicatePair>>;
       await withDataSource(created.url, async (ds) => {
         seeded = await seedDuplicatePair(ds);
-        await queryRows(
-          ds,
-          `
+        await ds.query<unknown>(`
             create or replace function public._test_fail_source_delete()
             returns trigger language plpgsql as $$
             begin
@@ -583,8 +572,7 @@ describe.skipIf(!baseUrl)("MCP endpoint consolidation migration", () => {
             create trigger _test_fail_source_delete
               before delete on public.mcp_connections
               for each row execute function public._test_fail_source_delete();
-          `,
-        );
+          `);
       });
       await expect(runMigrationsOn(created.url)).rejects.toThrow(/TEST_FAIL_AFTER_SESSION_MOVE/);
       await withDataSource(created.url, async (ds) => {
@@ -663,18 +651,16 @@ describe.skipIf(!baseUrl)("MCP canonical endpoint rule", () => {
 
         const adminId = randomUUID();
         const institutionId = randomUUID();
-        await queryRows(ds, `insert into auth.users (id, email) values ($1, $2)`, [
+        await ds.query<unknown>(`insert into auth.users (id, email) values ($1, $2)`, [
           adminId,
           `rule-${adminId}@example.test`,
         ]);
-        await queryRows(
-          ds,
+        await ds.query<unknown>(
           `insert into public.profiles (id, email, display_name, global_role)
              values ($1, $2, 'Platform Admin', 'platform_admin')`,
           [adminId, `rule-${adminId}@example.test`],
         );
-        await queryRows(
-          ds,
+        await ds.query<unknown>(
           `insert into public.institutions (id, name, slug, created_by)
              values ($1, 'Dukcapil', 'dukcapil', $2)`,
           [institutionId, adminId],
@@ -690,8 +676,7 @@ describe.skipIf(!baseUrl)("MCP canonical endpoint rule", () => {
         );
         const firstId = textOf(createdConn[0]?.["id"]);
 
-        await queryRows(
-          ds,
+        await ds.query<unknown>(
           `update public.mcp_connections
                 set endpoint_identity = 'https://spoofed.example.test/other'
               where id = $1`,
@@ -793,7 +778,9 @@ function requiredRow(row: Record<string, unknown> | undefined): Record<string, u
 }
 
 function dateOf(value: unknown): Date {
-  return new Date(textOf(value));
+  const date = value instanceof Date ? value : new Date(textOf(value));
+  if (!Number.isFinite(date.getTime())) throw new Error("Tanggal tidak valid");
+  return date;
 }
 
 function numberOf(value: unknown): number {

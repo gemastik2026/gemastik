@@ -2,7 +2,6 @@ import io
 import zipfile
 from pathlib import Path
 
-
 FIXTURES = Path(__file__).resolve().parent / "generated"
 
 
@@ -13,7 +12,7 @@ def write(name: str, body: bytes) -> Path:
     return path
 
 
-def generate():
+def generate() -> None:
     from pypdf import PdfWriter
 
     pdf = PdfWriter()

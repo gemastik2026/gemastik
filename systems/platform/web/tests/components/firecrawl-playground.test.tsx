@@ -335,7 +335,9 @@ describe("useScrapeJobPolling", () => {
 
   it("polls the same-origin job detail endpoint", async () => {
     vi.useFakeTimers();
-    const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
+    const fetchJob = vi
+      .fn<() => Promise<ScrapeJobDetailView>>()
+      .mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
     stubFetch((url: string) =>
       Promise.resolve().then(() => {
         expect(url).toBe("/api/workspaces/ppid/scrape-jobs/job-1");
@@ -425,7 +427,9 @@ describe("useScrapeJobPolling", () => {
   it("pauses polling while the document is hidden and resumes on visibility", async () => {
     vi.useFakeTimers();
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-    const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
+    const fetchJob = vi
+      .fn<() => Promise<ScrapeJobDetailView>>()
+      .mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
     stubFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) }));
     renderHook(() =>
       useScrapeJobPolling({
@@ -448,7 +452,9 @@ describe("useScrapeJobPolling", () => {
 
   it("stops polling when the job reaches a terminal state", async () => {
     vi.useFakeTimers();
-    const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "needs_review", updatedAt: "t2" }));
+    const fetchJob = vi
+      .fn<() => Promise<ScrapeJobDetailView>>()
+      .mockResolvedValue(makeJob({ state: "needs_review", updatedAt: "t2" }));
     stubFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) }));
     renderHook(() =>
       useScrapeJobPolling({

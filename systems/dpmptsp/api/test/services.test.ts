@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseStoredDocuments } from "../src/applications/applications.service";
 import {
   INTEGRATION,
   arrayOf,
@@ -89,5 +90,39 @@ describe("DPMPTSP service catalog", () => {
       .set({ ...INTEGRATION, "Idempotency-Key": "unknown-service-0001" })
       .send({ payload: {}, documents: [] });
     expect(submission.status).toBe(404);
+  });
+});
+
+describe("DPMPTSP stored document parsing", () => {
+  const currentDocument = {
+    field_key: "research_letter",
+    filename: "surat-penelitian.pdf",
+    mime_type: "application/pdf",
+    size_bytes: 1200,
+    document_id: "document-current",
+    storage_key: "application/document-current",
+    sha256: "b".repeat(64),
+  };
+  const legacyDocument = {
+    field_key: "identity",
+    filename: "ktp-lama.pdf",
+    mime_type: "application/pdf",
+    size_bytes: 800,
+  };
+
+  it("keeps valid current and legacy documents in a mixed stored list", () => {
+    const raw = JSON.stringify([
+      currentDocument,
+      { field_key: "rusak", size_bytes: "besar" },
+      legacyDocument,
+      null,
+    ]);
+
+    expect(parseStoredDocuments(raw)).toEqual([currentDocument, legacyDocument]);
+  });
+
+  it("returns an empty list for malformed or non-array stored documents", () => {
+    expect(parseStoredDocuments("not-json")).toEqual([]);
+    expect(parseStoredDocuments(JSON.stringify({ field_key: "research_letter" }))).toEqual([]);
   });
 });

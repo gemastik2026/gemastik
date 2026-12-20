@@ -1,10 +1,13 @@
 import asyncio
+import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
 import asyncpg
 
 Workload = str
+logger = logging.getLogger("uvicorn.error")
 
 
 class PostgresModelLeaseCoordinator:
@@ -71,12 +74,12 @@ class PostgresModelLeaseCoordinator:
                     if not ok:
                         raise RuntimeError("LEASE_RENEWAL_FAILED")
         except asyncio.CancelledError:
-            pass
-        except Exception:
-            pass
+            return
+        except (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, RuntimeError) as error:
+            logger.debug("model_lease_renewal_stopped: %s", type(error).__name__)
 
     @asynccontextmanager
-    async def acquire(self, workload: Workload, owner_id: UUID):
+    async def acquire(self, workload: Workload, owner_id: UUID) -> AsyncIterator[None]:
         task: asyncio.Task | None = None
         try:
             await self.register_waiter(workload, owner_id)
@@ -91,7 +94,14 @@ class PostgresModelLeaseCoordinator:
                 task.cancel()
                 try:
                     await task
-                except (asyncio.CancelledError, Exception):
-                    pass
+                except asyncio.CancelledError:
+                    logger.debug("model_lease_renewal_cancelled")
+                except (
+                    asyncpg.PostgresError,
+                    asyncpg.InterfaceError,
+                    OSError,
+                    RuntimeError,
+                ) as error:
+                    logger.debug("model_lease_renewal_cleanup_failed: %s", type(error).__name__)
                 self._renewal_tasks.pop(owner_id, None)
             await self.release(owner_id)

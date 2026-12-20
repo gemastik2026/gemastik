@@ -828,7 +828,7 @@ begin
      and source.knowledge_space_id = job.knowledge_space_id
     join public.knowledge_spaces space
       on space.id = job.knowledge_space_id
-    left join public.institutions as institution
+    left join public.institutions institution
       on institution.id = space.institution_id
     where job.status = 'processing'
       and (job.lease_expires_at is null or job.lease_expires_at <= now())
@@ -868,7 +868,7 @@ begin
    and source.knowledge_space_id = job.knowledge_space_id
   join public.knowledge_spaces space
     on space.id = job.knowledge_space_id
-  left join public.institutions as institution
+  left join public.institutions institution
     on institution.id = space.institution_id
   where job.available_at <= now()
     and (
@@ -1056,8 +1056,8 @@ declare
   connection_row public.mcp_connections%rowtype;
 begin
   select c.* into connection_row
-  from public.mcp_connections as c
-  join public.mcp_tools as t on t.connection_id = c.id
+  from public.mcp_connections c
+  join public.mcp_tools t on t.connection_id = c.id
   where t.id = p_target_tool_id;
   if connection_row.id is null then
     raise exception 'MCP_TOOL_NOT_FOUND';
@@ -2871,12 +2871,13 @@ CREATE FUNCTION public.delete_mcp_connection(p_actor_id uuid, p_connection_id uu
 declare
   connection_row public.mcp_connections%rowtype;
 begin
-  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections
+  where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
   );
-  delete from public.mcp_connections as where id = p_connection_id;
+  delete from public.mcp_connections where id = p_connection_id;
   perform private.append_resource_audit(
     p_actor_id, private.owner_actor_kind(p_actor_id, connection_row.owner_scope),
     'mcp.connection_deleted', connection_row.owner_scope, connection_row.institution_id,
@@ -3707,7 +3708,7 @@ begin
   if old.slug::text is distinct from new.slug::text then
     update public.mcp_tools tool
     set qualified_name = new.slug::text || '/' || tool.name
-    from public.mcp_connections as connection
+    from public.mcp_connections connection
     where connection.id = tool.connection_id
       and connection.institution_id = new.id;
   end if;
@@ -3724,7 +3725,8 @@ CREATE FUNCTION public.record_mcp_health(p_actor_id uuid, p_connection_id uuid, 
 declare
   connection_row public.mcp_connections%rowtype;
 begin
-  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections
+  where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
@@ -4027,13 +4029,14 @@ begin
      or jsonb_array_length(p_tools) > 100 then
     raise exception 'MCP_DISCOVERY_PAYLOAD_INVALID';
   end if;
-  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections
+  where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
   );
   prefix := case when connection_row.owner_scope = 'platform' then 'platform'
-    else (select i.slug::text from public.institutions as i where i.id = connection_row.institution_id) end;
+    else (select i.slug::text from public.institutions i where i.id = connection_row.institution_id) end;
   next_revision := connection_row.discovery_revision + 1;
   update public.mcp_tools set is_active = false where connection_id = p_connection_id;
   insert into public.mcp_tools (
@@ -4893,7 +4896,7 @@ begin
   if not exists (
     select 1
     from public.institution_members membership
-    join public.institutions as institution on institution.id = membership.institution_id
+    join public.institutions institution on institution.id = membership.institution_id
     join public.profiles actor on actor.id = membership.user_id
     where membership.institution_id = target_institution_id
       and membership.user_id = actor_id
@@ -5365,8 +5368,8 @@ declare
   connection_row public.mcp_connections%rowtype;
 begin
   select c.* into connection_row
-  from public.mcp_connections as c
-  join public.mcp_tools as t on t.connection_id = c.id
+  from public.mcp_connections c
+  join public.mcp_tools t on t.connection_id = c.id
   where c.id = p_connection_id and t.id = p_tool_id for update of c;
   if connection_row.id is null then raise exception 'MCP_TOOL_NOT_FOUND'; end if;
   perform private.assert_management_target(
@@ -5566,7 +5569,8 @@ declare
   connection_row public.mcp_connections%rowtype;
   owner_scope public.skill_owner_scope;
 begin
-  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections
+  where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
@@ -7447,7 +7451,7 @@ begin
         and exists (
           select 1
           from public.institution_members m
-          join public.institutions as i on i.id = m.institution_id
+          join public.institutions i on i.id = m.institution_id
           join public.profiles p on p.id = m.user_id
           where m.user_id = p_actor_id
             and m.institution_id = p_institution_id
@@ -7534,7 +7538,7 @@ begin
       select 1
       from public.profiles p
       join public.institution_members m on m.user_id = p.id
-      join public.institutions as i on i.id = m.institution_id
+      join public.institutions i on i.id = m.institution_id
       where p.id = actor_id
         and p.disabled_at is null
         and m.institution_id = context_institution_id
@@ -7603,7 +7607,7 @@ begin
   elsif p_owner_scope = 'institution' then
     if p_institution_id is null or not exists (
       select 1
-      from public.institutions as i
+      from public.institutions i
       join public.profiles p on p.id = p_actor_id
       where i.id = p_institution_id
         and i.status = 'active'::public.institution_status
@@ -7648,7 +7652,7 @@ begin
   elsif p_institution_id is null or not exists (
     select 1
     from public.institution_members member
-    join public.institutions as institution
+    join public.institutions institution
       on institution.id = member.institution_id
     join public.profiles profile
       on profile.id = member.user_id
@@ -7706,7 +7710,7 @@ begin
   elsif p_institution_id is null or not exists (
     select 1
     from public.institution_members member
-    join public.institutions as institution on institution.id = member.institution_id
+    join public.institutions institution on institution.id = member.institution_id
     join public.profiles profile on profile.id = member.user_id
     where member.user_id = p_actor_id
       and member.institution_id = p_institution_id
@@ -7934,7 +7938,7 @@ CREATE FUNCTION private.is_active_institution_member(target_institution_id uuid)
   select exists (
     select 1
     from public.institution_members m
-    join public.institutions as i on i.id = m.institution_id
+    join public.institutions i on i.id = m.institution_id
     join public.profiles p on p.id = m.user_id
     where m.institution_id = target_institution_id
       and m.user_id = (select auth.uid())
@@ -7991,7 +7995,7 @@ CREATE FUNCTION private.owner_actor_kind(p_actor_id uuid, p_owner_scope public.s
     when exists (
       select 1
       from public.institution_members m
-      join public.institutions as i on i.id = m.institution_id
+      join public.institutions i on i.id = m.institution_id
       join public.profiles p on p.id = m.user_id
       where m.user_id = p_actor_id
         and m.role = 'institution_admin'
@@ -8249,7 +8253,7 @@ begin
        or p_context_institution_slug is null
        or not exists (
          select 1
-         from public.institutions as i
+         from public.institutions i
          where i.id = p_context_institution_id
            and i.status = 'active'::public.institution_status
            and i.slug::text = p_context_institution_slug
@@ -8278,7 +8282,7 @@ begin
        select 1
        from public.profiles p
        join public.institution_members m on m.user_id = p.id
-       join public.institutions as i on i.id = m.institution_id
+       join public.institutions i on i.id = m.institution_id
        where p.id = p_actor_id
          and p.disabled_at is null
          and m.institution_id = p_context_institution_id
@@ -9311,13 +9315,13 @@ ALTER TABLE public.mcp_tools ENABLE ROW LEVEL SECURITY;
 
 
 CREATE POLICY mcp_tools_institution_select ON public.mcp_tools FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
-   FROM public.mcp_connections as connection
+   FROM public.mcp_connections connection
   WHERE ((connection.id = mcp_tools.connection_id) AND (connection.owner_scope = 'institution'::public.skill_owner_scope) AND (connection.institution_id IS NOT NULL) AND private.is_active_institution_member(connection.institution_id)))));
 
 
 
 CREATE POLICY mcp_tools_platform_select ON public.mcp_tools FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
-   FROM public.mcp_connections as connection
+   FROM public.mcp_connections connection
   WHERE ((connection.id = mcp_tools.connection_id) AND (connection.owner_scope = 'platform'::public.skill_owner_scope) AND private.rls_is_platform_admin()))));
 
 
