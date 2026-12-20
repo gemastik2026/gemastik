@@ -4,9 +4,9 @@ import { toGovAgentStreamToolName } from "./tool-names";
 
 function toolNameOf(item: unknown): string | null {
   if (!item || typeof item !== "object") return null;
-  const rawItem = (item as { rawItem?: unknown | undefined }).rawItem;
+  const rawItem = (item as { rawItem?: unknown }).rawItem;
   if (!rawItem || typeof rawItem !== "object") return null;
-  const name = (rawItem as { name?: unknown | undefined }).name;
+  const name = (rawItem as { name?: unknown }).name;
   return typeof name === "string" ? name : null;
 }
 
@@ -15,7 +15,7 @@ export function mapSdkStreamEvent(
   options: { submitToolNames?: ReadonlySet<string> | undefined } = {},
 ): StreamEvent[] {
   if (event.type === "raw_model_stream_event") {
-    const data = event.data as { type?: string | undefined; delta?: unknown | undefined };
+    const data = event.data as { type?: string | undefined; delta?: unknown };
     if (
       (data.type === "output_text_delta" || data.type === "response.output_text.delta") &&
       typeof data.delta === "string" &&
@@ -29,7 +29,7 @@ export function mapSdkStreamEvent(
   if (event.type === "run_item_stream_event") {
     const itemEvent = event as RunStreamEvent & {
       name?: string | undefined;
-      item?: unknown | undefined;
+      item?: unknown;
     };
     const name = toolNameOf(itemEvent.item);
     if (!name) return [];

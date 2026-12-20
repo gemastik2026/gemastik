@@ -28,7 +28,7 @@ export class InstitutionApiClient implements InstitutionClient {
   async #request<T>(options: {
     method: "GET" | "POST";
     path: string;
-    body?: unknown | undefined;
+    body?: unknown;
     idempotencyKey?: string | undefined;
     signal: AbortSignal;
     mutation?: boolean | undefined;
@@ -94,7 +94,7 @@ export class InstitutionApiClient implements InstitutionClient {
   #map(status: number, data: unknown) {
     const detail =
       data && typeof data === "object" && "detail" in data
-        ? (data as { detail?: unknown | undefined }).detail
+        ? (data as { detail?: unknown }).detail
         : undefined;
     if (status === 401)
       return new InstitutionMcpError(

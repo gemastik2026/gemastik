@@ -43,7 +43,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
   if (!text) throw new Error(`Tool ${name} returned no text envelope`);
   return JSON.parse(text) as {
     success: boolean;
-    data?: unknown | undefined;
+    data?: unknown;
     error?: { code: string; message: string; retryable: boolean } | undefined;
   };
 }

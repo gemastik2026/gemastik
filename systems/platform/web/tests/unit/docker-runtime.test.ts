@@ -15,7 +15,7 @@ const compose = YAML.parse(composeSource) as {
       cap_drop?: string[] | undefined;
       volumes?: string[] | undefined;
       environment?: Record<string, unknown> | undefined;
-      networks?: unknown | undefined;
+      networks?: unknown;
     }
   >;
 };

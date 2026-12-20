@@ -28,9 +28,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     const candidate = error as {
-      status?: unknown | undefined;
-      statusCode?: unknown | undefined;
-      message?: unknown | undefined;
+      status?: unknown;
+      statusCode?: unknown;
+      message?: unknown;
     };
     const status =
       typeof candidate.status === "number"

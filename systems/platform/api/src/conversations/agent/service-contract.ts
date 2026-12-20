@@ -313,10 +313,10 @@ export function draftInputSchema(input: {
   draftShape: "flat" | "payload_documents";
 }): Record<string, unknown> {
   const schema = structuredClone(input.inputSchema) as {
-    type?: unknown | undefined;
+    type?: unknown;
     properties?: Record<string, unknown> | undefined;
-    required?: unknown | undefined;
-    additionalProperties?: unknown | undefined;
+    required?: unknown;
+    additionalProperties?: unknown;
     [key: string]: unknown;
   };
   if (!schema.properties || typeof schema.properties !== "object") {

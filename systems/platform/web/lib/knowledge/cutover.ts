@@ -68,7 +68,7 @@ function phaseFailureDetail(cause: unknown): string {
   if (typeof cause === "string") return cause;
   if (typeof cause !== "object" || cause === null) return "";
 
-  const structured = cause as { code?: unknown | undefined; message?: unknown | undefined };
+  const structured = cause as { code?: unknown; message?: unknown };
   const code = typeof structured.code === "string" ? structured.code : "";
   const message = typeof structured.message === "string" ? structured.message : "";
   return [code, message].filter(Boolean).join(":");

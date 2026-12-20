@@ -18,7 +18,7 @@ const failureReasons: Record<string, string> = {
 
 function healthReason(metadata: unknown) {
   if (metadata && typeof metadata === "object") {
-    const record = metadata as { error?: unknown | undefined; code?: unknown | undefined };
+    const record = metadata as { error?: unknown; code?: unknown };
     if (typeof record.error === "string" && record.error) return record.error;
     if (typeof record.code === "string" && record.code) {
       return failureReasons[record.code] ?? `Kegagalan MCP (${record.code}).`;

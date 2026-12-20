@@ -86,7 +86,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
     const status =
       typeof error === "object" && error !== null && "status" in error
-        ? Number((error as { status?: unknown | undefined }).status)
+        ? Number((error as { status?: unknown }).status)
         : NaN;
     if (status === 400) {
       response.status(422).json({ detail: "Invalid request body" });
