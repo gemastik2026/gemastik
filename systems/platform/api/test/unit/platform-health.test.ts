@@ -30,10 +30,10 @@ const institutionAdmin: UserActor = {
 };
 
 function controller() {
-  const query = vi.fn((sql: string) => {
-    try {
+  const query = vi.fn((sql: string) =>
+    Promise.resolve().then(() => {
       if (sql.includes("from public.knowledge_jobs")) {
-        return Promise.resolve([
+        return [
           {
             status: "completed",
             created_at: new Date("2026-07-19T09:00:00.000Z"),
@@ -42,29 +42,23 @@ function controller() {
             completed_at: new Date("2026-07-19T09:02:00.000Z"),
             lease_expires_at: null,
           },
-        ]);
+        ];
       }
       if (sql.includes("from public.mcp_connections")) {
-        return Promise.resolve([{ status: "healthy", count: 2 }]);
+        return [{ status: "healthy", count: 2 }];
       }
       if (sql.includes("from public.web_scrape_workers")) {
-        return Promise.resolve([{ last_heartbeat_at: new Date("2026-07-19T09:03:00.000Z") }]);
+        return [{ last_heartbeat_at: new Date("2026-07-19T09:03:00.000Z") }];
       }
       if (sql.includes("from public.web_scrape_jobs")) {
-        return Promise.resolve([
+        return [
           { status: "queued", count: 1 },
           { status: "needs_review", count: 3 },
-        ]);
+        ];
       }
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      return [];
+    }),
+  );
   return new PlatformHealthController({ query } as unknown as DataSource);
 }
 

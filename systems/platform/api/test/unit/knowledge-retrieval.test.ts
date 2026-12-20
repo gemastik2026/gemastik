@@ -47,21 +47,21 @@ function configService(overrides: Record<string, unknown> = {}) {
 
 function fakeDataSource() {
   const released: string[] = [];
-  const query = vi.fn((sql: string, params?: unknown[]) => {
-    try {
-      if (sql.includes("ensure_knowledge_space_generation")) return Promise.resolve([{}]);
+  const query = vi.fn((sql: string, params?: unknown[]) =>
+    Promise.resolve().then(() => {
+      if (sql.includes("ensure_knowledge_space_generation")) return [{}];
       if (sql.includes("acquire_knowledge_read_leases")) {
-        return Promise.resolve([
+        return [
           {
             lease_id: "30000000-0000-4000-8000-000000000001",
             knowledge_space_id: SPACE_ID,
             generation_id: GENERATION_ID,
             workspace_key: "a".repeat(64),
           },
-        ]);
+        ];
       }
       if (sql.includes("from public.knowledge_generation_documents")) {
-        return Promise.resolve([
+        return [
           {
             generation_id: GENERATION_ID,
             source_id: SOURCE_ID,
@@ -71,21 +71,15 @@ function fakeDataSource() {
             kind: "text",
             source_url: "https://example.test/dokumen",
           },
-        ]);
+        ];
       }
       if (sql.includes("release_knowledge_read_leases")) {
         released.push(...((params?.[0] as string[] | undefined) ?? []));
-        return Promise.resolve([]);
+        return [];
       }
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      return [];
+    }),
+  );
   return {
     released,
     dataSource: {

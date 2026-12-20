@@ -20,6 +20,7 @@ async function bootstrap() {
       transform: true,
       whitelist: true,
       forbidNonWhitelisted: false,
+      forbidUnknownValues: true,
     }),
   );
   app.useGlobalFilters(new ApiExceptionFilter());

@@ -11,21 +11,14 @@ const nextToken = "b".repeat(32);
 
 function createRuntime(logger = createLogger("error")) {
   return createPpidMcpRuntime({
-    createServer: () => {
-      try {
+    createServer: () =>
+      Promise.resolve().then(() => {
         const server = new McpServer({ name: "security-test", version: "1.0.0" });
         server.registerTool("greet", { description: "A test tool" }, () => ({
           content: [{ type: "text" as const, text: "hello" }],
         }));
-        return Promise.resolve(server);
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    },
+        return server;
+      }),
     readiness: () => Promise.resolve(true),
     accessTokens: [activeToken, nextToken],
     rateLimitPerMinute: 60,
@@ -232,8 +225,8 @@ describe("PPID MCP security boundary", () => {
   });
 
   describe("log safety", () => {
-    it("logs and snapshots contain no NIK or token", () => {
-      try {
+    it("logs and snapshots contain no NIK or token", () =>
+      Promise.resolve().then(() => {
         const logs: string[] = [];
         const logger = createLogger("info");
         const origLog = console.log;
@@ -254,14 +247,7 @@ describe("PPID MCP security boundary", () => {
         } finally {
           console.log = origLog;
         }
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-      return Promise.resolve();
-    });
+        return;
+      }));
   });
 });

@@ -310,10 +310,12 @@ export class InformationRequestsService {
         throw new PpidHttpError(409, "Permohonan sudah selesai diproses");
       }
 
-      return (await manager.getRepository(InformationRequestEntity).findOne({
+      const detail = await manager.getRepository(InformationRequestEntity).findOne({
         where: { id: requestId },
         relations: { berkas: true },
-      })) as InformationRequestEntity;
+      });
+      if (!detail) throw new PpidHttpError(404, "Permohonan tidak ditemukan");
+      return detail;
     });
   }
 
@@ -379,10 +381,12 @@ export class InformationRequestsService {
         throw error;
       }
 
-      return (await manager.getRepository(InformationRequestEntity).findOne({
+      const detail = await manager.getRepository(InformationRequestEntity).findOne({
         where: { id: requestId },
         relations: { berkas: true },
-      })) as InformationRequestEntity;
+      });
+      if (!detail) throw new PpidHttpError(404, "Permohonan tidak ditemukan");
+      return detail;
     });
   }
 
@@ -414,10 +418,12 @@ export class InformationRequestsService {
       request.updated_at = now;
       await repository.save(request);
 
-      return (await manager.getRepository(InformationRequestEntity).findOne({
+      const detail = await manager.getRepository(InformationRequestEntity).findOne({
         where: { id: requestId },
         relations: { berkas: true },
-      })) as InformationRequestEntity;
+      });
+      if (!detail) throw new PpidHttpError(404, "Permohonan tidak ditemukan");
+      return detail;
     });
   }
 

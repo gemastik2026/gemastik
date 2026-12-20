@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
 import { stat } from "node:fs/promises";
 import { HttpException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -58,14 +59,39 @@ export interface AdminApplicationPage {
   page_size: number;
 }
 
+function recordOf(value: unknown): Record<string, unknown> {
+  return z.record(z.string(), z.unknown()).parse(value);
+}
+
+const storedDocumentSchema: z.ZodType<StoredDocument> = z.object({
+  field_key: z.string(),
+  filename: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number(),
+  document_id: z.string().optional(),
+  storage_key: z.string().optional(),
+  sha256: z.string().optional(),
+});
+
+function parseStoredDocuments(raw: string): StoredDocument[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = z.array(storedDocumentSchema).safeParse(parsed);
+    return result.success ? result.data : [];
+  } catch {
+    return [];
+  }
+}
+
 function canonicalJson(value: unknown): string {
   const sortValue = (candidate: unknown): unknown => {
     if (Array.isArray(candidate)) return candidate.map(sortValue);
     if (candidate !== null && typeof candidate === "object") {
+      const record = recordOf(candidate);
       return Object.fromEntries(
-        Object.keys(candidate as Record<string, unknown>)
+        Object.keys(record)
           .sort()
-          .map((key) => [key, sortValue((candidate as Record<string, unknown>)[key])]),
+          .map((key) => [key, sortValue(record[key])]),
       );
     }
     return candidate;
@@ -98,7 +124,7 @@ function parsePayload(json: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(json);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
+      ? recordOf(parsed)
       : {};
   } catch {
     return {};
@@ -138,9 +164,7 @@ function safeApplication(
   };
   if (options.detail) {
     result.payload = payload;
-    result.documents = (
-      JSON.parse(application.documentsJson) as Array<Record<string, unknown>>
-    ).map((document) => ({
+    result.documents = parseStoredDocuments(application.documentsJson).map((document) => ({
       field_key: document["field_key"],
       filename: document["filename"],
       mime_type: document["mime_type"],
@@ -296,8 +320,15 @@ export class ApplicationsService {
     const applications = await this.applications.find();
     const counts = { submitted: 0, under_review: 0, approved: 0, rejected: 0 };
     for (const application of applications) {
-      counts[application.status as keyof typeof counts] =
-        counts[application.status as keyof typeof counts] + 1;
+      const status = application.status;
+      if (
+        status === "submitted" ||
+        status === "under_review" ||
+        status === "approved" ||
+        status === "rejected"
+      ) {
+        counts[status] += 1;
+      }
     }
     return {
       total: applications.length,
@@ -373,12 +404,7 @@ export class ApplicationsService {
       where: { ticketNumber: ticketNumber.trim().toUpperCase() },
     });
     if (!application) throw new HttpException("Berkas tidak ditemukan", 404);
-    let documents: StoredDocument[] = [];
-    try {
-      documents = JSON.parse(application.documentsJson) as StoredDocument[];
-    } catch {
-      documents = [];
-    }
+    const documents = parseStoredDocuments(application.documentsJson);
     const document = documents.find((candidate) => candidate.document_id === documentId);
     if (!document) throw new HttpException("Berkas tidak ditemukan", 404);
     const path = this.documents.resolveDocument(document);

@@ -1030,7 +1030,7 @@ describe("PPID API with real PostgreSQL", () => {
       .expect(200);
     expect(bodyOf(missing)).toEqual({
       items: [],
-      server_now: expect.any(String) as unknown,
+      server_now: expect.any(String) as unknown as unknown,
       page: 1,
       page_size: 1,
       total_items: 0,

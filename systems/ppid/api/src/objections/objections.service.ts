@@ -238,7 +238,8 @@ export class ObjectionsService {
         where: { id: objectionId },
         relations: { berkas_items: true },
       });
-      return detail as ObjectionEntity;
+      if (!detail) throw new PpidHttpError(404, "Keberatan tidak ditemukan");
+      return detail;
     });
   }
 
@@ -273,7 +274,8 @@ export class ObjectionsService {
         where: { id: objectionId },
         relations: { berkas_items: true },
       });
-      return detail as ObjectionEntity;
+      if (!detail) throw new PpidHttpError(404, "Keberatan tidak ditemukan");
+      return detail;
     });
   }
 

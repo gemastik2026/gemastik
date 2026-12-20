@@ -14,7 +14,7 @@ describe("Firecrawl health", () => {
 
     expect(fetchImpl).toHaveBeenCalledWith(
       "http://127.0.0.1:13002/",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
     );
   });
 

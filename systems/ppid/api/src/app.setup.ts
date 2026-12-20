@@ -24,6 +24,7 @@ export async function configureApp(app: INestApplication): Promise<void> {
       transform: true,
       whitelist: true,
       forbidNonWhitelisted: false,
+      forbidUnknownValues: true,
       exceptionFactory: (errors) => {
         const messages = errors.flatMap((error) =>
           Object.values(error.constraints ?? {}).map((message) => ({

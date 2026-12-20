@@ -2,6 +2,7 @@ import { Router, json } from "express";
 import { type McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import type { Logger } from "./log.js";
 
 type Session = {
@@ -22,6 +23,12 @@ export type McpHttpHandler = {
   sessionCount(): number;
 };
 
+function headerValue(value: string | string[] | undefined): string | undefined {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
+}
+
 export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHandler {
   const sessions = new Map<string, Session>();
   const router = Router();
@@ -30,7 +37,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
   router.use(json({ limit: "24mb" }));
 
   router.post("/", async (req, res) => {
-    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(req.headers["mcp-session-id"]);
 
     if (sessionId) {
       const stored = sessions.get(sessionId);
@@ -52,11 +59,16 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
       return;
     }
 
-    const body = req.body as Record<string, unknown> | undefined;
-    if (!body || body["jsonrpc"] !== "2.0" || body["method"] !== "initialize") {
+    const parsedBody = z.record(z.string(), z.unknown()).safeParse(req.body);
+    if (
+      !parsedBody.success ||
+      parsedBody.data["jsonrpc"] !== "2.0" ||
+      parsedBody.data["method"] !== "initialize"
+    ) {
       res.status(400).json({ error: "First request must be initialize" });
       return;
     }
+    const body = parsedBody.data;
 
     if (!accepting) {
       res.status(503).json({ error: "Service shutting down" });
@@ -112,7 +124,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
   });
 
   router.get("/", async (req, res) => {
-    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(req.headers["mcp-session-id"]);
     if (!sessionId) {
       res.status(404).json({ error: "Session not found" });
       return;
@@ -136,7 +148,7 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
   });
 
   router.delete("/", async (req, res) => {
-    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(req.headers["mcp-session-id"]);
     if (!sessionId) {
       res.status(404).json({ error: "Session not found" });
       return;
