@@ -59,11 +59,11 @@ function createService(input: {
       active: null,
       pendingOffer: input.pendingOffer
         ? {
-            offerId: input.pendingOffer.offerId,
+            offerId: input.pendingOffer["offerId"],
             skillId: serviceId,
             revisionId: "revision",
             connectionId: "connection",
-            serviceName: input.pendingOffer.serviceName,
+            serviceName: input.pendingOffer["serviceName"],
             connectionName: "Koneksi",
             institution: "Instansi",
             summary: "Ringkasan",

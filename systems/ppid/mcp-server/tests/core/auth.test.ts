@@ -35,7 +35,7 @@ it.each([activeToken, nextToken])("accepts configured overlap token", (candidate
   const { req, res, next, locals } = request(`Bearer ${candidate}`);
   createAuthMiddleware([activeToken, nextToken])(req, res, next);
   expect(next).toHaveBeenCalledOnce();
-  expect(locals().credentialId).toMatch(/^[a-f0-9]{16}$/);
+  expect(locals()["credentialId"]).toMatch(/^[a-f0-9]{16}$/);
 });
 
 it.each([undefined, "Basic abc", `Bearer ${"z".repeat(32)}`])(

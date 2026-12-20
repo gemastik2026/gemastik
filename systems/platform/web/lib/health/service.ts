@@ -182,7 +182,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
       : null;
 
     const knowledgeAvailable = diagnosticsValue.knowledgeWorker.available;
-    const pending = knowledgeValue?.counts.pending ?? 0;
+    const pending = knowledgeValue?.counts["pending"] ?? 0;
     const pendingActivity = knowledgeValue?.oldestPendingActivityAt ?? knowledgeValue?.lastJobAt;
     const pendingAge = pendingActivity
       ? checkedAt.getTime() - new Date(pendingActivity).getTime()
@@ -226,7 +226,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
       mcp: {
         status: !diagnosticsValue.mcp.available
           ? "unknown"
-          : mcpCounts.unhealthy > 0
+          : mcpCounts["unhealthy"] > 0
             ? "degraded"
             : Object.keys(mcpCounts).length
               ? "healthy"
@@ -337,9 +337,9 @@ export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthS
       status: health.mcp.status === "healthy" ? "healthy" : "degraded",
       detail:
         health.mcp.status === "healthy"
-          ? `${String(health.mcp.counts.healthy)} sehat`
+          ? `${String(health.mcp.counts["healthy"])} sehat`
           : health.mcp.status === "degraded"
-            ? `${String(health.mcp.counts.unhealthy)} tidak sehat`
+            ? `${String(health.mcp.counts["unhealthy"])} tidak sehat`
             : "Belum ada data koneksi",
     },
     {

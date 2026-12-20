@@ -48,18 +48,18 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
       if (typeof body === "object") {
         const record = body as Record<string, unknown>;
-        if (record.detail !== undefined) {
-          response.status(status).json({ detail: record.detail });
+        if (record["detail"] !== undefined) {
+          response.status(status).json({ detail: record["detail"] });
           return;
         }
-        if (Array.isArray(record.message)) {
+        if (Array.isArray(record["message"])) {
           response.status(status).json({
-            detail: record.message.map((message) => ({ msg: String(message) })),
+            detail: record["message"].map((message) => ({ msg: String(message) })),
           });
           return;
         }
-        if (typeof record.message === "string") {
-          response.status(status).json({ detail: record.message });
+        if (typeof record["message"] === "string") {
+          response.status(status).json({ detail: record["message"] });
           return;
         }
       }

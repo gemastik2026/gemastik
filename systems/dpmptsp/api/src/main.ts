@@ -12,7 +12,7 @@ async function bootstrap() {
   configureApp(app);
   app.enableShutdownHooks();
 
-  const port = Number(process.env.PORT ?? process.env.DPMPTSP_API_PORT ?? 8000);
+  const port = Number(process.env["PORT"] ?? process.env["DPMPTSP_API_PORT"] ?? 8000);
   await app.listen(port, "0.0.0.0");
   process.stdout.write(`DPMPTSP API listening on port ${String(port)}\n`);
 }

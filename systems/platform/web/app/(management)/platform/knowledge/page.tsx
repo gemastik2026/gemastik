@@ -71,13 +71,13 @@ export default async function PlatformKnowledgePage({
   const context = createPlatformKnowledgeContext(actor);
   const management = context.management;
   const raw = await searchParams;
-  const ownerFilter = parseKnowledgeOwnerFilter(raw.owner);
+  const ownerFilter = parseKnowledgeOwnerFilter(raw["owner"]);
   const query = parseKnowledgeCollectionQuery(raw);
   query.page = query.page ?? 1;
   query.cursor = null;
   query.pageSize = PLATFORM_PAGE_SIZE;
   query.limit = PLATFORM_PAGE_SIZE;
-  const intakePage = parsePageParam(raw.intakePage);
+  const intakePage = parsePageParam(raw["intakePage"]);
   const routeContext = createPlatformKnowledgeRouteContext();
 
   const [intake, page, ownerOptions] = await Promise.all([

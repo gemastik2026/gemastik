@@ -46,7 +46,7 @@ export default async function PlatformMcpConnectionPage({
   const [{ connectionId }, raw] = await Promise.all([params, searchParams]);
   const management = await requirePlatformManagementContext();
   if (!z.uuid().safeParse(connectionId).success) notFound();
-  const detail = await getDetail(management, connectionId, { page: parsePageParam(raw.page) });
+  const detail = await getDetail(management, connectionId, { page: parsePageParam(raw["page"]) });
   if (!detail) notFound();
   const { connection, tools } = detail;
   const toolsPage = detail.toolsPage ?? {

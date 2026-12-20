@@ -102,8 +102,8 @@ export class ReadAppMcpController {
   private async handle(request: Request, response: Response): Promise<void> {
     const value = (input: string | string[]): string =>
       decodeURIComponent(Array.isArray(input) ? (input[0] ?? "") : input);
-    const conversationId = value(request.params.conversationId);
-    const openerTool = value(request.params.openerTool);
+    const conversationId = value(request.params["conversationId"]);
+    const openerTool = value(request.params["openerTool"]);
     const bindingHash = this.binding(request);
     const description = await this.app.describe({ conversationId, bindingHash, openerTool });
     const server = createReadAppMcpServer({

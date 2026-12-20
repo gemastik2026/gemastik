@@ -24,18 +24,18 @@ export interface TestApp {
 }
 
 export function applyEnvironment(databaseUrl: string, documentDir: string): void {
-  process.env.DUKCAPIL_DATABASE_URL = databaseUrl;
-  process.env.DUKCAPIL_INTEGRATION_TOKEN = INTEGRATION_TOKEN;
-  process.env.DUKCAPIL_ADMIN_USERNAME = ADMIN_USERNAME;
-  process.env.DUKCAPIL_ADMIN_PASSWORD = ADMIN_PASSWORD;
-  process.env.DUKCAPIL_SESSION_SECRET = SESSION_SECRET;
-  process.env.DUKCAPIL_SESSION_EXPIRE_MINUTES = "480";
-  process.env.DUKCAPIL_COOKIE_SECURE = "false";
-  process.env.DUKCAPIL_COOKIE_SAMESITE = "strict";
-  process.env.DUKCAPIL_ADMIN_ORIGINS = ADMIN_ORIGIN;
-  process.env.DUKCAPIL_DOCUMENT_STORAGE_DIR = documentDir;
-  process.env.DUKCAPIL_LOGIN_RATE_LIMIT_PER_MINUTE = "10";
-  delete process.env.DATABASE_URL;
+  process.env["DUKCAPIL_DATABASE_URL"] = databaseUrl;
+  process.env["DUKCAPIL_INTEGRATION_TOKEN"] = INTEGRATION_TOKEN;
+  process.env["DUKCAPIL_ADMIN_USERNAME"] = ADMIN_USERNAME;
+  process.env["DUKCAPIL_ADMIN_PASSWORD"] = ADMIN_PASSWORD;
+  process.env["DUKCAPIL_SESSION_SECRET"] = SESSION_SECRET;
+  process.env["DUKCAPIL_SESSION_EXPIRE_MINUTES"] = "480";
+  process.env["DUKCAPIL_COOKIE_SECURE"] = "false";
+  process.env["DUKCAPIL_COOKIE_SAMESITE"] = "strict";
+  process.env["DUKCAPIL_ADMIN_ORIGINS"] = ADMIN_ORIGIN;
+  process.env["DUKCAPIL_DOCUMENT_STORAGE_DIR"] = documentDir;
+  process.env["DUKCAPIL_LOGIN_RATE_LIMIT_PER_MINUTE"] = "10";
+  delete process.env["DATABASE_URL"];
 }
 
 export async function createTestApp(

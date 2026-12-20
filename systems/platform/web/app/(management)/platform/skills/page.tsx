@@ -20,16 +20,16 @@ export default async function PlatformSkillsPage({
 }) {
   const management = await requirePlatformManagementContext();
   const raw = await searchParams;
-  const ownerFilter = parseResourceOwnerFilter(raw.owner);
+  const ownerFilter = parseResourceOwnerFilter(raw["owner"]);
   const ownerFilterValue =
     ownerFilter.kind === "all"
       ? undefined
       : ownerFilter.kind === "platform"
         ? "platform"
         : ownerFilter.institutionId;
-  const search = readSearchParam(raw.search)?.slice(0, 120);
-  const status = parseCatalogStatus(raw.status);
-  const page = parsePageParam(raw.page);
+  const search = readSearchParam(raw["search"])?.slice(0, 120);
+  const status = parseCatalogStatus(raw["status"]);
+  const page = parsePageParam(raw["page"]);
 
   const [catalog, ownerOptions] = await Promise.all([
     getMcpCatalogPage({

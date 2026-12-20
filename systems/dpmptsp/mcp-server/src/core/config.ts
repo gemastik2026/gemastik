@@ -36,24 +36,25 @@ export function loadConfig(
   env: Record<string, string | undefined> = process.env,
 ): InstitutionMcpConfig {
   const parsed = schema.parse({
-    port: env.DPMPTSP_MCP_PORT ? Number(env.DPMPTSP_MCP_PORT) : undefined,
-    requestTimeoutMs: env.DPMPTSP_MCP_REQUEST_TIMEOUT_MS
-      ? Number(env.DPMPTSP_MCP_REQUEST_TIMEOUT_MS)
+    port: env["DPMPTSP_MCP_PORT"] ? Number(env["DPMPTSP_MCP_PORT"]) : undefined,
+    requestTimeoutMs: env["DPMPTSP_MCP_REQUEST_TIMEOUT_MS"]
+      ? Number(env["DPMPTSP_MCP_REQUEST_TIMEOUT_MS"])
       : undefined,
-    shutdownGraceMs: env.DPMPTSP_MCP_SHUTDOWN_GRACE_MS
-      ? Number(env.DPMPTSP_MCP_SHUTDOWN_GRACE_MS)
+    shutdownGraceMs: env["DPMPTSP_MCP_SHUTDOWN_GRACE_MS"]
+      ? Number(env["DPMPTSP_MCP_SHUTDOWN_GRACE_MS"])
       : undefined,
-    logLevel: env.DPMPTSP_MCP_LOG_LEVEL,
-    accessToken: env.DPMPTSP_MCP_ACCESS_TOKEN,
-    accessTokenNext: env.DPMPTSP_MCP_ACCESS_TOKEN_NEXT || undefined,
-    rateLimitPerMinute: env.DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE
-      ? Number(env.DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE)
+    logLevel: env["DPMPTSP_MCP_LOG_LEVEL"],
+    accessToken: env["DPMPTSP_MCP_ACCESS_TOKEN"],
+    accessTokenNext: env["DPMPTSP_MCP_ACCESS_TOKEN_NEXT"] || undefined,
+    rateLimitPerMinute: env["DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE"]
+      ? Number(env["DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE"])
       : undefined,
-    allowedOrigins: env.DPMPTSP_MCP_ALLOWED_ORIGINS?.split(",")
+    allowedOrigins: env["DPMPTSP_MCP_ALLOWED_ORIGINS"]
+      ?.split(",")
       .map((item) => item.trim())
       .filter(Boolean),
-    apiInternalUrl: env.DPMPTSP_API_INTERNAL_URL,
-    integrationToken: env.DPMPTSP_INTEGRATION_TOKEN,
+    apiInternalUrl: env["DPMPTSP_API_INTERNAL_URL"],
+    integrationToken: env["DPMPTSP_INTEGRATION_TOKEN"],
   });
   return {
     ...parsed,

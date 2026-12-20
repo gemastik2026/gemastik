@@ -23,7 +23,7 @@ export default async function PlatformKnowledgeBatchPage({
     context: createPlatformKnowledgeContext(await requirePlatformAdmin()),
     batchId,
   });
-  const page = slicePage(detail.files, parsePageParam(raw.page), DEFAULT_PAGE_SIZE);
+  const page = slicePage(detail.files, parsePageParam(raw["page"]), DEFAULT_PAGE_SIZE);
   const pathname = `/platform/knowledge/batches/${batchId}`;
   return (
     <div className="flex flex-col gap-6">

@@ -36,10 +36,10 @@ function normalizeAttachmentRequirements(value: unknown) {
     )
       continue;
     const item = raw as Record<string, unknown>;
-    const format = Array.isArray(item.format)
+    const format = Array.isArray(item["format"])
       ? [
           ...new Set(
-            item.format
+            item["format"]
               .filter(
                 (entry): entry is string =>
                   typeof entry === "string" && DOCUMENT_FORMATS.has(entry.toLowerCase()),
@@ -49,15 +49,15 @@ function normalizeAttachmentRequirements(value: unknown) {
         ].slice(0, 8)
       : [];
     const maxBytes =
-      typeof item.maxBytes === "number" &&
-      Number.isInteger(item.maxBytes) &&
-      item.maxBytes > 0 &&
-      item.maxBytes <= 20 * 1024 * 1024
-        ? item.maxBytes
+      typeof item["maxBytes"] === "number" &&
+      Number.isInteger(item["maxBytes"]) &&
+      item["maxBytes"] > 0 &&
+      item["maxBytes"] <= 20 * 1024 * 1024
+        ? item["maxBytes"]
         : null;
     if (format.length === 0 || maxBytes === null) continue;
     output[fieldKey] = {
-      required: item.required === true,
+      required: item["required"] === true,
       format,
       maxBytes,
     };
@@ -120,18 +120,18 @@ function stringList(value: unknown): string[] {
 function validationFeedbackFromStructured(value: unknown): string | undefined {
   const envelope = asRecord(value);
   if (!envelope) return undefined;
-  const data = asRecord(envelope.data);
-  const error = asRecord(envelope.error);
-  const details = asRecord(error?.details);
-  const fields = stringList(data?.missing_fields ?? details?.fields);
-  const issues = stringList(data?.issues ?? details?.issues);
+  const data = asRecord(envelope["data"]);
+  const error = asRecord(envelope["error"]);
+  const details = asRecord(error?.["details"]);
+  const fields = stringList(data?.["missing_fields"] ?? details?.["fields"]);
+  const issues = stringList(data?.["issues"] ?? details?.["issues"]);
   const feedback = [...issues, ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : [])].join(
     "; ",
   );
   if (feedback) return boundedValidationFeedback(`MCP validation: ${feedback}`);
   if (error) {
-    const code = typeof error.code === "string" ? error.code : "";
-    const message = typeof error.message === "string" ? error.message : "";
+    const code = typeof error["code"] === "string" ? error["code"] : "";
+    const message = typeof error["message"] === "string" ? error["message"] : "";
     return boundedValidationFeedback(`${code}: ${message}`);
   }
   return undefined;
@@ -265,7 +265,7 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
       Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024
     )
       throw new Error("MCP discovery returned an invalid tool schema");
-    const meta = (tool as Record<string, unknown>)._meta as Record<string, unknown> | undefined;
+    const meta = (tool as Record<string, unknown>)["_meta"] as Record<string, unknown> | undefined;
     const annotations = (tool as { annotations?: Record<string, unknown> }).annotations;
     const documentPolicy =
       meta?.["gov.gemastik/documentPolicy"] ?? annotations?.["gov.gemastik/documentPolicy"];

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource, QueryRunner } from "typeorm";
 
-const url = process.env.DATABASE_URL_TEST;
+const url = process.env["DATABASE_URL_TEST"];
 
 describe.skipIf(!url)("MCP publication and ownership SQL", () => {
   let dataSource: DataSource;

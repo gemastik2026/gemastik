@@ -18,7 +18,7 @@ export function createAuthMiddleware(tokens: readonly string[]): RequestHandler 
       response.status(401).json({ error: "Unauthorized" });
       return;
     }
-    response.locals.credentialId = fingerprint(provided);
+    response.locals["credentialId"] = fingerprint(provided);
     next();
   };
 }

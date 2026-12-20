@@ -86,14 +86,16 @@ async function defaultCount(
     if (!result.ok || !result.data) return null;
     const data = result.data;
     if (table === "institutions")
-      return filters.status === "active" ? data.institutions.active : data.institutions.total;
+      return filters["status"] === "active" ? data.institutions.active : data.institutions.total;
     if (table === "skills")
-      return filters.publication_status === "published" ? data.skills.published : data.skills.total;
+      return filters["publication_status"] === "published"
+        ? data.skills.published
+        : data.skills.total;
     if (table === "knowledge_sources")
-      return filters.serving_state === "serving" ? data.knowledge.serving : data.knowledge.total;
+      return filters["serving_state"] === "serving" ? data.knowledge.serving : data.knowledge.total;
     if (table === "mcp_connections") {
-      if (filters.status === "healthy") return data.mcp.healthy;
-      if (filters.status === "unknown") return data.mcp.unknown;
+      if (filters["status"] === "healthy") return data.mcp.healthy;
+      if (filters["status"] === "unknown") return data.mcp.unknown;
       return data.mcp.total;
     }
     return null;

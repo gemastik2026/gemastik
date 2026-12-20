@@ -151,7 +151,7 @@ describe("Dukcapil integration submissions", () => {
     const tickets: string[] = [];
     for (let index = 0; index < 6; index += 1) {
       const body = validBirthRequest();
-      body.payload.full_name = `Warga ${String(index)}`;
+      body.payload["full_name"] = `Warga ${String(index)}`;
       const result = await request(context.app.getHttpServer())
         .post("/integration/v1/birth_certificate")
         .set(integrationHeaders({ "Idempotency-Key": `nik-history-${String(index)}` }))
@@ -215,7 +215,7 @@ describe("Dukcapil integration submissions", () => {
       .set(integrationHeaders({ "Idempotency-Key": key }))
       .send(body);
     const changed = validBirthRequest();
-    changed.payload.full_name = "Nama Berbeda";
+    changed.payload["full_name"] = "Nama Berbeda";
     const second = await request(context.app.getHttpServer())
       .post("/integration/v1/birth_certificate")
       .set(integrationHeaders({ "Idempotency-Key": key }))

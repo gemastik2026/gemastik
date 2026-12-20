@@ -361,7 +361,7 @@ export class WorkspacesService {
          (select count(*) from public.audit_events) as activity_total`,
     );
     const counts = countsRows.at(0);
-    const totalItems = Number(counts?.activity_total ?? 0);
+    const totalItems = Number(counts?.["activity_total"] ?? 0);
     const page = effectivePage(window.page, totalItems, window.pageSize);
     const offset = numberedPageOffset(page, window.pageSize);
     const activity = await this.dataSource.query<
@@ -396,21 +396,21 @@ export class WorkspacesService {
     }));
     return {
       institutions: {
-        total: Number(counts?.institutions_total ?? 0),
-        active: Number(counts?.institutions_active ?? 0),
+        total: Number(counts?.["institutions_total"] ?? 0),
+        active: Number(counts?.["institutions_active"] ?? 0),
       },
       skills: {
-        total: Number(counts?.skills_total ?? 0),
-        published: Number(counts?.skills_published ?? 0),
+        total: Number(counts?.["skills_total"] ?? 0),
+        published: Number(counts?.["skills_published"] ?? 0),
       },
       knowledge: {
-        total: Number(counts?.knowledge_total ?? 0),
-        serving: Number(counts?.knowledge_serving ?? 0),
+        total: Number(counts?.["knowledge_total"] ?? 0),
+        serving: Number(counts?.["knowledge_serving"] ?? 0),
       },
       mcp: {
-        total: Number(counts?.mcp_total ?? 0),
-        healthy: Number(counts?.mcp_healthy ?? 0),
-        unknown: Number(counts?.mcp_unknown ?? 0),
+        total: Number(counts?.["mcp_total"] ?? 0),
+        healthy: Number(counts?.["mcp_healthy"] ?? 0),
+        unknown: Number(counts?.["mcp_unknown"] ?? 0),
       },
       activity: activityItems,
       activityPage: numberedPage({

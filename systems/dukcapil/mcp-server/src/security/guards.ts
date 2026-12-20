@@ -51,7 +51,7 @@ export class McpAuthGuard implements CanActivate {
       authenticated = timingSafeEqual(candidate, value) || authenticated;
     }
     if (!provided || !authenticated) return reject(response, 401, "Unauthorized");
-    response.locals.credentialId = fingerprint(provided);
+    response.locals["credentialId"] = fingerprint(provided);
     return true;
   }
 }
@@ -68,7 +68,7 @@ export class RateLimitGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const response = context.switchToHttp().getResponse<Response>();
-    const key = String(response.locals.credentialId ?? "");
+    const key = String(response.locals["credentialId"] ?? "");
     const current = this.now();
     const previous = this.windows.get(key);
     const bucket =

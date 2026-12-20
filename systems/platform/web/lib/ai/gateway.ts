@@ -118,8 +118,8 @@ async function parseJson(response: Response): Promise<unknown> {
 
 function responseError(response: Response, body: unknown): AiGatewayError {
   const message =
-    isRecord(body) && typeof body.error === "string"
-      ? body.error
+    isRecord(body) && typeof body["error"] === "string"
+      ? body["error"]
       : `Ollama merespons HTTP ${String(response.status)}`;
   return new AiGatewayError(message, response.status === 404 ? "MODEL_NOT_FOUND" : "OLLAMA_HTTP", {
     status: response.status,
@@ -127,20 +127,20 @@ function responseError(response: Response, body: unknown): AiGatewayError {
 }
 
 function parseToolCall(entry: unknown): AiToolCall {
-  if (!isRecord(entry) || !isRecord(entry.function)) {
+  if (!isRecord(entry) || !isRecord(entry["function"])) {
     throw new AiGatewayError("Tool call Ollama tidak valid", "OLLAMA_RESPONSE");
   }
-  const fn = entry.function;
-  if (typeof fn.name !== "string" || fn.name.length === 0) {
+  const fn = entry["function"];
+  if (typeof fn["name"] !== "string" || fn["name"].length === 0) {
     throw new AiGatewayError("Tool call Ollama tidak memiliki nama", "OLLAMA_RESPONSE");
   }
 
   let argumentsValue: unknown;
-  if (isRecord(fn.arguments)) {
-    argumentsValue = fn.arguments;
-  } else if (typeof fn.arguments === "string") {
+  if (isRecord(fn["arguments"])) {
+    argumentsValue = fn["arguments"];
+  } else if (typeof fn["arguments"] === "string") {
     try {
-      argumentsValue = JSON.parse(fn.arguments);
+      argumentsValue = JSON.parse(fn["arguments"]);
     } catch {
       throw new AiGatewayError("Argumen tool call Ollama tidak valid", "OLLAMA_RESPONSE");
     }
@@ -151,11 +151,11 @@ function parseToolCall(entry: unknown): AiToolCall {
     throw new AiGatewayError("Argumen tool call Ollama tidak valid", "OLLAMA_RESPONSE");
   }
 
-  return { name: fn.name, arguments: argumentsValue };
+  return { name: fn["name"], arguments: argumentsValue };
 }
 
 function configuredBaseUrl() {
-  return process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:21434";
+  return process.env["OLLAMA_BASE_URL"] ?? "http://127.0.0.1:21434";
 }
 
 export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayOptions): AiGateway {
@@ -173,8 +173,8 @@ export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayO
       const parsed = await parseJson(response);
 
       if (!response.ok) throw responseError(response, parsed);
-      if (isRecord(parsed) && typeof parsed.error === "string") {
-        throw new AiGatewayError(parsed.error, "OLLAMA_ERROR");
+      if (isRecord(parsed) && typeof parsed["error"] === "string") {
+        throw new AiGatewayError(parsed["error"], "OLLAMA_ERROR");
       }
       return parsed;
     } finally {
@@ -190,17 +190,17 @@ export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayO
         signal,
       );
 
-      if (!isRecord(response) || typeof response.response !== "string") {
+      if (!isRecord(response) || typeof response["response"] !== "string") {
         throw new AiGatewayError("Respons generate Ollama tidak valid", "OLLAMA_RESPONSE");
       }
 
       const result: GenerateResult = {
-        text: response.response,
+        text: response["response"],
         totalDurationNs: numberField(response, "total_duration"),
         promptTokens: numberField(response, "prompt_eval_count"),
         completionTokens: numberField(response, "eval_count"),
       };
-      if (typeof response.thinking === "string") result.thinking = response.thinking;
+      if (typeof response["thinking"] === "string") result.thinking = response["thinking"];
       return result;
     },
 
@@ -211,17 +211,17 @@ export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayO
         signal,
       );
 
-      if (!isRecord(response) || !isUnknownArray(response.embeddings)) {
+      if (!isRecord(response) || !isUnknownArray(response["embeddings"])) {
         throw new AiGatewayError("Respons embed Ollama tidak valid", "EMBEDDING_RESPONSE");
       }
-      if (response.embeddings.length !== inputs.length) {
+      if (response["embeddings"].length !== inputs.length) {
         throw new AiGatewayError("Jumlah embedding tidak sesuai input", "EMBEDDING_COUNT", {
           expected: inputs.length,
-          actual: response.embeddings.length,
+          actual: response["embeddings"].length,
         });
       }
 
-      return response.embeddings.map((embedding, index): number[] => {
+      return response["embeddings"].map((embedding, index): number[] => {
         if (!isUnknownArray(embedding)) {
           throw new AiGatewayError("Embedding Ollama tidak valid", "EMBEDDING_RESPONSE", {
             index,
@@ -262,19 +262,19 @@ export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayO
         signal,
       );
 
-      if (!isRecord(response) || !isRecord(response.message)) {
+      if (!isRecord(response) || !isRecord(response["message"])) {
         throw new AiGatewayError("Respons tool turn Ollama tidak valid", "OLLAMA_RESPONSE");
       }
 
-      const message = response.message;
-      const content = typeof message.content === "string" ? message.content : "";
+      const message = response["message"];
+      const content = typeof message["content"] === "string" ? message["content"] : "";
 
       let toolCalls: AiToolCall[] = [];
-      if (message.tool_calls !== undefined) {
-        if (!Array.isArray(message.tool_calls)) {
+      if (message["tool_calls"] !== undefined) {
+        if (!Array.isArray(message["tool_calls"])) {
           throw new AiGatewayError("Respons tool turn Ollama tidak valid", "OLLAMA_RESPONSE");
         }
-        toolCalls = message.tool_calls.map(parseToolCall);
+        toolCalls = message["tool_calls"].map(parseToolCall);
       }
 
       return {

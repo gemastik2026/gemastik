@@ -116,20 +116,20 @@ function ownerFromJobRow(row: ScrapeJobApiRow): ResourceOwnerSummary {
 export function parseScrapeJobCollectionQuery(
   input: Record<string, SearchParamValue>,
 ): ScrapeJobListQuery {
-  const operationValue = readSearchParam(input.operation);
+  const operationValue = readSearchParam(input["operation"]);
   const operation =
     operationValue !== undefined &&
     (validScrapeJobOperations as readonly string[]).includes(operationValue)
       ? (operationValue as ScrapeJobOperation)
       : null;
-  const stateValue = readSearchParam(input.state);
+  const stateValue = readSearchParam(input["state"]);
   const state =
     stateValue !== undefined && (validScrapeJobStates as readonly string[]).includes(stateValue)
       ? (stateValue as ScrapeJobState)
       : null;
-  const search = readSearchParam(input.search)?.slice(0, 200) ?? null;
+  const search = readSearchParam(input["search"])?.slice(0, 200) ?? null;
   let cursor: string | null = null;
-  const rawCursor = readSearchParam(input.cursor);
+  const rawCursor = readSearchParam(input["cursor"]);
   if (rawCursor) {
     try {
       const [createdAt, id] = decodeCursor(rawCursor);
@@ -147,7 +147,7 @@ export function parseScrapeJobCollectionQuery(
     state,
     search,
     cursor,
-    page: parsePageParam(input.page),
+    page: parsePageParam(input["page"]),
     pageSize: DEFAULT_PAGE_SIZE,
     limit: 25,
   };
@@ -184,23 +184,23 @@ function mapJobSummary(
   owner: ResourceOwnerSummary,
 ): ScrapeJobSummary {
   return {
-    id: row.id as string,
-    operation: row.operation as ScrapeJobOperation,
-    sourceUrl: row.source_url as string,
-    state: row.state as ScrapeJobState,
-    counts: parseCounts(row.counts),
-    attemptCount: row.attempt_count as number,
-    allowedActions: allowedActionsForJob(row.state as ScrapeJobState),
-    failure: row.last_error_code
+    id: row["id"] as string,
+    operation: row["operation"] as ScrapeJobOperation,
+    sourceUrl: row["source_url"] as string,
+    state: row["state"] as ScrapeJobState,
+    counts: parseCounts(row["counts"]),
+    attemptCount: row["attempt_count"] as number,
+    allowedActions: allowedActionsForJob(row["state"] as ScrapeJobState),
+    failure: row["last_error_code"]
       ? {
-          code: row.last_error_code as string,
-          summary: (row.last_error_summary as string | null) ?? "",
+          code: row["last_error_code"] as string,
+          summary: (row["last_error_summary"] as string | null) ?? "",
         }
       : null,
-    optionsPurgedAt: (row.options_purged_at as string | null) ?? null,
+    optionsPurgedAt: (row["options_purged_at"] as string | null) ?? null,
     owner,
-    createdAt: row.created_at as string,
-    updatedAt: row.updated_at as string,
+    createdAt: row["created_at"] as string,
+    updatedAt: row["updated_at"] as string,
   };
 }
 

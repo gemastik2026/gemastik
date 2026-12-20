@@ -294,7 +294,7 @@ describe("JobResultReview", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     expect(headers["idempotency-key"]).toBe("11111111-1111-4111-8111-111111111111");
-    expect(headers.origin).toBe(window.location.origin);
+    expect(headers["origin"]).toBe(window.location.origin);
     expect(JSON.parse(init.body as string)).toEqual({
       decisions: [
         { resultId: "result-1", decision: "approve" },

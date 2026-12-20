@@ -7,7 +7,7 @@ export function createRateLimitMiddleware(options: {
   const now = options.now ?? Date.now;
   const windows = new Map<string, { startedAt: number; count: number }>();
   return (_request, response, next) => {
-    const key = String(response.locals.credentialId ?? "");
+    const key = String(response.locals["credentialId"] ?? "");
     const current = now();
     const previous = windows.get(key);
     const bucket =

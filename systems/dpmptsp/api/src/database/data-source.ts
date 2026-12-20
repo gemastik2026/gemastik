@@ -16,7 +16,9 @@ export const migrations = [
 ];
 
 export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): DataSourceOptions {
-  const database = process.env.DATABASE_URL ? loadConfig(process.env).databaseUrl : "./dpmptsp.db";
+  const database = process.env["DATABASE_URL"]
+    ? loadConfig(process.env).databaseUrl
+    : "./dpmptsp.db";
   const base: DataSourceOptions = {
     type: "better-sqlite3",
     database,
@@ -26,7 +28,7 @@ export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): D
     migrationsRun: false,
     migrationsTransactionMode: "each",
     synchronize: false,
-    logging: process.env.DPMPTSP_DATABASE_LOG === "true",
+    logging: process.env["DPMPTSP_DATABASE_LOG"] === "true",
   };
   return { ...base, ...overrides } as DataSourceOptions;
 }

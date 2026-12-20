@@ -30,15 +30,15 @@ describe("Platform dashboard service", () => {
       loadActivity: async () => [],
       count: async (table, filters = {}) => {
         const suffix =
-          filters.status === "active"
+          filters["status"] === "active"
             ? ":active"
-            : filters.status === "healthy"
+            : filters["status"] === "healthy"
               ? ":healthy"
-              : filters.status === "unknown"
+              : filters["status"] === "unknown"
                 ? ":unknown"
-                : filters.publication_status === "published"
+                : filters["publication_status"] === "published"
                   ? ":published"
-                  : filters.serving_state === "serving"
+                  : filters["serving_state"] === "serving"
                     ? ":serving"
                     : "";
         return counts[`${table}${suffix}`] ?? null;
