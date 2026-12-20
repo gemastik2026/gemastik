@@ -24,6 +24,6 @@ export default defineConfig({
     testTimeout: 10_000,
     setupFiles: ["./vitest.setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
-    exclude: [...configDefaults.exclude, "tests/acceptance/**"],
+    exclude: [...configDefaults.exclude, "tests/acceptance/**", "tests/integration/**"],
   },
 });

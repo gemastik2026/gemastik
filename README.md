@@ -29,7 +29,7 @@ AI Plane berjalan terpisah di `ai-server` bersama [modul Firecrawl](systems/ai-p
 
 ## Mulai cepat untuk pengembangan
 
-Jalankan perintah dari root repositori. Siapkan Git, Node.js 22.x dan npm 10.x
+Jalankan perintah dari root repositori. Siapkan Git, Node.js 22.24.0 dan npm 10.x
 sesuai [package.json](package.json), Docker dengan Compose yang mendukung
 `include` dan `!override`, serta OpenSSH untuk koneksi AI.
 

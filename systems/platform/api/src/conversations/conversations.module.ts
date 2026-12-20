@@ -1,5 +1,5 @@
+import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
-import { defineModule } from "../common/nest-module";
 import { StorageModule } from "../storage/storage.module";
 import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { ConversationsController } from "./conversations.controller";
@@ -16,7 +16,7 @@ import { SkillRuntimeLoader } from "./agent/skill-runtime";
 import { ServiceRegistryService } from "./agent/service-registry.service";
 import { FormDraftsService } from "./agent/form-drafts.service";
 
-export const ConversationsModule = defineModule("ConversationsModule", {
+@Module({
   imports: [AuthModule, StorageModule, KnowledgeModule],
   controllers: [
     ConversationsController,
@@ -36,4 +36,5 @@ export const ConversationsModule = defineModule("ConversationsModule", {
     McpAppSessionService,
   ],
   exports: [ConversationsService],
-});
+})
+export class ConversationsModule {}

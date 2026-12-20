@@ -1,0 +1,515 @@
+name: PR validation
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}${{ (github.event.action == 'edited' && github.event.changes.base == null) && '-metadata' || '' }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  changes:
+    if: (github.event.action != 'edited' || github.event.changes.base != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      selection: ${{ steps.impact.outputs.selection }}
+      jobs: ${{ steps.impact.outputs.jobs }}
+      workspaces: ${{ steps.impact.outputs.workspaces }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - name: Siapkan pemilih dampak dari base tepercaya
+        id: selector
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted"
+          if git cat-file -e "$BASE_SHA:scripts/ci/impact.mjs" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/ci/impact.mjs" > "$RUNNER_TEMP/trusted/impact.mjs"
+            echo "selector=$RUNNER_TEMP/trusted/impact.mjs" >> "$GITHUB_OUTPUT"
+          else
+            echo "selector=scripts/ci/impact.mjs" >> "$GITHUB_OUTPUT"
+            echo "Pemilih dampak belum tersedia di base; memakai versi kandidat" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Hitung dampak perubahan
+        id: impact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node "${{ steps.selector.outputs.selector }}" --mode pr --base "$BASE_SHA" --head "$HEAD_SHA" --github-summary --github-output
+  policy-config:
+    needs: changes
+    if: (github.event.action != 'edited' || github.event.changes.base != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Siapkan verifier dari base tepercaya
+        id: verifier
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted"
+          if git cat-file -e "$BASE_SHA:scripts/verify-quality-policy.mjs" 2>/dev/null; then
+            for file in $(git ls-tree -r --name-only "$BASE_SHA" -- scripts/verify-quality-policy.mjs scripts/quality-protected-paths.mjs scripts/ci); do
+              mkdir -p "$RUNNER_TEMP/trusted/$(dirname "$file")"
+              git show "$BASE_SHA:$file" > "$RUNNER_TEMP/trusted/$file"
+            done
+            if [ -d scripts/ci ]; then
+              for file in scripts/ci/*.mjs; do
+                [ -e "$file" ] || continue
+                if [ ! -e "$RUNNER_TEMP/trusted/$file" ]; then
+                  mkdir -p "$RUNNER_TEMP/trusted/$(dirname "$file")"
+                  cp "$file" "$RUNNER_TEMP/trusted/$file"
+                fi
+              done
+            fi
+            ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/trusted/node_modules"
+            echo "verifier=$RUNNER_TEMP/trusted/scripts/verify-quality-policy.mjs" >> "$GITHUB_OUTPUT"
+          else
+            echo "verifier=scripts/verify-quality-policy.mjs" >> "$GITHUB_OUTPUT"
+            echo "Verifier tepercaya belum tersedia di base; memakai verifier kandidat" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Hitung konfigurasi efektif kandidat tanpa izin tulis
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node "${{ steps.verifier.outputs.verifier }}" "$BASE_SHA" "$HEAD_SHA"
+  policy:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"policy"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - name: Siapkan Hadolint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          chmod +x "$RUNNER_TEMP/hadolint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Jalankan verifikasi kebijakan
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check policy
+  generated-ui:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"generated-ui"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi generated UI
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check generated-ui
+  docs:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"docs"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi dokumentasi
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check docs
+  contract-checks:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"contract-checks"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi kontrak layanan
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check contract-checks
+  lint:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"lint"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: npm run build --workspace @gemastik/mcp-apps
+      - name: Jalankan ESLint terdampak
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check lint
+  typecheck:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"typecheck"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Jalankan compiler TypeScript
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check typecheck
+  ts-no-any:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"ts-no-any"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Periksa tipe any tersarang
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check ts-no-any
+  ts-coverage:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"ts-coverage"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi cakupan compiler dan lint
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check ts-coverage
+  knip:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"knip"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Jalankan Knip biasa dan ketat
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check knip
+  format:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"format"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Jalankan Prettier terdampak
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check format
+  unit-tests:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"unit-tests"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: npm run build --workspace @gemastik/mcp-apps
+      - name: Jalankan unit test terdampak
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check unit-tests
+  integration-tests:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"integration-tests"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: npm run build --workspace @gemastik/mcp-apps
+      - name: Jalankan integrasi terdampak
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check integration-tests
+  ai-plane:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"ai-plane"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - run: sudo apt-get update && sudo apt-get install -y libmagic1 bats
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - working-directory: systems/ai-plane
+        run: python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
+      - name: Jalankan pemeriksaan AI Plane
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check ai-plane
+  sql-lint:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"sql-lint"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - name: Jalankan SQLFluff
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check sql-lint
+  docker-lint:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"docker-lint"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - name: Siapkan Hadolint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          chmod +x "$RUNNER_TEMP/hadolint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Jalankan Hadolint
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check docker-lint
+  build-definition:
+    needs: changes
+    if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(needs.changes.outputs.jobs, '"build-definition"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Validasi definisi build tanpa build produksi
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check build-definition
+  pr-validation:
+    if: always() && ((github.event.action != 'edited' || github.event.changes.base != null))
+    needs:
+      - changes
+      - policy-config
+      - policy
+      - generated-ui
+      - docs
+      - contract-checks
+      - lint
+      - typecheck
+      - ts-no-any
+      - ts-coverage
+      - knip
+      - format
+      - unit-tests
+      - integration-tests
+      - ai-plane
+      - sql-lint
+      - docker-lint
+      - build-definition
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - name: Cocokkan hasil pekerjaan wajib
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          SELECTION_JSON: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/verify-required-jobs.mjs

@@ -22,6 +22,7 @@ next-env.d.ts
 __pycache__/
 *.pyc
 .ruff_cache/
+.pytest_cache/
 
 dist/
 

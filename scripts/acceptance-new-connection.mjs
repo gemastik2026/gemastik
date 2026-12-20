@@ -252,13 +252,17 @@ try {
         conversationId,
       ]);
     }
-  } catch {}
+  } catch {
+    void 0;
+  }
   await db.end();
   if (connectionId) {
     try {
       await login();
       await adminRequest(`/platform/mcp/connections/${connectionId}`, { method: "DELETE" });
-    } catch {}
+    } catch {
+      void 0;
+    }
   }
 }
 

@@ -12,7 +12,9 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "migration:run": "tsx src/database/run-migrations.ts",
-    "migration:run:prod": "node dist/database/run-migrations.js"
+    "migration:run:prod": "node dist/database/run-migrations.js",
+    "test:unit": "vitest run test/admin-api.test.ts test/auth-security.test.ts test/migration.test.ts test/services.test.ts",
+    "test:integration": "vitest run test/integration.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.1.12",

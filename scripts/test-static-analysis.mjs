@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { deriveBuildPlan, filterPlan, slugFor, toMatrix } from "./ci/build-plan.mjs";
+import { checkRepositoryForAny } from "./ci/check-any.mjs";
+import { inspectImageConfig, inspectImageFilesystem } from "./ci/inspect-image.mjs";
+import { evaluateFastGuard, findOpenPullRequest } from "./ci/open-pr.mjs";
+import { verifyStaticCoverage } from "./ci/static-coverage.mjs";
+import { verifyRequiredJobs } from "./ci/verify-required-jobs.mjs";
+
+function write(root, file, content) {
+  const target = path.join(root, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, content, "utf8");
+}
+
+function createTsRepo(files) {
+  const root = mkdtempSync(path.join(tmpdir(), "static-analysis-"));
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["config", "user.name", "QA"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "qa@example.test"], { cwd: root });
+  write(root, ".gitignore", "node_modules/\n");
+  write(
+    root,
+    "tsconfig.json",
+    JSON.stringify(
+      {
+        compilerOptions: {
+          strict: true,
+          noImplicitAny: true,
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "bundler",
+          noEmit: true,
+        },
+        include: ["src/**/*.ts"],
+      },
+      null,
+      2,
+    ),
+  );
+  write(
+    root,
+    "eslint.config.mjs",
+    'export default [{ files: ["**/*.{js,mjs,ts,mts}"], rules: { "no-undef": "error" } }];\n',
+  );
+  for (const [file, content] of Object.entries(files)) write(root, file, content);
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "base"], { cwd: root });
+  return root;
+}
+
+test("check-any menolak any eksplisit, inferensi, alias, dan struktur tersarang", () => {
+  const root = createTsRepo({
+    "src/main.ts": [
+      'export const raw: any = JSON.parse("{}");',
+      'export const inferred = JSON.parse("{}");',
+      "export type Alias = { nested: { values: any[] } };",
+      "export const value = 1;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const result = checkRepositoryForAny(root);
+    assert.equal(result.ok, false);
+    assert.ok(result.findings.length >= 3, JSON.stringify(result.findings));
+    assert.ok(result.findings.some((item) => /Sintaks any eksplisit/.test(item.message)));
+    assert.ok(result.findings.some((item) => /Tipe any/.test(item.message)));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("check-any menerima unknown yang divalidasi guard", () => {
+  const root = createTsRepo({
+    "src/main.ts": [
+      "function parse(input: string): string {",
+      "  const raw: unknown = JSON.parse(input);",
+      "  if (typeof raw === 'object' && raw !== null && 'value' in raw && typeof raw.value === 'string') {",
+      "    return raw.value;",
+      "  }",
+      "  throw new Error('invalid');",
+      "}",
+      "export const value = parse('{}');",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const result = checkRepositoryForAny(root);
+    assert.deepEqual(result.findings, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("cakupan statis membandingkan inventaris Git dengan compiler dan lint", async () => {
+  const root = createTsRepo({
+    "src/main.ts": "export const value = 1;\n",
+  });
+  try {
+    const covered = await verifyStaticCoverage(root);
+    assert.equal(covered.ok, true, covered.errors.join("\n"));
+    assert.deepEqual(covered.missingFromProgram, []);
+    write(root, "extra/baru.ts", "export const extra = 2;\n");
+    const extra = await verifyStaticCoverage(root);
+    assert.equal(extra.ok, false);
+    assert.ok(extra.missingFromProgram.includes("extra/baru.ts"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("fast guard mendeteksi PR terbuka dan melanjutkan saat API gagal", async () => {
+  const fetchOpen = async () => ({
+    ok: true,
+    json: async () => [
+      {
+        state: "open",
+        number: 42,
+        html_url: "https://github.com/example/repo/pull/42",
+        base: { ref: "main", sha: "a".repeat(40) },
+        head: {
+          ref: "fitur",
+          sha: "b".repeat(40),
+          repo: { owner: { login: "example" } },
+          user: { login: "example" },
+        },
+      },
+    ],
+  });
+  const pull = await findOpenPullRequest({
+    repository: "example/repo",
+    branch: "fitur",
+    token: "token",
+    fetchImpl: fetchOpen,
+  });
+  assert.equal(pull?.number, 42);
+  const opened = await evaluateFastGuard(
+    { GITHUB_REPOSITORY: "example/repo", GITHUB_REF_NAME: "fitur", GH_TOKEN: "token" },
+    fetchOpen,
+  );
+  assert.equal(opened.open, true);
+  assert.equal(opened.number, 42);
+  const failed = await evaluateFastGuard(
+    { GITHUB_REPOSITORY: "example/repo", GITHUB_REF_NAME: "fitur", GH_TOKEN: "token" },
+    async () => ({ ok: false, status: 503, text: async () => "unavailable" }),
+  );
+  assert.equal(failed.open, false);
+  assert.match(failed.error ?? "", /503/);
+});
+
+test("pemeriksaan status wajib menolak pekerjaan hilang, gagal, atau dilewati", () => {
+  const selection = { jobs: { pr: ["changes", "policy-config", "lint"] } };
+  const good = verifyRequiredJobs({
+    selection,
+    needs: {
+      changes: { result: "success" },
+      "policy-config": { result: "success" },
+      lint: { result: "success" },
+      "unit-tests": { result: "skipped" },
+    },
+  });
+  assert.equal(good.ok, true, good.errors.join("\n"));
+  const skipped = verifyRequiredJobs({
+    selection,
+    needs: {
+      changes: { result: "success" },
+      "policy-config": { result: "success" },
+      lint: { result: "skipped" },
+    },
+  });
+  assert.equal(skipped.ok, false);
+  assert.ok(skipped.errors.some((message) => message.includes("lint")));
+  const missing = verifyRequiredJobs({
+    selection,
+    needs: { changes: { result: "success" }, lint: { result: "success" } },
+  });
+  assert.equal(missing.ok, false);
+  assert.ok(missing.errors.some((message) => message.includes("hilang")));
+  const failed = verifyRequiredJobs({
+    selection,
+    needs: {
+      changes: { result: "failure" },
+      "policy-config": { result: "cancelled" },
+      lint: { result: "success" },
+    },
+  });
+  assert.equal(failed.ok, false);
+  const matrix = verifyRequiredJobs({
+    selection,
+    jobResults: [
+      { name: "changes", result: "success" },
+      { name: "policy-config", result: "success" },
+      { name: "lint", result: "success" },
+      { name: "build (${{ matrix.dockerfile }})", result: "failure" },
+    ],
+  });
+  assert.equal(matrix.ok, false);
+});
+
+test("inspeksi offline image menolak entrypoint uji, env uji, dan dependensi pengujian", () => {
+  const badConfig = inspectImageConfig(
+    {
+      Config: {
+        User: "0",
+        Env: ["NODE_ENV=test", "VITEST=true"],
+        Entrypoint: ["node"],
+        Cmd: ["node_modules/vitest/vitest.mjs", "run"],
+      },
+    },
+    { requireNonRoot: true },
+  );
+  assert.equal(badConfig.errors.length >= 3, true);
+  const files = inspectImageFilesystem(
+    [
+      { name: "usr/src/app/node_modules/vitest/index.js" },
+      { name: "usr/src/app/tests/helper.test.ts" },
+      { name: "usr/src/app/.env" },
+      { name: "usr/src/app/dist/main.js" },
+    ],
+    { WorkingDir: "/usr/src/app", Cmd: ["node", "dist/main.js"] },
+    { expectedRuntimeEnv: "node" },
+  );
+  assert.ok(files.errors.some((message) => message.includes("vitest")));
+  assert.ok(files.errors.some((message) => message.includes("Artefak pengujian")));
+  assert.ok(files.errors.some((message) => message.includes("environment")));
+  const goodConfig = inspectImageConfig(
+    {
+      Config: {
+        User: "10001",
+        Env: ["NODE_ENV=production"],
+        Entrypoint: ["node"],
+        Cmd: ["dist/main.js"],
+      },
+    },
+    { requireNonRoot: true },
+  );
+  assert.deepEqual(goodConfig.errors, []);
+  const goodFiles = inspectImageFilesystem(
+    [{ name: "usr/src/app/dist/main.js" }, { name: "usr/src/app/node_modules/zod/index.js" }],
+    { WorkingDir: "/usr/src/app", Cmd: ["node", "dist/main.js"] },
+    { expectedRuntimeEnv: "node" },
+  );
+  assert.deepEqual(goodFiles.errors, []);
+});
+
+test("rencana build mengelompokkan layanan identik dan memisahkan AI berat", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const plan = deriveBuildPlan({ root });
+  assert.equal(plan.ok, true, plan.failures.join("\n"));
+  assert.equal(plan.failures.length, 0);
+  const platform = plan.targets.find((item) => item.services.includes("platform-api"));
+  assert.ok(platform);
+  assert.deepEqual([...platform.services].sort(), [
+    "platform-api",
+    "platform-attachment-worker",
+    "platform-knowledge-worker",
+    "platform-scraping-worker",
+  ]);
+  const heavy = plan.targets.filter((item) => item.heavy);
+  assert.ok(heavy.length >= 1);
+  assert.ok(
+    heavy.every(
+      (item) => item.dockerfile.includes("mineru") || item.services.includes("ai-inference"),
+    ),
+  );
+  const standard = filterPlan(plan, "standard");
+  const aiDb = filterPlan(plan, "ai-db");
+  assert.equal(aiDb.length, 1);
+  assert.ok(aiDb[0].dockerfile.endsWith("systems/ai-plane/postgres/Dockerfile"));
+  assert.ok(
+    standard.every((item) => !item.heavy && !item.dockerfile.includes("postgres/Dockerfile")),
+  );
+  for (const entry of toMatrix(plan)) {
+    assert.match(entry.slug, /^[a-z0-9-]+$/);
+    assert.ok(entry.slug.length <= 80);
+  }
+  assert.match(slugFor(plan.targets[0]), /^[a-z0-9-]+$/);
+});

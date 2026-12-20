@@ -1,7 +1,8 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { UploadsService } from "./uploads.service";
 
-export const UploadsModule = defineModule("UploadsModule", {
+@Module({
   providers: [UploadsService],
   exports: [UploadsService],
-});
+})
+export class UploadsModule {}

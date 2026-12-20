@@ -1,4 +1,4 @@
-import { defineModule } from "./common/nest-module";
+import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { validateConfig } from "./config/configuration";
 import { DatabaseModule } from "./database/database.module";
@@ -8,7 +8,7 @@ import { ApplicationsModule } from "./applications/applications.module";
 import { IntegrationModule } from "./integration/integration.module";
 import { HealthController } from "./health/health.controller";
 
-export const AppModule = defineModule("AppModule", {
+@Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -22,4 +22,5 @@ export const AppModule = defineModule("AppModule", {
     IntegrationModule,
   ],
   controllers: [HealthController],
-});
+})
+export class AppModule {}

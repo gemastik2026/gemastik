@@ -13,11 +13,12 @@
     "start:scraping-worker": "node dist/workers/scraping-worker.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run",
-    "test:integration": "vitest run test/integration",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "node ../../../scripts/test-platform-database.mjs",
     "migration:run": "tsx src/database/run-migrations.ts",
     "bootstrap": "tsx src/bootstrap/run-bootstrap.ts",
-    "bootstrap:prod": "node dist/bootstrap/run-bootstrap.js"
+    "bootstrap:prod": "node dist/bootstrap/run-bootstrap.js",
+    "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.974.0",

@@ -1,11 +1,12 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { StorageModule } from "../storage/storage.module";
 import { PlatformSkillsController, WorkspaceSkillsController } from "./skills.controller";
 import { SkillsService } from "./skills.service";
 
-export const SkillsModule = defineModule("SkillsModule", {
+@Module({
   imports: [StorageModule],
   controllers: [WorkspaceSkillsController, PlatformSkillsController],
   providers: [SkillsService],
   exports: [SkillsService],
-});
+})
+export class SkillsModule {}

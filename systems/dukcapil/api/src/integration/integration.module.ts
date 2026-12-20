@@ -1,10 +1,11 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { ApplicationsModule } from "../applications/applications.module";
 import { IntegrationTokenGuard } from "../auth/guards";
 import { IntegrationController } from "./integration.controller";
 
-export const IntegrationModule = defineModule("IntegrationModule", {
+@Module({
   imports: [ApplicationsModule],
   controllers: [IntegrationController],
   providers: [IntegrationTokenGuard],
-});
+})
+export class IntegrationModule {}

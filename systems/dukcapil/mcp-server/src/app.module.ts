@@ -1,4 +1,4 @@
-import { defineModule } from "./common/nest-module";
+import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import type { InstitutionMcpConfig } from "./config/configuration";
 import { loadConfig } from "./config/configuration";
@@ -9,7 +9,7 @@ import { McpService } from "./mcp/mcp.service";
 import { McpAuthGuard, OriginGuard, RateLimitGuard } from "./security/guards";
 import { HealthController } from "./health/health.controller";
 
-export const AppModule = defineModule("AppModule", {
+@Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -37,4 +37,5 @@ export const AppModule = defineModule("AppModule", {
       },
     },
   ],
-});
+})
+export class AppModule {}

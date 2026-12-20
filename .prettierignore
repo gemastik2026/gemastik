@@ -11,6 +11,7 @@ test-results/
 .cache/
 .venv/
 .ruff_cache/
+.pytest_cache/
 .worktrees/
 __pycache__/
 .data/

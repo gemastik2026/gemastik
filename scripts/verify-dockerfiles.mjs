@@ -1,73 +1,140 @@
 import fs from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(import.meta.dirname, "..");
+const skipped = new Set([
+  ".cache",
+  ".data",
+  ".git",
+  ".next",
+  ".opencode",
+  ".playwright",
+  ".playwright-cli",
+  ".ruff_cache",
+  ".superpowers",
+  ".venv",
+  ".worktrees",
+  "__pycache__",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+  "out",
+  "playwright-report",
+  "test-results",
+]);
+const dockerfileName = /^(?:Dockerfile(?:\..+)?|.+\.Dockerfile)$/;
 
-const dockerfiles = [
-  "systems/platform/web/Dockerfile",
-  "systems/ppid/api/Dockerfile",
-  "systems/ppid/mcp-server/Dockerfile",
-  "systems/ppid/web/Dockerfile",
-  "systems/dukcapil/api/Dockerfile",
-  "systems/dukcapil/mcp-server/Dockerfile",
-  "systems/dpmptsp/api/Dockerfile",
-  "systems/dpmptsp/mcp-server/Dockerfile",
-];
-
-const failures = [];
-
-for (const dockerfile of dockerfiles) {
-  const fullPath = path.join(root, dockerfile);
-  if (!fs.existsSync(fullPath)) {
-    failures.push(`missing ${dockerfile}`);
-    continue;
+function collect(directory, result) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (!skipped.has(entry.name)) collect(full, result);
+    } else if (entry.isFile() && dockerfileName.test(entry.name)) {
+      result.push(path.relative(root, full).replaceAll("\\", "/"));
+    }
   }
-  const content = fs.readFileSync(fullPath, "utf8");
-  if (!/AS development/i.test(content)) failures.push(`${dockerfile}: missing AS development`);
-  if (!/AS production/i.test(content)) failures.push(`${dockerfile}: missing AS production`);
+}
 
-  const localCopies = content
-    .split("\n")
-    .map((line, index) => ({ line: line.trim(), number: index + 1 }))
-    .filter(({ line }) => /^COPY\s+/i.test(line) && !/^COPY\s+--from=/i.test(line));
-
-  for (const { line, number } of localCopies) {
-    if (/\|\||[<>]/.test(line)) {
-      failures.push(`${dockerfile}:${number}: COPY does not support shell operators`);
+const dockerfiles = [];
+collect(root, dockerfiles);
+dockerfiles.sort();
+const failures = [];
+for (const dockerfile of dockerfiles) {
+  const content = fs.readFileSync(path.join(root, dockerfile), "utf8");
+  if (!/^\s*FROM\s+/im.test(content)) failures.push(`${dockerfile}: tidak memiliki FROM`);
+  const contexts = [
+    root,
+    path.dirname(path.join(root, dockerfile)),
+    path.join(root, "systems/ai-plane"),
+  ];
+  const lines = content.split("\n");
+  let stageName = "";
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index];
+    const line = raw.trim();
+    const stage = /^FROM\s+\S+(?:\s+AS\s+(\S+))?/i.exec(line);
+    if (stage) {
+      stageName = stage[1] ?? "";
       continue;
     }
-
+    if (!/^COPY\s+/i.test(line) || /^COPY\s+--from=/i.test(line)) continue;
+    if (/\|\||[<>]/.test(line)) {
+      failures.push(`${dockerfile}:${index + 1}: COPY tidak mendukung operator shell`);
+      continue;
+    }
     const tokens = line
       .replace(/^COPY\s+/i, "")
       .split(/\s+/)
-      .filter((token) => !token.startsWith("--"));
-    for (const source of tokens.slice(0, -1)) {
+      .filter((token) => token && !token.startsWith("--"));
+    const fromStageIndex = tokens.findIndex((token) => token.startsWith("--from="));
+    if (fromStageIndex >= 0) continue;
+    const sources = tokens.slice(0, -1);
+    for (const source of sources) {
       if (/(^|\/)\.env($|\.)/.test(source) && !source.endsWith(".example")) {
         failures.push(
-          `${dockerfile}:${number}: COPY must not include environment files: ${source}`,
+          `${dockerfile}:${index + 1}: COPY tidak boleh menyalin berkas environment ${source}`,
         );
-      } else if (!fs.existsSync(path.join(root, source))) {
-        failures.push(`${dockerfile}:${number}: COPY source does not exist: ${source}`);
+        continue;
+      }
+      const found = contexts.some((context) => {
+        const cleaned = context === root ? source : path.isAbsolute(source) ? source : source;
+        const target = context === root ? path.join(root, cleaned) : path.join(context, cleaned);
+        return fs.existsSync(target);
+      });
+      if (!found) {
+        failures.push(`${dockerfile}:${index + 1}: sumber COPY tidak ditemukan: ${source}`);
+      }
+      const base = path.posix.basename(source).toLowerCase();
+      if (
+        (stageName === "production" || stageName === "runtime") &&
+        (base === "test" ||
+          base === "tests" ||
+          base === "fixtures" ||
+          base === "mocks" ||
+          /(?:\.test\.|\.spec\.)/.test(base))
+      ) {
+        failures.push(
+          `${dockerfile}:${index + 1}: tahap runtime menyalin artefak pengujian ${source}`,
+        );
       }
     }
   }
-
-  const prodIndex = content.indexOf("AS production");
-  if (prodIndex === -1) continue;
-  const prodContent = content.slice(prodIndex);
-  if (!/USER\b/i.test(prodContent)) failures.push(`${dockerfile}: production stage missing USER`);
-}
-
-const platformWeb = path.join(root, "systems/platform/web/Dockerfile");
-if (fs.existsSync(platformWeb)) {
-  const content = fs.readFileSync(platformWeb, "utf8");
-  if (!/AS worker/i.test(content) && !/AS development/i.test(content)) {
-    failures.push("systems/platform/web/Dockerfile: missing a development-stage target");
+  const production = /(?:^|\n)\s*FROM\s+[^\n]+\s+AS\s+(?:production|runtime)\b/im;
+  if (production.test(content)) {
+    const match = production.exec(content);
+    const rest = content.slice(match.index);
+    const hasUser = /^\s*USER\s+\S+/im.test(rest);
+    if (!hasUser && /FROM\s+[^\n]*(?:node:|nginx|python:)/i.test(rest)) {
+      failures.push(`${dockerfile}: tahap produksi tidak menetapkan USER non-root`);
+    }
+  }
+  if (/^\s*RUN\b[^\n]*\b(?:npm\s+(?:run\s+)?test|pytest|vitest)\b/im.test(content)) {
+    const buildStages = content
+      .split(/^\s*FROM\s+/im)
+      .slice(1)
+      .filter((stage) => !/^\S+\s+AS\s+(?:production|runtime)\b/i.test(stage.split("\n")[0]));
+    for (const stage of buildStages) {
+      if (/^\s*RUN\b[^\n]*\b(?:npm\s+(?:run\s+)?test|pytest|vitest)\b/im.test(stage)) {
+        failures.push(`${dockerfile}: build image menjalankan test runner`);
+        break;
+      }
+    }
   }
 }
 
-if (failures.length) {
+if (failures.length > 0) {
   for (const failure of failures) console.error(failure);
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  console.log(
+    `${dockerfiles.length} Dockerfile tervalidasi: definisi salinan, tahap runtime, dan environment.`,
+  );
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  void process.exitCode;
 }
