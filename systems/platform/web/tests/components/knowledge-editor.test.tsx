@@ -1,5 +1,5 @@
 import { useReducer, useRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -74,10 +74,10 @@ type RenderEditorOptions = {
 };
 
 function renderEditor(options: RenderEditorOptions = {}) {
+  const defaultSave = (): Promise<KnowledgeSaveResult> =>
+    Promise.resolve({ revisionId, editVersion, jobId, status: "indexing" });
   const {
-    onSave = vi
-      .fn()
-      .mockResolvedValue({ revisionId, editVersion, jobId, status: "indexing" as const }),
+    onSave = defaultSave,
     latestJob = null,
     latestRevision = null,
     initial = {},
@@ -373,7 +373,13 @@ describe("KnowledgeEditor", () => {
     const second = createDeferred<KnowledgeSaveResult>();
     const user = userEvent.setup();
     const saves = [() => first.promise, () => second.promise];
-    renderEditor({ onSave: () => saves.shift()!() });
+    renderEditor({
+      onSave: () => {
+        const save = saves.shift();
+        if (!save) throw new Error("Simpan tidak tersedia");
+        return save();
+      },
+    });
     const markdown = screen.getByLabelText("Markdown Knowledge");
     await user.clear(markdown);
     await user.type(markdown, "Versi saya");

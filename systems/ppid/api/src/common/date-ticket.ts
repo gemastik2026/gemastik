@@ -1,5 +1,5 @@
 export const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
-export const ROMAN_MONTHS = [
+const ROMAN_MONTHS = [
   "",
   "I",
   "II",
@@ -24,7 +24,7 @@ function jakartaParts(value: Date): { year: number; month: number } {
   return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
 }
 
-export function numberedTicket(id: number, createdAt: Date, code: string): string {
+function numberedTicket(id: number, createdAt: Date, code: string): string {
   const { year, month } = jakartaParts(createdAt);
   const roman = ROMAN_MONTHS[month - 1] ?? "";
   return `${String(id).padStart(3, "0")}/${code}/${roman}/${String(year)}`;
@@ -44,10 +44,6 @@ export function jakartaDateKey(value: Date): string {
 
 export function jakartaDate(year: number, month: number, day: number): Date {
   return new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0) - JAKARTA_OFFSET_MS);
-}
-
-export function addDays(value: Date, days: number): Date {
-  return new Date(value.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
 export function rejectControlCharacters(value: string): boolean {

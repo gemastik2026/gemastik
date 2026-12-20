@@ -1,10 +1,6 @@
-export const SKILL_ENTRYPOINT = "SKILL.md" as const;
-export const GENERATION_MODEL = "gemma4:26b" as const;
-export type GenerationModel = typeof GENERATION_MODEL;
-
 export type SkillPackageSource =
   "manual" | "ai" | "import" | "duplicate" | "evaluation" | "migration";
-export type SkillValidationStatus = "valid" | "warning" | "invalid";
+type SkillValidationStatus = "valid" | "warning" | "invalid";
 
 export type SkillPackageFile = {
   id: string;
@@ -22,17 +18,6 @@ export type SkillPackage = {
   rootChecksum: string;
   specFlavor: "openai" | "anthropic" | "generic";
   validation: SkillValidationResult;
-};
-
-export type StoredSkillRevision = {
-  skillId: string;
-  packageId: string;
-  revisionId: string;
-  rootChecksum: string;
-  source: SkillPackageSource;
-  specFlavor: "openai" | "anthropic" | "generic";
-  validation: SkillValidationResult;
-  files: Array<SkillPackageFile & { storageKey: string }>;
 };
 
 export type SkillValidationIssue = {
@@ -76,7 +61,7 @@ export type SkillEditorState = {
   dirty: boolean;
 };
 
-export type SkillCommitSuccess = {
+type SkillCommitSuccess = {
   status: "success";
   skillId: string;
   packageId: string;
@@ -85,12 +70,12 @@ export type SkillCommitSuccess = {
   rootChecksum: string;
 };
 
-export type SkillCommitConflict = {
+type SkillCommitConflict = {
   status: "conflict";
   message: string;
 };
 
-export type SkillCommitFailure = {
+type SkillCommitFailure = {
   status: "validation" | "unavailable";
   message: string;
   validation?: SkillValidationResult | undefined;
@@ -99,13 +84,6 @@ export type SkillCommitFailure = {
 export type SkillCommitResult = SkillCommitSuccess | SkillCommitConflict | SkillCommitFailure;
 
 export type SkillPublicationStatus = "published" | "unpublished";
-export type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";
-
-export type SkillLifecycleState = {
-  publicationStatus: SkillPublicationStatus;
-  archivedAt: string | null;
-};
-
 export type SkillSummary = {
   id: string;
   agentId: string;
@@ -123,41 +101,6 @@ export type SkillSummary = {
     institutionName: string | null;
     institutionStatus: "active" | "inactive" | null;
   };
-};
-
-export type SkillFileOrigin =
-  | { kind: "stored"; fileId: string; checksum: string }
-  | { kind: "inline" }
-  | { kind: "workspace"; sessionId: string; checksum: string }
-  | {
-      kind: "import";
-      importId: string;
-      sourcePath: string;
-      checksum: string;
-    };
-
-export type SkillWorkingFile = SkillPackageFile & {
-  origin: SkillFileOrigin;
-};
-
-export type SkillProposalOperation = {
-  id: string;
-  kind: "create" | "update" | "delete";
-  path: string;
-  before: string | null;
-  after: string | null;
-};
-
-export type SkillProposal = {
-  operations: SkillProposalOperation[];
-};
-
-export type SkillImportPreview = {
-  importId: string;
-  kind: "entrypoint" | "package";
-  files: SkillWorkingFile[];
-  validation: SkillValidationResult;
-  rootChecksum: string;
 };
 
 export type SkillExportFormat = "skill" | "zip";

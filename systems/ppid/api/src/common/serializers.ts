@@ -33,7 +33,7 @@ export function toObjectionSubmissionRead(objection: ObjectionEntity) {
   };
 }
 
-export function toPublicFileRead(file: InformationRequestDocumentEntity) {
+function toPublicFileRead(file: InformationRequestDocumentEntity) {
   return {
     id: file.id,
     nama_file_asli: file.nama_file_asli,
@@ -42,7 +42,7 @@ export function toPublicFileRead(file: InformationRequestDocumentEntity) {
   };
 }
 
-export function findResultFile(
+function findResultFile(
   request: InformationRequestEntity,
 ): InformationRequestDocumentEntity | null {
   if (request.status !== "approved") return null;
@@ -78,7 +78,7 @@ export function toAdminRequestSummary(request: InformationRequestEntity) {
   };
 }
 
-export function toAdminFileRead(file: InformationRequestDocumentEntity) {
+function toAdminFileRead(file: InformationRequestDocumentEntity) {
   return {
     id: file.id,
     jenis_berkas: file.jenis_berkas,
@@ -132,7 +132,7 @@ export function toObjectionSummary(objection: ObjectionEntity) {
   };
 }
 
-export function toObjectionFileRead(file: ObjectionDocumentEntity) {
+function toObjectionFileRead(file: ObjectionDocumentEntity) {
   return {
     id: file.id,
     jenis_berkas: file.jenis_berkas,

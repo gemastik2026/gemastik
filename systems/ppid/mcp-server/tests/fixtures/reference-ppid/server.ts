@@ -42,7 +42,12 @@ export function createPpidServer(options: PpidServerOptions = {}) {
     next();
   });
   const requestIsAllowed = (request: Request, response: Response) => {
-    const port = request.socket.localPort;
+    const localPort = request.socket.localPort;
+    if (localPort === undefined) {
+      response.sendStatus(403);
+      return false;
+    }
+    const port = String(localPort);
     const host = request.get("host");
     const loopbackHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
     if (!host || !loopbackHosts.has(host)) {
@@ -98,7 +103,14 @@ export function createPpidServer(options: PpidServerOptions = {}) {
       response.sendStatus(404);
       return;
     }
-    if (request.method !== "POST" || request.body?.method !== "initialize") {
+    const body: unknown = request.body;
+    if (
+      request.method !== "POST" ||
+      typeof body !== "object" ||
+      body === null ||
+      !("method" in body) ||
+      body["method"] !== "initialize"
+    ) {
       response.sendStatus(400);
       return;
     }
@@ -116,7 +128,7 @@ export function createPpidServer(options: PpidServerOptions = {}) {
           httpServer = server;
           const address = server.address();
           if (address && typeof address !== "string")
-            console.info(`PPID adapter listening on 127.0.0.1:${address.port}`);
+            console.info(`PPID adapter listening on 127.0.0.1:${String(address.port)}`);
           resolve(server);
         });
         server.once("error", reject);
@@ -128,10 +140,14 @@ export function createPpidServer(options: PpidServerOptions = {}) {
         }),
       );
       sessions.clear();
-      if (httpServer)
-        await new Promise<void>((resolve, reject) =>
-          httpServer?.close((error) => (error ? reject(error) : resolve())),
-        );
+      const activeServer = httpServer;
+      if (activeServer)
+        await new Promise<void>((resolve, reject) => {
+          activeServer.close((error) => {
+            if (error) reject(error);
+            else resolve();
+          });
+        });
     },
   };
 }
@@ -151,8 +167,11 @@ async function startFromCommandLine() {
     await adapter.close();
     process.exit(0);
   };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+  const handleSignal = () => {
+    void shutdown();
+  };
+  process.once("SIGINT", handleSignal);
+  process.once("SIGTERM", handleSignal);
 }
 
 if (process.argv[1]?.endsWith("adapters/ppid/server.ts")) {

@@ -2,23 +2,27 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 const webDir = resolve(process.cwd(), ".");
 const dockerfile = readFileSync(resolve(webDir, "Dockerfile"), "utf8");
 const composeSource = readFileSync(resolve(webDir, "../compose.yml"), "utf8");
 
-const compose = YAML.parse(composeSource) as {
-  services: Record<
-    string,
-    {
-      security_opt?: string[] | undefined;
-      cap_drop?: string[] | undefined;
-      volumes?: string[] | undefined;
-      environment?: Record<string, unknown> | undefined;
-      networks?: unknown;
-    }
-  >;
-};
+const composeSchema = z.object({
+  services: z.record(
+    z.string(),
+    z.object({
+      security_opt: z.array(z.string()).optional(),
+      cap_drop: z.array(z.string()).optional(),
+      volumes: z.array(z.string()).optional(),
+      environment: z.record(z.string(), z.unknown()).optional(),
+      networks: z.unknown(),
+    }),
+  ),
+});
+
+const parsedCompose: unknown = YAML.parse(composeSource);
+const compose = composeSchema.parse(parsedCompose);
 
 describe("platform-web image without Creator sandbox", () => {
   it("does not build or copy a Creator shell runtime, seccomp filter, or toolkit", () => {

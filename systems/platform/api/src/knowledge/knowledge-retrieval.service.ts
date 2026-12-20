@@ -82,7 +82,7 @@ type Evidence = {
   sourceUrl: string | null;
 };
 
-export type KnowledgeDiagnostics = {
+type KnowledgeDiagnostics = {
   mode: "federated_multihop";
   stopReason: string;
   rounds: number;
@@ -96,10 +96,15 @@ export type KnowledgeDiagnostics = {
   rerankFailed: boolean;
   extractiveFallback: boolean;
   failures: string[];
-  needs: Array<{ id: string; text: string; status: NeedStatus; evidence: number }>;
+  needs: Array<{
+    id: string;
+    text: string;
+    status: NeedStatus;
+    evidence: number;
+  }>;
 };
 
-export const KNOWLEDGE_ROUTE_SELECTOR = Symbol("KNOWLEDGE_ROUTE_SELECTOR");
+const KNOWLEDGE_ROUTE_SELECTOR = Symbol("KNOWLEDGE_ROUTE_SELECTOR");
 
 export type KnowledgeRouteSelector = {
   select(input: { query: string; spaces: KnowledgeSpaceDescriptor[] }): string[] | null;
@@ -123,10 +128,10 @@ type RetrievalTrace =
       sources: Array<{ evidenceId: string; sourceId: string }>;
     };
 
-export type KnowledgeAnswerStatus =
+type KnowledgeAnswerStatus =
   "answered" | "partial" | "no_evidence" | "unavailable" | "forbidden" | "budget_exhausted";
 
-export type KnowledgeAnswerSection = {
+type KnowledgeAnswerSection = {
   heading: string;
   claims: Array<{
     text: string;
@@ -654,7 +659,12 @@ export class KnowledgeRetrievalService {
 
     const addEvidence = (
       lease: Lease,
-      chunks: Array<{ chunkId: string; documentKey: string; text: string; rank: number }>,
+      chunks: Array<{
+        chunkId: string;
+        documentKey: string;
+        text: string;
+        rank: number;
+      }>,
       needIds: string[],
     ): Evidence[] => {
       const created: Evidence[] = [];
@@ -713,7 +723,11 @@ export class KnowledgeRetrievalService {
       if (targets.length === 0 || targetNeeds.length === 0) return 0;
       for (const need of targetNeeds) {
         for (const lease of targets) {
-          history.push({ needId: need.id, target: lease.descriptor.alias, query });
+          history.push({
+            needId: need.id,
+            target: lease.descriptor.alias,
+            query,
+          });
         }
       }
       let added = 0;
@@ -824,7 +838,12 @@ export class KnowledgeRetrievalService {
     const directJobs = () => {
       const jobs = new Map<
         string,
-        { key: string; trigger: Evidence; space: KnowledgeSpaceDescriptor; needs: Need[] }
+        {
+          key: string;
+          trigger: Evidence;
+          space: KnowledgeSpaceDescriptor;
+          needs: Need[];
+        }
       >();
       for (const need of needs) need.missing = [];
       for (const trigger of evidence) {
@@ -1259,7 +1278,10 @@ export class KnowledgeRetrievalService {
       const observeEvidence = (stage: "reranked" | "context" | "cited", items: Evidence[]) => {
         input.observe?.({
           stage,
-          sources: items.map((item) => ({ evidenceId: item.id, sourceId: item.row.source_id })),
+          sources: items.map((item) => ({
+            evidenceId: item.id,
+            sourceId: item.row.source_id,
+          })),
         });
       };
       const selected = await this.selectEvidence(needs, evidence, {
@@ -1389,7 +1411,10 @@ export class KnowledgeRetrievalService {
         extraClaims.push({ text: quote, evidenceIds: [item.id] });
       }
       if (extraClaims.length > 0) {
-        synthesis.sections.push({ heading: "Bukti pendukung", claims: extraClaims });
+        synthesis.sections.push({
+          heading: "Bukti pendukung",
+          claims: extraClaims,
+        });
       }
 
       const contextById = new Map(context.map((item) => [item.id, item]));
@@ -1757,7 +1782,10 @@ export class KnowledgeRetrievalService {
             this.client.rerank({
               request: {
                 need: { id: need.id, text: need.text },
-                candidates: candidates.map((item) => ({ id: item.id, text: item.text })),
+                candidates: candidates.map((item) => ({
+                  id: item.id,
+                  text: item.text,
+                })),
                 topK: Math.min(this.config.KNOWLEDGE_RERANK_TOP_K, candidates.length),
               },
               correlationId: hooks.correlationId,

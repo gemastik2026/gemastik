@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { adapterMediaTypeSchema, type AdapterMediaType } from "@/lib/lightrag/contracts";
 
-export const MAX_KNOWLEDGE_FILES = 20;
+const MAX_KNOWLEDGE_FILES = 20;
 export const MAX_KNOWLEDGE_FILE_BYTES = 100 * 1024 * 1024;
-export const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
+const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
 
 export const KNOWLEDGE_UPLOAD_ACCEPT =
   ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx";
@@ -26,12 +26,6 @@ const extensionMime: Record<string, string> = {
 
 const approvedExtensions = new Set(Object.keys(extensionMime));
 
-export const OFFICE_MEDIA_TYPES = new Set<AdapterMediaType>([
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-]);
-
 export function validateKnowledgeFile(file: File): { ok: true } | { ok: false; error: string } {
   if (file.size > MAX_KNOWLEDGE_FILE_BYTES) {
     return { ok: false, error: "Ukuran file maksimal 100 MiB." };
@@ -52,14 +46,19 @@ export function validateKnowledgeFile(file: File): { ok: true } | { ok: false; e
   return { ok: true };
 }
 
-export function validateKnowledgeBatch(
-  files: File[],
-):
+export function validateKnowledgeBatch(files: File[]):
   | { ok: true }
-  | { ok: false; error: string; errors?: Array<{ name: string; error: string }> | undefined } {
+  | {
+      ok: false;
+      error: string;
+      errors?: Array<{ name: string; error: string }> | undefined;
+    } {
   if (files.length === 0) return { ok: false, error: "Pilih minimal 1 file." };
   if (files.length > MAX_KNOWLEDGE_FILES) {
-    return { ok: false, error: `Maksimal ${String(MAX_KNOWLEDGE_FILES)} file per batch.` };
+    return {
+      ok: false,
+      error: `Maksimal ${String(MAX_KNOWLEDGE_FILES)} file per batch.`,
+    };
   }
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   if (totalBytes > MAX_KNOWLEDGE_BATCH_BYTES) {
@@ -71,7 +70,11 @@ export function validateKnowledgeBatch(
     if (!result.ok) errors.push({ name: file.name, error: result.error });
   }
   if (errors.length > 0) {
-    return { ok: false, error: `${String(errors.length)} file tidak valid.`, errors };
+    return {
+      ok: false,
+      error: `${String(errors.length)} file tidak valid.`,
+      errors,
+    };
   }
   return { ok: true };
 }
@@ -90,11 +93,12 @@ export function normalizeKnowledgeMimeType(file: File): AdapterMediaType {
   return normalizeKnowledgeMediaType(mediaType);
 }
 
-export const sourceTitle = z.string().trim().min(2).max(200);
+const sourceTitle = z.string().trim().min(2).max(200);
 export const textSourceSchema = z.object({
   title: sourceTitle,
   text: z.string().trim().min(1).max(2_000_000),
 });
+
 export const urlSourceSchema = z.object({
   title: sourceTitle,
   url: z
@@ -104,6 +108,7 @@ export const urlSourceSchema = z.object({
       "URL harus HTTP atau HTTPS",
     ),
 });
+
 export const sourceIdSchema = z.uuid();
 
 export const MAX_KNOWLEDGE_MARKDOWN_BYTES = 20 * 1024 * 1024;
@@ -123,10 +128,16 @@ export const knowledgeEditSchema = z.object({
     .transform(normalizeKnowledgeMarkdown)
     .superRefine((value, context) => {
       if (value.trim().length === 0) {
-        context.addIssue({ code: "custom", message: "Markdown tidak boleh kosong." });
+        context.addIssue({
+          code: "custom",
+          message: "Markdown tidak boleh kosong.",
+        });
       }
       if (new TextEncoder().encode(value).byteLength > MAX_KNOWLEDGE_MARKDOWN_BYTES) {
-        context.addIssue({ code: "custom", message: "Markdown maksimal 20 MiB." });
+        context.addIssue({
+          code: "custom",
+          message: "Markdown maksimal 20 MiB.",
+        });
       }
     }),
 });

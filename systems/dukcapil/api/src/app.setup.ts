@@ -5,7 +5,7 @@ import type { AppConfig } from "./config/configuration";
 import { ApiExceptionFilter } from "./common/api-exception.filter";
 import { HttpException } from "@nestjs/common";
 
-export function validationDetails(errors: ValidationError[], parent: string[] = []) {
+function validationDetails(errors: ValidationError[], parent: string[] = []) {
   const details: Array<{ loc: string[]; msg: string; type: string }> = [];
   for (const error of errors) {
     const path = [...parent, error.property];

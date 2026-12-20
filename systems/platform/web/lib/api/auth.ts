@@ -7,11 +7,6 @@ import {
 } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import { ApiRequestError } from "@/lib/api/request";
-import {
-  createInstitutionManagementContext,
-  createPlatformManagementContext,
-  type ManagementActorContext,
-} from "@/lib/resources/management-context";
 
 export async function requireApiPlatformAdmin(): Promise<VerifiedActor> {
   const actor = await getVerifiedActor();
@@ -34,18 +29,3 @@ export async function requireApiInstitutionAdmin(
     throw new ApiRequestError(403, "INSTITUTION_ADMIN_REQUIRED");
   }
 }
-
-export async function requireApiPlatformManagementContext(): Promise<ManagementActorContext> {
-  const actor = await requireApiPlatformAdmin();
-  return createPlatformManagementContext(actor);
-}
-
-export async function requireApiInstitutionManagementContext(
-  slug: string,
-): Promise<ManagementActorContext> {
-  const authorized = await requireApiInstitutionAdmin(slug);
-  return createInstitutionManagementContext(authorized, slug);
-}
-
-export const requireApiPlatformAdminManagementContext = requireApiPlatformManagementContext;
-export const requireApiInstitutionAdminManagementContext = requireApiInstitutionManagementContext;

@@ -8,13 +8,11 @@ import {
 } from "@/lib/knowledge/context";
 import { uploadKnowledgeSource } from "@/lib/knowledge/upload-client";
 import {
-  getKnowledgeReviewDetail,
   saveKnowledgeDraft,
   resetKnowledgeDraft,
   rejectKnowledgeDraft,
   approveKnowledgeDraft,
   reparseKnowledgeSource,
-  retryKnowledgeParse,
 } from "@/lib/knowledge/review";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { ResourceScope } from "@/lib/resources/scope";
@@ -46,24 +44,28 @@ export async function addSourceAction(institutionSlug: string, input: AddSourceI
   const context = createWorkspaceKnowledgeContext({ actor, membership }, institutionSlug);
   const result =
     input.kind === "file"
-      ? await uploadKnowledgeSource({ context, title: input.title, files: input.files })
-      : await uploadKnowledgeSource({ context, title: input.title, text: input.text });
+      ? await uploadKnowledgeSource({
+          context,
+          title: input.title,
+          files: input.files,
+        })
+      : await uploadKnowledgeSource({
+          context,
+          title: input.title,
+          text: input.text,
+        });
   refresh(institutionSlug, workspaceScope(context));
   return result;
 }
 
-export async function getReviewDetailAction(institutionSlug: string, sourceId: string) {
-  const authorized = await requireInstitutionAdmin(institutionSlug);
-  const context = createWorkspaceKnowledgeContext(authorized, institutionSlug);
-  return getKnowledgeReviewDetail({
-    context,
-    sourceId,
-  });
-}
-
-export async function saveDraftAction(
+async function saveDraftAction(
   institutionSlug: string,
-  input: { sourceId: string; draftId: string; markdown: string; expectedVersion: number },
+  input: {
+    sourceId: string;
+    draftId: string;
+    markdown: string;
+    expectedVersion: number;
+  },
 ) {
   const authorized = await requireInstitutionAdmin(institutionSlug);
   const context = createWorkspaceKnowledgeContext(authorized, institutionSlug);
@@ -75,7 +77,7 @@ export async function saveDraftAction(
   return result;
 }
 
-export async function resetDraftAction(
+async function resetDraftAction(
   institutionSlug: string,
   input: { sourceId: string; draftId: string },
 ) {
@@ -88,7 +90,7 @@ export async function resetDraftAction(
   return result;
 }
 
-export async function rejectDraftAction(
+async function rejectDraftAction(
   institutionSlug: string,
   input: { sourceId: string; draftId: string },
 ) {
@@ -100,9 +102,14 @@ export async function rejectDraftAction(
   refresh(institutionSlug, workspaceScope(context), input.sourceId);
 }
 
-export async function approveDraftAction(
+async function approveDraftAction(
   institutionSlug: string,
-  input: { sourceId: string; draftId: string; expectedVersion: number; markdown: string },
+  input: {
+    sourceId: string;
+    draftId: string;
+    expectedVersion: number;
+    markdown: string;
+  },
 ) {
   const context = createWorkspaceKnowledgeContext(
     await requireInstitutionAdmin(institutionSlug),
@@ -116,7 +123,7 @@ export async function approveDraftAction(
   return result;
 }
 
-export async function reparseSourceAction(
+async function reparseSourceAction(
   institutionSlug: string,
   input: { sourceId: string; contentChecksum: string },
 ) {
@@ -128,16 +135,6 @@ export async function reparseSourceAction(
     ...input,
     context,
   });
-  refresh(institutionSlug, workspaceScope(context), input.sourceId);
-  return result;
-}
-
-export async function retryParseAction(institutionSlug: string, input: { sourceId: string }) {
-  const context = createWorkspaceKnowledgeContext(
-    await requireInstitutionAdmin(institutionSlug),
-    institutionSlug,
-  );
-  const result = await retryKnowledgeParse({ ...input, context });
   refresh(institutionSlug, workspaceScope(context), input.sourceId);
   return result;
 }

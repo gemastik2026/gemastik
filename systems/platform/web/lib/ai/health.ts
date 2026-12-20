@@ -70,7 +70,7 @@ function untilAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export function probeLoopbackPort(host: string, port: number): Promise<boolean> {
+function probeLoopbackPort(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.connect({ host: host === "[::1]" ? "::1" : host, port });
     const timeout = setTimeout(() => socket.destroy(), PORT_PROBE_TIMEOUT_MS);
@@ -133,9 +133,14 @@ function createOllamaHealthChecker(
     try {
       let response: Response;
       try {
-        response = await fetchImpl(`${normalizedBaseUrl}/api/tags`, { signal: request.signal });
+        response = await fetchImpl(`${normalizedBaseUrl}/api/tags`, {
+          signal: request.signal,
+        });
       } catch {
-        return { status: "ollama_unavailable", message: "Ollama tidak merespons /api/tags" };
+        return {
+          status: "ollama_unavailable",
+          message: "Ollama tidak merespons /api/tags",
+        };
       }
 
       if (!response.ok) {
@@ -149,16 +154,26 @@ function createOllamaHealthChecker(
       try {
         body = await untilAbort(response.json(), request.signal);
       } catch {
-        return { status: "ollama_unavailable", message: "Respons /api/tags bukan JSON valid" };
+        return {
+          status: "ollama_unavailable",
+          message: "Respons /api/tags bukan JSON valid",
+        };
       }
       if (!isTagsResponse(body)) {
-        return { status: "ollama_unavailable", message: "Respons /api/tags bukan format Ollama" };
+        return {
+          status: "ollama_unavailable",
+          message: "Respons /api/tags bukan format Ollama",
+        };
       }
 
       const models = body.models.map((model) => model.name);
       const env = serverEnv();
       if (!hasLockedModel(models, env.OLLAMA_MODEL)) {
-        return { status: "model_missing", missingModels: [env.OLLAMA_MODEL], models };
+        return {
+          status: "model_missing",
+          missingModels: [env.OLLAMA_MODEL],
+          models,
+        };
       }
       return null;
     } finally {
@@ -173,7 +188,10 @@ function createLightragHealthChecker(lightragClient: LightRagClient, workspaceKe
     try {
       const readiness = await lightragClient.getReadiness(workspaceKey, signal);
       if (readiness.status !== "ready") {
-        return { status: "lightrag_not_ready", message: `LightRAG status: ${readiness.status}` };
+        return {
+          status: "lightrag_not_ready",
+          message: `LightRAG status: ${readiness.status}`,
+        };
       }
       return null;
     } catch (error) {
@@ -222,7 +240,9 @@ let configuredHealthChecker: ReturnType<typeof createAiHealthChecker> | undefine
 export function getAiHealth(): Promise<AiHealth> {
   try {
     if (!configuredHealthChecker) {
-      configuredHealthChecker = createAiHealthChecker({ baseUrl: serverEnv().OLLAMA_BASE_URL });
+      configuredHealthChecker = createAiHealthChecker({
+        baseUrl: serverEnv().OLLAMA_BASE_URL,
+      });
     }
     return configuredHealthChecker();
   } catch {

@@ -49,9 +49,14 @@ describe("per-field form validation", () => {
   });
 
   it("treats a missing aiWritable attribute as writable for old drafts", () => {
-    const legacy = field();
-    delete (legacy as { aiWritable?: boolean | undefined }).aiWritable;
-    expect(validateFormChange(legacy, "contoh", "Budi", { checkAiWritable: true })).toEqual({
+    const { aiWritable: _aiWritable, ...legacy } = field();
+    const result: unknown = Reflect.apply(validateFormChange, undefined, [
+      legacy,
+      "contoh",
+      "Budi",
+      { checkAiWritable: true },
+    ]);
+    expect(result).toEqual({
       ok: true,
       change: { fieldKey: "contoh", value: "Budi" },
     });

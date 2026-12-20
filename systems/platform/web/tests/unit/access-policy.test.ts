@@ -89,7 +89,7 @@ describe("operationAccessPolicySchema", () => {
   });
 
   it("rejects lookupKeys exceeding 100 items", () => {
-    const manyKeys = Array.from({ length: 101 }, (_, i) => `key_${i}`);
+    const manyKeys = Array.from({ length: 101 }, (_, i) => `key_${String(i)}`);
     const result = operationAccessPolicySchema.safeParse({
       ...validPublic,
       lookupKeys: manyKeys,

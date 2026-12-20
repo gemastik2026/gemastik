@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createAccessToken } from "../src/auth/security";
 import { AdminUserEntity } from "../src/applications/admin-user.entity";
-import { ADMIN, ORIGIN, closeTestApp, createTestApp, login, type TestContext } from "./helpers";
+import {
+  ADMIN,
+  ORIGIN,
+  bodyOf,
+  closeTestApp,
+  createTestApp,
+  login,
+  type TestContext,
+} from "./helpers";
 
 describe("DPMPTSP admin authentication", () => {
   let context: TestContext;
@@ -20,7 +29,8 @@ describe("DPMPTSP admin authentication", () => {
     expect(response.headers["set-cookie"]).toEqual([expect.stringContaining("HttpOnly")]);
     const me = await context.agent.get("/api/auth/me");
     expect(me.status).toBe(200);
-    expect(me.body).toEqual({ id: expect.any(String) as unknown, username: ADMIN.username });
+    const meBody = z.object({ id: z.string(), username: z.string() }).strict().parse(me.body);
+    expect(meBody.username).toBe(ADMIN.username);
   });
 
   it("uses a generic error for wrong credentials and does not set a cookie", async () => {
@@ -40,7 +50,7 @@ describe("DPMPTSP admin authentication", () => {
       .set("Origin", "https://evil.example")
       .send(ADMIN);
     expect(response.status).toBe(403);
-    expect(response.body.detail).toBe("Origin permintaan tidak diizinkan");
+    expect(bodyOf(response)["detail"]).toBe("Origin permintaan tidak diizinkan");
   });
 
   it("clears the cookie on logout", async () => {
@@ -82,7 +92,7 @@ describe("DPMPTSP admin authentication", () => {
         .set(ORIGIN)
         .send({ username: "missing", password: "wrong" });
       expect(blocked.status).toBe(429);
-      expect(blocked.body.detail).toBe("Terlalu banyak percobaan login");
+      expect(bodyOf(blocked)["detail"]).toBe("Terlalu banyak percobaan login");
     } finally {
       await closeTestApp(limited);
     }

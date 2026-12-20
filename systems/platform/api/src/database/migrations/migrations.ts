@@ -6,7 +6,7 @@ function readSql(name: string): string {
   return readFileSync(join(__dirname, "..", "sql", name), "utf8");
 }
 
-export class Baseline1700000000001 implements MigrationInterface {
+class Baseline1700000000001 implements MigrationInterface {
   name = "Baseline1700000000001";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -18,7 +18,7 @@ export class Baseline1700000000001 implements MigrationInterface {
   }
 }
 
-export class LocalIdentity1700000000002 implements MigrationInterface {
+class LocalIdentity1700000000002 implements MigrationInterface {
   name = "LocalIdentity1700000000002";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -43,7 +43,7 @@ export class LocalIdentity1700000000002 implements MigrationInterface {
   }
 }
 
-export class RemoveSkillCreator1700000000003 implements MigrationInterface {
+class RemoveSkillCreator1700000000003 implements MigrationInterface {
   name = "RemoveSkillCreator1700000000003";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -55,7 +55,7 @@ export class RemoveSkillCreator1700000000003 implements MigrationInterface {
   }
 }
 
-export class RemoveInvitationsAndEmail1700000000004 implements MigrationInterface {
+class RemoveInvitationsAndEmail1700000000004 implements MigrationInterface {
   name = "RemoveInvitationsAndEmail1700000000004";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -67,7 +67,7 @@ export class RemoveInvitationsAndEmail1700000000004 implements MigrationInterfac
   }
 }
 
-export class KnowledgePublicationClaim1700000000005 implements MigrationInterface {
+class KnowledgePublicationClaim1700000000005 implements MigrationInterface {
   name = "KnowledgePublicationClaim1700000000005";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -79,7 +79,7 @@ export class KnowledgePublicationClaim1700000000005 implements MigrationInterfac
   }
 }
 
-export class WebScrapeMarkdownDraft1700000000006 implements MigrationInterface {
+class WebScrapeMarkdownDraft1700000000006 implements MigrationInterface {
   name = "WebScrapeMarkdownDraft1700000000006";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -91,7 +91,7 @@ export class WebScrapeMarkdownDraft1700000000006 implements MigrationInterface {
   }
 }
 
-export class SkillLifecycleUpdatedBy1700000000007 implements MigrationInterface {
+class SkillLifecycleUpdatedBy1700000000007 implements MigrationInterface {
   name = "SkillLifecycleUpdatedBy1700000000007";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -103,7 +103,7 @@ export class SkillLifecycleUpdatedBy1700000000007 implements MigrationInterface 
   }
 }
 
-export class KnowledgeGenerationsAndAgentOperations1700000000008 implements MigrationInterface {
+class KnowledgeGenerationsAndAgentOperations1700000000008 implements MigrationInterface {
   name = "KnowledgeGenerationsAndAgentOperations1700000000008";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -115,7 +115,7 @@ export class KnowledgeGenerationsAndAgentOperations1700000000008 implements Migr
   }
 }
 
-export class McpInstitutionIntegration1700000000009 implements MigrationInterface {
+class McpInstitutionIntegration1700000000009 implements MigrationInterface {
   name = "McpInstitutionIntegration1700000000009";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -153,7 +153,7 @@ export class McpInstitutionIntegration1700000000009 implements MigrationInterfac
   }
 }
 
-export class ServiceSkillRegistry1700000000010 implements MigrationInterface {
+class ServiceSkillRegistry1700000000010 implements MigrationInterface {
   name = "ServiceSkillRegistry1700000000010";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -179,7 +179,7 @@ export class ServiceSkillRegistry1700000000010 implements MigrationInterface {
   }
 }
 
-export class McpSkillCatalogCutover1700000000011 implements MigrationInterface {
+class McpSkillCatalogCutover1700000000011 implements MigrationInterface {
   name = "McpSkillCatalogCutover1700000000011";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -191,7 +191,7 @@ export class McpSkillCatalogCutover1700000000011 implements MigrationInterface {
   }
 }
 
-export class ServiceSkillReadiness1700000000012 implements MigrationInterface {
+class ServiceSkillReadiness1700000000012 implements MigrationInterface {
   name = "ServiceSkillReadiness1700000000012";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -203,7 +203,7 @@ export class ServiceSkillReadiness1700000000012 implements MigrationInterface {
   }
 }
 
-export class ServicePlan1700000000013 implements MigrationInterface {
+class ServicePlan1700000000013 implements MigrationInterface {
   name = "ServicePlan1700000000013";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -219,7 +219,7 @@ export class ServicePlan1700000000013 implements MigrationInterface {
   }
 }
 
-export class InteractiveFormDrafts1700000000014 implements MigrationInterface {
+class InteractiveFormDrafts1700000000014 implements MigrationInterface {
   name = "InteractiveFormDrafts1700000000014";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -256,7 +256,7 @@ export class InteractiveFormDrafts1700000000014 implements MigrationInterface {
   }
 }
 
-export class RemovePendingFormProposals1700000000015 implements MigrationInterface {
+class RemovePendingFormProposals1700000000015 implements MigrationInterface {
   name = "RemovePendingFormProposals1700000000015";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -268,7 +268,7 @@ export class RemovePendingFormProposals1700000000015 implements MigrationInterfa
   }
 }
 
-export class KnowledgeFederatedRetrieval1700000000016 implements MigrationInterface {
+class KnowledgeFederatedRetrieval1700000000016 implements MigrationInterface {
   name = "KnowledgeFederatedRetrieval1700000000016";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -287,7 +287,7 @@ export class KnowledgeFederatedRetrieval1700000000016 implements MigrationInterf
   }
 }
 
-export class McpPublicationAndOwnership1700000000017 implements MigrationInterface {
+class McpPublicationAndOwnership1700000000017 implements MigrationInterface {
   name = "McpPublicationAndOwnership1700000000017";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -323,7 +323,7 @@ export class McpPublicationAndOwnership1700000000017 implements MigrationInterfa
   }
 }
 
-export class McpPublishedToolset1700000000018 implements MigrationInterface {
+class McpPublishedToolset1700000000018 implements MigrationInterface {
   name = "McpPublishedToolset1700000000018";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -337,7 +337,7 @@ export class McpPublishedToolset1700000000018 implements MigrationInterface {
   }
 }
 
-export class McpDraftIsolationAndSessionLifecycle1700000000019 implements MigrationInterface {
+class McpDraftIsolationAndSessionLifecycle1700000000019 implements MigrationInterface {
   name = "McpDraftIsolationAndSessionLifecycle1700000000019";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -351,7 +351,7 @@ export class McpDraftIsolationAndSessionLifecycle1700000000019 implements Migrat
   }
 }
 
-export class RoutingContractsCatalog1700000000020 implements MigrationInterface {
+class RoutingContractsCatalog1700000000020 implements MigrationInterface {
   name = "RoutingContractsCatalog1700000000020";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -366,7 +366,7 @@ export class RoutingContractsCatalog1700000000020 implements MigrationInterface 
   }
 }
 
-export class TurnIdempotency1700000000021 implements MigrationInterface {
+class TurnIdempotency1700000000021 implements MigrationInterface {
   name = "TurnIdempotency1700000000021";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -378,7 +378,7 @@ export class TurnIdempotency1700000000021 implements MigrationInterface {
   }
 }
 
-export class ServiceOfferUnavailable1700000000022 implements MigrationInterface {
+class ServiceOfferUnavailable1700000000022 implements MigrationInterface {
   name = "ServiceOfferUnavailable1700000000022";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -392,7 +392,7 @@ export class ServiceOfferUnavailable1700000000022 implements MigrationInterface 
   }
 }
 
-export class McpPublicationRevisionValidation1700000000023 implements MigrationInterface {
+class McpPublicationRevisionValidation1700000000023 implements MigrationInterface {
   name = "McpPublicationRevisionValidation1700000000023";
 
   async up(queryRunner: QueryRunner): Promise<void> {
@@ -406,7 +406,7 @@ export class McpPublicationRevisionValidation1700000000023 implements MigrationI
   }
 }
 
-export class ServiceOfferHistory1700000000024 implements MigrationInterface {
+class ServiceOfferHistory1700000000024 implements MigrationInterface {
   name = "ServiceOfferHistory1700000000024";
 
   async up(queryRunner: QueryRunner): Promise<void> {

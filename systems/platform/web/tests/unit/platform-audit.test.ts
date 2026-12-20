@@ -171,9 +171,9 @@ describe("platform audit reader", () => {
     );
     await createTenantAuditReader({ query })(tenantActor, "ppid", { owner: "platform" });
 
-    expect(query).toHaveBeenCalledWith(
-      expect.not.objectContaining({ owner: expect.anything(), ownerFilter: expect.anything() }),
-    );
+    const [filters] = requiredValue(query.mock.calls[0]);
+    expect(filters).not.toHaveProperty("owner");
+    expect(filters).not.toHaveProperty("ownerFilter");
     expect(query).toHaveBeenCalledWith(
       expect.objectContaining({ institutionId: "guard-institution" }),
     );

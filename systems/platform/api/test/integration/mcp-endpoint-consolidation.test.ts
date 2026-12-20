@@ -756,8 +756,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 function recordArrayOf(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) throw new Error("Hasil query bukan array");
+  if (!isUnknownArray(value)) throw new Error("Hasil query bukan array");
   return value.map((entry) => {
     if (!isRecord(entry)) throw new Error("Baris query bukan objek");
     return entry;

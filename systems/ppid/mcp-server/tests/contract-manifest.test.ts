@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { createPpidMcpServer } from "../src/ppid/server.js";
-import type { PpidClient } from "../src/ppid/client.js";
+import { PpidClient } from "../src/ppid/client.js";
 import { createHash } from "node:crypto";
 import Ajv2020Module from "ajv/dist/2020";
 import addFormats from "ajv-formats";
@@ -87,7 +87,9 @@ describe("PPID MCP tool discovery", () => {
   };
 
   it("publishes annotations and input schemas for every tool through tools/list", async () => {
-    const server = createPpidMcpServer({} as PpidClient);
+    const server = createPpidMcpServer(
+      new PpidClient({ baseUrl: "http://localhost:8000", token: "test-token" }),
+    );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "discovery-test", version: "1.0.0" });
     const ajv = new Ajv2020Module({ strict: true, allErrors: true });

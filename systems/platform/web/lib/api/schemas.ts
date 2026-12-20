@@ -29,7 +29,7 @@ export const institutionApiRowSchema = z.object({
   logo_path: z.string().nullable().optional(),
 });
 
-export const auditApiEventSchema = z.object({
+const auditApiEventSchema = z.object({
   id: z.number(),
   institution_id: z.string().nullish(),
   institution_name: z.string().nullish(),

@@ -12,7 +12,7 @@ import { hmacBinding, readCookie } from "./binding";
 import { FormDraftsService } from "./agent/form-drafts.service";
 
 export const FORM_APP_RESOURCE_MIME = "text/html;profile=mcp-app";
-export const FORM_APP_VISIBILITY_META = { ui: { visibility: ["app"] } } as const;
+const FORM_APP_VISIBILITY_META = { ui: { visibility: ["app"] } } as const;
 
 const saveSchema = z
   .object({
@@ -92,7 +92,11 @@ export function createFormMcpServer(input: {
         "Baca state draf yang menjadi milik sesi warga ini. Hanya tersedia untuk aplikasi formulir.",
       inputSchema: z.object({}).strict(),
       outputSchema: z.object({ form: z.record(z.string(), z.unknown()) }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
       _meta: FORM_APP_VISIBILITY_META,
     },
     async () => {
@@ -112,7 +116,11 @@ export function createFormMcpServer(input: {
         "Simpan perubahan kolom formulir warga melalui validasi Platform API. Hanya tersedia untuk aplikasi formulir.",
       inputSchema: saveSchema,
       outputSchema: z.object({ form: z.record(z.string(), z.unknown()) }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
       _meta: FORM_APP_VISIBILITY_META,
     },
     async (args) => {
@@ -185,7 +193,11 @@ export class FormMcpController {
     const conversationId = value(requiredValue(request.params["conversationId"]));
     const draftId = value(requiredValue(request.params["draftId"]));
     const bindingHash = this.binding(request);
-    const initial = await this.drafts.get({ conversationId, draftId, bindingHash });
+    const initial = await this.drafts.get({
+      conversationId,
+      draftId,
+      bindingHash,
+    });
     const server = createFormMcpServer({
       drafts: this.drafts,
       conversationId,

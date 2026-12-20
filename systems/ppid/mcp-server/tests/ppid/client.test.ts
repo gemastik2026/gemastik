@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { resolve } from "node:path";
-import { PpidClient } from "../../src/ppid/client.js";
+import {
+  PpidClient,
+  type InformationRequestDraft,
+  type ObjectionDraft,
+  type SafeStatus,
+} from "../../src/ppid/client.js";
 import { PpidError } from "../../src/ppid/errors.js";
 import { createContractValidators } from "../../src/ppid/contracts.js";
 import { assertSafeOutput, projectSafeStatus } from "../../src/ppid/projection.js";
@@ -10,17 +15,31 @@ const contracts = createContractValidators({
   integrationContractPath: resolve(__dirname, "../../../contracts/ppid-integration-v1.json"),
 });
 
-function mockFetch(status: number, body: unknown) {
-  return vi.fn().mockResolvedValue({
-    ok: status >= 200 && status < 300,
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
     status,
-    headers: new Headers(),
-    text: () => Promise.resolve(JSON.stringify(body)),
-    json: () => Promise.resolve(body),
+    headers: { "Content-Type": "application/json" },
   });
 }
 
-const validDraft = {
+function mockFetch(status: number, body: unknown) {
+  return vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
+    Promise.resolve(jsonResponse(status, body)),
+  );
+}
+
+function requireFormData(value: unknown): FormData {
+  if (!(value instanceof FormData)) throw new Error("Body bukan FormData");
+  return value;
+}
+
+const validDraft: InformationRequestDraft = {
   nama_lengkap: "Budi Santoso",
   nik: "1234567890123456",
   alamat: "Jl. Merdeka No. 1",
@@ -29,22 +48,22 @@ const validDraft = {
   email: "budi@example.com",
   rincian_informasi: "Data anggaran tahun 2024",
   tujuan_penggunaan: "Penelitian akademik",
-  cara_memperoleh: "salinan" as const,
-  cara_mendapatkan_salinan: "email" as const,
+  cara_memperoleh: "salinan",
+  cara_mendapatkan_salinan: "email",
 };
 
-const validObjection = {
+const validObjection: ObjectionDraft = {
   nomor_permohonan: "001/PPID/VII/2026",
   nama_lengkap: "Budi Santoso",
   email: "budi@example.com",
   alamat: "Jl. Merdeka No. 1",
   no_telpon: "081234567890",
-  jenis_keberatan: "Tidak ditanggapinya permintaan informasi" as const,
+  jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
   alasan_keberatan: "Permintaan belum memperoleh tanggapan yang diperlukan.",
   kasus_posisi: "Permohonan telah diajukan dan belum menerima tindak lanjut.",
 };
 
-const informationStatus = {
+const informationStatus: SafeStatus = {
   record_type: "information_request",
   ticket_number: "PPID-001",
   parent_ticket_number: null,
@@ -81,22 +100,17 @@ describe("PpidClient", () => {
       let capturedHeaders: Headers | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((_url, init) => {
+        vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
           capturedHeaders = new Headers(init?.headers);
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
-            json: () => Promise.resolve({ valid: true, missing_fields: [] }),
-          });
+          return Promise.resolve(jsonResponse(200, { valid: true, missing_fields: [] }));
         }),
       );
 
       await client.validate(validDraft, signal);
-      expect(capturedHeaders!.get("Authorization")).toBe("Bearer test-token");
-      expect(capturedHeaders!.get("Content-Type")).toBe("application/json");
-      expect(capturedHeaders!.get("Accept")).toBe("application/json");
+      const headers = requiredValue(capturedHeaders);
+      expect(headers.get("Authorization")).toBe("Bearer test-token");
+      expect(headers.get("Content-Type")).toBe("application/json");
+      expect(headers.get("Accept")).toBe("application/json");
     });
   });
 
@@ -105,15 +119,9 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
-            json: () => Promise.resolve({ valid: true, missing_fields: [] }),
-          });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(jsonResponse(200, { valid: true, missing_fields: [] }));
         }),
       );
 
@@ -125,16 +133,11 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () =>
-              Promise.resolve(JSON.stringify({ status: "submitted", ticket_number: "PPID-001" })),
-            json: () => Promise.resolve({ status: "submitted", ticket_number: "PPID-001" }),
-          });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(
+            jsonResponse(200, { status: "submitted", ticket_number: "PPID-001" }),
+          );
         }),
       );
 
@@ -149,17 +152,11 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () =>
-              Promise.resolve(
-                JSON.stringify({ status: "submitted", ticket_number: "001/KBR/VII/2026" }),
-              ),
-          });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(
+            jsonResponse(200, { status: "submitted", ticket_number: "001/KBR/VII/2026" }),
+          );
         }),
       );
 
@@ -177,14 +174,9 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
-          });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(jsonResponse(200, { valid: true, missing_fields: [] }));
         }),
       );
 
@@ -196,33 +188,18 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () =>
-              Promise.resolve(
-                JSON.stringify({
-                  items: [],
-                  server_now: "2024-01-01T00:00:00Z",
-                  page: 1,
-                  page_size: 1,
-                  total_items: 0,
-                  total_pages: 0,
-                }),
-              ),
-            json: () =>
-              Promise.resolve({
-                items: [],
-                server_now: "2024-01-01T00:00:00Z",
-                page: 1,
-                page_size: 1,
-                total_items: 0,
-                total_pages: 0,
-              }),
-          });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(
+            jsonResponse(200, {
+              items: [],
+              server_now: "2024-01-01T00:00:00Z",
+              page: 1,
+              page_size: 1,
+              total_items: 0,
+              total_pages: 0,
+            }),
+          );
         }),
       );
 
@@ -234,14 +211,9 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url) => {
-          capturedUrl = url as string;
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            text: () => Promise.resolve(JSON.stringify(informationStatus)),
-          });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(jsonResponse(200, informationStatus));
         }),
       );
 
@@ -305,12 +277,9 @@ describe("PpidClient", () => {
     it("maps malformed success JSON to UPSTREAM_CONTRACT_INVALID", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockResolvedValue({
-          ok: true,
-          status: 200,
-          headers: new Headers(),
-          text: () => Promise.resolve("{not-json"),
-        }),
+        vi.fn((_input: RequestInfo | URL) =>
+          Promise.resolve(new Response("{not-json", { status: 200 })),
+        ),
       );
       await expect(client.validate(validDraft, signal)).rejects.toMatchObject({
         code: "UPSTREAM_CONTRACT_INVALID",
@@ -322,21 +291,17 @@ describe("PpidClient", () => {
   describe("createWithDocuments", () => {
     it("sends multipart with draft fields and files", async () => {
       let sentUrl: string | undefined;
-      let sentHeaders: Record<string, string> | undefined;
-      let sentBody: FormData | undefined;
+      let sentHeaders: Headers | undefined;
+      let sentBody: unknown;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url, init) => {
-          sentUrl = url as string;
-          sentHeaders = init?.headers as Record<string, string>;
-          sentBody = init?.body as FormData;
-          return Promise.resolve({
-            ok: true,
-            status: 201,
-            headers: new Headers(),
-            text: () =>
-              Promise.resolve(JSON.stringify({ status: "submitted", ticket_number: "PPID-001" })),
-          });
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          sentUrl = requestUrl(input);
+          sentHeaders = new Headers(init?.headers);
+          sentBody = init?.body;
+          return Promise.resolve(
+            jsonResponse(201, { status: "submitted", ticket_number: "PPID-001" }),
+          );
         }),
       );
 
@@ -366,9 +331,11 @@ describe("PpidClient", () => {
         signal,
       );
 
+      const headers = requiredValue(sentHeaders);
       expect(sentUrl).toContain("/integration/v1/information-requests");
-      expect(sentHeaders!["Content-Type"]).toBeUndefined();
+      expect(headers.get("Content-Type")).toBeNull();
       expect(sentBody).toBeInstanceOf(FormData);
+      requireFormData(sentBody);
       expect(result.status).toBe("submitted");
     });
 
@@ -405,23 +372,14 @@ describe("PpidClient", () => {
 
   describe("createObjectionWithDocuments", () => {
     it("sends both optional objection attachment slots as multipart", async () => {
-      let sentBody: FormData | undefined;
+      let sentBody: unknown;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((_url, init) => {
-          sentBody = init?.body as FormData;
-          return Promise.resolve({
-            ok: true,
-            status: 201,
-            headers: new Headers(),
-            text: () =>
-              Promise.resolve(
-                JSON.stringify({
-                  status: "submitted",
-                  ticket_number: "001/KBR/VIII/2026",
-                }),
-              ),
-          });
+        vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+          sentBody = init?.body;
+          return Promise.resolve(
+            jsonResponse(201, { status: "submitted", ticket_number: "001/KBR/VIII/2026" }),
+          );
         }),
       );
 
@@ -444,9 +402,10 @@ describe("PpidClient", () => {
       );
 
       expect(sentBody).toBeInstanceOf(FormData);
-      expect(sentBody!.get("draft")).toBeTypeOf("string");
-      expect(sentBody!.get("ktp")).toBeInstanceOf(File);
-      expect(sentBody!.get("dokumen_pendukung")).toBeInstanceOf(File);
+      const body = requireFormData(sentBody);
+      expect(body.get("draft")).toBeTypeOf("string");
+      expect(body.get("ktp")).toBeInstanceOf(File);
+      expect(body.get("dokumen_pendukung")).toBeInstanceOf(File);
     });
   });
 
@@ -521,20 +480,8 @@ describe("PpidClient", () => {
     it("retries one read once after a 503", async () => {
       const fetchMock = vi
         .fn()
-        .mockResolvedValueOnce({
-          ok: false,
-          status: 503,
-          headers: new Headers(),
-          text: () => Promise.resolve("{}"),
-          json: () => Promise.resolve({}),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          headers: new Headers(),
-          text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
-          json: () => Promise.resolve({ valid: true, missing_fields: [] }),
-        });
+        .mockResolvedValueOnce(new Response("{}", { status: 503 }))
+        .mockResolvedValueOnce(jsonResponse(200, { valid: true, missing_fields: [] }));
       vi.stubGlobal("fetch", fetchMock);
 
       await expect(client.validate(validDraft, signal)).resolves.toEqual({
@@ -565,13 +512,7 @@ describe("PpidClient", () => {
     it("returns empty array for 404 on reconcile", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockResolvedValue({
-          ok: false,
-          status: 404,
-          headers: new Headers(),
-          text: () => Promise.resolve("{}"),
-          json: () => Promise.resolve({}),
-        }),
+        vi.fn((_input: RequestInfo | URL) => Promise.resolve(new Response("{}", { status: 404 }))),
       );
       const result = await client.reconcile(
         {
@@ -585,13 +526,7 @@ describe("PpidClient", () => {
     it("throws RECONCILIATION_INCONSISTENT for 409 on reconcile", async () => {
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockResolvedValue({
-          ok: false,
-          status: 409,
-          headers: new Headers(),
-          text: () => Promise.resolve("{}"),
-          json: () => Promise.resolve({}),
-        }),
+        vi.fn((_input: RequestInfo | URL) => Promise.resolve(new Response("{}", { status: 409 }))),
       );
       await expect(
         client.reconcile(
@@ -606,7 +541,10 @@ describe("PpidClient", () => {
 
   describe("ready", () => {
     it("returns true when health endpoint is ok", async () => {
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_input: RequestInfo | URL) => Promise.resolve(new Response(null, { status: 200 }))),
+      );
       const result = await client.ready(signal);
       expect(result).toBe(true);
     });
@@ -621,9 +559,9 @@ describe("PpidClient", () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal(
         "fetch",
-        vi.fn().mockImplementation((url: string) => {
-          capturedUrl = url;
-          return Promise.resolve({ ok: true });
+        vi.fn((input: RequestInfo | URL) => {
+          capturedUrl = requestUrl(input);
+          return Promise.resolve(new Response(null, { status: 200 }));
         }),
       );
       await client.ready(signal);
@@ -687,7 +625,7 @@ describe("PpidClient", () => {
 
   describe("projectSafeStatus", () => {
     it("projects all safe fields", () => {
-      const raw = {
+      const raw: SafeStatus & { nik: string; token: string } = {
         record_type: "information_request",
         ticket_number: "PPID-001",
         parent_ticket_number: null,
@@ -703,7 +641,7 @@ describe("PpidClient", () => {
         nik: "should-not-appear",
         token: "should-not-appear",
       };
-      const projected = projectSafeStatus(raw as Parameters<typeof projectSafeStatus>[0]);
+      const projected = projectSafeStatus(raw);
       expect(projected).not.toHaveProperty("nik");
       expect(projected).not.toHaveProperty("token");
       expect(projected.ticket_number).toBe("PPID-001");

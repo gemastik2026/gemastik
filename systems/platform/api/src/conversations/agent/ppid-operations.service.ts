@@ -9,10 +9,8 @@ import { decryptAttachmentObject } from "../../attachments/crypto";
 import type { AgentMcpConnection } from "./agent-mcp";
 import { arrayOf, isArray, isRecord, recordOf } from "../../common/value";
 
-export const PPID_INFORMATION_OPERATION = "ppid.create_information_request";
-export const PPID_VALIDATE_OPERATION = "ppid.validate_information_request";
-export const PPID_RECONCILE_OPERATION = "ppid.reconcile_information_request";
-
+const PPID_INFORMATION_OPERATION = "ppid.create_information_request";
+const PPID_VALIDATE_OPERATION = "ppid.validate_information_request";
 export type PpidDraft = {
   nama_lengkap: string;
   nik: string;
@@ -66,37 +64,6 @@ export type AgentOperationRow = {
   skill_revision_id?: string | null | undefined;
   activation_version?: number | undefined;
 };
-
-export const PPID_FIELD_LABELS: Record<keyof PpidDraft, string> = {
-  nama_lengkap: "Nama lengkap",
-  nik: "NIK",
-  alamat: "Alamat",
-  pekerjaan: "Pekerjaan",
-  no_telpon: "Nomor telepon",
-  email: "Email",
-  rincian_informasi: "Rincian informasi",
-  tujuan_penggunaan: "Tujuan penggunaan",
-  cara_memperoleh: "Cara memperoleh",
-  cara_mendapatkan_salinan: "Cara mendapatkan salinan",
-};
-
-const PPID_FIELD_KEYS = [
-  "nama_lengkap",
-  "nik",
-  "alamat",
-  "pekerjaan",
-  "no_telpon",
-  "email",
-  "rincian_informasi",
-  "tujuan_penggunaan",
-  "cara_memperoleh",
-  "cara_mendapatkan_salinan",
-] as const satisfies ReadonlyArray<keyof PpidDraft>;
-
-export function canonicalPayload(payload: PpidDraft): string {
-  const ordered = Object.fromEntries(PPID_FIELD_KEYS.map((key) => [key, payload[key]]));
-  return JSON.stringify(ordered);
-}
 
 export function checksum(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -622,7 +589,11 @@ export class AgentOperationsService {
       const reconciled = await input.reconcile(input.connection, operation.idempotency_key);
       const ticket = reconciledTicket(reconciled);
       if (ticket) {
-        const result = { ticketNumber: ticket, status: "submitted", reconciled: true };
+        const result = {
+          ticketNumber: ticket,
+          status: "submitted",
+          reconciled: true,
+        };
         await this.finish(operation.id, "submitted", result);
         return { status: "submitted", ticketNumber: ticket, result };
       }
@@ -649,7 +620,9 @@ export class AgentOperationsService {
         attachmentId: attachment.attachmentId,
       });
       if (attachment.checksum && document.sha256 !== attachment.checksum) {
-        await this.finish(operation.id, "failed", { failure: "ATTACHMENT_CHANGED" });
+        await this.finish(operation.id, "failed", {
+          failure: "ATTACHMENT_CHANGED",
+        });
         return { status: "unknown", result: { failure: "ATTACHMENT_CHANGED" } };
       }
       documents.push({ fieldKey: attachment.fieldKey, ...document });
@@ -690,7 +663,11 @@ export class AgentOperationsService {
       reconciledItem = reconciledTicketFrom(reconciled);
     }
     if (reconciledItem) {
-      const result = { ticketNumber: reconciledItem, status: "submitted", reconciled: true };
+      const result = {
+        ticketNumber: reconciledItem,
+        status: "submitted",
+        reconciled: true,
+      };
       await this.finish(operation.id, "submitted", result);
       return { status: "submitted", ticketNumber: reconciledItem, result };
     }
@@ -720,7 +697,11 @@ export class AgentOperationsService {
       .catch(() => ({}));
     const ticket = reconciledTicketFrom(reconciled);
     if (ticket) {
-      const result = { ticketNumber: ticket, status: "submitted", reconciled: true };
+      const result = {
+        ticketNumber: ticket,
+        status: "submitted",
+        reconciled: true,
+      };
       await this.finish(input.operation.id, "submitted", result);
       return { status: "submitted", ticketNumber: ticket, result };
     }
@@ -754,7 +735,7 @@ function reconciledTicket(value: Record<string, unknown>): string | null {
   return null;
 }
 
-export function reconciledTicketFrom(value: Record<string, unknown>): string | null {
+function reconciledTicketFrom(value: Record<string, unknown>): string | null {
   return reconciledTicket(value);
 }
 

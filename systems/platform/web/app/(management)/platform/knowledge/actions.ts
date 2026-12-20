@@ -13,7 +13,6 @@ import {
   rejectKnowledgeDraft,
   reparseKnowledgeSource,
   resetKnowledgeDraft,
-  retryKnowledgeParse,
   saveKnowledgeDraft,
 } from "@/lib/knowledge/review";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
@@ -58,13 +57,21 @@ export async function addSourceAction(input: AddSourceInput) {
   const { owner: _owner, ...source } = input;
   const result =
     source.kind === "file"
-      ? await uploadKnowledgeSource({ context: trusted, title: source.title, files: source.files })
-      : await uploadKnowledgeSource({ context: trusted, title: source.title, text: source.text });
+      ? await uploadKnowledgeSource({
+          context: trusted,
+          title: source.title,
+          files: source.files,
+        })
+      : await uploadKnowledgeSource({
+          context: trusted,
+          title: source.title,
+          text: source.text,
+        });
   refresh(trusted);
   return result;
 }
 
-export async function saveDraftAction(input: {
+async function saveDraftAction(input: {
   sourceId: string;
   draftId: string;
   markdown: string;
@@ -76,20 +83,20 @@ export async function saveDraftAction(input: {
   return result;
 }
 
-export async function resetDraftAction(input: { sourceId: string; draftId: string }) {
+async function resetDraftAction(input: { sourceId: string; draftId: string }) {
   const trusted = await context();
   const result = await resetKnowledgeDraft({ ...input, context: trusted });
   refresh(trusted, input.sourceId);
   return result;
 }
 
-export async function rejectDraftAction(input: { sourceId: string; draftId: string }) {
+async function rejectDraftAction(input: { sourceId: string; draftId: string }) {
   const trusted = await context();
   await rejectKnowledgeDraft({ ...input, context: trusted });
   refresh(trusted, input.sourceId);
 }
 
-export async function approveDraftAction(input: {
+async function approveDraftAction(input: {
   sourceId: string;
   draftId: string;
   expectedVersion: number;
@@ -101,16 +108,9 @@ export async function approveDraftAction(input: {
   return result;
 }
 
-export async function reparseSourceAction(input: { sourceId: string; contentChecksum: string }) {
+async function reparseSourceAction(input: { sourceId: string; contentChecksum: string }) {
   const trusted = await context();
   const result = await reparseKnowledgeSource({ ...input, context: trusted });
-  refresh(trusted, input.sourceId);
-  return result;
-}
-
-export async function retryParseAction(input: { sourceId: string }) {
-  const trusted = await context();
-  const result = await retryKnowledgeParse({ ...input, context: trusted });
   refresh(trusted, input.sourceId);
   return result;
 }

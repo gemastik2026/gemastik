@@ -2,8 +2,10 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Server } from "node:net";
 import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { InstitutionApiClient } from "../src/institution/client";
@@ -17,6 +19,12 @@ const ALLOWED_ORIGIN = "https://allowed.example";
 interface TestContext {
   app: INestApplication;
   close(): Promise<void>;
+}
+
+function httpServer(app: INestApplication): Server {
+  const candidate: unknown = app.getHttpServer();
+  if (!(candidate instanceof Server)) throw new Error("Server HTTP tidak tersedia");
+  return candidate;
 }
 
 function setEnvironment(rateLimit = 60): void {
@@ -77,7 +85,7 @@ describe("Dukcapil MCP HTTP runtime", () => {
   it("exposes liveness and readiness probes", async () => {
     const context = await createContext({ ready: true });
     contexts.push(context);
-    const server = context.app.getHttpServer();
+    const server = httpServer(context.app);
     const health = await request(server).get("/healthz");
     expect(health.status).toBe(200);
     expect(health.body).toEqual({ status: "ok" });
@@ -87,7 +95,7 @@ describe("Dukcapil MCP HTTP runtime", () => {
 
     const unavailable = await createContext({ ready: false });
     contexts.push(unavailable);
-    const notReady = await request(unavailable.app.getHttpServer()).get("/readyz");
+    const notReady = await request(httpServer(unavailable.app)).get("/readyz");
     expect(notReady.status).toBe(503);
     expect(notReady.body).toEqual({ status: "unavailable" });
   });
@@ -95,7 +103,7 @@ describe("Dukcapil MCP HTTP runtime", () => {
   it("accepts rotating bearer tokens and rejects missing or wrong tokens", async () => {
     const context = await createContext();
     contexts.push(context);
-    const server = context.app.getHttpServer();
+    const server = httpServer(context.app);
 
     expect((await request(server).post("/mcp").send({})).status).toBe(401);
     const wrong = await request(server)
@@ -116,7 +124,7 @@ describe("Dukcapil MCP HTTP runtime", () => {
   it("rejects an untrusted origin while allowing a configured origin", async () => {
     const context = await createContext();
     contexts.push(context);
-    const server = context.app.getHttpServer();
+    const server = httpServer(context.app);
     const foreign = await request(server)
       .post("/mcp")
       .set("Authorization", `Bearer ${ACCESS_TOKEN}`)
@@ -136,7 +144,7 @@ describe("Dukcapil MCP HTTP runtime", () => {
   it("limits requests per credential and reports the MCP error shape", async () => {
     const context = await createContext({ rateLimit: 2 });
     contexts.push(context);
-    const server = context.app.getHttpServer();
+    const server = httpServer(context.app);
     const call = () =>
       request(server).post("/mcp").set("Authorization", `Bearer ${ACCESS_TOKEN}`).send({});
     expect((await call()).status).toBe(400);
@@ -149,7 +157,7 @@ describe("Dukcapil MCP HTTP runtime", () => {
   it("returns 404 for unknown sessions on POST, GET, and DELETE", async () => {
     const context = await createContext();
     contexts.push(context);
-    const server = context.app.getHttpServer();
+    const server = httpServer(context.app);
     const post = await request(server)
       .post("/mcp")
       .set("Authorization", `Bearer ${ACCESS_TOKEN}`)
@@ -205,7 +213,8 @@ describe("Dukcapil MCP HTTP runtime", () => {
         arguments: {},
       });
       expect(result.isError).not.toBe(true);
-      expect((result.structuredContent as { data: unknown[] }).data).toHaveLength(1);
+      const structured = z.object({ data: z.array(z.unknown()) }).parse(result.structuredContent);
+      expect(structured.data).toHaveLength(1);
     } finally {
       await client.close();
     }

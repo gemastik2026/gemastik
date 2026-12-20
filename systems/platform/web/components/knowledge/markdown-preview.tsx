@@ -32,7 +32,7 @@ const allowedElements = [
   "td",
 ];
 
-export function safeMarkdownUrl(value: string): string {
+function safeMarkdownUrl(value: string): string {
   if (value.startsWith("#") || value.startsWith("/")) return value;
   try {
     const parsed = new URL(value);

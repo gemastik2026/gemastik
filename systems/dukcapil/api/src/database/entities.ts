@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColumn } from "typeorm";
 
-export function nowUtc(): Date {
+function nowUtc(): Date {
   return new Date();
 }
 
 @Entity({ name: "dukcapil_applications" })
-@Index("ix_dukcapil_applications_ticket_number", ["ticketNumber"], { unique: true })
+@Index("ix_dukcapil_applications_ticket_number", ["ticketNumber"], {
+  unique: true,
+})
 @Index("ix_dukcapil_applications_service_code", ["serviceCode"])
 @Index("ix_dukcapil_applications_nik", ["nik"])
 @Index("ix_dukcapil_applications_status", ["status"])
-@Index("ix_dukcapil_applications_idempotency_key", ["idempotencyKey"], { unique: true })
+@Index("ix_dukcapil_applications_idempotency_key", ["idempotencyKey"], {
+  unique: true,
+})
 export class Application {
   @PrimaryColumn({ type: "varchar", length: 36 })
   id: string = randomUUID();
@@ -62,7 +66,12 @@ export class ApplicationEvent {
   @Column({ type: "varchar", length: 1000, default: "" })
   reason: string = "";
 
-  @Column({ name: "actor_admin_id", type: "varchar", length: 36, nullable: true })
+  @Column({
+    name: "actor_admin_id",
+    type: "varchar",
+    length: 36,
+    nullable: true,
+  })
   actorAdminId!: string | null;
 
   @CreateDateColumn({ name: "created_at", type: "datetime" })

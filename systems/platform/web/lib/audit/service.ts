@@ -95,7 +95,10 @@ export type PlatformAuditData = {
 
 type ReaderDependencies = {
   query: (
-    filters: ParsedFilters & { institutionId: string; institutionSlug?: string | undefined },
+    filters: ParsedFilters & {
+      institutionId: string;
+      institutionSlug?: string | undefined;
+    },
   ) => Promise<CursorPage<AuditListItem>>;
 };
 
@@ -147,7 +150,7 @@ export function createPlatformAuditReader(dependencies: PlatformAuditReaderDepen
   };
 }
 
-export function authorizeTenantAudit(actor: VerifiedActor, slug: string) {
+function authorizeTenantAudit(actor: VerifiedActor, slug: string) {
   if (actor.globalRole === "platform_admin") throw new Error("institution_admin required");
   const membership = authorizeWorkspace(actor, slug);
   if (membership.role !== "institution_admin") throw new Error("institution_admin required");
@@ -260,7 +263,10 @@ function pageFromApiEvents(
 }
 
 async function queryTenantAudit(
-  filters: ParsedFilters & { institutionId: string; institutionSlug?: string | undefined },
+  filters: ParsedFilters & {
+    institutionId: string;
+    institutionSlug?: string | undefined;
+  },
 ) {
   if (!filters.institutionSlug) throw new Error("Audit tidak dapat dimuat.");
   const result = await apiServerRequestData(
@@ -271,7 +277,9 @@ async function queryTenantAudit(
   return pageFromApiEvents(result.data.events, filters);
 }
 
-export const listTenantAuditEvents = createTenantAuditReader({ query: queryTenantAudit });
+export const listTenantAuditEvents = createTenantAuditReader({
+  query: queryTenantAudit,
+});
 
 export async function loadPlatformAuditOwnerOptions(): Promise<AuditOwnerOption[]> {
   try {
@@ -281,14 +289,19 @@ export async function loadPlatformAuditOwnerOptions(): Promise<AuditOwnerOption[
     );
     if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
     return result.data.institutions
-      .map((institution) => ({ value: institution.id, label: institution.name }))
+      .map((institution) => ({
+        value: institution.id,
+        label: institution.name,
+      }))
       .sort((left, right) => new Intl.Collator("id").compare(left.label, right.label));
   } catch {
     throw new Error("Audit tidak dapat dimuat.");
   }
 }
 
-type PlatformAuditQueryFilters = ParsedFilters & { ownerFilter: ResourceOwnerFilter };
+type PlatformAuditQueryFilters = ParsedFilters & {
+  ownerFilter: ResourceOwnerFilter;
+};
 
 export async function queryPlatformAudit(
   filters: PlatformAuditQueryFilters,

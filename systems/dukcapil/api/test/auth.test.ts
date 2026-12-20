@@ -5,10 +5,13 @@ import { AdminUser } from "../src/database/entities";
 import {
   ADMIN_ORIGIN,
   ADMIN_USERNAME,
+  bodyOf,
   cookieHeaders,
   createTestApp,
+  httpServer,
   login,
   signedToken,
+  textOf,
   type TestApp,
 } from "./helpers";
 
@@ -23,15 +26,19 @@ afterAll(async () => {
 });
 
 function server() {
-  return context.app.getHttpServer();
+  return httpServer(context.app);
+}
+
+function headerText(value: unknown): string {
+  if (Array.isArray(value)) return value.map(textOf).join("; ");
+  return typeof value === "string" ? value : "";
 }
 
 describe("Dukcapil admin authentication", () => {
   it("sets an HttpOnly cookie and resolves the current admin", async () => {
     const response = await login(context.app);
     expect(response.status).toBe(200);
-    const raw: unknown = response.headers["set-cookie"];
-    const rawText = (Array.isArray(raw) ? raw.map(String) : [String(raw ?? "")]).join("; ");
+    const rawText = headerText(response.headers["set-cookie"]);
     expect(rawText).toContain("HttpOnly");
     expect(rawText).toContain("SameSite=Strict");
     expect(rawText).toContain("access_token=");
@@ -39,7 +46,7 @@ describe("Dukcapil admin authentication", () => {
     const setCookie = cookieHeaders(response.headers["set-cookie"]);
     const me = await request(server()).get("/api/auth/me").set("Cookie", setCookie);
     expect(me.status).toBe(200);
-    expect(me.body.username).toBe(ADMIN_USERNAME);
+    expect(bodyOf(me)["username"]).toBe(ADMIN_USERNAME);
   });
 
   it("returns a generic failure without a cookie for a wrong password", async () => {
@@ -56,7 +63,7 @@ describe("Dukcapil admin authentication", () => {
       .set("Origin", "https://evil.example")
       .send({ username: "admin-test", password: "password-test-123" });
     expect(response.status).toBe(403);
-    expect(response.body.detail).toBe("Origin permintaan tidak diizinkan");
+    expect(bodyOf(response)["detail"]).toBe("Origin permintaan tidak diizinkan");
   });
 
   it("clears the cookie on logout", async () => {
@@ -100,7 +107,7 @@ describe("Dukcapil admin authentication", () => {
     try {
       let lastStatus = 0;
       for (let index = 0; index < 12; index += 1) {
-        const response = await request(app.app.getHttpServer())
+        const response = await request(httpServer(app.app))
           .post("/api/auth/login")
           .set("Origin", ADMIN_ORIGIN)
           .send({ username: "admin-test", password: "wrong-password" });

@@ -113,28 +113,3 @@ export type ScrapeJobDetailView = ScrapeJobSummary & {
   reviewedAt: string | null;
   terminalAt: string | null;
 };
-
-export type ScrapeOperation = "scrape" | "batch_scrape" | "map" | "crawl";
-export type ScrapeConfigState = "active" | "paused" | "disabled";
-export type ScrapeRunTrigger = "manual" | "schedule" | "map_selection" | "rescrape";
-export type BulkAction = "keep" | "discard" | "reprocess" | "retry";
-export type CandidateState =
-  | "discovered"
-  | "fetching"
-  | "processing"
-  | "ready_for_review"
-  | "kept"
-  | "discarded"
-  | "failed"
-  | "retrying"
-  | "expired";
-
-export type CandidateArtifact = {
-  originalStorageKey: string;
-  normalizedStorageKey: string | null;
-  derivativeStorageKey: string | null;
-  mediaType: string;
-  rawChecksum: string;
-  normalizedChecksum: string;
-  byteSize: number;
-};

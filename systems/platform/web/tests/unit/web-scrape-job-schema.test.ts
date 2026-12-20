@@ -371,7 +371,8 @@ describe("scrape job create schema", () => {
       }).success,
     ).toBe(false);
 
-    const selectors = (count: number) => Array.from({ length: count }, (_, i) => `.sel-${i}`);
+    const selectors = (count: number) =>
+      Array.from({ length: count }, (_, i) => `.sel-${String(i)}`);
     expect(
       scrapeJobCreateSchema.safeParse({
         operation: "scrape",
@@ -395,7 +396,7 @@ describe("scrape job create schema", () => {
     ).toBe(false);
 
     const attributes = (count: number) =>
-      Array.from({ length: count }, (_, i) => ({ selector: `.a-${i}`, attribute: "text" }));
+      Array.from({ length: count }, (_, i) => ({ selector: `.a-${String(i)}`, attribute: "text" }));
     expect(
       scrapeJobCreateSchema.safeParse({
         operation: "scrape",
@@ -419,7 +420,7 @@ describe("scrape job create schema", () => {
       }).success,
     ).toBe(false);
 
-    const paths = (count: number) => Array.from({ length: count }, (_, i) => `/path-${i}`);
+    const paths = (count: number) => Array.from({ length: count }, (_, i) => `/path-${String(i)}`);
     expect(
       scrapeJobCreateSchema.safeParse({
         operation: "crawl",
@@ -443,7 +444,7 @@ describe("scrape job create schema", () => {
     ).toBe(false);
 
     const subdomains = (count: number) =>
-      Array.from({ length: count }, (_, i) => `sub-${i}.example.go.id`);
+      Array.from({ length: count }, (_, i) => `sub-${String(i)}.example.go.id`);
     expect(
       scrapeJobCreateSchema.safeParse({
         operation: "crawl",

@@ -77,7 +77,7 @@ describe("institution queries", () => {
   it("returns nextCursor when there are more items than limit", async () => {
     mockInstitutions(
       Array.from({ length: 26 }, (_, i) => ({
-        id: `id-${i + 1}`,
+        id: `id-${String(i + 1)}`,
         name: `Dinas ${String.fromCharCode(65 + i)}`,
         slug: `dinas-${String.fromCharCode(65 + i)}`,
         status: "active" as const,
@@ -120,7 +120,10 @@ describe("institution queries", () => {
     expect(firstPage.nextCursor).toBeTruthy();
     expect(firstPage.previousCursor).toBeNull();
 
-    const secondPage = await queryInstitutions({ limit: 3, cursor: firstPage.nextCursor! });
+    const secondPage = await queryInstitutions({
+      limit: 3,
+      cursor: requiredValue(firstPage.nextCursor),
+    });
 
     expect(secondPage.items).toHaveLength(1);
     expect(requiredValue(secondPage.items[0]).name).toBe("Dinas D");

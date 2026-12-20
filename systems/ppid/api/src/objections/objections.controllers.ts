@@ -13,7 +13,6 @@ import {
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
-import { memoryStorage } from "multer";
 import {
   AdminObjectionListQueryDto,
   ObjectionDraftDto,
@@ -29,7 +28,7 @@ import {
 import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { OriginGuard } from "../auth/origin.guard";
-import { OBJECTION_KTP_POLICY, OBJECTION_POLICY, validateUpload } from "../uploads/upload-policies";
+import { KTP_POLICY, OBJECTION_POLICY, validateUpload } from "../uploads/upload-policies";
 import { UploadsService } from "../uploads/uploads.service";
 import type { UserEntity } from "../users/user.entity";
 import { ObjectionsService } from "./objections.service";
@@ -55,7 +54,7 @@ export class PublicObjectionsController {
         { name: "file_pendukung", maxCount: 1 },
         { name: "file_ktp", maxCount: 1 },
       ],
-      { storage: memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } },
+      { limits: { fileSize: 25 * 1024 * 1024 } },
     ),
   )
   async submit(
@@ -71,7 +70,7 @@ export class PublicObjectionsController {
     const supporting = supportingFile
       ? validateUpload(supportingFile, OBJECTION_POLICY, "pendukung")
       : null;
-    const ktp = ktpFile ? validateUpload(ktpFile, OBJECTION_KTP_POLICY, "KTP") : null;
+    const ktp = ktpFile ? validateUpload(ktpFile, KTP_POLICY, "KTP") : null;
 
     const draft: ObjectionDraftDto = {
       nomor_permohonan: body.nomor_permohonan,

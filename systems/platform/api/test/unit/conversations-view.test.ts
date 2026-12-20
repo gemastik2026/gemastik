@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate, requiredValue } from "../helpers/runtime";
 import { conversationViewSchema } from "../../src/conversations/contracts";
 import { ConversationsService } from "../../src/conversations/conversations.service";
 import type { ServiceOfferHistory } from "../../src/conversations/agent/service-registry.service";
@@ -81,12 +82,12 @@ function createService(input: {
     loadOfferHistory: vi.fn(() => Promise.resolve(input.offers)),
     end: vi.fn(() => Promise.resolve(1)),
   };
-  const service = new ConversationsService(
-    { query } as never,
-    {} as never,
-    services as never,
-    { loadEntry: vi.fn(() => Promise.resolve(null)) } as never,
-  );
+  const service = instantiate(ConversationsService, [
+    { query },
+    {},
+    services,
+    { loadEntry: vi.fn(() => Promise.resolve(null)) },
+  ]);
   return { service, services, query };
 }
 
@@ -134,19 +135,19 @@ describe("conversation view service offer timeline", () => {
       ],
     });
 
-    const view = await service.loadView(conversationId, "a".repeat(64));
-    expect(view).not.toBeNull();
+    const loaded = await service.loadView(conversationId, "a".repeat(64));
+    expect(loaded).not.toBeNull();
+    const view = requiredValue(loaded);
     expect(conversationViewSchema.parse(view)).toBeTruthy();
-    expect(view!.messages.map((message) => message.id)).toEqual([
+    expect(view.messages.map((message) => message.id)).toEqual([
       offerA,
       userId,
       offerB,
       offerC,
       assistantId,
     ]);
-    const cards = view!.messages.filter(
-      (message): message is Extract<typeof message, { kind: "service_offer" }> =>
-        "kind" in message && message.kind === "service_offer",
+    const cards = view.messages.filter(
+      (message): message is Extract<typeof message, { kind: "service_offer" }> => "kind" in message,
     );
     expect(cards).toHaveLength(3);
     expect(new Set(cards.map((card) => card.id)).size).toBe(3);
@@ -201,15 +202,15 @@ describe("conversation view service offer timeline", () => {
       ],
     });
 
-    const view = await service.loadView(conversationId, "a".repeat(64));
-    expect(view!.messages.map((message) => message.id)).toEqual([userId, offerB]);
-    const card = view!.messages[1] as Extract<
-      NonNullable<typeof view>["messages"][number],
-      { kind: "service_offer" }
-    >;
-    expect(card.connectionName).toBeNull();
-    expect(card.switchingFrom).toBeNull();
-    expect(card.decidedAt).toBe("2026-12-16T10:10:00.000Z");
+    const loaded = await service.loadView(conversationId, "a".repeat(64));
+    expect(loaded).not.toBeNull();
+    const view = requiredValue(loaded);
+    expect(view.messages.map((message) => message.id)).toEqual([userId, offerB]);
+    const second = requiredValue(view.messages[1]);
+    if (!("kind" in second)) throw new Error("Pesan kedua bukan kartu penawaran");
+    expect(second.connectionName).toBeNull();
+    expect(second.switchingFrom).toBeNull();
+    expect(second.decidedAt).toBe("2026-12-16T10:10:00.000Z");
   });
 
   it("restores the active offer prompt with snapshot identity", async () => {
@@ -226,15 +227,17 @@ describe("conversation view service offer timeline", () => {
       ],
       pendingOffer: { offerId: offerA, serviceName: "Layanan Pending" },
     });
-    const view = await service.loadView(conversationId, "a".repeat(64));
-    expect(view?.prompt).toMatchObject({
+    const loaded = await service.loadView(conversationId, "a".repeat(64));
+    expect(loaded).not.toBeNull();
+    const view = requiredValue(loaded);
+    expect(view.prompt).toMatchObject({
       kind: "service_offer",
       offerId: offerA,
       serviceName: "Layanan Pending",
       createdAt: "2026-12-16T11:45:00.000Z",
     });
-    expect(view?.messages).toHaveLength(1);
-    expect("kind" in (view!.messages[0] ?? {})).toBe(true);
+    expect(view.messages).toHaveLength(1);
+    expect("kind" in (view.messages[0] ?? {})).toBe(true);
   });
 
   it("rejects conversation views that leak non-contract fields", () => {

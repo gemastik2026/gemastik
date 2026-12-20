@@ -12,7 +12,7 @@ export const publicWorkflowStateSchema = z.enum([
 ]);
 export type PublicWorkflowState = z.infer<typeof publicWorkflowStateSchema>;
 
-export const turnInputSchema = z.discriminatedUnion("type", [
+const turnInputSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("message"),
@@ -81,8 +81,6 @@ export const turnInputSchema = z.discriminatedUnion("type", [
     })
     .strict(),
 ]);
-export type TurnInput = z.infer<typeof turnInputSchema>;
-
 export const turnRequestSchema = z
   .object({
     expectedVersion: z.number().int().nonnegative(),
@@ -91,24 +89,6 @@ export const turnRequestSchema = z
   })
   .strict();
 export type TurnRequest = z.infer<typeof turnRequestSchema>;
-
-export const skillActivationStateSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    activations: z
-      .array(
-        z
-          .object({
-            skillId: z.uuid(),
-            revisionId: z.uuid(),
-            activatedAtVersion: z.number().int().nonnegative(),
-          })
-          .strict(),
-      )
-      .max(32),
-  })
-  .strict();
-export type SkillActivationState = z.infer<typeof skillActivationStateSchema>;
 
 const citationUrlSchema = z
   .url()
@@ -133,7 +113,7 @@ export const citationSchema = z
   .strict();
 export type Citation = z.infer<typeof citationSchema>;
 
-export const promptDescriptorSchema = z.discriminatedUnion("kind", [
+const promptDescriptorSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("review_consent"),
@@ -281,7 +261,7 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
 ]);
 export type PromptDescriptor = z.infer<typeof promptDescriptorSchema>;
 
-export const conversationAttachmentSummarySchema = z
+const conversationAttachmentSummarySchema = z
   .object({
     id: z.uuid(),
     displayName: z.string().min(1).max(260),
@@ -294,7 +274,7 @@ export const conversationAttachmentSummarySchema = z
 
 export type ConversationAttachmentSummary = z.infer<typeof conversationAttachmentSummarySchema>;
 
-export const conversationTextMessageSchema = z
+const conversationTextMessageSchema = z
   .object({
     id: z.uuid(),
     role: z.enum(["user", "assistant"]),
@@ -304,9 +284,7 @@ export const conversationTextMessageSchema = z
     attachments: z.array(conversationAttachmentSummarySchema).default([]),
   })
   .strict();
-export type ConversationTextMessage = z.infer<typeof conversationTextMessageSchema>;
-
-export const serviceOfferStateSchema = z.enum([
+const serviceOfferStateSchema = z.enum([
   "pending",
   "accepted",
   "rejected",
@@ -314,9 +292,7 @@ export const serviceOfferStateSchema = z.enum([
   "superseded",
   "unavailable",
 ]);
-export type ServiceOfferState = z.infer<typeof serviceOfferStateSchema>;
-
-export const serviceOfferMessageSchema = z
+const serviceOfferMessageSchema = z
   .object({
     kind: z.literal("service_offer"),
     id: z.uuid(),
@@ -334,8 +310,7 @@ export const serviceOfferMessageSchema = z
     activationFailed: z.boolean().default(false),
   })
   .strict();
-export type ServiceOfferMessage = z.infer<typeof serviceOfferMessageSchema>;
-export const conversationMessageSchema = z.union([
+const conversationMessageSchema = z.union([
   conversationTextMessageSchema,
   serviceOfferMessageSchema,
 ]);
@@ -480,7 +455,3 @@ export const streamEventSchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 export type StreamEvent = z.infer<typeof streamEventSchema>;
-
-export function encodeStreamEvent(event: StreamEvent): string {
-  return `${JSON.stringify(event)}\n`;
-}

@@ -40,7 +40,7 @@ export type AppConfig = {
   loginRateLimitPerMinute: number;
 };
 
-export function sqlitePathFromUrl(raw: string): string {
+function sqlitePathFromUrl(raw: string): string {
   const url = raw.trim();
   if (url === "sqlite://" || url === "sqlite:") return ":memory:";
   if (url.startsWith("sqlite:///")) {

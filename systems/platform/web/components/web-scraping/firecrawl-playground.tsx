@@ -28,7 +28,7 @@ import {
 } from "@/components/admin/platform-owner-select";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
-export type { PlaygroundResponseState, SafeApiError } from "./playground-response";
+export type { SafeApiError } from "./playground-response";
 
 type Operation = "scrape" | "crawl" | "map";
 
@@ -55,7 +55,11 @@ function makeScrapeOptions(): ScrapeOptions {
 
 function makeDrafts(): Drafts {
   return {
-    scrape: { operation: "scrape", sourceUrl: "", options: makeScrapeOptions() },
+    scrape: {
+      operation: "scrape",
+      sourceUrl: "",
+      options: makeScrapeOptions(),
+    },
     crawl: {
       operation: "crawl",
       sourceUrl: "",
@@ -209,7 +213,10 @@ function validateRequest(draft: ScrapeJobRequest): Record<string, string[]> {
   if (urlErrors.length > 0) fieldErrors["sourceUrl"] = urlErrors;
 
   if (draft.operation === "scrape") {
-    return { ...fieldErrors, ...withOptionsPrefix(validateScrapeOptions(draft.options)) };
+    return {
+      ...fieldErrors,
+      ...withOptionsPrefix(validateScrapeOptions(draft.options)),
+    };
   }
   if (draft.operation === "crawl") {
     const options = draft.options;
@@ -368,9 +375,16 @@ export function FirecrawlPlayground({
   const [jobId, setJobId] = useState<string | null>(null);
   const [initialJob, setInitialJob] = useState<ScrapeJobDetailView | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
-  const [owner, setOwner] = useState<PlatformOwnerRequest>({ kind: "platform" });
+  const [owner, setOwner] = useState<PlatformOwnerRequest>({
+    kind: "platform",
+  });
 
-  const polling = useScrapeJobPolling({ institutionSlug, jobId, initial: initialJob, apiBasePath });
+  const polling = useScrapeJobPolling({
+    institutionSlug,
+    jobId,
+    initial: initialJob,
+    apiBasePath,
+  });
   const job = polling.data;
 
   const responseState: PlaygroundResponseState =
@@ -395,7 +409,13 @@ export function FirecrawlPlayground({
   function resetOptionsFor(current: Operation) {
     setDrafts((prev) => {
       if (current === "scrape")
-        return { ...prev, scrape: { ...requiredValue(prev.scrape), options: makeScrapeOptions() } };
+        return {
+          ...prev,
+          scrape: {
+            ...requiredValue(prev.scrape),
+            options: makeScrapeOptions(),
+          },
+        };
       if (current === "crawl") {
         return {
           ...prev,

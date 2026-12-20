@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
 import type { KnowledgeItemDetailView } from "@/lib/knowledge/types";
+import { headerValue, jsonResponse, parseJsonValue, requiredValue } from "../helpers/http";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -45,16 +46,17 @@ function base(overrides: Partial<KnowledgeItemDetailView> = {}): KnowledgeItemDe
 }
 
 function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<unknown>) {
-  vi.stubGlobal("fetch", vi.fn(implementation));
-  return vi.mocked(globalThis.fetch);
+  const fetchMock = vi.fn(implementation);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
+  return jsonResponse(body);
 }
 
 function nonOkResponse(body: unknown, status: number): Response {
-  return { ok: false, status, json: () => Promise.resolve(body) } as unknown as Response;
+  return jsonResponse(body, status);
 }
 
 afterEach(() => {
@@ -261,13 +263,12 @@ describe("KnowledgeItemDetail", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = requiredValue(fetchMock.mock.calls[0]);
     expect(url).toBe("/api/workspaces/acme/knowledge/source-1/publish");
-    expect(init.method).toBe("POST");
-    const headers = init.headers as Record<string, string>;
-    expect(headers["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(headers["origin"]).toBe(window.location.origin);
-    expect(JSON.parse(init.body as string)).toEqual({});
+    expect(requiredValue(init).method).toBe("POST");
+    expect(headerValue(requiredValue(init).headers, "idempotency-key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(headerValue(requiredValue(init).headers, "origin")).toBe(window.location.origin);
+    expect(parseJsonValue(requiredValue(init).body)).toEqual({});
     await waitFor(() => {
       expect(refresh).toHaveBeenCalled();
     });
