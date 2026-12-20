@@ -1,4 +1,4 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AdminUserEntity } from "../applications/admin-user.entity";
@@ -7,7 +7,7 @@ import { ApplicationEntity } from "../applications/application.entity";
 import type { AppConfig } from "../config/configuration";
 import { migrations } from "./data-source";
 
-export const DatabaseModule = defineModule("DatabaseModule", {
+@Module({
   imports: [
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -27,4 +27,5 @@ export const DatabaseModule = defineModule("DatabaseModule", {
       },
     }),
   ],
-});
+})
+export class DatabaseModule {}

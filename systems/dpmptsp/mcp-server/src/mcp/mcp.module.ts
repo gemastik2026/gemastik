@@ -1,4 +1,4 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createLogger, type Logger } from "../core/log";
 import type { InstitutionMcpConfig } from "../core/config";
@@ -13,7 +13,7 @@ import { McpSessionService } from "./mcp-session.service";
 import { McpToolRegistry } from "./mcp-tool-registry.service";
 import { INSTITUTION_CLIENT, MCP_LOGGER } from "./tokens";
 
-export const McpModule = defineModule("McpModule", {
+@Module({
   controllers: [McpController, HealthController],
   providers: [
     {
@@ -42,4 +42,5 @@ export const McpModule = defineModule("McpModule", {
     McpBearerGuard,
     McpRateLimitGuard,
   ],
-});
+})
+export class McpModule {}

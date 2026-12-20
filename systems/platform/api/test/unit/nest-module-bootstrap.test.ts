@@ -1,21 +1,16 @@
+import { MODULE_METADATA } from "@nestjs/common/constants";
 import { Test } from "@nestjs/testing";
 import { describe, expect, it } from "vitest";
 import { ConfigModule } from "@nestjs/config";
 import { validateConfig } from "../../src/config/configuration";
 import { StorageModule } from "../../src/storage/storage.module";
 import { StorageService } from "../../src/storage/storage.service";
-import { isConstructable } from "../../src/common/nest-module";
 
 describe("platform Nest module bootstrap", () => {
-  it("checks runtime constructability rather than just checking for a prototype", () => {
-    expect(isConstructable(function token() {})).toBe(true);
-    expect(isConstructable(() => undefined)).toBe(false);
-    expect(
-      isConstructable(function* generator() {
-        yield 1;
-      }),
-    ).toBe(false);
-    expect(isConstructable(null)).toBe(false);
+  it("mendeklarasikan metadata provider dan export pada modul standar", () => {
+    expect(StorageModule.name).toBe("StorageModule");
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, StorageModule)).toEqual([StorageService]);
+    expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, StorageModule)).toEqual([StorageService]);
   });
   it("resolves exported providers from a decorated module token", async () => {
     const moduleRef = await Test.createTestingModule({

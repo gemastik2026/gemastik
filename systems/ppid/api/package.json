@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "test:integration": "vitest run test",
+    "test:integration": "vitest run",
     "migration:run": "tsx src/database/run-migrations.ts",
     "bootstrap": "tsx src/bootstrap/run-bootstrap.ts",
     "bootstrap:prod": "node dist/bootstrap/run-bootstrap.js"

@@ -109,10 +109,15 @@ try {
       ).ok,
   );
   runNode(tsx, ["test/seed-integration-catalog.ts"], api, env);
-  runNode("node_modules/vitest/vitest.mjs", ["run", "--maxWorkers=1"], api, {
-    ...env,
-    NODE_ENV: "test",
-  });
+  runNode(
+    "node_modules/vitest/vitest.mjs",
+    ["run", "--config", "vitest.integration.config.ts", "--maxWorkers=1", "test/integration"],
+    api,
+    {
+      ...env,
+      NODE_ENV: "test",
+    },
+  );
 } finally {
   server?.kill();
   if (started) docker(["stop", container]);

@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@gemastik/ppid-mcp-server",
   "version": "0.1.0",
   "private": true,
@@ -11,7 +11,10 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:real": "vitest run tests/integration/real-ppid-api.test.ts"
+    "test:real": "vitest run tests/integration/real-ppid-api.test.ts",
+    "test:unit": "vitest run tests/core tests/ppid tests/security tests/contract-manifest.test.ts",
+    "test:integration": "vitest run tests/fixtures/reference-ppid",
+    "test:live": "vitest run tests/integration/real-ppid-api.test.ts"
   },
   "dependencies": {
     "@gemastik/mcp-apps": "0.1.0",

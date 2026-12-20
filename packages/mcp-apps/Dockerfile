@@ -18,8 +18,7 @@ FROM dependencies AS build
 COPY packages/mcp-apps packages/mcp-apps
 
 RUN npm run build:ui --workspace @gemastik/mcp-apps \
- && npm run build --workspace @gemastik/mcp-apps \
- && npm run test --workspace @gemastik/mcp-apps
+ && npm run build --workspace @gemastik/mcp-apps
 
 FROM node:22-bookworm-slim AS production
 

@@ -28,7 +28,8 @@
     "build:ui": "node scripts/build-ui.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "2.0.4",

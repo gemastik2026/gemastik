@@ -1,0 +1,317 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { analyzeImpact, formatSummary, WORKSPACE_IDS } from "./ci/impact.mjs";
+
+const baseWorkspaces = [
+  "packages/mcp-apps",
+  "systems/platform/web",
+  "systems/platform/api",
+  "systems/ppid/api",
+  "systems/ppid/mcp-server",
+  "systems/ppid/web",
+  "systems/dukcapil/api",
+  "systems/dukcapil/mcp-server",
+  "systems/dpmptsp/api",
+  "systems/dpmptsp/mcp-server",
+];
+
+function write(root, file, content) {
+  const target = path.join(root, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, content, "utf8");
+}
+
+function createRepo() {
+  const root = mkdtempSync(path.join(tmpdir(), "impact-test-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+  execFileSync("git", ["config", "user.name", "QA"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "qa@example.test"], { cwd: root });
+  write(root, ".gitignore", "node_modules/\n");
+  write(root, "docs/guide.md", "# Panduan\n");
+  write(root, "contracts/shared.json", '{"version":1}\n');
+  write(
+    root,
+    "package.json",
+    JSON.stringify(
+      {
+        name: "impact-fixture",
+        private: true,
+        workspaces: baseWorkspaces,
+        scripts: { verify: "node -e 0" },
+      },
+      null,
+      2,
+    ),
+  );
+  for (const workspace of baseWorkspaces) {
+    write(
+      root,
+      `${workspace}/package.json`,
+      JSON.stringify(
+        {
+          name: `@fixture/${workspace.replaceAll("/", "-")}`,
+          private: true,
+          scripts: { test: "vitest run" },
+        },
+        null,
+        2,
+      ),
+    );
+    write(root, `${workspace}/src/index.ts`, "export const value = 1;\n");
+  }
+  write(root, "systems/ai-plane/app/main.py", "def create_app():\n    return None\n");
+  write(root, "systems/ai-plane/tests/unit/test_app.py", "def test_app():\n    assert True\n");
+  write(root, "systems/ai-plane/tests/acceptance/test_live.py", "def test_live():\n    pass\n");
+  write(
+    root,
+    "systems/platform/web/tests/unit/web.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/platform/api/test/unit/api.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/platform/api/test/integration/api-db.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/ppid/api/test/api.e2e.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/ppid/mcp-server/tests/core/server.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/ppid/mcp-server/tests/integration/real-ppid-api.test.ts",
+    'import { it, expect } from "vitest";\nit("live", () => expect(true).toBe(true));\n',
+  );
+  write(
+    root,
+    "systems/dukcapil/api/test/integration.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/dukcapil/api/test/services.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/platform/web/tests/integration/ppid.test.ts",
+    'import "../../../../ppid/mcp-server/src/index";\nimport { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "base"], { cwd: root });
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  return { root, base };
+}
+
+let counter = 0;
+function change(root, base, mutate) {
+  execFileSync("git", ["checkout", "-q", "-B", `case-${++counter}`, base], { cwd: root });
+  mutate(root);
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "change"], { cwd: root });
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  return analyzeImpact({ root, mode: "pr", base, head });
+}
+
+test("Markdown biasa hanya memilih dokumentasi dan kebijakan", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => write(cwd, "docs/catatan.md", "# Catatan\n"));
+    assert.equal(result.fullCoverage, false);
+    assert.deepEqual(result.workspaces, []);
+    assert.deepEqual(result.jobs.pr.sort(), ["changes", "docs", "policy", "policy-config"]);
+    assert.equal(result.jobs.pr.includes("unit-tests"), false);
+    assert.equal(result.jobs.pr.includes("integration-tests"), false);
+    assert.match(formatSummary(result), /Cakupan penuh: `false`/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Web Platform memilih tes web terkait tanpa Pytest atau instansi lain", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) =>
+      write(cwd, "systems/platform/web/src/index.ts", "export const value = 2;\n"),
+    );
+    assert.equal(result.fullCoverage, false);
+    assert.deepEqual(result.workspaces, ["systems/platform/web"]);
+    assert.deepEqual(result.suites.unit, ["systems/platform/web:vitest-unit"]);
+    assert.deepEqual(result.suites.integration, ["systems/platform/web:vitest-integration"]);
+    assert.equal(result.jobs.pr.includes("ai-plane"), false);
+    assert.equal(result.jobs.pr.includes("lint"), true);
+    assert.equal(result.jobs.pr.includes("unit-tests"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MCP Apps memilih tiga MCP server dan verifikasi generated UI", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) =>
+      write(cwd, "packages/mcp-apps/src/index.ts", "export const value = 3;\n"),
+    );
+    for (const workspace of [
+      "packages/mcp-apps",
+      "systems/ppid/mcp-server",
+      "systems/dukcapil/mcp-server",
+      "systems/dpmptsp/mcp-server",
+    ]) {
+      assert.ok(result.workspaces.includes(workspace), workspace);
+    }
+    assert.equal(result.jobs.pr.includes("generated-ui"), true);
+    assert.equal(result.jobs.pr.includes("knip"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("API Dukcapil memilih MCP server instansi", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) =>
+      write(cwd, "systems/dukcapil/api/src/index.ts", "export const value = 4;\n"),
+    );
+    assert.deepEqual(result.workspaces, ["systems/dukcapil/api", "systems/dukcapil/mcp-server"]);
+    assert.deepEqual(result.suites.integration, ["systems/dukcapil/api:sqlite-integration"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("PPID MCP dan kontrak memilih Platform API dan web terkait", () => {
+  const { root, base } = createRepo();
+  try {
+    const contract = change(root, base, (cwd) =>
+      write(cwd, "systems/ppid/contracts/ppid-integration-v1.json", '{"version":2}\n'),
+    );
+    for (const workspace of [
+      "systems/ppid/api",
+      "systems/ppid/mcp-server",
+      "systems/platform/api",
+      "systems/platform/web",
+    ]) {
+      assert.ok(contract.workspaces.includes(workspace), workspace);
+    }
+    assert.equal(contract.workspaces.includes("systems/ai-plane"), false);
+    const mcp = change(root, base, (cwd) =>
+      write(cwd, "systems/ppid/mcp-server/src/index.ts", "export const value = 5;\n"),
+    );
+    for (const workspace of ["systems/ppid/api", "systems/platform/api", "systems/platform/web"]) {
+      assert.ok(mcp.workspaces.includes(workspace), workspace);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Kontrak bersama memilih semua produsen dan konsumen termasuk AI Plane", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) =>
+      write(cwd, "contracts/shared.json", '{"version":2}\n'),
+    );
+    assert.deepEqual([...result.workspaces].sort(), [...WORKSPACE_IDS].sort());
+    assert.equal(result.jobs.pr.includes("ai-plane"), true);
+    assert.equal(result.jobs.pr.includes("integration-tests"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Rename lintas workspace memengaruhi pemilik lama dan baru", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      unlinkSync(path.join(cwd, "systems/platform/api/src/index.ts"));
+      write(cwd, "systems/platform/web/src/moved.ts", "export const value = 6;\n");
+    });
+    const files = result.files.map((item) => `${item.status}:${item.path}`);
+    assert.ok(files.includes("D:systems/platform/api/src/index.ts"));
+    assert.ok(files.includes("A:systems/platform/web/src/moved.ts"));
+    assert.ok(result.workspaces.includes("systems/platform/api"));
+    assert.ok(result.workspaces.includes("systems/platform/web"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Path tidak dikenal, lock root, dan dependensi dinamis memperluas cakupan", () => {
+  const { root, base } = createRepo();
+  try {
+    const unknown = change(root, base, (cwd) => write(cwd, "misterius/data.bin", "abc"));
+    assert.equal(unknown.fullCoverage, true);
+    assert.deepEqual(unknown.workspaces, [...WORKSPACE_IDS].sort());
+    const lock = change(root, base, (cwd) =>
+      write(cwd, "package-lock.json", '{"lockfileVersion":3}\n'),
+    );
+    assert.equal(lock.fullCoverage, true);
+    assert.match(lock.fallbackReasons.join(" "), /lock root/);
+    const dynamic = change(root, base, (cwd) =>
+      write(
+        cwd,
+        "systems/platform/api/src/loader.ts",
+        "export async function load(name: string) { return import(name); }\n",
+      ),
+    );
+    assert.equal(dynamic.fullCoverage, true);
+    assert.match(dynamic.fallbackReasons.join(" "), /dinamis/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Base tidak tersedia atau diff tidak valid memilih cakupan penuh", () => {
+  const { root, base } = createRepo();
+  try {
+    const missing = analyzeImpact({ root, mode: "pr", base: "0".repeat(40), head: base });
+    assert.equal(missing.fullCoverage, true);
+    assert.deepEqual(missing.workspaces, [...WORKSPACE_IDS].sort());
+    assert.ok(missing.jobs.pr.includes("lint"));
+    const main = analyzeImpact({ root, mode: "main", head: base });
+    assert.equal(main.fullCoverage, true);
+    assert.ok(main.jobs.main.includes("images"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Suite integrasi dan live dipisahkan", () => {
+  const { root, base } = createRepo();
+  try {
+    const ppid = change(root, base, (cwd) =>
+      write(cwd, "systems/ppid/api/src/index.ts", "export const value = 7;\n"),
+    );
+    assert.ok(ppid.suites.integration.includes("systems/ppid/api:vitest-integration"));
+    assert.equal(
+      ppid.suites.unit.some((suite) => suite.startsWith("systems/ppid/api")),
+      false,
+    );
+    const platform = change(root, base, (cwd) =>
+      write(cwd, "systems/platform/api/src/index.ts", "export const value = 8;\n"),
+    );
+    assert.ok(platform.suites.unit.includes("systems/platform/api:vitest-unit"));
+    assert.ok(platform.suites.integration.includes("systems/platform/api:postgres-integration"));
+    const web = change(root, base, (cwd) =>
+      write(cwd, "systems/ppid/mcp-server/tests/core/server.test.ts", 'import "vitest";\n'),
+    );
+    assert.ok(web.suites.live.includes("systems/ppid/mcp-server:vitest-live"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

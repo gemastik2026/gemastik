@@ -1,5 +1,5 @@
+import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { defineModule } from "../common/nest-module";
 import { validateConfig } from "../config/configuration";
 import { DatabaseModule } from "../database/database.module";
 import { StorageModule } from "../storage/storage.module";
@@ -8,7 +8,7 @@ import { AttachmentWorkerService } from "./attachment-worker.service";
 import { KnowledgeWorkerService } from "./knowledge-worker.service";
 import { ScrapingWorkerService } from "./scraping-worker.service";
 
-export const WorkerModule = defineModule("WorkerModule", {
+@Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -20,4 +20,5 @@ export const WorkerModule = defineModule("WorkerModule", {
     LightRagModule,
   ],
   providers: [AttachmentWorkerService, KnowledgeWorkerService, ScrapingWorkerService],
-});
+})
+export class WorkerModule {}

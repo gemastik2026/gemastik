@@ -1,5 +1,10 @@
 [sqlfluff]
 dialect = postgres
 templater = raw
-rules = CV01,CV05,LT12
+rules = all
+exclude_rules = CP01,CP02,CP03,CP04,LT01,LT02,LT03,LT05,LT06,LT09,LT13,LT14,LT15,RF04
 large_file_skip_byte_limit = 0
+max_line_length = 120
+
+[sqlfluff:rules:aliasing.expression]
+allow_scalar = true

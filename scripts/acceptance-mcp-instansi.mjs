@@ -7,7 +7,6 @@ import {
   API_BASE,
   APP_ORIGIN,
   DUKCAPIL_API_BASE,
-  DPMPTSP_API_BASE,
   PLATFORM_DB,
   PPID_API_BASE,
   PPID_DB_CONTAINER,
@@ -745,7 +744,6 @@ const dpmptspDesign = await dpmptsp.upload(
   "desain-reklame.png",
 );
 const dpmptspPhoto = await dpmptsp.upload(dpmptspConversation.conversationId, "foto-lokasi.png");
-const dpmptspNik = "3515000000000301";
 const dpmptspPayload = {
   applicant_name: "Budi Santoso",
   business_name: "CV Reklame Jaya",

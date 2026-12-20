@@ -40,7 +40,7 @@ alter table public.mcp_skills
 
 update public.mcp_tools t
 set admin_disabled = true
-from public.mcp_connections c
+from public.mcp_connections as c
 where c.id = t.connection_id
   and t.discovery_revision = c.discovery_revision
   and not t.is_active
@@ -48,7 +48,7 @@ where c.id = t.connection_id
 
 update public.mcp_skills s
 set admin_disabled = true
-from public.mcp_connections c
+from public.mcp_connections as c
 where c.id = s.connection_id
   and s.revision = c.discovery_revision
   and not s.is_active
@@ -83,7 +83,7 @@ insert into public.mcp_skill_revisions (
 )
 select s.id, s.connection_id, s.revision, s.uri, s.name, s.description,
        s.instructions, s.digest, s.resources
-from public.mcp_skills s
+from public.mcp_skills as s
 on conflict (skill_id, revision) do nothing;
 
 
@@ -169,7 +169,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(new.endpoint_identity, 0));
   select c.id into v_conflict
-  from public.mcp_connections c
+  from public.mcp_connections as c
   where c.endpoint_identity = new.endpoint_identity
     and c.id <> new.id
     and (
@@ -235,21 +235,24 @@ create trigger mcp_connections_identity_guard
   for each row execute function private.guard_mcp_connection_identity();
 
 
-update public.mcp_tools t
+update public.mcp_tools as t
 set qualified_name =
   coalesce(
-    (select i.slug::text from public.institutions i where i.id = c.institution_id),
+    (
+      select i.slug::text
+      from public.mcp_connections as c
+      inner join public.institutions as i on c.institution_id = i.id
+      where c.id = t.connection_id
+    ),
     'platform'
-  ) || '/' || t.connection_id::text || '/' || t.name
-from public.mcp_connections c
-where c.id = t.connection_id;
+  ) || '/' || t.connection_id::text || '/' || t.name;
 
 update public.mcp_tools t
 set is_active = false
 where t.is_active
   and exists (
     select 1
-    from public.mcp_tools newer
+    from public.mcp_tools as newer
     where newer.connection_id = t.connection_id
       and newer.name = t.name
       and newer.discovery_revision > t.discovery_revision
@@ -263,9 +266,30 @@ create unique index if not exists mcp_tools_active_connection_name_key
 
 
 create or replace view public.mcp_runtime_connections as
-select c.*
-from public.mcp_connections c
-left join public.institutions i on i.id = c.institution_id
+select
+  c.id,
+  c.institution_id,
+  c.name,
+  c.endpoint,
+  c.reference_adapter,
+  c.auth_type,
+  c.encrypted_credential,
+  c.credential_iv,
+  c.credential_tag,
+  c.status,
+  c.health_metadata,
+  c.discovery_revision,
+  c.last_checked_at,
+  c.created_by,
+  c.created_at,
+  c.updated_at,
+  c.owner_scope,
+  c.published_revision,
+  c.published_at,
+  c.published_by,
+  c.endpoint_identity
+from public.mcp_connections as c
+left join public.institutions as i on c.institution_id = i.id
 where c.published_revision is not null
   and c.owner_scope = 'institution'
   and i.status = 'active';
@@ -317,14 +341,13 @@ begin
      or (p_protocol_revision is not null and char_length(p_protocol_revision) > 64) then
     raise exception 'MCP_DISCOVERY_PAYLOAD_INVALID';
   end if;
-  select * into connection_row from public.mcp_connections
-  where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
   );
   prefix := case when connection_row.owner_scope = 'platform' then 'platform'
-    else (select i.slug::text from public.institutions i where i.id = connection_row.institution_id) end;
+    else (select i.slug::text from public.institutions as i where i.id = connection_row.institution_id) end;
 
   select md5(coalesce((
     select string_agg(md5(jsonb_build_object(
@@ -369,7 +392,7 @@ begin
 
   select
     exists (
-      select 1 from public.mcp_tools t
+      select 1 from public.mcp_tools as t
       where t.connection_id = p_connection_id
         and t.discovery_revision = connection_row.discovery_revision
     ),
@@ -381,7 +404,7 @@ begin
         'capabilityMetadata', t.capability_metadata,
         'operationClass', t.operation_class
       )::text), ',' order by t.name)
-      from public.mcp_tools t
+      from public.mcp_tools as t
       where t.connection_id = p_connection_id
         and t.discovery_revision = connection_row.discovery_revision
     ), '')),
@@ -394,7 +417,7 @@ begin
         'digest', s.digest,
         'resources', s.resources
       )::text), ',' order by s.uri)
-      from public.mcp_skills s
+      from public.mcp_skills as s
       where s.connection_id = p_connection_id
         and s.revision = connection_row.discovery_revision
     ), ''))
@@ -446,7 +469,7 @@ begin
   from jsonb_array_elements(p_tools) x(item)
   left join lateral (
     select t.admin_disabled
-    from public.mcp_tools t
+    from public.mcp_tools as t
     where t.connection_id = p_connection_id
       and t.name = x.item->>'name'
     order by t.discovery_revision desc
@@ -479,7 +502,7 @@ begin
   from jsonb_array_elements(p_skills) x(item)
   left join lateral (
     select s.admin_disabled
-    from public.mcp_skills s
+    from public.mcp_skills as s
     where s.connection_id = p_connection_id
       and s.uri = x.item->>'uri'
     order by s.revision desc
@@ -506,13 +529,13 @@ begin
   )
   select s.id, s.connection_id, s.revision, s.uri, s.name, s.description,
          s.instructions, s.digest, s.resources
-  from public.mcp_skills s
+  from public.mcp_skills as s
   where s.connection_id = p_connection_id
     and s.revision = next_revision
   on conflict (skill_id, revision) do nothing;
 
   select count(*)::integer into skill_count
-  from public.mcp_skills s
+  from public.mcp_skills as s
   where s.connection_id = p_connection_id
     and s.revision = next_revision;
 
@@ -560,8 +583,7 @@ as $$
 declare
   connection_row public.mcp_connections%rowtype;
 begin
-  select * into connection_row from public.mcp_connections
-  where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
@@ -597,8 +619,8 @@ declare
   connection_row public.mcp_connections%rowtype;
 begin
   select c.* into connection_row
-  from public.mcp_connections c
-  join public.mcp_tools t on t.connection_id = c.id
+  from public.mcp_connections as c
+  join public.mcp_tools as t on t.connection_id = c.id
   where c.id = p_connection_id and t.id = p_tool_id for update of c;
   if connection_row.id is null then raise exception 'MCP_TOOL_NOT_FOUND'; end if;
   perform private.assert_management_target(
@@ -638,8 +660,7 @@ begin
   if p_published is null then
     raise exception 'MCP_PUBLICATION_STATE_INVALID';
   end if;
-  select * into connection_row from public.mcp_connections
-  where id = p_connection_id for update;
+  select * into connection_row from public.mcp_connections as where id = p_connection_id for update;
   if connection_row.id is null then raise exception 'MCP_CONNECTION_NOT_FOUND'; end if;
   perform private.assert_management_target(
     p_actor_id, connection_row.owner_scope, connection_row.institution_id
@@ -653,7 +674,7 @@ begin
         message = 'MCP_PUBLICATION_REVISION_CONFLICT';
     end if;
     select exists (
-      select 1 from public.mcp_tools t
+      select 1 from public.mcp_tools as t
       where t.connection_id = p_connection_id
         and t.discovery_revision = connection_row.discovery_revision
         and t.is_active
@@ -704,8 +725,7 @@ begin
 
   for v_conversation in
     select conversation_id
-    from public.agent_service_sessions
-    where active_connection_id = p_connection_id
+    from public.agent_service_sessions as where active_connection_id = p_connection_id
   loop
     perform public.end_agent_service(v_conversation.conversation_id);
   end loop;
@@ -714,7 +734,7 @@ begin
   set state = 'unavailable', decided_at = now()
   where state = 'pending'
     and skill_id in (
-      select id from public.mcp_skills where connection_id = p_connection_id
+      select id from public.mcp_skills as where connection_id = p_connection_id
     );
 
   perform private.append_resource_audit(
@@ -733,8 +753,8 @@ insert into public.audit_events (
   institution_id, actor_id, action, object_type, object_id, result, metadata
 )
 select c.institution_id, c.created_by,
-       'mcp.connection_publication_retained', 'mcp_connection', c.id::text,
-       'success',
+       'mcp.connection_publication_retained' as action, 'mcp_connection' as object_type, c.id::text as object_id,
+       'success' as result,
        jsonb_build_object(
          'owner_scope', 'institution',
          'portal', 'migration',
@@ -742,20 +762,20 @@ select c.institution_id, c.created_by,
          'object', 'mcp_connection',
          'publishedRevision', c.discovery_revision,
          'source', '0017'
-       )
-from public.mcp_connections c
+       ) as metadata
+from public.mcp_connections as c
 where c.owner_scope = 'institution'
   and c.published_revision is null
   and c.status = 'healthy'
   and c.discovery_revision > 0
   and exists (
-    select 1 from public.mcp_tools t
+    select 1 from public.mcp_tools as t
     where t.connection_id = c.id
       and t.discovery_revision = c.discovery_revision
       and t.is_active
   )
   and exists (
-    select 1 from public.institutions i
+    select 1 from public.institutions as i
     where i.id = c.institution_id and i.status = 'active'
   );
 
@@ -768,13 +788,13 @@ where c.owner_scope = 'institution'
   and c.status = 'healthy'
   and c.discovery_revision > 0
   and exists (
-    select 1 from public.mcp_tools t
+    select 1 from public.mcp_tools as t
     where t.connection_id = c.id
       and t.discovery_revision = c.discovery_revision
       and t.is_active
   )
   and exists (
-    select 1 from public.institutions i
+    select 1 from public.institutions as i
     where i.id = c.institution_id and i.status = 'active'
   );
 
@@ -809,12 +829,12 @@ begin
   if not exists (
     select 1
     from public.agent_conversations ac
-    join public.mcp_skills s on s.id = p_skill_id
-    join public.mcp_connections c on c.id = s.connection_id
+    join public.mcp_skills as s on s.id = p_skill_id
+    join public.mcp_connections as c on c.id = s.connection_id
     join public.mcp_skill_revisions sr
       on sr.skill_id = s.id
      and sr.revision = coalesce(p_skill_revision, c.published_revision)
-    join public.institutions i on i.id = c.institution_id
+    join public.institutions as i on i.id = c.institution_id
     where ac.id = p_conversation_id
       and s.connection_id = p_connection_id
       and s.is_active
@@ -836,8 +856,7 @@ begin
   on conflict (conversation_id) do nothing;
 
   select * into v_session
-  from public.agent_service_sessions
-  where conversation_id = p_conversation_id
+  from public.agent_service_sessions as where conversation_id = p_conversation_id
   for update;
 
   if v_session.activation_version <> p_activation_version then
@@ -889,8 +908,7 @@ begin
   on conflict (conversation_id) do nothing;
 
   select * into v_session
-  from public.agent_service_sessions
-  where conversation_id = p_conversation_id
+  from public.agent_service_sessions as where conversation_id = p_conversation_id
   for update;
 
   select * into v_offer
@@ -939,14 +957,14 @@ begin
     select 1
     from public.agent_service_offers o
     join public.agent_conversations ac on ac.id = o.conversation_id
-    join public.mcp_skills s
+    join public.mcp_skills as s
       on s.id = o.skill_id
      and s.connection_id = o.connection_id
-    join public.mcp_connections c on c.id = s.connection_id
+    join public.mcp_connections as c on c.id = s.connection_id
     join public.mcp_skill_revisions sr
       on sr.skill_id = s.id
      and sr.revision = coalesce(o.skill_revision, c.published_revision)
-    join public.institutions i on i.id = c.institution_id
+    join public.institutions as i on i.id = c.institution_id
     where o.id = v_offer.id
       and s.is_active
       and not s.admin_disabled
@@ -1035,8 +1053,7 @@ begin
   on conflict (conversation_id) do nothing;
 
   select * into v_session
-  from public.agent_service_sessions
-  where conversation_id = p_conversation_id
+  from public.agent_service_sessions as where conversation_id = p_conversation_id
   for update;
 
   perform public.close_agent_form_drafts_for_service(p_conversation_id, null);

@@ -2,13 +2,16 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
+import { z } from "zod";
 import { KnowledgeAccessService } from "../systems/platform/api/src/knowledge/knowledge-access.service";
 import {
   KnowledgeRetrievalService,
   type KnowledgeRouteSelector,
 } from "../systems/platform/api/src/knowledge/knowledge-retrieval.service";
 import { LightRagClient } from "../systems/platform/api/src/lightrag/lightrag.client";
+import { validateConfig, type AppConfig } from "../systems/platform/api/src/config/configuration";
 
 const required = [
   "DATABASE_URL_TEST",
@@ -22,65 +25,92 @@ for (const key of required) {
   if (!process.env[key]) throw new Error(`Missing ${key}`);
 }
 
-const pilot = JSON.parse(
-  readFileSync(resolve("scripts/fixtures/knowledge/benchmark-knowledge-pilot.json"), "utf8"),
+function requiredEnv(key: string): string {
+  const value = process.env[key];
+  if (!value) throw new Error(`Missing ${key}`);
+  return value;
+}
+
+const pilotSchema = z.object({
+  cases: z.array(z.object({ id: z.string(), query: z.string() })),
+});
+const fixtureSchema = z.object({
+  documents: z.record(
+    z.string(),
+    z.object({
+      id: z.string(),
+      sourceId: z.string().nullable().optional(),
+      revisionId: z.string().nullable().optional(),
+    }),
+  ),
+});
+const pilot = pilotSchema.parse(
+  JSON.parse(
+    readFileSync(resolve("scripts/fixtures/knowledge/benchmark-knowledge-pilot.json"), "utf8"),
+  ),
 );
-const fixtures = JSON.parse(readFileSync(resolve(process.env.BENCH_FIXTURES), "utf8"));
+const fixtures = fixtureSchema.parse(
+  JSON.parse(readFileSync(resolve(requiredEnv("BENCH_FIXTURES")), "utf8")),
+);
 const sourceToFixture = new Map(
-  Object.values<{ id: string; sourceId?: string }>(fixtures.documents)
+  Object.values(fixtures.documents)
     .filter((document) => document.sourceId)
     .map((document) => [document.sourceId, document.id]),
 );
 const revisionToFixture = new Map(
-  Object.values<{ id: string; revisionId?: string }>(fixtures.documents)
+  Object.values(fixtures.documents)
     .filter((document) => document.revisionId)
     .map((document) => [document.revisionId, document.id]),
 );
-const caseById = new Map(pilot.cases.map((testCase: { id: string }) => [testCase.id, testCase]));
+const caseById = new Map(pilot.cases.map((testCase) => [testCase.id, testCase]));
 const OUT = resolve(
-  process.env.BENCH_OUT ??
+  process.env["BENCH_OUT"] ??
     "test-results/evidence/knowledge/pilot-2026-12-14-bplusd/controlled-diagnostics.json",
 );
 
 if (existsSync(OUT)) throw new Error(`Refusing to overwrite ${OUT}`);
 
-const appConfig = {
-  LIGHTRAG_ADAPTER_URL: process.env.LIGHTRAG_ADAPTER_URL,
-  LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
-  LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
-  LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
+const rawConfig = {
+  NODE_ENV: "test",
+  LIGHTRAG_ADAPTER_URL: requiredEnv("LIGHTRAG_ADAPTER_URL"),
+  LIGHTRAG_SERVICE_TOKEN: requiredEnv("LIGHTRAG_SERVICE_TOKEN"),
+  LIGHTRAG_SIGNING_SECRET: requiredEnv("LIGHTRAG_SIGNING_SECRET"),
+  LIGHTRAG_WORKSPACE_SECRET: requiredEnv("LIGHTRAG_WORKSPACE_SECRET"),
   LIGHTRAG_RESPONSE_INSTRUCTIONS:
     "Jawab ringkas dalam bahasa Indonesia. Jangan sertakan bagian referensi, daftar sumber, atau metadata dokumen; platform menampilkan sitasi secara terpisah.",
   LIGHTRAG_QUERY_TIMEOUT_MS: 120_000,
   LIGHTRAG_LEASE_TTL_SECONDS: 300,
   LIGHTRAG_READ_LEASE_RENEW_MS: 30_000,
-  KNOWLEDGE_MAX_ROUNDS: Number(process.env.KNOWLEDGE_MAX_ROUNDS ?? 3),
-  KNOWLEDGE_MAX_SPACES: Number(process.env.KNOWLEDGE_MAX_SPACES ?? 5),
-  KNOWLEDGE_MAX_CALLS: Number(process.env.KNOWLEDGE_MAX_CALLS ?? 16),
-  KNOWLEDGE_RETRIEVAL_CONCURRENCY: Number(process.env.KNOWLEDGE_RETRIEVAL_CONCURRENCY ?? 2),
-  KNOWLEDGE_AI_PLANE_CONCURRENCY: Number(process.env.KNOWLEDGE_AI_PLANE_CONCURRENCY ?? 2),
-  KNOWLEDGE_RETRIEVE_TOP_K: Number(process.env.KNOWLEDGE_RETRIEVE_TOP_K ?? 10),
-  KNOWLEDGE_RERANK_TOP_K: Number(process.env.KNOWLEDGE_RERANK_TOP_K ?? 8),
-  KNOWLEDGE_CONTEXT_CHUNKS: Number(process.env.KNOWLEDGE_CONTEXT_CHUNKS ?? 18),
-  KNOWLEDGE_CONTEXT_CHAR_BUDGET: Number(process.env.KNOWLEDGE_CONTEXT_CHAR_BUDGET ?? 24_000),
-  KNOWLEDGE_DEADLINE_MS: Number(process.env.KNOWLEDGE_DEADLINE_MS ?? 120_000),
-  KNOWLEDGE_SYNTHESIS_RESERVE_MS: Number(process.env.KNOWLEDGE_SYNTHESIS_RESERVE_MS ?? 30_000),
+  KNOWLEDGE_MAX_ROUNDS: Number(process.env["KNOWLEDGE_MAX_ROUNDS"] ?? 3),
+  KNOWLEDGE_MAX_SPACES: Number(process.env["KNOWLEDGE_MAX_SPACES"] ?? 5),
+  KNOWLEDGE_MAX_CALLS: Number(process.env["KNOWLEDGE_MAX_CALLS"] ?? 16),
+  KNOWLEDGE_RETRIEVAL_CONCURRENCY: Number(process.env["KNOWLEDGE_RETRIEVAL_CONCURRENCY"] ?? 2),
+  KNOWLEDGE_AI_PLANE_CONCURRENCY: Number(process.env["KNOWLEDGE_AI_PLANE_CONCURRENCY"] ?? 2),
+  KNOWLEDGE_RETRIEVE_TOP_K: Number(process.env["KNOWLEDGE_RETRIEVE_TOP_K"] ?? 10),
+  KNOWLEDGE_RERANK_TOP_K: Number(process.env["KNOWLEDGE_RERANK_TOP_K"] ?? 8),
+  KNOWLEDGE_CONTEXT_CHUNKS: Number(process.env["KNOWLEDGE_CONTEXT_CHUNKS"] ?? 18),
+  KNOWLEDGE_CONTEXT_CHAR_BUDGET: Number(process.env["KNOWLEDGE_CONTEXT_CHAR_BUDGET"] ?? 24_000),
+  KNOWLEDGE_DEADLINE_MS: Number(process.env["KNOWLEDGE_DEADLINE_MS"] ?? 120_000),
+  KNOWLEDGE_SYNTHESIS_RESERVE_MS: Number(process.env["KNOWLEDGE_SYNTHESIS_RESERVE_MS"] ?? 30_000),
 };
-const configService = { getOrThrow: () => appConfig } as never;
+const appConfig: AppConfig = validateConfig(rawConfig);
+const configService = new ConfigService({ app: appConfig });
 
 function client() {
   return new LightRagClient({
-    baseUrl: process.env.LIGHTRAG_ADAPTER_URL!,
-    token: process.env.LIGHTRAG_SERVICE_TOKEN!,
-    signingSecret: process.env.LIGHTRAG_SIGNING_SECRET!,
+    baseUrl: requiredEnv("LIGHTRAG_ADAPTER_URL"),
+    token: requiredEnv("LIGHTRAG_SERVICE_TOKEN"),
+    signingSecret: requiredEnv("LIGHTRAG_SIGNING_SECRET"),
     timeoutMs: 120_000,
   });
 }
 
+type TraceEvent = Record<string, unknown> & { remainingBefore?: number };
+
 async function main() {
   const dataSource = new DataSource({
     type: "postgres",
-    url: process.env.DATABASE_URL_TEST,
+    url: requiredEnv("DATABASE_URL_TEST"),
   });
   await dataSource.initialize();
   const access = new KnowledgeAccessService(dataSource);
@@ -91,16 +121,11 @@ async function main() {
   const spaceIds = spaces.map((space) => space.id);
 
   const selector: KnowledgeRouteSelector = { select: () => [dpmptsp.id] };
-  const adaptive = new KnowledgeRetrievalService(
-    dataSource as never,
-    client() as never,
-    access as never,
-    configService,
-  );
+  const adaptive = new KnowledgeRetrievalService(dataSource, client(), access, configService);
   const controlled = new KnowledgeRetrievalService(
-    dataSource as never,
-    client() as never,
-    access as never,
+    dataSource,
+    client(),
+    access,
     configService,
     selector,
   );
@@ -118,19 +143,14 @@ async function main() {
             query:
               "Saya ingin pindah domisili; mengurus izin reklame reguler; mencari arsip laporan reklame PPID; melacak pengajuan di portal; dan mengurus izin tenaga kesehatan.",
           }
-        : (caseById.get(caseId) as { query: string } | undefined);
+        : caseById.get(caseId);
     if (!testCase) throw new Error(`Unknown case ${caseId}`);
     const started = Date.now();
-    const trace: unknown[] = [];
+    const trace: TraceEvent[] = [];
     const answer = await service.answer({
-      observe: ({ sources, ...event }) =>
-        trace.push({
-          ...event,
-          sources: sources.map(({ evidenceId, sourceId }) => ({
-            evidenceId,
-            fixtureId: sourceToFixture.get(sourceId) ?? "UNKNOWN",
-          })),
-        }),
+      observe: (event) => {
+        trace.push({ ...event });
+      },
       knowledgeSpaceIds: spaceIds,
       query: testCase.query,
       correlationId: crypto.randomUUID(),
@@ -166,16 +186,14 @@ async function main() {
           evidence,
         })),
       },
-      trace: trace.sort((left, right) => {
-        const order = (event: unknown) =>
-          (event as { remainingBefore?: number }).remainingBefore ?? -1;
-        return order(right) - order(left);
-      }),
+      trace: trace.sort(
+        (left, right) => (right.remainingBefore ?? -1) - (left.remainingBefore ?? -1),
+      ),
       answer: answer.text,
     };
     runs.push(record);
     console.log(
-      `${label}/${caseId}/${repeat}: fixtures=${fixtureIds.join(",")} rounds=${answer.diagnostics.rounds} planner=${answer.diagnostics.plannerCalls} spaces=${answer.diagnostics.uniqueSpaces} stop=${answer.diagnostics.stopReason}`,
+      `${label}/${caseId}/${String(repeat)}: fixtures=${fixtureIds.join(",")} rounds=${String(answer.diagnostics.rounds)} planner=${String(answer.diagnostics.plannerCalls)} spaces=${String(answer.diagnostics.uniqueSpaces)} stop=${answer.diagnostics.stopReason}`,
     );
     return record;
   }
@@ -214,7 +232,7 @@ async function main() {
   console.log(`wrote ${OUT}`);
 }
 
-main().catch((error) => {
+main().catch((error: unknown) => {
   console.error(error);
   process.exitCode = 1;
 });

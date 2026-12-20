@@ -144,14 +144,19 @@ function apiTraces(conversationId) {
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
   const traces = [];
   for (const rawLine of output.split(/\r?\n/)) {
-    const line = rawLine.replace(/\x1b\[[0-9;]*m/g, "");
+    const line = rawLine
+      .split(String.fromCharCode(27))
+      .map((part, index) => (index === 0 ? part : part.replace(/^\[[0-9;]*m/, "")))
+      .join("");
     const marker = '{"event":"agent_turn_trace"';
     const index = line.indexOf(marker);
     if (index < 0) continue;
     try {
       const parsed = JSON.parse(line.slice(index));
       if (parsed.conversationId === conversationId) traces.push(parsed);
-    } catch {}
+    } catch {
+      void 0;
+    }
   }
   return traces;
 }
@@ -876,7 +881,9 @@ try {
       `${EVIDENCE}/browser-acceptance-failure.json`,
       `${JSON.stringify(artifacts, null, 2)}\n`,
     );
-  } catch {}
+  } catch {
+    void 0;
+  }
   console.error(error);
   process.exitCode = 1;
 } finally {

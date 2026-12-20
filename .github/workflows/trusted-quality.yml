@@ -1,37 +1,61 @@
 name: Trusted quality policy
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - ready_for_review
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Nomor PR
+        required: true
+        type: string
+      head_sha:
+        description: SHA kandidat yang diverifikasi
+        required: true
+        type: string
+concurrency:
+  group: trusted-${{ github.event.pull_request.number || inputs.pr_number }}${{ (github.event.action == 'edited' && github.event.changes.base == null) && '-metadata' || '' }}
+  cancel-in-progress: true
 permissions:
   contents: read
   statuses: write
 jobs:
   trusted-policy:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
-      - name: Check candidate without executing candidate code
+          node-version: "22.24.0"
+      - name: Periksa input terlindungi tanpa mengeksekusi kandidat
         env:
-          CANDIDATE: ${{ github.event.pull_request.head.sha }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
           test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          git fetch --force --tags origin
           if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then
             test "$(git rev-parse "refs/tags/quality-approved/$CANDIDATE^{commit}")" = "$CANDIDATE"
-            BASE="$CANDIDATE"
           fi
           state=failure
-          if node scripts/verify-trusted-quality.mjs "$BASE" "$CANDIDATE"; then state=success; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" -f state="$state" -f context=trusted-quality-policy -f description="Protected input comparison"
+          description="Kebijakan kualitas dan input terlindungi belum lolos"
+          if node scripts/verify-trusted-quality.mjs "$BASE" "$CANDIDATE"; then
+            state=success
+            description="Kebijakan kualitas dan input terlindungi lolos"
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" -f state="$state" -f context=trusted-quality-policy -f description="$description"
           test "$state" = success
