@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { INTEGRATION, closeTestApp, createTestApp, type TestContext } from "./helpers";
+import {
+  INTEGRATION,
+  arrayOf,
+  bodyOf,
+  closeTestApp,
+  createTestApp,
+  firstRecord,
+  recordArrayOf,
+  textOf,
+  type TestContext,
+} from "./helpers";
 
 describe("DPMPTSP service catalog", () => {
   let context: TestContext;
@@ -15,13 +25,14 @@ describe("DPMPTSP service catalog", () => {
   it("lists the three MVP services in stable order", async () => {
     const response = await context.agent.get("/integration/v1/services").set(INTEGRATION);
     expect(response.status).toBe(200);
-    expect(response.body.map((item: { code: string }) => item.code)).toEqual([
+    expect(recordArrayOf(response.body).map((item) => item["code"])).toEqual([
       "research_clearance",
       "advertisement_permit",
       "health_worker_permit",
     ]);
-    expect(response.body[0].fields).toBeUndefined();
-    expect(response.body[0].documents).toBeUndefined();
+    const firstService = firstRecord(response.body);
+    expect(firstService["fields"]).toBeUndefined();
+    expect(firstService["documents"]).toBeUndefined();
   });
 
   it("validates research fields and documents", async () => {
@@ -30,9 +41,10 @@ describe("DPMPTSP service catalog", () => {
       .set(INTEGRATION)
       .send({ payload: { applicant_name: "Kampus Bojonegoro" }, documents: [] });
     expect(response.status).toBe(200);
-    expect(response.body.valid).toBe(false);
-    expect(response.body.missing_fields).toContain("project_title");
-    expect(response.body.missing_documents).toContain("research_letter");
+    const body = bodyOf(response);
+    expect(body["valid"]).toBe(false);
+    expect(body["missing_fields"]).toContain("project_title");
+    expect(body["missing_documents"]).toContain("research_letter");
   });
 
   it("rejects unsupported advertisement file formats", async () => {
@@ -51,8 +63,9 @@ describe("DPMPTSP service catalog", () => {
         ],
       });
     expect(response.status).toBe(200);
-    expect(response.body.valid).toBe(false);
-    expect(response.body.issues.some((issue: string) => issue.includes("design"))).toBe(true);
+    const body = bodyOf(response);
+    expect(body["valid"]).toBe(false);
+    expect(arrayOf(body["issues"]).some((issue) => textOf(issue).includes("design"))).toBe(true);
   });
 
   it("keeps the health worker external handoff explicit", async () => {
@@ -60,8 +73,9 @@ describe("DPMPTSP service catalog", () => {
       .get("/integration/v1/services/health_worker_permit/requirements")
       .set(INTEGRATION);
     expect(response.status).toBe(200);
-    expect(response.body.external_handoff).toBe(true);
-    expect(response.body.handoff_message).toContain("OSS");
+    const body = bodyOf(response);
+    expect(body["external_handoff"]).toBe(true);
+    expect(body["handoff_message"]).toContain("OSS");
   });
 
   it("returns a 404 detail for unknown services", async () => {

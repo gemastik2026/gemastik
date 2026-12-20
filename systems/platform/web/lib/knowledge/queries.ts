@@ -36,7 +36,7 @@ export type KnowledgeCollectionQuery = {
   limit: number;
 };
 
-export type KnowledgeCollectionItem = KnowledgeSourceListItem & {
+type KnowledgeCollectionItem = KnowledgeSourceListItem & {
   owner: ResourceOwnerSummary;
 };
 
@@ -51,7 +51,7 @@ export type KnowledgeCollectionPage = CursorPage<KnowledgeCollectionItem> & {
   totalPages?: number | undefined;
 };
 
-export type KnowledgeCollectionPort = {
+type KnowledgeCollectionPort = {
   list(input: {
     ownerFilter: ResourceOwnerFilter;
     search?: string | undefined;
@@ -272,7 +272,7 @@ export function parseKnowledgeOwnerFilter(value: SearchParamValue): ResourceOwne
     : { kind: "all" };
 }
 
-export async function queryKnowledgeCollection(input: {
+async function queryKnowledgeCollection(input: {
   management: ManagementActorContext;
   ownerFilter: ResourceOwnerFilter;
   query: KnowledgeCollectionQuery;
@@ -301,7 +301,9 @@ export async function queryKnowledgeCollection(input: {
       result.pageSize ?? pageSize,
       result.totalItems ?? result.totalCount,
     );
-    const statusCounts = await input.port.statusCounts({ ownerFilter: effectiveFilter });
+    const statusCounts = await input.port.statusCounts({
+      ownerFilter: effectiveFilter,
+    });
     return {
       items: allowedRows,
       nextCursor: null,
@@ -338,7 +340,9 @@ export async function queryKnowledgeCollection(input: {
     incoming: input.query.cursor,
     cursorFor: (item) => ({ value: item.updatedAt, id: item.id }),
   });
-  const statusCounts = await input.port.statusCounts({ ownerFilter: effectiveFilter });
+  const statusCounts = await input.port.statusCounts({
+    ownerFilter: effectiveFilter,
+  });
   return {
     ...page,
     hasActiveJobs: hasActiveJobs(statusCounts),

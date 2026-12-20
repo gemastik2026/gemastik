@@ -86,13 +86,25 @@ function projectAiHealth(health: AiHealth): AiHealth {
         models: safeModels(health.models),
       };
     case "tunnel_unavailable":
-      return { status: "tunnel_unavailable", message: "Tunnel SSH AI tidak tersedia." };
+      return {
+        status: "tunnel_unavailable",
+        message: "Tunnel SSH AI tidak tersedia.",
+      };
     case "ollama_unavailable":
-      return { status: "ollama_unavailable", message: "Layanan AI tidak tersedia." };
+      return {
+        status: "ollama_unavailable",
+        message: "Layanan AI tidak tersedia.",
+      };
     case "lightrag_unavailable":
-      return { status: "lightrag_unavailable", message: "LightRAG AI tidak merespons." };
+      return {
+        status: "lightrag_unavailable",
+        message: "LightRAG AI tidak merespons.",
+      };
     case "lightrag_not_ready":
-      return { status: "lightrag_not_ready", message: "LightRAG AI belum siap." };
+      return {
+        status: "lightrag_not_ready",
+        message: "LightRAG AI belum siap.",
+      };
   }
 }
 
@@ -102,7 +114,11 @@ function componentHealth(
   code?: string,
 ): ComponentHealth {
   if (!value)
-    return { status: "unavailable", latencyMs: fallbackLatencyMs, code: code ?? "CHECK_FAILED" };
+    return {
+      status: "unavailable",
+      latencyMs: fallbackLatencyMs,
+      code: code ?? "CHECK_FAILED",
+    };
   return value.status === "healthy"
     ? { status: "healthy", latencyMs: value.latencyMs }
     : { status: "unavailable", latencyMs: value.latencyMs };
@@ -259,7 +275,10 @@ const platformDiagnosticsSchema: z.ZodType<PlatformDiagnostics> = z.object({
     latestFailedAt: z.string().nullable(),
     counts: z.record(z.string(), z.number()),
   }),
-  mcp: z.object({ available: z.boolean(), counts: z.record(z.string(), z.number()) }),
+  mcp: z.object({
+    available: z.boolean(),
+    counts: z.record(z.string(), z.number()),
+  }),
   scraping: z.object({
     available: z.boolean(),
     lastHeartbeatAt: z.string().nullable(),
@@ -271,7 +290,9 @@ const platformDiagnosticsSchema: z.ZodType<PlatformDiagnostics> = z.object({
 async function defaultApiCheck() {
   const result = await apiServerRequestData("/api/health", apiHealthSchema);
   if (!result.data) {
-    throw Object.assign(new Error("API unavailable"), { code: result.error ?? "API_UNAVAILABLE" });
+    throw Object.assign(new Error("API unavailable"), {
+      code: result.error ?? "API_UNAVAILABLE",
+    });
   }
   const health = result.data;
   const databaseLatencyMs = health.databaseLatencyMs ?? health.latencyMs ?? 0;

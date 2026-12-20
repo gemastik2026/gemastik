@@ -65,7 +65,7 @@ describe("knowledge source upload actions", () => {
       kind: "file",
       title: "SOP Pelayanan",
       files: [file],
-    } as never);
+    });
 
     expect(mocks.uploadKnowledgeSource).toHaveBeenCalledWith({
       context: trusted,
@@ -90,7 +90,7 @@ describe("knowledge source upload actions", () => {
       kind: "file",
       title: "Abaikan untuk beberapa file",
       files,
-    } as never);
+    });
 
     expect(mocks.uploadKnowledgeSource).toHaveBeenCalledWith({
       context: trusted,
@@ -113,7 +113,7 @@ describe("knowledge source upload actions", () => {
       kind: "text",
       title: "Pengumuman",
       text: "Isi pengumuman",
-    } as never);
+    });
 
     expect(mocks.uploadKnowledgeSource).toHaveBeenCalledWith({
       context: trusted,

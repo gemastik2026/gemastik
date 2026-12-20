@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { LightRagParseClient } from "@/lib/knowledge/parse-client";
+import { headerValue, jsonResponse, mockFetch, requireUint8Array } from "../helpers/http";
 
 describe("LightRagParseClient", () => {
   const config = {
@@ -10,21 +11,17 @@ describe("LightRagParseClient", () => {
   };
 
   it("creates parse job with multipart form", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () =>
-        Promise.resolve(
-          new TextEncoder().encode(
-            JSON.stringify({
-              apiVersion: "1",
-              parseJobKey: "c".repeat(64),
-              status: "queued",
-              replayed: false,
-              failure: null,
-            }),
-          ).buffer,
-        ),
-    });
+    const fetcher = mockFetch(() =>
+      Promise.resolve(
+        jsonResponse({
+          apiVersion: "1",
+          parseJobKey: "c".repeat(64),
+          status: "queued",
+          replayed: false,
+          failure: null,
+        }),
+      ),
+    );
     const client = new LightRagParseClient(config, fetcher);
     const result = await client.createParseJob(
       "w".repeat(64),
@@ -39,49 +36,37 @@ describe("LightRagParseClient", () => {
     );
     expect(result.status).toBe("queued");
     expect(fetcher).toHaveBeenCalledOnce();
-    const call = fetcher.mock.calls[0];
-    if (!call) throw new Error("Missing call");
-    expect(call[1].method).toBe("POST");
-    expect(call[1].body).toBeInstanceOf(Uint8Array);
+    const [, init] = requiredValue(fetcher.mock.calls[0]);
+    expect(requiredValue(init).method).toBe("POST");
+    expect(requiredValue(init).body).toBeInstanceOf(Uint8Array);
   });
 
   it("gets parse job status", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () =>
-        Promise.resolve(
-          new TextEncoder().encode(
-            JSON.stringify({
-              apiVersion: "1",
-              parseJobKey: "c".repeat(64),
-              status: "completed",
-              replayed: false,
-              failure: null,
-            }),
-          ).buffer,
-        ),
-    });
+    const fetcher = mockFetch(() =>
+      Promise.resolve(
+        jsonResponse({
+          apiVersion: "1",
+          parseJobKey: "c".repeat(64),
+          status: "completed",
+          replayed: false,
+          failure: null,
+        }),
+      ),
+    );
     const client = new LightRagParseClient(config, fetcher);
     const result = await client.getParseJob("w".repeat(64), "c".repeat(64));
     expect(result.status).toBe("completed");
   });
 
   it("downloads markdown artifact", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(new TextEncoder().encode("# Markdown").buffer),
-    });
+    const fetcher = mockFetch(() => Promise.resolve(new Response("# Markdown", { status: 200 })));
     const client = new LightRagParseClient(config, fetcher);
     const result = await client.downloadParseArtifact("w".repeat(64), "c".repeat(64), "markdown");
     expect(new TextDecoder().decode(result)).toBe("# Markdown");
   });
 
   it("rejects non-ok response with ADAPTER_ERROR", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 400,
-      text: () => Promise.resolve("bad request"),
-    });
+    const fetcher = mockFetch(() => Promise.resolve(new Response("bad request", { status: 400 })));
     const client = new LightRagParseClient(config, fetcher);
     await expect(client.getParseJob("w".repeat(64), "c".repeat(64))).rejects.toMatchObject({
       code: "ADAPTER_ERROR",
@@ -90,21 +75,17 @@ describe("LightRagParseClient", () => {
   });
 
   it("includes idempotency key on create", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () =>
-        Promise.resolve(
-          new TextEncoder().encode(
-            JSON.stringify({
-              apiVersion: "1",
-              parseJobKey: "c".repeat(64),
-              status: "queued",
-              replayed: false,
-              failure: null,
-            }),
-          ).buffer,
-        ),
-    });
+    const fetcher = mockFetch(() =>
+      Promise.resolve(
+        jsonResponse({
+          apiVersion: "1",
+          parseJobKey: "c".repeat(64),
+          status: "queued",
+          replayed: false,
+          failure: null,
+        }),
+      ),
+    );
     const client = new LightRagParseClient(config, fetcher);
     await client.createParseJob(
       "w".repeat(64),
@@ -117,26 +98,22 @@ describe("LightRagParseClient", () => {
       new Uint8Array([1, 2, 3]),
       "my-idem-key",
     );
-    const headers = requiredValue(fetcher.mock.calls[0])[1].headers;
-    expect(headers["Idempotency-Key"]).toBe("my-idem-key");
+    const [, init] = requiredValue(fetcher.mock.calls[0]);
+    expect(headerValue(requiredValue(init).headers, "Idempotency-Key")).toBe("my-idem-key");
   });
 
   it("keeps the create request body stable for an idempotent retry", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () =>
-        Promise.resolve(
-          new TextEncoder().encode(
-            JSON.stringify({
-              apiVersion: "1",
-              parseJobKey: "c".repeat(64),
-              status: "queued",
-              replayed: false,
-              failure: null,
-            }),
-          ).buffer,
-        ),
-    });
+    const fetcher = mockFetch(() =>
+      Promise.resolve(
+        jsonResponse({
+          apiVersion: "1",
+          parseJobKey: "c".repeat(64),
+          status: "queued",
+          replayed: false,
+          failure: null,
+        }),
+      ),
+    );
     const client = new LightRagParseClient(config, fetcher);
     const metadata = {
       parseJobKey: "c".repeat(64),
@@ -150,11 +127,13 @@ describe("LightRagParseClient", () => {
     await client.createParseJob("w".repeat(64), metadata, bytes, "idem-1");
 
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(Array.from(requiredValue(fetcher.mock.calls[0])[1].body as Uint8Array)).toEqual(
-      Array.from(requiredValue(fetcher.mock.calls[1])[1].body as Uint8Array),
+    const [, firstInit] = requiredValue(fetcher.mock.calls[0]);
+    const [, secondInit] = requiredValue(fetcher.mock.calls[1]);
+    expect(Array.from(requireUint8Array(requiredValue(firstInit).body))).toEqual(
+      Array.from(requireUint8Array(requiredValue(secondInit).body)),
     );
-    expect(requiredValue(fetcher.mock.calls[0])[1].headers["content-type"]).toBe(
-      requiredValue(fetcher.mock.calls[1])[1].headers["content-type"],
+    expect(headerValue(requiredValue(firstInit).headers, "content-type")).toBe(
+      headerValue(requiredValue(secondInit).headers, "content-type"),
     );
   });
 
@@ -179,10 +158,7 @@ describe("LightRagParseClient", () => {
       warnings: [],
       expiresAt: "2026-01-01T00:00:00Z",
     };
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify(manifest)).buffer),
-    });
+    const fetcher = mockFetch(() => Promise.resolve(jsonResponse(manifest)));
     const client = new LightRagParseClient(config, fetcher);
     const result = await client.getParseManifest("w".repeat(64), "c".repeat(64));
     expect(result.parserVersion).toBe("1.0.0");

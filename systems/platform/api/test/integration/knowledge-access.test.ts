@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource } from "typeorm";
+import { maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 const databaseUrl = url ?? "";
@@ -58,15 +59,16 @@ describe.skipIf(!url)("federated knowledge access invariants", () => {
   });
 
   afterAll(async () => {
-    if (dataSource?.isInitialized) {
-      await dataSource.query(
+    const source = maybeValue(dataSource);
+    if (source?.isInitialized) {
+      await source.query(
         `delete from public.knowledge_spaces where institution_id = any($1::uuid[])`,
         [[ownInstitutionId, otherInstitutionId]],
       );
-      await dataSource.query(`delete from public.institutions where id = any($1::uuid[])`, [
+      await source.query(`delete from public.institutions where id = any($1::uuid[])`, [
         [ownInstitutionId, otherInstitutionId],
       ]);
-      await dataSource.destroy();
+      await source.destroy();
     }
   });
 

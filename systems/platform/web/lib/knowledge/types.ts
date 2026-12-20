@@ -7,7 +7,7 @@ export type KnowledgeRouteDescriptor = {
   contextInstitutionSlug: string | null;
 };
 
-export type KnowledgePublicationState = "unpublished" | "published";
+type KnowledgePublicationState = "unpublished" | "published";
 export type KnowledgePublicationAction = "publish" | "unpublish";
 export type KnowledgeProcessingStatus =
   | "uploaded"
@@ -32,10 +32,8 @@ export type KnowledgeSourceListItem = {
   updatedAt: string;
 };
 
-export type KnowledgeJobStatus =
+type KnowledgeJobStatus =
   "pending" | "processing" | "ready" | "completed" | "failed" | "superseded";
-
-export type KnowledgeContentState = "available" | "content_unavailable";
 
 export type KnowledgeRevisionSummary = {
   id: string;
@@ -81,7 +79,11 @@ type KnowledgeSourceDetailBase = KnowledgeSourceListItem & {
 
 export type KnowledgeSourceDetail = KnowledgeSourceDetailBase &
   (
-    | { contentState: "available"; markdown: string; scrapingConfigName?: string | undefined }
+    | {
+        contentState: "available";
+        markdown: string;
+        scrapingConfigName?: string | undefined;
+      }
     | {
         contentState: "content_unavailable";
         markdown: null;
@@ -106,7 +108,7 @@ export type KnowledgeSaveResult =
       };
     };
 
-export type KnowledgeItemListItem = {
+type KnowledgeItemListItem = {
   id: string;
   title: string;
   kind: KnowledgeSourceKind;
@@ -155,7 +157,11 @@ export type KnowledgeIntakeListItem = {
 
 export type KnowledgeBatchResult = {
   batchId: string;
-  files: Array<{ name: string; sourceId?: string | undefined; error?: string | undefined }>;
+  files: Array<{
+    name: string;
+    sourceId?: string | undefined;
+    error?: string | undefined;
+  }>;
 };
 
 export type KnowledgeBatchDetail = {
@@ -173,7 +179,7 @@ export type KnowledgeBatchDetail = {
   }>;
 };
 
-export type KnowledgeReviewStatus =
+type KnowledgeReviewStatus =
   "parsing" | "awaiting_review" | "rejected" | "approved" | "parse_failed";
 
 export type KnowledgeReviewDetail = {

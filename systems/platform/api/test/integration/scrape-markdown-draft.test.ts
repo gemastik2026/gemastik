@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DataSource, QueryRunner } from "typeorm";
 import { createDataSource } from "../../src/database/data-source";
+import { maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 const ORIGINAL_CHECKSUM = "a".repeat(64);
@@ -16,7 +17,8 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
   });
 
   afterAll(async () => {
-    await dataSource?.destroy();
+    const source = maybeValue(dataSource);
+    await source?.destroy();
   });
 
   async function withRollback(run: (queryRunner: QueryRunner) => Promise<void>): Promise<void> {
@@ -34,7 +36,7 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
   it("saves a draft artifact and promotes that artifact into the Knowledge revision", async () => {
     await withRollback(async (queryRunner) => {
       const actorId = randomUUID();
-      let spaceId = randomUUID();
+      let spaceId: string = randomUUID();
       const jobId = randomUUID();
       const runId = randomUUID();
       const itemId = randomUUID();
@@ -52,7 +54,7 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
          values ($1, $2, 'Draft Admin', 'platform_admin')`,
         [actorId, `draft-${actorId}@example.test`],
       );
-      const existingPlatformSpace = await queryRunner.query(
+      const existingPlatformSpace = await queryRunner.manager.query<Array<{ id: string }>>(
         `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
       );
       if (existingPlatformSpace[0]) {
@@ -115,7 +117,7 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
         [resultId, spaceId, originalKey, ORIGINAL_CHECKSUM],
       );
 
-      const saved = await queryRunner.query(
+      const saved = await queryRunner.manager.query<Array<{ checksum: string }>>(
         `select public.save_web_scrape_markdown_draft(
            $1, 'platform', null, null, $2, $3, $4, $5, 5, $6
          ) as checksum`,
@@ -123,7 +125,14 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
       );
       expect(saved[0]?.checksum).toBe(DRAFT_CHECKSUM);
 
-      const revision = await queryRunner.query(
+      const revision = await queryRunner.manager.query<
+        Array<{
+          title: string;
+          description: string;
+          canonical_url: string;
+          normalized_checksum: string;
+        }>
+      >(
         `select title, description, canonical_url, normalized_checksum
            from public.web_scrape_item_revisions where id = $1`,
         [resultId],
@@ -167,7 +176,9 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
         [resultId, "e".repeat(64), "f".repeat(64), DRAFT_CHECKSUM, "e".repeat(64)],
       );
 
-      const knowledgeRevision = await queryRunner.query(
+      const knowledgeRevision = await queryRunner.manager.query<
+        Array<{ content_storage_path: string; content_checksum: string }>
+      >(
         `select content_storage_path, content_checksum
            from public.knowledge_source_revisions
           where knowledge_space_id = $1
@@ -180,7 +191,9 @@ describe.skipIf(!url)("scrape Markdown draft migration", () => {
         content_checksum: DRAFT_CHECKSUM,
       });
 
-      const indexedDocument = await queryRunner.query(
+      const indexedDocument = await queryRunner.manager.query<
+        Array<{ artifact_storage_key: string; artifact_checksum: string }>
+      >(
         `select artifact_storage_key, artifact_checksum
            from public.knowledge_indexed_documents
           where knowledge_space_id = $1

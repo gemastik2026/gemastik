@@ -1,4 +1,4 @@
-export type RuntimeLogEvent = {
+type RuntimeLogEvent = {
   event: "started" | "shutdown" | "sessionOpened" | "sessionClosed" | "sessionError";
   sessionIdHash?: string | undefined;
 };

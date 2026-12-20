@@ -19,26 +19,14 @@ export type UserActor = {
   sessionId: string;
 };
 
-export type CitizenActor = {
+type CitizenActor = {
   kind: "citizen";
   bindingHash: string;
 };
 
-export type InternalActor = {
+type InternalActor = {
   kind: "internal";
   workerId: string;
 };
 
 export type RequestActor = UserActor | CitizenActor | InternalActor;
-
-export function isUser(actor: RequestActor | undefined): actor is UserActor {
-  return actor?.kind === "user";
-}
-
-export function isCitizen(actor: RequestActor | undefined): actor is CitizenActor {
-  return actor?.kind === "citizen";
-}
-
-export function isInternal(actor: RequestActor | undefined): actor is InternalActor {
-  return actor?.kind === "internal";
-}

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createDataSource } from "../src/database/data-source";
 import type { DataSource } from "typeorm";
 
@@ -64,19 +65,25 @@ describe("service timing migration", () => {
 
       await runner.query(sqlWithSchema("0002-service-timing.sql", schema));
 
-      const columns = (await runner.query(
-        `SELECT column_name FROM information_schema.columns
+      const columns = z.array(z.object({ column_name: z.string() })).parse(
+        await runner.query(
+          `SELECT column_name FROM information_schema.columns
           WHERE table_schema = $1 AND table_name = 'permohonan_informasi'`,
-        [schema],
-      )) as Array<{ column_name: string }>;
+          [schema],
+        ),
+      );
       const names = columns.map((column) => column.column_name);
       expect(names).toEqual(
         expect.arrayContaining(["first_responded_at", "first_responded_by_user_id"]),
       );
 
-      const legacy = (await runner.query(
-        `SELECT first_responded_at FROM ${schema}.permohonan_informasi WHERE id = 1`,
-      )) as Array<{ first_responded_at: Date | null }>;
+      const legacy = z
+        .array(z.object({ first_responded_at: z.date().nullable() }))
+        .parse(
+          await runner.query(
+            `SELECT first_responded_at FROM ${schema}.permohonan_informasi WHERE id = 1`,
+          ),
+        );
       expect(legacy[0]?.first_responded_at).toBeNull();
 
       await runner.query(
@@ -86,10 +93,14 @@ describe("service timing migration", () => {
                 first_responded_by_user_id = 1
           WHERE id = 1`,
       );
-      const objection = (await runner.query(
-        `SELECT status, first_responded_by_user_id
+      const objection = z
+        .array(z.object({ status: z.string(), first_responded_by_user_id: z.number() }))
+        .parse(
+          await runner.query(
+            `SELECT status, first_responded_by_user_id
            FROM ${schema}.keberatan_informasi WHERE id = 1`,
-      )) as Array<{ status: string; first_responded_by_user_id: number }>;
+          ),
+        );
       expect(objection[0]).toMatchObject({
         status: "in_progress",
         first_responded_by_user_id: 1,

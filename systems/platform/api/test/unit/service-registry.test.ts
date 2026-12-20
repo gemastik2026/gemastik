@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { numberOf, recordArrayOf, textOf } from "../../src/common/value";
+import { instantiate, parseJson } from "../helpers/runtime";
 import {
   restrictConnectionTools,
   type AgentMcpConnection,
@@ -190,7 +192,7 @@ describe("service session lifecycle", () => {
         }),
       ),
     };
-    const service = new ServiceRegistryService(dataSource as never);
+    const service = instantiate(ServiceRegistryService, [dataSource]);
     const ended = await service.lastEndedService("00000000-0000-4000-8000-000000000001");
     expect(ended).toEqual({ name: "Bukti Melati", institution: "Dukcapil" });
     expect(calls[0]?.sql).toContain("s.end_reason = 'revoked'");
@@ -207,7 +209,7 @@ describe("service session lifecycle", () => {
         }),
       ),
     };
-    const service = new ServiceRegistryService(dataSource as never);
+    const service = instantiate(ServiceRegistryService, [dataSource]);
     expect(await service.end("conv")).toBe(2);
     expect(await service.end("conv", "revoked")).toBe(2);
     expect(calls[0]?.sql).toContain("end_agent_service_with_reason");
@@ -290,12 +292,12 @@ describe("service plan", () => {
       query: vi.fn((sql: string, params: unknown[] = []) =>
         Promise.resolve().then(() => {
           calls.push({ sql, params });
-          const items = JSON.parse(String(params[1])) as Array<{
-            skillId: string;
-            position: number;
-            serviceName: string;
-            institutionName: string;
-          }>;
+          const items = recordArrayOf(parseJson(String(params[1]))).map((item) => ({
+            skillId: textOf(item["skillId"]),
+            position: numberOf(item["position"]),
+            serviceName: textOf(item["serviceName"]),
+            institutionName: textOf(item["institutionName"]),
+          }));
           return items.map((item) => ({
             skill_id: item.skillId,
             position: item.position,
@@ -308,7 +310,7 @@ describe("service plan", () => {
         }),
       ),
     };
-    const service = new ServiceRegistryService(dataSource as never);
+    const service = instantiate(ServiceRegistryService, [dataSource]);
     const plan = await service.replacePlan({
       conversationId: "00000000-0000-4000-8000-000000000001",
       entries: [
@@ -326,7 +328,7 @@ describe("service plan", () => {
     });
     expect(plan.map((item) => item.position)).toEqual([0, 1]);
     expect(calls[0]?.sql).toContain("replace_agent_service_plan");
-    const stored = JSON.parse(String(calls[0]?.params[1]));
+    const stored = parseJson(String(calls[0]?.params[1]));
     expect(stored).toEqual([
       {
         skillId: "00000000-0000-4000-8000-000000000011",
@@ -356,7 +358,7 @@ describe("published revision validation", () => {
         }),
       ),
     };
-    const service = new ServiceRegistryService(dataSource as never);
+    const service = instantiate(ServiceRegistryService, [dataSource]);
     await service.recordServedCandidates("00000000-0000-4000-8000-000000000001", [
       "00000000-0000-4000-8000-000000000011",
     ]);
@@ -375,7 +377,7 @@ describe("published revision validation", () => {
         }),
       ),
     };
-    const service = new ServiceRegistryService(dataSource as never);
+    const service = instantiate(ServiceRegistryService, [dataSource]);
     const state = await service.loadState("00000000-0000-4000-8000-000000000001");
     expect(state.pendingOffer).toBeNull();
     const offerCall = calls.find((call) => call.sql.includes("from public.agent_service_offers o"));

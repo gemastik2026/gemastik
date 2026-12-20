@@ -28,10 +28,6 @@ export function knowledgeSourceHref(context: KnowledgeRouteContext, sourceId: st
   return `${context.basePath}/${encodeURIComponent(sourceId)}`;
 }
 
-export function knowledgeReviewHref(context: KnowledgeRouteContext, sourceId: string): string {
-  return `${knowledgeSourceHref(context, sourceId)}/review`;
-}
-
 export function knowledgeScrapeHref(context: KnowledgeRouteContext): string {
   return `${context.basePath}/web-scraping`;
 }

@@ -4,10 +4,12 @@ import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { z } from "zod";
 import { createPpidMcpServer } from "../../src/ppid/server.js";
 import { PPID_INFORMATION_REVIEW_METADATA, PPID_SKILLS } from "../../src/ppid/skill.js";
-import type { PpidClient } from "../../src/ppid/client.js";
+import { PpidClient } from "../../src/ppid/client.js";
 
 async function connect() {
-  const server = createPpidMcpServer({} as PpidClient);
+  const server = createPpidMcpServer(
+    new PpidClient({ baseUrl: "http://localhost:8000", token: "test-token" }),
+  );
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "ppid-skill-test", version: "1.0.0" });
   await server.connect(serverTransport);
@@ -45,11 +47,7 @@ describe("PPID skills over MCP", () => {
       expect(uris).not.toContain(retiredReferenceUri);
       expect(uris).not.toContain("ui://ppid/informasi-publik.html");
 
-      const request = client.request.bind(client) as unknown as (
-        request: unknown,
-        schema: unknown,
-      ) => Promise<{ skills: Array<{ uri: string; digest: string; publicMetadata: unknown }> }>;
-      const page = await request(
+      const page = await client.request(
         { method: "skills/list", params: {} },
         z.object({
           skills: z.array(
@@ -90,7 +88,10 @@ describe("PPID skills over MCP", () => {
     const { client, server } = await connect();
     try {
       const contents = await client.readResource({ uri: requiredValue(PPID_SKILLS[0]).uri });
-      const text = (contents.contents[0] as { text?: string | undefined }).text ?? "";
+      const parsedContents = z
+        .object({ contents: z.array(z.object({ text: z.string().optional() })) })
+        .parse(contents);
+      const text = parsedContents.contents[0]?.text ?? "";
       expect(text).toContain("Permohonan Informasi PPID");
 
       const tools = await client.listTools();

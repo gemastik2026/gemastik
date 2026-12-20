@@ -1,45 +1,77 @@
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
   DPMPTSP_CONFIG,
   createInstitutionMcpServer,
   type InstitutionClient,
 } from "../src/institution/server";
 
-function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
-  return {
-    ready: vi.fn().mockResolvedValue(true),
-    reconcile: vi.fn().mockResolvedValue({ found: false, status: "unknown", ticket_number: null }),
-    listServices: vi.fn().mockResolvedValue([
-      { code: "research_clearance", name: "Rekomendasi Penelitian" },
-      { code: "advertisement_permit", name: "Izin Reklame" },
-      { code: "health_worker_permit", name: "Izin Tenaga Kesehatan" },
-    ]),
-    getRequirements: vi
-      .fn()
-      .mockResolvedValue({ service_code: "research_clearance", fields: [], documents: [] }),
-    validate: vi
-      .fn()
-      .mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
-    submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DPM-2026-0001" }),
-    status: vi.fn().mockResolvedValue({
-      items: [
-        {
-          ticket_number: "DPM-2026-0001",
-          service_code: "research_clearance",
-          status: "under_review",
-          submitted_at: "2026-08-14T00:00:00Z",
-          updated_at: "2026-08-14T00:00:00Z",
-        },
-      ],
-      page: 1,
-      page_size: 1,
-      total_items: 1,
-      total_pages: 1,
-    }),
-    ...overrides,
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function recordOf(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error("Nilai bukan objek");
+  return value;
+}
+
+function arrayOf(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new Error("Nilai bukan array");
+  return value;
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function mockClient() {
+  const ready = vi.fn<InstitutionClient["ready"]>().mockResolvedValue(true);
+  const reconcile = vi
+    .fn<InstitutionClient["reconcile"]>()
+    .mockResolvedValue({ found: false, status: "unknown", ticket_number: null });
+  const listServices = vi.fn<InstitutionClient["listServices"]>().mockResolvedValue([
+    { code: "research_clearance", name: "Rekomendasi Penelitian" },
+    { code: "advertisement_permit", name: "Izin Reklame" },
+    { code: "health_worker_permit", name: "Izin Tenaga Kesehatan" },
+  ]);
+  const getRequirements = vi
+    .fn<InstitutionClient["getRequirements"]>()
+    .mockResolvedValue({ service_code: "research_clearance", fields: [], documents: [] });
+  const validate = vi
+    .fn<InstitutionClient["validate"]>()
+    .mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] });
+  const submit = vi
+    .fn<InstitutionClient["submit"]>()
+    .mockResolvedValue({ status: "submitted", ticket_number: "DPM-2026-0001" });
+  const status = vi.fn<InstitutionClient["status"]>().mockResolvedValue({
+    items: [
+      {
+        ticket_number: "DPM-2026-0001",
+        service_code: "research_clearance",
+        status: "under_review",
+        submitted_at: "2026-08-14T00:00:00Z",
+        updated_at: "2026-08-14T00:00:00Z",
+      },
+    ],
+    page: 1,
+    page_size: 1,
+    total_items: 1,
+    total_pages: 1,
+  });
+  const client: InstitutionClient = {
+    ready,
+    reconcile,
+    listServices,
+    getRequirements,
+    validate,
+    submit,
+    status,
   };
+  const mocks = { ready, reconcile, listServices, getRequirements, validate, submit, status };
+  return { client, mocks };
 }
 
 async function connected(client: InstitutionClient) {
@@ -53,7 +85,7 @@ async function connected(client: InstitutionClient) {
 
 describe("DPMPTSP MCP contract", () => {
   it("publishes the nine qualified tools with schemas and metadata", async () => {
-    const { server, mcpClient } = await connected(mockClient());
+    const { server, mcpClient } = await connected(mockClient().client);
     try {
       const listed = await mcpClient.listTools();
       expect(listed.tools.map((tool) => tool.name).sort()).toEqual([
@@ -96,11 +128,15 @@ describe("DPMPTSP MCP contract", () => {
   });
 
   it("delegates catalog, requirements, and status reads to the institution API", async () => {
-    const client = mockClient();
+    const { client, mocks } = mockClient();
     const { server, mcpClient } = await connected(client);
     try {
-      const services = await mcpClient.callTool({ name: "dpmptsp.list_services", arguments: {} });
-      expect((services.structuredContent as { data: unknown[] }).data).toHaveLength(3);
+      const services = await mcpClient.callTool({
+        name: "dpmptsp.list_services",
+        arguments: {},
+      });
+      const structured = z.object({ data: z.array(z.unknown()) }).parse(services.structuredContent);
+      expect(structured.data).toHaveLength(3);
       await mcpClient.callTool({
         name: "dpmptsp.get_requirements",
         arguments: { service_code: "research_clearance" },
@@ -109,15 +145,15 @@ describe("DPMPTSP MCP contract", () => {
         name: "dpmptsp.get_application_status",
         arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
-      expect(client.listServices).toHaveBeenCalledTimes(1);
-      expect(client.getRequirements).toHaveBeenCalledWith(
-        "research_clearance",
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.status).toHaveBeenCalledWith(
-        { nik: "1234567890123456", page: 2, page_size: 5 },
-        expect.any(AbortSignal) as unknown,
-      );
+      expect(mocks.listServices).toHaveBeenCalledTimes(1);
+      expect(mocks.getRequirements.mock.calls).toHaveLength(1);
+      const getRequirementsCall = requiredValue(mocks.getRequirements.mock.calls[0]);
+      expect(getRequirementsCall[0]).toBe("research_clearance");
+      expect(getRequirementsCall[1]).toBeInstanceOf(AbortSignal);
+      expect(mocks.status.mock.calls).toHaveLength(1);
+      const statusCall = requiredValue(mocks.status.mock.calls[0]);
+      expect(statusCall[0]).toEqual({ nik: "1234567890123456", page: 2, page_size: 5 });
+      expect(statusCall[1]).toBeInstanceOf(AbortSignal);
     } finally {
       await mcpClient.close();
       await server.close();
@@ -125,13 +161,12 @@ describe("DPMPTSP MCP contract", () => {
   });
 
   it("always validates before submitting and blocks an invalid mutation", async () => {
-    const client = mockClient({
-      validate: vi.fn().mockResolvedValue({
-        valid: false,
-        missing_fields: ["nomor_izin"],
-        missing_documents: [],
-        issues: [],
-      }),
+    const { client, mocks } = mockClient();
+    mocks.validate.mockResolvedValue({
+      valid: false,
+      missing_fields: ["nomor_izin"],
+      missing_documents: [],
+      issues: [],
     });
     const { server, mcpClient } = await connected(client);
     try {
@@ -140,7 +175,7 @@ describe("DPMPTSP MCP contract", () => {
         arguments: { payload: { applicant_name: "Budi" }, documents: [] },
       });
       expect(partial.isError).not.toBe(true);
-      expect(client.validate).toHaveBeenCalledTimes(1);
+      expect(mocks.validate).toHaveBeenCalledTimes(1);
       const result = await mcpClient.callTool({
         name: "dpmptsp.submit_advertisement_permit",
         arguments: {
@@ -150,7 +185,7 @@ describe("DPMPTSP MCP contract", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.submit).not.toHaveBeenCalled();
+      expect(mocks.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
@@ -158,7 +193,7 @@ describe("DPMPTSP MCP contract", () => {
   });
 
   it("submits only after successful validation and passes idempotency", async () => {
-    const client = mockClient();
+    const { client, mocks } = mockClient();
     const { server, mcpClient } = await connected(client);
     try {
       const result = await mcpClient.callTool({
@@ -194,36 +229,32 @@ describe("DPMPTSP MCP contract", () => {
         },
       });
       expect(result.isError).not.toBe(true);
-      expect(client.validate).toHaveBeenCalledWith(
-        "research_clearance",
-        expect.objectContaining({ payload: expect.any(Object) as unknown }),
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.validate).not.toHaveBeenCalledWith(
-        "research_clearance",
-        expect.objectContaining({ idempotency_key: expect.any(String) as unknown }),
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.submit).toHaveBeenCalledWith(
-        "research_clearance",
-        expect.objectContaining({
-          payload: expect.any(Object) as unknown,
-          documents: expect.arrayContaining([
-            expect.objectContaining({ data: "AQI=", sha256: expect.any(String) as unknown }),
-          ]),
-        }),
-        "123e4567-e89b-12d3-a456-426614174000",
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.submit).not.toHaveBeenCalledWith(
-        "research_clearance",
-        expect.objectContaining({ idempotency_key: expect.any(String) as unknown }),
-        expect.any(String) as unknown,
-        expect.any(AbortSignal) as unknown,
-      );
+      expect(mocks.validate.mock.calls).toHaveLength(1);
+      const validateCall = requiredValue(mocks.validate.mock.calls[0]);
+      expect(validateCall[0]).toBe("research_clearance");
+      const validateDraft = recordOf(validateCall[1]);
+      recordOf(validateDraft["payload"]);
+      expect(validateDraft["idempotency_key"]).toBeUndefined();
+      expect(validateCall[2]).toBeInstanceOf(AbortSignal);
+      expect(mocks.submit.mock.calls).toHaveLength(1);
+      const submitCall = requiredValue(mocks.submit.mock.calls[0]);
+      expect(submitCall[0]).toBe("research_clearance");
+      const submitDraft = recordOf(submitCall[1]);
+      recordOf(submitDraft["payload"]);
+      expect(submitDraft["idempotency_key"]).toBeUndefined();
+      const documents = arrayOf(submitDraft["documents"]);
+      expect(documents).toHaveLength(2);
       expect(
-        (result.structuredContent as { data: { ticket_number: string } }).data.ticket_number,
-      ).toBe("DPM-2026-0001");
+        documents
+          .map(recordOf)
+          .some((item) => item["data"] === "AQI=" && typeof item["sha256"] === "string"),
+      ).toBe(true);
+      expect(submitCall[2]).toBe("123e4567-e89b-12d3-a456-426614174000");
+      expect(submitCall[3]).toBeInstanceOf(AbortSignal);
+      const structured = z
+        .object({ data: z.object({ ticket_number: z.string() }) })
+        .parse(result.structuredContent);
+      expect(structured.data.ticket_number).toBe("DPM-2026-0001");
     } finally {
       await mcpClient.close();
       await server.close();
@@ -231,7 +262,7 @@ describe("DPMPTSP MCP contract", () => {
   });
 
   it("rejects submit documents without content before calling the institution API", async () => {
-    const client = mockClient();
+    const { client, mocks } = mockClient();
     const { server, mcpClient } = await connected(client);
     try {
       const result = await mcpClient.callTool({
@@ -265,7 +296,7 @@ describe("DPMPTSP MCP contract", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.submit).not.toHaveBeenCalled();
+      expect(mocks.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();

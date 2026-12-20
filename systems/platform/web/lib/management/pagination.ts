@@ -26,7 +26,7 @@ export function pageCount(totalItems: number, pageSize: number): number {
   return totalItems <= 0 ? 0 : Math.ceil(totalItems / pageSize);
 }
 
-export function effectivePage(page: number, totalItems: number, pageSize: number): number {
+function effectivePage(page: number, totalItems: number, pageSize: number): number {
   const totalPages = pageCount(totalItems, pageSize);
   if (totalPages === 0) return 1;
   return Math.min(Math.max(page, 1), totalPages);
@@ -81,8 +81,4 @@ export function paginationHref(
     [parameter]: page <= 1 ? null : String(page),
     cursor: null,
   });
-}
-
-export function totalPagesOf(totalItems: number, pageSize: number): number {
-  return pageCount(totalItems, pageSize);
 }

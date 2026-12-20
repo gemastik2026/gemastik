@@ -13,7 +13,6 @@ import {
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
-import { memoryStorage } from "multer";
 import {
   AdminRequestListQueryDto,
   InformationRequestDraftDto,
@@ -59,7 +58,7 @@ export class PublicInformationRequestsController {
         { name: "ktp", maxCount: 1 },
         { name: "tor", maxCount: 1 },
       ],
-      { storage: memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } },
+      { limits: { fileSize: 25 * 1024 * 1024 } },
     ),
   )
   async submit(
@@ -185,14 +184,14 @@ export class AdminInformationRequestsController {
   @HttpCode(200)
   @UseInterceptors(
     FileFieldsInterceptor([{ name: "result", maxCount: 1 }], {
-      storage: memoryStorage(),
       limits: { fileSize: 25 * 1024 * 1024 },
     }),
   )
   async approve(
     @Param("request_id") rawId: string,
     @Body("admin_response") adminResponse: string | undefined,
-    @UploadedFiles() files: { result?: Express.Multer.File[] | undefined } | undefined,
+    @UploadedFiles()
+    files: { result?: Express.Multer.File[] | undefined } | undefined,
     @CurrentUser() user: UserEntity,
   ) {
     const requestId = parseIntegerId(rawId, "Permohonan tidak ditemukan");

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { instantiate, stringsOf } from "../helpers/runtime";
 import { KnowledgeRetrievalService } from "../../src/knowledge/knowledge-retrieval.service";
 import type { KnowledgeSpaceDescriptor } from "../../src/knowledge/knowledge-access.service";
 
@@ -108,7 +109,7 @@ function fakeDataSource() {
     Promise.resolve().then(() => {
       if (sql.includes("ensure_knowledge_space_generation")) return [{}];
       if (sql.includes("acquire_knowledge_read_leases")) {
-        const spaceIds = (params?.[0] as string[] | undefined) ?? [];
+        const spaceIds = stringsOf(params?.[0] ?? []);
         return spaceIds.map((spaceId) => ({
           lease_id: `lease-${spaceId}`,
           knowledge_space_id: spaceId,
@@ -117,10 +118,10 @@ function fakeDataSource() {
         }));
       }
       if (sql.includes("from public.knowledge_generation_documents")) {
-        const generationIds = (params?.[0] as string[] | undefined) ?? [];
+        const generationIds = stringsOf(params?.[0] ?? []);
         return generationIds.map((generationId) => {
           const spaceId = generationId.replace("gen-", "");
-          const descriptor = descriptors.find((item) => item.id === spaceId)!;
+          const descriptor = requiredValue(descriptors.find((item) => item.id === spaceId));
           return {
             generation_id: generationId,
             source_id: sourceId(spaceId),
@@ -133,7 +134,7 @@ function fakeDataSource() {
         });
       }
       if (sql.includes("release_knowledge_read_leases")) {
-        released.push(...((params?.[0] as string[] | undefined) ?? []));
+        released.push(...stringsOf(params?.[0] ?? []));
         return [];
       }
       return [];
@@ -174,7 +175,15 @@ function fakeClient(input: {
   const plans = [...(input.plans ?? [])];
   return {
     retrieve: vi.fn(
-      ({ workspaceKey: key, query = "" }: { workspaceKey: string; query?: string | undefined }) =>
+      ({
+        workspaceKey: key,
+        query = "",
+        signal: _signal,
+      }: {
+        workspaceKey: string;
+        query?: string | undefined;
+        signal?: AbortSignal | undefined;
+      }) =>
         Promise.resolve().then(() => {
           const spaceId = descriptors.find((item) => workspaceKey(item.id) === key)?.id ?? "";
           const text =
@@ -183,7 +192,7 @@ function fakeClient(input: {
               ? "Berkas izin reklame reguler terdiri dari desain reklame dan foto lokasi."
               : (TEXTS[spaceId] ?? ""));
           return {
-            apiVersion: "1" as const,
+            apiVersion: "1",
             chunks: text
               ? [
                   {
@@ -200,9 +209,9 @@ function fakeClient(input: {
     ),
     plan: vi.fn(() =>
       Promise.resolve().then(() => {
-        const next = plans.shift() ?? { action: "finish" as const };
+        const next = plans.shift() ?? { action: "finish" };
         return {
-          apiVersion: "1" as const,
+          apiVersion: "1",
           action: next.action,
           searches: next.searches ?? [],
           reason: "",
@@ -216,7 +225,7 @@ function fakeClient(input: {
         request: { need: { id: string }; candidates: Array<{ id: string; text: string }> };
       }) =>
         Promise.resolve({
-          apiVersion: "1" as const,
+          apiVersion: "1",
           needId: request.need.id,
           results: request.candidates.map((candidate, rank) => ({
             id: candidate.id,
@@ -230,7 +239,7 @@ function fakeClient(input: {
         const request = payload.request;
         if (input.synthesize) return input.synthesize(request);
         return {
-          apiVersion: "1" as const,
+          apiVersion: "1",
           sections: [
             {
               heading: "Jawaban",
@@ -262,13 +271,13 @@ function service(input: {
     authorizedSpaces: vi.fn(() => Promise.resolve(input.authorized ?? descriptors)),
     authorize: vi.fn((ids: string[]) => Promise.resolve(new Set(ids))),
   };
-  const retrieval = new KnowledgeRetrievalService(
-    dataSource as never,
-    input.client as never,
-    access as never,
-    config(input.overrides) as never,
+  const retrieval = instantiate(KnowledgeRetrievalService, [
+    dataSource,
+    input.client,
+    access,
+    config(input.overrides),
     input.routeSelector,
-  );
+  ]);
   return { retrieval, released, access };
 }
 
@@ -358,7 +367,7 @@ describe("federated knowledge retrieval", () => {
     "groups shared prerequisites and follows requested acquisition (%s)",
     async (acquire) => {
       const client = fakeClient({});
-      const retrieve = client.retrieve.getMockImplementation()!;
+      const retrieve = requiredValue(client.retrieve.getMockImplementation());
       let dukcapilCalls = 0;
       client.retrieve.mockImplementation(async (request) => {
         const response = await retrieve(request);
@@ -441,7 +450,7 @@ describe("federated knowledge retrieval", () => {
         [DUKCAPIL]: "Dukcapil memvalidasi alamat. Tarif validasi tersedia di DPMPTSP.",
       },
     });
-    const retrieve = client.retrieve.getMockImplementation()!;
+    const retrieve = requiredValue(client.retrieve.getMockImplementation());
     let initialCalls = 0;
     client.retrieve.mockImplementation(async (request) => {
       const response = await retrieve(request);
@@ -483,7 +492,7 @@ describe("federated knowledge retrieval", () => {
         [HEALTH]: "Dinkes menerbitkan nomor kesehatan setelah mengisi formulir.",
       },
     });
-    const retrieve = client.retrieve.getMockImplementation()!;
+    const retrieve = requiredValue(client.retrieve.getMockImplementation());
     let addressCalls = 0;
     client.retrieve.mockImplementation(async (request) => {
       const response = await retrieve(request);
@@ -514,7 +523,7 @@ describe("federated knowledge retrieval", () => {
 
   it("releases every acquired lease if the manifest cannot be loaded", async () => {
     const { dataSource, released } = fakeDataSource();
-    const query = dataSource.query.getMockImplementation()!;
+    const query = requiredValue(dataSource.query.getMockImplementation());
     dataSource.query.mockImplementation((sql, params) =>
       Promise.resolve().then(() => {
         if (sql.includes("knowledge_generation_documents")) throw new Error("MANIFEST_UNAVAILABLE");
@@ -526,12 +535,12 @@ describe("federated knowledge retrieval", () => {
       authorizedSpaces: vi.fn(() => Promise.resolve(descriptors)),
       authorize: vi.fn((ids: string[]) => Promise.resolve(new Set(ids))),
     };
-    const retrieval = new KnowledgeRetrievalService(
-      dataSource as never,
-      client as never,
-      access as never,
-      config() as never,
-    );
+    const retrieval = instantiate(KnowledgeRetrievalService, [
+      dataSource,
+      client,
+      access,
+      config(),
+    ]);
     const sink = collect();
     await expect(
       retrieval.answer({
@@ -586,7 +595,7 @@ describe("federated knowledge retrieval", () => {
     };
     const sink = collect();
     client.retrieve.mockImplementationOnce((input) => {
-      const { signal } = input as typeof input & { signal: AbortSignal };
+      const signal = requiredValue(input.signal);
       return new Promise((_, reject) => {
         signal.addEventListener(
           "abort",
@@ -614,7 +623,7 @@ describe("federated knowledge retrieval", () => {
 
   it("cancels a queued request without taking a retrieval slot or leaking its lease", async () => {
     const client = fakeClient({});
-    const retrieve = client.retrieve.getMockImplementation()!;
+    const retrieve = requiredValue(client.retrieve.getMockImplementation());
     let releaseGate: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       releaseGate = resolve;

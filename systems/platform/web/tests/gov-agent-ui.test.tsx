@@ -47,7 +47,7 @@ vi.mock("@/components/gov-agent/client", () => ({
     dispatch({
       type: "connected",
       conversation: {
-        conversationId: `conv-new-${testVars.newConversationCalls}`,
+        conversationId: `conv-new-${String(testVars.newConversationCalls)}`,
         version: 0,
         state: "active" as const,
         messages: [],
@@ -119,15 +119,16 @@ function renderAgent(children?: ReactNode) {
     <GovAgent>
       {({ openAgent, heroEntryRef }) => (
         <>
-          <button
-            ref={heroEntryRef as unknown as React.RefObject<HTMLButtonElement | null>}
-            type="button"
-            onClick={(event) => {
-              openAgent(event.currentTarget);
-            }}
-          >
-            Ceritakan kebutuhan Anda
-          </button>
+          <form ref={heroEntryRef}>
+            <button
+              type="button"
+              onClick={(event) => {
+                openAgent(event.currentTarget);
+              }}
+            >
+              Ceritakan kebutuhan Anda
+            </button>
+          </form>
           {children}
         </>
       )}
@@ -396,16 +397,19 @@ describe("Gov-Agent UI", () => {
       screen.queryByRole("button", { name: /buka bantuan gov-agent/i }),
     ).not.toBeInTheDocument();
 
+    const callback = observerCallback;
+    const observer = new IntersectionObserver(() => undefined);
+    const entry: IntersectionObserverEntry = {
+      isIntersecting: false,
+      boundingClientRect: new DOMRectReadOnly(0, -12, 0, 0),
+      intersectionRatio: 0,
+      intersectionRect: new DOMRectReadOnly(),
+      rootBounds: null,
+      target: document.body,
+      time: 0,
+    };
     act(() => {
-      observerCallback?.(
-        [
-          {
-            isIntersecting: false,
-            boundingClientRect: { bottom: -12 },
-          } as IntersectionObserverEntry,
-        ],
-        {} as IntersectionObserver,
-      );
+      callback?.([entry], observer);
     });
 
     const floatingTrigger = await screen.findByRole("button", {
@@ -636,8 +640,8 @@ describe("Gov-Agent UI", () => {
       "Permohonan Informasi",
     );
     expect(badge.querySelector(".gov-agent-brand__service-institution")?.textContent).toBe("PPID");
-    expect(badge.textContent?.indexOf("Permohonan Informasi")).toBeLessThan(
-      badge.textContent?.indexOf("PPID") ?? -1,
+    expect(badge.textContent.indexOf("Permohonan Informasi")).toBeLessThan(
+      badge.textContent.indexOf("PPID"),
     );
     expect(badge).not.toHaveAttribute("tabindex");
     expect(badge.closest("button")).toBeNull();

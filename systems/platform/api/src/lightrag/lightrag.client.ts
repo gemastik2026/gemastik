@@ -46,15 +46,12 @@ export class LightRagError extends Error {
 
 const encoder = new TextEncoder();
 const MAX_JSON_BYTES = 65_536;
-export const RETRIEVE_MAX_RESPONSE_BYTES = 196_608;
-export const KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES = 262_144;
+const RETRIEVE_MAX_RESPONSE_BYTES = 196_608;
+const KNOWLEDGE_OPERATION_MAX_RESPONSE_BYTES = 262_144;
 
 export type KnowledgeOperation = "knowledge-plan" | "knowledge-rerank" | "knowledge-synthesize";
 
-export function deriveOperationContextKey(
-  signingSecret: string,
-  operation: KnowledgeOperation,
-): string {
+function deriveOperationContextKey(signingSecret: string, operation: KnowledgeOperation): string {
   return createHmac("sha256", Buffer.from(signingSecret, "base64"))
     .update(`gemastik-operation-context:v1:${operation}`)
     .digest("hex");

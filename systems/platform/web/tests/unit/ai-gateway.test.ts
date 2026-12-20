@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { type AiGatewayError, createAiGateway, normalizeOllamaBaseUrl } from "@/lib/ai/gateway";
+import { mockFetch, parseJsonValue, requiredValue } from "../helpers/http";
 
 const toolTurnRequest = {
   messages: [{ role: "user" as const, content: "Periksa paket skill." }],
@@ -51,18 +53,20 @@ const toolTurnFixture = {
 
 describe("AI gateway locked generation model", () => {
   it("sends Gemma vision to Ollama /api/generate", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          response: "Jawaban resmi.",
-          total_duration: 1_000,
-          prompt_eval_count: 12,
-          eval_count: 4,
-        }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
+    const fetchImpl = mockFetch(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            response: "Jawaban resmi.",
+            total_duration: 1_000,
+            prompt_eval_count: 12,
+            eval_count: 4,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
       ),
     );
     const gateway = createAiGateway({
@@ -73,14 +77,15 @@ describe("AI gateway locked generation model", () => {
     await gateway.generate({ prompt: "Jawab berdasarkan sumber resmi." });
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const [url, init] = requiredValue(fetchImpl.mock.calls[0]);
     expect(url).toBe("http://127.0.0.1:21434/api/generate");
-    expect(JSON.parse(String(init.body))).toMatchObject({
+    const body = parseJsonValue(requiredValue(init).body);
+    expect(body).toMatchObject({
       model: "gemma4:26b",
       prompt: "Jawab berdasarkan sumber resmi.",
       stream: false,
     });
-    expect(JSON.parse(String(init.body)).model).toBe(GENERATION_MODEL);
+    expect(z.object({ model: z.string() }).parse(body).model).toBe(GENERATION_MODEL);
   });
 
   it("allows the host-gateway endpoint used by Compose", () => {
@@ -106,31 +111,31 @@ describe("AI gateway locked generation model", () => {
 
 describe("AI gateway tool turns", () => {
   it("posts to /api/chat, never /api/generate", async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
+    const fetchImpl = mockFetch(() =>
+      Promise.resolve(chatResponse({ role: "assistant", content: "Oke." })),
+    );
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     await gateway.toolTurn(toolTurnRequest);
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const [url] = requiredValue(fetchImpl.mock.calls[0]);
     expect(url).toBe("http://127.0.0.1:21434/api/chat");
   });
 
   it("sends the configured model, stream false, messages, and OpenAI-shaped function definitions", async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValue(chatResponse({ role: "assistant", content: "Oke." }));
+    const fetchImpl = mockFetch(() =>
+      Promise.resolve(chatResponse({ role: "assistant", content: "Oke." })),
+    );
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     await gateway.toolTurn(toolTurnRequest);
 
-    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const [url, init] = requiredValue(fetchImpl.mock.calls[0]);
     expect(url).toBe("http://127.0.0.1:21434/api/chat");
-    const requestBody = JSON.parse(String(init.body));
-    expect(requestBody.model).toBe("gemma4:26b");
-    expect(requestBody.model).toBe(GENERATION_MODEL);
+    const requestBody = parseJsonValue(requiredValue(init).body);
+    expect(z.object({ model: z.string() }).parse(requestBody).model).toBe("gemma4:26b");
+    expect(z.object({ model: z.string() }).parse(requestBody).model).toBe(GENERATION_MODEL);
     expect(requestBody).toEqual({
       model: GENERATION_MODEL,
       messages: toolTurnRequest.messages,
@@ -149,7 +154,7 @@ describe("AI gateway tool turns", () => {
   });
 
   it("parses assistant content and message.tool_calls function name and arguments", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(chatResponse(toolTurnFixture.message));
+    const fetchImpl = mockFetch(() => Promise.resolve(chatResponse(toolTurnFixture.message)));
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
@@ -164,19 +169,21 @@ describe("AI gateway tool turns", () => {
   });
 
   it("accepts tool call arguments as a JSON string", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(
-      chatResponse({
-        role: "assistant",
-        content: "Membaca.",
-        tool_calls: [
-          {
-            function: {
-              name: "exec_shell",
-              arguments: JSON.stringify({ command: "cat SKILL.md" }),
+    const fetchImpl = mockFetch(() =>
+      Promise.resolve(
+        chatResponse({
+          role: "assistant",
+          content: "Membaca.",
+          tool_calls: [
+            {
+              function: {
+                name: "exec_shell",
+                arguments: JSON.stringify({ command: "cat SKILL.md" }),
+              },
             },
-          },
-        ],
-      }),
+          ],
+        }),
+      ),
     );
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
@@ -188,15 +195,17 @@ describe("AI gateway tool turns", () => {
   });
 
   it("preserves multiple tool calls for the orchestrator to reject", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(
-      chatResponse({
-        role: "assistant",
-        content: "Dua panggilan.",
-        tool_calls: [
-          { function: { name: "exec_shell", arguments: { command: "cat SKILL.md" } } },
-          { function: { name: "search_knowledge", arguments: { query: "PPID" } } },
-        ],
-      }),
+    const fetchImpl = mockFetch(() =>
+      Promise.resolve(
+        chatResponse({
+          role: "assistant",
+          content: "Dua panggilan.",
+          tool_calls: [
+            { function: { name: "exec_shell", arguments: { command: "cat SKILL.md" } } },
+            { function: { name: "search_knowledge", arguments: { query: "PPID" } } },
+          ],
+        }),
+      ),
     );
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
@@ -209,10 +218,11 @@ describe("AI gateway tool turns", () => {
 
   it("forwards an external abort signal through the timeout composition", async () => {
     const controller = new AbortController();
-    const fetchImpl = vi.fn().mockImplementation((_url: string, init?: RequestInit) =>
+    const fetchImpl = mockFetch((_url, init) =>
       Promise.resolve().then(() => {
-        const signal = init?.signal as AbortSignal;
-        return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error("Sinyal pembatalan tidak tersedia");
+        return new Promise<Response>((_resolve, reject) => {
           if (signal.aborted) {
             reject(
               signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)),
@@ -240,7 +250,7 @@ describe("AI gateway tool turns", () => {
   });
 
   it("never returns thinking or places it in assistant content", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(chatResponse(toolTurnFixture.message));
+    const fetchImpl = mockFetch(() => Promise.resolve(chatResponse(toolTurnFixture.message)));
     const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
 
     const result = await gateway.toolTurn(toolTurnRequest);
@@ -271,7 +281,7 @@ describe("AI gateway tool turns", () => {
       { role: "assistant", content: "x", tool_calls: [{ function: {} }] },
     ];
     for (const message of malformedArguments) {
-      const fetchImpl = vi.fn().mockResolvedValue(chatResponse(message));
+      const fetchImpl = mockFetch(() => Promise.resolve(chatResponse(message)));
       const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
       await expect(gateway.toolTurn(toolTurnRequest)).rejects.toMatchObject({
         code: "OLLAMA_RESPONSE",
@@ -288,11 +298,13 @@ describe("AI gateway tool turns", () => {
       { message: null },
     ];
     for (const body of malformedEnvelopes) {
-      const fetchImpl = vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
+      const fetchImpl = mockFetch(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
       );
       const gateway = createAiGateway({ baseUrl: "http://127.0.0.1:21434", fetchImpl });
       await expect(gateway.toolTurn(toolTurnRequest)).rejects.toMatchObject({

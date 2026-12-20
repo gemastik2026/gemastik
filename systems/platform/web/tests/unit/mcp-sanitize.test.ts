@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { assertNoSensitiveValue, sanitizeTrace } from "@/lib/mcp/sanitize";
 
 describe("sanitizeTrace", () => {
@@ -18,14 +19,15 @@ describe("sanitizeTrace", () => {
     });
     expect(JSON.stringify(trace).length).toBeLessThanOrEqual(32 * 1024);
     expect(trace).not.toEqual(expect.objectContaining({ token: "never-return" }));
-    expect((trace as { text: string }).text).toHaveLength(2_000);
-    expect((trace as { values: unknown[] }).values).toHaveLength(50);
+    const traceRecord = z.record(z.string(), z.unknown()).parse(trace);
+    expect(z.string().parse(traceRecord["text"])).toHaveLength(2_000);
+    expect(z.array(z.unknown()).parse(traceRecord["values"])).toHaveLength(50);
   });
 
   it("enforces its byte budget for multibyte and wide objects", () => {
     const trace = sanitizeTrace(
       Object.fromEntries(
-        Array.from({ length: 500 }, (_, index) => [`k${index}`, "😀".repeat(2_000)]),
+        Array.from({ length: 500 }, (_, index) => [`k${String(index)}`, "😀".repeat(2_000)]),
       ),
     );
     expect(Buffer.byteLength(JSON.stringify(trace), "utf8")).toBeLessThanOrEqual(32 * 1024);

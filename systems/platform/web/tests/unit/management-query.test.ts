@@ -48,7 +48,7 @@ describe("management query contract", () => {
     });
     expect(page.items).toEqual(rows.slice(0, 2));
     expect(page.previousCursor).toBeNull();
-    expect(parseCursor(page.nextCursor!)).toEqual({
+    expect(parseCursor(requiredValue(page.nextCursor))).toEqual({
       value: requiredValue(rows[1]).updatedAt,
       id: requiredValue(rows[1]).id,
       direction: "next",

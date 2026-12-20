@@ -1,15 +1,24 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { z } from "zod";
 
 import { createPpidServer } from "./server.js";
 
 const directories: string[] = [];
 const closeables: Array<{ close(): Promise<void> }> = [];
+
+function listeningPort(server: Server): string {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Server tidak memiliki port");
+  }
+  return String(address.port);
+}
 
 async function startAdapter() {
   const directory = await mkdtemp(path.join(tmpdir(), "ppid-adapter-"));
@@ -20,8 +29,7 @@ async function startAdapter() {
   });
   const httpServer = await adapter.listen(0);
   closeables.push(adapter);
-  const { port } = httpServer.address() as AddressInfo;
-  return { adapter, port };
+  return { adapter, port: listeningPort(httpServer) };
 }
 
 afterEach(async () => {
@@ -31,11 +39,9 @@ afterEach(async () => {
   );
 });
 
-function structuredContent(result: unknown) {
-  return (result as { structuredContent?: unknown | undefined }).structuredContent as Record<
-    string,
-    unknown
-  >;
+function structuredContent(result: unknown): Record<string, unknown> {
+  return z.object({ structuredContent: z.record(z.string(), z.unknown()) }).parse(result)
+    .structuredContent;
 }
 
 describe("PPID reference MCP adapter", () => {
@@ -113,25 +119,25 @@ describe("PPID reference MCP adapter", () => {
       expect(first).toMatchObject({
         status: "submitted",
         duplicate: false,
-        reference: expect.any(String) as unknown,
       });
+      expect(typeof first["reference"]).toBe("string");
       expect(duplicate).toEqual({
         status: "submitted",
-        reference: first.reference,
+        reference: first["reference"],
         duplicate: true,
       });
 
       const status = structuredContent(
         await client.callTool({
           name: "get_test_application_status",
-          arguments: { reference: first.reference },
+          arguments: { reference: first["reference"] },
         }),
       );
       expect(status).toMatchObject({
         status: "found",
         applicationStatus: "submitted",
-        updatedAt: expect.any(String) as unknown,
       });
+      expect(typeof status["updatedAt"]).toBe("string");
 
       const missingFields = structuredContent(
         await client.callTool({

@@ -33,7 +33,7 @@ export type McpCatalogItem = {
   owner: ResourceOwnerSummary;
 };
 
-export type McpCatalogResource = {
+type McpCatalogResource = {
   path: string;
   uri: string;
   mimeType: string;

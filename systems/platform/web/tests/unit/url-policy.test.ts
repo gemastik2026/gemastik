@@ -14,11 +14,7 @@ function depsWithDns(address: string) {
 
 describe("fetchPublicDocument", () => {
   it("returns the callback shape requested by current and legacy connectors", () => {
-    const lookup = createPinnedLookup("203.0.113.9", 4) as unknown as (
-      hostname: string,
-      options: { all?: boolean | undefined },
-      callback: (...args: unknown[]) => void,
-    ) => void;
+    const lookup = createPinnedLookup("203.0.113.9", 4);
     const all = vi.fn();
     const scalar = vi.fn();
     lookup("example.test", { all: true }, all);

@@ -74,7 +74,7 @@ describe("NumberedPagination", () => {
         page={1}
         pageSize={10}
         totalItems={10}
-        hrefForPage={(page) => `/items?page=${page}`}
+        hrefForPage={(page) => `/items?page=${String(page)}`}
         showSinglePage
       />,
     );
@@ -105,7 +105,7 @@ describe("NumberedPagination", () => {
         page={5}
         pageSize={25}
         totalItems={500}
-        hrefForPage={(page) => `/items?page=${page}`}
+        hrefForPage={(page) => `/items?page=${String(page)}`}
       />,
     );
     expect(screen.getByRole("navigation", { name: "Navigasi halaman" })).toBeInTheDocument();

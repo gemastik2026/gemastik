@@ -10,31 +10,50 @@ import {
   PPID_SKILLS,
   PPID_STATUS_SKILL_URI,
 } from "../../src/ppid/skill.js";
-import type { PpidClient } from "../../src/ppid/client.js";
+import { PpidClient } from "../../src/ppid/client.js";
 
-function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
+function mockClient() {
+  const client = new PpidClient({ baseUrl: "http://localhost:8000", token: "test-token" });
+  const ready = vi.spyOn(client, "ready").mockResolvedValue(true);
+  const validate = vi
+    .spyOn(client, "validate")
+    .mockResolvedValue({ valid: true, missing_fields: [] });
+  const create = vi
+    .spyOn(client, "create")
+    .mockResolvedValue({ status: "submitted", ticket_number: "PPID-1" });
+  const createWithDocuments = vi
+    .spyOn(client, "createWithDocuments")
+    .mockResolvedValue({ status: "submitted", ticket_number: "PPID-1" });
+  const validateObjection = vi
+    .spyOn(client, "validateObjection")
+    .mockResolvedValue({ valid: true, missing_fields: [] });
+  const createObjection = vi
+    .spyOn(client, "createObjection")
+    .mockResolvedValue({ status: "submitted", ticket_number: "OBJ-1" });
+  const createObjectionWithDocuments = vi
+    .spyOn(client, "createObjectionWithDocuments")
+    .mockResolvedValue({ status: "submitted", ticket_number: "OBJ-1" });
+  const lookup = vi.spyOn(client, "lookup").mockResolvedValue({
+    items: [],
+    server_now: "2024-01-01T00:00:00Z",
+    page: 1,
+    page_size: 5,
+    total_items: 0,
+    total_pages: 0,
+  });
+  const reconcile = vi.spyOn(client, "reconcile").mockResolvedValue([]);
   return {
-    ready: vi.fn().mockResolvedValue(true),
-    validate: vi.fn().mockResolvedValue({ valid: true }),
-    create: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "PPID-1" }),
-    createWithDocuments: vi
-      .fn()
-      .mockResolvedValue({ status: "submitted", ticket_number: "PPID-1" }),
-    validateObjection: vi.fn().mockResolvedValue({ valid: true }),
-    createObjection: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "OBJ-1" }),
-    createObjectionWithDocuments: vi
-      .fn()
-      .mockResolvedValue({ status: "submitted", ticket_number: "OBJ-1" }),
-    lookup: vi.fn().mockResolvedValue({
-      items: [],
-      page: 1,
-      page_size: 5,
-      total_items: 0,
-      total_pages: 0,
-    }),
-    reconcile: vi.fn().mockResolvedValue([]),
-    ...overrides,
-  } as unknown as PpidClient;
+    client,
+    ready,
+    validate,
+    create,
+    createWithDocuments,
+    validateObjection,
+    createObjection,
+    createObjectionWithDocuments,
+    lookup,
+    reconcile,
+  };
 }
 
 async function connected(client: PpidClient) {
@@ -87,13 +106,14 @@ describe("PPID readiness skills", () => {
       { fieldKey: "ktp", label: "Identitas pemohon", required: true },
       { fieldKey: "tor", label: "TOR", required: false },
     ]);
-    expect(PPID_OBJECTION_REVIEW_METADATA.documents.every((document) => !document.required)).toBe(
-      true,
-    );
+    expect(PPID_OBJECTION_REVIEW_METADATA.documents.map((document) => document.required)).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it("binds every read and submission tool to the correct skill URI", async () => {
-    const { mcp, server } = await connected(mockClient());
+    const { mcp, server } = await connected(mockClient().client);
     try {
       const tools = await mcp.listTools();
       const byName = new Map(tools.tools.map((tool) => [tool.name, tool]));
@@ -137,8 +157,8 @@ describe("PPID readiness skills", () => {
   });
 
   it("lets an objection reach review without attachments", async () => {
-    const client = mockClient();
-    const { mcp, server } = await connected(client);
+    const mocked = mockClient();
+    const { mcp, server } = await connected(mocked.client);
     try {
       const result = await mcp.callTool({
         name: "ppid.create_objection",
@@ -155,9 +175,9 @@ describe("PPID readiness skills", () => {
         },
       });
       expect(result.isError).not.toBe(true);
-      expect(client.validateObjection).toHaveBeenCalledTimes(1);
-      expect(client.createObjection).toHaveBeenCalledTimes(1);
-      expect(client.createObjectionWithDocuments).not.toHaveBeenCalled();
+      expect(mocked.validateObjection).toHaveBeenCalledTimes(1);
+      expect(mocked.createObjection).toHaveBeenCalledTimes(1);
+      expect(mocked.createObjectionWithDocuments).not.toHaveBeenCalled();
     } finally {
       await mcp.close();
       await server.close();

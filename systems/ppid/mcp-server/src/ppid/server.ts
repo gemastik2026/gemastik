@@ -111,7 +111,10 @@ const partialObjectionDraftSchema = objectionDraftSchema.strict().partial();
 const draftFields = Object.keys(draftSchema.shape);
 const objectionDraftFields = Object.keys(objectionDraftSchema.shape);
 
-function validationIssues(error: z.ZodError): { fields: string[]; issues: string[] } {
+function validationIssues(error: z.ZodError): {
+  fields: string[];
+  issues: string[];
+} {
   const fields: string[] = [];
   const issues: string[] = [];
   for (const issue of error.issues.slice(0, 20)) {
@@ -485,7 +488,10 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
           input.ktp || input.dokumen_pendukung
             ? await client.createObjectionWithDocuments(input, requestSignal)
             : await client.createObjection(input, requestSignal);
-        return result(createOutputSchema, { success: true, data: toRecord(data) });
+        return result(createOutputSchema, {
+          success: true,
+          data: toRecord(data),
+        });
       } catch (err) {
         if (err instanceof PpidError) {
           return errorResult(err);
@@ -520,7 +526,10 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
       try {
         const data = await client.lookup(input, signal);
         const safe = projectSafeStatusPage(data);
-        return result(statusOutputSchema, { success: true, data: toRecord(safe) });
+        return result(statusOutputSchema, {
+          success: true,
+          data: toRecord(safe),
+        });
       } catch (err) {
         if (err instanceof PpidError) {
           return errorResult(err);
@@ -584,7 +593,10 @@ export function createPpidMcpServer(client: PpidClient): McpServer {
         resources: { listChanged: false },
         experimental: {
           "io.modelcontextprotocol/skills": { revision: "2026-07-28" },
-          "io.modelcontextprotocol/files": { mode: "out-of-band", revision: "draft" },
+          "io.modelcontextprotocol/files": {
+            mode: "out-of-band",
+            revision: "draft",
+          },
         },
       },
     },
@@ -672,15 +684,4 @@ export function createPpidMcpServer(client: PpidClient): McpServer {
     summary: "Pelacakan status PPID siap digunakan.",
   });
   return server;
-}
-
-export function createPpidServer(client: PpidClient) {
-  return {
-    createServer() {
-      return Promise.resolve(createPpidMcpServer(client));
-    },
-    async readiness(signal: AbortSignal) {
-      return client.ready(signal);
-    },
-  };
 }

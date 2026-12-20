@@ -10,7 +10,7 @@ const MAX_PAGES_TO_INSPECT = 20;
 const MAX_SCANNED_PAGES_TO_RENDER = 12;
 const MIN_NATIVE_TEXT_CHARS_PER_PAGE = 40;
 
-export type RenderedPdfPage = {
+type RenderedPdfPage = {
   pageNumber: number;
   pngBytes: Buffer;
 };
@@ -22,7 +22,9 @@ export type PdfRenderResult = {
 
 async function getPdfPageCount(pdfPath: string): Promise<number> {
   try {
-    const { stdout } = await execFileAsync("pdfinfo", [pdfPath], { timeout: 15_000 });
+    const { stdout } = await execFileAsync("pdfinfo", [pdfPath], {
+      timeout: 15_000,
+    });
     const match = /^Pages:\s*(\d+)/m.exec(stdout);
     return match ? Number.parseInt(requiredValue(match[1]), 10) : 0;
   } catch {

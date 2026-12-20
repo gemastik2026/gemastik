@@ -1,4 +1,4 @@
-export function toGovAgentModelToolName(name: string): string {
+function toGovAgentModelToolName(name: string): string {
   return name.replace(/\s/g, "_").replace(/[^a-zA-Z0-9]/g, "_");
 }
 

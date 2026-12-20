@@ -5,10 +5,10 @@ import { PpidClient } from "../ppid/client.js";
 import { createContractValidators, type PpidContractValidators } from "../ppid/contracts.js";
 import { createPpidMcpServer } from "../ppid/server.js";
 
-export const PPID_CONTRACTS = Symbol("PPID_CONTRACTS");
+const PPID_CONTRACTS = Symbol("PPID_CONTRACTS");
 export const PPID_MCP_SERVER_FACTORY = Symbol("PPID_MCP_SERVER_FACTORY");
 
-export function createPpidClient(config: PpidMcpConfig): PpidClient {
+function createPpidClient(config: PpidMcpConfig): PpidClient {
   return new PpidClient({
     baseUrl: config.ppidApiInternalUrl,
     token: config.ppidIntegrationToken,

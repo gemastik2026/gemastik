@@ -4,16 +4,30 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createDataSource } from "../src/database/data-source";
 import { migrations } from "../src/database/migrations/migrations";
 import { sqlitePath } from "../src/config/configuration";
-import { ADMIN_ORIGIN, cookieHeaders, createTestApp, login, type TestApp } from "./helpers";
+import {
+  ADMIN_ORIGIN,
+  bodyOf,
+  cookieHeaders,
+  createTestApp,
+  firstRecord,
+  httpServer,
+  login,
+  recordArrayOf,
+  recordOf,
+  requiredValue,
+  type TestApp,
+} from "./helpers";
 
 const MIGRATION_NAMES = migrations.map((migration) => migration.name);
 const LEGACY_TICKET = "DKP-2025-LEGACY";
 const LEGACY_APPLICATION_ID = "11111111-1111-4111-8111-aaaaaaaaaaaa";
 const LEGACY_DOCUMENT_ID = "22222222-2222-4222-8222-bbbbbbbbbbbb";
 const DOCUMENT_BYTES = Buffer.from("legacy-dukcapil-document");
+const tableColumnSchema = z.object({ name: z.string() });
 
 let root: string;
 
@@ -39,11 +53,11 @@ async function migrate(databasePath: string) {
 function tableColumns(databasePath: string, table: string): string[] {
   const database = new Database(databasePath, { readonly: true });
   try {
-    return (
-      database.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as Array<{
-        name: string;
-      }>
-    ).map((column) => column.name);
+    const rows: unknown = database.prepare(`SELECT name FROM pragma_table_info(?)`).all(table);
+    return z
+      .array(tableColumnSchema)
+      .parse(rows)
+      .map((column) => column.name);
   } finally {
     database.close();
   }
@@ -175,41 +189,41 @@ describe("Dukcapil SQLite migrations", () => {
       const loggedIn = await login(first.app);
       expect(loggedIn.status).toBe(200);
       const cookie = cookieHeaders(loggedIn.headers["set-cookie"]);
-      const listing = await request(first.app.getHttpServer())
+      const listing = await request(httpServer(first.app))
         .get("/api/admin/applications")
         .query({ page_size: 50 })
         .set("Cookie", cookie);
       expect(listing.status).toBe(200);
       expect(
-        listing.body.items.map((item: { ticket_number: string }) => item.ticket_number),
+        recordArrayOf(bodyOf(listing)["items"]).map((item) => item["ticket_number"]),
       ).toContain(LEGACY_TICKET);
 
-      const detail = await request(first.app.getHttpServer())
+      const detail = await request(httpServer(first.app))
         .get(`/api/admin/applications/${LEGACY_TICKET}`)
         .set("Cookie", cookie);
       expect(detail.status).toBe(200);
-      expect(detail.body.payload.nik).toBe("3507010203040506");
-      expect(
-        detail.body.events.find((event: { status: string }) => event.status === "submitted")
-          .actor_admin_id,
-      ).toBeNull();
-      expect(detail.body.documents[0].document_id).toBe(LEGACY_DOCUMENT_ID);
+      expect(recordOf(bodyOf(detail)["payload"])["nik"]).toBe("3507010203040506");
+      const submittedEvent = requiredValue(
+        recordArrayOf(bodyOf(detail)["events"]).find((event) => event["status"] === "submitted"),
+      );
+      expect(submittedEvent["actor_admin_id"]).toBeNull();
+      expect(firstRecord(bodyOf(detail)["documents"])["document_id"]).toBe(LEGACY_DOCUMENT_ID);
 
-      const downloaded = await request(first.app.getHttpServer())
+      const downloaded = await request(httpServer(first.app))
         .get(`/api/admin/applications/${LEGACY_TICKET}/documents/${LEGACY_DOCUMENT_ID}`)
         .set("Cookie", cookie);
       expect(downloaded.status).toBe(200);
       expect(downloaded.body).toEqual(DOCUMENT_BYTES);
 
-      const decision = await request(first.app.getHttpServer())
+      const decision = await request(httpServer(first.app))
         .post(`/api/admin/applications/${LEGACY_TICKET}/decision`)
         .set("Origin", ADMIN_ORIGIN)
         .set("Cookie", cookie)
         .send({ status: "under_review", reason: "Migrasi diperiksa" });
       expect(decision.status).toBe(200);
       expect(
-        decision.body.events.some(
-          (event: { reason: string }) => event.reason === "Migrasi diperiksa",
+        recordArrayOf(bodyOf(decision)["events"]).some(
+          (event) => event["reason"] === "Migrasi diperiksa",
         ),
       ).toBe(true);
     } finally {
@@ -222,14 +236,14 @@ describe("Dukcapil SQLite migrations", () => {
       const loggedIn = await login(restarted.app);
       expect(loggedIn.status).toBe(200);
       const cookie = cookieHeaders(loggedIn.headers["set-cookie"]);
-      const detail = await request(restarted.app.getHttpServer())
+      const detail = await request(httpServer(restarted.app))
         .get(`/api/admin/applications/${LEGACY_TICKET}`)
         .set("Cookie", cookie);
       expect(detail.status).toBe(200);
-      expect(detail.body.status).toBe("under_review");
+      expect(bodyOf(detail)["status"]).toBe("under_review");
       expect(
-        detail.body.events.some(
-          (event: { reason: string }) => event.reason === "Migrasi diperiksa",
+        recordArrayOf(bodyOf(detail)["events"]).some(
+          (event) => event["reason"] === "Migrasi diperiksa",
         ),
       ).toBe(true);
       const stored = await readFile(join(documentDir, LEGACY_APPLICATION_ID, LEGACY_DOCUMENT_ID));

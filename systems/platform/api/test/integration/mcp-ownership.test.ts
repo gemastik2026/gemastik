@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource, QueryRunner } from "typeorm";
+import { errorMessage, maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -119,9 +120,11 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
   });
 
   afterAll(async () => {
-    await runner?.rollbackTransaction();
-    await runner?.release();
-    await dataSource?.destroy();
+    const activeRunner = maybeValue(runner);
+    const source = maybeValue(dataSource);
+    await activeRunner?.rollbackTransaction();
+    await activeRunner?.release();
+    await source?.destroy();
   });
 
   async function seedCandidate(conversationId: string, skillId: string, connectionId: string) {
@@ -135,15 +138,15 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
 
   let savepoint = 0;
   const q = <T = Record<string, unknown>>(sql: string, params?: unknown[]) =>
-    runner.query(sql, params) as Promise<T[]>;
+    runner.manager.query<T[]>(sql, params);
   async function expectReject(sql: string, params: unknown[], pattern: RegExp) {
-    const name = `expect_${++savepoint}`;
+    const name = `expect_${String(++savepoint)}`;
     await runner.query(`savepoint ${name}`);
     let message = "";
     try {
       await runner.query(sql, params);
     } catch (error) {
-      message = (error as Error).message;
+      message = errorMessage(error);
     }
     await runner.query(`rollback to savepoint ${name}`);
     expect(message).toMatch(pattern);
@@ -591,8 +594,8 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         where connection_id = $1 and uri = any($2::text[])`,
       [connectionId, [keepUri, removedUri]],
     );
-    const keepId = skillRows.find((row) => row.uri === keepUri)!.id;
-    const removedId = skillRows.find((row) => row.uri === removedUri)!.id;
+    const keepId = requiredValue(skillRows.find((row) => row.uri === keepUri)).id;
+    const removedId = requiredValue(skillRows.find((row) => row.uri === removedUri)).id;
     for (const [conversationId, skillId, digest] of [
       [keepConversation, keepId, "digest-keep"],
       [removedConversation, removedId, "digest-removed"],

@@ -63,8 +63,6 @@ export function isTrustedManagementActorContext(
   );
 }
 
-export const isTrustedManagementContext = isTrustedManagementActorContext;
-
 export function createPlatformManagementContext(
   actor: VerifiedActor,
 ): PlatformManagementActorContext {

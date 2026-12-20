@@ -26,12 +26,12 @@ export type DashboardSummaryResult = {
   objections_responded: number;
 };
 
-export type PerformanceMetric = {
+type PerformanceMetric = {
   average_seconds: number | null;
   count: number;
 };
 
-export type ServicePerformance = {
+type ServicePerformance = {
   first_response: PerformanceMetric;
   resolution: PerformanceMetric;
 };
@@ -286,7 +286,10 @@ export class ReportingService {
     const counts = new Map<string, { requests: number; objections: number }>();
     for (let index = 0; index < days; index++) {
       const day = new Date(firstDayUtc + index * 24 * 60 * 60 * 1000);
-      counts.set(day.toISOString().slice(0, 10), { requests: 0, objections: 0 });
+      counts.set(day.toISOString().slice(0, 10), {
+        requests: 0,
+        objections: 0,
+      });
     }
 
     for (const [key, values] of [

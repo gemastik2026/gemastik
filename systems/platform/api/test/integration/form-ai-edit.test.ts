@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DataSource } from "typeorm";
-import type { ConfigService } from "@nestjs/config";
 import { createDataSource } from "../../src/database/data-source";
 import { FormDraftsService } from "../../src/conversations/agent/form-drafts.service";
 import {
@@ -13,10 +12,10 @@ import {
   FORM_META,
   formDefinitionForTool,
   readFormContract,
-  type FormDefinition,
 } from "../../src/conversations/agent/form-contract";
 import type { AgentMcpConnection, AgentMcpTool } from "../../src/conversations/agent/agent-mcp";
-import { recordOf } from "../../src/common/value";
+import { arrayOf, numberOf, recordOf } from "../../src/common/value";
+import { instantiate, maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -68,7 +67,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     }
   >();
 
-  function configService(): ConfigService {
+  function configService() {
     const app = {
       GOV_AGENT_ATTACHMENT_KEY: Buffer.alloc(32).toString("base64"),
       GOV_AGENT_FORM_ENABLED: true,
@@ -79,7 +78,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       OLLAMA_MODEL: "test-model",
       OLLAMA_CONTEXT_LENGTH: 4_096,
     };
-    return { getOrThrow: () => app } as unknown as ConfigService;
+    return { getOrThrow: () => app };
   }
 
   function toolFrom(input: {
@@ -146,21 +145,21 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     const services = {
       loadState: (conversationId: string) => Promise.resolve(states.get(conversationId) ?? null),
     };
-    return new FormDraftsService(
+    return instantiate(FormDraftsService, [
       dataSource,
-      {} as never,
-      mcp as never,
-      skills as never,
-      services as never,
-      {} as never,
+      {},
+      mcp,
+      skills,
+      services,
+      {},
       configService(),
-    );
+    ]);
   }
 
   async function createScenario(input: {
     tool: AgentMcpTool;
     contractMetadata: Record<string, unknown>;
-    definition?: FormDefinition | undefined;
+    definition?: unknown;
     aiEnabled?: boolean | undefined;
     mcpAppsEnabled?: boolean | undefined;
   }): Promise<Scenario> {
@@ -282,22 +281,23 @@ describe.skipIf(!url)("AI form editing end to end", () => {
   });
 
   afterAll(async () => {
-    if (!dataSource || !dataSource.isInitialized) return;
+    const source = maybeValue(dataSource);
+    if (!source || !source.isInitialized) return;
     if (conversationIds.length > 0) {
-      await dataSource
+      await source
         .query(`delete from public.agent_conversations where id = any($1::uuid[])`, [
           conversationIds,
         ])
         .catch(() => undefined);
     }
     if (skillIds.length > 0) {
-      await dataSource
+      await source
         .query(`delete from public.agent_service_form_settings where skill_id = any($1::uuid[])`, [
           skillIds,
         ])
         .catch(() => undefined);
     }
-    await dataSource.destroy();
+    await source.destroy();
   });
 
   it("saves valid PPID fields per column while rejecting an invalid option and hiding the secret", async () => {
@@ -341,9 +341,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     });
     expect(state?.["values"]).not.toHaveProperty("nik");
     expect(JSON.stringify(state?.["values"])).not.toContain("3520010101010001");
-    const nik = (
-      state?.["fields"] as Array<{ path: string; secret: boolean; writeAllowed: boolean }>
-    ).find((field) => field.path === "nik");
+    const nik = formFields(state?.["fields"]).find((field) => field["path"] === "nik");
     expect(nik).toMatchObject({ secret: true, writeAllowed: true });
   });
 
@@ -368,15 +366,11 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     if (!baseDefinition) throw new Error("mixed contract definition missing");
     const legacyDefinition = {
       ...baseDefinition,
-      fields: baseDefinition.fields.map((field) =>
-        field.path === "ringkasan"
-          ? (() => {
-              const copy = { ...field };
-              delete (copy as { aiWritable?: boolean | undefined }).aiWritable;
-              return copy;
-            })()
-          : field,
-      ),
+      fields: baseDefinition.fields.map((field) => {
+        if (field.path !== "ringkasan") return field;
+        const { aiWritable: _aiWritable, ...legacyField } = field;
+        return legacyField;
+      }),
     };
     const scenario = await createScenario({
       tool,
@@ -441,21 +435,16 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     });
     expect(state?.["values"]).not.toHaveProperty("nik_pemohon");
     expect(state?.["values"]).not.toHaveProperty("email");
-    const fields = state?.["fields"] as Array<{
-      path: string;
-      aiWritable: boolean;
-      readOnly: boolean;
-      writeAllowed: boolean;
-    }>;
-    expect(fields.find((field) => field.path === "email")).toMatchObject({
+    const fields = formFields(state?.["fields"]);
+    expect(fields.find((field) => field["path"] === "email")).toMatchObject({
       aiWritable: false,
       writeAllowed: false,
     });
-    expect(fields.find((field) => field.path === "kode")).toMatchObject({
+    expect(fields.find((field) => field["path"] === "kode")).toMatchObject({
       readOnly: true,
       writeAllowed: false,
     });
-    expect(fields.find((field) => field.path === "ringkasan")).toMatchObject({
+    expect(fields.find((field) => field["path"] === "ringkasan")).toMatchObject({
       aiWritable: true,
       writeAllowed: true,
     });
@@ -475,7 +464,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
         conversationId: scenario.conversationId,
         bindingHash: scenario.binding,
         draftId: scenario.draftId,
-        baseRevision: manual["revision"] as number,
+        baseRevision: numberOf(manual["revision"]),
         changeId: randomUUID(),
         changes: [{ fieldKey: "kode", value: "Y" }],
         documents: [],
@@ -486,12 +475,10 @@ describe.skipIf(!url)("AI form editing end to end", () => {
   it("uses updated metadata while a draft is open", async () => {
     const connectionId = randomUUID();
     const metadata = differentContractMetadata();
-    const formMeta = metadata[FORM_META] as {
-      fields: Array<{ path: string; aiWritable?: boolean | undefined }>;
-    };
-    formMeta.fields = formMeta.fields.map((field) =>
-      field.path === "email" ? { ...field, aiWritable: true } : field,
-    );
+    const formMeta = recordOf(metadata[FORM_META]);
+    formMeta["fields"] = arrayOf(formMeta["fields"])
+      .map(recordOf)
+      .map((field) => (field["path"] === "email" ? { ...field, aiWritable: true } : field));
     const tool = toolFrom({
       name: "uji.metadata_change",
       inputSchema: differentContractSchema(),
@@ -568,11 +555,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       draftId: scenario.draftId,
     });
     expect(state?.["aiHelp"]).toBe(false);
-    expect(
-      (state?.["fields"] as Array<{ path: string; writeAllowed: boolean }>).every(
-        (field) => !field.writeAllowed,
-      ),
-    ).toBe(true);
+    expect(formFields(state?.["fields"]).every((field) => !field["writeAllowed"])).toBe(true);
     expect(state?.["values"]).toEqual({});
   });
 });
@@ -641,6 +624,10 @@ function differentContractSchema(): Record<string, unknown> {
     },
     required: ["judul", "kategori", "setuju"],
   };
+}
+
+function formFields(value: unknown): Record<string, unknown>[] {
+  return arrayOf(value).map(recordOf);
 }
 
 function requiredValue<T>(value: T | null | undefined): T {

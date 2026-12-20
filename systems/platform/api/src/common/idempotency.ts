@@ -12,7 +12,3 @@ export function idempotencyKey(request: Request): string {
   }
   return trimmed;
 }
-
-export function isUuid(value: string): boolean {
-  return UUID_RE.test(value);
-}

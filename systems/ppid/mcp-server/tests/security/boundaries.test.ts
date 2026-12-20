@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { type AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createPpidMcpRuntime } from "../../src/core/runtime.js";
 import { createLogger } from "../../src/core/log.js";
@@ -9,13 +10,34 @@ import { PpidClient } from "../../src/ppid/client.js";
 const activeToken = "a".repeat(32);
 const nextToken = "b".repeat(32);
 
+function listeningPort(server: Server): string {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Server tidak memiliki port");
+  }
+  return String(address.port);
+}
+
+async function responseJson(response: Response): Promise<unknown> {
+  return z.unknown().parse(JSON.parse(await response.text()));
+}
+
+function requirePpidError(error: unknown): PpidError {
+  expect(error).toBeInstanceOf(PpidError);
+  if (!(error instanceof PpidError)) {
+    throw new Error("Kesalahan bukan PpidError");
+  }
+  return error;
+}
+
 function createRuntime(logger = createLogger("error")) {
+  const greeting = { type: "text", text: "hello" } satisfies { type: "text"; text: string };
   return createPpidMcpRuntime({
     createServer: () =>
       Promise.resolve().then(() => {
         const server = new McpServer({ name: "security-test", version: "1.0.0" });
         server.registerTool("greet", { description: "A test tool" }, () => ({
-          content: [{ type: "text" as const, text: "hello" }],
+          content: [greeting],
         }));
         return server;
       }),
@@ -32,7 +54,7 @@ describe("PPID MCP security boundary", () => {
     it("returns identical 401 body for missing and wrong token", async () => {
       const runtime = createRuntime();
       const server = await runtime.listen(0);
-      const port = (server.address() as AddressInfo).port;
+      const port = listeningPort(server);
 
       try {
         const missingTokenRes = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -51,8 +73,8 @@ describe("PPID MCP security boundary", () => {
 
         expect(missingTokenRes.status).toBe(401);
         expect(wrongTokenRes.status).toBe(401);
-        const missingBody = await missingTokenRes.json();
-        const wrongBody = await wrongTokenRes.json();
+        const missingBody = await responseJson(missingTokenRes);
+        const wrongBody = await responseJson(wrongTokenRes);
         expect(missingBody).toEqual(wrongBody);
         expect(missingBody).toEqual({ error: "Unauthorized" });
       } finally {
@@ -63,7 +85,7 @@ describe("PPID MCP security boundary", () => {
     it("accepts active and next token", async () => {
       const runtime = createRuntime();
       const server = await runtime.listen(0);
-      const port = (server.address() as AddressInfo).port;
+      const port = listeningPort(server);
 
       for (const token of [activeToken, nextToken]) {
         const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -85,7 +107,7 @@ describe("PPID MCP security boundary", () => {
     it("rejects disallowed Origin before MCP initialize", async () => {
       const runtime = createRuntime();
       const server = await runtime.listen(0);
-      const port = (server.address() as AddressInfo).port;
+      const port = listeningPort(server);
 
       try {
         const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
@@ -99,7 +121,7 @@ describe("PPID MCP security boundary", () => {
         });
 
         expect(res.status).toBe(403);
-        const body = await res.json();
+        const body = await responseJson(res);
         expect(body).toEqual({ error: "Forbidden" });
       } finally {
         await runtime.close();
@@ -112,7 +134,7 @@ describe("PPID MCP security boundary", () => {
       const logger = createLogger("error");
       const runtime = createRuntime(logger);
       const server = await runtime.listen(0);
-      const port = (server.address() as AddressInfo).port;
+      const port = listeningPort(server);
 
       try {
         for (let i = 0; i < 60; i++) {
@@ -137,7 +159,7 @@ describe("PPID MCP security boundary", () => {
         });
 
         expect(res.status).toBe(429);
-        const body = await res.json();
+        const body = await responseJson(res);
         expect(body).toEqual({ error: "Rate limit exceeded" });
       } finally {
         await runtime.close();
@@ -216,9 +238,9 @@ describe("PPID MCP security boundary", () => {
         error = err;
       }
 
-      expect(error).toBeInstanceOf(PpidError);
-      expect((error as PpidError).code).toBe("UPSTREAM_CONTRACT_INVALID");
-      expect((error as PpidError).message).not.toContain("{not-json");
+      const ppidError = requirePpidError(error);
+      expect(ppidError.code).toBe("UPSTREAM_CONTRACT_INVALID");
+      expect(ppidError.message).not.toContain("{not-json");
 
       vi.restoreAllMocks();
     });

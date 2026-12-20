@@ -5,93 +5,130 @@
       "entry": [
         "scripts/verify-*.mjs",
         "scripts/test-*.mjs",
-        "scripts/lint-dockerfiles.mjs",
-        "scripts/compose-build.mjs",
         "scripts/ci/*.mjs",
-        "scripts/test-ci-impact.mjs",
-        "scripts/test-static-analysis.mjs",
-        "scripts/lib/knowledge-evaluation.test.mjs"
-      ],
-      "project": ["scripts/**/*.{js,mjs,ts}", "eslint.config.mjs"],
-      "ignore": [
+        "scripts/knowledge-verify-bplusd.ts",
         "scripts/acceptance-*.mjs",
         "scripts/capture-*.mjs",
-        "scripts/seed-*.mjs",
         "scripts/inspect-*.mjs",
         "scripts/migrate-*.mjs",
         "scripts/provision-*.mjs",
         "scripts/audit-*.mjs",
         "scripts/knowledge-*.mjs",
         "scripts/test-browser-*.mjs",
-        "scripts/test-ppid-cross-plane.mjs",
-        "scripts/test-instansi-cross-plane.mjs",
-        "scripts/test-ppid-compose.mjs",
-        "scripts/verify-evidence.mjs",
         "scripts/mcp-ownership-fixtures.mjs"
-      ]
+      ],
+      "project": ["scripts/**/*.{js,mjs,ts}"],
+      "ignoreBinaries": ["ruff", "sqlfluff"]
     },
     "packages/mcp-apps": {
-      "entry": [
-        "src/index.ts",
-        "src/contract.ts",
-        "src/server.ts",
-        "src/ui.ts",
-        "scripts/build-ui.mjs"
-      ],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.ts", "scripts/**/*.mjs"],
-      "ignore": ["src/ui-generated.ts", "ui/*.html"]
+      "entry": ["src/browser/form.ts!", "src/browser/read.tsx!"],
+      "project": ["src/**/*.{ts,tsx}!", "tests/**/*.ts", "scripts/**/*.mjs"]
     },
     "systems/platform/web": {
-      "entry": ["next.config.{js,mjs,ts}", "app/**/*.{ts,tsx}", "scripts/**/*.{sh,mjs}"],
-      "project": [
-        "app/**/*.{ts,tsx}",
-        "components/**/*.{ts,tsx}",
-        "lib/**/*.{ts,tsx}",
-        "hooks/**/*.ts",
-        "tests/**/*.{ts,tsx}",
-        "*.{ts,mts,mjs}"
+      "entry": [
+        "next.config.{js,mjs,ts}",
+        "scripts/**/*.{sh,mjs}",
+        "components/admin/onboarding-checklist.tsx!",
+        "components/knowledge/{knowledge-danger-zone,knowledge-editor,knowledge-metadata-panel,knowledge-processing-status,knowledge-source-detail}.tsx!",
+        "components/mcp/connection-table.tsx!",
+        "lib/ai/gateway.ts!",
+        "lib/api/{auth,idempotency,request}.ts!",
+        "lib/firecrawl/{client,contracts}.ts!",
+        "lib/integrations/ppid/contracts.ts!",
+        "lib/knowledge/{cutover,demo-data,editor-state,parse-client,parse-contracts,parse-metadata,retry,url-policy}.ts!",
+        "lib/management/action-result.ts!",
+        "lib/mcp/{crypto,endpoint-policy,gateway,policy,sanitize}.ts!",
+        "lib/runtime/{access-policy,types}.ts!",
+        "lib/undici-fetch.ts!",
+        "lib/web-scraping/document-scope.ts!",
+        "hooks/use-unsaved-changes.ts!",
+        "tests/fixtures/attachment-fixtures.ts",
+        "tests/mocks/server-only.ts",
+        "tests/helpers/http.ts",
+        "lib/audit/service.ts!",
+        "lib/health/service.ts!",
+        "lib/management/query.ts!",
+        "lib/web-scraping/job-schema.ts!",
+        "lib/resources/management-context.ts!",
+        "lib/mcp/queries.ts!",
+        "lib/platform/dashboard.ts!",
+        "lib/workspace/overview.ts!",
+        "lib/knowledge/schema.ts!",
+        "lib/lightrag/signature.ts!",
+        "lib/audit/sanitize.ts!",
+        "lib/ai/health.ts!",
+        "lib/resources/scope.ts!",
+        "lib/resources/cache.ts!",
+        "lib/web-scraping/job-state.ts!",
+        "lib/lightrag/keys.ts!",
+        "lib/gov-agent/contracts.ts!",
+        "lib/mcp/types.ts!",
+        "lib/lightrag/contracts.ts!"
       ],
-      "ignore": [".next/**", "public/**"]
+      "project": [
+        "app/**/*.{ts,tsx,css}!",
+        "components/**/*.{ts,tsx}!",
+        "lib/**/*.{ts,tsx}!",
+        "hooks/**/*.ts!",
+        "tests/**/*.{ts,tsx}",
+        "*.{ts,mts,mjs}!"
+      ]
     },
     "systems/platform/api": {
       "entry": [
-        "src/main.ts",
-        "src/workers/knowledge-worker.ts",
-        "src/workers/attachment-worker.ts",
-        "src/workers/scraping-worker.ts",
-        "src/bootstrap/run-bootstrap.ts",
-        "src/database/run-migrations.ts",
-        "src/database/sql/*.sql"
+        "src/main*.ts!",
+        "src/workers/{knowledge,attachment,scraping}-worker.ts!",
+        "src/bootstrap/run-*.ts!",
+        "src/database/run-*.ts!",
+        "src/database/sql/*.sql",
+        "src/common/value.ts!",
+        "src/database/migrations/migrations.ts!",
+        "src/conversations/form-mcp.controller.ts!",
+        "src/conversations/read-app-mcp.controller.ts!",
+        "src/conversations/ollama.service.ts!",
+        "src/conversations/agent/ppid-operations.service.ts!",
+        "src/conversations/agent/skill-runtime.ts!",
+        "src/conversations/agent/form-drafts.service.ts!",
+        "src/mcp/mcp.gateway.ts!",
+        "src/conversations/agent/service-contract.ts!",
+        "src/conversations/contracts.ts!",
+        "src/lightrag/lightrag.contracts.ts!"
       ],
-      "project": ["src/**/*.ts", "test/**/*.ts"]
+      "project": ["src/**/*.ts!", "test/**/*.ts"]
     },
     "systems/ppid/api": {
-      "entry": ["src/main.ts", "src/bootstrap/run-bootstrap.ts", "src/database/run-migrations.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"]
+      "entry": ["src/main*.ts!", "src/bootstrap/run-*.ts!", "src/database/run-*.ts!"],
+      "project": ["src/**/*.ts!", "test/**/*.ts"]
     },
     "systems/ppid/mcp-server": {
-      "entry": ["src/main.ts", "tests/fixtures/reference-ppid/server.ts"],
-      "project": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.mts"]
+      "entry": [
+        "src/main*.ts!",
+        "src/core/runtime.ts!",
+        "src/core/log.ts!",
+        "tests/fixtures/reference-ppid/{contracts,register-connection,repository,server,tools,types}.ts",
+        "src/ppid/skill.ts!"
+      ],
+      "project": ["src/**/*.ts!", "tests/**/*.ts"]
     },
     "systems/ppid/web": {
-      "entry": ["index.html", "src/main.tsx", "vite.config.ts", "vitest.config.ts"],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"]
+      "entry": ["src/main.tsx!", "src/components/ui/checkbox.tsx!", "src/lib/api.ts!"],
+      "project": ["src/**/*.{ts,tsx,css}!", "tests/**/*.{ts,tsx}", "*.ts"]
     },
     "systems/dukcapil/api": {
-      "entry": ["src/main.ts", "src/database/run-migrations.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"]
+      "entry": ["src/main*.ts!", "src/database/run-*.ts!", "src/integration/catalog.ts!"],
+      "project": ["src/**/*.ts!", "test/**/*.ts"]
     },
     "systems/dukcapil/mcp-server": {
-      "entry": ["src/main.ts"],
-      "project": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.mts"]
+      "entry": ["src/main*.ts!", "src/institution/skill.ts!"],
+      "project": ["src/**/*.ts!", "tests/**/*.ts"]
     },
     "systems/dpmptsp/api": {
-      "entry": ["src/main.ts", "src/database/run-migrations.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts"]
+      "entry": ["src/main*.ts!", "src/database/run-*.ts!"],
+      "project": ["src/**/*.ts!", "test/**/*.ts"]
     },
     "systems/dpmptsp/mcp-server": {
-      "entry": ["src/main.ts"],
-      "project": ["src/**/*.ts", "tests/**/*.ts"]
+      "entry": ["src/main*.ts!", "src/institution/skill.ts!"],
+      "project": ["src/**/*.ts!", "tests/**/*.ts"]
     }
   }
 }

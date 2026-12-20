@@ -1,5 +1,5 @@
 import { ProtocolErrorCode, ProtocolError } from "@modelcontextprotocol/client";
-import { McpServer } from "@modelcontextprotocol/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import {
@@ -19,44 +19,57 @@ export type FaultConfig = {
   inconsistentReconciliation?: boolean | undefined;
 };
 
-const draftSchema = {
+type TextContent = { type: "text"; text: string };
+
+function textContent(text: string): TextContent {
+  return { type: "text", text };
+}
+
+const draftSchema = z.object({
   applicantName: z.string(),
   email: z.string(),
   informationRequested: z.string(),
   purpose: z.string(),
-};
+});
 
 function missingFields(draft: ApplicationDraft) {
-  return (Object.entries(draft) as Array<[keyof ApplicationDraft, string]>)
-    .filter(([, value]) => value.length === 0)
-    .map(([field]) => field);
+  const fields: Array<keyof ApplicationDraft> = [
+    "applicantName",
+    "email",
+    "informationRequested",
+    "purpose",
+  ];
+  return fields.filter((field) => draft[field].length === 0);
 }
 
 function result(structuredContent: Record<string, unknown>) {
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }],
+    content: [textContent(JSON.stringify(structuredContent))],
     structuredContent,
   };
 }
 
 function okEnvelope(data: unknown) {
-  const structuredContent = { ok: true as const, data };
+  const structuredContent: { ok: true; data: unknown } = { ok: true, data };
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }],
+    content: [textContent(JSON.stringify(structuredContent))],
     structuredContent,
   };
 }
 
 function errorEnvelope(code: string, message: string, retryable: boolean) {
-  const structuredContent = { ok: false as const, error: { code, message, retryable } };
+  const structuredContent: {
+    ok: false;
+    error: { code: string; message: string; retryable: boolean };
+  } = { ok: false, error: { code, message, retryable } };
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }],
-    isError: true as const,
+    content: [textContent(JSON.stringify(structuredContent))],
+    isError: true,
     structuredContent,
   };
 }
 
-const infoRequestSchema = {
+const infoRequestSchema = z.object({
   nama_lengkap: z.string(),
   nik: z.string(),
   alamat: z.string(),
@@ -67,7 +80,7 @@ const infoRequestSchema = {
   tujuan_penggunaan: z.string(),
   cara_memperoleh: z.string(),
   cara_mendapatkan_salinan: z.string(),
-};
+});
 
 function missingFieldsInfoRequest(draft: {
   nama_lengkap: string;
@@ -81,9 +94,19 @@ function missingFieldsInfoRequest(draft: {
   cara_memperoleh: string;
   cara_mendapatkan_salinan: string;
 }) {
-  return (Object.entries(draft) as Array<[string, string]>)
-    .filter(([, value]) => value.length === 0)
-    .map(([field]) => field);
+  const fields: Array<keyof typeof draft> = [
+    "nama_lengkap",
+    "nik",
+    "alamat",
+    "pekerjaan",
+    "no_telpon",
+    "email",
+    "rincian_informasi",
+    "tujuan_penggunaan",
+    "cara_memperoleh",
+    "cara_mendapatkan_salinan",
+  ];
+  return fields.filter((field) => draft[field].length === 0);
 }
 
 let _faultCallCount = 0;
@@ -126,7 +149,7 @@ export function registerPpidTools(
     "create_test_application",
     {
       description: "Create a local PPID test application using an idempotency key.",
-      inputSchema: { ...draftSchema, idempotencyKey: z.uuid() },
+      inputSchema: draftSchema.extend({ idempotencyKey: z.uuid() }),
     },
     async ({ idempotencyKey, ...draft }) => {
       const normalizedDraft = normalizeApplicationDraft(draft);
@@ -155,7 +178,7 @@ export function registerPpidTools(
     "get_test_application_status",
     {
       description: "Retrieve the explicit status for a local PPID test application.",
-      inputSchema: { reference: z.string() },
+      inputSchema: z.object({ reference: z.string() }),
     },
     async ({ reference }) => {
       try {
@@ -199,7 +222,7 @@ export function registerPpidTools(
     "ppid.create_information_request",
     {
       description: "Create an information request with idempotency.",
-      inputSchema: { ...infoRequestSchema, idempotency_key: z.uuid() },
+      inputSchema: infoRequestSchema.extend({ idempotency_key: z.uuid() }),
     },
     async ({ idempotency_key, ...draft }) => {
       await _faultDelay(faults?.delayMs);
@@ -307,7 +330,7 @@ export function registerPpidTools(
     "ppid.reconcile_information_request",
     {
       description: "Reconciliation read after a mutation timeout to determine actual status.",
-      inputSchema: { ticket_number: z.string() },
+      inputSchema: z.object({ ticket_number: z.string() }),
     },
     async ({ ticket_number }) => {
       await _faultDelay(faults?.delayMs);
