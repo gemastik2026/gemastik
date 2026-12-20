@@ -44,7 +44,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
     runner.query(sql, params) as Promise<T[]>;
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: url ?? "" });
     await dataSource.initialize();
     runner = dataSource.createQueryRunner();
     await runner.connect();
@@ -244,7 +244,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
   });
 });
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

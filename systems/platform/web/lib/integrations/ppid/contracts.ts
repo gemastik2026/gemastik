@@ -42,7 +42,7 @@ export const lookupStatusInputSchema = z.union([
   z
     .object({
       nik: z.string().regex(/^\d{16}$/),
-      ...lookupPageSchema.shape,
+      ...requiredValue(lookupPageSchema.shape),
     })
     .strict(),
 ]);
@@ -128,3 +128,8 @@ export type ValidateResult = z.infer<typeof validateResultSchema>;
 export type CreateInformationRequestInput = z.infer<typeof createInformationRequestInputSchema>;
 export type CreateResult = z.infer<typeof createResultSchema>;
 export type ReconcileInput = z.infer<typeof reconcileInputSchema>;
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

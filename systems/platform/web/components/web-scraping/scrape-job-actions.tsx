@@ -54,7 +54,7 @@ export function ScrapeJobActions({
   portal?: "workspace" | "platform" | undefined;
   institutionSlug?: string | undefined;
   job: ScrapeJobDetailView;
-  onChanged?: (job: ScrapeJobDetailView) => void | undefined;
+  onChanged?: ((job: ScrapeJobDetailView) => void) | undefined;
 }) {
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<ScrapeJobAction | null>(null);
@@ -232,7 +232,7 @@ export function ScrapeJobActions({
   );
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

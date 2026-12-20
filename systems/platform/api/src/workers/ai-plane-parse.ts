@@ -112,7 +112,7 @@ async function signedFetch(
       ...headers,
       ...(contentType ? { "content-type": contentType } : {}),
     },
-    body: body.length > 0 ? Buffer.from(body) : undefined,
+    body: body.length > 0 ? Buffer.from(body) : null,
     signal: AbortSignal.timeout(config.timeoutMs ?? 60_000),
   });
 }

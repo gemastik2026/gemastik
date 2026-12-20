@@ -55,10 +55,12 @@ type ActivityLoad = {
 type DashboardDependencies = {
   authorize: (actor: VerifiedActor) => unknown;
   count: (table: string, filters?: Record<string, unknown>) => Promise<number | null>;
-  loadActivity?: (input?: {
-    page?: number | undefined;
-    pageSize?: number | undefined;
-  }) => Promise<PlatformActivityItem[] | ActivityLoad | null> | undefined;
+  loadActivity?:
+    | ((input?: {
+        page?: number | undefined;
+        pageSize?: number | undefined;
+      }) => Promise<PlatformActivityItem[] | ActivityLoad | null>)
+    | undefined;
   now: () => Date;
 };
 
@@ -212,7 +214,7 @@ export function createPlatformDashboardService(
 
 export const getPlatformDashboard = createPlatformDashboardService();
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

@@ -83,11 +83,12 @@ export class LightRagParseClient {
     });
     const response = await this.fetcher(`${this.config.baseUrl}${path}`, {
       method,
-      headers: {
+      headers: buildHeaders({
         ...headers,
         ...(contentType ? { "content-type": contentType } : {}),
-      },
-      body: body.length ? (body as BodyInit) : undefined,
+      }),
+
+      body: body.length ? (body as BodyInit) : null,
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(this.config.timeoutMs)])
         : AbortSignal.timeout(this.config.timeoutMs),
@@ -188,4 +189,12 @@ export class LightRagParseClient {
     );
     return parseJobResponseSchema.parse(await parseResponse(response));
   }
+}
+
+function buildHeaders(input: Record<string, string | undefined>): Record<string, string> {
+  const output: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) output[key] = value;
+  }
+  return output;
 }

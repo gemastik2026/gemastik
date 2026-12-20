@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 interface ErrorStateProps {
   title?: string | undefined;
   message?: string | undefined;
-  onRetry?: () => void | undefined;
+  onRetry?: (() => void) | undefined;
 }
 
 const ErrorState: React.FC<ErrorStateProps> = ({

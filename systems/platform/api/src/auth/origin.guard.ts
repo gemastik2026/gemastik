@@ -11,10 +11,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export class OriginGuard implements CanActivate {
   private readonly config: AppConfig;
 
-  constructor(
-    configService: ConfigService,
-    private readonly auth: AuthService,
-  ) {
+  constructor(configService: ConfigService, _auth: AuthService) {
     this.config = configService.getOrThrow<AppConfig>("app");
   }
 

@@ -220,7 +220,7 @@ function runtime(overrides: Partial<FormRuntime> = {}): FormRuntime {
 
 function renderPanel(input: {
   form?: Partial<FormRuntime> | undefined;
-  onSaveAppField?: (fieldKey: string, value: string) => Promise<boolean> | undefined;
+  onSaveAppField?: ((fieldKey: string, value: string) => Promise<boolean>) | undefined;
 }) {
   return render(
     <FormPanel
@@ -237,7 +237,7 @@ describe("interactive service form", () => {
   it("keeps the dialog chat-only when the selected service has no MCP App", () => {
     const formRuntime = runtime({
       view: view({
-        definition: { ...view().definition, uiResource: null },
+        definition: { ...requiredValue(view().definition), uiResource: null },
         switches: { form: false, aiHelp: false, mcpApps: false },
       }),
     });
@@ -383,3 +383,8 @@ describe("interactive service form", () => {
     expect(screen.getByText("036/PPID/XII/2026")).toBeInTheDocument();
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

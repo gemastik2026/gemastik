@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 
 import { apiServerRequest } from "@/lib/api/server-request";
 import { sourceIdSchema } from "./schema";
@@ -32,7 +32,7 @@ export async function getKnowledgeReviewDetail(input: {
   if (response.status === 404) throw new Error("Draft tidak ditemukan.");
   if (!response.ok || !response.data) throw new Error("Hasil parsing tidak dapat dimuat.");
   return {
-    ...response.data,
+    ...requiredValue(response.data),
     originalPreviewUrl: reviewOriginalPath(input.context, input.sourceId),
   };
 }
@@ -163,4 +163,9 @@ export async function retryKnowledgeParse(input: {
   );
   if (!response.ok || !response.data) throw new Error("RETRY_PARSE_FAILED");
   return response.data;
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

@@ -63,7 +63,7 @@ export async function readSafeApiError(response: Response): Promise<SafeApiError
   }
   const parsed = safeApiErrorSchema.safeParse(raw);
   if (parsed.success) {
-    return { status: response.status, ...parsed.data };
+    return { status: response.status, ...requiredValue(parsed.data) };
   }
   const envelope = apiErrorEnvelopeSchema.safeParse(raw);
   if (envelope.success) {
@@ -586,4 +586,9 @@ export function PlaygroundResponse({
       />
     </ResponseCard>
   );
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

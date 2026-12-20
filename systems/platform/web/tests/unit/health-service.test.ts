@@ -115,7 +115,7 @@ describe("platform health service", () => {
       checkDiagnostics: vi.fn().mockResolvedValue({
         ...healthyDiagnostics,
         knowledgeWorker: {
-          ...healthyDiagnostics.knowledgeWorker,
+          ...requiredValue(healthyDiagnostics.knowledgeWorker),
           counts: { pending: 1, completed: 1 },
           oldestPendingActivityAt: "2026-07-19T10:00:00.000Z",
         },
@@ -130,7 +130,7 @@ describe("platform health service", () => {
       checkDiagnostics: vi.fn().mockResolvedValue({
         ...healthyDiagnostics,
         knowledgeWorker: {
-          ...healthyDiagnostics.knowledgeWorker,
+          ...requiredValue(healthyDiagnostics.knowledgeWorker),
           latestFailedAt: "2026-07-19T10:08:00.000Z",
           counts: { completed: 47, failed: 1 },
         },
@@ -140,3 +140,8 @@ describe("platform health service", () => {
     expect(health.knowledgeWorker.status).toBe("failing");
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

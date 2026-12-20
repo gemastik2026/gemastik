@@ -27,7 +27,7 @@ describe("gateStateSchema", () => {
   it("accepts a gate state with a pending consent prompt and validated arguments", () => {
     const parsed = gateStateSchema.parse({
       ...BASE,
-      checklist: { ...BASE.checklist, fieldsComplete: true },
+      checklist: { ...requiredValue(BASE.checklist), fieldsComplete: true },
       pendingPrompt: {
         kind: "consent",
         consentId: crypto.randomUUID(),
@@ -46,7 +46,7 @@ describe("gateStateSchema", () => {
     expect(() =>
       gateStateSchema.parse({
         ...BASE,
-        checklist: { ...BASE.checklist, fieldsComplete: "yes" },
+        checklist: { ...requiredValue(BASE.checklist), fieldsComplete: "yes" },
       }),
     ).toThrow();
   });
@@ -56,3 +56,8 @@ describe("gateStateSchema", () => {
     expect(parsed).toEqual(BASE);
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

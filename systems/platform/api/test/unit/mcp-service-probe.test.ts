@@ -27,7 +27,7 @@ async function startProbeServer(options: ProbeServerOptions = {}) {
   const app = express();
   const sessions = new Map<string, Session>();
   app.use(express.json({ limit: "1mb" }));
-  app.use((request, response, next) => {
+  app.use((_request, response, next) => {
     if (options.unauthorized) {
       response.sendStatus(401);
       return;
