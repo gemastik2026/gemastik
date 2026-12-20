@@ -82,7 +82,15 @@ function verifyPytest(label, files, collection, execution) {
 }
 
 function runSuite(label, files, env = {}) {
-  const args = ["-m", "pytest", "--color=no"];
+  const args = [
+    "-m",
+    "pytest",
+    "--color=no",
+    "-W",
+    "error::RuntimeWarning",
+    "-W",
+    "error::pytest.PytestUnraisableExceptionWarning",
+  ];
   const collect = run("koleksi " + label, PYTHON, [...args, "--collect-only", "-q", ...files], {
     cwd: aiRoot,
     env,
