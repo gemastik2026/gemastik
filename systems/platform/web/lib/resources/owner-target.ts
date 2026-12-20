@@ -19,7 +19,7 @@ export type PlatformOwnerTargetDependencies = {
   loadInstitution: (institutionId: string) => Promise<LoadedInstitution | null>;
 };
 
-export class PlatformOwnerTargetError extends Error {
+class PlatformOwnerTargetError extends Error {
   readonly code: "PLATFORM_OWNER_INVALID" | "PLATFORM_OWNER_INACTIVE";
 
   constructor(code: "PLATFORM_OWNER_INVALID" | "PLATFORM_OWNER_INACTIVE", message: string) {

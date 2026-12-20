@@ -12,8 +12,8 @@ export type NumberedPage<T> = {
   totalPages: number;
 };
 
-export const DEFAULT_PAGE_SIZE = 25;
-export const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 25;
+const MAX_PAGE_SIZE = 100;
 
 export function isNumberedPageQuery(query: NumberedPageQuery | undefined): boolean {
   return Boolean(
@@ -33,7 +33,10 @@ export function parsePageParam(value: string | undefined): number {
 
 export function parsePageWindow(
   query: NumberedPageQuery | undefined,
-  defaults: { pageSize?: number | undefined; maxPageSize?: number | undefined } = {},
+  defaults: {
+    pageSize?: number | undefined;
+    maxPageSize?: number | undefined;
+  } = {},
 ): { page: number; pageSize: number } {
   const pageSize = Math.min(
     positiveInteger(query?.pageSize, defaults.pageSize ?? DEFAULT_PAGE_SIZE),
@@ -45,7 +48,7 @@ export function parsePageWindow(
   };
 }
 
-export function pageCount(totalItems: number, pageSize: number): number {
+function pageCount(totalItems: number, pageSize: number): number {
   return totalItems <= 0 ? 0 : Math.ceil(totalItems / pageSize);
 }
 

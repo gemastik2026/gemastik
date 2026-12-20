@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LightRagClient } from "@/lib/lightrag/client";
+import { headerValue, mockFetch } from "../helpers/http";
 
 const testConfig = () => ({
   baseUrl: "http://127.0.0.1:19621",
@@ -37,15 +38,17 @@ describe("LightRagClient", () => {
   });
 
   it("uses deterministic multipart bytes and signs the exact transmitted body", async () => {
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          apiVersion: "1",
-          documentKey: "b".repeat(64),
-          status: "pending",
-          replayed: false,
-        }),
-        { status: 202, headers: { "content-type": "application/json" } },
+    const fetch = mockFetch(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            apiVersion: "1",
+            documentKey: "b".repeat(64),
+            status: "pending",
+            replayed: false,
+          }),
+          { status: 202, headers: { "content-type": "application/json" } },
+        ),
       ),
     );
     const client = new LightRagClient(testConfig(), fetch);
@@ -61,8 +64,10 @@ describe("LightRagClient", () => {
       new Uint8Array([0x25, 0x50, 0x44, 0x46]),
     );
     const [, init] = requiredValue(fetch.mock.calls[0]);
-    expect(init.body).toBeInstanceOf(Uint8Array);
-    expect(init.headers["X-Gemastik-Signature"]).toMatch(/^v1=[a-f0-9]{64}$/);
+    expect(requiredValue(init).body).toBeInstanceOf(Uint8Array);
+    expect(headerValue(requiredValue(init).headers, "X-Gemastik-Signature")).toMatch(
+      /^v1=[a-f0-9]{64}$/,
+    );
   });
 });
 

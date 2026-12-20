@@ -4,9 +4,10 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import express from "express";
-import type { AddressInfo } from "node:net";
+import { Server } from "node:net";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { AppModule } from "../src/app.module";
 import type { InstitutionClient } from "../src/institution/server";
 import { INSTITUTION_CLIENT } from "../src/mcp/tokens";
@@ -14,6 +15,20 @@ import { INSTITUTION_CLIENT } from "../src/mcp/tokens";
 const TOKEN = "a".repeat(32);
 const NEXT_TOKEN = "b".repeat(32);
 const ORIGIN = "https://allowed.example";
+
+function httpServer(app: INestApplication): Server {
+  const candidate: unknown = app.getHttpServer();
+  if (!(candidate instanceof Server)) throw new Error("Server HTTP tidak tersedia");
+  return candidate;
+}
+
+function portOf(server: Server): number {
+  const address = server.address();
+  if (typeof address !== "object" || address === null) {
+    throw new Error("Alamat server tidak tersedia");
+  }
+  return address.port;
+}
 
 function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
   return {
@@ -58,7 +73,7 @@ async function createRuntime(
     ...overrides,
   };
   for (const [key, value] of Object.entries(env)) {
-    if (value === undefined) delete process.env[key];
+    if (value === undefined) Reflect.deleteProperty(process.env, key);
     else process.env[key] = value;
   }
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -95,19 +110,19 @@ describe("DPMPTSP MCP NestJS runtime", () => {
 
   it("serves health and readiness from the API client", async () => {
     app = await createRuntime(mockClient());
-    expect((await request(app.getHttpServer()).get("/healthz")).body).toEqual({ status: "ok" });
-    expect((await request(app.getHttpServer()).get("/readyz")).body).toEqual({ status: "ready" });
+    expect((await request(httpServer(app)).get("/healthz")).body).toEqual({ status: "ok" });
+    expect((await request(httpServer(app)).get("/readyz")).body).toEqual({ status: "ready" });
 
     await app.close();
     app = await createRuntime(mockClient({ ready: vi.fn().mockResolvedValue(false) }));
-    const unavailable = await request(app.getHttpServer()).get("/readyz");
+    const unavailable = await request(httpServer(app)).get("/readyz");
     expect(unavailable.status).toBe(503);
     expect(unavailable.body).toEqual({ status: "unavailable" });
   });
 
   it("enforces bearer rotation, origin, and session boundaries", async () => {
     app = await createRuntime(mockClient());
-    const server = app.getHttpServer();
+    const server = httpServer(app);
 
     const unauthenticated = await request(server).post("/mcp").send(INITIALIZE);
     expect(unauthenticated.status).toBe(401);
@@ -139,7 +154,7 @@ describe("DPMPTSP MCP NestJS runtime", () => {
 
   it("rate limits each bearer credential", async () => {
     app = await createRuntime(mockClient(), { DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE: "2" });
-    const server = app.getHttpServer();
+    const server = httpServer(app);
     for (let index = 0; index < 2; index += 1) {
       const response = await request(server)
         .post("/mcp")
@@ -161,9 +176,9 @@ describe("DPMPTSP MCP NestJS runtime", () => {
     const client = mockClient();
     app = await createRuntime(client);
     await app.listen(0, "127.0.0.1");
-    const address = app.getHttpServer().address() as AddressInfo;
+    const port = portOf(httpServer(app));
     const transport = new StreamableHTTPClientTransport(
-      new URL(`http://127.0.0.1:${String(address.port)}/mcp`),
+      new URL(`http://127.0.0.1:${String(port)}/mcp`),
       { requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } } },
     );
     const mcpClient = new Client({ name: "dpmptsp-runtime", version: "1.0.0" });
@@ -176,7 +191,8 @@ describe("DPMPTSP MCP NestJS runtime", () => {
         arguments: {},
       });
       expect(result.isError).not.toBe(true);
-      expect((result.structuredContent as { data: unknown[] }).data).toHaveLength(3);
+      const structured = z.object({ data: z.array(z.unknown()) }).parse(result.structuredContent);
+      expect(structured.data).toHaveLength(3);
     } finally {
       await mcpClient.close();
     }

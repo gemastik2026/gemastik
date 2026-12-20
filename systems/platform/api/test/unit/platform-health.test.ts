@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { DataSource } from "typeorm";
+import { instantiate } from "../helpers/runtime";
 import { PlatformHealthController } from "../../src/health/platform-health.controller";
 import type { UserActor } from "../../src/common/actor";
 
@@ -59,7 +59,7 @@ function controller() {
       return [];
     }),
   );
-  return new PlatformHealthController({ query } as unknown as DataSource);
+  return instantiate(PlatformHealthController, [{ query }]);
 }
 
 describe("platform health metrics", () => {

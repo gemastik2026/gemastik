@@ -23,8 +23,6 @@ export const JENIS_KEBERATAN = [
   "Penyampaian informasi yang melebihi waktu yang diatur",
 ] as const;
 
-export type JenisKeberatan = (typeof JENIS_KEBERATAN)[number];
-
 @Entity({ name: "keberatan_informasi", schema: "ppid" })
 export class ObjectionEntity {
   @PrimaryGeneratedColumn()

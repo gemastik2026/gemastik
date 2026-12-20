@@ -1,10 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { z } from "zod";
 
 import { createPpidServer } from "./server.js";
 
@@ -13,10 +14,19 @@ import {
   lookupStatusEnvelopeSchema,
   reconcileEnvelopeSchema,
   validateEnvelopeSchema,
+  type PpidToolEnvelope,
 } from "./contracts.js";
 
 const directories: string[] = [];
 const closeables: Array<{ close(): Promise<void> }> = [];
+
+function listeningPort(server: Server): string {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Server tidak memiliki port");
+  }
+  return String(address.port);
+}
 
 async function startAdapter() {
   const directory = await mkdtemp(path.join(tmpdir(), "ppid-adapter-v2-"));
@@ -27,8 +37,7 @@ async function startAdapter() {
   });
   const httpServer = await adapter.listen(0);
   closeables.push(adapter);
-  const { port } = httpServer.address() as AddressInfo;
-  return { adapter, port };
+  return { adapter, port: listeningPort(httpServer) };
 }
 
 afterEach(async () => {
@@ -36,9 +45,34 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
 
-function envelopeFromResult(result: unknown) {
-  const content = (result as { content: Array<{ text: string }> }).content;
-  return JSON.parse(content[0].text);
+const toolResultSchema = z.object({
+  content: z.array(z.object({ text: z.string() })),
+});
+
+function envelopeFromResult(result: unknown): unknown {
+  const content = toolResultSchema.parse(result).content;
+  const first = content[0];
+  if (!first) throw new Error("Konten hasil kosong");
+  return z.unknown().parse(JSON.parse(first.text));
+}
+
+function requireOk<T>(envelope: PpidToolEnvelope<T>): T {
+  if (!envelope.ok) throw new Error("Envelope bukan ok");
+  return envelope.data;
+}
+
+function requireError<T>(envelope: PpidToolEnvelope<T>): {
+  code: string;
+  message: string;
+  retryable: boolean;
+} {
+  if (envelope.ok) throw new Error("Envelope bukan error");
+  return envelope.error;
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }
 
 const validDraft = {
@@ -120,21 +154,21 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
         name: "ppid.validate_information_request",
         arguments: validDraft,
       });
-      const envelope = envelopeFromResult(result);
-      expect(() => validateEnvelopeSchema.parse(envelope)).not.toThrow();
+      const envelope = validateEnvelopeSchema.parse(envelopeFromResult(result));
       expect(envelope.ok).toBe(true);
-      expect(envelope.data.valid).toBe(true);
-      expect(envelope.data.missing_fields).toEqual([]);
+      const data = requireOk(envelope);
+      expect(data.valid).toBe(true);
+      expect(data.missing_fields).toEqual([]);
 
       const resultMissing = await client.callTool({
         name: "ppid.validate_information_request",
         arguments: draftWithMissing,
       });
-      const envelopeMissing = envelopeFromResult(resultMissing);
-      expect(() => validateEnvelopeSchema.parse(envelopeMissing)).not.toThrow();
+      const envelopeMissing = validateEnvelopeSchema.parse(envelopeFromResult(resultMissing));
       expect(envelopeMissing.ok).toBe(true);
-      expect(envelopeMissing.data.valid).toBe(false);
-      expect(envelopeMissing.data.missing_fields.sort()).toEqual(
+      const missingData = requireOk(envelopeMissing);
+      expect(missingData.valid).toBe(false);
+      expect([...missingData.missing_fields].sort()).toEqual(
         [
           "email",
           "nama_lengkap",
@@ -163,11 +197,11 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
         name: "ppid.create_information_request",
         arguments: { ...validDraft, idempotency_key: idempotencyKey },
       });
-      const envelope = envelopeFromResult(result);
-      expect(() => createEnvelopeSchema.parse(envelope)).not.toThrow();
+      const envelope = createEnvelopeSchema.parse(envelopeFromResult(result));
       expect(envelope.ok).toBe(true);
-      expect(envelope.data.status).toBe("submitted");
-      expect(envelope.data.ticket_number).toMatch(/^PPID-/);
+      const data = requireOk(envelope);
+      expect(data.status).toBe("submitted");
+      expect(data.ticket_number).toMatch(/^PPID-/);
     } finally {
       await client.close();
     }
@@ -182,22 +216,30 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
       await client.connect(transport);
 
       const idempotencyKey = "b0b1c098-2b7b-4ddc-88d3-1a06a581fa2b";
-      const first = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.create_information_request",
-          arguments: { ...validDraft, idempotency_key: idempotencyKey },
-        }),
+      const first = requireOk(
+        createEnvelopeSchema.parse(
+          envelopeFromResult(
+            await client.callTool({
+              name: "ppid.create_information_request",
+              arguments: { ...validDraft, idempotency_key: idempotencyKey },
+            }),
+          ),
+        ),
       );
-      expect(first.data.status).toBe("submitted");
+      expect(first.status).toBe("submitted");
 
-      const second = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.create_information_request",
-          arguments: { ...validDraft, idempotency_key: idempotencyKey },
-        }),
+      const second = requireOk(
+        createEnvelopeSchema.parse(
+          envelopeFromResult(
+            await client.callTool({
+              name: "ppid.create_information_request",
+              arguments: { ...validDraft, idempotency_key: idempotencyKey },
+            }),
+          ),
+        ),
       );
-      expect(second.data.status).toBe("duplicate");
-      expect(second.data.ticket_number).toBe(first.data.ticket_number);
+      expect(second.status).toBe("duplicate");
+      expect(second.ticket_number).toBe(first.ticket_number);
     } finally {
       await client.close();
     }
@@ -225,9 +267,10 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
           idempotency_key: idempotencyKey,
         },
       });
-      const envelope = envelopeFromResult(conflict);
+      const envelope = createEnvelopeSchema.parse(envelopeFromResult(conflict));
       expect(envelope.ok).toBe(false);
-      expect(envelope.error.code).toBe("IDEMPOTENCY_CONFLICT");
+      const error = requireError(envelope);
+      expect(error.code).toBe("IDEMPOTENCY_CONFLICT");
     } finally {
       await client.close();
     }
@@ -242,37 +285,44 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
       await client.connect(transport);
 
       const idempotencyKey = "d0d1e098-2b7b-4ddc-88d3-1a06a581fa2d";
-      const createResult = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.create_information_request",
-          arguments: { ...validDraft, idempotency_key: idempotencyKey },
-        }),
+      const createResult = requireOk(
+        createEnvelopeSchema.parse(
+          envelopeFromResult(
+            await client.callTool({
+              name: "ppid.create_information_request",
+              arguments: { ...validDraft, idempotency_key: idempotencyKey },
+            }),
+          ),
+        ),
       );
-      const ticketNumber = createResult.data.ticket_number;
+      const ticketNumber = createResult.ticket_number;
 
       const lookupResult = await client.callTool({
         name: "ppid.lookup_status",
         arguments: { ticket_number: ticketNumber },
       });
-      const envelope = envelopeFromResult(lookupResult);
-      expect(() => lookupStatusEnvelopeSchema.parse(envelope)).not.toThrow();
+      const envelope = lookupStatusEnvelopeSchema.parse(envelopeFromResult(lookupResult));
       expect(envelope.ok).toBe(true);
-      expect(envelope.data.page).toBe(1);
-      expect(envelope.data.page_size).toBe(1);
-      expect(envelope.data.total_items).toBe(1);
-      expect(envelope.data.total_pages).toBe(1);
-      expect(envelope.data.items.length).toBe(1);
-      expect(envelope.data.items[0].ticket_number).toBe(ticketNumber);
-      expect(envelope.data.items[0].rincian_informasi).toBe(validDraft.rincian_informasi);
+      const data = requireOk(envelope);
+      expect(data.page).toBe(1);
+      expect(data.page_size).toBe(1);
+      expect(data.total_items).toBe(1);
+      expect(data.total_pages).toBe(1);
+      expect(data.items.length).toBe(1);
+      expect(requiredValue(data.items[0]).ticket_number).toBe(ticketNumber);
+      expect(requiredValue(data.items[0]).rincian_informasi).toBe(validDraft.rincian_informasi);
 
-      const notFound = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.lookup_status",
-          arguments: { ticket_number: "NONEXISTENT" },
-        }),
+      const notFound = lookupStatusEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.lookup_status",
+            arguments: { ticket_number: "NONEXISTENT" },
+          }),
+        ),
       );
       expect(notFound.ok).toBe(true);
-      expect(notFound.data).toMatchObject({
+      const notFoundData = requireOk(notFound);
+      expect(notFoundData).toMatchObject({
         items: [],
         page: 1,
         page_size: 1,
@@ -293,32 +343,39 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
       await client.connect(transport);
 
       const idempotencyKey = "e0e1f098-2b7b-4ddc-88d3-1a06a581fa2e";
-      const createResult = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.create_information_request",
-          arguments: { ...validDraft, idempotency_key: idempotencyKey },
-        }),
+      const createResult = requireOk(
+        createEnvelopeSchema.parse(
+          envelopeFromResult(
+            await client.callTool({
+              name: "ppid.create_information_request",
+              arguments: { ...validDraft, idempotency_key: idempotencyKey },
+            }),
+          ),
+        ),
       );
-      const ticketNumber = createResult.data.ticket_number;
+      const ticketNumber = createResult.ticket_number;
 
       const reconcileResult = await client.callTool({
         name: "ppid.reconcile_information_request",
         arguments: { ticket_number: ticketNumber },
       });
-      const envelope = envelopeFromResult(reconcileResult);
-      expect(() => reconcileEnvelopeSchema.parse(envelope)).not.toThrow();
+      const envelope = reconcileEnvelopeSchema.parse(envelopeFromResult(reconcileResult));
       expect(envelope.ok).toBe(true);
-      expect(Array.isArray(envelope.data)).toBe(true);
-      expect(envelope.data[0].ticket_number).toBe(ticketNumber);
+      const data = requireOk(envelope);
+      expect(Array.isArray(data)).toBe(true);
+      expect(requiredValue(data[0]).ticket_number).toBe(ticketNumber);
 
-      const notFound = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.reconcile_information_request",
-          arguments: { ticket_number: "NONEXISTENT" },
-        }),
+      const notFound = reconcileEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.reconcile_information_request",
+            arguments: { ticket_number: "NONEXISTENT" },
+          }),
+        ),
       );
       expect(notFound.ok).toBe(true);
-      expect(notFound.data).toEqual([]);
+      const notFoundData = requireOk(notFound);
+      expect(notFoundData).toEqual([]);
     } finally {
       await client.close();
     }
@@ -333,37 +390,39 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
       await client.connect(transport);
 
       const idempotencyKey = "f0f1a098-2b7b-4ddc-88d3-1a06a581fa2f";
-      const createEnv = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.create_information_request",
-          arguments: { ...validDraft, idempotency_key: idempotencyKey },
-        }),
+      const createEnv = createEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.create_information_request",
+            arguments: { ...validDraft, idempotency_key: idempotencyKey },
+          }),
+        ),
       );
-      expect(() => createEnvelopeSchema.parse(createEnv)).not.toThrow();
-
-      const validateEnv = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.validate_information_request",
-          arguments: validDraft,
-        }),
+      const createData = requireOk(createEnv);
+      validateEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.validate_information_request",
+            arguments: validDraft,
+          }),
+        ),
       );
-      expect(() => validateEnvelopeSchema.parse(validateEnv)).not.toThrow();
-
-      const lookupEnv = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.lookup_status",
-          arguments: { ticket_number: createEnv.data.ticket_number },
-        }),
+      lookupStatusEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.lookup_status",
+            arguments: { ticket_number: createData.ticket_number },
+          }),
+        ),
       );
-      expect(() => lookupStatusEnvelopeSchema.parse(lookupEnv)).not.toThrow();
-
-      const reconcileEnv = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.reconcile_information_request",
-          arguments: { ticket_number: createEnv.data.ticket_number },
-        }),
+      reconcileEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.reconcile_information_request",
+            arguments: { ticket_number: createData.ticket_number },
+          }),
+        ),
       );
-      expect(() => reconcileEnvelopeSchema.parse(reconcileEnv)).not.toThrow();
     } finally {
       await client.close();
     }
@@ -398,28 +457,35 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
         arguments: { ...validDraft, idempotency_key: idempotencyKey },
       });
 
-      const createResult = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.create_information_request",
-          arguments: { ...validDraft, idempotency_key: idempotencyKey },
-        }),
+      const createResult = createEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.create_information_request",
+            arguments: { ...validDraft, idempotency_key: idempotencyKey },
+          }),
+        ),
       );
       expect(JSON.stringify(createResult)).not.toContain("nik");
       expect(JSON.stringify(createResult)).not.toContain("1234567890123456");
+      const createData = requireOk(createResult);
 
-      const lookupResult = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.lookup_status",
-          arguments: { ticket_number: createResult.data.ticket_number },
-        }),
+      const lookupResult = lookupStatusEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.lookup_status",
+            arguments: { ticket_number: createData.ticket_number },
+          }),
+        ),
       );
       expect(JSON.stringify(lookupResult)).not.toContain("nik");
 
-      const reconcileResult = envelopeFromResult(
-        await client.callTool({
-          name: "ppid.reconcile_information_request",
-          arguments: { ticket_number: createResult.data.ticket_number },
-        }),
+      const reconcileResult = reconcileEnvelopeSchema.parse(
+        envelopeFromResult(
+          await client.callTool({
+            name: "ppid.reconcile_information_request",
+            arguments: { ticket_number: createData.ticket_number },
+          }),
+        ),
       );
       expect(JSON.stringify(reconcileResult)).not.toContain("nik");
     } finally {

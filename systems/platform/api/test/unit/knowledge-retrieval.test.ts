@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { instantiate, requiredValue, stringsOf } from "../helpers/runtime";
 import { KnowledgeRetrievalService } from "../../src/knowledge/knowledge-retrieval.service";
 import type { KnowledgeSpaceDescriptor } from "../../src/knowledge/knowledge-access.service";
 
@@ -74,7 +75,7 @@ function fakeDataSource() {
         ];
       }
       if (sql.includes("release_knowledge_read_leases")) {
-        released.push(...((params?.[0] as string[] | undefined) ?? []));
+        released.push(...stringsOf(params?.[0] ?? []));
         return [];
       }
       return [];
@@ -94,15 +95,15 @@ function service(client: Record<string, unknown>, overrides: Record<string, unkn
   const { dataSource, released } = fakeDataSource();
   return {
     released,
-    retrieval: new KnowledgeRetrievalService(
-      dataSource as never,
-      client as never,
+    retrieval: instantiate(KnowledgeRetrievalService, [
+      dataSource,
+      client,
       {
         authorizedSpaces: vi.fn(() => Promise.resolve([descriptor])),
         authorize: vi.fn((ids: string[]) => Promise.resolve(new Set(ids))),
-      } as never,
-      configService(overrides) as never,
-    ),
+      },
+      configService(overrides),
+    ]),
   };
 }
 
@@ -110,7 +111,7 @@ function claimingClient(documentKey = DOCUMENT_KEY, text = "Jawaban resmi.") {
   return {
     retrieve: vi.fn(() =>
       Promise.resolve({
-        apiVersion: "1" as const,
+        apiVersion: "1",
         chunks: [{ chunkId: "chunk-1", documentKey, text, rank: 0 }],
         dropped: 0,
       }),
@@ -119,7 +120,7 @@ function claimingClient(documentKey = DOCUMENT_KEY, text = "Jawaban resmi.") {
     plan: vi.fn(),
     synthesize: vi.fn(() =>
       Promise.resolve({
-        apiVersion: "1" as const,
+        apiVersion: "1",
         sections: [
           {
             heading: "Jawaban",
@@ -145,18 +146,18 @@ describe("KnowledgeRetrievalService adaptive path", () => {
 
     expect(result.status).toBe("answered");
     expect(result.sections[0]?.claims[0]?.text).toBe("Jawaban berdasarkan bukti.");
-    expect(result.citations).toEqual([
-      expect.objectContaining({
-        sourceId: SOURCE_ID,
-        referenceId: "1",
-        title: "Dokumen Resmi",
-        location: expect.objectContaining({
-          revisionId: REVISION_ID,
-          documentKey: DOCUMENT_KEY,
-          type: "url",
-        }),
-      }),
-    ]);
+    expect(result.citations).toHaveLength(1);
+    const citation = requiredValue(result.citations[0]);
+    expect(citation).toMatchObject({
+      sourceId: SOURCE_ID,
+      referenceId: "1",
+      title: "Dokumen Resmi",
+    });
+    expect(citation.location).toMatchObject({
+      revisionId: REVISION_ID,
+      documentKey: DOCUMENT_KEY,
+      type: "url",
+    });
     expect(result.diagnostics.mode).toBe("federated_multihop");
     expect(result.diagnostics.extractiveFallback).toBe(false);
     expect(released).toEqual(["30000000-0000-4000-8000-000000000001"]);
@@ -185,7 +186,7 @@ describe("KnowledgeRetrievalService adaptive path", () => {
       ...claimingClient(),
       retrieve: vi.fn(() =>
         Promise.resolve({
-          apiVersion: "1" as const,
+          apiVersion: "1",
           chunks: [],
           dropped: 0,
         }),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createLogger } from "../../src/core/log.js";
 
 describe("createLogger", () => {
@@ -42,7 +43,9 @@ describe("createLogger", () => {
     try {
       logger({ event: "started" });
       expect(logs.length).toBe(1);
-      const parsed = JSON.parse(requiredValue(logs[0]));
+      const parsed = z
+        .object({ event: z.string(), _logged: z.string() })
+        .parse(JSON.parse(requiredValue(logs[0])));
       expect(parsed.event).toBe("started");
       expect(parsed._logged).toBeDefined();
       expect(new Date(parsed._logged).getTime()).toBeGreaterThan(0);

@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { SERVICE_CATALOG } from "../../api/src/integration/catalog.js";
 import {
   DUKCAPIL_CONFIG,
@@ -13,6 +14,11 @@ import {
   statusSkillUri,
   type InstitutionService,
 } from "../src/institution/skill.js";
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
 
 function mockClient(): InstitutionClient {
   return {
@@ -69,9 +75,9 @@ describe("Dukcapil service skills", () => {
   it("keeps field labels, values, and document policy equal to the API catalogue", () => {
     const skills = buildInstitutionSkills(DUKCAPIL_CONFIG);
     for (const service of SERVICE_CATALOG) {
-      const configured = DUKCAPIL_CONFIG.services.find(
-        (candidate) => candidate.code === service.code,
-      ) as InstitutionService;
+      const configured: InstitutionService = requiredValue(
+        DUKCAPIL_CONFIG.services.find((candidate) => candidate.code === service.code),
+      );
       expect(configured.fields.map((field) => field.key)).toEqual(
         service.fields.map((field) => field.key),
       );
@@ -110,7 +116,7 @@ describe("Dukcapil service skills", () => {
       expect(byName.get("dukcapil.validate_e_ktp")?._meta?.["gov.gemastik/skillUri"]).toBe(
         serviceSkillUri(
           DUKCAPIL_CONFIG,
-          DUKCAPIL_CONFIG.services.find((service) => service.code === "e_ktp")!,
+          requiredValue(DUKCAPIL_CONFIG.services.find((service) => service.code === "e_ktp")),
         ),
       );
       expect(byName.get("dukcapil.submit_e_ktp")?._meta?.["gov.gemastik/skillUri"]).toBe(
@@ -135,26 +141,19 @@ describe("Dukcapil service skills", () => {
   it("serves the same KTP guide through skills/get, resources, and the catalogue", async () => {
     const { client, server } = await connected();
     try {
-      const request = client.request.bind(client) as unknown as (
-        request: unknown,
-        schema: unknown,
-      ) => Promise<{
-        skills: Array<{ uri: string; name: string; digest: string }>;
-      }>;
-      const z = await import("zod");
-      const page = await request(
+      const page = await client.request(
         { method: "skills/list", params: {} },
         z.object({
           skills: z.array(z.object({ uri: z.string(), name: z.string(), digest: z.string() })),
         }),
       );
-      const ktp = page.skills.find(
-        (skill) => skill.uri === "skill://dukcapil/ktp-elektronik/SKILL.md",
+      const ktp = requiredValue(
+        page.skills.find((skill) => skill.uri === "skill://dukcapil/ktp-elektronik/SKILL.md"),
       );
-      expect(ktp?.name).toBe("KTP Elektronik");
-      expect(ktp?.digest).toMatch(/^[0-9a-f]{64}$/);
-      const contents = await client.readResource({ uri: ktp!.uri });
-      const text = (contents.contents[0] as { text?: string | undefined }).text ?? "";
+      expect(ktp.name).toBe("KTP Elektronik");
+      expect(ktp.digest).toMatch(/^[0-9a-f]{64}$/);
+      const contents = await client.readResource({ uri: ktp.uri });
+      const text = z.object({ text: z.string() }).parse(requiredValue(contents.contents[0])).text;
       expect(text).toContain("KTP saya hilang");
       expect(text).toContain("tool persiapan pengajuan yang disediakan platform");
       expect(text).toContain("Jangan memanggil tool pengiriman MCP secara langsung");
@@ -162,9 +161,9 @@ describe("Dukcapil service skills", () => {
       const reference = await client.readResource({
         uri: "skill://dukcapil/ktp-elektronik/references/ktp-elektronik.md",
       });
-      expect((reference.contents[0] as { text?: string | undefined }).text).toContain(
-        "Panduan pilihan",
-      );
+      expect(
+        z.object({ text: z.string() }).parse(requiredValue(reference.contents[0])).text,
+      ).toContain("Panduan pilihan");
     } finally {
       await client.close();
       await server.close();

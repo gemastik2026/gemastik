@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { OpenAIChatCompletionsModel, setTracingDisabled, withTrace } from "@openai/agents";
 import { describe, expect, it, vi } from "vitest";
 import { GENERATION_MODEL } from "@/lib/ai/types";
+import { parseJsonValue } from "../helpers/http";
 
 const image = "data:image/png;base64,AAAA";
 setTracingDisabled(true);
@@ -13,9 +14,9 @@ describe("Gov-Agent vision provider boundary", () => {
       apiKey: "ollama",
       dangerouslyAllowBrowser: true,
       baseURL: "http://127.0.0.1:21434/v1",
-      fetch: vi.fn((_input, init) =>
+      fetch: vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
         Promise.resolve().then(() => {
-          requestBody.value = parseRecord(JSON.parse(String(init?.body)));
+          requestBody.value = parseRecord(parseJsonValue(init?.body));
           return new Response(
             JSON.stringify({
               id: "vision-test",

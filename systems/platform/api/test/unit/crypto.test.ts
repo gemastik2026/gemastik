@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { decryptAttachmentObject, encryptAttachmentObject } from "../../src/attachments/crypto";
+import {
+  decryptAttachmentObject,
+  encryptAttachmentObject,
+  type AttachmentAad,
+} from "../../src/attachments/crypto";
 
 const key = Buffer.alloc(32, 7);
-const aad = {
+const aad: AttachmentAad = {
   conversationId: "11111111-1111-4111-8111-111111111111",
   attachmentId: "22222222-2222-4222-8222-222222222222",
-  purpose: "original" as const,
+  purpose: "original",
 };
 
 describe("attachment encryption", () => {

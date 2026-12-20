@@ -13,7 +13,7 @@
     "incremental": false,
     "resolveJsonModule": true,
     "moduleResolution": "bundler",
-    "types": ["node"]
+    "types": ["node", "multer"]
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"],
   "exclude": ["node_modules", "dist"],

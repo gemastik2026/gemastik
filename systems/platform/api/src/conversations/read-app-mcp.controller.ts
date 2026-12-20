@@ -10,7 +10,7 @@ import { Public } from "../auth/decorators";
 import { hmacBinding, readCookie } from "./binding";
 import { McpAppSessionService, type ReadAppState } from "./agent/mcp-app-session.service";
 
-export const READ_APP_RESOURCE_MIME = "text/html;profile=mcp-app";
+const READ_APP_RESOURCE_MIME = "text/html;profile=mcp-app";
 const APP_VISIBILITY_META = { ui: { visibility: ["app"] } } as const;
 
 const stateInputSchema = z
@@ -32,7 +32,12 @@ export function createReadAppMcpServer(input: {
 }): McpServer {
   const server = new McpServer(
     { name: "gov-agent-read-app-adapter", version: "1.0.0" },
-    { capabilities: { tools: { listChanged: false }, resources: { listChanged: false } } },
+    {
+      capabilities: {
+        tools: { listChanged: false },
+        resources: { listChanged: false },
+      },
+    },
   );
 
   server.registerTool(
@@ -42,7 +47,11 @@ export function createReadAppMcpServer(input: {
       description: "Baca status untuk sesi warga ini. Hanya untuk aplikasi.",
       inputSchema: stateInputSchema,
       outputSchema: z.object({ state: z.record(z.string(), z.unknown()) }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
       _meta: APP_VISIBILITY_META,
     },
     async (args) => {
@@ -74,7 +83,13 @@ export function createReadAppMcpServer(input: {
         openerTool: input.openerTool,
       });
       return {
-        contents: [{ uri: resource.uri, mimeType: READ_APP_RESOURCE_MIME, text: resource.html }],
+        contents: [
+          {
+            uri: resource.uri,
+            mimeType: READ_APP_RESOURCE_MIME,
+            text: resource.html,
+          },
+        ],
       };
     },
   );
@@ -105,7 +120,11 @@ export class ReadAppMcpController {
     const conversationId = value(requiredValue(request.params["conversationId"]));
     const openerTool = value(requiredValue(request.params["openerTool"]));
     const bindingHash = this.binding(request);
-    const description = await this.app.describe({ conversationId, bindingHash, openerTool });
+    const description = await this.app.describe({
+      conversationId,
+      bindingHash,
+      openerTool,
+    });
     const server = createReadAppMcpServer({
       app: this.app,
       conversationId,

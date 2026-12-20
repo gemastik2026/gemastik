@@ -7,7 +7,7 @@ import { AppError } from "../common/errors";
 import { effectivePage, numberedPage, numberedPageOffset } from "../common/pagination";
 import { StorageService } from "../storage/storage.service";
 import { exportSkillPackage } from "./exporter";
-import { rootChecksum, sha256 } from "./checksum";
+import { sha256 } from "./checksum";
 import {
   createManualOpenAiYaml,
   createSkillMarkdownFromProjection,
@@ -27,7 +27,7 @@ import type {
   SkillValidationResult,
 } from "./types";
 
-export const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
+const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
 
 export type SkillScope = {
   actorId: string;
@@ -338,7 +338,11 @@ export class SkillsService {
   private async loadEditorState(row: SkillRow): Promise<SkillEditorState> {
     let files: SkillEditorState["files"] = [];
     let source: SkillPackageSource = "manual";
-    let validation: SkillValidationResult = { status: "valid", errors: [], warnings: [] };
+    let validation: SkillValidationResult = {
+      status: "valid",
+      errors: [],
+      warnings: [],
+    };
 
     if (row.package_id && row.package_revision_id) {
       const revisions = await this.dataSource.query<RevisionRow[]>(
@@ -437,7 +441,11 @@ export class SkillsService {
       };
     }
     if (!ownerInstitutionId) {
-      return { ownerScope: "platform", institutionId: null, institutionSlug: null };
+      return {
+        ownerScope: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      };
     }
     const rows = await this.dataSource.query<
       Array<{ id: string; slug: string; status: "active" | "inactive" }>
@@ -549,7 +557,10 @@ export class SkillsService {
 
     const skillFile = validated.package.files.find((file) => file.path === "SKILL.md");
     if (!skillFile) {
-      return { status: "validation", message: "Paket wajib memiliki SKILL.md." };
+      return {
+        status: "validation",
+        message: "Paket wajib memiliki SKILL.md.",
+      };
     }
     let projection: ReturnType<typeof projectSkillMarkdown>;
     try {
@@ -649,13 +660,19 @@ export class SkillsService {
       }
       const message = error instanceof Error ? error.message : "";
       if (message.includes("EDIT_CONFLICT") || message.includes("40001")) {
-        return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+        return {
+          status: "conflict",
+          message: "Skill telah diubah oleh pengguna lain.",
+        };
       }
       if (message.includes("SKILL_NOT_FOUND")) {
         return { status: "unavailable", message: "Skill tidak ditemukan." };
       }
       if (message.includes("MANAGEMENT_OWNER_UNAUTHORIZED")) {
-        return { status: "unavailable", message: "Skill tidak dapat disimpan." };
+        return {
+          status: "unavailable",
+          message: "Skill tidak dapat disimpan.",
+        };
       }
       return { status: "unavailable", message: "Layanan tidak tersedia." };
     }
@@ -783,7 +800,11 @@ export class SkillsService {
       if (!bytes) throw new AppError(404, "SKILL_FILE_NOT_FOUND");
       return Promise.resolve(bytes);
     });
-    return { bytes: result.bytes, filename: result.filename, contentType: result.contentType };
+    return {
+      bytes: result.bytes,
+      filename: result.filename,
+      contentType: result.contentType,
+    };
   }
 
   async readFile(scope: SkillScope, skillId: string, fileId: string) {
@@ -859,8 +880,6 @@ export class SkillsService {
     return new AppError(500, "SKILL_OPERATION_FAILED");
   }
 }
-
-export { rootChecksum };
 
 function requiredValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");

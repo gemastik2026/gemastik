@@ -58,7 +58,7 @@ function containsUnnegatedTerm(purposeTokens: string[], term: string): boolean {
   return false;
 }
 
-export function informationRequestTorCategories(purpose: string): string[] {
+function informationRequestTorCategories(purpose: string): string[] {
   const purposeTokens = tokens(purpose);
   const categories: string[] = [];
   for (const [category, terms] of PURPOSE_RULES) {

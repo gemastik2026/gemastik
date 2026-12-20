@@ -1,55 +1,81 @@
 import { describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
+import { z } from "zod";
 import { createPpidMcpServer } from "../../src/ppid/server.js";
-import type { PpidClient } from "../../src/ppid/client.js";
+import { PpidClient } from "../../src/ppid/client.js";
 import { PpidError } from "../../src/ppid/errors.js";
 import { createHash } from "node:crypto";
 
-function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
+function mockClient() {
+  const client = new PpidClient({ baseUrl: "http://localhost:8000", token: "test-token" });
+  const ready = vi.spyOn(client, "ready").mockResolvedValue(true);
+  const validate = vi
+    .spyOn(client, "validate")
+    .mockResolvedValue({ valid: true, missing_fields: [] });
+  const validateObjection = vi
+    .spyOn(client, "validateObjection")
+    .mockResolvedValue({ valid: true, missing_fields: [] });
+  const create = vi
+    .spyOn(client, "create")
+    .mockResolvedValue({ status: "submitted", ticket_number: "PPID-001" });
+  const createWithDocuments = vi
+    .spyOn(client, "createWithDocuments")
+    .mockResolvedValue({ status: "submitted", ticket_number: "PPID-001" });
+  const createObjection = vi
+    .spyOn(client, "createObjection")
+    .mockResolvedValue({ status: "submitted", ticket_number: "001/KBR/VII/2026" });
+  const createObjectionWithDocuments = vi
+    .spyOn(client, "createObjectionWithDocuments")
+    .mockResolvedValue({ status: "submitted", ticket_number: "001/KBR/VII/2026" });
+  const lookup = vi.spyOn(client, "lookup").mockResolvedValue({
+    items: [
+      {
+        record_type: "information_request",
+        ticket_number: "PPID-001",
+        parent_ticket_number: null,
+        rincian_informasi: "Data anggaran",
+        objection_type: null,
+        objection_reason: null,
+        status: "submitted",
+        created_at: "2024-01-01T00:00:00Z",
+        first_responded_at: null,
+        processed_at: null,
+        admin_response: null,
+        rejection_reason: null,
+      },
+    ],
+    server_now: "2024-01-01T00:10:00Z",
+    page: 1,
+    page_size: 1,
+    total_items: 1,
+    total_pages: 1,
+  });
+  const reconcile = vi.spyOn(client, "reconcile").mockResolvedValue([]);
   return {
-    validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
-    validateObjection: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
-    create: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
-    createWithDocuments: vi
-      .fn()
-      .mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
-    createObjection: vi
-      .fn()
-      .mockResolvedValue({ status: "submitted" as const, ticket_number: "001/KBR/VII/2026" }),
-    lookup: vi.fn().mockResolvedValue({
-      items: [
-        {
-          record_type: "information_request",
-          ticket_number: "PPID-001",
-          parent_ticket_number: null,
-          rincian_informasi: "Data anggaran",
-          objection_type: null,
-          objection_reason: null,
-          status: "submitted",
-          created_at: "2024-01-01T00:00:00Z",
-          first_responded_at: null,
-          processed_at: null,
-          admin_response: null,
-          rejection_reason: null,
-        },
-      ],
-      server_now: "2024-01-01T00:10:00Z",
-      page: 1,
-      page_size: 1,
-      total_items: 1,
-      total_pages: 1,
-    }),
-    reconcile: vi.fn().mockResolvedValue([]),
-    ready: vi.fn().mockResolvedValue(true),
-    ...overrides,
-  } as unknown as PpidClient;
+    client,
+    ready,
+    validate,
+    validateObjection,
+    create,
+    createWithDocuments,
+    createObjection,
+    createObjectionWithDocuments,
+    lookup,
+    reconcile,
+  };
+}
+
+function firstCall<Args extends readonly unknown[]>(calls: readonly Args[]): Args {
+  const call = calls[0];
+  if (!call) throw new Error("Panggilan tidak tersedia");
+  return call;
 }
 
 describe("createPpidMcpServer", () => {
   it("creates a server with nine PPID tools including three app openers", async () => {
-    const client = mockClient();
-    const server = createPpidMcpServer(client);
+    const mocked = mockClient();
+    const server = createPpidMcpServer(mocked.client);
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
@@ -100,7 +126,7 @@ describe("createPpidMcpServer", () => {
     { name: "ppid.get_service_statistics", args: {} },
     { name: "ppid.open_public_information", args: {} },
   ])("rejects the retired tool $name", async ({ name, args }) => {
-    const server = createPpidMcpServer(mockClient());
+    const server = createPpidMcpServer(mockClient().client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcp = new Client({ name: "ppid-retired-tool-test", version: "1.0.0" });
     try {
@@ -114,8 +140,8 @@ describe("createPpidMcpServer", () => {
   });
 
   it("returns a paginated safe page for NIK status lookups", async () => {
-    const client = mockClient();
-    const server = createPpidMcpServer(client);
+    const mocked = mockClient();
+    const server = createPpidMcpServer(mocked.client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     try {
@@ -125,15 +151,17 @@ describe("createPpidMcpServer", () => {
         name: "ppid.lookup_status",
         arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
-      const envelope = result.structuredContent as {
-        data: {
-          items: Array<Record<string, unknown>>;
-          page: number;
-          page_size: number;
-          total_items: number;
-          total_pages: number;
-        };
-      };
+      const envelope = z
+        .object({
+          data: z.object({
+            items: z.array(z.record(z.string(), z.unknown())),
+            page: z.number(),
+            page_size: z.number(),
+            total_items: z.number(),
+            total_pages: z.number(),
+          }),
+        })
+        .parse(result.structuredContent);
       expect(envelope.data).toMatchObject({
         page: 1,
         page_size: 1,
@@ -142,10 +170,10 @@ describe("createPpidMcpServer", () => {
       });
       expect(envelope.data.items).toHaveLength(1);
       expect(envelope.data.items[0]).not.toHaveProperty("nik");
-      expect(client.lookup).toHaveBeenCalledWith(
-        { nik: "1234567890123456", page: 2, page_size: 5 },
-        expect.any(AbortSignal) as unknown,
-      );
+      expect(mocked.lookup).toHaveBeenCalledTimes(1);
+      const [lookupInput, lookupSignal] = firstCall(mocked.lookup.mock.calls);
+      expect(lookupInput).toEqual({ nik: "1234567890123456", page: 2, page_size: 5 });
+      expect(lookupSignal).toBeInstanceOf(AbortSignal);
     } finally {
       await mcpClient.close();
       await server.close();
@@ -153,8 +181,8 @@ describe("createPpidMcpServer", () => {
   });
 
   it("create_information_request input schema accepts required fields", async () => {
-    const client = mockClient();
-    const server = createPpidMcpServer(client);
+    const mocked = mockClient();
+    const server = createPpidMcpServer(mocked.client);
     const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -185,19 +213,19 @@ describe("createPpidMcpServer", () => {
         },
       });
       expect(result).toBeDefined();
-      expect(client.createWithDocuments).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ktp: expect.objectContaining({
-            filename: "ktp.pdf",
-            mime_type: "application/pdf",
-          }),
-        }),
-        expect.any(AbortSignal) as unknown,
-      );
-      expect(client.validate).toHaveBeenCalledWith(
-        expect.objectContaining({ nik: "1234567890123456" }),
-        expect.any(AbortSignal) as unknown,
-      );
+      expect(mocked.createWithDocuments).toHaveBeenCalledTimes(1);
+      const [createInput, createSignal] = firstCall(mocked.createWithDocuments.mock.calls);
+      expect(createInput).toMatchObject({
+        ktp: {
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
+      });
+      expect(createSignal).toBeInstanceOf(AbortSignal);
+      expect(mocked.validate).toHaveBeenCalledTimes(1);
+      const [validateInput, validateSignal] = firstCall(mocked.validate.mock.calls);
+      expect(validateInput).toMatchObject({ nik: "1234567890123456" });
+      expect(validateSignal).toBeInstanceOf(AbortSignal);
     } finally {
       await mcpClient.close();
       await server.close();
@@ -205,8 +233,8 @@ describe("createPpidMcpServer", () => {
   });
 
   it("validates partial information drafts in MCP before the draft is complete", async () => {
-    const client = mockClient();
-    const server = createPpidMcpServer(client);
+    const mocked = mockClient();
+    const server = createPpidMcpServer(mocked.client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     try {
@@ -216,12 +244,14 @@ describe("createPpidMcpServer", () => {
         name: "ppid.validate_information_request",
         arguments: { nama_lengkap: "Budi Santoso" },
       });
-      const envelope = result.structuredContent as {
-        data: { valid: boolean; missing_fields: string[] };
-      };
+      const envelope = z
+        .object({
+          data: z.object({ valid: z.boolean(), missing_fields: z.array(z.string()) }),
+        })
+        .parse(result.structuredContent);
       expect(envelope.data.valid).toBe(false);
       expect(envelope.data.missing_fields).toContain("nik");
-      expect(client.validate).not.toHaveBeenCalled();
+      expect(mocked.validate).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
@@ -229,14 +259,13 @@ describe("createPpidMcpServer", () => {
   });
 
   it("blocks an invalid information mutation before create", async () => {
-    const client = mockClient({
-      validate: vi.fn().mockResolvedValue({
-        valid: false,
-        missing_fields: ["email"],
-        issues: ["email: Alamat email tidak valid"],
-      }),
+    const mocked = mockClient();
+    mocked.validate.mockResolvedValue({
+      valid: false,
+      missing_fields: ["email"],
+      issues: ["email: Alamat email tidak valid"],
     });
-    const server = createPpidMcpServer(client);
+    const server = createPpidMcpServer(mocked.client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
@@ -266,8 +295,8 @@ describe("createPpidMcpServer", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.validate).toHaveBeenCalledTimes(1);
-      expect(client.createWithDocuments).not.toHaveBeenCalled();
+      expect(mocked.validate).toHaveBeenCalledTimes(1);
+      expect(mocked.createWithDocuments).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
@@ -275,14 +304,13 @@ describe("createPpidMcpServer", () => {
   });
 
   it("runs objection validation before create and blocks invalid mutations", async () => {
-    const client = mockClient({
-      validateObjection: vi.fn().mockResolvedValue({
-        valid: false,
-        missing_fields: ["nomor_permohonan"],
-        issues: ["Permohonan tidak ditemukan"],
-      }),
+    const mocked = mockClient();
+    mocked.validateObjection.mockResolvedValue({
+      valid: false,
+      missing_fields: ["nomor_permohonan"],
+      issues: ["Permohonan tidak ditemukan"],
     });
-    const server = createPpidMcpServer(client);
+    const server = createPpidMcpServer(mocked.client);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
     try {
@@ -303,8 +331,8 @@ describe("createPpidMcpServer", () => {
         },
       });
       expect(result.isError).toBe(true);
-      expect(client.validateObjection).toHaveBeenCalledTimes(1);
-      expect(client.createObjection).not.toHaveBeenCalled();
+      expect(mocked.validateObjection).toHaveBeenCalledTimes(1);
+      expect(mocked.createObjection).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
@@ -331,7 +359,7 @@ describe("error mapping", () => {
   it("maps AUTHENTICATION_FAILED", () => {
     const err = new PpidError("AUTHENTICATION_FAILED", "Auth failed", false);
     const envelope = {
-      success: false as const,
+      success: false,
       error: { code: err.code, message: err.message, retryable: err.retryable },
     };
     expect(envelope.success).toBe(false);

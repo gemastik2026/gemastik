@@ -28,7 +28,7 @@ type AttachmentRow = {
   expires_at: Date;
 };
 
-export type ParsedAttachmentPageImage = {
+type ParsedAttachmentPageImage = {
   pageNumber: number;
   objectRef: string;
   iv: string;

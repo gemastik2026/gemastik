@@ -9,8 +9,3 @@ export class LoginDto {
   @Length(1, 72)
   password!: string;
 }
-
-export class AdminReadDto {
-  id!: string;
-  username!: string;
-}

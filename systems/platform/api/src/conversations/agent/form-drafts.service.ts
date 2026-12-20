@@ -354,7 +354,11 @@ export class FormDraftsService {
   }> {
     const rows = skillId
       ? await this.dataSource.query<
-          Array<{ forms_enabled: boolean; ai_enabled: boolean; mcp_apps_enabled: boolean }>
+          Array<{
+            forms_enabled: boolean;
+            ai_enabled: boolean;
+            mcp_apps_enabled: boolean;
+          }>
         >(
           `select forms_enabled, ai_enabled, mcp_apps_enabled
              from public.agent_service_form_settings where skill_id = $1`,
@@ -542,9 +546,13 @@ export class FormDraftsService {
     changes: FormChangeInput[],
   ): { fieldKey: string; value: unknown }[] {
     return changes.map((change) => {
-      const parsed = this.validateField(definition, change, { checkAiWritable: false });
+      const parsed = this.validateField(definition, change, {
+        checkAiWritable: false,
+      });
       if (!parsed.ok) {
-        throw new AppError(400, parsed.rejected.code, { fieldKey: parsed.rejected.fieldKey });
+        throw new AppError(400, parsed.rejected.code, {
+          fieldKey: parsed.rejected.fieldKey,
+        });
       }
       return parsed.change;
     });
@@ -557,7 +565,9 @@ export class FormDraftsService {
     const allowed = new Set(definition.documents.map((document) => document.fieldKey));
     return documents.map((document) => {
       if (!allowed.has(document.fieldKey)) {
-        throw new AppError(400, "FORM_DOCUMENT_UNKNOWN", { fieldKey: document.fieldKey });
+        throw new AppError(400, "FORM_DOCUMENT_UNKNOWN", {
+          fieldKey: document.fieldKey,
+        });
       }
       return document;
     });
@@ -621,7 +631,9 @@ export class FormDraftsService {
     }
     if (draft.frozen_at !== null) throw new AppError(409, "FORM_DRAFT_FROZEN");
     if (draft.revision !== input.baseRevision) {
-      throw new AppError(409, "FORM_DRAFT_REVISION_CONFLICT", { revision: draft.revision });
+      throw new AppError(409, "FORM_DRAFT_REVISION_CONFLICT", {
+        revision: draft.revision,
+      });
     }
     const context = await this.context(input.conversationId, input.bindingHash);
     if (!context.transaction) throw new AppError(404, "FORM_NOT_AVAILABLE");
@@ -661,7 +673,9 @@ export class FormDraftsService {
     const valid: Array<{ fieldKey: string; value: unknown }> = [];
     const rejected: RejectedChange[] = [];
     for (const change of input.changes) {
-      const parsed = this.validateField(definition, change, { checkAiWritable: true });
+      const parsed = this.validateField(definition, change, {
+        checkAiWritable: true,
+      });
       if (parsed.ok) valid.push(parsed.change);
       else rejected.push(parsed.rejected);
     }
@@ -718,22 +732,37 @@ export class FormDraftsService {
       const value = values[field.path];
       const empty = value === null || value === undefined || value === "";
       if (field.required && empty) {
-        issues.push({ fieldKey: field.path, message: `${field.label} wajib diisi.` });
+        issues.push({
+          fieldKey: field.path,
+          message: `${field.label} wajib diisi.`,
+        });
         continue;
       }
       if (field.required && field.control === "checkbox" && value !== true) {
-        issues.push({ fieldKey: field.path, message: `${field.label} wajib dicentang.` });
+        issues.push({
+          fieldKey: field.path,
+          message: `${field.label} wajib dicentang.`,
+        });
         continue;
       }
       if (empty || typeof value !== "string") continue;
       if (field.control === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-        issues.push({ fieldKey: field.path, message: `${field.label} harus berupa email.` });
+        issues.push({
+          fieldKey: field.path,
+          message: `${field.label} harus berupa email.`,
+        });
       }
       if (field.control === "tel" && !/^\d{8,15}$/.test(value.replace(/[\s-]/g, ""))) {
-        issues.push({ fieldKey: field.path, message: `${field.label} harus 8-15 digit angka.` });
+        issues.push({
+          fieldKey: field.path,
+          message: `${field.label} harus 8-15 digit angka.`,
+        });
       }
       if (field.path === "nik" && !/^\d{16}$/.test(value)) {
-        issues.push({ fieldKey: field.path, message: "NIK harus 16 digit angka." });
+        issues.push({
+          fieldKey: field.path,
+          message: "NIK harus 16 digit angka.",
+        });
       }
     }
     for (const document of definition.documents) {
@@ -914,11 +943,18 @@ export class FormDraftsService {
       return {
         status: "invalid",
         revision: draft.revision,
-        errors: [...issues].map(([fieldKey, messages]) => ({ fieldKey, messages: [...messages] })),
+        errors: [...issues].map(([fieldKey, messages]) => ({
+          fieldKey,
+          messages: [...messages],
+        })),
         validation: { valid: false },
       };
     }
-    const remote = await this.validateWithInstitution({ context, values, documents });
+    const remote = await this.validateWithInstitution({
+      context,
+      values,
+      documents,
+    });
 
     const issueMap = new Map<string, string[]>();
     for (const key of new Set(remote.missingDocuments)) {
@@ -1338,7 +1374,11 @@ export class FormDraftsService {
         };
       }
       if (!document.artifact_ref || !document.artifact_iv || !document.artifact_tag) {
-        return { status: "failed", displayName: document.display_name, text: null };
+        return {
+          status: "failed",
+          displayName: document.display_name,
+          text: null,
+        };
       }
       const ciphertext = await this.storage.getObjectBytes(
         this.storage.buckets.attachments,
@@ -1399,7 +1439,11 @@ export class FormDraftsService {
     ) {
       throw new AppError(422, "FORM_APP_INVALID");
     }
-    return { uri: resource.uri, mimeType: "text/html;profile=mcp-app", html: resource.text };
+    return {
+      uri: resource.uri,
+      mimeType: "text/html;profile=mcp-app",
+      html: resource.text,
+    };
   }
 
   private mapError(error: unknown): never {

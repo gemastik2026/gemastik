@@ -48,13 +48,13 @@ export type ScrapeJobCollectionQuery = {
   pageSize?: number | undefined;
 };
 
-export const OPERATION_LABELS: Record<ScrapeJobOperation, string> = {
+const OPERATION_LABELS: Record<ScrapeJobOperation, string> = {
   scrape: "Scrape",
   crawl: "Crawl",
   map: "Map",
 };
 
-export const STATE_LABELS: Record<ScrapeJobState, string> = {
+const STATE_LABELS: Record<ScrapeJobState, string> = {
   queued: "Queued",
   scraping: "Scraping",
   needs_review: "Needs review",
@@ -368,7 +368,10 @@ export function ScrapeJobCollection({
           previousHref={null}
           nextHref={
             display.nextCursor
-              ? hrefWithQuery(pathname, current, { cursor: display.nextCursor, page: null })
+              ? hrefWithQuery(pathname, current, {
+                  cursor: display.nextCursor,
+                  page: null,
+                })
               : null
           }
         />

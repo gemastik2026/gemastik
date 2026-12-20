@@ -31,7 +31,7 @@ export function isSecureAppUrl(appUrl: string): boolean {
   return new URL(appUrl).protocol === "https:";
 }
 
-export function defaultCitizenCookieName(appUrl: string): string {
+function defaultCitizenCookieName(appUrl: string): string {
   return isSecureAppUrl(appUrl) ? "__Host-gov-agent" : "gov-agent";
 }
 

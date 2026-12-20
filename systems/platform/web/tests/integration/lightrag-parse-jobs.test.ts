@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { LightRagClient } from "@/lib/lightrag/client";
+import { mockFetch, requireUint8Array, requiredValue } from "../helpers/http";
 
 const key = "a".repeat(64);
 
@@ -13,8 +14,7 @@ function json(value: unknown): Response {
 describe("LightRAG parse-job sequence", () => {
   it("creates, polls, reads the manifest, and downloads bounded markdown", async () => {
     const markdown = new TextEncoder().encode("# Parsed");
-    const fetcher = vi
-      .fn()
+    const fetcher = mockFetch(() => Promise.reject(new Error("Respons tidak diharapkan")))
       .mockResolvedValueOnce(
         json({
           apiVersion: "1",
@@ -96,7 +96,8 @@ describe("LightRAG parse-job sequence", () => {
     const downloadedMarkdown = await client.downloadParseMarkdown("w".repeat(64), key);
     expect(Array.from(downloadedMarkdown)).toEqual(Array.from(markdown));
     expect(fetcher).toHaveBeenCalledTimes(5);
-    expect(new TextDecoder().decode(fetcher.mock.calls[0]?.[1]?.body as Uint8Array)).toContain(
+    const [, init] = requiredValue(fetcher.mock.calls[0]);
+    expect(new TextDecoder().decode(requireUint8Array(requiredValue(init).body))).toContain(
       "input.txt",
     );
   });

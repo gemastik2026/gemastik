@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { KnowledgeBatchDetail, KnowledgeBatchResult } from "./types";
 
-export const knowledgeProcessingStatusSchema = z.enum([
+const knowledgeProcessingStatusSchema = z.enum([
   "uploaded",
   "parsing",
   "awaiting_review",
@@ -16,9 +16,9 @@ export const knowledgeProcessingStatusSchema = z.enum([
   "failed",
   "superseded",
 ]);
-export const knowledgeSourceKindSchema = z.enum(["file", "text", "url", "web"]);
-export const knowledgePublicationActionSchema = z.enum(["publish", "unpublish"]);
-export const knowledgeReviewStatusSchema = z.enum([
+const knowledgeSourceKindSchema = z.enum(["file", "text", "url", "web"]);
+const knowledgePublicationActionSchema = z.enum(["publish", "unpublish"]);
+const knowledgeReviewStatusSchema = z.enum([
   "parsing",
   "awaiting_review",
   "rejected",
@@ -49,7 +49,10 @@ export const knowledgeDetailApiSchema = z.object({
   sourceResultId: z.string().nullable(),
   canonicalUrl: z.string().nullable(),
   finalUrl: z.string().nullable(),
-  preview: z.object({ mediaType: z.enum(["text/markdown", "text/plain"]), text: z.string() }),
+  preview: z.object({
+    mediaType: z.enum(["text/markdown", "text/plain"]),
+    text: z.string(),
+  }),
   availableAction: knowledgePublicationActionSchema.nullable(),
   publicationFailure: z.object({ code: z.string(), summary: z.string() }).nullable(),
   reviewAvailable: z.boolean(),
@@ -57,7 +60,7 @@ export const knowledgeDetailApiSchema = z.object({
   reviewError: z.object({ code: z.string(), message: z.string() }).nullable(),
 });
 
-export const knowledgeIntakeRowSchema = z.object({
+const knowledgeIntakeRowSchema = z.object({
   id: z.string(),
   title: z.string(),
   kind: z.enum(["file", "text", "url"]),
@@ -73,7 +76,7 @@ export const knowledgeIntakeResponseSchema = z.object({
   totalPages: z.number().optional(),
 });
 
-export const knowledgeBatchResultSchema: z.ZodType<KnowledgeBatchResult> = z.object({
+const knowledgeBatchResultSchema: z.ZodType<KnowledgeBatchResult> = z.object({
   batchId: z.string(),
   files: z.array(
     z.object({
@@ -84,7 +87,7 @@ export const knowledgeBatchResultSchema: z.ZodType<KnowledgeBatchResult> = z.obj
   ),
 });
 
-export const knowledgeTextUploadResultSchema = z.object({
+const knowledgeTextUploadResultSchema = z.object({
   sourceId: z.string(),
   revisionId: z.string().optional(),
   jobId: z.string(),
@@ -171,8 +174,7 @@ export const knowledgeDraftResultSchema = z.object({
   draftId: z.string(),
   jobId: z.string(),
 });
-export const knowledgeRetryResultSchema = z.object({ jobId: z.string() });
-export const knowledgeReviewErrorSchema = z.object({
+const knowledgeReviewErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
 });

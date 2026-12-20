@@ -1,8 +1,12 @@
 import { z } from "zod";
 
 export type SearchParamValue = string | string[] | undefined;
-export type CursorDirection = "next" | "previous";
-export type StableCursor = { value: string; id: string; direction: CursorDirection };
+type CursorDirection = "next" | "previous";
+export type StableCursor = {
+  value: string;
+  id: string;
+  direction: CursorDirection;
+};
 export type CursorPage<T> = {
   items: T[];
   nextCursor: string | null;

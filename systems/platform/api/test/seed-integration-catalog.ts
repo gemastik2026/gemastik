@@ -11,7 +11,7 @@ async function main() {
   if (!url || !endpoint || !bearerToken || url !== process.env["DATABASE_URL"]) {
     throw new Error("Isolated integration database and MCP endpoint required");
   }
-  const dataSource = createDataSource({ url: url ?? "" });
+  const dataSource = createDataSource({ url });
   await dataSource.initialize();
   try {
     const [admin] = await dataSource.query<Array<{ id: string }>>(

@@ -1,20 +1,16 @@
 import { TextDecoder } from "node:util";
 import { parseDocument } from "yaml";
-import { parseCompatibleSkillMarkdown, parseSkillMarkdown } from "./skill-md";
+import { parseCompatibleSkillMarkdown } from "./skill-md";
 import { rootChecksum, sha256 } from "./checksum";
 import { SkillPackageError } from "./errors";
-import { SKILL_PACKAGE_LIMITS, skillValidationResultSchema } from "./schema";
+import { SKILL_PACKAGE_LIMITS } from "./schema";
 import type {
   SkillMarkdownDocument,
   SkillPackage,
   SkillPackageFile,
   SkillValidationIssue,
-  SkillValidationResult,
-  SkillWorkingFile,
 } from "./types";
 import { recordOf } from "../common/value";
-
-export { skillValidationResultSchema };
 
 export type RawSkillFile = { id: string; path: string; bytes: Uint8Array };
 
@@ -99,7 +95,10 @@ function normalizeOneWrapper(files: RawSkillFile[]) {
   if (rootSkill || roots.size !== 1 || files.some((file) => !file.path.includes("/"))) return files;
   const wrapper = [...roots][0];
   if (!wrapper) throw new Error("Missing wrapper");
-  return files.map((file) => ({ ...file, path: file.path.slice(wrapper.length + 1) }));
+  return files.map((file) => ({
+    ...file,
+    path: file.path.slice(wrapper.length + 1),
+  }));
 }
 
 function validateOpenAiMetadata(text: string, skillName: string): void {
@@ -162,10 +161,6 @@ function mimeFor(path: string, isText: boolean) {
   const dot = path.lastIndexOf(".");
   const extension = dot < 0 ? "" : path.slice(dot).toLowerCase();
   return MIME.get(extension) ?? (isText ? "text/plain" : "application/octet-stream");
-}
-
-export function validatePackageFiles(rawFiles: RawSkillFile[]): SkillPackage {
-  return validatePackageFilesWithBytes(rawFiles).package;
 }
 
 export function validatePackageFilesWithBytes(rawFiles: RawSkillFile[]) {
@@ -256,118 +251,4 @@ export function validatePackageFilesWithBytes(rawFiles: RawSkillFile[]) {
     package: package_,
     bytesByPath: new Map(files.map((file) => [file.path.normalize("NFC"), file.bytes])),
   };
-}
-
-function hasAuthenticatedBinaryOrigin(file: SkillWorkingFile): boolean {
-  switch (file.origin.kind) {
-    case "inline":
-      return false;
-    case "stored":
-    case "import":
-    case "workspace":
-      return file.origin.checksum === file.checksum;
-  }
-}
-
-function collectWorkingFileFrontmatterWarnings(
-  document: SkillMarkdownDocument,
-  warnings: SkillValidationIssue[],
-) {
-  for (const key of Object.keys(document.frontmatter)) {
-    if (!KNOWN_FRONTMATTER.has(key)) {
-      warnings.push({
-        code: "UNKNOWN_FRONTMATTER",
-        message: `Frontmatter '${key}' dipertahankan sebagai metadata kompatibilitas.`,
-        path: "SKILL.md",
-      });
-    }
-  }
-}
-
-export function validateSkillWorkingFiles(files: SkillWorkingFile[]): SkillValidationResult {
-  const errors: SkillValidationIssue[] = [];
-  const warnings: SkillValidationIssue[] = [];
-
-  let checked: SkillWorkingFile[];
-  try {
-    checked = checkPathsAndCount(files, (file) => file.byteSize);
-  } catch (error) {
-    if (error instanceof SkillPackageError) {
-      return {
-        status: "invalid",
-        errors: [{ code: error.code, message: error.message, path: error.path }],
-        warnings,
-      };
-    }
-    throw error;
-  }
-
-  const skillMd = checked.filter((file) => file.path === "SKILL.md");
-  if (skillMd.length !== 1) {
-    errors.push({
-      code: "SKILL_MD_COUNT",
-      message: "Paket wajib memiliki tepat satu SKILL.md.",
-      path: null,
-    });
-    return { status: "invalid", errors, warnings };
-  }
-  if (!requiredValue(skillMd[0]).isText || requiredValue(skillMd[0]).text === null) {
-    errors.push({
-      code: "SKILL_MD_BINARY",
-      message: "SKILL.md wajib berupa UTF-8 text.",
-      path: "SKILL.md",
-    });
-    return { status: "invalid", errors, warnings };
-  }
-
-  for (const file of checked) {
-    if (file.isText) {
-      if (file.text === null) {
-        errors.push({
-          code: "TEXT_CONTENT_MISSING",
-          message: `File teks ${file.path} tidak memuat konten.`,
-          path: file.path,
-        });
-        continue;
-      }
-      const bytes = new TextEncoder().encode(file.text);
-      if (bytes.byteLength !== file.byteSize || sha256(bytes) !== file.checksum) {
-        errors.push({
-          code: "FILE_CHECKSUM_MISMATCH",
-          message: `Checksum atau ukuran ${file.path} tidak sesuai konten.`,
-          path: file.path,
-        });
-      }
-    } else if (!hasAuthenticatedBinaryOrigin(file)) {
-      errors.push({
-        code: "BINARY_ORIGIN_UNAUTHENTICATED",
-        message: `File biner ${file.path} tidak memiliki origin terautentikasi.`,
-        path: file.path,
-      });
-    }
-  }
-
-  let document: SkillMarkdownDocument;
-  try {
-    document = parseSkillMarkdown(requiredValue(requiredValue(skillMd[0]).text));
-  } catch {
-    errors.push({
-      code: "SKILL_MD_FRONTMATTER",
-      message: "SKILL.md tidak memiliki frontmatter YAML yang valid.",
-      path: "SKILL.md",
-    });
-    return { status: "invalid", errors, warnings };
-  }
-  collectWorkingFileFrontmatterWarnings(document, warnings);
-
-  return {
-    status: errors.length ? "invalid" : warnings.length ? "warning" : "valid",
-    errors,
-    warnings,
-  };
-}
-
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
 }

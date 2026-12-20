@@ -5,14 +5,14 @@ const NEGATION =
 const LIMITATION =
   /\b(belum|tidak tersedia|tidak ditemukan|tidak tercantum|tidak dapat dipastikan|tidak diketahui|catatan keterbatasan|informasi yang belum)\b/i;
 
-export function normalizeText(value) {
+function normalizeText(value) {
   return String(value ?? "")
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
 }
 
-export function splitSentences(text) {
+function splitSentences(text) {
   const raw = String(text ?? "")
     .split(/\n+|(?<=[.!?])\s+(?=[A-Z0-9*])/)
     .map((sentence) => sentence.trim())

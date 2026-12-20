@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource, QueryRunner } from "typeorm";
+import { maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -47,7 +48,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
   let revision: number;
 
   const q = <T = Record<string, unknown>>(sql: string, params?: unknown[]) =>
-    runner.query(sql, params) as Promise<T[]>;
+    runner.manager.query<T[]>(sql, params);
 
   const emptyGate = JSON.stringify({
     schemaVersion: 1,
@@ -220,9 +221,11 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
   });
 
   afterAll(async () => {
-    await runner?.rollbackTransaction();
-    await runner?.release();
-    await dataSource?.destroy();
+    const activeRunner = maybeValue(runner);
+    const source = maybeValue(dataSource);
+    await activeRunner?.rollbackTransaction();
+    await activeRunner?.release();
+    await source?.destroy();
   });
 
   it("binds offers to the creator turn, sets final position after commit, and never shifts later", async () => {

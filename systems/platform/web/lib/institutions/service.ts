@@ -7,7 +7,7 @@ import type { PageMeta } from "@/lib/management/pagination";
 import { pageMeta, parsePageParam, DEFAULT_PAGE_SIZE } from "@/lib/management/pagination";
 import { institutionLogoUrl } from "./logo";
 
-export type ManagedInstitution = {
+type ManagedInstitution = {
   id: string;
   name: string;
   slug: string;
@@ -16,14 +16,11 @@ export type ManagedInstitution = {
   createdBy: string;
 };
 
-export type PlatformInstitutionListItem = Pick<
+type PlatformInstitutionListItem = Pick<
   ManagedInstitution,
   "id" | "name" | "slug" | "status" | "createdBy" | "deactivatedAt"
 >;
 
-const institutionListSchema = z.object({
-  institutions: z.array(institutionApiRowSchema),
-});
 const membersPageSchema = z.object({
   page: z.number(),
   pageSize: z.number(),
@@ -43,19 +40,6 @@ const institutionDetailSchema = z.object({
   membersPage: membersPageSchema.optional(),
 });
 
-export async function listPlatformInstitutions(): Promise<PlatformInstitutionListItem[]> {
-  const result = await apiServerRequestData("/api/platform/institutions", institutionListSchema);
-  if (!result.ok || !result.data) throw new Error("Daftar instansi tidak dapat dimuat.");
-  return result.data.institutions.map((item) => ({
-    id: item.id,
-    name: item.name,
-    slug: item.slug,
-    status: item.status,
-    createdBy: item.created_by ?? "",
-    deactivatedAt: item.deactivated_at,
-  }));
-}
-
 export type PlatformInstitutionDetail = {
   institution: PlatformInstitutionListItem & { logoUrl: string };
   members: Array<{
@@ -69,7 +53,10 @@ export type PlatformInstitutionDetail = {
 
 export async function getPlatformInstitutionDetail(
   institutionId: string,
-  options: { membersPage?: number | undefined; pageSize?: number | undefined } = {},
+  options: {
+    membersPage?: number | undefined;
+    pageSize?: number | undefined;
+  } = {},
 ): Promise<PlatformInstitutionDetail | null> {
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
   const membersPage = parsePageParam(options.membersPage ?? 1);

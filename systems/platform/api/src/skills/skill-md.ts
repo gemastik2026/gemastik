@@ -13,7 +13,7 @@ const compatibilityNameSchema = z
   .max(120, "Nama Skill maksimal 120 karakter untuk paket kompatibilitas.")
   .regex(/^[^\u0000\r\n]+$/, "Nama Skill mengandung karakter yang tidak aman.");
 
-export type SkillCompatibilityDiagnostic = {
+type SkillCompatibilityDiagnostic = {
   code: string;
   message: string;
   path: string | null;
@@ -39,7 +39,9 @@ export function normalizeSkillName(value: string) {
 export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
   const match = FRONTMATTER.exec(markdown.replace(/^\uFEFF/, ""));
   if (!match) throw new Error("SKILL.md wajib memiliki YAML frontmatter.");
-  const document = parseDocument(requiredValue_(match[1]), { uniqueKeys: true });
+  const document = parseDocument(requiredValue_(match[1]), {
+    uniqueKeys: true,
+  });
   if (document.errors.length) throw new Error("Frontmatter SKILL.md tidak valid.");
   const value: unknown = document.toJS();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -89,7 +91,9 @@ export function parseCompatibleSkillMarkdown(
   if (!match) throw new Error("SKILL.md wajib memiliki YAML frontmatter.");
 
   let frontmatterSource = match[1];
-  let document = parseDocument(requiredValue_(frontmatterSource), { uniqueKeys: true });
+  let document = parseDocument(requiredValue_(frontmatterSource), {
+    uniqueKeys: true,
+  });
   const warnings: SkillCompatibilityDiagnostic[] = [];
   if (document.errors.length > 0) {
     const recovered = recoverSafeScalarFrontmatter(requiredValue_(frontmatterSource));
@@ -176,7 +180,7 @@ export function parseCompatibleSkillMarkdown(
   };
 }
 
-export function serializeSkillMarkdown(document: SkillMarkdownDocument) {
+function serializeSkillMarkdown(document: SkillMarkdownDocument) {
   const { name, description, ...unknown } = document.frontmatter;
   const ordered = {
     name: skillNameSchema.parse(name),
@@ -211,16 +215,6 @@ export function createSkillMarkdownFromProjection(projection: SkillProjection) {
       description: projection.description.trim() || "Jelaskan kapan Skill ini harus digunakan.",
     },
     body: projection.instructions,
-  });
-}
-
-export function createManualSkillMarkdown(initialName: string) {
-  return serializeSkillMarkdown({
-    frontmatter: {
-      name: normalizeSkillName(initialName),
-      description: "Jelaskan kapan Skill ini harus digunakan.",
-    },
-    body: "",
   });
 }
 

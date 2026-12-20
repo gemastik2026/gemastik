@@ -5,7 +5,7 @@ import type { Request } from "express";
 import type { AppConfig } from "../config/configuration";
 import { PpidHttpError } from "../common/errors";
 
-export type IntegrationRequest = Request & {
+type IntegrationRequest = Request & {
   credentialId?: string | undefined;
   credentialFingerprint?: string | undefined;
 };

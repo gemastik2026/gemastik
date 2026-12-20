@@ -16,16 +16,6 @@ export function arrayOf(value: unknown): unknown[] {
   return value;
 }
 
-export function recordArrayOf(value: unknown): Record<string, unknown>[] {
-  return arrayOf(value).map(recordOf);
-}
-
-export function firstRecord(value: unknown): Record<string, unknown> {
-  const first = recordArrayOf(value)[0];
-  if (!first) throw new Error("Data pertama tidak tersedia");
-  return first;
-}
-
 export function textOf(value: unknown): string {
   if (typeof value !== "string") throw new Error("Nilai bukan teks");
   return value;
@@ -40,15 +30,6 @@ export function numberOf(value: unknown): number {
   return value;
 }
 
-export function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
-}
-
 export function optionalRecordOf(value: unknown): Record<string, unknown> | undefined {
   return value === null || value === undefined ? undefined : recordOf(value);
-}
-
-export function nullableRecordOf(value: unknown): Record<string, unknown> | null | undefined {
-  return value === null || value === undefined ? value : recordOf(value);
 }

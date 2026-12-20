@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import type { DataSource, QueryRunner } from "typeorm";
+import { maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -41,7 +42,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
   let activationVersion = 0;
 
   const q = <T = Record<string, unknown>>(sql: string, params?: unknown[]) =>
-    runner.query(sql, params) as Promise<T[]>;
+    runner.manager.query<T[]>(sql, params);
 
   beforeAll(async () => {
     dataSource = createDataSource({ url: url ?? "" });
@@ -97,8 +98,8 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
         where connection_id = $1 and uri = any($2::text[])`,
       [ids.connection, skillUris],
     );
-    activeSkillId = skillRows.find((row) => row.uri === skillUris[0])!.id;
-    nextSkillId = skillRows.find((row) => row.uri === skillUris[1])!.id;
+    activeSkillId = requiredValue(skillRows.find((row) => row.uri === skillUris[0])).id;
+    nextSkillId = requiredValue(skillRows.find((row) => row.uri === skillUris[1])).id;
 
     await q(
       `insert into public.agents (id, name, instructions, created_by)
@@ -142,9 +143,11 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
   });
 
   afterAll(async () => {
-    await runner?.rollbackTransaction();
-    await runner?.release();
-    await dataSource?.destroy();
+    const activeRunner = maybeValue(runner);
+    const source = maybeValue(dataSource);
+    await activeRunner?.rollbackTransaction();
+    await activeRunner?.release();
+    await source?.destroy();
   });
 
   async function createPendingOffer(conversationId = ids.conversation) {

@@ -8,7 +8,7 @@ export function nowUtcDatabaseString(date = new Date()): string {
   return new Date(timestamp).toISOString().replace("T", " ").replace("Z", "");
 }
 
-export function parseDatabaseDate(value: string | Date | undefined): Date {
+function parseDatabaseDate(value: string | Date | undefined): Date {
   if (value instanceof Date) return value;
   if (!value) return new Date(0);
   const raw = value.trim();

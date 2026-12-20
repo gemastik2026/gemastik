@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDataSource } from "../../src/database/data-source";
 import { McpService } from "../../src/mcp/mcp.service";
 import type { DataSource } from "typeorm";
+import { instantiate, maybeValue } from "../helpers/runtime";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -97,12 +98,13 @@ describe.skipIf(!url)("MCP publication workspace context isolation", () => {
     const configService = {
       getOrThrow: () => ({ MCP_CREDENTIAL_KEY_BASE64: Buffer.alloc(32).toString("base64") }),
     };
-    service = new McpService(dataSource, configService as never);
+    service = instantiate(McpService, [dataSource, configService]);
   });
 
   afterAll(async () => {
-    if (dataSource) {
-      await dataSource
+    const source = maybeValue(dataSource);
+    if (source) {
+      await source
         .transaction(async (manager) => {
           await manager.query(`set local session_replication_role = replica`);
           await manager.query(
@@ -125,7 +127,7 @@ describe.skipIf(!url)("MCP publication workspace context isolation", () => {
           await manager.query(`delete from auth.users where id = $1`, [ids.platformAdmin]);
         })
         .catch(() => undefined);
-      await dataSource.destroy();
+      await source.destroy();
     }
   });
 

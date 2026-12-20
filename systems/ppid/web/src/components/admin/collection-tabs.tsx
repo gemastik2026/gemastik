@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
-export type CollectionTab = {
+type CollectionTab = {
   label: string;
   to: string;
   active: boolean;

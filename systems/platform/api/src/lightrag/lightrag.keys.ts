@@ -12,13 +12,6 @@ function digest(secret: string, purpose: string, fields: string[]): string {
     .digest("hex");
 }
 
-export function deriveKnowledgeSpaceWorkspaceKey(input: {
-  secret: string;
-  knowledgeSpaceId: string;
-}): string {
-  return digest(input.secret, "knowledge-space-workspace:v1", [input.knowledgeSpaceId]);
-}
-
 export function deriveKnowledgeGenerationWorkspaceKey(input: {
   secret: string;
   knowledgeSpaceId: string;

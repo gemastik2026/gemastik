@@ -8,9 +8,9 @@ import { ACTIVITY_PAGE_SIZE, pageMeta } from "@/lib/management/pagination";
 import { z } from "zod";
 import { apiServerRequestData } from "@/lib/api/parsed-request";
 
-export type DashboardMetric = number | null;
+type DashboardMetric = number | null;
 
-export type PlatformActivityItem = {
+type PlatformActivityItem = {
   id: number;
   action: string;
   objectType: string;
@@ -39,7 +39,10 @@ export type PlatformDashboardData = {
     attention: DashboardMetric;
   };
   activity:
-    | (SummaryActivityState & { status: "loaded"; items: PlatformActivityItem[] })
+    | (SummaryActivityState & {
+        status: "loaded";
+        items: PlatformActivityItem[];
+      })
     | { status: "unavailable" };
   activityPage?: PageMeta | undefined;
   generatedAt: string;
@@ -94,7 +97,11 @@ const platformDashboardApiSchema: z.ZodType<PlatformDashboardApi> = z.object({
   institutions: z.object({ total: z.number(), active: z.number() }),
   skills: z.object({ total: z.number(), published: z.number() }),
   knowledge: z.object({ total: z.number(), serving: z.number() }),
-  mcp: z.object({ total: z.number(), healthy: z.number(), unknown: z.number() }),
+  mcp: z.object({
+    total: z.number(),
+    healthy: z.number(),
+    unknown: z.number(),
+  }),
   activity: z.array(platformActivityItemSchema),
   activityPage: z
     .object({
@@ -193,9 +200,15 @@ export function createPlatformDashboardService(
       dependencies.count("institutions"),
       dependencies.count("institutions", { status: "active" }),
       dependencies.count("skills", { archived_at: null }),
-      dependencies.count("skills", { archived_at: null, publication_status: "published" }),
+      dependencies.count("skills", {
+        archived_at: null,
+        publication_status: "published",
+      }),
       dependencies.count("knowledge_sources", { is_active: true }),
-      dependencies.count("knowledge_sources", { is_active: true, serving_state: "serving" }),
+      dependencies.count("knowledge_sources", {
+        is_active: true,
+        serving_state: "serving",
+      }),
       dependencies.count("mcp_connections"),
       dependencies.count("mcp_connections", { status: "healthy" }),
       dependencies.count("mcp_connections", { status: "unknown" }),
@@ -236,7 +249,9 @@ export function createPlatformDashboardService(
         activity === null ? { status: "unavailable" } : { status: "loaded", items: activity.items },
       ...(activity === null || legacyArray
         ? {}
-        : { activityPage: pageMeta(activity.page, activity.pageSize, activity.totalItems) }),
+        : {
+            activityPage: pageMeta(activity.page, activity.pageSize, activity.totalItems),
+          }),
       generatedAt: dependencies.now().toISOString(),
     };
   };

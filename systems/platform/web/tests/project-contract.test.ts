@@ -227,19 +227,19 @@ describe("Next.js project contract", () => {
     expect(input).not.toBeNull();
 
     try {
-      expect(getComputedStyle(list!).listStyleType).toBe("disc");
-      expect(getComputedStyle(table!).borderCollapse).toBe("separate");
-      expect(getComputedStyle(input!).borderRadius).toBe("");
+      expect(getComputedStyle(requireElement(list)).listStyleType).toBe("disc");
+      expect(getComputedStyle(requireElement(table)).borderCollapse).toBe("separate");
+      expect(getComputedStyle(requireElement(input)).borderRadius).toBe("");
 
       document.body.append(managementShell);
 
-      expect(getComputedStyle(list!).listStyleType).toBe("none");
-      expect(getComputedStyle(table!).borderCollapse).toBe("collapse");
-      expect(getComputedStyle(input!).borderRadius).toBe("0px");
+      expect(getComputedStyle(requireElement(list)).listStyleType).toBe("none");
+      expect(getComputedStyle(requireElement(table)).borderCollapse).toBe("collapse");
+      expect(getComputedStyle(requireElement(input)).borderRadius).toBe("0px");
 
       managementShell.remove();
-      expect(getComputedStyle(list!).listStyleType).toBe("disc");
-      expect(getComputedStyle(table!).borderCollapse).toBe("separate");
+      expect(getComputedStyle(requireElement(list)).listStyleType).toBe("disc");
+      expect(getComputedStyle(requireElement(table)).borderCollapse).toBe("separate");
     } finally {
       managementShell.remove();
       fixture.remove();
@@ -402,3 +402,8 @@ describe("Firecrawl AI-server documentation contract", () => {
     expect(`${rootReadme}\n${platformReadme}`).not.toContain("firecrawl-egress-proxy");
   });
 });
+
+function requireElement(value: Element | null): Element {
+  if (value === null) throw new Error("Elemen tidak tersedia");
+  return value;
+}

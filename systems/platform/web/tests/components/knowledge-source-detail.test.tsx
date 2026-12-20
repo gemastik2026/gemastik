@@ -380,7 +380,11 @@ describe("KnowledgeSourceDetail", () => {
     const first = createDeferred<KnowledgeSaveResult>();
     const second = createDeferred<KnowledgeSaveResult>();
     const saves = [() => first.promise, () => second.promise];
-    const saveAction = vi.fn(() => saves.shift()!());
+    const saveAction = vi.fn(() => {
+      const save = saves.shift();
+      if (!save) throw new Error("Simpan tidak tersedia");
+      return save();
+    });
     renderDetail({ saveAction });
     const user = userEvent.setup();
     const markdown = screen.getByRole("textbox", { name: "Markdown Knowledge" });
@@ -422,7 +426,11 @@ describe("KnowledgeSourceDetail", () => {
     const first = createDeferred<KnowledgeSaveResult>();
     const second = createDeferred<KnowledgeSaveResult>();
     const saves = [() => first.promise, () => second.promise];
-    const saveAction = vi.fn(() => saves.shift()!());
+    const saveAction = vi.fn(() => {
+      const save = saves.shift();
+      if (!save) throw new Error("Simpan tidak tersedia");
+      return save();
+    });
     renderDetail({ saveAction });
     const user = userEvent.setup();
     const markdown = screen.getByRole("textbox", { name: "Markdown Knowledge" });

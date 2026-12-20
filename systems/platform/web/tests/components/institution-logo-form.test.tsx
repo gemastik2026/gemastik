@@ -2,7 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-const { updateInstitutionLogo } = vi.hoisted(() => ({ updateInstitutionLogo: vi.fn() }));
+type ActionResult = { ok: true } | { ok: false; error: string };
+
+const { updateInstitutionLogo } = vi.hoisted(() => ({
+  updateInstitutionLogo: vi.fn<(formData: FormData) => Promise<ActionResult>>(),
+}));
 
 vi.mock("@/app/(management)/platform/actions", () => ({ updateInstitutionLogo }));
 
@@ -30,7 +34,7 @@ describe("InstitutionLogoForm", () => {
     await user.click(screen.getByRole("button", { name: "Simpan logo" }));
 
     expect(updateInstitutionLogo).toHaveBeenCalledOnce();
-    const data = requiredValue(updateInstitutionLogo.mock.calls[0])[0] as FormData;
+    const data = requiredValue(updateInstitutionLogo.mock.calls[0])[0];
     expect(data.get("institutionId")).toBe("00000000-0000-4000-8000-000000000001");
     expect(data.has("logo")).toBe(true);
   });
