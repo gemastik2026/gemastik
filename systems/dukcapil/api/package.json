@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "migration:run": "tsx src/database/run-migrations.ts"
+    "migration:run": "tsx src/database/run-migrations.ts",
+    "test:unit": "vitest run test/admin.test.ts test/auth.test.ts test/migrations.test.ts test/services.test.ts",
+    "test:integration": "vitest run test/integration.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.1.12",

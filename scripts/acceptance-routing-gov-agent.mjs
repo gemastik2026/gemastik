@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -301,9 +301,8 @@ const CASES = [
   {
     id: "R05",
     turns: ["Saya ingin mengurus KTP Elektronik"],
-    check({ views, texts }) {
+    check({ views }) {
       const prompt = promptOf(views.at(-1));
-      const answer = texts.join(" ");
       const expected = expectedDukcapilKtp;
       const viewText = JSON.stringify(views.at(-1) ?? {});
       const hasAntreanOption = /antrean/i.test(viewText);
@@ -462,7 +461,7 @@ const CASES = [
   {
     id: "R13",
     turns: ["Layanan apa saja yang bisa Anda layani?"],
-    check({ views, counts }) {
+    check({ counts }) {
       return {
         pass: counts.operations === 0 && counts.offers === 0,
         detail: counts,

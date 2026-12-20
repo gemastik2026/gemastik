@@ -19,7 +19,7 @@ export function splitSentences(text) {
     .filter(Boolean);
   const merged = [];
   for (const sentence of raw) {
-    if (/^[\[\]\d\s.,;]+$/.test(sentence) && merged.length > 0) {
+    if (new RegExp("^[\\[\\]\\d\\s.,;]+$").test(sentence) && merged.length > 0) {
       merged[merged.length - 1] += ` ${sentence}`;
     } else {
       merged.push(sentence);

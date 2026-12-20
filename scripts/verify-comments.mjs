@@ -296,6 +296,7 @@ function scan(path, source, formatPath = path, mapLocation) {
     ".sqlfluffignore": /^\s*#/gm,
     ".gitattributes": /^\s*#/gm,
     ".sqlfluff": /^[ \t]*[#;]/gm,
+    ".nvmrc": /^\s*#/gm,
     CODEOWNERS: /#/g,
   };
   const pattern =
@@ -305,7 +306,7 @@ function scan(path, source, formatPath = path, mapLocation) {
       : ext === "puml"
         ? /"(?:\\.|[^"\\])*"|(\/'|^[ \t]*')/gm
         : ext === "conf"
-          ? /"(?:\\.|[^"\\])*"|'[^']*'|(\#)/g
+          ? /"(?:\\.|[^"\\])*"|'[^']*'|(#)/g
           : /^.*\.env(?:\..+)?$/.test(name)
             ? /"(?:\\.|[^"\\])*"|'[^']*'|((?:^|(?<=[ \t]))#)/gm
             : null);

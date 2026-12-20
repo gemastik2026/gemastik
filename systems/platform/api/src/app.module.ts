@@ -1,5 +1,5 @@
+import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { defineModule } from "./common/nest-module";
 import { validateConfig } from "./config/configuration";
 import { DatabaseModule } from "./database/database.module";
 import { AuthModule } from "./auth/auth.module";
@@ -15,7 +15,7 @@ import { SkillsModule } from "./skills/skills.module";
 import { HealthController } from "./health/health.controller";
 import { PlatformHealthController } from "./health/platform-health.controller";
 
-export const AppModule = defineModule("AppModule", {
+@Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -35,4 +35,5 @@ export const AppModule = defineModule("AppModule", {
     SkillsModule,
   ],
   controllers: [HealthController, PlatformHealthController],
-});
+})
+export class AppModule {}
