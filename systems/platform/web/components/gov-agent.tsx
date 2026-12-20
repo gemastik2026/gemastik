@@ -68,11 +68,11 @@ export function GovAgent({ children }: GovAgentProps) {
 
     if (supportsIntersectionObserver) {
       const observer = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting) {
+        if (requiredValue(entry).isIntersecting) {
           setHasPassedChat(false);
           return;
         }
-        setHasPassedChat(entry.boundingClientRect.bottom < 0);
+        setHasPassedChat(requiredValue(entry).boundingClientRect.bottom < 0);
       });
       observer.observe(trigger);
       return () => {
@@ -120,4 +120,9 @@ export function GovAgent({ children }: GovAgentProps) {
       ) : null}
     </GovAgentProvider>
   );
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

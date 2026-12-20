@@ -9,7 +9,7 @@ export const PPTX_MIME =
 function crc32(data: Uint8Array): number {
   let crc = 0xffffffff;
   for (let i = 0; i < data.length; i++) {
-    crc ^= data[i];
+    crc ^= requiredValue(data[i]);
     for (let j = 0; j < 8; j++) {
       crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
     }
@@ -398,3 +398,8 @@ export const hugeDimensionPng: Uint8Array = (() => {
 })();
 
 export const invalidUtf8: Uint8Array = new Uint8Array([0xff, 0xfe, 0x80, 0x00, 0xfe]);
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

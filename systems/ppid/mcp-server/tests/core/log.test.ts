@@ -42,7 +42,7 @@ describe("createLogger", () => {
     try {
       logger({ event: "started" });
       expect(logs.length).toBe(1);
-      const parsed = JSON.parse(logs[0]);
+      const parsed = JSON.parse(requiredValue(logs[0]));
       expect(parsed.event).toBe("started");
       expect(parsed._logged).toBeDefined();
       expect(new Date(parsed._logged).getTime()).toBeGreaterThan(0);
@@ -80,3 +80,8 @@ describe("createLogger", () => {
     }
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

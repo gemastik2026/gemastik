@@ -200,7 +200,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
         JSON.stringify(definition),
       ],
     );
-    const draftId = draft[0].id;
+    const draftId = requiredValue(draft[0]).id;
     await dataSource.query(
       `insert into public.agent_service_form_settings
          (skill_id, forms_enabled, ai_enabled, mcp_apps_enabled)
@@ -640,4 +640,9 @@ function differentContractSchema(): Record<string, unknown> {
     },
     required: ["judul", "kategori", "setuju"],
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

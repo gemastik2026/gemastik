@@ -31,7 +31,7 @@ function parseSetCookie(
   header: string,
 ): { name: string; value: string; options: CookieOptions } | null {
   const [pair, ...attributes] = header.split(";").map((part) => part.trim());
-  const separator = pair.indexOf("=");
+  const separator = requiredValue(pair).indexOf("=");
   if (!pair || separator <= 0) return null;
 
   const name = pair.slice(0, separator).trim();
@@ -39,7 +39,7 @@ function parseSetCookie(
   const options: CookieOptions = {};
   for (const attribute of attributes) {
     const [rawKey, ...rawValue] = attribute.split("=");
-    const key = rawKey.toLowerCase();
+    const key = requiredValue(rawKey).toLowerCase();
     const attrValue = rawValue.join("=").trim();
     if (key === "path" && attrValue) options.path = attrValue;
     else if (key === "domain" && attrValue) options.domain = attrValue;
@@ -70,10 +70,10 @@ async function copySetCookies(response: Response): Promise<void> {
       : rawSetCookie
         ? [rawSetCookie]
         : [];
-  if (setCookies.length === 0) return;
+  if (requiredValue(setCookies).length === 0) return;
   try {
     const store = await cookies();
-    for (const header of setCookies) {
+    for (const header of requiredValue(setCookies)) {
       const parsed = parseSetCookie(header);
       if (!parsed) continue;
       store.set(parsed.name, parsed.value, parsed.options);
@@ -160,4 +160,9 @@ export async function apiServerRequest<T>(
     data: (data as T | null) ?? null,
     error,
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

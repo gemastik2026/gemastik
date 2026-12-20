@@ -45,7 +45,9 @@ function citationMarkerIds(value: string): string[] {
 
 function citedReferenceIds(content: string): Set<string> {
   return new Set(
-    [...content.matchAll(citationMarkerPattern)].flatMap((match) => citationMarkerIds(match[1])),
+    [...content.matchAll(citationMarkerPattern)].flatMap((match) =>
+      citationMarkerIds(requiredValue(match[1])),
+    ),
   );
 }
 
@@ -171,4 +173,9 @@ export function Message({ message, error, onRetry }: MessageProps) {
       )}
     </div>
   );
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

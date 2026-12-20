@@ -25,11 +25,15 @@ describe("management query contract", () => {
   });
 
   it("round-trips an opaque cursor and rejects malformed cursors", () => {
-    const encoded = encodeCursor({ value: rows[1].updatedAt, id: rows[1].id, direction: "next" });
-    expect(encoded).not.toContain(rows[1].updatedAt);
+    const encoded = encodeCursor({
+      value: requiredValue(rows[1]).updatedAt,
+      id: requiredValue(rows[1]).id,
+      direction: "next",
+    });
+    expect(encoded).not.toContain(requiredValue(rows[1]).updatedAt);
     expect(parseCursor(encoded)).toEqual({
-      value: rows[1].updatedAt,
-      id: rows[1].id,
+      value: requiredValue(rows[1]).updatedAt,
+      id: requiredValue(rows[1]).id,
       direction: "next",
     });
     expect(() => parseCursor("not-a-cursor")).toThrow("Cursor tidak valid.");
@@ -45,8 +49,8 @@ describe("management query contract", () => {
     expect(page.items).toEqual(rows.slice(0, 2));
     expect(page.previousCursor).toBeNull();
     expect(parseCursor(page.nextCursor!)).toEqual({
-      value: rows[1].updatedAt,
-      id: rows[1].id,
+      value: requiredValue(rows[1]).updatedAt,
+      id: requiredValue(rows[1]).id,
       direction: "next",
     });
   });
@@ -82,3 +86,8 @@ describe("management query contract", () => {
     expect(escapePostgrestLike("50%_\\selesai")).toBe("50\\%\\_\\\\selesai");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

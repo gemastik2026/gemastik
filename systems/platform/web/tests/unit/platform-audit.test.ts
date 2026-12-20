@@ -86,7 +86,7 @@ describe("platform audit reader", () => {
     await reader(platformActor, { owner: "platform" });
     await reader(platformActor, { owner: institutionId });
 
-    expect(query.mock.calls.map(([filters]) => filters.ownerFilter)).toEqual([
+    expect(query.mock.calls.map(([filters]) => requiredValue(filters).ownerFilter)).toEqual([
       { kind: "all" },
       { kind: "platform" },
       { kind: "institution", institutionId },
@@ -104,7 +104,9 @@ describe("platform audit reader", () => {
     await reader(platformActor, { owner: "not-an-owner" });
     await reader(platformActor, { owner: "00000000-0000-4000-8000-000000000099" });
 
-    expect(query.mock.calls.every(([filters]) => filters.ownerFilter.kind === "all")).toBe(true);
+    expect(
+      query.mock.calls.every(([filters]) => requiredValue(filters).ownerFilter.kind === "all"),
+    ).toBe(true);
   });
 
   it("normalizes an institution filter not present in owner options", () => {
@@ -256,3 +258,8 @@ describe("platform audit reader", () => {
     expect(apiServerRequest).toHaveBeenCalledWith("/api/platform/audit?limit=200");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

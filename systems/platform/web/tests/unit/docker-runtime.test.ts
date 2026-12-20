@@ -50,15 +50,17 @@ describe("platform-web Compose hardening", () => {
   });
 
   it("drops privileges on the web service only", () => {
-    expect(compose.services["platform-web"].security_opt).toContain("no-new-privileges:true");
-    expect(compose.services["platform-web"].cap_drop).toEqual(["ALL"]);
+    expect(requiredValue(compose.services["platform-web"]).security_opt).toContain(
+      "no-new-privileges:true",
+    );
+    expect(requiredValue(compose.services["platform-web"]).cap_drop).toEqual(["ALL"]);
     for (const worker of [
       "platform-knowledge-worker",
       "platform-attachment-worker",
       "platform-scraping-worker",
     ]) {
-      expect(compose.services[worker].security_opt).toBeUndefined();
-      expect(compose.services[worker].cap_drop).toBeUndefined();
+      expect(requiredValue(compose.services[worker]).security_opt).toBeUndefined();
+      expect(requiredValue(compose.services[worker]).cap_drop).toBeUndefined();
     }
   });
 
@@ -68,6 +70,11 @@ describe("platform-web Compose hardening", () => {
         expect(volume).not.toMatch(/docker\.sock/);
       }
     }
-    expect(compose.services["platform-web"].volumes).toBeUndefined();
+    expect(requiredValue(compose.services["platform-web"]).volumes).toBeUndefined();
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
