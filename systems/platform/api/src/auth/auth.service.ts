@@ -70,8 +70,8 @@ export class AuthService {
   async login(input: {
     email: string;
     password: string;
-    ip?: string;
-    userAgent?: string;
+    ip?: string | undefined;
+    userAgent?: string | undefined;
   }): Promise<SessionResult> {
     const email = input.email.trim().toLowerCase();
     const rows = await this.dataSource.query<AccountRow[]>(
@@ -106,7 +106,7 @@ export class AuthService {
 
   async createSession(
     userId: string,
-    context: { ip?: string; userAgent?: string } = {},
+    context: { ip?: string | undefined; userAgent?: string | undefined } = {},
   ): Promise<SessionResult> {
     const token = AuthService.randomToken();
     const tokenHash = AuthService.hashToken(token);
@@ -168,6 +168,7 @@ export class AuthService {
       [tokenHash],
     );
     const row = rows[0];
+    if (!row) throw new Error("Missing row");
     if (rows.length === 0) return null;
     const memberships = await this.loadMemberships(row.user_id);
     await this.dataSource.query(`update auth.sessions set last_seen_at = now() where id = $1`, [
@@ -236,7 +237,7 @@ export class AuthService {
   async createAccount(input: {
     email: string;
     password: string;
-    displayName?: string;
+    displayName?: string | undefined;
   }): Promise<string> {
     const passwordHash = await this.hashPassword(input.password);
     try {
@@ -257,7 +258,7 @@ export class AuthService {
 
   async createAccountInTransaction(
     manager: EntityManager,
-    input: { email: string; password: string; displayName?: string },
+    input: { email: string; password: string; displayName?: string | undefined },
   ): Promise<string> {
     const passwordHash = await this.hashPassword(input.password);
     return this.insertAccount(manager, {
@@ -269,7 +270,7 @@ export class AuthService {
 
   private async insertAccount(
     manager: EntityManager,
-    input: { email: string; passwordHash: string; displayName?: string },
+    input: { email: string; passwordHash: string; displayName?: string | undefined },
   ): Promise<string> {
     const email = input.email.trim().toLowerCase();
     const existing = await manager.query<Array<{ id: string }>>(

@@ -2,7 +2,7 @@ import type { RequestHandler } from "express";
 
 export function createRateLimitMiddleware(options: {
   limitPerMinute: number;
-  now?: () => number;
+  now?: () => number | undefined;
 }): RequestHandler {
   const now = options.now ?? Date.now;
   const windows = new Map<string, { startedAt: number; count: number }>();

@@ -7,8 +7,8 @@ import { useState } from "react";
 type NavItem = {
   label: string;
   href: string;
-  active?: boolean;
-  dropdown?: boolean;
+  active?: boolean | undefined;
+  dropdown?: boolean | undefined;
 };
 
 const NAV_ITEMS: readonly NavItem[] = [

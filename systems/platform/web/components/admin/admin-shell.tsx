@@ -43,16 +43,18 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-type WorkspaceOption = { slug: string; name: string; logoUrl?: string };
+type WorkspaceOption = { slug: string; name: string; logoUrl?: string | undefined };
 type NavigationItem = {
   label: string;
   href: string;
-  icon: ComponentType<{ className?: string } & { "aria-hidden"?: boolean | "true" }>;
+  icon: ComponentType<
+    { className?: string | undefined } & { "aria-hidden"?: boolean | "true" | undefined }
+  >;
 };
 type AdminShellProps = {
   scope: "platform" | "workspace";
   actor: { name: string; email: string };
-  institution?: WorkspaceOption;
+  institution?: WorkspaceOption | undefined;
   children: ReactNode;
 };
 

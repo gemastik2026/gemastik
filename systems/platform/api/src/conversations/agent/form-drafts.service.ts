@@ -218,7 +218,7 @@ function stableStringify(value: unknown): string {
 
 function pgErrorCode(error: unknown): string | null {
   if (!error || typeof error !== "object") return null;
-  const message = (error as { message?: unknown }).message;
+  const message = (error as { message?: unknown | undefined }).message;
   if (typeof message !== "string") return null;
   const codes = [
     "FORM_DRAFT_INPUT_INVALID",
@@ -729,10 +729,10 @@ export class FormDraftsService {
     for (const document of definition.documents) {
       const entry = documents[document.fieldKey] as
         | {
-            eligible?: boolean;
-            displayName?: string;
-            detectedMime?: string | null;
-            byteSize?: number;
+            eligible?: boolean | undefined;
+            displayName?: string | undefined;
+            detectedMime?: string | null | undefined;
+            byteSize?: number | undefined;
           }
         | undefined;
       if (!entry) {
@@ -815,9 +815,9 @@ export class FormDraftsService {
             payload: input.values,
             documents: Object.entries(input.documents).map(([fieldKey, value]) => {
               const document = value as {
-                displayName?: string;
-                detectedMime?: string | null;
-                byteSize?: number;
+                displayName?: string | undefined;
+                detectedMime?: string | null | undefined;
+                byteSize?: number | undefined;
               };
               return {
                 field_key: fieldKey,
@@ -1117,8 +1117,8 @@ export class FormDraftsService {
   async formState(input: {
     conversationId: string;
     bindingHash: string;
-    draftId?: string | null;
-    includeSecrets?: boolean;
+    draftId?: string | null | undefined;
+    includeSecrets?: boolean | undefined;
   }): Promise<Record<string, unknown> | null> {
     const draft = input.draftId
       ? await this.draftRow(input.conversationId, input.bindingHash, input.draftId)

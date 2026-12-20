@@ -14,9 +14,9 @@ type Session = {
 };
 
 type PpidServerOptions = {
-  dataFile?: string;
-  allowedOrigins?: Set<string>;
-  faults?: FaultConfig;
+  dataFile?: string | undefined;
+  allowedOrigins?: Set<string> | undefined;
+  faults?: FaultConfig | undefined;
 };
 
 function configuredOrigins() {

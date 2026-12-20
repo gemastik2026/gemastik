@@ -15,9 +15,9 @@ export function NumberedPagination({
   pageSize: number;
   totalItems: number;
   hrefForPage: (page: number) => string;
-  label?: string;
+  label?: string | undefined;
 
-  showSinglePage?: boolean;
+  showSinglePage?: boolean | undefined;
 }) {
   const totalPages = pageCount(totalItems, pageSize);
   if (totalPages === 0) return null;

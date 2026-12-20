@@ -22,14 +22,14 @@ type ConversationRow = {
 export type ReadAppState = {
   kind: "status";
   status: "ok" | "empty" | "denied" | "unavailable";
-  message?: string;
+  message?: string | undefined;
   items: Array<Record<string, unknown>>;
-  server_now?: string;
+  server_now?: string | undefined;
   page: number;
   page_size: number;
   total_items: number;
   total_pages: number;
-  query?: Record<string, string | number>;
+  query?: Record<string, string | number> | undefined;
 };
 
 type OpenApp = {
@@ -63,7 +63,7 @@ function unwrap(value: unknown): Record<string, unknown> {
   if ("structuredContent" in current) {
     current = current["structuredContent"] as Record<string, unknown>;
   } else if (Array.isArray(current["content"])) {
-    const first = (current["content"] as Array<{ text?: unknown }>).find(
+    const first = (current["content"] as Array<{ text?: unknown | undefined }>).find(
       (entry) => typeof entry.text === "string",
     );
     if (first && typeof first.text === "string") {

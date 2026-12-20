@@ -30,7 +30,7 @@ const kindLabels: Record<KnowledgeSourceKind, string> = {
 } as const;
 
 export type KnowledgeCollectionItemView = KnowledgeSourceListItem & {
-  owner?: ResourceOwnerSummary;
+  owner?: ResourceOwnerSummary | undefined;
 };
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
@@ -48,8 +48,8 @@ export function KnowledgeItemCollection({
   routeContext,
   items,
 }: {
-  institutionSlug?: string;
-  routeContext?: KnowledgeRouteContext;
+  institutionSlug?: string | undefined;
+  routeContext?: KnowledgeRouteContext | undefined;
   items: KnowledgeCollectionItemView[];
 }) {
   const resolvedContext =

@@ -11,9 +11,9 @@ export type DnsLookup = (
 export type McpEndpointOptions = {
   nodeEnv: string | undefined;
   referenceAdapter: boolean;
-  timeoutMs?: number;
-  dnsLookup?: DnsLookup;
-  allowAggregateDevelopment?: boolean;
+  timeoutMs?: number | undefined;
+  dnsLookup?: DnsLookup | undefined;
+  allowAggregateDevelopment?: boolean | undefined;
 };
 
 export class McpEndpointError extends Error {
@@ -130,6 +130,7 @@ export async function prepareMcpEndpoint(
     return fail("MCP_PRIVATE_ADDRESS", "MCP endpoint resolves to a blocked address");
   }
   const pinned = addresses[0];
+  if (!pinned) throw new Error("Missing pinned");
   const dispatcher = new Agent({
     connect: {
       lookup: (_host, opts, callback) => {

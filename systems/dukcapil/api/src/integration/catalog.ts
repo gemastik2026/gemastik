@@ -3,8 +3,8 @@ export interface ServiceField {
   label: string;
   type: string;
   required: boolean;
-  pattern?: string;
-  options?: string[];
+  pattern?: string | undefined;
+  options?: string[] | undefined;
 }
 
 export interface ServiceDocumentPolicy {
@@ -28,8 +28,8 @@ export interface DraftDocument {
   filename: string;
   mime_type: string;
   size_bytes: number;
-  data?: string | null;
-  sha256?: string | null;
+  data?: string | null | undefined;
+  sha256?: string | null | undefined;
 }
 
 export interface DraftPayload {

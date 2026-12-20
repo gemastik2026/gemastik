@@ -13,8 +13,8 @@ import { ObjectionDocumentEntity, ObjectionEntity } from "./objection.entity";
 
 export type CreateObjectionCommand = {
   draft: ObjectionDraftDto;
-  ktp_upload?: ValidatedUpload | null;
-  supporting_upload?: ValidatedUpload | null;
+  ktp_upload?: ValidatedUpload | null | undefined;
+  supporting_upload?: ValidatedUpload | null | undefined;
 };
 
 function normalizedName(value: string): string {
@@ -23,7 +23,8 @@ function normalizedName(value: string): string {
 
 function isUniqueViolation(error: unknown): boolean {
   if (!(error instanceof QueryFailedError)) return false;
-  const driver = (error as QueryFailedError & { driverError: { code?: string } }).driverError;
+  const driver = (error as QueryFailedError & { driverError: { code?: string | undefined } })
+    .driverError;
   return driver.code === "23505";
 }
 
@@ -170,8 +171,8 @@ export class ObjectionsService {
     status: string;
     page: number;
     pageSize: number;
-    search?: string;
-    sort?: "newest" | "oldest";
+    search?: string | undefined;
+    sort?: "newest" | "oldest" | undefined;
   }): Promise<{ items: ObjectionEntity[]; total: number }> {
     const { status, page, pageSize, search, sort = "newest" } = options;
     if (page < 1 || pageSize < 1 || pageSize > 100) {

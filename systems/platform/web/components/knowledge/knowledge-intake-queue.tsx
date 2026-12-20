@@ -35,11 +35,12 @@ export function KnowledgeIntakeQueue({
   pathname,
   current,
 }: {
-  institutionSlug?: string;
-  routeContext?: { portal: "platform" | "workspace"; basePath: string; apiBasePath: string };
+  institutionSlug?: string | undefined;
+  routeContext?:
+    { portal: "platform" | "workspace"; basePath: string; apiBasePath: string } | undefined;
   items: KnowledgeIntakeListItem[];
-  pagination?: PageMeta;
-  pathname?: string;
+  pagination?: PageMeta | undefined;
+  pathname?: string | undefined;
   current?: Record<string, string | undefined>;
 }) {
   if (items.length === 0) return null;

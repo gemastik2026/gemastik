@@ -54,7 +54,7 @@ function DetailItem({
 }: {
   label: string;
   value: React.ReactNode;
-  wide?: boolean;
+  wide?: boolean | undefined;
 }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
@@ -113,7 +113,7 @@ export default function AdminApplicationDetailPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const queueSummary = useQueueSummaryOptional();
-  const returnTo = (location.state as { from?: string } | null)?.from;
+  const returnTo = (location.state as { from?: string | undefined } | null)?.from;
   const [application, setApplication] = useState<ApplicationDetail | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

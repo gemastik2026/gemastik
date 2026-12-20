@@ -1,11 +1,11 @@
 import { cn } from "@/lib/utils";
 
 type PageHeaderProps = {
-  eyebrow?: string;
+  eyebrow?: string | undefined;
   title: string;
-  description?: string;
-  actions?: React.ReactNode;
-  className?: string;
+  description?: string | undefined;
+  actions?: React.ReactNode | undefined;
+  className?: string | undefined;
 };
 
 export function PageHeader({ eyebrow, title, description, actions, className }: PageHeaderProps) {

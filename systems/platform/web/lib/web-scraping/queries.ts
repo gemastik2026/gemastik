@@ -206,16 +206,16 @@ function mapJobSummary(
 
 export async function getScrapeJobCollection(input: {
   context: KnowledgeAuthorizationContext;
-  ownerFilter?: ResourceOwnerFilter;
+  ownerFilter?: ResourceOwnerFilter | undefined;
   query: ScrapeJobListQuery;
 }): Promise<{
   items: ScrapeJobSummary[];
   nextCursor: string | null;
   previousCursor: string | null;
-  page?: number;
-  pageSize?: number;
-  totalItems?: number;
-  totalPages?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  totalItems?: number | undefined;
+  totalPages?: number | undefined;
 }> {
   assertTrustedContext(input.context);
   const ownerFilter = effectiveScrapeOwnerFilter(input.context, input.ownerFilter);
@@ -235,10 +235,10 @@ export async function getScrapeJobCollection(input: {
     numberedParams.set("pageSize", String(pageSize));
     const result = await apiServerRequest<{
       items: ScrapeJobApiRow[];
-      page?: number;
-      pageSize?: number;
-      totalItems?: number;
-      totalPages?: number;
+      page?: number | undefined;
+      pageSize?: number | undefined;
+      totalItems?: number | undefined;
+      totalPages?: number | undefined;
     }>(`${scrapeApiBasePath(input.context)}/collection?${numberedParams.toString()}`);
     if (!result.ok || !result.data) {
       throw new Error("Daftar pekerjaan tidak dapat dimuat.");

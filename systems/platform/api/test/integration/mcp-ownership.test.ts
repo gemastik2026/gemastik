@@ -273,6 +273,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [ids.platformAdmin, ids.connectionA, revisionA],
       )
     )[0];
+    if (!withdrew) throw new Error("Missing withdrew");
     expect(withdrew.published_revision).toBeNull();
     const session = await q<{ active_skill_id: string | null }>(
       `select active_skill_id from public.agent_service_sessions where conversation_id = $1`,
@@ -344,6 +345,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       );
 
     const published = (await discover(ids.connectionB))[0].replace_mcp_discovery_v2;
+    if (!published) throw new Error("Missing published");
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, ids.connectionB, published],
@@ -668,6 +670,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [ids.connectionC, skillUri],
       )
     )[0];
+    if (!skill) throw new Error("Missing skill");
     for (const conversationId of [ids.conversationA, ids.conversationGlobal]) {
       const versionRows = await q<{ activation_version: number }>(
         `select coalesce(
@@ -687,6 +690,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
           [conversationId, skill.id, ids.connectionC, revision, activationVersion],
         )
       )[0];
+      if (!offer) throw new Error("Missing offer");
       await q(`select * from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`, [
         conversationId,
         offer.id,

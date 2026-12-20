@@ -101,7 +101,7 @@ export class FirecrawlClient {
   constructor(
     private options: {
       baseUrl: string;
-      fetchImpl?: FetchImpl;
+      fetchImpl?: FetchImpl | undefined;
     },
   ) {}
 
@@ -115,7 +115,7 @@ export class FirecrawlClient {
       controller.abort();
     }, 30_000);
     const combined =
-      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any?.([
+      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal | undefined }).any?.([
         signal,
         controller.signal,
       ]) ?? signal;
@@ -183,16 +183,16 @@ export class FirecrawlClient {
 
   private normalizeDocument(data: {
     markdown: string;
-    html?: string | null;
-    rawHtml?: string | null;
-    links?: string[];
-    images?: string[];
-    screenshot?: string | null;
-    attributes?: Array<Record<string, string>>;
+    html?: string | null | undefined;
+    rawHtml?: string | null | undefined;
+    links?: string[] | undefined;
+    images?: string[] | undefined;
+    screenshot?: string | null | undefined;
+    attributes?: Array<Record<string, string>> | undefined;
     metadata: Record<string, unknown> & {
-      sourceURL?: string;
-      url?: string;
-      title?: string | null;
+      sourceURL?: string | undefined;
+      url?: string | undefined;
+      title?: string | null | undefined;
     };
   }): FirecrawlDocument {
     let publicationDate: string | null = null;
@@ -366,7 +366,7 @@ export class FirecrawlClient {
       controller.abort();
     }, 30_000);
     const combined =
-      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any?.([
+      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal | undefined }).any?.([
         signal,
         controller.signal,
       ]) ?? signal;
@@ -416,7 +416,7 @@ export class FirecrawlClient {
       controller.abort();
     }, 30_000);
     const combined =
-      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any?.([
+      (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal | undefined }).any?.([
         signal,
         controller.signal,
       ]) ?? signal;

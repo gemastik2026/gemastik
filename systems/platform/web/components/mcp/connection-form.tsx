@@ -22,13 +22,13 @@ import {
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type ConnectionFormInput = {
-  id?: string;
+  id?: string | undefined;
   name: string;
   endpoint: string;
   authType: "none" | "bearer_token";
-  bearerToken?: string;
+  bearerToken?: string | undefined;
   referenceAdapter: boolean;
-  owner?: PlatformOwnerRequest;
+  owner?: PlatformOwnerRequest | undefined;
 };
 
 export type ConnectionSaveResult = { ok: true; id: string } | { ok: false; message: string };
@@ -38,8 +38,8 @@ export function isFailedSave(value: unknown): value is { ok: false; message: str
     typeof value === "object" &&
     value !== null &&
     "ok" in value &&
-    (value as { ok?: unknown }).ok === false &&
-    typeof (value as { message?: unknown }).message === "string"
+    (value as { ok?: unknown | undefined }).ok === false &&
+    typeof (value as { message?: unknown | undefined }).message === "string"
   );
 }
 
@@ -61,12 +61,12 @@ export function ConnectionForm({
   institutionName,
   ownerName,
 }: {
-  connection?: EditableConnection;
+  connection?: EditableConnection | undefined;
   onSubmit: (input: ConnectionFormInput) => unknown;
-  allowReferenceAdapter?: boolean;
-  ownerOptions?: PlatformOwnerOption[];
-  institutionName?: string;
-  ownerName?: string;
+  allowReferenceAdapter?: boolean | undefined;
+  ownerOptions?: PlatformOwnerOption[] | undefined;
+  institutionName?: string | undefined;
+  ownerName?: string | undefined;
 }) {
   const [owner, setOwner] = useState<PlatformOwnerRequest | null>(null);
   const [name, setName] = useState(connection?.name ?? "");

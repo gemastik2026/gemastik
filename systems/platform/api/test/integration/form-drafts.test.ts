@@ -102,11 +102,11 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
   async function save(input: {
     baseRevision: number;
     changeKey: string;
-    changeHash?: string;
+    changeHash?: string | undefined;
     changes: Array<{ fieldKey: string; value: unknown }>;
-    documents?: Array<{ fieldKey: string; attachmentId: string | null }>;
-    owner?: string;
-    hash?: string;
+    documents?: Array<{ fieldKey: string; attachmentId: string | null }> | undefined;
+    owner?: string | undefined;
+    hash?: string | undefined;
   }) {
     const rows = await q<Array<{ id: string; revision: number }>>(
       `select * from public.save_agent_form_draft(
@@ -127,10 +127,12 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
 
   it("opens one active draft per service and reuses it", async () => {
     const first = await open();
+    if (!first) throw new Error("Missing first");
     draftId = first.id;
     expect(first.revision).toBe(1);
     expect(first.status).toBe("active");
     const second = await open();
+    if (!second) throw new Error("Missing second");
     expect(second.id).toBe(first.id);
     expect(second.revision).toBe(1);
   });
@@ -153,6 +155,7 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
       changeKey: "change-1",
       changes: [{ fieldKey: "nama_lengkap", value: "Budi Santoso" }],
     });
+    if (!replay) throw new Error("Missing replay");
     expect(replay.revision).toBe(2);
     const count = await q<Array<{ count: string }>>(
       `select count(*)::text from public.agent_form_draft_fields where draft_id = $1`,
@@ -220,6 +223,7 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
       changes: [],
       documents: [{ fieldKey: "ktp", attachmentId: firstDocument }],
     });
+    if (!saved) throw new Error("Missing saved");
     expect(saved.revision).toBe(4);
 
     const replacedDocument = await attachment(conversationId);

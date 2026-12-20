@@ -52,7 +52,9 @@ vi.mock("@/lib/api", async () => {
 });
 
 vi.mock("recharts", () => {
-  const Container = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  const Container = ({ children }: { children?: React.ReactNode | undefined }) => (
+    <div>{children}</div>
+  );
 
   return {
     ResponsiveContainer: Container,

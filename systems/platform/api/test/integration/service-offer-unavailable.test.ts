@@ -225,6 +225,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
 
   it("marks an expired offer as expired instead of unavailable", async () => {
     const offer = await createPendingOffer();
+    if (!offer) throw new Error("Missing offer");
     await q(
       `update public.agent_service_offers set expires_at = now() - interval '1 minute'
         where id = $1`,

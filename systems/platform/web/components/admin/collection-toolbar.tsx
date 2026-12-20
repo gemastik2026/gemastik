@@ -9,10 +9,10 @@ export function CollectionToolbar({
   filters,
   hidden,
 }: {
-  search?: string;
+  search?: string | undefined;
   searchLabel: string;
-  filters?: ReactNode;
-  hidden?: Record<string, string>;
+  filters?: ReactNode | undefined;
+  hidden?: Record<string, string> | undefined;
 }) {
   return (
     <form

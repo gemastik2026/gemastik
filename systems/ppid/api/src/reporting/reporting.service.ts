@@ -72,9 +72,9 @@ export class ReportingService {
   async publicArchive(options: {
     page: number;
     pageSize: number;
-    search?: string;
+    search?: string | undefined;
     decision: string;
-    year?: string;
+    year?: string | undefined;
   }): Promise<PublicArchiveResult> {
     const { page, pageSize, search, decision, year } = options;
     if (page < 1 || pageSize < 1 || pageSize > 100) {

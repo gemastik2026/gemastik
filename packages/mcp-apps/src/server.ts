@@ -57,8 +57,8 @@ export type UiAppOptions = {
   app: McpAppMetadata;
   summary: string;
 
-  metadata?: Record<string, unknown>;
-  data?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | undefined;
+  data?: Record<string, unknown> | undefined;
 };
 
 function assertUiUri(uri: string): void {
@@ -165,11 +165,11 @@ export function registerAppAwareTool<Input extends z.ZodObject<z.ZodRawShape>>(
   server: McpServer,
   name: string,
   config: {
-    title?: string;
+    title?: string | undefined;
     description: string;
     inputSchema: Input;
     outputSchema: z.ZodType;
-    annotations?: Record<string, unknown>;
+    annotations?: Record<string, unknown> | undefined;
     _meta: Record<string, unknown> & { ui: { resourceUri: string } };
   },
   callback: (input: z.infer<Input>, ctx: ServerContext) => unknown,

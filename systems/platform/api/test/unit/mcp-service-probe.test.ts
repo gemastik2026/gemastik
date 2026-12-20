@@ -12,10 +12,10 @@ import {
 } from "../../src/mcp/mcp.gateway";
 
 type ProbeServerOptions = {
-  tools?: string[];
-  resources?: Array<{ uri: string; text: string; mimeType?: string }>;
-  unauthorized?: boolean;
-  delayMs?: number;
+  tools?: string[] | undefined;
+  resources?: Array<{ uri: string; text: string; mimeType?: string | undefined }> | undefined;
+  unauthorized?: boolean | undefined;
+  delayMs?: number | undefined;
 };
 
 type Session = {

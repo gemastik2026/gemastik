@@ -530,7 +530,9 @@ describe("Gov-Agent UI", () => {
     );
 
     const firstCall = testVars.sendTurnCalls[0];
+    if (!firstCall) throw new Error("Missing firstCall");
     const secondCall = testVars.sendTurnCalls[1];
+    if (!secondCall) throw new Error("Missing secondCall");
 
     expect(secondCall.pending.idempotencyKey).toBe(firstCall.pending.idempotencyKey);
     expect(secondCall.pending.input).toEqual(firstCall.pending.input);

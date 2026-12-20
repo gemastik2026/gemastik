@@ -28,7 +28,14 @@ const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
 });
 
 function pageMetaOf(
-  page: { page?: number; pageSize?: number; totalItems?: number; totalPages?: number } | undefined,
+  page:
+    | {
+        page?: number | undefined;
+        pageSize?: number | undefined;
+        totalItems?: number | undefined;
+        totalPages?: number | undefined;
+      }
+    | undefined,
 ): PageMeta | undefined {
   if (
     !page ||
@@ -162,8 +169,8 @@ export function ScrapeJobDetail({
   job,
   paginationBase,
 }: {
-  portal?: "workspace" | "platform";
-  institutionSlug?: string;
+  portal?: "workspace" | "platform" | undefined;
+  institutionSlug?: string | undefined;
   job: ScrapeJobDetailView;
   paginationBase?: { pathname: string; current: Record<string, string | undefined> };
 }) {

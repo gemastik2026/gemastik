@@ -21,10 +21,10 @@ export function MultiValueField({
   label: string;
   addLabel: string;
   placeholder: string;
-  description?: string;
+  description?: string | undefined;
   items: string[];
-  errors?: string[];
-  disabled?: boolean;
+  errors?: string[] | undefined;
+  disabled?: boolean | undefined;
   onChange: (items: string[]) => void;
 }) {
   const [draft, setDraft] = useState("");

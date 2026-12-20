@@ -42,7 +42,13 @@ export function safeMarkdownUrl(value: string): string {
   }
 }
 
-export function MarkdownPreview({ markdown, className }: { markdown: string; className?: string }) {
+export function MarkdownPreview({
+  markdown,
+  className,
+}: {
+  markdown: string;
+  className?: string | undefined;
+}) {
   return (
     <div className={cn("prose max-w-none dark:prose-invert", className)}>
       <ReactMarkdown

@@ -36,12 +36,12 @@ export type WorkspaceOverviewViewModel = {
 };
 
 type ConnectionListResponse = {
-  items?: unknown[];
-  totalItems?: number;
-  totalCount?: number;
-  page?: number;
-  pageSize?: number;
-  totalPages?: number;
+  items?: unknown[] | undefined;
+  totalItems?: number | undefined;
+  totalCount?: number | undefined;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  totalPages?: number | undefined;
 };
 
 type KnowledgeStatusCountsResponse = {
@@ -147,7 +147,7 @@ export async function getWorkspaceOverview({
   institutionName,
   institutionSlug,
 }: {
-  institutionId?: string;
+  institutionId?: string | undefined;
   institutionName: string;
   institutionSlug: string;
 }) {
@@ -169,8 +169,8 @@ export async function getWorkspaceOverview({
       events: Array<{
         id: number;
         action: string;
-        target_type?: string | null;
-        object_type?: string | null;
+        target_type?: string | null | undefined;
+        object_type?: string | null | undefined;
         result: string;
         created_at: string;
       }>;

@@ -94,7 +94,7 @@ type RuntimeInternals = {
     operationId: string | null;
     pendingPrompt: unknown;
     publicState: string | null;
-    mutationResult: { status: "submitted" | "unknown"; ticketNumber?: string } | null;
+    mutationResult: { status: "submitted" | "unknown"; ticketNumber?: string | undefined } | null;
     serviceEnded: boolean;
     serviceFailure: unknown;
     serviceFailurePreviousName: string | null;

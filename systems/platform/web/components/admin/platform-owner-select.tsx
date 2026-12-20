@@ -5,7 +5,7 @@ import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 export type PlatformOwnerOption = {
   value: string;
   label: string;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 };
 
 function valueForRequest(request: PlatformOwnerRequest | null) {
@@ -25,10 +25,10 @@ export function PlatformOwnerSelect({
   value: PlatformOwnerRequest | null;
   options: PlatformOwnerOption[];
   onChange: (value: PlatformOwnerRequest) => void;
-  label?: string;
-  description?: string;
-  disabled?: boolean;
-  placeholder?: string;
+  label?: string | undefined;
+  description?: string | undefined;
+  disabled?: boolean | undefined;
+  placeholder?: string | undefined;
 }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">

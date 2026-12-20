@@ -8,11 +8,11 @@ import { MCPAppFrame } from "./mcp-app-frame";
 type FormPanelProps = {
   form: FormRuntime;
   conversationId: string;
-  active?: boolean;
+  active?: boolean | undefined;
   onSaveAppField: (fieldKey: string, value: string) => Promise<boolean>;
   onAppContext: (text: string) => void;
   onShowChat: () => void;
-  onAppUnavailable?: () => void;
+  onAppUnavailable?: () => void | undefined;
 };
 
 function sizeLabel(bytes: number): string {
@@ -71,7 +71,9 @@ function SubmissionReceipt({
           );
           if (focusable.length === 0) return;
           const first = focusable[0];
+          if (!first) throw new Error("Missing first");
           const last = focusable[focusable.length - 1];
+          if (!last) throw new Error("Missing last");
           if (event.shiftKey && document.activeElement === first) {
             event.preventDefault();
             last.focus();

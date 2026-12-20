@@ -219,8 +219,8 @@ function runtime(overrides: Partial<FormRuntime> = {}): FormRuntime {
 }
 
 function renderPanel(input: {
-  form?: Partial<FormRuntime>;
-  onSaveAppField?: (fieldKey: string, value: string) => Promise<boolean>;
+  form?: Partial<FormRuntime> | undefined;
+  onSaveAppField?: (fieldKey: string, value: string) => Promise<boolean> | undefined;
 }) {
   return render(
     <FormPanel

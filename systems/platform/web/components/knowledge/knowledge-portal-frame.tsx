@@ -8,7 +8,7 @@ export function KnowledgePortalFrame({
   children,
 }: {
   context: KnowledgeRouteContext;
-  active?: "sources" | "web-scraping";
+  active?: "sources" | "web-scraping" | undefined;
   children: ReactNode;
 }) {
   return (

@@ -17,8 +17,8 @@ function notifyUnauthorized(response: Response): void {
 }
 
 type ErrorBody = {
-  detail?: string | Array<{ msg?: string }>;
-  message?: string;
+  detail?: string | Array<{ msg?: string | undefined }> | undefined;
+  message?: string | undefined;
 };
 
 async function getErrorMessage(response: Response): Promise<string> {

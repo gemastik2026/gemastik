@@ -35,7 +35,7 @@ export function useVisibilityPolling<T>(input: {
   fetcher: (signal: AbortSignal) => Promise<T>;
   fingerprint: (value: T) => string;
   delaysMs: readonly number[];
-  resetKey?: unknown;
+  resetKey?: unknown | undefined;
 }): VisibilityPollingResult<T> {
   const { enabled, fetcher, fingerprint, delaysMs, resetKey } = input;
   const [dataState, setDataState] = useState<{ key: unknown; value: T } | null>(null);
