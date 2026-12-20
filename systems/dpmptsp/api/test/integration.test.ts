@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bodyOf, firstRecord, recordArrayOf, textOf } from "./helpers";
 import {
   INTEGRATION,
   closeTestApp,
@@ -46,13 +47,13 @@ describe("DPMPTSP integration API", () => {
       .send(requestBody);
 
     expect(first.status).toBe(200);
-    expect(first.body.status).toBe("submitted");
-    expect(first.body.ticket_number).toMatch(/^DPM-\d{4}-[A-F0-9]{8}$/);
-    expect(first.body.verification_code).toBeUndefined();
+    expect(bodyOf(first)["status"]).toBe("submitted");
+    expect(bodyOf(first)["ticket_number"]).toMatch(/^DPM-\d{4}-[A-F0-9]{8}$/);
+    expect(bodyOf(first)["verification_code"]).toBeUndefined();
     expect(second.status).toBe(200);
-    expect(second.body).toEqual({
+    expect(bodyOf(second)).toEqual({
       status: "duplicate",
-      ticket_number: first.body.ticket_number,
+      ticket_number: bodyOf(first)["ticket_number"],
     });
   });
 
@@ -69,9 +70,9 @@ describe("DPMPTSP integration API", () => {
       .set(INTEGRATION)
       .send({ idempotency_key: "reconcile-key-0001" });
     expect(found.status).toBe(200);
-    expect(found.body).toMatchObject({
+    expect(bodyOf(found)).toMatchObject({
       found: true,
-      ticket_number: submitted.body.ticket_number,
+      ticket_number: bodyOf(submitted)["ticket_number"],
     });
 
     const missing = await context.agent
@@ -79,7 +80,7 @@ describe("DPMPTSP integration API", () => {
       .set(INTEGRATION)
       .send({ idempotency_key: "reconcile-key-missing" });
     expect(missing.status).toBe(200);
-    expect(missing.body.found).toBe(false);
+    expect(bodyOf(missing)["found"]).toBe(false);
   });
 
   it("persists document bytes and rejects a checksum mismatch", async () => {
@@ -100,13 +101,15 @@ describe("DPMPTSP integration API", () => {
     );
 
     const invalid = requestWithDocumentContent().requestBody;
-    (invalid.documents[0] as { sha256?: string | undefined }).sha256 = "0".repeat(64);
+    const invalidDocument = invalid.documents[0];
+    if (!invalidDocument) throw new Error("Dokumen tidak tersedia");
+    Object.assign(invalidDocument, { sha256: "0".repeat(64) });
     const rejected = await context.agent
       .post("/integration/v1/research_clearance")
       .set({ ...INTEGRATION, "Idempotency-Key": "document-content-0002" })
       .send(invalid);
     expect(rejected.status).toBe(422);
-    expect(rejected.body.detail).toBe("Berkas tidak valid");
+    expect(bodyOf(rejected)["detail"]).toBe("Berkas tidak valid");
   });
 
   it("accepts document payloads larger than the Express default limit", async () => {
@@ -124,7 +127,7 @@ describe("DPMPTSP integration API", () => {
       .set({ ...INTEGRATION, "Idempotency-Key": "large-body-0001" })
       .send(requestBody);
     expect(submitted.status).toBe(200);
-    expect(submitted.body.status).toBe("submitted");
+    expect(bodyOf(submitted)["status"]).toBe("submitted");
   });
 
   it("does not write document bytes twice for a duplicate submission", async () => {
@@ -158,12 +161,18 @@ describe("DPMPTSP integration API", () => {
     const response = await context.agent
       .post("/integration/v1/status")
       .set(INTEGRATION)
-      .send({ ticket_number: created.body.ticket_number });
+      .send({ ticket_number: bodyOf(created)["ticket_number"] });
 
     expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ page: 1, page_size: 1, total_items: 1, total_pages: 1 });
-    expect(response.body.items[0].status).toBe("submitted");
-    expect(response.body.items[0].applicant).toBe("K***");
+    expect(bodyOf(response)).toMatchObject({
+      page: 1,
+      page_size: 1,
+      total_items: 1,
+      total_pages: 1,
+    });
+    const firstItem = firstRecord(bodyOf(response)["items"]);
+    expect(firstItem["status"]).toBe("submitted");
+    expect(firstItem["applicant"]).toBe("K***");
     expect(response.text).not.toContain("project_title");
     expect(response.text).not.toContain("nik");
   });
@@ -181,7 +190,7 @@ describe("DPMPTSP integration API", () => {
         })
         .send(requestBody);
       expect(result.status).toBe(200);
-      tickets.push(result.body.ticket_number);
+      tickets.push(textOf(bodyOf(result)["ticket_number"]));
     }
 
     const firstPage = await context.agent
@@ -194,17 +203,15 @@ describe("DPMPTSP integration API", () => {
       .send({ nik: "3507010203040506", page: 2, page_size: 3 });
 
     expect(firstPage.status).toBe(200);
-    expect(firstPage.body.total_items).toBe(6);
-    expect(firstPage.body.total_pages).toBe(2);
-    expect(
-      firstPage.body.items.map((item: { ticket_number: string }) => item.ticket_number),
-    ).toEqual(tickets.slice(3).reverse());
-    expect(
-      secondPage.body.items.map((item: { ticket_number: string }) => item.ticket_number),
-    ).toEqual(tickets.slice(0, 3).reverse());
-    expect(firstPage.body.items.every((item: Record<string, unknown>) => !("nik" in item))).toBe(
-      true,
+    expect(bodyOf(firstPage)["total_items"]).toBe(6);
+    expect(bodyOf(firstPage)["total_pages"]).toBe(2);
+    expect(recordArrayOf(bodyOf(firstPage)["items"]).map((item) => item["ticket_number"])).toEqual(
+      tickets.slice(3).reverse(),
     );
+    expect(recordArrayOf(bodyOf(secondPage)["items"]).map((item) => item["ticket_number"])).toEqual(
+      tickets.slice(0, 3).reverse(),
+    );
+    expect(recordArrayOf(bodyOf(firstPage)["items"]).every((item) => !("nik" in item))).toBe(true);
 
     const both = await context.agent
       .post("/integration/v1/status")

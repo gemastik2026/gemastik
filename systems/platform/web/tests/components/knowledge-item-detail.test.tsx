@@ -50,11 +50,11 @@ function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response;
+  return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
 }
 
 function nonOkResponse(body: unknown, status: number): Response {
-  return { ok: false, status, json: async () => body } as unknown as Response;
+  return { ok: false, status, json: () => Promise.resolve(body) } as unknown as Response;
 }
 
 afterEach(() => {

@@ -102,23 +102,23 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
     reviewStatus: "idle",
     reviewMessage: null,
     appliedProposals: [],
-    open: vi.fn(async () => undefined),
-    refresh: vi.fn(async () => undefined),
+    open: vi.fn(() => Promise.resolve(undefined)),
+    refresh: vi.fn(() => Promise.resolve(undefined)),
     reset: vi.fn(),
     setField: vi.fn(),
-    flush: vi.fn(async () => true),
-    retrySave: vi.fn(async () => undefined),
-    resolveConflict: vi.fn(async () => undefined),
-    uploadDocument: vi.fn(async () => undefined),
+    flush: vi.fn(() => Promise.resolve(true)),
+    retrySave: vi.fn(() => Promise.resolve(undefined)),
+    resolveConflict: vi.fn(() => Promise.resolve(undefined)),
+    uploadDocument: vi.fn(() => Promise.resolve(undefined)),
     cancelUpload: vi.fn(),
-    retryUpload: vi.fn(async () => undefined),
-    removeDocument: vi.fn(async () => undefined),
-    consentDocument: vi.fn(async () => false),
-    proposeChanges: vi.fn(async () => null),
-    review: vi.fn(async () => null),
-    applyProposal: vi.fn(async () => false),
-    rejectProposal: vi.fn(async () => false),
-    undoProposal: vi.fn(async () => false),
+    retryUpload: vi.fn(() => Promise.resolve(undefined)),
+    removeDocument: vi.fn(() => Promise.resolve(undefined)),
+    consentDocument: vi.fn(() => Promise.resolve(false)),
+    proposeChanges: vi.fn(() => Promise.resolve(null)),
+    review: vi.fn(() => Promise.resolve(null)),
+    applyProposal: vi.fn(() => Promise.resolve(false)),
+    rejectProposal: vi.fn(() => Promise.resolve(false)),
+    undoProposal: vi.fn(() => Promise.resolve(false)),
   } as unknown as FormRuntime;
   return render(
     <GovAgentDialog
@@ -129,7 +129,7 @@ function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
       onSend={vi.fn()}
       onReload={vi.fn()}
       onNewConversation={vi.fn()}
-      onSaveAppField={vi.fn(async () => true)}
+      onSaveAppField={vi.fn(() => Promise.resolve(true))}
       onAppContext={vi.fn()}
       onClearFormFocus={vi.fn()}
     />,
