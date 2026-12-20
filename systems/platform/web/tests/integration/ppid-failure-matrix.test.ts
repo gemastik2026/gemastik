@@ -45,7 +45,7 @@ afterEach(async () => {
 
 function envelopeFromResult(result: unknown) {
   const content = (result as { content: Array<{ text: string }> }).content;
-  return JSON.parse(content[0].text);
+  return JSON.parse(requiredValue(content[0]).text);
 }
 
 async function invalidIdentifier() {
@@ -417,3 +417,8 @@ it.each([
     /berhasil dibuat|berhasil diajukan/i,
   );
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

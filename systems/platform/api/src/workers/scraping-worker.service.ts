@@ -1,4 +1,4 @@
-﻿import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
@@ -731,7 +731,7 @@ export class ScrapingWorkerService {
     const links = new Set(document.links ?? []);
     const markdown = document.markdown ?? "";
     for (const match of markdown.matchAll(/(?<!!)\]\((https?:\/\/[^)\s]+)\)/g)) {
-      links.add(match[1]);
+      links.add(requiredValue_(match[1]));
     }
     return [...links].filter(
       (url) => !/\.(?:png|jpe?g|gif|webp|svg|ico|css|js)(?:\?|$)/i.test(url),
@@ -922,7 +922,7 @@ export class ScrapingWorkerService {
            values ($1, $2) returning id`,
           [canonicalUrl, run.knowledge_space_id],
         );
-        itemId = created[0].id;
+        itemId = requiredValue(created[0]).id;
       }
 
       await manager.query(
@@ -1019,7 +1019,7 @@ export class ScrapingWorkerService {
            values ($1, $2) returning id`,
           [link.url, run.knowledge_space_id],
         );
-        itemId = created[0].id;
+        itemId = requiredValue(created[0]).id;
       }
 
       await manager.query(
@@ -1204,4 +1204,14 @@ export class ScrapingWorkerService {
       this.logger.warn(`Scrape index ${index.result_id} failed: ${code}`);
     }
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

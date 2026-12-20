@@ -11,7 +11,7 @@ export function createRateLimitMiddleware(options: {
     const current = now();
     const previous = windows.get(key);
     const bucket =
-      !previous || current - previous.startedAt >= 60_000
+      !previous || requiredValue(current) - previous.startedAt >= 60_000
         ? { startedAt: current, count: 0 }
         : previous;
     bucket.count += 1;
@@ -22,4 +22,9 @@ export function createRateLimitMiddleware(options: {
     }
     next();
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

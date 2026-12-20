@@ -244,11 +244,11 @@ function schemaAtPath(
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
     const properties = record(current.properties);
-    const next = properties?.[segment];
+    const next = properties?.[requiredValue(segment)];
     const nextRecord = record(next);
     if (!nextRecord) return null;
     if (index === segments.length - 1) {
-      return { schema: nextRecord, propertyKey: segment };
+      return { schema: nextRecord, propertyKey: requiredValue(segment) };
     }
     current = nextRecord;
   }
@@ -471,4 +471,9 @@ function hasLeafSchema(
   nested: boolean,
 ): boolean {
   return schemaAtPath(inputSchema, path, nested) !== null;
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

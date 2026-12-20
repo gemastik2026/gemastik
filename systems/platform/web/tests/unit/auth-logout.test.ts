@@ -26,7 +26,7 @@ describe("management logout", () => {
     expect(mocks.apiServerRequest).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
     expect(mocks.redirect).toHaveBeenCalledWith("/login?logout=success");
     expect(mocks.apiServerRequest.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.redirect.mock.invocationCallOrder[0],
+      requiredValue(mocks.redirect.mock.invocationCallOrder[0]),
     );
   });
 
@@ -41,3 +41,8 @@ describe("management logout", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

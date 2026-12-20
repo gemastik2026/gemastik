@@ -64,14 +64,14 @@ describe("institution queries", () => {
     const result = await queryInstitutions({ search: "Dinas B" });
 
     expect(result.items).toHaveLength(1);
-    expect(result.items[0].name).toBe("Dinas B");
+    expect(requiredValue(result.items[0]).name).toBe("Dinas B");
   });
 
   it("filters by status", async () => {
     const result = await queryInstitutions({ status: "inactive" });
 
     expect(result.items).toHaveLength(1);
-    expect(result.items[0].status).toBe("inactive");
+    expect(requiredValue(result.items[0]).status).toBe("inactive");
   });
 
   it("returns nextCursor when there are more items than limit", async () => {
@@ -123,7 +123,7 @@ describe("institution queries", () => {
     const secondPage = await queryInstitutions({ limit: 3, cursor: firstPage.nextCursor! });
 
     expect(secondPage.items).toHaveLength(1);
-    expect(secondPage.items[0].name).toBe("Dinas D");
+    expect(requiredValue(secondPage.items[0]).name).toBe("Dinas D");
     expect(secondPage.nextCursor).toBeNull();
     expect(secondPage.previousCursor).toBe(firstPage.nextCursor);
   });
@@ -153,3 +153,8 @@ describe("institution queries", () => {
     await expect(queryInstitutions({})).rejects.toThrow("Daftar instansi tidak dapat dimuat.");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

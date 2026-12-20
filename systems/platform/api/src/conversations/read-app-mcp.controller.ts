@@ -102,8 +102,8 @@ export class ReadAppMcpController {
   private async handle(request: Request, response: Response): Promise<void> {
     const value = (input: string | string[]): string =>
       decodeURIComponent(Array.isArray(input) ? (input[0] ?? "") : input);
-    const conversationId = value(request.params["conversationId"]);
-    const openerTool = value(request.params["openerTool"]);
+    const conversationId = value(requiredValue(request.params["conversationId"]));
+    const openerTool = value(requiredValue(request.params["openerTool"]));
     const bindingHash = this.binding(request);
     const description = await this.app.describe({ conversationId, bindingHash, openerTool });
     const server = createReadAppMcpServer({
@@ -141,4 +141,9 @@ export class ReadAppMcpController {
   async remove(@Req() request: Request, @Res() response: Response): Promise<void> {
     await this.handle(request, response);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

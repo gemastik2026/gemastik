@@ -77,7 +77,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
       ],
     );
     await q(`update public.mcp_connections set id = $2 where id = $1`, [
-      createdConnection[0].create_mcp_connection,
+      requiredValue(createdConnection[0]).create_mcp_connection,
       ids.connection,
     ]);
     const discovered = await q<{ replace_mcp_discovery_v2: number }>(
@@ -86,7 +86,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
        )`,
       [ids.admin, ids.connection, JSON.stringify(tools), JSON.stringify(skills)],
     );
-    const revision = discovered[0].replace_mcp_discovery_v2;
+    const revision = requiredValue(discovered[0]).replace_mcp_discovery_v2;
     await q(`select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`, [
       ids.admin,
       ids.connection,
@@ -135,7 +135,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
     const decision = await q<{ outcome: string; activation_version: number }>(
       `select outcome, activation_version
          from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
-      [ids.conversation, accepted[0].id],
+      [ids.conversation, requiredValue(accepted[0]).id],
     );
     expect(decision[0]).toEqual({ outcome: "accepted", activation_version: 1 });
     activationVersion = 1;
@@ -160,25 +160,25 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
 
   it("closes only the checked pending offer without changing active service or version", async () => {
     const offer = await createPendingOffer();
-    expect(offer.activation_version).toBe(1);
+    expect(requiredValue(offer).activation_version).toBe(1);
 
     const wrongConversation = await q<{ outcome: string }>(
       `select outcome from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, $3::integer)`,
-      [ids.otherConversation, offer.id, activationVersion],
+      [ids.otherConversation, requiredValue(offer).id, activationVersion],
     );
-    expect(wrongConversation[0].outcome).toBe("stale");
+    expect(requiredValue(wrongConversation[0]).outcome).toBe("stale");
 
     const wrongVersion = await q<{ outcome: string }>(
       `select outcome from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, $3::integer)`,
-      [ids.conversation, offer.id, 0],
+      [ids.conversation, requiredValue(offer).id, 0],
     );
-    expect(wrongVersion[0].outcome).toBe("stale");
+    expect(requiredValue(wrongVersion[0]).outcome).toBe("stale");
 
     const stillPending = await q<{ state: string }>(
       `select state::text as state from public.agent_service_offers where id = $1`,
-      [offer.id],
+      [requiredValue(offer).id],
     );
-    expect(stillPending[0].state).toBe("pending");
+    expect(requiredValue(stillPending[0]).state).toBe("pending");
 
     const closed = await q<{
       outcome: string;
@@ -188,7 +188,7 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
     }>(
       `select outcome, activation_version, skill_id, service_name
          from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, $3::integer)`,
-      [ids.conversation, offer.id, activationVersion],
+      [ids.conversation, requiredValue(offer).id, activationVersion],
     );
     expect(closed[0]).toMatchObject({
       outcome: "unavailable",
@@ -199,9 +199,9 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
 
     const offerState = await q<{ state: string }>(
       `select state::text as state from public.agent_service_offers where id = $1`,
-      [offer.id],
+      [requiredValue(offer).id],
     );
-    expect(offerState[0].state).toBe("unavailable");
+    expect(requiredValue(offerState[0]).state).toBe("unavailable");
 
     const session = await q<{ active_skill_id: string; activation_version: number }>(
       `select active_skill_id, activation_version
@@ -214,13 +214,13 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
       `select count(*)::int as count from public.agent_form_drafts where conversation_id = $1`,
       [ids.conversation],
     );
-    expect(drafts[0].count).toBe(0);
+    expect(requiredValue(drafts[0]).count).toBe(0);
 
     const replay = await q<{ outcome: string }>(
       `select outcome from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, $3::integer)`,
-      [ids.conversation, offer.id, activationVersion],
+      [ids.conversation, requiredValue(offer).id, activationVersion],
     );
-    expect(replay[0].outcome).toBe("stale");
+    expect(requiredValue(replay[0]).outcome).toBe("stale");
   });
 
   it("marks an expired offer as expired instead of unavailable", async () => {
@@ -235,11 +235,16 @@ describe.skipIf(!url)("service offer unavailable invariant", () => {
       `select outcome from public.close_agent_service_offer_unavailable($1::uuid, $2::uuid, $3::integer)`,
       [ids.conversation, offer.id, activationVersion],
     );
-    expect(result[0].outcome).toBe("expired");
+    expect(requiredValue(result[0]).outcome).toBe("expired");
     const state = await q<{ state: string }>(
       `select state::text as state from public.agent_service_offers where id = $1`,
       [offer.id],
     );
-    expect(state[0].state).toBe("expired");
+    expect(requiredValue(state[0]).state).toBe("expired");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

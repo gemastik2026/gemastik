@@ -30,11 +30,13 @@ export function verifyAccessToken(token: string, secret: string): JwtPayload | n
   if (parts.length !== 3) return null;
   const [header, payload, signature] = parts;
   const expected = createHmac("sha256", secret).update(`${header}.${payload}`).digest();
-  const provided = Buffer.from(signature, "base64url");
+  const provided = Buffer.from(requiredValue(signature), "base64url");
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
 
   try {
-    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as unknown;
+    const decoded = JSON.parse(
+      Buffer.from(requiredValue(payload), "base64url").toString("utf8"),
+    ) as unknown;
     if (typeof decoded !== "object" || decoded === null) return null;
     const record = decoded as Record<string, unknown>;
     if (typeof record["sub"] !== "string" || record["sub"].length === 0) return null;
@@ -44,4 +46,9 @@ export function verifyAccessToken(token: string, secret: string): JwtPayload | n
   } catch {
     return null;
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

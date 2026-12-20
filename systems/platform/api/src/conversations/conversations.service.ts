@@ -94,8 +94,8 @@ export class ConversationsService {
     );
     const row = rows[0];
     return {
-      conversationId: row.id,
-      version: row.version,
+      conversationId: requiredValue(row).id,
+      version: requiredValue(row).version,
       state: "active",
       messages: [],
       prompt: null,
@@ -416,4 +416,9 @@ export class ConversationsService {
   }): Promise<void> {
     await this.runtime.runTurn(input);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

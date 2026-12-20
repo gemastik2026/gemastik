@@ -282,8 +282,12 @@ describe("JobResultReview", () => {
     );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
 
-    await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[0]);
-    await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[1]);
+    await user.click(
+      requiredValue_(screen.getAllByRole("checkbox", { name: /select result/i })[0]),
+    );
+    await user.click(
+      requiredValue_(screen.getAllByRole("checkbox", { name: /select result/i })[1]),
+    );
     await user.click(screen.getByRole("button", { name: "Approve" }));
 
     await waitFor(() => {
@@ -308,7 +312,9 @@ describe("JobResultReview", () => {
     const fetchMock = stubFetch(() => Promise.resolve(okResponse({ id: "job-1" })));
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
 
-    await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[0]);
+    await user.click(
+      requiredValue_(screen.getAllByRole("checkbox", { name: /select result/i })[0]),
+    );
     await user.click(screen.getByRole("button", { name: "Reject" }));
 
     await waitFor(() => {
@@ -335,7 +341,7 @@ describe("JobResultReview", () => {
     const boxes = screen.getAllByRole("checkbox", { name: /select result/i });
     expect(boxes).toHaveLength(101);
     for (let index = 0; index < 100; index += 1) {
-      fireEvent.click(boxes[index]);
+      fireEvent.click(requiredValue_(boxes[index]));
     }
     expect(boxes[100]).toHaveAttribute("aria-disabled", "true");
 
@@ -429,7 +435,9 @@ describe("JobResultReview", () => {
     );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
 
-    await user.click(screen.getAllByRole("checkbox", { name: /select result/i })[0]);
+    await user.click(
+      requiredValue_(screen.getAllByRole("checkbox", { name: /select result/i })[0]),
+    );
     await user.click(screen.getByRole("button", { name: "Approve" }));
 
     const alert = await screen.findByRole("alert");
@@ -478,7 +486,7 @@ describe("JobResultReview", () => {
 
     await user.click(screen.getByRole("button", { name: /Download JSON/ }));
     expect(clickSpy).toHaveBeenCalled();
-    const blob = createObjectURL.mock.calls[0][0];
+    const blob = requiredValue(createObjectURL.mock.calls[0])[0];
     expect(blob.type).toBe("application/json");
     const payload = JSON.parse(await blob.text());
     expect(payload).toEqual([
@@ -525,8 +533,8 @@ describe("JobResultReview", () => {
     );
 
     const boxes = screen.getAllByRole("checkbox", { name: /Select discovery/ });
-    await user.click(boxes[0]);
-    await user.click(boxes[1]);
+    await user.click(requiredValue_(boxes[0]));
+    await user.click(requiredValue_(boxes[1]));
     await user.click(screen.getByRole("button", { name: "Scrape selected" }));
 
     await waitFor(() => {
@@ -543,3 +551,13 @@ describe("JobResultReview", () => {
     expect(jobLinkD2).toHaveAttribute("href", "/workspace/acme/knowledge/web-scraping/jobs/job-b");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

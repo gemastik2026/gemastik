@@ -77,7 +77,7 @@ export function validateKnowledgeBatch(
 }
 
 export function normalizeKnowledgeMediaType(value: string): AdapterMediaType {
-  const normalized = value.split(";", 1)[0].trim().toLowerCase();
+  const normalized = requiredValue(value.split(";", 1)[0]).trim().toLowerCase();
   return adapterMediaTypeSchema.parse(normalized);
 }
 
@@ -137,4 +137,9 @@ export function sanitizePastedText(value: string) {
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

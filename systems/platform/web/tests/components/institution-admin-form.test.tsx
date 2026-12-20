@@ -33,7 +33,7 @@ describe("InstitutionAdminForm", () => {
     await user.click(screen.getByRole("button", { name: "Tambah admin" }));
 
     expect(createInstitutionAdmin).toHaveBeenCalledOnce();
-    const data = createInstitutionAdmin.mock.calls[0][0] as FormData;
+    const data = requiredValue(createInstitutionAdmin.mock.calls[0])[0] as FormData;
     expect(data.get("institutionId")).toBe(institutionId);
     expect(data.get("displayName")).toBe("Siti Rahma");
     expect(data.get("email")).toBe("siti.rahma@example.go.id");
@@ -67,3 +67,8 @@ describe("InstitutionAdminForm", () => {
     expect(createInstitutionAdmin).not.toHaveBeenCalled();
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

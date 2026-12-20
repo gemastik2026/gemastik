@@ -64,8 +64,8 @@ describe("PPID skills over MCP", () => {
       expect(page.skills.length).toBe(PPID_SKILLS.length);
       expect(page.skills.map((skill) => skill.uri)).toEqual(PPID_SKILLS.map((skill) => skill.uri));
       expect(page.skills[0]).toMatchObject({
-        uri: PPID_SKILLS[0].uri,
-        digest: PPID_SKILLS[0].digest,
+        uri: requiredValue(PPID_SKILLS[0]).uri,
+        digest: requiredValue(PPID_SKILLS[0]).digest,
       });
       expect(page.skills.some((skill) => skill.uri === retiredSkillUri)).toBe(false);
     } finally {
@@ -89,7 +89,7 @@ describe("PPID skills over MCP", () => {
   it("returns SKILL.md and review metadata from the owning institution", async () => {
     const { client, server } = await connect();
     try {
-      const contents = await client.readResource({ uri: PPID_SKILLS[0].uri });
+      const contents = await client.readResource({ uri: requiredValue(PPID_SKILLS[0]).uri });
       const text = (contents.contents[0] as { text?: string | undefined }).text ?? "";
       expect(text).toContain("Permohonan Informasi PPID");
 
@@ -109,3 +109,8 @@ describe("PPID skills over MCP", () => {
     }
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
