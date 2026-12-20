@@ -9,7 +9,7 @@ export type KnowledgeSpaceDescriptor = {
   name: string;
   institution: string;
   topic: string;
-  titles?: string[];
+  titles?: string[] | undefined;
 };
 
 type SpaceRow = {

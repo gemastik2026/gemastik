@@ -9,7 +9,7 @@ export type PendingTurn = {
 type CitizenErrorInfo = {
   message: string;
   retryable: boolean;
-  action?: "reload";
+  action?: "reload" | undefined;
 };
 
 const ERROR_MAP: Record<string, CitizenErrorInfo> = {

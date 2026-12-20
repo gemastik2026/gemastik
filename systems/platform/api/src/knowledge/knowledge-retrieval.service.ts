@@ -18,10 +18,10 @@ import { KnowledgeAccessService, type KnowledgeSpaceDescriptor } from "./knowled
 
 export type KnowledgeCitation = {
   sourceId: string;
-  referenceId?: string;
+  referenceId?: string | undefined;
   title: string;
   location: Record<string, string | number | boolean | null>;
-  links?: string[];
+  links?: string[] | undefined;
 };
 
 type LeaseRow = {
@@ -59,8 +59,8 @@ type Need = {
   status: NeedStatus;
   evidenceIds: string[];
   missing: string[];
-  resolvedBy?: string;
-  acquisition?: { source: string; terms: string[] };
+  resolvedBy?: string | undefined;
+  acquisition?: { source: string; terms: string[] } | undefined;
   targets: Set<string>;
 };
 
@@ -74,8 +74,8 @@ type Evidence = {
   chunkId: string;
   text: string;
   localRank: number;
-  score?: number;
-  rerankRank?: number;
+  score?: number | undefined;
+  rerankRank?: number | undefined;
   row: ManifestRow;
   title: string;
   sourceUrl: string | null;
@@ -505,9 +505,9 @@ export class KnowledgeRetrievalService {
     knowledgeSpaceIds: string[];
     query: string;
     correlationId: string;
-    institutionId?: string | null;
+    institutionId?: string | null | undefined;
     signal: AbortSignal;
-    budget?: KnowledgeTurnBudget;
+    budget?: KnowledgeTurnBudget | undefined;
     observe?(event: RetrievalTrace): void;
 
     onToken?(delta: string): void;
@@ -522,9 +522,9 @@ export class KnowledgeRetrievalService {
     knowledgeSpaceIds: string[];
     query: string;
     correlationId: string;
-    institutionId?: string | null;
+    institutionId?: string | null | undefined;
     signal: AbortSignal;
-    budget?: KnowledgeTurnBudget;
+    budget?: KnowledgeTurnBudget | undefined;
     observe?(event: RetrievalTrace): void;
   }): Promise<KnowledgeAnswer> {
     input.signal.throwIfAborted();
@@ -731,7 +731,7 @@ export class KnowledgeRetrievalService {
               Awaited<ReturnType<LightRagClient["retrieve"]>>["chunks"] | undefined) ??
             queryResults.get(key);
           if (cached) return { lease, chunks: cached, remainingBefore: null };
-          const call: { remainingBefore?: number } = {};
+          const call: { remainingBefore?: number | undefined } = {};
           try {
             const response = await this.withAiPlane(retrievalSignal, () => {
               if (budget.callsRemaining <= 0 || retrievalCalls >= this.config.KNOWLEDGE_MAX_CALLS) {
@@ -1786,6 +1786,7 @@ export class KnowledgeRetrievalService {
       hooks.onRanked(ordered);
       const supporting = (item: Evidence) => supportsNeed(need, [item]);
       const best = ordered.find(supporting) ?? candidates.find(supporting);
+      if (!best) throw new Error("Missing best");
       if (best) include(best);
       const prerequisite = candidates.find((item) => item.id === need.acquisition?.source);
       if (prerequisite) include(prerequisite);

@@ -4,9 +4,12 @@ import YAML from "yaml";
 import { describe, expect, it } from "vitest";
 
 const compose = YAML.parse(readFileSync(resolve(process.cwd(), "../compose.yml"), "utf8")) as {
-  services: Record<string, { ports?: unknown; environment?: Record<string, unknown> }>;
-  networks?: Record<string, unknown>;
-  volumes?: Record<string, unknown>;
+  services: Record<
+    string,
+    { ports?: unknown | undefined; environment?: Record<string, unknown> | undefined }
+  >;
+  networks?: Record<string, unknown> | undefined;
+  volumes?: Record<string, unknown> | undefined;
 };
 
 function publishedHostPorts(ports: unknown): string[] {

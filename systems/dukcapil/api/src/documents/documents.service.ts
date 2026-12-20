@@ -15,9 +15,9 @@ export interface StoredDocument {
   filename: string;
   mime_type: string;
   size_bytes: number;
-  document_id?: string;
-  storage_key?: string;
-  sha256?: string;
+  document_id?: string | undefined;
+  storage_key?: string | undefined;
+  sha256?: string | undefined;
 }
 
 export class DocumentInputError extends Error {}

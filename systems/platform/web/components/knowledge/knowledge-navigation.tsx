@@ -23,9 +23,9 @@ export function KnowledgeNavigation({
   routeContext,
   active,
 }: {
-  institutionSlug?: string;
-  routeContext?: KnowledgeRouteContext;
-  active?: "sources" | "web-scraping";
+  institutionSlug?: string | undefined;
+  routeContext?: KnowledgeRouteContext | undefined;
+  active?: "sources" | "web-scraping" | undefined;
 }) {
   const context = routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
   const pathname = usePathname();

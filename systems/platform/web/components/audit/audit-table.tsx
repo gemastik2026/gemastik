@@ -32,7 +32,7 @@ export function AuditTable({
   showOwner = false,
 }: {
   events: AuditListItem[];
-  showOwner?: boolean;
+  showOwner?: boolean | undefined;
 }) {
   return (
     <>

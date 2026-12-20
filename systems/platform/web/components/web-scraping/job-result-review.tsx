@@ -81,7 +81,7 @@ function CopyButton({ text }: { text: string }) {
 
 function scrapeBasePath(input: {
   portal: "workspace" | "platform";
-  institutionSlug?: string;
+  institutionSlug?: string | undefined;
   jobId: string;
 }): string {
   return input.portal === "platform"
@@ -91,7 +91,7 @@ function scrapeBasePath(input: {
 
 function artifactHref(input: {
   portal: "workspace" | "platform";
-  institutionSlug?: string;
+  institutionSlug?: string | undefined;
   jobId: string;
   resultId: string;
   artifact: "preview";
@@ -101,7 +101,7 @@ function artifactHref(input: {
 
 function markdownDraftHref(input: {
   portal: "workspace" | "platform";
-  institutionSlug?: string;
+  institutionSlug?: string | undefined;
   jobId: string;
   resultId: string;
 }): string {
@@ -176,17 +176,17 @@ export function JobResultReview({
   onChanged,
   onReload,
 }: {
-  portal?: "workspace" | "platform";
-  institutionSlug?: string;
+  portal?: "workspace" | "platform" | undefined;
+  institutionSlug?: string | undefined;
   jobId: string;
   results: ScrapeResultSummary[];
-  discoveries?: ScrapeResultSummary[];
-  allDiscoveries?: ScrapeResultSummary[];
-  resultsPage?: PageMeta;
-  discoveriesPage?: PageMeta;
+  discoveries?: ScrapeResultSummary[] | undefined;
+  allDiscoveries?: ScrapeResultSummary[] | undefined;
+  resultsPage?: PageMeta | undefined;
+  discoveriesPage?: PageMeta | undefined;
   paginationBase?: { pathname: string; current: Record<string, string | undefined> };
-  onChanged?: (job: ScrapeJobDetailView) => void;
-  onReload?: () => void;
+  onChanged?: (job: ScrapeJobDetailView) => void | undefined;
+  onReload?: () => void | undefined;
 }) {
   const contentResults = results.filter((result) => result.kind === "content");
   const discoveries = discoveriesProp ?? results.filter((result) => result.kind === "discovery");
@@ -278,7 +278,10 @@ export function JobResultReview({
         },
       );
       if (!response.ok) await throwSafeApiError(response);
-      const saved = (await response.json()) as { checksum?: string; markdown?: string };
+      const saved = (await response.json()) as {
+        checksum?: string | undefined;
+        markdown?: string | undefined;
+      };
       const savedContent = saved.markdown ?? draftText;
       if (typeof saved.checksum === "string") {
         const checksum = saved.checksum;

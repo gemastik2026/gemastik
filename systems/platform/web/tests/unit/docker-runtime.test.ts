@@ -11,11 +11,11 @@ const compose = YAML.parse(composeSource) as {
   services: Record<
     string,
     {
-      security_opt?: string[];
-      cap_drop?: string[];
-      volumes?: string[];
-      environment?: Record<string, unknown>;
-      networks?: unknown;
+      security_opt?: string[] | undefined;
+      cap_drop?: string[] | undefined;
+      volumes?: string[] | undefined;
+      environment?: Record<string, unknown> | undefined;
+      networks?: unknown | undefined;
     }
   >;
 };

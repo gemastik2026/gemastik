@@ -57,7 +57,7 @@ export type PlatformInstitutionDetail = {
 
 export async function getPlatformInstitutionDetail(
   institutionId: string,
-  options: { membersPage?: number; pageSize?: number } = {},
+  options: { membersPage?: number | undefined; pageSize?: number | undefined } = {},
 ): Promise<PlatformInstitutionDetail | null> {
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
   const membersPage = parsePageParam(options.membersPage ?? 1);
@@ -69,7 +69,8 @@ export async function getPlatformInstitutionDetail(
       display_name: string | null;
       status: "active" | "inactive";
     }>;
-    membersPage?: { page: number; pageSize: number; totalItems: number; totalPages: number };
+    membersPage?:
+      { page: number; pageSize: number; totalItems: number; totalPages: number } | undefined;
   }>(
     `/api/platform/institutions/${institutionId}?membersPage=${String(membersPage)}&membersPageSize=${String(pageSize)}`,
   );

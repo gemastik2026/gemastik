@@ -6,7 +6,15 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkspaceOverviewViewModel } from "@/lib/workspace/overview";
 
-function Metric({ label, value, href }: { label: string; value: number; href?: string }) {
+function Metric({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: number;
+  href?: string | undefined;
+}) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">

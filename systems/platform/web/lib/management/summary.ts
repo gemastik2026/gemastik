@@ -4,7 +4,7 @@ export type SummaryActivityItem = {
   objectType: string;
   result: string;
   createdAt: string;
-  ownerLabel?: string;
+  ownerLabel?: string | undefined;
 };
 
 export type SummaryActivityState =

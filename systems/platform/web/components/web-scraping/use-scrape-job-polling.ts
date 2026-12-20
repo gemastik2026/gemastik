@@ -22,7 +22,7 @@ export function useScrapeJobPolling(input: {
   institutionSlug: string;
   jobId: string | null;
   initial: ScrapeJobDetailView | null;
-  apiBasePath?: string;
+  apiBasePath?: string | undefined;
 }): VisibilityPollingResult<ScrapeJobDetailView> {
   const { institutionSlug, jobId, initial, apiBasePath } = input;
   const basePath =

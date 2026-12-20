@@ -38,19 +38,19 @@ import type { FormRuntime } from "./use-form-draft";
 type GovAgentDialogProps = {
   state: GovAgentClientState;
   form: FormRuntime;
-  startInConversation?: boolean;
+  startInConversation?: boolean | undefined;
   onClose: () => void;
   onSend: (text: string, attachmentIds?: string[]) => void;
-  onRetry?: () => void;
-  onReload?: () => void;
-  onNewConversation?: () => void;
-  attachments?: ClientAttachment[];
-  onAddAttachments?: (files: File[]) => void;
-  onCancelAttachment?: (clientId: string) => void;
-  onDeleteAttachment?: (clientId: string) => void;
-  onRetryAttachment?: (clientId: string) => void;
-  onCancelReview?: (operationId: string) => void;
-  onDecidePrompt?: (prompt: PromptDescriptor, accepted: boolean) => void;
+  onRetry?: () => void | undefined;
+  onReload?: () => void | undefined;
+  onNewConversation?: () => void | undefined;
+  attachments?: ClientAttachment[] | undefined;
+  onAddAttachments?: (files: File[]) => void | undefined;
+  onCancelAttachment?: (clientId: string) => void | undefined;
+  onDeleteAttachment?: (clientId: string) => void | undefined;
+  onRetryAttachment?: (clientId: string) => void | undefined;
+  onCancelReview?: (operationId: string) => void | undefined;
+  onDecidePrompt?: (prompt: PromptDescriptor, accepted: boolean) => void | undefined;
   onSaveAppField: (fieldKey: string, value: string) => Promise<boolean>;
   onAppContext: (text: string) => void;
   onClearFormFocus: () => void;
@@ -268,7 +268,9 @@ export function GovAgentDialog({
     if (focusable.length === 0) return;
 
     const first = focusable[0];
+    if (!first) throw new Error("Missing first");
     const last = focusable[focusable.length - 1];
+    if (!last) throw new Error("Missing last");
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();

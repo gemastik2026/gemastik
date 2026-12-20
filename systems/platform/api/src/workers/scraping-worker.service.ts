@@ -45,62 +45,64 @@ type SpaceRow = {
 type ScrapeAttribute = { selector: string; attribute: string };
 
 type ScrapeOptions = {
-  additionalFormats?: string[];
-  onlyMainContent?: boolean;
-  includeSelectors?: string[];
-  excludeSelectors?: string[];
-  waitMs?: number;
-  timeoutMs?: number;
-  mobile?: boolean;
-  blockAds?: boolean;
-  attributes?: ScrapeAttribute[];
+  additionalFormats?: string[] | undefined;
+  onlyMainContent?: boolean | undefined;
+  includeSelectors?: string[] | undefined;
+  excludeSelectors?: string[] | undefined;
+  waitMs?: number | undefined;
+  timeoutMs?: number | undefined;
+  mobile?: boolean | undefined;
+  blockAds?: boolean | undefined;
+  attributes?: ScrapeAttribute[] | undefined;
 };
 
 type CrawlOptions = {
-  includePaths?: string[];
-  excludePaths?: string[];
-  maxPathDepth?: number;
-  maxDiscoveryDepth?: number;
-  limit?: number;
-  sitemap?: string;
-  ignoreQueryParameters?: boolean;
-  allowedSubdomains?: string[];
-  scrape?: ScrapeOptions;
+  includePaths?: string[] | undefined;
+  excludePaths?: string[] | undefined;
+  maxPathDepth?: number | undefined;
+  maxDiscoveryDepth?: number | undefined;
+  limit?: number | undefined;
+  sitemap?: string | undefined;
+  ignoreQueryParameters?: boolean | undefined;
+  allowedSubdomains?: string[] | undefined;
+  scrape?: ScrapeOptions | undefined;
 };
 
 type MapOptions = {
-  search?: string;
-  sitemap?: string;
-  includeSubdomains?: boolean;
-  limit?: number;
-  timeoutMs?: number;
+  search?: string | undefined;
+  sitemap?: string | undefined;
+  includeSubdomains?: boolean | undefined;
+  limit?: number | undefined;
+  timeoutMs?: number | undefined;
 };
 
 type FirecrawlResult = {
-  markdown?: string;
-  html?: string | null;
-  rawHtml?: string | null;
-  links?: string[];
-  images?: string[];
-  screenshot?: string | null;
-  attributes?: unknown;
-  metadata?: Record<string, unknown>;
+  markdown?: string | undefined;
+  html?: string | null | undefined;
+  rawHtml?: string | null | undefined;
+  links?: string[] | undefined;
+  images?: string[] | undefined;
+  screenshot?: string | null | undefined;
+  attributes?: unknown | undefined;
+  metadata?: Record<string, unknown> | undefined;
 };
 
 type FirecrawlScrapeResponse = {
-  success?: boolean;
-  data?: FirecrawlResult;
-  warning?: string;
+  success?: boolean | undefined;
+  data?: FirecrawlResult | undefined;
+  warning?: string | undefined;
 };
 
 type FirecrawlMapResponse = {
-  success?: boolean;
-  links?: Array<{
-    url?: string;
-    title?: string | null;
-    description?: string | null;
-  }>;
-  warning?: string;
+  success?: boolean | undefined;
+  links?:
+    | Array<{
+        url?: string | undefined;
+        title?: string | null | undefined;
+        description?: string | null | undefined;
+      }>
+    | undefined;
+  warning?: string | undefined;
 };
 
 const METADATA_ALLOWLIST = [
@@ -404,7 +406,7 @@ export class ScrapingWorkerService {
       body: JSON.stringify(body),
       signal,
     });
-    const payload = (await response.json().catch(() => ({}))) as T & { code?: string };
+    const payload = (await response.json().catch(() => ({}))) as T & { code?: string | undefined };
     if (!response.ok) {
       if (response.status === 408 || /TIMEOUT/i.test(payload.code ?? "")) {
         throw new Error("FIRECRAWL_TIMEOUT");
@@ -579,7 +581,7 @@ export class ScrapingWorkerService {
     }
     if (persisted === 0) throw new Error("WEB_SCRAPE_NO_RESULTS");
     await this.markNeedsReview(run, persisted);
-    if ((options as CrawlOptions & { autoPublish?: boolean }).autoPublish !== false) {
+    if ((options as CrawlOptions & { autoPublish?: boolean | undefined }).autoPublish !== false) {
       await this.autoPublishCrawl(job, space);
     }
   }
@@ -650,8 +652,13 @@ export class ScrapingWorkerService {
       const mapped = await this.firecrawlRequest<FirecrawlMapResponse>("/map", payload);
       links = (mapped.links ?? [])
         .filter(
-          (link): link is { url: string; title?: string | null; description?: string | null } =>
-            typeof link.url === "string" && link.url.length > 0,
+          (
+            link,
+          ): link is {
+            url: string;
+            title?: string | null | undefined;
+            description?: string | null | undefined;
+          } => typeof link.url === "string" && link.url.length > 0,
         )
         .map((link) => ({
           url: link.url,
@@ -817,7 +824,7 @@ export class ScrapingWorkerService {
       bytes: Uint8Array;
       mediaType: string;
       checksum: string;
-      storageKey?: string;
+      storageKey?: string | undefined;
     }> = [
       {
         format: "markdown",

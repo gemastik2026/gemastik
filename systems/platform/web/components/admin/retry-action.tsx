@@ -5,7 +5,7 @@ import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
-export function RetryAction({ label = "Coba lagi" }: { label?: string }) {
+export function RetryAction({ label = "Coba lagi" }: { label?: string | undefined }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (

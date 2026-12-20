@@ -6,7 +6,7 @@ import { PageState } from "@/components/admin/page-state";
 export default function ManagementError({
   reset,
 }: {
-  error: Error & { digest?: string };
+  error: Error & { digest?: string | undefined };
   reset: () => void;
 }) {
   return (

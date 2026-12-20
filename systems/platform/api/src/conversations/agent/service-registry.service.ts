@@ -485,7 +485,7 @@ export class ServiceRegistryService {
         [input.conversationId, input.offerId, input.accepted],
       );
     } catch (error) {
-      const code = (error as { code?: string }).code;
+      const code = (error as { code?: string | undefined }).code;
       if (code === "40001") {
         return { outcome: "stale", state: await this.loadState(input.conversationId) };
       }
@@ -547,8 +547,8 @@ export class ServiceRegistryService {
     conversationId: string;
     skillId: string;
     status: ServicePlanStatus;
-    operationId?: string | null;
-    operationKind?: "draft" | "evidence" | null;
+    operationId?: string | null | undefined;
+    operationKind?: "draft" | "evidence" | null | undefined;
   }): Promise<void> {
     await this.dataSource.query(
       `select public.set_agent_service_plan_status(

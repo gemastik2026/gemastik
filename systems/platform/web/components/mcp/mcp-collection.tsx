@@ -36,12 +36,12 @@ export function McpCollection({
 }: {
   page: McpCollectionPage;
   basePath: string;
-  search?: string;
-  health?: string;
-  ownerFilter?: string;
-  ownerOptions?: Array<{ value: string; label: string }>;
-  showSinglePage?: boolean;
-  empty?: ReactNode;
+  search?: string | undefined;
+  health?: string | undefined;
+  ownerFilter?: string | undefined;
+  ownerOptions?: Array<{ value: string; label: string }> | undefined;
+  showSinglePage?: boolean | undefined;
+  empty?: ReactNode | undefined;
 }) {
   const current = { search, health, owner: ownerFilter };
   const table = (

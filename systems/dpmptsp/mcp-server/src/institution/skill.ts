@@ -7,9 +7,9 @@ export type SkillField = {
   label: string;
   type: "text" | "textarea" | "date" | "select";
   required: boolean;
-  pattern?: string;
-  options?: readonly string[];
-  optionLabels?: Readonly<Record<string, string>>;
+  pattern?: string | undefined;
+  options?: readonly string[] | undefined;
+  optionLabels?: Readonly<Record<string, string>> | undefined;
 };
 
 export type SkillDocument = {
@@ -30,8 +30,8 @@ export type InstitutionService = {
   boundaries: readonly string[];
   fields: readonly SkillField[];
   documents: readonly SkillDocument[];
-  sourceLimits?: readonly string[];
-  externalHandoff?: string;
+  sourceLimits?: readonly string[] | undefined;
+  externalHandoff?: string | undefined;
 };
 
 export type StatusSkill = {

@@ -16,9 +16,9 @@ type InstitutionFixture = {
 
 function createWorkspaceHarness(
   options: {
-    institution?: InstitutionFixture | null;
-    membershipError?: unknown;
-    accountError?: unknown;
+    institution?: InstitutionFixture | null | undefined;
+    membershipError?: unknown | undefined;
+    accountError?: unknown | undefined;
   } = {},
 ) {
   const institution =

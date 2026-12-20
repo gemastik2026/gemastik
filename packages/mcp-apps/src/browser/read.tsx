@@ -3,38 +3,46 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 type StatusItem = {
-  record_type?: string;
-  ticket_number?: string;
-  parent_ticket_number?: string | null;
-  rincian_informasi?: string;
-  objection_type?: string | null;
-  objection_reason?: string | null;
-  status?: string;
-  created_at?: string;
-  first_responded_at?: string | null;
-  processed_at?: string | null;
-  admin_response?: string | null;
-  rejection_reason?: string | null;
-  service_code?: string;
-  applicant?: string;
-  updated_at?: string;
-  events?: Array<{ status?: string; reason?: string | null; created_at?: string }>;
+  record_type?: string | undefined;
+  ticket_number?: string | undefined;
+  parent_ticket_number?: string | null | undefined;
+  rincian_informasi?: string | undefined;
+  objection_type?: string | null | undefined;
+  objection_reason?: string | null | undefined;
+  status?: string | undefined;
+  created_at?: string | undefined;
+  first_responded_at?: string | null | undefined;
+  processed_at?: string | null | undefined;
+  admin_response?: string | null | undefined;
+  rejection_reason?: string | null | undefined;
+  service_code?: string | undefined;
+  applicant?: string | undefined;
+  updated_at?: string | undefined;
+  events?:
+    | Array<{
+        status?: string | undefined;
+        reason?: string | null | undefined;
+        created_at?: string | undefined;
+      }>
+    | undefined;
 };
 
 type ReadState = {
-  kind?: "status";
-  status?: "ok" | "empty" | "denied" | "unavailable";
-  message?: string;
-  items?: StatusItem[];
-  server_now?: string;
-  page?: number;
-  page_size?: number;
-  total_items?: number;
-  total_pages?: number;
-  query?: {
-    nik?: string;
-    ticket_number?: string;
-  };
+  kind?: "status" | undefined;
+  status?: "ok" | "empty" | "denied" | "unavailable" | undefined;
+  message?: string | undefined;
+  items?: StatusItem[] | undefined;
+  server_now?: string | undefined;
+  page?: number | undefined;
+  page_size?: number | undefined;
+  total_items?: number | undefined;
+  total_pages?: number | undefined;
+  query?:
+    | {
+        nik?: string | undefined;
+        ticket_number?: string | undefined;
+      }
+    | undefined;
 };
 
 const app = new App(
@@ -48,7 +56,7 @@ const app = new App(
 async function readState(args: Record<string, unknown>): Promise<ReadState | null> {
   const result = await app.callServerTool({ name: "read_app_state", arguments: args });
   if (result.isError) return null;
-  const structured = result.structuredContent as { state?: ReadState } | undefined;
+  const structured = result.structuredContent as { state?: ReadState | undefined } | undefined;
   return structured?.state ?? null;
 }
 
@@ -354,7 +362,7 @@ let latestState: ReadState | null = null;
 let root: Root | null = null;
 
 app.addEventListener("toolresult", (params) => {
-  const structured = params.structuredContent as { state?: ReadState } | undefined;
+  const structured = params.structuredContent as { state?: ReadState | undefined } | undefined;
   if (!structured?.state) return;
   latestState = structured.state;
   window.dispatchEvent(new CustomEvent("mcp-app-state", { detail: structured.state }));

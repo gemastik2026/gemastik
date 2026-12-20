@@ -130,7 +130,7 @@ function localPartialValidation(
     ): { success: true; data: unknown } | { success: false; error: z.ZodError };
   },
   requiredFields: string[],
-): { valid: boolean; missing_fields: string[]; issues?: string[] } {
+): { valid: boolean; missing_fields: string[]; issues?: string[] | undefined } {
   const parsed = schema.safeParse(input);
   const record =
     input && typeof input === "object" && !Array.isArray(input)
@@ -157,7 +157,7 @@ function localPartialValidation(
 
 function validationDetails(output: {
   missing_fields: string[];
-  issues?: string[];
+  issues?: string[] | undefined;
 }): ValidationDetails {
   return {
     fields: output.missing_fields.slice(0, 20),
@@ -167,7 +167,7 @@ function validationDetails(output: {
 
 function invalidValidationError(output: {
   missing_fields: string[];
-  issues?: string[];
+  issues?: string[] | undefined;
 }): PpidError {
   return new PpidError(
     "INVALID_INPUT",
@@ -361,7 +361,7 @@ function registerPpidTools(server: McpServer, client: PpidClient) {
       input: z.infer<typeof draftSchema> & {
         idempotency_key: string;
         ktp: z.infer<typeof documentAttachmentSchema>;
-        tor?: z.infer<typeof documentAttachmentSchema>;
+        tor?: z.infer<typeof documentAttachmentSchema> | undefined;
       },
       ctx: ServerContext,
     ) => {

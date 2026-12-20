@@ -12,7 +12,7 @@ export class InstitutionApiClient implements InstitutionClient {
   readonly #baseUrl: string;
   readonly #token: string;
   readonly #requestTimeoutMs: number;
-  constructor(config: { baseUrl: string; token: string; requestTimeoutMs?: number }) {
+  constructor(config: { baseUrl: string; token: string; requestTimeoutMs?: number | undefined }) {
     this.#baseUrl = config.baseUrl.replace(/\/$/, "");
     this.#token = config.token;
     this.#requestTimeoutMs = config.requestTimeoutMs ?? 30_000;
@@ -28,10 +28,10 @@ export class InstitutionApiClient implements InstitutionClient {
   async #request<T>(options: {
     method: "GET" | "POST";
     path: string;
-    body?: unknown;
-    idempotencyKey?: string;
+    body?: unknown | undefined;
+    idempotencyKey?: string | undefined;
     signal: AbortSignal;
-    mutation?: boolean;
+    mutation?: boolean | undefined;
   }): Promise<T> {
     const body = options.body === undefined ? undefined : JSON.stringify(options.body);
     if (body && Buffer.byteLength(body) > MAX_BODY_BYTES)
@@ -94,7 +94,7 @@ export class InstitutionApiClient implements InstitutionClient {
   #map(status: number, data: unknown) {
     const detail =
       data && typeof data === "object" && "detail" in data
-        ? (data as { detail?: unknown }).detail
+        ? (data as { detail?: unknown | undefined }).detail
         : undefined;
     if (status === 401)
       return new InstitutionMcpError(

@@ -39,7 +39,11 @@ export function applyEnvironment(databaseUrl: string, documentDir: string): void
 }
 
 export async function createTestApp(
-  options: { databaseUrl?: string; documentDir?: string; root?: string } = {},
+  options: {
+    databaseUrl?: string | undefined;
+    documentDir?: string | undefined;
+    root?: string | undefined;
+  } = {},
 ): Promise<TestApp> {
   const root = options.root ?? (await mkdtemp(join(tmpdir(), "dukcapil-api-")));
   const databaseUrl =
@@ -73,8 +77,8 @@ export interface BirthDocument {
   filename: string;
   mime_type: string;
   size_bytes: number;
-  data?: string;
-  sha256?: string;
+  data?: string | undefined;
+  sha256?: string | undefined;
 }
 
 export interface BirthRequest {
@@ -147,7 +151,7 @@ export function cookieHeaders(setCookie: string | string[] | undefined): string 
 
 export function signedToken(
   subject: string,
-  options: { secret?: string; expiresInSeconds?: number } = {},
+  options: { secret?: string | undefined; expiresInSeconds?: number | undefined } = {},
 ): string {
   const secret = options.secret ?? SESSION_SECRET;
   const expiresInSeconds = options.expiresInSeconds ?? 3600;

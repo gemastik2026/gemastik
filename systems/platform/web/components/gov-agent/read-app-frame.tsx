@@ -98,7 +98,7 @@ export function ReadAppFrame({
       if (descriptor) {
         const read = await client.readResource({ uri: descriptor.uri }).catch(() => null);
         const html = read?.contents.find(
-          (entry): entry is { uri: string; text: string; mimeType?: string } =>
+          (entry): entry is { uri: string; text: string; mimeType?: string | undefined } =>
             "text" in entry && typeof entry.text === "string",
         )?.text;
         if (html) setResource(withSandboxCsp(html));

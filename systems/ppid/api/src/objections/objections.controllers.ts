@@ -36,8 +36,8 @@ import { ObjectionsService } from "./objections.service";
 import { parseIntegerId } from "../information-requests/information-requests.controllers";
 
 type PublicObjectionFiles = {
-  file_pendukung?: Express.Multer.File[];
-  file_ktp?: Express.Multer.File[];
+  file_pendukung?: Express.Multer.File[] | undefined;
+  file_ktp?: Express.Multer.File[] | undefined;
 };
 
 @Controller("api/public")

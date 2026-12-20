@@ -153,7 +153,7 @@ type KnowledgeToolResult = {
   status: "answered" | "partial" | "no_evidence" | "unavailable" | "forbidden" | "budget_exhausted";
   sections: KnowledgeSection[];
   unanswered: string[];
-  message?: string;
+  message?: string | undefined;
 };
 
 type ServiceUnavailableResult = {
@@ -185,7 +185,7 @@ type RunControl = {
   operationId: string | null;
   pendingPrompt: PromptDescriptor | null;
   publicState: PublicWorkflowState | null;
-  mutationResult: { status: "submitted" | "unknown"; ticketNumber?: string } | null;
+  mutationResult: { status: "submitted" | "unknown"; ticketNumber?: string | undefined } | null;
   serviceEnded: boolean;
   serviceFailure: ServiceUnavailableResult | null;
   serviceFailurePreviousName: string | null;
@@ -344,7 +344,9 @@ export class AgentRuntimeService {
       [conversationId],
     );
     return rows
-      .filter((row) => !isAutomatedLegacyMessage((row as { metadata?: unknown }).metadata))
+      .filter(
+        (row) => !isAutomatedLegacyMessage((row as { metadata?: unknown | undefined }).metadata),
+      )
       .reverse()
       .map((row) => ({
         role: row.role,
@@ -712,7 +714,7 @@ export class AgentRuntimeService {
   private formAssistInstruction(input: {
     action: "draft" | "formalize" | "shorten" | "explain" | "read_document";
     fieldKey: string;
-    text?: string;
+    text?: string | undefined;
   }): string {
     if (input.action === "read_document") {
       return `\n\n[Warga memberi izin membaca dokumen persyaratan ${input.fieldKey} untuk membantu mengisi formulir. Panggil read_form_document untuk field tersebut, gunakan hanya data yang benar-benar terbaca, lalu edit_form_fields untuk kolom yang diizinkan. Jangan menyalin isi dokumen ke balasan chat; minta warga memeriksa isian. Jika dokumen belum siap atau tidak dapat dibaca, jelaskan bahwa pengisian manual tetap tersedia.]`;
@@ -771,7 +773,7 @@ export class AgentRuntimeService {
     bindingHash: string;
     agentId: string;
     institutionId: string | null;
-    userMessage?: string | null;
+    userMessage?: string | null | undefined;
     activeService: ActiveService | null;
     activationVersion: number;
     plan: ServicePlanItem[];
@@ -1086,7 +1088,7 @@ export class AgentRuntimeService {
             sink.emit({ version: 1, type: "prompt", prompt });
             return `[Tawaran layanan ${entry.name} dari ${entry.institutionName} sudah ditampilkan. Tunggu keputusan warga; jangan menjalankan tool layanan ini sebelum disetujui.]`;
           } catch (error) {
-            const code = (error as { code?: string }).code;
+            const code = (error as { code?: string | undefined }).code;
             this.emitTool(sink, "offer_service", "failed");
             if (code === "40001") {
               return "[Pilihan layanan berubah. Tampilkan tawaran baru setelah memastikan layanan yang dimaksud.]";
@@ -1854,7 +1856,8 @@ export class AgentRuntimeService {
       mcpConfig: {
         errorFunction: ((context: never) => {
           const toolName =
-            (context as { tool?: { name?: string } } | null)?.tool?.name ?? "institution-mcp";
+            (context as { tool?: { name?: string | undefined } | undefined } | null)?.tool?.name ??
+            "institution-mcp";
           this.emitTool(sink, toolName, "failed");
           return JSON.stringify({
             status: "tool_unavailable",
@@ -1938,7 +1941,9 @@ export class AgentRuntimeService {
       return toolResult;
     } catch (error) {
       const code =
-        error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
+        error instanceof Error && "code" in error
+          ? (error as { code?: unknown | undefined }).code
+          : undefined;
       if (code === "SCOPE_VIOLATION") {
         const toolResult: KnowledgeToolResult = {
           status: "forbidden",
@@ -2436,7 +2441,11 @@ export class AgentRuntimeService {
     operation: AgentOperationRow;
     connections: AgentMcpConnection[];
     sink: TurnSink;
-  }): Promise<{ status: "submitted" | "unknown"; ticketNumber?: string; text: string }> {
+  }): Promise<{
+    status: "submitted" | "unknown";
+    ticketNumber?: string | undefined;
+    text: string;
+  }> {
     const toolName = input.operation.operation;
     if (input.operation.expires_at && input.operation.expires_at.getTime() <= Date.now()) {
       return {
@@ -2477,7 +2486,7 @@ export class AgentRuntimeService {
         });
         const record =
           raw && typeof raw === "object" && "structuredContent" in raw
-            ? ((raw as { structuredContent?: unknown }).structuredContent as Record<
+            ? ((raw as { structuredContent?: unknown | undefined }).structuredContent as Record<
                 string,
                 unknown
               >)
@@ -2686,6 +2695,7 @@ export class AgentRuntimeService {
       requestHash,
     ]);
     const begin = begun[0];
+    if (!begin) throw new Error("Missing begin");
     if (begin.kind === "conflict") {
       sink.emit({ version: 1, type: "error", code: "VERSION_CONFLICT", retryable: true });
       await sink.flush();

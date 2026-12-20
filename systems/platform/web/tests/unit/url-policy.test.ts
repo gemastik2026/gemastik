@@ -16,7 +16,7 @@ describe("fetchPublicDocument", () => {
   it("returns the callback shape requested by current and legacy connectors", () => {
     const lookup = createPinnedLookup("203.0.113.9", 4) as unknown as (
       hostname: string,
-      options: { all?: boolean },
+      options: { all?: boolean | undefined },
       callback: (...args: unknown[]) => void,
     ) => void;
     const all = vi.fn();

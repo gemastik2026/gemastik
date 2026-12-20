@@ -66,11 +66,11 @@ const defaultState: KnowledgeEditorState = {
 };
 
 type RenderEditorOptions = {
-  onSave?: () => Promise<KnowledgeSaveResult>;
-  latestJob?: KnowledgeJobSummary | null;
-  latestRevision?: KnowledgeRevisionSummary | null;
-  initial?: Partial<KnowledgeEditorState>;
-  latestSnapshot?: { title: string; markdown: string; editVersion: number };
+  onSave?: () => Promise<KnowledgeSaveResult> | undefined;
+  latestJob?: KnowledgeJobSummary | null | undefined;
+  latestRevision?: KnowledgeRevisionSummary | null | undefined;
+  initial?: Partial<KnowledgeEditorState> | undefined;
+  latestSnapshot?: { title: string; markdown: string; editVersion: number } | undefined;
 };
 
 function renderEditor(options: RenderEditorOptions = {}) {

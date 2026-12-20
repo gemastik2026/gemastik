@@ -1,20 +1,20 @@
 export type ApplicationStatus = "pending" | "in_progress" | "approved" | "rejected";
 
 export interface AuthUser {
-  id?: number;
-  id_user?: number;
+  id?: number | undefined;
+  id_user?: number | undefined;
   username: string;
 }
 
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
-  skip?: number;
-  limit?: number;
-  page?: number;
-  page_size?: number;
-  server_now?: string;
-  categories?: string[];
+  skip?: number | undefined;
+  limit?: number | undefined;
+  page?: number | undefined;
+  page_size?: number | undefined;
+  server_now?: string | undefined;
+  categories?: string[] | undefined;
 }
 
 export interface ApplicationFile {
@@ -51,7 +51,7 @@ export interface ApplicationDetail extends ApplicationSummary {
   first_responded_by_user_id: number | null;
   processed_by_user_id: number | null;
   updated_at: string;
-  server_now?: string;
+  server_now?: string | undefined;
   berkas: ApplicationFile[];
 }
 
@@ -100,7 +100,7 @@ export interface ObjectionSummary {
 
 export interface ObjectionFile {
   id: number;
-  jenis_berkas?: string;
+  jenis_berkas?: string | undefined;
   nama_file_asli: string;
   tipe_mime: string;
   ukuran_file: number;
@@ -119,11 +119,11 @@ export interface ObjectionDetail extends ObjectionSummary {
   first_responded_by_user_id: number | null;
   processed_by_user_id: number | null;
   updated_at: string;
-  server_now?: string;
+  server_now?: string | undefined;
 
   berkas: ObjectionFile | null;
 
-  berkas_items?: ObjectionFile[];
+  berkas_items?: ObjectionFile[] | undefined;
 }
 
 export interface PublicApplicationArchive {

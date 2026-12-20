@@ -9,7 +9,7 @@ import { citizenError } from "@/lib/gov-agent/errors";
 type MessageProps = {
   message: ConversationTextMessage;
   error: { code: string; retryable: boolean } | null;
-  onRetry?: () => void;
+  onRetry?: () => void | undefined;
 };
 
 function isHttpUrl(value: unknown): value is string {

@@ -6,8 +6,8 @@ export type ManagementActionResult<T = undefined> =
   | {
       status: ManagementFailureStatus;
       message: string;
-      fieldErrors?: Record<string, string[]>;
-      recoveryHref?: string;
+      fieldErrors?: Record<string, string[]> | undefined;
+      recoveryHref?: string | undefined;
     };
 
 export function managementSuccess<T>(message: string, data: T): ManagementActionResult<T> {

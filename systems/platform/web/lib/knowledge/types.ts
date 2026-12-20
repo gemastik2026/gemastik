@@ -81,8 +81,12 @@ type KnowledgeSourceDetailBase = KnowledgeSourceListItem & {
 
 export type KnowledgeSourceDetail = KnowledgeSourceDetailBase &
   (
-    | { contentState: "available"; markdown: string; scrapingConfigName?: string }
-    | { contentState: "content_unavailable"; markdown: null; scrapingConfigName?: string }
+    | { contentState: "available"; markdown: string; scrapingConfigName?: string | undefined }
+    | {
+        contentState: "content_unavailable";
+        markdown: null;
+        scrapingConfigName?: string | undefined;
+      }
   );
 
 export type KnowledgeSaveSuccess = {
@@ -98,7 +102,7 @@ export type KnowledgeSaveResult =
       error: {
         code: "VERSION_CONFLICT" | "VALIDATION" | "STORAGE" | "UNAVAILABLE";
         message: string;
-        currentEditVersion?: number;
+        currentEditVersion?: number | undefined;
       };
     };
 
@@ -151,7 +155,7 @@ export type KnowledgeIntakeListItem = {
 
 export type KnowledgeBatchResult = {
   batchId: string;
-  files: Array<{ name: string; sourceId?: string; error?: string }>;
+  files: Array<{ name: string; sourceId?: string | undefined; error?: string | undefined }>;
 };
 
 export type KnowledgeBatchDetail = {
@@ -190,6 +194,6 @@ export type KnowledgeReviewDetail = {
   approvedAt: string | null;
   finalChecksum: string | null;
   sourceChecksum: string | null;
-  indexedRevisionId?: string | null;
-  activeRevisionId?: string | null;
+  indexedRevisionId?: string | null | undefined;
+  activeRevisionId?: string | null | undefined;
 };

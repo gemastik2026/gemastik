@@ -5,7 +5,8 @@ import type { KnowledgeAuthorizationContext } from "./context";
 import type { KnowledgeBatchResult } from "./types";
 
 export type KnowledgeUploadResult =
-  KnowledgeBatchResult | { sourceId: string; revisionId?: string; jobId: string; kind: "text" };
+  | KnowledgeBatchResult
+  | { sourceId: string; revisionId?: string | undefined; jobId: string; kind: "text" };
 
 function knowledgeApiBasePath(context: KnowledgeAuthorizationContext): string {
   if (context.portal === "platform") return "/api/platform/knowledge";
@@ -32,8 +33,8 @@ const uploadErrorMessages: Record<string, string> = {
 export async function uploadKnowledgeSource(input: {
   context: KnowledgeAuthorizationContext;
   title: string;
-  files?: File[];
-  text?: string;
+  files?: File[] | undefined;
+  text?: string | undefined;
 }): Promise<KnowledgeUploadResult> {
   const form = new FormData();
   form.set("title", input.title);

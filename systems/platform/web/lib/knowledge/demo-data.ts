@@ -19,7 +19,7 @@ type DemoSourceSeed = {
   url: string;
   configName: string;
   byteSize: number;
-  markdown?: string;
+  markdown?: string | undefined;
 };
 
 const periodicInformationMarkdown = `# Daftar Informasi Publik Berkala

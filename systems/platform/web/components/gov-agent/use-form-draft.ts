@@ -85,7 +85,7 @@ export type FormRuntime = FormRuntimeState & {
 
 export function useFormDraft(input: {
   getConversationId: () => string | null;
-  onSubmitted?: () => void;
+  onSubmitted?: () => void | undefined;
 }): FormRuntime {
   const [state, setState] = useState<FormRuntimeState>(INITIAL_STATE);
   const stateRef = useRef(state);
@@ -311,7 +311,7 @@ export function useFormDraft(input: {
           }
           const fieldKey =
             result.details && typeof result.details === "object"
-              ? (result.details as { fieldKey?: string }).fieldKey
+              ? (result.details as { fieldKey?: string | undefined }).fieldKey
               : undefined;
           if (fieldKey) {
             setState((previous) => {

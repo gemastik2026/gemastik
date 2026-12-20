@@ -6,13 +6,13 @@ type FormField = {
   group: string;
   control: string;
   required: boolean;
-  options?: Array<{ value: string; label: string }>;
-  hint?: string | null;
-  maxLength?: number | null;
-  readOnly?: boolean;
+  options?: Array<{ value: string; label: string }> | undefined;
+  hint?: string | null | undefined;
+  maxLength?: number | null | undefined;
+  readOnly?: boolean | undefined;
 };
 
-type FormGroup = { id: string; label: string; description?: string | null };
+type FormGroup = { id: string; label: string; description?: string | null | undefined };
 
 type FormDocument = {
   fieldKey: string;
@@ -21,27 +21,27 @@ type FormDocument = {
   required: boolean;
   formats: string[];
   maxBytes: number;
-  hint?: string | null;
+  hint?: string | null | undefined;
 };
 
 type FormDefinition = {
-  serviceName?: string;
-  action?: string;
-  groups?: FormGroup[];
-  fields?: FormField[];
-  documents?: FormDocument[];
+  serviceName?: string | undefined;
+  action?: string | undefined;
+  groups?: FormGroup[] | undefined;
+  fields?: FormField[] | undefined;
+  documents?: FormDocument[] | undefined;
 };
 
 type FormState = {
-  revision?: number;
-  frozen?: boolean;
-  values?: Record<string, unknown>;
-  fieldErrors?: Record<string, string[]>;
-  definition?: FormDefinition;
+  revision?: number | undefined;
+  frozen?: boolean | undefined;
+  values?: Record<string, unknown> | undefined;
+  fieldErrors?: Record<string, string[]> | undefined;
+  definition?: FormDefinition | undefined;
 };
 
 type HostState = FormState & {
-  form?: FormState;
+  form?: FormState | undefined;
 };
 
 const root = document.getElementById("app");
@@ -297,7 +297,7 @@ function applyState(payload: HostState | undefined): void {
 }
 
 app.addEventListener("toolinput", (params) => {
-  const payload = (params.arguments ?? {}) as { revision?: unknown };
+  const payload = (params.arguments ?? {}) as { revision?: unknown | undefined };
   if (typeof payload.revision === "number") revision = payload.revision;
 });
 
@@ -322,7 +322,7 @@ app.oncalltool = async (params) => {
     return { isError: pending, content: [] };
   }
   if (params.name === "refresh_form") {
-    const args = (params.arguments ?? {}) as { fieldErrors?: Record<string, string[]> };
+    const args = (params.arguments ?? {}) as { fieldErrors?: Record<string, string[]> | undefined };
     const result = await app.callServerTool({ name: "read_form_draft", arguments: {} });
     const state = (result.structuredContent as HostState | undefined)?.form;
     if (state) {

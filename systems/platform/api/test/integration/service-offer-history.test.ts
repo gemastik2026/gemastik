@@ -80,8 +80,8 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
     conversationId: string;
     turnId: string | null;
     activationVersion: number;
-    serviceName?: string;
-    ttlSeconds?: number;
+    serviceName?: string | undefined;
+    ttlSeconds?: number | undefined;
   }) {
     const rows = await q<{
       id: string;
@@ -115,8 +115,8 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
     turnId: string;
     expectedVersion: number;
     messages: Array<Record<string, unknown>>;
-    turnStatus?: "completed" | "unknown";
-    finalState?: string;
+    turnStatus?: "completed" | "unknown" | undefined;
+    finalState?: string | undefined;
   }) {
     return q<{ new_version: number; message_ids: string[] }>(
       `select * from public.commit_agent_workflow_boundary_v2(
@@ -312,6 +312,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       turnId: secondTurn,
       activationVersion: 0,
     });
+    if (!second) throw new Error("Missing second");
     await q(`select public.finish_agent_turn_v2($1::uuid, 'failed', 'active', 0, null, $2)`, [
       secondTurn,
       "STREAM_CANCELLED",
@@ -336,6 +337,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       activationVersion: 0,
       ttlSeconds: 60,
     });
+    if (!created) throw new Error("Missing created");
     await q(
       `update public.agent_service_offers
           set expires_at = now() - interval '2 minutes'
@@ -426,6 +428,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       activationVersion: 0,
       serviceName: "Layanan Gagal",
     });
+    if (!offer) throw new Error("Missing offer");
     await commitTurn({
       conversationId: ids.conversation,
       turnId,
@@ -460,6 +463,7 @@ describe.skipIf(!url)("service offer history and decision invariants", () => {
       activationVersion: 0,
       serviceName: "Layanan Publikasi",
     });
+    if (!pending) throw new Error("Missing pending");
     await commitTurn({
       conversationId: ids.conversation,
       turnId: pubTurnId,

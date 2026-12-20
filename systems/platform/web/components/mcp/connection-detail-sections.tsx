@@ -18,7 +18,7 @@ const failureReasons: Record<string, string> = {
 
 function healthReason(metadata: unknown) {
   if (metadata && typeof metadata === "object") {
-    const record = metadata as { error?: unknown; code?: unknown };
+    const record = metadata as { error?: unknown | undefined; code?: unknown | undefined };
     if (typeof record.error === "string" && record.error) return record.error;
     if (typeof record.code === "string" && record.code) {
       return failureReasons[record.code] ?? `Kegagalan MCP (${record.code}).`;
@@ -36,22 +36,26 @@ export function ConnectionDetailSections({
     credentialStored: boolean;
     status: string;
     healthMetadata: unknown;
-    protocolRevision?: string | null;
-    skillsRevision?: number;
-    owner?: ResourceOwnerSummary;
-    publication?: {
-      isPublished: boolean;
-      publishedRevision: number | null;
-      publishedAt: string | null;
-      publishedBy: string | null;
-      pendingRevision: boolean;
-    };
-    counts?: {
-      tools: number;
-      activeTools: number;
-      skills: number;
-      activeSkills: number;
-    };
+    protocolRevision?: string | null | undefined;
+    skillsRevision?: number | undefined;
+    owner?: ResourceOwnerSummary | undefined;
+    publication?:
+      | {
+          isPublished: boolean;
+          publishedRevision: number | null;
+          publishedAt: string | null;
+          publishedBy: string | null;
+          pendingRevision: boolean;
+        }
+      | undefined;
+    counts?:
+      | {
+          tools: number;
+          activeTools: number;
+          skills: number;
+          activeSkills: number;
+        }
+      | undefined;
   };
 }) {
   const publication = connection.publication;

@@ -33,8 +33,8 @@ import {
 } from "@/components/admin/platform-owner-select";
 
 export type AddSourceInput =
-  | { kind: "file"; title: string; files: File[]; owner?: PlatformOwnerRequest }
-  | { kind: "text"; title: string; text: string; owner?: PlatformOwnerRequest };
+  | { kind: "file"; title: string; files: File[]; owner?: PlatformOwnerRequest | undefined }
+  | { kind: "text"; title: string; text: string; owner?: PlatformOwnerRequest | undefined };
 
 export function AddSourceForm({
   onSubmit,
@@ -46,12 +46,12 @@ export function AddSourceForm({
   batchBasePath,
 }: {
   onSubmit: (input: AddSourceInput) => unknown;
-  status?: VisibleStatus;
-  allowDelete?: boolean;
-  onDelete?: () => unknown;
-  ownerOptions?: PlatformOwnerOption[];
-  institutionName?: string;
-  batchBasePath?: string;
+  status?: VisibleStatus | undefined;
+  allowDelete?: boolean | undefined;
+  onDelete?: () => unknown | undefined;
+  ownerOptions?: PlatformOwnerOption[] | undefined;
+  institutionName?: string | undefined;
+  batchBasePath?: string | undefined;
 }) {
   const [kind, setKind] = useState<AddSourceInput["kind"]>("file");
   const [error, setError] = useState("");

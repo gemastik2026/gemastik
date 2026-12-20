@@ -35,10 +35,10 @@ import {
 import { IntegrationService } from "./integration.service";
 
 type UploadedFields = {
-  ktp?: Express.Multer.File[];
-  tor?: Express.Multer.File[];
-  dokumen_pendukung?: Express.Multer.File[];
-  file_pendukung?: Express.Multer.File[];
+  ktp?: Express.Multer.File[] | undefined;
+  tor?: Express.Multer.File[] | undefined;
+  dokumen_pendukung?: Express.Multer.File[] | undefined;
+  file_pendukung?: Express.Multer.File[] | undefined;
 };
 
 function flattenValidationErrors(errors: ValidationError[], parent = ""): string[] {

@@ -4,8 +4,8 @@ import { QueryFailedError } from "typeorm";
 import { hasInvalidUsernameCharacter } from "../common/date-ticket";
 
 export type BootstrapOptions = {
-  username?: string;
-  password?: string;
+  username?: string | undefined;
+  password?: string | undefined;
   environment: "development" | "test" | "production";
 };
 
@@ -62,7 +62,8 @@ export async function ensureFirstAdmin(
     ]);
     return "created";
   } catch (error) {
-    const driver = (error as QueryFailedError & { driverError: { code?: string } }).driverError;
+    const driver = (error as QueryFailedError & { driverError: { code?: string | undefined } })
+      .driverError;
     if (error instanceof QueryFailedError && driver.code === "23505") {
       return "preserved";
     }

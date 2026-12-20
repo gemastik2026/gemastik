@@ -16,7 +16,12 @@ import { queryInstitutions, type InstitutionQuery } from "@/lib/institutions/que
 export default async function PlatformInstitutionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; status?: string; page?: string; cursor?: string }>;
+  searchParams: Promise<{
+    search?: string | undefined;
+    status?: string | undefined;
+    page?: string | undefined;
+    cursor?: string | undefined;
+  }>;
 }) {
   const params = await searchParams;
   const query: InstitutionQuery = { page: parsePageParam(params.page), limit: PLATFORM_PAGE_SIZE };

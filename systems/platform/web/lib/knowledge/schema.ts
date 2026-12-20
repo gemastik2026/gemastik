@@ -54,7 +54,9 @@ export function validateKnowledgeFile(file: File): { ok: true } | { ok: false; e
 
 export function validateKnowledgeBatch(
   files: File[],
-): { ok: true } | { ok: false; error: string; errors?: Array<{ name: string; error: string }> } {
+):
+  | { ok: true }
+  | { ok: false; error: string; errors?: Array<{ name: string; error: string }> | undefined } {
   if (files.length === 0) return { ok: false, error: "Pilih minimal 1 file." };
   if (files.length > MAX_KNOWLEDGE_FILES) {
     return { ok: false, error: `Maksimal ${String(MAX_KNOWLEDGE_FILES)} file per batch.` };

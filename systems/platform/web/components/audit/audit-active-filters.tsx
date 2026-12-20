@@ -34,7 +34,7 @@ export function AuditActiveFilters({
   pathname: string;
   values: FilterValues;
   current: URLSearchParams;
-  valueLabels?: Record<string, string>;
+  valueLabels?: Record<string, string> | undefined;
 }) {
   const entries = Object.entries(values).filter(([, v]) => Boolean(v));
   if (entries.length === 0) return null;

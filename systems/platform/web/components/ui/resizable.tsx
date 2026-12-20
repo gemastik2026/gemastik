@@ -23,7 +23,7 @@ function ResizableHandle({
   className,
   ...props
 }: ResizablePrimitive.SeparatorProps & {
-  withHandle?: boolean;
+  withHandle?: boolean | undefined;
 }) {
   return (
     <ResizablePrimitive.Separator

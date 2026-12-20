@@ -6,7 +6,7 @@ import type { PpidMcpConfig } from "../core/config.js";
 import { McpHttpError } from "./mcp-http-error.js";
 
 export type McpRequest = Request & {
-  credentialFingerprint?: string;
+  credentialFingerprint?: string | undefined;
 };
 
 const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();

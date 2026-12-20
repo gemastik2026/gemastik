@@ -21,18 +21,18 @@ export type ScrapeScope = {
 };
 
 export type ScrapeCollectionQuery = {
-  owner?: string;
-  operation?: string;
-  state?: string;
-  search?: string;
-  cursor?: string;
-  limit?: string;
-  mode?: string;
-  page?: string;
-  pageSize?: string;
-  resultsPage?: string;
-  discoveriesPage?: string;
-  attemptsPage?: string;
+  owner?: string | undefined;
+  operation?: string | undefined;
+  state?: string | undefined;
+  search?: string | undefined;
+  cursor?: string | undefined;
+  limit?: string | undefined;
+  mode?: string | undefined;
+  page?: string | undefined;
+  pageSize?: string | undefined;
+  resultsPage?: string | undefined;
+  discoveriesPage?: string | undefined;
+  attemptsPage?: string | undefined;
 };
 
 const SCRAPE_JOB_STATES = [
@@ -66,17 +66,17 @@ type ScrapeJobRow = {
   counts: unknown;
   last_error_code: string | null;
   last_error_summary: string | null;
-  options_purged_at?: Date | null;
-  reviewed_at?: Date | null;
-  terminal_at?: Date | null;
-  state_changed_at?: Date;
+  options_purged_at?: Date | null | undefined;
+  reviewed_at?: Date | null | undefined;
+  terminal_at?: Date | null | undefined;
+  state_changed_at?: Date | undefined;
   created_at: Date;
   updated_at: Date;
-  owner_scope?: string;
-  institution_id?: string | null;
-  institution_slug?: string | null;
-  institution_name?: string | null;
-  institution_status?: string | null;
+  owner_scope?: string | undefined;
+  institution_id?: string | null | undefined;
+  institution_slug?: string | null | undefined;
+  institution_name?: string | null | undefined;
+  institution_status?: string | null | undefined;
 };
 
 function escapeLike(value: string) {
@@ -106,9 +106,9 @@ function decodeJobCursor(value: string | undefined) {
 }
 
 type CreateBody = {
-  operation?: string;
-  sourceUrl?: string;
-  options?: unknown;
+  operation?: string | undefined;
+  sourceUrl?: string | undefined;
+  options?: unknown | undefined;
 };
 
 function checksum(value: unknown): string {
@@ -116,10 +116,10 @@ function checksum(value: unknown): string {
 }
 
 export type ScrapeDetailPages = {
-  resultsPage?: number;
-  discoveriesPage?: number;
-  attemptsPage?: number;
-  pageSize?: number;
+  resultsPage?: number | undefined;
+  discoveriesPage?: number | undefined;
+  attemptsPage?: number | undefined;
+  pageSize?: number | undefined;
 };
 
 @Injectable()
@@ -160,10 +160,10 @@ export class ScrapingService {
   async list(
     scope: ScrapeScope,
     query: {
-      operation?: string;
-      state?: string;
-      search?: string;
-      limit?: number;
+      operation?: string | undefined;
+      state?: string | undefined;
+      search?: string | undefined;
+      limit?: number | undefined;
     },
   ) {
     const spaceId = await this.spaceId(scope);
@@ -657,9 +657,9 @@ export class ScrapingService {
   ): Promise<{ checksum: string; markdown: string }> {
     const payload = typeof body === "object" && body !== null ? body : {};
     const record = payload as {
-      markdown?: unknown;
-      expectedChecksum?: unknown;
-      checksum?: unknown;
+      markdown?: unknown | undefined;
+      expectedChecksum?: unknown | undefined;
+      checksum?: unknown | undefined;
     };
     const markdown = record.markdown;
     const expectedChecksum = record.expectedChecksum ?? record.checksum;
@@ -734,7 +734,7 @@ export class ScrapingService {
       throw new AppError(400, "WEB_SCRAPE_PAYLOAD_INVALID");
     }
     const record = body as CreateBody & {
-      owner?: { kind?: string; institutionId?: string };
+      owner?: { kind?: string | undefined; institutionId?: string | undefined } | undefined;
     };
     let target = scope;
     if (
@@ -825,12 +825,14 @@ export class ScrapingService {
     const payload = typeof body === "object" && body !== null ? body : {};
     const decisions = (
       payload as {
-        decisions?: Array<{
-          resultId: string;
-          decision: string;
-          checksum?: string;
-          expectedChecksum?: string;
-        }>;
+        decisions?:
+          | Array<{
+              resultId: string;
+              decision: string;
+              checksum?: string | undefined;
+              expectedChecksum?: string | undefined;
+            }>
+          | undefined;
       }
     ).decisions;
     if (!Array.isArray(decisions) || decisions.length === 0) {
@@ -873,7 +875,7 @@ export class ScrapingService {
 
   async selections(scope: ScrapeScope, jobId: string, body: unknown, key: string) {
     const payload = typeof body === "object" && body !== null ? body : {};
-    const resultIds = (payload as { resultIds?: string[] }).resultIds;
+    const resultIds = (payload as { resultIds?: string[] | undefined }).resultIds;
     if (!Array.isArray(resultIds) || resultIds.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_MAP_SELECTION_INVALID");
     }

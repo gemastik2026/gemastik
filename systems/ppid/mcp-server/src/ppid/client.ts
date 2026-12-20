@@ -18,7 +18,7 @@ export interface InformationRequestDraft {
 export interface ValidateOutput {
   valid: boolean;
   missing_fields: string[];
-  issues?: string[];
+  issues?: string[] | undefined;
 }
 
 export interface CreateInput extends InformationRequestDraft {
@@ -34,7 +34,7 @@ export interface DocumentAttachment {
 
 export interface CreateWithDocumentsInput extends CreateInput {
   ktp: DocumentAttachment;
-  tor?: DocumentAttachment;
+  tor?: DocumentAttachment | undefined;
 }
 
 export interface ObjectionDraft {
@@ -60,8 +60,8 @@ export interface CreateObjectionInput extends ObjectionDraft {
 }
 
 export interface CreateObjectionWithDocumentsInput extends CreateObjectionInput {
-  ktp?: DocumentAttachment;
-  dokumen_pendukung?: DocumentAttachment;
+  ktp?: DocumentAttachment | undefined;
+  dokumen_pendukung?: DocumentAttachment | undefined;
 }
 
 export interface CreateOutput {
@@ -70,8 +70,18 @@ export interface CreateOutput {
 }
 
 export type LookupInput =
-  | { ticket_number: string; nik?: never; page?: never; page_size?: never }
-  | { ticket_number?: never; nik: string; page?: number; page_size?: number };
+  | {
+      ticket_number: string;
+      nik?: never | undefined;
+      page?: never | undefined;
+      page_size?: never | undefined;
+    }
+  | {
+      ticket_number?: never | undefined;
+      nik: string;
+      page?: number | undefined;
+      page_size?: number | undefined;
+    };
 
 export interface SafeStatus {
   record_type: "information_request" | "objection";
@@ -153,8 +163,8 @@ export class PpidClient {
   constructor(config: {
     baseUrl: string;
     token: string;
-    contracts?: PpidContractValidators;
-    requestTimeoutMs?: number;
+    contracts?: PpidContractValidators | undefined;
+    requestTimeoutMs?: number | undefined;
   }) {
     this.#baseUrl = config.baseUrl.replace(/\/$/, "");
     this.#token = config.token;

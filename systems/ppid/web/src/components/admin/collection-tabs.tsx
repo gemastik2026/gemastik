@@ -5,7 +5,7 @@ export type CollectionTab = {
   label: string;
   to: string;
   active: boolean;
-  count?: number | null;
+  count?: number | null | undefined;
 };
 
 type CollectionTabsProps = {

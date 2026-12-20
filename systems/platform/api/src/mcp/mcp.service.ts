@@ -73,8 +73,8 @@ type McpToolDetailRow = {
   capabilityMetadata: unknown;
   discoveryRevision: number;
   active: boolean;
-  adminDisabled?: boolean;
-  operationClass?: string;
+  adminDisabled?: boolean | undefined;
+  operationClass?: string | undefined;
 };
 
 type McpToolListRow = {
@@ -91,25 +91,25 @@ type McpToolListRow = {
 };
 
 export type McpCollectionQuery = {
-  search?: string;
-  owner?: string;
-  health?: string;
-  cursorValue?: string;
-  cursorId?: string;
-  cursorDirection?: string;
-  limit?: string;
-  mode?: string;
-  page?: string;
-  pageSize?: string;
+  search?: string | undefined;
+  owner?: string | undefined;
+  health?: string | undefined;
+  cursorValue?: string | undefined;
+  cursorId?: string | undefined;
+  cursorDirection?: string | undefined;
+  limit?: string | undefined;
+  mode?: string | undefined;
+  page?: string | undefined;
+  pageSize?: string | undefined;
 };
 
 export type McpCatalogQuery = {
-  search?: string;
-  owner?: string;
-  status?: string;
-  mode?: string;
-  page?: string;
-  pageSize?: string;
+  search?: string | undefined;
+  owner?: string | undefined;
+  status?: string | undefined;
+  mode?: string | undefined;
+  page?: string | undefined;
+  pageSize?: string | undefined;
 };
 
 type McpSkillCatalogRow = {
@@ -496,7 +496,7 @@ export class McpService {
   async detail(
     institutionId: string | null,
     connectionId: string,
-    input?: { page?: number; pageSize?: number },
+    input?: { page?: number | undefined; pageSize?: number | undefined },
   ) {
     const row = await this.managedConnection(institutionId, connectionId);
     const skills = await this.dataSource
@@ -690,12 +690,12 @@ export class McpService {
     actorId: string;
     institutionId: string | null;
     institutionSlug: string | null;
-    portal?: "platform" | "workspace";
+    portal?: "platform" | "workspace" | undefined;
     name: string;
     endpoint: string;
     referenceAdapter: boolean;
     authType: "none" | "bearer_token";
-    bearerToken?: string;
+    bearerToken?: string | undefined;
   }) {
     const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
     if (input.authType === "bearer_token" && !input.bearerToken) {
@@ -741,7 +741,7 @@ export class McpService {
     endpoint: string;
     referenceAdapter: boolean;
     authType: "none" | "bearer_token";
-    bearerToken?: string;
+    bearerToken?: string | undefined;
   }) {
     await this.managedConnection(input.institutionId, input.connectionId);
     const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
@@ -791,8 +791,8 @@ export class McpService {
     institutionId: string | null;
     connectionId: string;
     published: boolean;
-    expectedDiscoveryRevision?: number | null;
-    expectedPublishedRevision?: number | null;
+    expectedDiscoveryRevision?: number | null | undefined;
+    expectedPublishedRevision?: number | null | undefined;
   }) {
     const managed = await this.managedConnection(input.institutionId, input.connectionId);
     if (input.published) {
@@ -867,8 +867,8 @@ export class McpService {
         connection: await this.getConnection(input.institutionId, input.connectionId),
       };
     } catch (error) {
-      const code = (error as { code?: string }).code;
-      const message = (error as { message?: string }).message ?? "";
+      const code = (error as { code?: string | undefined }).code;
+      const message = (error as { message?: string | undefined }).message ?? "";
       if (code === "40001" || message.includes("MCP_PUBLICATION_REVISION_CONFLICT")) {
         throw new AppError(409, "MCP_PUBLICATION_REVISION_CONFLICT");
       }
@@ -887,9 +887,9 @@ export class McpService {
   }
 
   private mutationError(error: unknown): unknown {
-    const code = (error as { code?: string }).code;
-    const constraint = (error as { constraint?: string }).constraint ?? "";
-    const message = (error as { message?: string }).message ?? "";
+    const code = (error as { code?: string | undefined }).code;
+    const constraint = (error as { constraint?: string | undefined }).constraint ?? "";
+    const message = (error as { message?: string | undefined }).message ?? "";
     if (
       code === "23505" &&
       (message.includes("MCP_ENDPOINT_ALREADY_REGISTERED") ||
@@ -938,7 +938,7 @@ export class McpService {
       const health = {
         status: "unhealthy",
         checkedAt: new Date().toISOString(),
-        code: (error as { code?: string }).code ?? "MCP_UNAVAILABLE",
+        code: (error as { code?: string | undefined }).code ?? "MCP_UNAVAILABLE",
       };
       await this.dataSource.query(
         `select public.record_mcp_health($1::uuid, $2::uuid, 'unhealthy'::public.connection_status, $3::jsonb)`,
@@ -1040,7 +1040,7 @@ export class McpService {
     try {
       const result = await callTool(secret, this.key, tool.name, input.args);
       return {
-        status: (result as { isError?: boolean }).isError ? "error" : "success",
+        status: (result as { isError?: boolean | undefined }).isError ? "error" : "success",
         result,
         retryable: false,
       };

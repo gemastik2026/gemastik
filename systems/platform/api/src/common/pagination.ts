@@ -1,7 +1,7 @@
 export type NumberedPageQuery = {
-  mode?: string;
-  page?: string;
-  pageSize?: string;
+  mode?: string | undefined;
+  page?: string | undefined;
+  pageSize?: string | undefined;
 };
 
 export type NumberedPage<T> = {
@@ -33,7 +33,7 @@ export function parsePageParam(value: string | undefined): number {
 
 export function parsePageWindow(
   query: NumberedPageQuery | undefined,
-  defaults: { pageSize?: number; maxPageSize?: number } = {},
+  defaults: { pageSize?: number | undefined; maxPageSize?: number | undefined } = {},
 ): { page: number; pageSize: number } {
   const pageSize = Math.min(
     positiveInteger(query?.pageSize, defaults.pageSize ?? DEFAULT_PAGE_SIZE),

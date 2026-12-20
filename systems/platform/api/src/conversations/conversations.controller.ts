@@ -165,7 +165,7 @@ export class ConversationsController {
         write: (chunk) => response.write(chunk),
         flush: async () =>
           new Promise<void>((resolve) => {
-            const flushable = response as Response & { flush?: () => void };
+            const flushable = response as Response & { flush?: () => void | undefined };
             if (typeof flushable.flush === "function") {
               flushable.flush();
               resolve();

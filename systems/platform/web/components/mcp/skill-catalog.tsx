@@ -31,9 +31,9 @@ export function SkillCatalog({
   items: McpCatalogItem[];
   catalogBasePath: string;
   connectionsBasePath: string;
-  ownerFilter?: string;
-  ownerOptions?: Array<{ value: string; label: string }>;
-  searchValue?: string;
+  ownerFilter?: string | undefined;
+  ownerOptions?: Array<{ value: string; label: string }> | undefined;
+  searchValue?: string | undefined;
   statusValue: "active" | "all";
   pagination: PageMeta;
   pathname: string;

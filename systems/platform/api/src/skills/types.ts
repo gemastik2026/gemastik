@@ -93,7 +93,7 @@ export type SkillCommitConflict = {
 export type SkillCommitFailure = {
   status: "validation" | "unavailable";
   message: string;
-  validation?: SkillValidationResult;
+  validation?: SkillValidationResult | undefined;
 };
 
 export type SkillCommitResult = SkillCommitSuccess | SkillCommitConflict | SkillCommitFailure;
