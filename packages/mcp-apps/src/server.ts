@@ -30,9 +30,26 @@ type AppServerHelpers = {
   RESOURCE_MIME_TYPE: string;
 };
 
-const extApps = createRequire(__filename)(
-  "@modelcontextprotocol/ext-apps/server",
-) as AppServerHelpers;
+function isAppServerHelpers(value: unknown): value is AppServerHelpers {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "registerAppTool" in value &&
+    typeof value.registerAppTool === "function" &&
+    "registerAppResource" in value &&
+    typeof value.registerAppResource === "function" &&
+    "RESOURCE_MIME_TYPE" in value &&
+    typeof value.RESOURCE_MIME_TYPE === "string"
+  );
+}
+
+function requireAppServerHelpers(): AppServerHelpers {
+  const loaded: unknown = createRequire(__filename)("@modelcontextprotocol/ext-apps/server");
+  if (!isAppServerHelpers(loaded)) throw new Error("MCP App server helper tidak valid");
+  return loaded;
+}
+
+const extApps = requireAppServerHelpers();
 
 export const RESOURCE_MIME_TYPE = extApps.RESOURCE_MIME_TYPE;
 
@@ -161,6 +178,14 @@ export function formOpenMetadata(input: {
   };
 }
 
+const serverContextSchema = z.custom<ServerContext>(
+  (value) => typeof value === "object" && value !== null,
+);
+
+function parsedServerContext(value: unknown): ServerContext {
+  return serverContextSchema.parse(value);
+}
+
 export function registerAppAwareTool<Input extends z.ZodObject<z.ZodRawShape>>(
   server: McpServer,
   name: string,
@@ -174,11 +199,8 @@ export function registerAppAwareTool<Input extends z.ZodObject<z.ZodRawShape>>(
   },
   callback: (input: z.infer<Input>, ctx: ServerContext) => unknown,
 ): void {
-  extApps.registerAppTool(
-    server,
-    name,
-    config,
-    callback as unknown as (args: Record<string, unknown>, ctx: unknown) => unknown,
+  extApps.registerAppTool(server, name, config, (args, ctx) =>
+    callback(config.inputSchema.parse(args), parsedServerContext(ctx)),
   );
 }
 

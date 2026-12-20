@@ -20,6 +20,7 @@ import {
   type PlatformOwnerOption,
 } from "@/components/admin/platform-owner-select";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
+import { isRecord } from "@/lib/validation";
 
 export type ConnectionFormInput = {
   id?: string | undefined;
@@ -34,13 +35,7 @@ export type ConnectionFormInput = {
 export type ConnectionSaveResult = { ok: true; id: string } | { ok: false; message: string };
 
 export function isFailedSave(value: unknown): value is { ok: false; message: string } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "ok" in value &&
-    (value as { ok?: unknown }).ok === false &&
-    typeof (value as { message?: unknown }).message === "string"
-  );
+  return isRecord(value) && value["ok"] === false && typeof value["message"] === "string";
 }
 
 export type EditableConnection = Omit<ConnectionFormInput, "bearerToken" | "owner"> & {
@@ -189,7 +184,7 @@ export function ConnectionForm({
           <Select
             value={authType}
             onValueChange={(value) => {
-              setAuthType(value as ConnectionFormInput["authType"]);
+              if (value === "none" || value === "bearer_token") setAuthType(value);
             }}
             items={authItems}
           >

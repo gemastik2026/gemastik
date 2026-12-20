@@ -12,6 +12,7 @@ import type {
   SkillValidationResult,
   SkillWorkingFile,
 } from "./types";
+import { recordOf } from "../common/value";
 
 export { skillValidationResultSchema };
 
@@ -116,7 +117,7 @@ function validateOpenAiMetadata(text: string, skillName: string): void {
   }
   const interfaceValue =
     value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)["interface"]
+      ? recordOf(value)["interface"]
       : null;
   if (!interfaceValue || typeof interfaceValue !== "object" || Array.isArray(interfaceValue)) {
     throw new SkillPackageError(
@@ -125,7 +126,7 @@ function validateOpenAiMetadata(text: string, skillName: string): void {
       "agents/openai.yaml",
     );
   }
-  const metadata = interfaceValue as Record<string, unknown>;
+  const metadata = recordOf(interfaceValue);
   const displayName = metadata["display_name"];
   const shortDescription = metadata["short_description"];
   const defaultPrompt = metadata["default_prompt"];

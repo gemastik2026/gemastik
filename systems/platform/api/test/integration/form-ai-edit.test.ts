@@ -16,6 +16,7 @@ import {
   type FormDefinition,
 } from "../../src/conversations/agent/form-contract";
 import type { AgentMcpConnection, AgentMcpTool } from "../../src/conversations/agent/agent-mcp";
+import { recordOf } from "../../src/common/value";
 
 const url = process.env["DATABASE_URL_TEST"];
 
@@ -468,7 +469,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
       changes: [{ fieldKey: "email", value: "manual@example.test" }],
       documents: [],
     });
-    expect((manual["values"] as Record<string, unknown>)["email"]).toBe("manual@example.test");
+    expect(recordOf(manual["values"])["email"]).toBe("manual@example.test");
     await expect(
       scenario.service.patch({
         conversationId: scenario.conversationId,

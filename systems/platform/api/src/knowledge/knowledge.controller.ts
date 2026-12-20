@@ -16,6 +16,7 @@ import { FilesInterceptor } from "@nestjs/platform-express";
 import { Transform, type TransformFnParams } from "class-transformer";
 import { IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { Request, Response } from "express";
+import { z } from "zod";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin } from "../common/access";
@@ -233,18 +234,7 @@ export class WorkspaceKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
-    const input = body as {
-      draftId?: string | undefined;
-      markdown?: string | undefined;
-      expectedVersion?: number | undefined;
-    };
-    if (
-      typeof input.draftId !== "string" ||
-      typeof input.markdown !== "string" ||
-      !Number.isSafeInteger(input.expectedVersion)
-    ) {
-      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
-    }
+    const input = readSaveDraftBody(body);
     return this.knowledge.saveDraft(
       {
         actorId: user.userId,
@@ -256,7 +246,7 @@ export class WorkspaceKnowledgeController {
         sourceId,
         draftId: input.draftId,
         markdown: input.markdown,
-        expectedVersion: input.expectedVersion as number,
+        expectedVersion: input.expectedVersion,
       },
     );
   }
@@ -270,8 +260,7 @@ export class WorkspaceKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
-    const { draftId } = body as { draftId?: string | undefined };
-    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    const { draftId } = readDraftIdBody(body);
     const scope = {
       actorId: user.userId,
       portal: "workspace" as const,
@@ -292,8 +281,7 @@ export class WorkspaceKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
-    const { draftId } = body as { draftId?: string | undefined };
-    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    const { draftId } = readDraftIdBody(body);
     await this.knowledge.rejectDraft(
       {
         actorId: user.userId,
@@ -315,18 +303,7 @@ export class WorkspaceKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
-    const input = body as {
-      draftId?: string | undefined;
-      markdown?: string | undefined;
-      expectedVersion?: number | undefined;
-    };
-    if (
-      typeof input.draftId !== "string" ||
-      typeof input.markdown !== "string" ||
-      !Number.isSafeInteger(input.expectedVersion)
-    ) {
-      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
-    }
+    const input = readSaveDraftBody(body);
     return this.knowledge.approveDraft(
       {
         actorId: user.userId,
@@ -338,7 +315,7 @@ export class WorkspaceKnowledgeController {
         sourceId,
         draftId: input.draftId,
         markdown: input.markdown,
-        expectedVersion: input.expectedVersion as number,
+        expectedVersion: input.expectedVersion,
       },
     );
   }
@@ -352,10 +329,7 @@ export class WorkspaceKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
-    const { contentChecksum } = body as { contentChecksum?: string | undefined };
-    if (typeof contentChecksum !== "string") {
-      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
-    }
+    const { contentChecksum } = readReparseBody(body);
     return this.knowledge.reparseSource(
       {
         actorId: user.userId,
@@ -599,18 +573,7 @@ export class PlatformKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const user = requirePlatformAdminActor(actor);
-    const input = body as {
-      draftId?: string | undefined;
-      markdown?: string | undefined;
-      expectedVersion?: number | undefined;
-    };
-    if (
-      typeof input.draftId !== "string" ||
-      typeof input.markdown !== "string" ||
-      !Number.isSafeInteger(input.expectedVersion)
-    ) {
-      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
-    }
+    const input = readSaveDraftBody(body);
     return this.knowledge.saveDraft(
       {
         actorId: user,
@@ -622,7 +585,7 @@ export class PlatformKnowledgeController {
         sourceId,
         draftId: input.draftId,
         markdown: input.markdown,
-        expectedVersion: input.expectedVersion as number,
+        expectedVersion: input.expectedVersion,
       },
     );
   }
@@ -635,8 +598,7 @@ export class PlatformKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const user = requirePlatformAdminActor(actor);
-    const { draftId } = body as { draftId?: string | undefined };
-    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    const { draftId } = readDraftIdBody(body);
     const scope = {
       actorId: user,
       portal: "platform" as const,
@@ -656,8 +618,7 @@ export class PlatformKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const user = requirePlatformAdminActor(actor);
-    const { draftId } = body as { draftId?: string | undefined };
-    if (typeof draftId !== "string") throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+    const { draftId } = readDraftIdBody(body);
     await this.knowledge.rejectDraft(
       { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
       { sourceId, draftId },
@@ -673,25 +634,14 @@ export class PlatformKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const user = requirePlatformAdminActor(actor);
-    const input = body as {
-      draftId?: string | undefined;
-      markdown?: string | undefined;
-      expectedVersion?: number | undefined;
-    };
-    if (
-      typeof input.draftId !== "string" ||
-      typeof input.markdown !== "string" ||
-      !Number.isSafeInteger(input.expectedVersion)
-    ) {
-      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
-    }
+    const input = readSaveDraftBody(body);
     return this.knowledge.approveDraft(
       { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
       {
         sourceId,
         draftId: input.draftId,
         markdown: input.markdown,
-        expectedVersion: input.expectedVersion as number,
+        expectedVersion: input.expectedVersion,
       },
     );
   }
@@ -704,10 +654,7 @@ export class PlatformKnowledgeController {
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     const user = requirePlatformAdminActor(actor);
-    const { contentChecksum } = body as { contentChecksum?: string | undefined };
-    if (typeof contentChecksum !== "string") {
-      throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
-    }
+    const { contentChecksum } = readReparseBody(body);
     return this.knowledge.reparseSource(
       { actorId: user, portal: "platform", institutionId: null, institutionSlug: null },
       { sourceId, contentChecksum },
@@ -773,4 +720,30 @@ function requirePlatformAdminActor(actor: RequestActor | undefined): string {
     throw new AppError(403, "PLATFORM_ADMIN_REQUIRED");
   }
   return actor.userId;
+}
+
+const saveDraftBodySchema = z.object({
+  draftId: z.string(),
+  markdown: z.string(),
+  expectedVersion: z.number().refine((value) => Number.isSafeInteger(value)),
+});
+const draftIdBodySchema = z.object({ draftId: z.string() });
+const reparseBodySchema = z.object({ contentChecksum: z.string() });
+
+function parseDraftBody<T>(schema: z.ZodType<T>, body: unknown): T {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new AppError(400, "KNOWLEDGE_DRAFT_PAYLOAD_INVALID");
+  return parsed.data;
+}
+
+function readSaveDraftBody(body: unknown) {
+  return parseDraftBody(saveDraftBodySchema, body);
+}
+
+function readDraftIdBody(body: unknown) {
+  return parseDraftBody(draftIdBodySchema, body);
+}
+
+function readReparseBody(body: unknown) {
+  return parseDraftBody(reparseBodySchema, body);
 }

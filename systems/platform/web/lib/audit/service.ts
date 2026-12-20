@@ -10,6 +10,7 @@ import {
 } from "@/lib/resources/management-context";
 import { z } from "zod";
 import { sanitizeAuditMetadata } from "./sanitize";
+import { isRecord } from "@/lib/validation";
 import {
   cursorPage,
   parseCursor,
@@ -79,7 +80,7 @@ export type AuditListItem = {
   objectId: string;
   result: string;
   createdAt: string;
-  metadata: Record<string, Json>;
+  metadata: Record<string, unknown>;
   ownerLabel?: string | undefined;
 };
 
@@ -177,10 +178,7 @@ export function toAuditListItem(event: AuditQueryRow, ownerLabel?: string): Audi
     objectId: event.object_id,
     result: event.result,
     createdAt: event.created_at,
-    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<
-      string,
-      Json
-    >,
+    metadata: sanitizeAuditMetadata(isRecord(event.metadata) ? event.metadata : {}),
     ...(ownerLabel ? { ownerLabel } : {}),
   };
 }
@@ -214,10 +212,7 @@ function apiEventToAuditItem(event: AuditApiEvent, ownerLabel?: string): AuditLi
     objectId: event.object_id ?? event.target_id ?? "",
     result: event.result,
     createdAt: event.created_at,
-    metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>) as Record<
-      string,
-      Json
-    >,
+    metadata: sanitizeAuditMetadata(isRecord(event.metadata) ? event.metadata : {}),
     ...(ownerLabel ? { ownerLabel } : {}),
   };
 }

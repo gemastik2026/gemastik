@@ -1,5 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 import { createRoot, type Root } from "react-dom/client";
 
 type StatusItem = {
@@ -45,6 +46,58 @@ type ReadState = {
     | undefined;
 };
 
+const statusItemSchema: z.ZodType<StatusItem> = z.object({
+  record_type: z.string().optional(),
+  ticket_number: z.string().optional(),
+  parent_ticket_number: z.string().nullable().optional(),
+  rincian_informasi: z.string().optional(),
+  objection_type: z.string().nullable().optional(),
+  objection_reason: z.string().nullable().optional(),
+  status: z.string().optional(),
+  created_at: z.string().optional(),
+  first_responded_at: z.string().nullable().optional(),
+  processed_at: z.string().nullable().optional(),
+  admin_response: z.string().nullable().optional(),
+  rejection_reason: z.string().nullable().optional(),
+  service_code: z.string().optional(),
+  applicant: z.string().optional(),
+  updated_at: z.string().optional(),
+  events: z
+    .array(
+      z.object({
+        status: z.string().optional(),
+        reason: z.string().nullable().optional(),
+        created_at: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+
+const readStateSchema: z.ZodType<ReadState> = z.object({
+  kind: z.enum(["status"]).optional(),
+  status: z.enum(["ok", "empty", "denied", "unavailable"]).optional(),
+  message: z.string().optional(),
+  items: z.array(statusItemSchema).optional(),
+  server_now: z.string().optional(),
+  page: z.number().optional(),
+  page_size: z.number().optional(),
+  total_items: z.number().optional(),
+  total_pages: z.number().optional(),
+  query: z.object({ nik: z.string().optional(), ticket_number: z.string().optional() }).optional(),
+});
+
+function readStateFrom(value: unknown): ReadState | null {
+  const parsed = readStateSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+function readStateEnvelope(value: unknown): ReadState | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !("state" in value)) {
+    return null;
+  }
+  return readStateFrom(value.state);
+}
+
 const app = new App(
   { name: "Status layanan", version: "2.0.0" },
   { tools: {} },
@@ -56,8 +109,7 @@ const app = new App(
 async function readState(args: Record<string, unknown>): Promise<ReadState | null> {
   const result = await app.callServerTool({ name: "read_app_state", arguments: args });
   if (result.isError) return null;
-  const structured = result.structuredContent as { state?: ReadState | undefined } | undefined;
-  return structured?.state ?? null;
+  return readStateEnvelope(result.structuredContent);
 }
 
 function formatDateTime(value?: string | null): string {
@@ -362,10 +414,10 @@ let latestState: ReadState | null = null;
 let root: Root | null = null;
 
 app.addEventListener("toolresult", (params) => {
-  const structured = params.structuredContent as { state?: ReadState | undefined } | undefined;
-  if (!structured?.state) return;
-  latestState = structured.state;
-  window.dispatchEvent(new CustomEvent("mcp-app-state", { detail: structured.state }));
+  const state = readStateEnvelope(params.structuredContent);
+  if (!state) return;
+  latestState = state;
+  window.dispatchEvent(new CustomEvent("mcp-app-state", { detail: state }));
 });
 
 app.onteardown = () => {
@@ -379,7 +431,9 @@ function ReadApp() {
   const [initial, setInitial] = useState<ReadState | null>(latestState);
   useEffect(() => {
     const handler = (event: Event) => {
-      setInitial((event as CustomEvent<ReadState>).detail);
+      if (!(event instanceof CustomEvent)) return;
+      const next = readStateFrom(event.detail);
+      if (next) setInitial(next);
     };
     window.addEventListener("mcp-app-state", handler);
     return () => {

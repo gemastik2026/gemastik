@@ -238,13 +238,13 @@ export function buildAppMetadata(input: {
 }
 
 function fieldSchema(field: AppFieldConfig): z.ZodType {
+  const options = normalizeOptions(field)
+    .map((option) => option.value)
+    .slice(0, 50);
+  const firstOption = options[0];
   let schema: z.ZodType =
-    field.type === "select" && field.options && field.options.length > 0
-      ? z.enum(
-          normalizeOptions(field)
-            .map((option) => option.value)
-            .slice(0, 50) as [string, ...string[]],
-        )
+    field.type === "select" && firstOption !== undefined
+      ? z.enum([firstOption, ...options.slice(1)])
       : field.type === "date"
         ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
         : field.type === "email"
@@ -274,4 +274,45 @@ export function buildPayloadSchema(fields: readonly AppFieldConfig[]) {
 
 export function buildFormMetadataForTool(config: AppFormConfig): Record<string, unknown> {
   return { [FORM_META]: buildFormMetadata(config) };
+}
+
+const formMetadataSchema: z.ZodType<FormMetadata> = z.object({
+  schemaVersion: z.literal(1),
+  serviceName: z.string(),
+  action: z.string(),
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      description: z.string().optional(),
+    }),
+  ),
+  fields: z.array(
+    z.object({
+      path: z.string(),
+      label: z.string(),
+      group: z.string(),
+      control: z.enum(["text", "textarea", "select", "email", "tel", "number", "date", "checkbox"]),
+      hint: z.string().optional(),
+      options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+      aiHelp: z.array(z.enum(["draft", "formalize", "shorten", "explain"])).optional(),
+      aiWritable: z.boolean().optional(),
+      secret: z.boolean().optional(),
+      readOnly: z.boolean().optional(),
+    }),
+  ),
+  documents: z.array(
+    z.object({
+      fieldKey: z.string(),
+      label: z.string(),
+      group: z.string(),
+      hint: z.string().optional(),
+      aiRead: z.boolean().optional(),
+    }),
+  ),
+  aiHelp: z.boolean().optional(),
+});
+
+export function parseFormMetadata(value: unknown): FormMetadata {
+  return formMetadataSchema.parse(value);
 }

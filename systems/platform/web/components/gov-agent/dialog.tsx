@@ -63,6 +63,20 @@ function isServiceOfferMessage(message: ConversationMessage): message is Service
   return "kind" in message;
 }
 
+function isReviewPrompt(
+  prompt: PromptDescriptor,
+): prompt is Extract<
+  PromptDescriptor,
+  { kind: "review" | "review_consent" | "confirmation" | "service_offer" }
+> {
+  return (
+    prompt.kind === "review_consent" ||
+    prompt.kind === "review" ||
+    prompt.kind === "confirmation" ||
+    prompt.kind === "service_offer"
+  );
+}
+
 function toolStatusLabel(tool: string, status: string) {
   const readableTool = tool.split(".").at(-1)?.replaceAll("_", " ") ?? tool;
   const action =
@@ -167,6 +181,7 @@ export function GovAgentDialog({
   const messageEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { conversation, draftAssistant, status, error } = state;
+  const conversationPrompt = conversation?.prompt ?? null;
   const isStreaming = status === "streaming";
   const hasConversation =
     (startInConversation && !conversation) ||
@@ -180,7 +195,7 @@ export function GovAgentDialog({
       .map((message) => message.id),
   );
   const promptCardAlreadyRendered =
-    conversation?.prompt?.kind === "service_offer" && offerCardIds.has(conversation.prompt.offerId);
+    conversationPrompt?.kind === "service_offer" && offerCardIds.has(conversationPrompt.offerId);
   const readyAttachmentIds = getReadyAttachmentIds(attachments);
   const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
   const hasReadyAttachment = readyAttachmentIds.length > 0;
@@ -498,18 +513,18 @@ export function GovAgentDialog({
                           <ServiceOfferCard
                             offer={msg}
                             prompt={
-                              conversation.prompt?.kind === "service_offer"
-                                ? conversation.prompt
+                              conversationPrompt?.kind === "service_offer"
+                                ? conversationPrompt
                                 : null
                             }
                             activity={state.offerActivity[msg.id] ?? null}
                             disabled={isStreaming && !state.offerActivity[msg.id]}
                             onDecision={(accepted) => {
                               if (
-                                conversation.prompt?.kind === "service_offer" &&
-                                conversation.prompt.offerId === msg.id
+                                conversationPrompt?.kind === "service_offer" &&
+                                conversationPrompt.offerId === msg.id
                               ) {
-                                onDecidePrompt?.(conversation.prompt, accepted);
+                                onDecidePrompt?.(conversationPrompt, accepted);
                               }
                             }}
                             onCheckAgain={onReload}
@@ -527,22 +542,21 @@ export function GovAgentDialog({
                         )}
                       </div>
                     ))}
-                    {conversation?.prompt && !promptCardAlreadyRendered && (
+                    {conversationPrompt && !promptCardAlreadyRendered && (
                       <div data-testid="workflow-prompt">
-                        {conversation.prompt.kind === "review_consent" ||
-                        conversation.prompt.kind === "review" ||
-                        conversation.prompt.kind === "confirmation" ||
-                        conversation.prompt.kind === "service_offer" ? (
+                        {isReviewPrompt(conversationPrompt) ? (
                           <ReviewCard
-                            prompt={conversation.prompt}
+                            prompt={conversationPrompt}
                             disabled={isStreaming}
                             onDecision={(accepted) =>
-                              onDecidePrompt?.(conversation.prompt as PromptDescriptor, accepted)
+                              onDecidePrompt?.(conversationPrompt, accepted)
                             }
                             onCancel={() => {
-                              const prompt = conversation.prompt as PromptDescriptor;
-                              if ("operationId" in prompt && prompt.operationId) {
-                                onCancelReview?.(prompt.operationId);
+                              if (
+                                "operationId" in conversationPrompt &&
+                                conversationPrompt.operationId
+                              ) {
+                                onCancelReview?.(conversationPrompt.operationId);
                               }
                             }}
                             onEdit={() => inputRef.current?.focus()}
@@ -552,7 +566,7 @@ export function GovAgentDialog({
                             message={{
                               id: "workflow-prompt",
                               role: "assistant",
-                              content: promptToChatMessage(conversation.prompt),
+                              content: promptToChatMessage(conversationPrompt),
                               status: "committed",
                               citations: [],
                               attachments: [],

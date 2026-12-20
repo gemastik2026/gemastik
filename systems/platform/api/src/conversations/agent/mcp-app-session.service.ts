@@ -12,6 +12,7 @@ import {
 } from "./agent-mcp";
 import { ServiceRegistryService } from "./service-registry.service";
 import { SkillRuntimeLoader } from "./skill-runtime";
+import { arrayOf, nullableRecordOf, optionalRecordOf, recordOf } from "../../common/value";
 
 type ConversationRow = {
   id: string;
@@ -58,28 +59,29 @@ function positiveInt(value: unknown, fallback: number, max: number): number {
 }
 
 function unwrap(value: unknown): Record<string, unknown> {
-  let current = value as Record<string, unknown> | null | undefined;
+  let current = nullableRecordOf(value);
   if (!current || typeof current !== "object") return {};
   if ("structuredContent" in current) {
-    current = current["structuredContent"] as Record<string, unknown>;
+    current = optionalRecordOf(current["structuredContent"]) ?? {};
   } else if (Array.isArray(current["content"])) {
-    const first = (current["content"] as Array<{ text?: unknown }>).find(
-      (entry) => typeof entry.text === "string",
-    );
-    if (first && typeof first.text === "string") {
+    const first = arrayOf(current["content"])
+      .map(recordOf)
+      .find((entry) => typeof entry["text"] === "string");
+    if (first && typeof first["text"] === "string") {
       try {
-        current = JSON.parse(first.text) as Record<string, unknown>;
+        const parsed: unknown = JSON.parse(first["text"]);
+        current = recordOf(parsed);
       } catch {
         current = {};
       }
     }
   }
   if (current["success"] === false) {
-    const error = current["error"] as Record<string, unknown> | undefined;
+    const error = optionalRecordOf(current["error"]);
     throw new Error(typeof error?.["code"] === "string" ? error["code"] : "MCP_APP_UPSTREAM_ERROR");
   }
   if (current["success"] === true && current["data"] && typeof current["data"] === "object") {
-    return current["data"] as Record<string, unknown>;
+    return recordOf(current["data"]);
   }
   return current;
 }
@@ -226,9 +228,7 @@ export class McpAppSessionService {
           page_size: positiveInt(args["page_size"], 5, 10),
         };
     const data = unwrap(await this.mcp.call(open.connection, tool.name, callArgs));
-    const items = Array.isArray(data["items"])
-      ? (data["items"] as Array<Record<string, unknown>>)
-      : [];
+    const items = Array.isArray(data["items"]) ? arrayOf(data["items"]).map(recordOf) : [];
     return {
       ...base,
       status: items.length > 0 ? "ok" : "empty",
@@ -246,9 +246,7 @@ export class McpAppSessionService {
   }
 
   private statusItem(item: Record<string, unknown>): Record<string, unknown> {
-    const events = Array.isArray(item["events"])
-      ? (item["events"] as Array<Record<string, unknown>>)
-      : [];
+    const events = Array.isArray(item["events"]) ? arrayOf(item["events"]).map(recordOf) : [];
     const last = events.at(-1);
     return {
       record_type:

@@ -2,6 +2,7 @@ import { parseDocument, stringify } from "yaml";
 import { z } from "zod";
 import { skillDescriptionSchema, skillInstructionsSchema, skillNameSchema } from "./schema";
 import type { SkillMarkdownDocument, SkillProjection } from "./types";
+import { recordOf } from "../common/value";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
 
@@ -44,7 +45,7 @@ export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Frontmatter SKILL.md harus berupa object.");
   }
-  const frontmatter = value as Record<string, unknown>;
+  const frontmatter = recordOf(value);
   const name = skillNameSchema.parse(frontmatter["name"]);
   const description = skillDescriptionSchema.parse(frontmatter["description"]);
   const body = requiredValue(match[2]).replace(/\s+$/, "");
@@ -108,7 +109,7 @@ export function parseCompatibleSkillMarkdown(
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Frontmatter SKILL.md harus berupa object.");
   }
-  const frontmatter = value as Record<string, unknown>;
+  const frontmatter = recordOf(value);
   const rawName = compatibilityNameSchema.parse(frontmatter["name"]);
   const description = skillDescriptionSchema.parse(frontmatter["description"]);
   const body = requiredValue(match[2]).replace(/\s+$/, "");

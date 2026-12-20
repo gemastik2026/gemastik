@@ -16,6 +16,12 @@ export function authorizePlatform(actor: VerifiedActor) {
   return actor;
 }
 
+function isInstitutionAdminMembership(
+  membership: VerifiedMembership,
+): membership is InstitutionAdminMembership {
+  return membership.role === "institution_admin";
+}
+
 export function authorizeWorkspace(actor: VerifiedActor, slug: string): VerifiedMembership {
   if (actor.disabled) throw new Error("profile disabled");
 
@@ -35,8 +41,8 @@ export function authorizeInstitutionAdmin(
   slug: string,
 ): InstitutionAdminMembership {
   const membership = authorizeWorkspace(actor, slug);
-  if (membership.role !== "institution_admin") {
+  if (!isInstitutionAdminMembership(membership)) {
     throw new Error("institution_admin required (institution admin required)");
   }
-  return membership as InstitutionAdminMembership;
+  return membership;
 }

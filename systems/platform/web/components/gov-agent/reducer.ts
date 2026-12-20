@@ -85,6 +85,10 @@ function isServiceOfferMessage(message: ConversationMessage): message is Service
   return "kind" in message;
 }
 
+function isContextStatus(value: string): value is ClientAttachment["contextStatus"] {
+  return value === "pending" || value === "ready" || value === "failed" || value === "unavailable";
+}
+
 function mergeServiceOfferPrompt(
   messages: ConversationMessage[],
   prompt: Extract<PromptDescriptor, { kind: "service_offer" }>,
@@ -111,7 +115,8 @@ function mergeServiceOfferPrompt(
     };
     return [...messages, created];
   }
-  const existing = messages[index] as ServiceOfferMessage;
+  const existing = messages[index];
+  if (!existing || !isServiceOfferMessage(existing)) throw new Error("OFFER_MESSAGE_INVALID");
   const updated: ServiceOfferMessage = {
     ...existing,
     serviceId: prompt.serviceId,
@@ -389,8 +394,8 @@ export function govAgentReducer(
       return {
         ...state,
         attachments: state.attachments.map((a) =>
-          a.clientId === action.clientId
-            ? { ...a, contextStatus: action.contextStatus as ClientAttachment["contextStatus"] }
+          a.clientId === action.clientId && isContextStatus(action.contextStatus)
+            ? { ...a, contextStatus: action.contextStatus }
             : a,
         ),
       };

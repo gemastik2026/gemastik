@@ -35,6 +35,7 @@ import type {
   ScrapeJobState,
   ScrapeJobSummary,
 } from "@/lib/web-scraping/job-types";
+import { scrapeJobSummaryPageSchema } from "@/lib/web-scraping/job-schemas";
 import { throwSafeApiError } from "./playground-response";
 import type { KnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 
@@ -160,7 +161,7 @@ export function ScrapeJobCollection({
           { signal, cache: "no-store" },
         );
         if (!response.ok) await throwSafeApiError(response);
-        return (await response.json()) as CursorPage<ScrapeJobSummary>;
+        return scrapeJobSummaryPageSchema.parse(await response.json());
       },
       [institutionSlug, routeContext, ownerFilter],
     ),

@@ -16,20 +16,14 @@ import type {
   ScrapeResultState,
   ScrapeResultSummary,
 } from "@/lib/web-scraping/job-types";
-import { throwSafeApiError, type SafeApiError } from "./playground-response";
+import { throwSafeApiError, toSafeClientError, type SafeApiError } from "./playground-response";
+import { scrapeJobDetailViewSchema } from "@/lib/web-scraping/job-schemas";
+import { z } from "zod";
 
 const REVIEW_LIMIT = 100;
 
 function toSafeError(caught: unknown): SafeApiError {
-  if (caught && typeof caught === "object" && "code" in caught && "message" in caught) {
-    return caught as SafeApiError;
-  }
-  return {
-    status: 0,
-    code: "REQUEST_FAILED",
-    message: caught instanceof Error ? caught.message : "Tindakan gagal.",
-    fieldErrors: {},
-  };
+  return toSafeClientError(caught, "Tindakan gagal.");
 }
 
 const RESULT_STATE_LABELS: Record<ScrapeResultState, string> = {
@@ -278,10 +272,7 @@ export function JobResultReview({
         },
       );
       if (!response.ok) await throwSafeApiError(response);
-      const saved = (await response.json()) as {
-        checksum?: string | undefined;
-        markdown?: string | undefined;
-      };
+      const saved = savedDraftSchema.parse(await response.json());
       const savedContent = saved.markdown ?? draftText;
       if (typeof saved.checksum === "string") {
         const checksum = saved.checksum;
@@ -362,7 +353,8 @@ export function JobResultReview({
         },
       );
       if (!response.ok) await throwSafeApiError(response);
-      const updated = (await response.json()) as ScrapeJobDetailView | null;
+      const updatedRaw: unknown = await response.json();
+      const updated = updatedRaw === null ? null : scrapeJobDetailViewSchema.parse(updatedRaw);
       setSelectedIds([]);
       setEditingId(null);
       setDraftText("");
@@ -412,9 +404,7 @@ export function JobResultReview({
         },
       );
       if (!response.ok) await throwSafeApiError(response);
-      const result = (await response.json()) as {
-        jobs: Array<{ id: string; sourceUrl: string; href: string }>;
-      };
+      const result = selectionResultSchema.parse(await response.json());
       setCreatedJobs(result.jobs);
       setDiscoverySelected([]);
       setAnnouncement(`${String(result.jobs.length)} pekerjaan dibuat.`);
@@ -754,3 +744,12 @@ export function JobResultReview({
     </div>
   );
 }
+
+const savedDraftSchema = z.object({
+  checksum: z.string().optional(),
+  markdown: z.string().optional(),
+});
+
+const selectionResultSchema = z.object({
+  jobs: z.array(z.object({ id: z.string(), sourceUrl: z.string(), href: z.string() })),
+});

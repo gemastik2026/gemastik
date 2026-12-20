@@ -93,7 +93,16 @@ type CutoverInput = {
   phase?: OwnerScopedCutoverPhase | undefined;
 };
 
-const phaseHandlers: Record<OwnerScopedCutoverPhase, keyof OwnerScopedCutoverPorts | null> = {
+type PhaseHandlerName =
+  | "preflight"
+  | "purgeRemote"
+  | "purgeStorage"
+  | "purgeDatabase"
+  | "verifySchema"
+  | "verifyClean"
+  | "syntheticSmoke";
+
+const phaseHandlers: Record<OwnerScopedCutoverPhase, PhaseHandlerName | null> = {
   maintenance: null,
   preflight: "preflight",
   "remote-purge": "purgeRemote",
@@ -104,11 +113,13 @@ const phaseHandlers: Record<OwnerScopedCutoverPhase, keyof OwnerScopedCutoverPor
   "synthetic-smoke": "syntheticSmoke",
 };
 
+function isOwnerScopedCutoverPhase(value: string): value is OwnerScopedCutoverPhase {
+  return OWNER_SCOPED_CUTOVER_PHASES.some((phase) => phase === value);
+}
+
 function checkpointPhase(checkpoint: string): OwnerScopedCutoverPhase | null {
   if (checkpoint === "owner-scoped-resource-cutover-complete") return "schema-applied";
-  return (OWNER_SCOPED_CUTOVER_PHASES as readonly string[]).includes(checkpoint)
-    ? (checkpoint as OwnerScopedCutoverPhase)
-    : null;
+  return isOwnerScopedCutoverPhase(checkpoint) ? checkpoint : null;
 }
 
 function phaseIndex(phase: OwnerScopedCutoverPhase): number {
@@ -166,7 +177,7 @@ export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
     try {
       const handlerName = phaseHandlers[requiredValue(phase)];
       if (!handlerName) continue;
-      const handler = input.ports[handlerName] as () => Promise<void>;
+      const handler = input.ports[handlerName];
       await handler();
       completed.push(requiredValue(phase));
     } catch (error) {

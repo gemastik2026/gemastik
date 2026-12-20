@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordOf } from "../../common/value";
 
 export const operationClassSchema = z.enum(["read", "draft", "transaction", "unknown"]);
 export type OperationClass = z.infer<typeof operationClassSchema>;
@@ -194,7 +195,7 @@ export function validateToolContract(input: ToolContractInput): string[] {
             input.inputSchema["properties"] &&
             typeof input.inputSchema["properties"] === "object" &&
             !Array.isArray(input.inputSchema["properties"])
-              ? (input.inputSchema["properties"] as Record<string, unknown>)
+              ? recordOf(input.inputSchema["properties"])
               : {};
           for (const key of Object.keys(parsedPolicy.data)) {
             if (!Object.hasOwn(properties, key)) {
@@ -259,7 +260,7 @@ export function valueAtPath(value: unknown, path: string): unknown {
   let current = value;
   for (const segment of path.split(".")) {
     if (!current || typeof current !== "object" || Array.isArray(current)) return undefined;
-    current = (current as Record<string, unknown>)[segment];
+    current = recordOf(current)[segment];
   }
   return current;
 }
