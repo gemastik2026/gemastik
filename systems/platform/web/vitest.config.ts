@@ -30,7 +30,7 @@ export default defineConfig({
       ...configDefaults.exclude,
       "tests/acceptance/**",
       "tests/integration/**",
-      runOllamaContract === "true" ? "" : "tests/contract/ollama.test.ts",
+      runOllamaContract ? "" : "tests/contract/ollama.test.ts",
     ],
   },
 });
