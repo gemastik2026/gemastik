@@ -8,7 +8,7 @@ import { KnowledgeWorkerService } from "../../src/workers/knowledge-worker.servi
 import { StorageService } from "../../src/storage/storage.service";
 import { DataSource } from "typeorm";
 
-const url = process.env.DATABASE_URL_TEST;
+const url = process.env["DATABASE_URL_TEST"];
 
 describe.skipIf(!url)("Nest application and worker dependency graph", () => {
   it("compiles both root modules with an isolated PostgreSQL connection", async () => {

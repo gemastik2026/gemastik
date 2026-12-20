@@ -10,7 +10,7 @@ describe("sanitizeTrace", () => {
 
   it("is JSON-safe and bounded for circular, deep and large traces", () => {
     const circular: Record<string, unknown> = { token: "never-return" };
-    circular.self = circular;
+    circular["self"] = circular;
     const trace = sanitizeTrace({
       circular,
       text: "x".repeat(2_001),

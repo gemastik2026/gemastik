@@ -137,8 +137,8 @@ export function MCPAppFrame({
         appToolsRef.current = new Set(
           listed.tools
             .filter((tool) => {
-              const ui = record(tool._meta)?.ui;
-              const visibility = record(ui)?.visibility;
+              const ui = record(tool._meta)?.["ui"];
+              const visibility = record(ui)?.["visibility"];
               return Array.isArray(visibility) && visibility.includes("app");
             })
             .map((tool) => tool.name),
@@ -267,7 +267,7 @@ export function MCPAppFrame({
     };
 
     bridge.onupdatemodelcontext = ({ structuredContent }) => {
-      const fieldKey = structuredContent?.fieldKey;
+      const fieldKey = structuredContent?.["fieldKey"];
       if (typeof fieldKey !== "string") return Promise.resolve({});
       const field = latest.current.view.definition.fields.find(({ path }) => path === fieldKey);
       if (!field) return Promise.resolve({});
@@ -310,7 +310,7 @@ export function MCPAppFrame({
             return;
           }
           const structured = record(read.structuredContent) ?? { form: current.view };
-          const form = record(structured.form) ?? current.view;
+          const form = record(structured["form"]) ?? current.view;
           const serverValues = record(form.values) ? form.values : current.values;
           await bridge.sendToolResult({
             content: Array.isArray(read.content)

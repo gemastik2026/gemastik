@@ -40,24 +40,25 @@ export function loadConfig(
   env: Record<string, string | undefined> = process.env,
 ): InstitutionMcpConfig {
   const parsed = schema.parse({
-    port: env.DUKCAPIL_MCP_PORT ? Number(env.DUKCAPIL_MCP_PORT) : undefined,
-    requestTimeoutMs: env.DUKCAPIL_MCP_REQUEST_TIMEOUT_MS
-      ? Number(env.DUKCAPIL_MCP_REQUEST_TIMEOUT_MS)
+    port: env["DUKCAPIL_MCP_PORT"] ? Number(env["DUKCAPIL_MCP_PORT"]) : undefined,
+    requestTimeoutMs: env["DUKCAPIL_MCP_REQUEST_TIMEOUT_MS"]
+      ? Number(env["DUKCAPIL_MCP_REQUEST_TIMEOUT_MS"])
       : undefined,
-    shutdownGraceMs: env.DUKCAPIL_MCP_SHUTDOWN_GRACE_MS
-      ? Number(env.DUKCAPIL_MCP_SHUTDOWN_GRACE_MS)
+    shutdownGraceMs: env["DUKCAPIL_MCP_SHUTDOWN_GRACE_MS"]
+      ? Number(env["DUKCAPIL_MCP_SHUTDOWN_GRACE_MS"])
       : undefined,
-    logLevel: env.DUKCAPIL_MCP_LOG_LEVEL,
-    accessToken: env.DUKCAPIL_MCP_ACCESS_TOKEN,
-    accessTokenNext: env.DUKCAPIL_MCP_ACCESS_TOKEN_NEXT || undefined,
-    rateLimitPerMinute: env.DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE
-      ? Number(env.DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE)
+    logLevel: env["DUKCAPIL_MCP_LOG_LEVEL"],
+    accessToken: env["DUKCAPIL_MCP_ACCESS_TOKEN"],
+    accessTokenNext: env["DUKCAPIL_MCP_ACCESS_TOKEN_NEXT"] || undefined,
+    rateLimitPerMinute: env["DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE"]
+      ? Number(env["DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE"])
       : undefined,
-    allowedOrigins: env.DUKCAPIL_MCP_ALLOWED_ORIGINS?.split(",")
+    allowedOrigins: env["DUKCAPIL_MCP_ALLOWED_ORIGINS"]
+      ?.split(",")
       .map((item) => item.trim())
       .filter(Boolean),
-    apiInternalUrl: env.DUKCAPIL_API_INTERNAL_URL,
-    integrationToken: env.DUKCAPIL_INTEGRATION_TOKEN,
+    apiInternalUrl: env["DUKCAPIL_API_INTERNAL_URL"],
+    integrationToken: env["DUKCAPIL_INTEGRATION_TOKEN"],
   });
   return {
     ...parsed,

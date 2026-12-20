@@ -41,7 +41,7 @@ export class OriginGuard implements CanActivate {
     for (const hostHeader of [
       request.header("x-forwarded-host"),
       request.header("host"),
-      process.env.VERCEL_URL,
+      process.env["VERCEL_URL"],
     ]) {
       if (!hostHeader) continue;
       const cleaned = hostHeader.trim();

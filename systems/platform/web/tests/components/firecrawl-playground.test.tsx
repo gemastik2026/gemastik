@@ -237,7 +237,7 @@ describe("FirecrawlPlayground forms and composition", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     expect(headers["Idempotency-Key"]).toBe("11111111-1111-4111-8111-111111111111");
-    expect(headers.Origin).toBe(window.location.origin);
+    expect(headers["Origin"]).toBe(window.location.origin);
     const body = JSON.parse(init.body as string);
     expect(body).toEqual({
       operation: "scrape",

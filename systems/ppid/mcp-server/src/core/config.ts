@@ -40,25 +40,26 @@ const schema = z
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): PpidMcpConfig {
   const parsed = schema.parse({
-    port: env.PPID_MCP_PORT ? Number(env.PPID_MCP_PORT) : undefined,
-    requestTimeoutMs: env.PPID_MCP_REQUEST_TIMEOUT_MS
-      ? Number(env.PPID_MCP_REQUEST_TIMEOUT_MS)
+    port: env["PPID_MCP_PORT"] ? Number(env["PPID_MCP_PORT"]) : undefined,
+    requestTimeoutMs: env["PPID_MCP_REQUEST_TIMEOUT_MS"]
+      ? Number(env["PPID_MCP_REQUEST_TIMEOUT_MS"])
       : undefined,
-    shutdownGraceMs: env.PPID_MCP_SHUTDOWN_GRACE_MS
-      ? Number(env.PPID_MCP_SHUTDOWN_GRACE_MS)
+    shutdownGraceMs: env["PPID_MCP_SHUTDOWN_GRACE_MS"]
+      ? Number(env["PPID_MCP_SHUTDOWN_GRACE_MS"])
       : undefined,
-    logLevel: env.PPID_MCP_LOG_LEVEL,
-    accessToken: env.PPID_MCP_ACCESS_TOKEN,
-    accessTokenNext: env.PPID_MCP_ACCESS_TOKEN_NEXT || undefined,
-    rateLimitPerMinute: env.PPID_MCP_RATE_LIMIT_PER_MINUTE
-      ? Number(env.PPID_MCP_RATE_LIMIT_PER_MINUTE)
+    logLevel: env["PPID_MCP_LOG_LEVEL"],
+    accessToken: env["PPID_MCP_ACCESS_TOKEN"],
+    accessTokenNext: env["PPID_MCP_ACCESS_TOKEN_NEXT"] || undefined,
+    rateLimitPerMinute: env["PPID_MCP_RATE_LIMIT_PER_MINUTE"]
+      ? Number(env["PPID_MCP_RATE_LIMIT_PER_MINUTE"])
       : undefined,
-    allowedOrigins: env.PPID_MCP_ALLOWED_ORIGINS?.split(",")
+    allowedOrigins: env["PPID_MCP_ALLOWED_ORIGINS"]
+      ?.split(",")
       .map((item) => item.trim())
       .filter(Boolean),
-    ppidApiInternalUrl: env.PPID_API_INTERNAL_URL,
-    ppidIntegrationToken: env.PPID_INTEGRATION_TOKEN,
-    integrationContractPath: env.PPID_INTEGRATION_CONTRACT_PATH,
+    ppidApiInternalUrl: env["PPID_API_INTERNAL_URL"],
+    ppidIntegrationToken: env["PPID_INTEGRATION_TOKEN"],
+    integrationContractPath: env["PPID_INTEGRATION_CONTRACT_PATH"],
   });
   return {
     ...parsed,

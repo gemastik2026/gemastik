@@ -76,13 +76,13 @@ export type KnowledgeCollectionPort = {
 export function parseKnowledgeCollectionQuery(
   input: Record<string, SearchParamValue>,
 ): KnowledgeCollectionQuery {
-  const search = readSearchParam(input.search)?.slice(0, 120);
-  const typeValue = readSearchParam(input.type);
+  const search = readSearchParam(input["search"])?.slice(0, 120);
+  const typeValue = readSearchParam(input["type"]);
   const type =
     typeValue === "file" || typeValue === "text" || typeValue === "url" || typeValue === "web"
       ? typeValue
       : undefined;
-  const statusValue = readSearchParam(input.status);
+  const statusValue = readSearchParam(input["status"]);
   const status =
     statusValue === "uploaded" ||
     statusValue === "parsing" ||
@@ -101,7 +101,7 @@ export function parseKnowledgeCollectionQuery(
       : undefined;
   let cursor: StableCursor | null = null;
   try {
-    cursor = validateCursor(parseCursor(readSearchParam(input.cursor)), {
+    cursor = validateCursor(parseCursor(readSearchParam(input["cursor"])), {
       value: z.iso.datetime({ offset: true }),
       id: z.uuid(),
     });
@@ -113,7 +113,7 @@ export function parseKnowledgeCollectionQuery(
     type,
     status,
     cursor,
-    page: readSearchParam(input.page) ? parsePageParam(input.page) : undefined,
+    page: readSearchParam(input["page"]) ? parsePageParam(input["page"]) : undefined,
     pageSize: DEFAULT_PAGE_SIZE,
     limit: 25,
   };

@@ -7,7 +7,7 @@ function assertKey(key: Buffer) {
   if (key.length !== 32) throw new Error("MCP credential key must be exactly 32 bytes");
 }
 
-export function credentialKeyFromEnv(value = process.env.MCP_CREDENTIAL_KEY_BASE64): Buffer {
+export function credentialKeyFromEnv(value = process.env["MCP_CREDENTIAL_KEY_BASE64"]): Buffer {
   if (!value) throw new Error("MCP_CREDENTIAL_KEY_BASE64 is required");
   const key = Buffer.from(value, "base64");
   assertKey(key);

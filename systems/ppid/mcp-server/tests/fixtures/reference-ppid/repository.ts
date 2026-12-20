@@ -93,49 +93,49 @@ function checksumDraft(draft: InformationRequestDraft) {
 function isApplication(value: unknown): value is TestApplication {
   if (!value || typeof value !== "object") return false;
   const application = value as Record<string, unknown>;
-  const draft = application.draft as Record<string, unknown> | undefined;
+  const draft = application["draft"] as Record<string, unknown> | undefined;
   return (
-    typeof application.reference === "string" &&
-    typeof application.idempotencyKey === "string" &&
-    typeof application.inputChecksum === "string" &&
-    typeof application.createdAt === "string" &&
-    typeof application.updatedAt === "string" &&
-    (application.status === "submitted" ||
-      application.status === "under_review" ||
-      application.status === "completed") &&
+    typeof application["reference"] === "string" &&
+    typeof application["idempotencyKey"] === "string" &&
+    typeof application["inputChecksum"] === "string" &&
+    typeof application["createdAt"] === "string" &&
+    typeof application["updatedAt"] === "string" &&
+    (application["status"] === "submitted" ||
+      application["status"] === "under_review" ||
+      application["status"] === "completed") &&
     !!draft &&
-    typeof draft.applicantName === "string" &&
-    typeof draft.email === "string" &&
-    typeof draft.informationRequested === "string" &&
-    typeof draft.purpose === "string"
+    typeof draft["applicantName"] === "string" &&
+    typeof draft["email"] === "string" &&
+    typeof draft["informationRequested"] === "string" &&
+    typeof draft["purpose"] === "string"
   );
 }
 
 function isPermohonan(value: unknown): value is PermohonanRecord {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
-  const draft = record.draft as Record<string, unknown> | undefined;
+  const draft = record["draft"] as Record<string, unknown> | undefined;
   return (
-    typeof record.ticket_number === "string" &&
-    typeof record.idempotency_key === "string" &&
-    typeof record.input_checksum === "string" &&
-    typeof record.createdAt === "string" &&
-    typeof record.updatedAt === "string" &&
-    (record.status === "submitted" ||
-      record.status === "under_review" ||
-      record.status === "completed" ||
-      record.status === "rejected") &&
+    typeof record["ticket_number"] === "string" &&
+    typeof record["idempotency_key"] === "string" &&
+    typeof record["input_checksum"] === "string" &&
+    typeof record["createdAt"] === "string" &&
+    typeof record["updatedAt"] === "string" &&
+    (record["status"] === "submitted" ||
+      record["status"] === "under_review" ||
+      record["status"] === "completed" ||
+      record["status"] === "rejected") &&
     !!draft &&
-    typeof draft.nama_lengkap === "string" &&
-    typeof draft.nik === "string" &&
-    typeof draft.alamat === "string" &&
-    typeof draft.pekerjaan === "string" &&
-    typeof draft.no_telpon === "string" &&
-    typeof draft.email === "string" &&
-    typeof draft.rincian_informasi === "string" &&
-    typeof draft.tujuan_penggunaan === "string" &&
-    typeof draft.cara_memperoleh === "string" &&
-    typeof draft.cara_mendapatkan_salinan === "string"
+    typeof draft["nama_lengkap"] === "string" &&
+    typeof draft["nik"] === "string" &&
+    typeof draft["alamat"] === "string" &&
+    typeof draft["pekerjaan"] === "string" &&
+    typeof draft["no_telpon"] === "string" &&
+    typeof draft["email"] === "string" &&
+    typeof draft["rincian_informasi"] === "string" &&
+    typeof draft["tujuan_penggunaan"] === "string" &&
+    typeof draft["cara_memperoleh"] === "string" &&
+    typeof draft["cara_mendapatkan_salinan"] === "string"
   );
 }
 
@@ -163,14 +163,16 @@ function parseData(value: string): AdapterData {
 
   const data = parsed as Record<string, unknown>;
 
-  if (!Array.isArray(data.applications) || !data.applications.every(isApplication)) {
+  if (!Array.isArray(data["applications"]) || !data["applications"].every(isApplication)) {
     throw new PpidRepositoryDataError();
   }
 
   const permohonans =
-    Array.isArray(data.permohonans) && data.permohonans.every(isPermohonan) ? data.permohonans : [];
+    Array.isArray(data["permohonans"]) && data["permohonans"].every(isPermohonan)
+      ? data["permohonans"]
+      : [];
 
-  return { applications: data.applications, permohonans } as AdapterData;
+  return { applications: data["applications"], permohonans } as AdapterData;
 }
 
 export function createPpidRepository(dataFile: string): PpidRepository {

@@ -128,7 +128,7 @@ export async function testToolAction(
   if (!parsed.success) {
     return { ok: false, message: "Input pengujian tool tidak valid." };
   }
-  const explicitKey = parsed.data.input.idempotencyKey;
+  const explicitKey = parsed.data.input["idempotencyKey"];
   const idempotencyKey =
     typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
       ? explicitKey

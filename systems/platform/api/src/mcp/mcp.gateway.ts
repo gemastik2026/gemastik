@@ -107,7 +107,7 @@ function errorChain(error: unknown): Array<Record<string, unknown>> {
     const entry = current as Record<string, unknown>;
     if (chain.includes(entry)) break;
     chain.push(entry);
-    current = entry.cause;
+    current = entry["cause"];
   }
   return chain;
 }
@@ -398,8 +398,8 @@ async function withClient<T>(
 
 function documentPolicyFromSchema(inputSchema: Record<string, unknown>): Record<string, unknown> {
   const properties =
-    typeof inputSchema.properties === "object" && inputSchema.properties
-      ? inputSchema.properties
+    typeof inputSchema["properties"] === "object" && inputSchema["properties"]
+      ? inputSchema["properties"]
       : {};
   const policy: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(properties)) {
@@ -408,15 +408,15 @@ function documentPolicyFromSchema(inputSchema: Record<string, unknown>): Record<
     if (!file || typeof file !== "object") continue;
     const descriptor = file as Record<string, unknown>;
     policy[key] = {
-      required: Array.isArray(inputSchema.required)
-        ? (inputSchema.required as unknown[]).includes(key)
+      required: Array.isArray(inputSchema["required"])
+        ? (inputSchema["required"] as unknown[]).includes(key)
         : false,
-      format: Array.isArray(descriptor.accept)
-        ? descriptor.accept.filter((item): item is string => typeof item === "string")
+      format: Array.isArray(descriptor["accept"])
+        ? descriptor["accept"].filter((item): item is string => typeof item === "string")
         : [],
       maxBytes:
-        typeof descriptor.maxBytes === "number" && descriptor.maxBytes > 0
-          ? descriptor.maxBytes
+        typeof descriptor["maxBytes"] === "number" && descriptor["maxBytes"] > 0
+          ? descriptor["maxBytes"]
           : 5 * 1024 * 1024,
     };
   }

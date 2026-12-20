@@ -23,9 +23,9 @@ export default async function WorkspaceSkillsPage({
 }) {
   const [{ institutionSlug }, raw] = await Promise.all([params, searchParams]);
   const management = await requireInstitutionManagementContext(institutionSlug);
-  const search = readSearchParam(raw.search)?.slice(0, 120);
-  const status = parseCatalogStatus(raw.status);
-  const page = parsePageParam(raw.page);
+  const search = readSearchParam(raw["search"])?.slice(0, 120);
+  const status = parseCatalogStatus(raw["status"]);
+  const page = parsePageParam(raw["page"]);
   const basePath = `/workspace/${institutionSlug}/skills`;
   let catalog: McpCatalogPage;
   try {

@@ -5,10 +5,10 @@ import { validateConfig } from "../src/config/configuration";
 import { McpService } from "../src/mcp/mcp.service";
 
 async function main() {
-  const url = process.env.DATABASE_URL_TEST;
-  const endpoint = process.env.QA_MCP_ENDPOINT;
-  const bearerToken = process.env.QA_MCP_TOKEN;
-  if (!url || !endpoint || !bearerToken || url !== process.env.DATABASE_URL) {
+  const url = process.env["DATABASE_URL_TEST"];
+  const endpoint = process.env["QA_MCP_ENDPOINT"];
+  const bearerToken = process.env["QA_MCP_TOKEN"];
+  if (!url || !endpoint || !bearerToken || url !== process.env["DATABASE_URL"]) {
     throw new Error("Isolated integration database and MCP endpoint required");
   }
   const dataSource = createDataSource({ url });

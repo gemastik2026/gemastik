@@ -79,7 +79,7 @@ function buildScrapeOptions(input: FirecrawlScrapeInput): Record<string, unknown
     headers: { ...CRAWLER_HEADERS },
   };
   if (input.attributes.length > 0) {
-    payload.attributes = input.attributes;
+    payload["attributes"] = input.attributes;
   }
   return payload;
 }
@@ -258,7 +258,7 @@ export class FirecrawlClient {
       delay: FIRECRAWL_DOMAIN_DELAY_SECONDS,
       headers: { ...CRAWLER_HEADERS },
     };
-    if (input.search !== "") payload.search = input.search;
+    if (input.search !== "") payload["search"] = input.search;
     const response = await this.request("/map", payload, signal);
     const result = await this.parseJson(response, firecrawlMapResponseSchema);
     const discoveries = result.links.map((link) => ({

@@ -11,17 +11,11 @@
     "sourceMap": true,
     "outDir": "./dist",
     "incremental": false,
-    "skipLibCheck": true,
-    "strict": true,
-    "strictNullChecks": true,
-    "noImplicitAny": true,
-    "strictBindCallApply": true,
-    "forceConsistentCasingInFileNames": true,
-    "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true,
     "moduleResolution": "node16",
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.mts"],
-  "exclude": ["node_modules", "dist", "tests/fixtures"]
+  "exclude": ["node_modules", "dist", "tests/fixtures"],
+  "extends": "../../../tsconfig.base.json"
 }

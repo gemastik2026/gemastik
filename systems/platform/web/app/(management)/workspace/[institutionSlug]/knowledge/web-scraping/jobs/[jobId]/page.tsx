@@ -22,7 +22,7 @@ export default async function ScrapeJobDetailPage({ params, searchParams }: Page
   );
   if (!UUID_PATTERN.test(jobId)) notFound();
   const query: ScrapeJobDetailQuery = {
-    cursor: readSearchParam(rawQuery.cursor) ?? null,
+    cursor: readSearchParam(rawQuery["cursor"]) ?? null,
     resultId: null,
     artifact: null,
     download: false,

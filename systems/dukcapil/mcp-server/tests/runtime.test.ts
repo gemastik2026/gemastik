@@ -20,15 +20,15 @@ interface TestContext {
 }
 
 function setEnvironment(rateLimit = 60): void {
-  process.env.DUKCAPIL_MCP_PORT = "8101";
-  process.env.DUKCAPIL_MCP_ACCESS_TOKEN = ACCESS_TOKEN;
-  process.env.DUKCAPIL_MCP_ACCESS_TOKEN_NEXT = NEXT_TOKEN;
-  process.env.DUKCAPIL_MCP_REQUEST_TIMEOUT_MS = "30000";
-  process.env.DUKCAPIL_MCP_SHUTDOWN_GRACE_MS = "1000";
-  process.env.DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE = String(rateLimit);
-  process.env.DUKCAPIL_MCP_ALLOWED_ORIGINS = ALLOWED_ORIGIN;
-  process.env.DUKCAPIL_API_INTERNAL_URL = "http://dukcapil.test";
-  process.env.DUKCAPIL_INTEGRATION_TOKEN = INTEGRATION_TOKEN;
+  process.env["DUKCAPIL_MCP_PORT"] = "8101";
+  process.env["DUKCAPIL_MCP_ACCESS_TOKEN"] = ACCESS_TOKEN;
+  process.env["DUKCAPIL_MCP_ACCESS_TOKEN_NEXT"] = NEXT_TOKEN;
+  process.env["DUKCAPIL_MCP_REQUEST_TIMEOUT_MS"] = "30000";
+  process.env["DUKCAPIL_MCP_SHUTDOWN_GRACE_MS"] = "1000";
+  process.env["DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE"] = String(rateLimit);
+  process.env["DUKCAPIL_MCP_ALLOWED_ORIGINS"] = ALLOWED_ORIGIN;
+  process.env["DUKCAPIL_API_INTERNAL_URL"] = "http://dukcapil.test";
+  process.env["DUKCAPIL_INTEGRATION_TOKEN"] = INTEGRATION_TOKEN;
 }
 
 function mockClient(ready: boolean, overrides: Partial<InstitutionClient> = {}): InstitutionClient {

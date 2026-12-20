@@ -24,15 +24,16 @@ function requestUrl(input: RequestInfo | URL): string {
 function hasImageInput(messages: unknown): boolean {
   if (!Array.isArray(messages)) return false;
   return messages.some((message) => {
-    if (!isRecord(message) || !Array.isArray(message.content)) return false;
-    return message.content.some((part) => isRecord(part) && part.type === "image_url");
+    if (!isRecord(message) || !Array.isArray(message["content"])) return false;
+    return message["content"].some((part) => isRecord(part) && part["type"] === "image_url");
   });
 }
 
 function hasNullableMessageContent(messages: unknown): boolean {
   if (!Array.isArray(messages)) return false;
   return messages.some(
-    (message) => isRecord(message) && (message.content === null || message.content === undefined),
+    (message) =>
+      isRecord(message) && (message["content"] === null || message["content"] === undefined),
   );
 }
 
@@ -40,7 +41,7 @@ function normalizeNullableMessageContent(messages: unknown): unknown {
   if (!Array.isArray(messages)) return messages;
   const list: unknown[] = messages;
   return list.map((message) => {
-    if (!isRecord(message) || (message.content !== null && message.content !== undefined)) {
+    if (!isRecord(message) || (message["content"] !== null && message["content"] !== undefined)) {
       return message;
     }
     return { ...message, content: "" };
@@ -64,9 +65,9 @@ function asFiniteNumber(value: unknown): number | undefined {
 function nativeFormatFromOpenAi(value: unknown): unknown {
   if (typeof value === "string") return value;
   if (!isRecord(value)) return undefined;
-  if (value.type === "json_object") return "json";
-  if (value.type !== "json_schema" || !isRecord(value.json_schema)) return undefined;
-  return isRecord(value.json_schema.schema) ? value.json_schema.schema : undefined;
+  if (value["type"] === "json_object") return "json";
+  if (value["type"] !== "json_schema" || !isRecord(value["json_schema"])) return undefined;
+  return isRecord(value["json_schema"]["schema"]) ? value["json_schema"]["schema"] : undefined;
 }
 
 function nativeMessageContent(value: unknown): string {
@@ -75,7 +76,7 @@ function nativeMessageContent(value: unknown): string {
   return value
     .flatMap((part) => {
       if (typeof part === "string") return [part];
-      if (isRecord(part) && typeof part.text === "string") return [part.text];
+      if (isRecord(part) && typeof part["text"] === "string") return [part["text"]];
       return [];
     })
     .join("");
@@ -89,29 +90,30 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
     if (!isRecord(message)) return message;
     let normalizedMessage: JsonRecord = {
       ...message,
-      content: nativeMessageContent(message.content),
+      content: nativeMessageContent(message["content"]),
     };
-    if (message.role === "assistant" && typeof message.reasoning === "string") {
+    if (message["role"] === "assistant" && typeof message["reasoning"] === "string") {
       const withoutOpenAiReasoning = { ...normalizedMessage };
-      delete withoutOpenAiReasoning.reasoning;
+      delete withoutOpenAiReasoning["reasoning"];
       normalizedMessage = {
         ...withoutOpenAiReasoning,
-        thinking: typeof message.thinking === "string" ? message.thinking : message.reasoning,
+        thinking:
+          typeof message["thinking"] === "string" ? message["thinking"] : message["reasoning"],
       };
     }
-    if (Array.isArray(message.tool_calls)) {
-      const toolCallList: unknown[] = message.tool_calls;
+    if (Array.isArray(message["tool_calls"])) {
+      const toolCallList: unknown[] = message["tool_calls"];
       const toolCalls = toolCallList.map((toolCall) => {
-        if (!isRecord(toolCall) || !isRecord(toolCall.function)) return toolCall;
-        const fn = toolCall.function;
-        if (typeof toolCall.id === "string" && typeof fn.name === "string") {
-          toolNamesById.set(toolCall.id, fn.name);
+        if (!isRecord(toolCall) || !isRecord(toolCall["function"])) return toolCall;
+        const fn = toolCall["function"];
+        if (typeof toolCall["id"] === "string" && typeof fn["name"] === "string") {
+          toolNamesById.set(toolCall["id"], fn["name"]);
         }
-        if (typeof fn.arguments !== "string") return toolCall;
+        if (typeof fn["arguments"] !== "string") return toolCall;
         try {
           return {
             ...toolCall,
-            function: { ...fn, arguments: JSON.parse(fn.arguments) as unknown },
+            function: { ...fn, arguments: JSON.parse(fn["arguments"]) as unknown },
           };
         } catch {
           return toolCall;
@@ -119,16 +121,16 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
       });
       return { ...normalizedMessage, tool_calls: toolCalls };
     }
-    if (message.role !== "tool") return normalizedMessage;
-    const toolCallId = typeof message.tool_call_id === "string" ? message.tool_call_id : null;
+    if (message["role"] !== "tool") return normalizedMessage;
+    const toolCallId = typeof message["tool_call_id"] === "string" ? message["tool_call_id"] : null;
     const toolName =
-      typeof message.tool_name === "string"
-        ? message.tool_name
+      typeof message["tool_name"] === "string"
+        ? message["tool_name"]
         : toolCallId
           ? toolNamesById.get(toolCallId)
           : undefined;
     const withoutOpenAiToolId = { ...normalizedMessage };
-    delete withoutOpenAiToolId.tool_call_id;
+    delete withoutOpenAiToolId["tool_call_id"];
     return toolName ? { ...withoutOpenAiToolId, tool_name: toolName } : withoutOpenAiToolId;
   });
 }
@@ -137,12 +139,12 @@ function nativeToolsFromOpenAi(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   const list: unknown[] = value;
   return list.map((tool) => {
-    if (!isRecord(tool) || !isRecord(tool.function)) return tool;
-    const fn = { ...tool.function };
-    delete fn.strict;
-    if (!isRecord(fn.parameters)) return { ...tool, function: fn };
-    const parameters = { ...fn.parameters };
-    delete parameters.$schema;
+    if (!isRecord(tool) || !isRecord(tool["function"])) return tool;
+    const fn = { ...tool["function"] };
+    delete fn["strict"];
+    if (!isRecord(fn["parameters"])) return { ...tool, function: fn };
+    const parameters = { ...fn["parameters"] };
+    delete parameters["$schema"];
     return { ...tool, function: { ...fn, parameters } };
   });
 }
@@ -151,35 +153,35 @@ function toolCallsFromNative(value: unknown): JsonRecord[] {
   if (!Array.isArray(value)) return [];
   const list: unknown[] = value;
   return list.flatMap((candidate, index) => {
-    if (!isRecord(candidate) || !isRecord(candidate.function)) return [];
-    const fn = candidate.function;
-    if (typeof fn.name !== "string" || fn.name.length === 0) return [];
-    const rawArguments = fn.arguments;
+    if (!isRecord(candidate) || !isRecord(candidate["function"])) return [];
+    const fn = candidate["function"];
+    if (typeof fn["name"] !== "string" || fn["name"].length === 0) return [];
+    const rawArguments = fn["arguments"];
     const args =
       typeof rawArguments === "string" ? rawArguments : JSON.stringify(rawArguments ?? {});
     return [
       {
         id:
-          typeof candidate.id === "string" && candidate.id.length > 0
-            ? candidate.id
+          typeof candidate["id"] === "string" && candidate["id"].length > 0
+            ? candidate["id"]
             : `ollama-tool-call-${String(index + 1)}`,
         type: "function",
 
-        function: { name: fn.name, arguments: args },
+        function: { name: fn["name"], arguments: args },
       },
     ];
   });
 }
 
 function openAiResponseFromNative(body: JsonRecord, model: string): JsonRecord {
-  const message = isRecord(body.message) ? body.message : {};
-  const toolCalls = toolCallsFromNative(message.tool_calls);
-  const content = typeof message.content === "string" ? message.content : null;
-  const thinking = typeof message.thinking === "string" ? message.thinking : undefined;
+  const message = isRecord(body["message"]) ? body["message"] : {};
+  const toolCalls = toolCallsFromNative(message["tool_calls"]);
+  const content = typeof message["content"] === "string" ? message["content"] : null;
+  const thinking = typeof message["thinking"] === "string" ? message["thinking"] : undefined;
   const finishReason =
-    toolCalls.length > 0 ? "tool_calls" : body.done_reason === "length" ? "length" : "stop";
-  const promptTokens = asFiniteNumber(body.prompt_eval_count) ?? 0;
-  const completionTokens = asFiniteNumber(body.eval_count) ?? 0;
+    toolCalls.length > 0 ? "tool_calls" : body["done_reason"] === "length" ? "length" : "stop";
+  const promptTokens = asFiniteNumber(body["prompt_eval_count"]) ?? 0;
+  const completionTokens = asFiniteNumber(body["eval_count"]) ?? 0;
   return {
     id: `ollama-${String(Date.now())}-${Math.random().toString(36).slice(2)}`,
     object: "chat.completion",
@@ -206,35 +208,35 @@ function openAiResponseFromNative(body: JsonRecord, model: string): JsonRecord {
 }
 
 function openAiStreamFromNative(response: JsonRecord, model: string): string {
-  const choice = (response.choices as JsonRecord[] | undefined)?.[0];
-  const message = isRecord(choice?.message) ? choice.message : {};
-  const toolCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
+  const choice = (response["choices"] as JsonRecord[] | undefined)?.[0];
+  const message = isRecord(choice?.["message"]) ? choice["message"] : {};
+  const toolCalls = Array.isArray(message["tool_calls"]) ? message["tool_calls"] : [];
   const delta: JsonRecord = { role: "assistant" };
-  if (typeof message.content === "string" && message.content.length > 0) {
-    delta.content = message.content;
+  if (typeof message["content"] === "string" && message["content"].length > 0) {
+    delta["content"] = message["content"];
   }
-  if (typeof message.reasoning === "string" && message.reasoning.length > 0) {
-    delta.reasoning = message.reasoning;
+  if (typeof message["reasoning"] === "string" && message["reasoning"].length > 0) {
+    delta["reasoning"] = message["reasoning"];
   }
   if (toolCalls.length > 0) {
-    delta.tool_calls = toolCalls.map((toolCall, index) => ({
+    delta["tool_calls"] = toolCalls.map((toolCall, index) => ({
       ...(isRecord(toolCall) ? toolCall : {}),
       index,
     }));
   }
   const chunk = {
-    id: response.id,
+    id: response["id"],
     object: "chat.completion.chunk",
-    created: response.created,
+    created: response["created"],
     model,
     choices: [
       {
         index: 0,
         delta,
-        finish_reason: choice?.finish_reason ?? "stop",
+        finish_reason: choice?.["finish_reason"] ?? "stop",
       },
     ],
-    usage: response.usage,
+    usage: response["usage"],
   };
   return `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`;
 }
@@ -250,13 +252,13 @@ export function createBoundedOllamaFetch(
     if (!url.endsWith("/v1/chat/completions") || !body) {
       return fetchImpl(input, init);
     }
-    if (hasImageInput(body.messages)) {
-      if (!hasNullableMessageContent(body.messages)) return fetchImpl(input, init);
+    if (hasImageInput(body["messages"])) {
+      if (!hasNullableMessageContent(body["messages"])) return fetchImpl(input, init);
       return fetchImpl(input, {
         ...init,
         body: JSON.stringify({
           ...body,
-          messages: normalizeNullableMessageContent(body.messages),
+          messages: normalizeNullableMessageContent(body["messages"]),
         }),
       });
     }
@@ -277,17 +279,17 @@ export function createBoundedOllamaFetch(
     }
 
     const nativeBody: JsonRecord = {
-      model: body.model,
-      messages: nativeMessagesFromOpenAi(body.messages),
+      model: body["model"],
+      messages: nativeMessagesFromOpenAi(body["messages"]),
       stream: false,
       keep_alive: "5m",
       options: chatOptions,
     };
-    if (body.tools !== undefined) nativeBody.tools = nativeToolsFromOpenAi(body.tools);
-    if (body.tool_choice !== undefined) nativeBody.tool_choice = body.tool_choice;
-    if (body.tools !== undefined) nativeBody.think = true;
-    const nativeFormat = nativeFormatFromOpenAi(body.response_format ?? body.format);
-    if (nativeFormat !== undefined) nativeBody.format = nativeFormat;
+    if (body["tools"] !== undefined) nativeBody["tools"] = nativeToolsFromOpenAi(body["tools"]);
+    if (body["tool_choice"] !== undefined) nativeBody["tool_choice"] = body["tool_choice"];
+    if (body["tools"] !== undefined) nativeBody["think"] = true;
+    const nativeFormat = nativeFormatFromOpenAi(body["response_format"] ?? body["format"]);
+    if (nativeFormat !== undefined) nativeBody["format"] = nativeFormat;
 
     const nativeResponse = await fetchImpl(`${baseUrl}/api/chat`, {
       ...init,
@@ -305,8 +307,8 @@ export function createBoundedOllamaFetch(
       return new Response(
         JSON.stringify({
           error:
-            typeof nativeBodyResponse.error === "string"
-              ? nativeBodyResponse.error
+            typeof nativeBodyResponse["error"] === "string"
+              ? nativeBodyResponse["error"]
               : `Ollama returned HTTP ${String(nativeResponse.status)}`,
         }),
         {
@@ -315,9 +317,9 @@ export function createBoundedOllamaFetch(
         },
       );
     }
-    const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body.model));
-    if (body.stream === true) {
-      return new Response(openAiStreamFromNative(openAiResponse, String(body.model)), {
+    const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body["model"]));
+    if (body["stream"] === true) {
+      return new Response(openAiStreamFromNative(openAiResponse, String(body["model"])), {
         status: 200,
         headers: { "content-type": "text/event-stream" },
       });

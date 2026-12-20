@@ -61,9 +61,9 @@ function unwrap(value: unknown): Record<string, unknown> {
   let current = value as Record<string, unknown> | null | undefined;
   if (!current || typeof current !== "object") return {};
   if ("structuredContent" in current) {
-    current = current.structuredContent as Record<string, unknown>;
-  } else if (Array.isArray(current.content)) {
-    const first = (current.content as Array<{ text?: unknown }>).find(
+    current = current["structuredContent"] as Record<string, unknown>;
+  } else if (Array.isArray(current["content"])) {
+    const first = (current["content"] as Array<{ text?: unknown }>).find(
       (entry) => typeof entry.text === "string",
     );
     if (first && typeof first.text === "string") {
@@ -74,12 +74,12 @@ function unwrap(value: unknown): Record<string, unknown> {
       }
     }
   }
-  if (current.success === false) {
-    const error = current.error as Record<string, unknown> | undefined;
-    throw new Error(typeof error?.code === "string" ? error.code : "MCP_APP_UPSTREAM_ERROR");
+  if (current["success"] === false) {
+    const error = current["error"] as Record<string, unknown> | undefined;
+    throw new Error(typeof error?.["code"] === "string" ? error["code"] : "MCP_APP_UPSTREAM_ERROR");
   }
-  if (current.success === true && current.data && typeof current.data === "object") {
-    return current.data as Record<string, unknown>;
+  if (current["success"] === true && current["data"] && typeof current["data"] === "object") {
+    return current["data"] as Record<string, unknown>;
   }
   return current;
 }
@@ -210,8 +210,8 @@ export class McpAppSessionService {
     base: ReadAppState,
   ): Promise<ReadAppState> {
     const tool = this.grantedTool(open, open.app.operations.status);
-    const ticket = text(args.ticket_number);
-    const nik = text(args.nik);
+    const ticket = text(args["ticket_number"]);
+    const nik = text(args["nik"]);
     if (nik && !/^\d{16}$/.test(nik)) {
       return { ...base, status: "denied", message: "NIK harus 16 digit." };
     }
@@ -222,50 +222,53 @@ export class McpAppSessionService {
       ? { ticket_number: ticket }
       : {
           nik,
-          page: positiveInt(args.page, 1, 100),
-          page_size: positiveInt(args.page_size, 5, 10),
+          page: positiveInt(args["page"], 1, 100),
+          page_size: positiveInt(args["page_size"], 5, 10),
         };
     const data = unwrap(await this.mcp.call(open.connection, tool.name, callArgs));
-    const items = Array.isArray(data.items) ? (data.items as Array<Record<string, unknown>>) : [];
+    const items = Array.isArray(data["items"])
+      ? (data["items"] as Array<Record<string, unknown>>)
+      : [];
     return {
       ...base,
       status: items.length > 0 ? "ok" : "empty",
       items: items.slice(0, 10).map((item) => this.statusItem(item)),
-      ...(text(data.server_now) ? { server_now: text(data.server_now) } : {}),
-      page: typeof data.page === "number" ? data.page : 1,
-      page_size: typeof data.page_size === "number" ? data.page_size : 5,
-      total_items: typeof data.total_items === "number" ? data.total_items : items.length,
+      ...(text(data["server_now"]) ? { server_now: text(data["server_now"]) } : {}),
+      page: typeof data["page"] === "number" ? data["page"] : 1,
+      page_size: typeof data["page_size"] === "number" ? data["page_size"] : 5,
+      total_items: typeof data["total_items"] === "number" ? data["total_items"] : items.length,
       total_pages:
-        typeof data.total_pages === "number" ? data.total_pages : items.length > 0 ? 1 : 0,
+        typeof data["total_pages"] === "number" ? data["total_pages"] : items.length > 0 ? 1 : 0,
       query: ticket
         ? { ticket_number: ticket }
-        : { nik: nik ?? "", page: positiveInt(args.page, 1, 100) },
+        : { nik: nik ?? "", page: positiveInt(args["page"], 1, 100) },
     };
   }
 
   private statusItem(item: Record<string, unknown>): Record<string, unknown> {
-    const events = Array.isArray(item.events)
-      ? (item.events as Array<Record<string, unknown>>)
+    const events = Array.isArray(item["events"])
+      ? (item["events"] as Array<Record<string, unknown>>)
       : [];
     const last = events.at(-1);
     return {
-      record_type: typeof item.record_type === "string" ? item.record_type : "information_request",
-      ticket_number: text(item.ticket_number),
-      parent_ticket_number: text(item.parent_ticket_number) ?? null,
-      rincian_informasi: text(item.rincian_informasi) ?? text(item.service_code) ?? "",
-      objection_type: text(item.objection_type) ?? null,
-      objection_reason: text(item.objection_reason) ?? null,
-      status: text(item.status) ?? "unknown",
-      created_at: text(item.created_at) ?? text(item.submitted_at) ?? "",
-      first_responded_at: text(item.first_responded_at) ?? null,
+      record_type:
+        typeof item["record_type"] === "string" ? item["record_type"] : "information_request",
+      ticket_number: text(item["ticket_number"]),
+      parent_ticket_number: text(item["parent_ticket_number"]) ?? null,
+      rincian_informasi: text(item["rincian_informasi"]) ?? text(item["service_code"]) ?? "",
+      objection_type: text(item["objection_type"]) ?? null,
+      objection_reason: text(item["objection_reason"]) ?? null,
+      status: text(item["status"]) ?? "unknown",
+      created_at: text(item["created_at"]) ?? text(item["submitted_at"]) ?? "",
+      first_responded_at: text(item["first_responded_at"]) ?? null,
       processed_at:
         "processed_at" in item
-          ? (text(item.processed_at) ?? null)
-          : (text(last?.created_at) ?? text(item.updated_at) ?? null),
+          ? (text(item["processed_at"]) ?? null)
+          : (text(last?.["created_at"]) ?? text(item["updated_at"]) ?? null),
       admin_response:
-        text(item.admin_response) ??
-        (typeof last?.reason === "string" && last.reason ? last.reason : null),
-      rejection_reason: text(item.rejection_reason) ?? null,
+        text(item["admin_response"]) ??
+        (typeof last?.["reason"] === "string" && last["reason"] ? last["reason"] : null),
+      rejection_reason: text(item["rejection_reason"]) ?? null,
     };
   }
 }

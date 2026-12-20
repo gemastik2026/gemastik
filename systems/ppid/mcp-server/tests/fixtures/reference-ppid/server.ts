@@ -21,7 +21,7 @@ type PpidServerOptions = {
 
 function configuredOrigins() {
   return new Set(
-    (process.env.PPID_ALLOWED_ORIGINS ?? "")
+    (process.env["PPID_ALLOWED_ORIGINS"] ?? "")
       .split(",")
       .map((origin) => origin.trim())
       .filter(Boolean),
@@ -138,10 +138,10 @@ export function createPpidServer(options: PpidServerOptions = {}) {
 
 async function startFromCommandLine() {
   const port = Number.parseInt(
-    process.env.PPID_ADAPTER_PORT ?? process.env.PPID_PORT ?? "3100",
+    process.env["PPID_ADAPTER_PORT"] ?? process.env["PPID_PORT"] ?? "3100",
     10,
   );
-  const configuredDataFile = process.env.PPID_ADAPTER_DATA_FILE?.trim();
+  const configuredDataFile = process.env["PPID_ADAPTER_DATA_FILE"]?.trim();
   const adapter = createPpidServer({
     dataFile: configuredDataFile ? path.resolve(configuredDataFile) : undefined,
   });
