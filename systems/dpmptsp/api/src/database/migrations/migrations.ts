@@ -1,4 +1,5 @@
 import type { MigrationInterface, QueryRunner } from "typeorm";
+import { z } from "zod";
 
 const APPLICATION_INDEXES = [
   'CREATE INDEX IF NOT EXISTS "ix_dpmptsp_applications_service_code" ON "dpmptsp_applications" ("service_code")',
@@ -67,13 +68,23 @@ export class LegacyDpmptspCompatibility1700000000002 implements MigrationInterfa
       if (!(await queryRunner.hasColumn("dpmptsp_applications", "nik"))) {
         await queryRunner.query('ALTER TABLE "dpmptsp_applications" ADD COLUMN "nik" varchar(16)');
       }
-      const rows = (await queryRunner.query(
-        'SELECT "id", "payload_json" FROM "dpmptsp_applications" WHERE "nik" IS NULL OR "nik" = \'\'',
-      )) as Array<{ id: string; payload_json: string }>;
+      const rows = z
+        .array(z.object({ id: z.string(), payload_json: z.string() }))
+        .parse(
+          await queryRunner.query(
+            'SELECT "id", "payload_json" FROM "dpmptsp_applications" WHERE "nik" IS NULL OR "nik" = \'\'',
+          ),
+        );
       for (const row of rows) {
         try {
-          const payload = JSON.parse(row.payload_json) as { nik?: unknown };
-          const candidate = typeof payload.nik === "string" ? payload.nik.trim() : "";
+          const payload: unknown = JSON.parse(row.payload_json);
+          const candidate =
+            typeof payload === "object" &&
+            payload !== null &&
+            "nik" in payload &&
+            typeof payload.nik === "string"
+              ? payload.nik.trim()
+              : "";
           if (!/^\d{16}$/.test(candidate)) continue;
           await queryRunner.query('UPDATE "dpmptsp_applications" SET "nik" = ? WHERE "id" = ?', [
             candidate,

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { z } from "zod";
 import { AppError } from "../common/errors";
 import { GLOBAL_AGENT_ID } from "../agents/global-agent";
 import {
@@ -8,13 +9,14 @@ import {
   NATIVE_IMAGE_MIMES,
   PARSEABLE_DOCUMENT_MIMES,
 } from "../attachments/attachments.service";
-import type {
-  Citation,
-  ConversationAttachmentSummary,
-  ConversationMessage,
-  ConversationView,
-  PublicWorkflowState,
-  TurnRequest,
+import {
+  citationSchema,
+  gateStateSchema,
+  publicWorkflowStateSchema,
+  type ConversationAttachmentSummary,
+  type ConversationMessage,
+  type ConversationView,
+  type TurnRequest,
 } from "./contracts";
 import { AgentRuntimeService, isAutomatedLegacyMessage } from "./agent/agent-runtime.service";
 import { ServiceRegistryService, serviceOfferPrompt } from "./agent/service-registry.service";
@@ -278,14 +280,13 @@ export class ConversationsService {
       }
     }
 
-    const snapshot = await this.dataSource.query<
-      Array<{ gate_state: { pendingPrompt?: unknown } }>
-    >(
+    const snapshot = await this.dataSource.query<Array<{ gate_state: unknown }>>(
       `select gate_state from public.agent_workflow_snapshots
         where conversation_id = $1 limit 1`,
       [conversationId],
     );
-    const pendingPrompt = snapshot[0]?.gate_state?.pendingPrompt;
+    const parsedGate = gateStateSchema.safeParse(snapshot[0]?.gate_state);
+    const pendingPrompt = parsedGate.success ? parsedGate.data.pendingPrompt : null;
     let serviceState = await this.services.loadState(conversationId);
     let revoked = false;
     if (serviceState.active) {
@@ -310,10 +311,7 @@ export class ConversationsService {
         }));
       }
     }
-    const savedPrompt =
-      !revoked && pendingPrompt && typeof pendingPrompt === "object"
-        ? (pendingPrompt as ConversationView["prompt"])
-        : null;
+    const savedPrompt = !revoked && pendingPrompt ? pendingPrompt : null;
     const restoredPrompt = serviceState.pendingOffer
       ? serviceOfferPrompt(serviceState.pendingOffer, serviceState.active)
       : savedPrompt?.kind === "service_offer"
@@ -341,7 +339,7 @@ export class ConversationsService {
         role: message.role,
         content: message.content,
         status: message.status,
-        citations: Array.isArray(message.citations) ? (message.citations as Citation[]) : [],
+        citations: z.array(citationSchema).safeParse(message.citations).data ?? [],
         attachments: message.attachment_ids
           .map((id) => summaries.get(id))
           .filter((item): item is ConversationAttachmentSummary => item !== undefined),
@@ -379,7 +377,7 @@ export class ConversationsService {
     return {
       conversationId: conversation.id,
       version: conversation.version,
-      state: conversation.public_state as PublicWorkflowState,
+      state: publicWorkflowStateSchema.parse(conversation.public_state),
       messages: timeline.map((entry) => entry.message),
       prompt: restoredPrompt,
       activeService: serviceState.active

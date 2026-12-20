@@ -98,7 +98,7 @@ export class LightRagClient {
         ...(contentType ? { "content-type": contentType } : {}),
       }),
 
-      body: body.length ? (body as BodyInit) : null,
+      body: body.length ? new Uint8Array(body) : null,
       signal: externalSignal
         ? AbortSignal.any([externalSignal, AbortSignal.timeout(this.config.timeoutMs)])
         : AbortSignal.timeout(this.config.timeoutMs),
@@ -377,7 +377,7 @@ async function adapterError(response: Response) {
   const retryAfter = Number.isFinite(parsedRetryAfter)
     ? Math.min(60, Math.max(0, parsedRetryAfter))
     : 0;
-  let parsed;
+  let parsed: ReturnType<typeof adapterErrorResponseSchema.parse>;
   try {
     const body = await readBoundedText(response, 65_536);
     parsed = adapterErrorResponseSchema.parse(JSON.parse(body));

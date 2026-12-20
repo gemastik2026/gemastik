@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 import type { Response } from "express";
 import { ZodError } from "zod";
 import { AppError } from "./errors";
+import { isRecord } from "./value";
 
 const BAD_REQUEST_STATUS: number = HttpStatus.BAD_REQUEST;
 
@@ -33,7 +34,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (error instanceof HttpException) {
       const status = error.getStatus();
       const body = error.getResponse();
-      if (typeof body === "object") {
+      if (isRecord(body)) {
         response.status(status).json(body);
         return;
       }
@@ -44,23 +45,20 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    const pg = error as {
-      code?: string | undefined;
-      constraint?: string | undefined;
-      detail?: string | undefined;
-    };
-    if (pg.code === "23505") {
+    const pg = isRecord(error) ? error : {};
+    if (pg["code"] === "23505") {
+      const constraint = typeof pg["constraint"] === "string" ? pg["constraint"] : undefined;
       response.status(409).json({
         error: "CONFLICT",
-        ...(pg.constraint ? { constraint: pg.constraint } : {}),
+        ...(constraint ? { constraint } : {}),
       });
       return;
     }
-    if (pg.code === "23503") {
+    if (pg["code"] === "23503") {
       response.status(409).json({ error: "REFERENCE_CONFLICT" });
       return;
     }
-    if (pg.code === "23514") {
+    if (pg["code"] === "23514") {
       response.status(409).json({ error: "INVARIANT_VIOLATION" });
       return;
     }

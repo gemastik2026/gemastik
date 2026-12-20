@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { recordOf } from "../../common/value";
+import { isArray, recordOf } from "../../common/value";
 
 export const operationClassSchema = z.enum(["read", "draft", "transaction", "unknown"]);
 export type OperationClass = z.infer<typeof operationClassSchema>;
@@ -150,7 +150,7 @@ export function validateToolContract(input: ToolContractInput): string[] {
     issues.push("operation_class_role_mismatch");
   }
 
-  if (typeof input.inputSchema !== "object" || Array.isArray(input.inputSchema)) {
+  if (typeof input.inputSchema !== "object" || isArray(input.inputSchema)) {
     issues.push("input_schema_invalid");
   } else {
     if ("type" in input.inputSchema && input.inputSchema["type"] !== "object") {
@@ -160,7 +160,7 @@ export function validateToolContract(input: ToolContractInput): string[] {
       "properties" in input.inputSchema &&
       (typeof input.inputSchema["properties"] !== "object" ||
         input.inputSchema["properties"] === null ||
-        Array.isArray(input.inputSchema["properties"]))
+        isArray(input.inputSchema["properties"]))
     ) {
       issues.push("input_schema_properties_invalid");
     }
@@ -194,7 +194,7 @@ export function validateToolContract(input: ToolContractInput): string[] {
           const properties =
             input.inputSchema["properties"] &&
             typeof input.inputSchema["properties"] === "object" &&
-            !Array.isArray(input.inputSchema["properties"])
+            !isArray(input.inputSchema["properties"])
               ? recordOf(input.inputSchema["properties"])
               : {};
           for (const key of Object.keys(parsedPolicy.data)) {
@@ -259,7 +259,7 @@ export function validateToolReferences(
 export function valueAtPath(value: unknown, path: string): unknown {
   let current = value;
   for (const segment of path.split(".")) {
-    if (!current || typeof current !== "object" || Array.isArray(current)) return undefined;
+    if (!current || typeof current !== "object" || isArray(current)) return undefined;
     current = recordOf(current)[segment];
   }
   return current;
@@ -291,7 +291,7 @@ function formatReviewValue(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) {
+  if (isArray(value)) {
     return value
       .map((item) => formatReviewValue(item))
       .filter((item) => item.length > 0)
@@ -358,7 +358,7 @@ export function draftInputSchema(input: {
       additionalProperties: false,
     },
   };
-  const required = Array.isArray(schema.required)
+  const required = isArray(schema.required)
     ? schema.required.filter((key): key is string => typeof key === "string" && !removed.has(key))
     : [];
 

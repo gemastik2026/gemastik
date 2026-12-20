@@ -3,6 +3,7 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import type { SkillCatalogEntry } from "./skill-runtime";
 import type { PromptDescriptor } from "../contracts";
+import { isRecord } from "../../common/value";
 
 export type ActiveService = {
   skillId: string;
@@ -485,7 +486,7 @@ export class ServiceRegistryService {
         [input.conversationId, input.offerId, input.accepted],
       );
     } catch (error) {
-      const code = (error as { code?: string | undefined }).code;
+      const code = isRecord(error) && typeof error["code"] === "string" ? error["code"] : undefined;
       if (code === "40001") {
         return { outcome: "stale", state: await this.loadState(input.conversationId) };
       }

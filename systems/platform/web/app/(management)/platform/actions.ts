@@ -55,12 +55,16 @@ const logoTypes = {
 
 type LogoContentType = keyof typeof logoTypes;
 
+function isLogoContentType(value: string): value is LogoContentType {
+  return Object.hasOwn(logoTypes, value);
+}
+
 async function parseLogo(file: FormDataEntryValue | null) {
   if (!(file instanceof File) || file.size === 0)
     throw new Error("Pilih berkas logo terlebih dahulu.");
   if (file.size > 2 * 1024 * 1024) throw new Error("Ukuran logo maksimal 2 MiB.");
-  if (!(file.type in logoTypes)) throw new Error("Format logo harus PNG, JPEG, atau WebP.");
-  const contentType = file.type as LogoContentType;
+  if (!isLogoContentType(file.type)) throw new Error("Format logo harus PNG, JPEG, atau WebP.");
+  const contentType: LogoContentType = file.type;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!logoTypes[contentType].signature(bytes))
     throw new Error("Isi berkas logo tidak sesuai dengan formatnya.");

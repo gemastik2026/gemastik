@@ -20,6 +20,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api";
+import { objectionDetailSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionDetail, ObjectionFile } from "@/types/api";
 import { toast } from "sonner";
@@ -51,11 +52,16 @@ function DetailItem({
   );
 }
 
+function returnToFromState(state: unknown): string | undefined {
+  if (typeof state !== "object" || state === null || !("from" in state)) return undefined;
+  return typeof state["from"] === "string" ? state["from"] : undefined;
+}
+
 export default function AdminObjectionDetailPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const queueSummary = useQueueSummaryOptional();
-  const returnTo = (location.state as { from?: string | undefined } | null)?.from;
+  const returnTo = returnToFromState(location.state);
   const [objection, setObjection] = useState<ObjectionDetail | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,10 +80,11 @@ export default function AdminObjectionDetailPage() {
     const controller = new AbortController();
     const key = `${id}:${String(refreshKey)}`;
 
-    apiFetch<ObjectionDetail>(`/api/admin/keberatan/${encodeURIComponent(id)}`, {
+    apiFetch(`/api/admin/keberatan/${encodeURIComponent(id)}`, {
       signal: controller.signal,
     })
-      .then((data) => {
+      .then((value) => {
+        const data = objectionDetailSchema.parse(value);
         setObjection(data);
         setError(null);
       })
@@ -106,9 +113,9 @@ export default function AdminObjectionDetailPage() {
     setStarting(true);
 
     try {
-      const updated = await apiFetch<ObjectionDetail>(`/api/admin/keberatan/${id}/start`, {
-        method: "POST",
-      });
+      const updated = objectionDetailSchema.parse(
+        await apiFetch(`/api/admin/keberatan/${id}/start`, { method: "POST" }),
+      );
       setObjection(updated);
       queueSummary?.refresh();
       toast.success("Keberatan mulai diproses.");
@@ -158,10 +165,12 @@ export default function AdminObjectionDetailPage() {
     setSubmitting(true);
 
     try {
-      const updated = await apiFetch<ObjectionDetail>(`/api/admin/keberatan/${id}/respond`, {
-        method: "POST",
-        body: JSON.stringify({ admin_response: response }),
-      });
+      const updated = objectionDetailSchema.parse(
+        await apiFetch(`/api/admin/keberatan/${id}/respond`, {
+          method: "POST",
+          body: JSON.stringify({ admin_response: response }),
+        }),
+      );
       setObjection(updated);
       setDialogOpen(false);
       setAdminResponse("");

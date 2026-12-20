@@ -27,7 +27,7 @@ import {
   validateToolContract,
   validateToolReferences,
 } from "../conversations/agent/service-contract";
-import { isRecord, recordOf } from "../common/value";
+import { isArray, isRecord, recordOf } from "../common/value";
 
 function errorString(error: unknown, key: string): string | undefined {
   if (!isRecord(error)) return undefined;
@@ -147,9 +147,9 @@ type McpSkillCatalogDetailRow = McpSkillCatalogRow & {
 };
 
 function catalogResourceList(value: unknown) {
-  if (!Array.isArray(value)) return [];
+  if (!isArray(value)) return [];
   return value.flatMap((resource) => {
-    if (!resource || typeof resource !== "object" || Array.isArray(resource)) return [];
+    if (!resource || typeof resource !== "object" || isArray(resource)) return [];
     const item = recordOf(resource);
     const path = typeof item["path"] === "string" ? item["path"] : null;
     const uri = typeof item["uri"] === "string" ? item["uri"] : null;

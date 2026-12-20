@@ -10,6 +10,7 @@ import { deriveKnowledgeGenerationWorkspaceKey } from "../lightrag/lightrag.keys
 import type {
   PlanEvidence,
   PlanHistoryEntry,
+  PlanResponse,
   SynthesizeResponse,
   SynthesisClaim,
 } from "../lightrag/lightrag.contracts";
@@ -140,7 +141,7 @@ export type KnowledgeTurnBudget = {
   callsRemaining: number;
   deadline: number;
 
-  cache: Map<string, unknown>;
+  cache: Map<string, Awaited<ReturnType<LightRagClient["retrieve"]>>["chunks"]>;
 };
 
 export type KnowledgeAnswer = {
@@ -534,7 +535,7 @@ export class KnowledgeRetrievalService {
       spaces: new Set<string>(),
       callsRemaining: this.config.KNOWLEDGE_MAX_CALLS,
       deadline: started + this.config.KNOWLEDGE_DEADLINE_MS,
-      cache: new Map<string, unknown>(),
+      cache: new Map(),
     };
     const deadline = Math.min(started + this.config.KNOWLEDGE_DEADLINE_MS, budget.deadline);
     const spacesBefore = budget.spaces.size;
@@ -726,10 +727,7 @@ export class KnowledgeRetrievalService {
             lease.generationId,
             normalizeQuery(query) || query.toLowerCase(),
           ]);
-          const cached =
-            (budget.cache.get(key) as
-              Awaited<ReturnType<LightRagClient["retrieve"]>>["chunks"] | undefined) ??
-            queryResults.get(key);
+          const cached = budget.cache.get(key) ?? queryResults.get(key);
           if (cached) return { lease, chunks: cached, remainingBefore: null };
           const call: { remainingBefore?: number | undefined } = {};
           try {
@@ -1101,7 +1099,7 @@ export class KnowledgeRetrievalService {
           stopReason = "no_target";
           break;
         }
-        let plan;
+        let plan: PlanResponse;
         plannerCalls += 1;
         try {
           plan = await this.withAiPlane(retrievalSignal, () =>
@@ -1299,7 +1297,7 @@ export class KnowledgeRetrievalService {
         .filter((need) => need.status !== "answered")
         .map((need) => `${need.text} (${need.status})`);
 
-      let synthesis;
+      let synthesis: SynthesizeResponse | undefined;
       let lastSynthesisError: unknown = null;
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         if (attempt > 1) {

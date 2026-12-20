@@ -1,6 +1,15 @@
 import "server-only";
 
 import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import {
+  knowledgeApproveResultSchema,
+  knowledgeDraftResetSchema,
+  knowledgeDraftResultSchema,
+  knowledgeNewVersionSchema,
+  knowledgeParsePreviewSchema,
+  knowledgeRetryResultSchema,
+} from "./api-schemas";
 import { sourceIdSchema } from "./schema";
 import type { KnowledgeAuthorizationContext } from "./context";
 import type { KnowledgeReviewDetail } from "./types";
@@ -19,15 +28,14 @@ function reviewOriginalPath(context: KnowledgeAuthorizationContext, sourceId: st
   return `${basePath}/${sourceId}/original`;
 }
 
-type KnowledgeParsePreviewResponse = Omit<KnowledgeReviewDetail, "originalPreviewUrl">;
-
 export async function getKnowledgeReviewDetail(input: {
   context: KnowledgeAuthorizationContext;
   sourceId: string;
 }): Promise<KnowledgeReviewDetail> {
   sourceIdSchema.parse(input.sourceId);
-  const response = await apiServerRequest<KnowledgeParsePreviewResponse>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/parse`,
+    knowledgeParsePreviewSchema,
   );
   if (response.status === 404) throw new Error("Draft tidak ditemukan.");
   if (!response.ok || !response.data) throw new Error("Hasil parsing tidak dapat dimuat.");
@@ -50,8 +58,9 @@ export async function saveKnowledgeDraft(input: {
   if (new TextEncoder().encode(normalized).byteLength > 20_971_520) {
     throw new Error("Markdown terlalu besar.");
   }
-  const response = await apiServerRequest<{ newVersion: number }>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/save`,
+    knowledgeNewVersionSchema,
     {
       method: "POST",
       body: {
@@ -72,8 +81,9 @@ export async function resetKnowledgeDraft(input: {
 }): Promise<{ markdown: string | null; version: number }> {
   sourceIdSchema.parse(input.sourceId);
   sourceIdSchema.parse(input.draftId);
-  const response = await apiServerRequest<{ markdown: string | null; version: number }>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/reset`,
+    knowledgeDraftResetSchema,
     { method: "POST", body: { draftId: input.draftId } },
   );
   if (!response.ok || !response.data) throw new Error("DRAFT_RESET_FAILED");
@@ -123,8 +133,9 @@ export async function approveKnowledgeDraft(
     throw new Error("Data yang dikirim tidak valid.");
   }
 
-  const response = await apiServerRequest<ApproveKnowledgeDraftResult>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/approve`,
+    knowledgeApproveResultSchema,
     {
       method: "POST",
       body: {
@@ -144,8 +155,9 @@ export async function reparseKnowledgeSource(input: {
   contentChecksum: string;
 }): Promise<{ draftId: string; jobId: string }> {
   sourceIdSchema.parse(input.sourceId);
-  const response = await apiServerRequest<{ draftId: string; jobId: string }>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/reparse`,
+    knowledgeDraftResultSchema,
     { method: "POST", body: { contentChecksum: input.contentChecksum } },
   );
   if (!response.ok || !response.data) throw new Error("REPARSE_FAILED");
@@ -157,8 +169,9 @@ export async function retryKnowledgeParse(input: {
   sourceId: string;
 }): Promise<{ jobId: string }> {
   sourceIdSchema.parse(input.sourceId);
-  const response = await apiServerRequest<{ jobId: string }>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/retry`,
+    knowledgeRetryResultSchema,
     { method: "POST", body: {} },
   );
   if (!response.ok || !response.data) throw new Error("RETRY_PARSE_FAILED");

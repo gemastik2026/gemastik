@@ -10,7 +10,7 @@ import {
   numberedPageOffset,
   parsePageWindow,
 } from "../common/pagination";
-import { recordOf } from "../common/value";
+import { isArray, isRecord, nullableTextOf, recordOf, textOf } from "../common/value";
 
 export type AuditQuery = {
   limit?: number | undefined;
@@ -238,10 +238,15 @@ export class WorkspacesService {
         returning id, name, slug::text as slug, status::text as status, logo_path`,
       [input.institutionId, input.status],
     );
-    const institution = firstReturnedRow(rows) as
-      | { id: string; name: string; slug: string; status: string; logo_path: string | null }
-      | undefined;
-    if (!institution) throw new AppError(404, "INSTITUTION_NOT_FOUND");
+    const institutionRow = firstReturnedRow(rows);
+    if (!institutionRow) throw new AppError(404, "INSTITUTION_NOT_FOUND");
+    const institution = {
+      id: textOf(institutionRow["id"]),
+      name: textOf(institutionRow["name"]),
+      slug: textOf(institutionRow["slug"]),
+      status: textOf(institutionRow["status"]),
+      logo_path: nullableTextOf(institutionRow["logo_path"]),
+    };
     await this.appendAudit({
       actorId: input.actorId,
       institutionId: institution.id,
@@ -293,8 +298,9 @@ export class WorkspacesService {
         returning id, slug::text as slug`,
       [input.institutionId, input.path],
     );
-    const updated = firstReturnedRow(rows) as { id: string; slug: string } | undefined;
-    if (!updated) throw new AppError(404, "INSTITUTION_NOT_FOUND");
+    const updatedRow = firstReturnedRow(rows);
+    if (!updatedRow) throw new AppError(404, "INSTITUTION_NOT_FOUND");
+    const updated = { id: textOf(updatedRow["id"]), slug: textOf(updatedRow["slug"]) };
     await this.appendAudit({
       actorId: input.actorId,
       institutionId: input.institutionId,
@@ -547,7 +553,7 @@ export class WorkspacesService {
           email,
           displayName,
           role: member.role,
-          status: member.status as "active" | "inactive",
+          status: membershipStatus(member.status),
           createdAt: member.created_at,
         };
       });
@@ -672,12 +678,16 @@ export class WorkspacesService {
   }
 }
 
+function membershipStatus(value: string): "active" | "inactive" {
+  if (value === "active" || value === "inactive") return value;
+  throw new AppError(500, "MEMBER_STATUS_INVALID");
+}
+
 function firstReturnedRow(result: unknown): Record<string, unknown> | undefined {
-  if (!Array.isArray(result)) return undefined;
-  const outer = result as unknown[];
-  const row: unknown = Array.isArray(outer[0]) ? (outer[0] as unknown[])[0] : outer[0];
-  if (typeof row !== "object" || row === null) return undefined;
-  return recordOf(row);
+  if (!isArray(result)) return undefined;
+  const first = result[0];
+  const row: unknown = isArray(first) ? first[0] : first;
+  return isRecord(row) ? recordOf(row) : undefined;
 }
 
 function zUuid(value: string): boolean {

@@ -7,11 +7,12 @@ import {
   setTracingDisabled,
 } from "@openai/agents";
 import type { AppConfig } from "../../config/configuration";
+import { isArray } from "../../common/value";
 
 type JsonRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !isArray(value);
 }
 
 function requestUrl(input: RequestInfo | URL): string {
@@ -21,15 +22,15 @@ function requestUrl(input: RequestInfo | URL): string {
 }
 
 function hasImageInput(messages: unknown): boolean {
-  if (!Array.isArray(messages)) return false;
+  if (!isArray(messages)) return false;
   return messages.some((message) => {
-    if (!isRecord(message) || !Array.isArray(message["content"])) return false;
+    if (!isRecord(message) || !isArray(message["content"])) return false;
     return message["content"].some((part) => isRecord(part) && part["type"] === "image_url");
   });
 }
 
 function hasNullableMessageContent(messages: unknown): boolean {
-  if (!Array.isArray(messages)) return false;
+  if (!isArray(messages)) return false;
   return messages.some(
     (message) =>
       isRecord(message) && (message["content"] === null || message["content"] === undefined),
@@ -37,7 +38,7 @@ function hasNullableMessageContent(messages: unknown): boolean {
 }
 
 function normalizeNullableMessageContent(messages: unknown): unknown {
-  if (!Array.isArray(messages)) return messages;
+  if (!isArray(messages)) return messages;
   const list: unknown[] = messages;
   return list.map((message) => {
     if (!isRecord(message) || (message["content"] !== null && message["content"] !== undefined)) {
@@ -71,7 +72,7 @@ function nativeFormatFromOpenAi(value: unknown): unknown {
 
 function nativeMessageContent(value: unknown): string {
   if (typeof value === "string") return value;
-  if (!Array.isArray(value)) return "";
+  if (!isArray(value)) return "";
   return value
     .flatMap((part) => {
       if (typeof part === "string") return [part];
@@ -82,7 +83,7 @@ function nativeMessageContent(value: unknown): string {
 }
 
 function nativeMessagesFromOpenAi(value: unknown): unknown {
-  if (!Array.isArray(value)) return value;
+  if (!isArray(value)) return value;
   const list: unknown[] = value;
   const toolNamesById = new Map<string, string>();
   return list.map((message) => {
@@ -100,7 +101,7 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
           typeof message["thinking"] === "string" ? message["thinking"] : message["reasoning"],
       };
     }
-    if (Array.isArray(message["tool_calls"])) {
+    if (isArray(message["tool_calls"])) {
       const toolCallList: unknown[] = message["tool_calls"];
       const toolCalls = toolCallList.map((toolCall) => {
         if (!isRecord(toolCall) || !isRecord(toolCall["function"])) return toolCall;
@@ -135,7 +136,7 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
 }
 
 function nativeToolsFromOpenAi(value: unknown): unknown {
-  if (!Array.isArray(value)) return value;
+  if (!isArray(value)) return value;
   const list: unknown[] = value;
   return list.map((tool) => {
     if (!isRecord(tool) || !isRecord(tool["function"])) return tool;
@@ -149,7 +150,7 @@ function nativeToolsFromOpenAi(value: unknown): unknown {
 }
 
 function toolCallsFromNative(value: unknown): JsonRecord[] {
-  if (!Array.isArray(value)) return [];
+  if (!isArray(value)) return [];
   const list: unknown[] = value;
   return list.flatMap((candidate, index) => {
     if (!isRecord(candidate) || !isRecord(candidate["function"])) return [];
@@ -207,9 +208,11 @@ function openAiResponseFromNative(body: JsonRecord, model: string): JsonRecord {
 }
 
 function openAiStreamFromNative(response: JsonRecord, model: string): string {
-  const choice = (response["choices"] as JsonRecord[] | undefined)?.[0];
-  const message = isRecord(choice?.["message"]) ? choice["message"] : {};
-  const toolCalls = Array.isArray(message["tool_calls"]) ? message["tool_calls"] : [];
+  const choices = isArray(response["choices"]) ? response["choices"] : [];
+  const choice = choices[0];
+  const choiceRecord = isRecord(choice) ? choice : {};
+  const message: JsonRecord = isRecord(choiceRecord["message"]) ? choiceRecord["message"] : {};
+  const toolCalls = isArray(message["tool_calls"]) ? message["tool_calls"] : [];
   const delta: JsonRecord = { role: "assistant" };
   if (typeof message["content"] === "string" && message["content"].length > 0) {
     delta["content"] = message["content"];
@@ -232,7 +235,7 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
       {
         index: 0,
         delta,
-        finish_reason: choice?.["finish_reason"] ?? "stop",
+        finish_reason: choiceRecord["finish_reason"] ?? "stop",
       },
     ],
     usage: response["usage"],

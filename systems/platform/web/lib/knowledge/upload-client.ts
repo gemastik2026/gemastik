@@ -1,6 +1,7 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { knowledgeUploadResultSchema } from "./api-schemas";
 import type { KnowledgeAuthorizationContext } from "./context";
 import type { KnowledgeBatchResult } from "./types";
 
@@ -46,8 +47,9 @@ export async function uploadKnowledgeSource(input: {
     form.set("institutionId", input.context.contextInstitutionId);
   }
 
-  const result = await apiServerRequest<KnowledgeUploadResult>(
+  const result = await apiServerRequestData(
     knowledgeApiBasePath(input.context),
+    knowledgeUploadResultSchema,
     { method: "POST", body: form },
   );
   if (!result.ok || !result.data) {

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -26,6 +27,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiFetch, formatDate } from "@/lib/api";
+import {
+  dashboardActivityPointSchema,
+  dashboardPerformanceSchema,
+  dashboardStatsSchema,
+  applicationSummarySchema,
+} from "@/lib/schemas";
 import { formatDuration } from "@/lib/duration";
 import type {
   ApplicationSummary,
@@ -576,8 +583,9 @@ export default function AdminDashboardPage() {
     const controller = new AbortController();
     const key = refreshKey;
 
-    apiFetch<DashboardStats>("/api/admin/dashboard/summary", { signal: controller.signal })
-      .then((next) => {
+    apiFetch("/api/admin/dashboard/summary", { signal: controller.signal })
+      .then((value) => {
+        const next = dashboardStatsSchema.parse(value);
         if (controller.signal.aborted) return;
         setOwnStats(next);
         setSummaryError(null);
@@ -601,12 +609,12 @@ export default function AdminDashboardPage() {
     const key = refreshKey;
 
     Promise.all([
-      apiFetch<DashboardActivityPoint[]>("/api/admin/dashboard/activity?days=30", {
+      apiFetch("/api/admin/dashboard/activity?days=30", {
         signal: controller.signal,
-      }),
-      apiFetch<ApplicationSummary[]>("/api/admin/dashboard/recent?limit=5", {
+      }).then((value) => z.array(dashboardActivityPointSchema).parse(value)),
+      apiFetch("/api/admin/dashboard/recent?limit=5", {
         signal: controller.signal,
-      }),
+      }).then((value) => z.array(applicationSummarySchema).parse(value)),
     ])
       .then(([points, applications]) => {
         if (controller.signal.aborted) return;
@@ -631,11 +639,11 @@ export default function AdminDashboardPage() {
     const controller = new AbortController();
     const key = `${String(refreshKey)}:${String(performanceDays)}`;
 
-    apiFetch<DashboardPerformance>(
-      `/api/admin/dashboard/performance?days=${String(performanceDays)}`,
-      { signal: controller.signal },
-    )
-      .then((next) => {
+    apiFetch(`/api/admin/dashboard/performance?days=${String(performanceDays)}`, {
+      signal: controller.signal,
+    })
+      .then((value) => {
+        const next = dashboardPerformanceSchema.parse(value);
         if (controller.signal.aborted) return;
         setPerformance(next);
         setPerformanceError(null);
@@ -745,7 +753,17 @@ export default function AdminDashboardPage() {
                         fontSize={12}
                       />
                       <YAxis allowDecimals={false} stroke="var(--muted-foreground)" fontSize={12} />
-                      <Tooltip labelFormatter={(value) => formatDate(String(value))} />
+                      <Tooltip
+                        labelFormatter={(value: unknown) =>
+                          formatDate(
+                            value instanceof Date
+                              ? value.toISOString()
+                              : typeof value === "string" || typeof value === "number"
+                                ? String(value)
+                                : undefined,
+                          )
+                        }
+                      />
                       <Area
                         type="monotone"
                         dataKey="requests"

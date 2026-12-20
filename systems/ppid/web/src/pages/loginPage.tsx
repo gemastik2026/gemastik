@@ -21,19 +21,29 @@ const schema = z.object({
 
 type LoginValues = z.infer<typeof schema>;
 
+function destinationFromState(
+  state: unknown,
+):
+  | { pathname?: string | undefined; search?: string | undefined; hash?: string | undefined }
+  | undefined {
+  if (typeof state !== "object" || state === null || !("from" in state)) return undefined;
+  const from = state["from"];
+  if (typeof from !== "object" || from === null) return undefined;
+  return {
+    pathname:
+      "pathname" in from && typeof from["pathname"] === "string" ? from["pathname"] : undefined,
+    search: "search" in from && typeof from["search"] === "string" ? from["search"] : undefined,
+    hash: "hash" in from && typeof from["hash"] === "string" ? from["hash"] : undefined,
+  };
+}
+
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { isAuthenticated, isLoading, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const destination = (
-    location.state as {
-      from?:
-        | { pathname?: string | undefined; search?: string | undefined; hash?: string | undefined }
-        | undefined;
-    } | null
-  )?.from;
+  const destination = destinationFromState(location.state);
   const destinationUrl = destination?.pathname?.startsWith("/admin")
     ? `${destination.pathname}${destination.search ?? ""}${destination.hash ?? ""}`
     : "/admin";

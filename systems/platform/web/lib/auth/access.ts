@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
 import { institutionLogoUrl } from "@/lib/institutions/logo";
 import type { VerifiedActor } from "./types";
 import { authorizeInstitutionAdmin, authorizePlatform } from "./authorization";
@@ -37,8 +38,29 @@ type SessionResponse = {
   };
 };
 
+const sessionResponseSchema: z.ZodType<SessionResponse> = z.object({
+  user: z.object({
+    userId: z.string(),
+    email: z.string(),
+    displayName: z.string().nullable(),
+    globalRole: z.enum(["platform_admin"]).nullable(),
+    disabled: z.boolean(),
+    memberships: z.array(
+      z.object({
+        institutionId: z.string(),
+        institutionSlug: z.string(),
+        institutionName: z.string(),
+        institutionLogoPath: z.string().nullable().optional(),
+        institutionStatus: z.enum(["active", "inactive"]),
+        membershipStatus: z.enum(["active", "inactive"]),
+        role: z.string(),
+      }),
+    ),
+  }),
+});
+
 export const getVerifiedActor = cache(async (): Promise<VerifiedActor | null> => {
-  const result = await apiServerRequest<SessionResponse>("/api/auth/session");
+  const result = await apiServerRequestData("/api/auth/session", sessionResponseSchema);
   if (!result.ok || !result.data?.user) return null;
   const user = result.data.user;
   return {
