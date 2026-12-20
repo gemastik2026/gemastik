@@ -60,7 +60,7 @@ function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response;
+  return { ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response;
 }
 
 function stubClipboard() {
@@ -92,7 +92,7 @@ describe("JobResultReview", () => {
       Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => "# Isi pratinjau",
+        text: () => Promise.resolve("# Isi pratinjau"),
       } as unknown as Response),
     );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);
@@ -117,7 +117,7 @@ describe("JobResultReview", () => {
       return Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => original,
+        text: () => Promise.resolve(original),
       } as unknown as Response);
     });
     render(
@@ -159,7 +159,7 @@ describe("JobResultReview", () => {
       Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => "# Isi asli",
+        text: () => Promise.resolve("# Isi asli"),
       } as unknown as Response),
     );
     render(
@@ -194,13 +194,13 @@ describe("JobResultReview", () => {
         return Promise.resolve({
           ok: false,
           status: 409,
-          json: async () => ({ error: "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT" }),
+          json: () => Promise.resolve({ error: "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT" }),
         } as unknown as Response);
       }
       return Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => "# Isi awal",
+        text: () => Promise.resolve("# Isi awal"),
       } as unknown as Response);
     });
     render(
@@ -232,7 +232,7 @@ describe("JobResultReview", () => {
       Promise.resolve({
         ok: true,
         status: 200,
-        text: async () => "# Draf tersimpan",
+        text: () => Promise.resolve("# Draf tersimpan"),
       } as unknown as Response),
     );
     const checksum = "d".repeat(64);
@@ -404,7 +404,7 @@ describe("JobResultReview", () => {
       Promise.resolve({
         ok: false,
         status: 409,
-        json: async () => ({ error: "WEB_SCRAPE_REVIEW_VERSION_CONFLICT" }),
+        json: () => Promise.resolve({ error: "WEB_SCRAPE_REVIEW_VERSION_CONFLICT" }),
       } as unknown as Response),
     );
     render(
@@ -429,10 +429,11 @@ describe("JobResultReview", () => {
       Promise.resolve({
         ok: false,
         status: 400,
-        json: async () => ({
-          error: "WEB_SCRAPE_REVIEW_BATCH_INVALID",
-          errors: [{ field: "decisions", message: "Review batch invalid." }],
-        }),
+        json: () =>
+          Promise.resolve({
+            error: "WEB_SCRAPE_REVIEW_BATCH_INVALID",
+            errors: [{ field: "decisions", message: "Review batch invalid." }],
+          }),
       }),
     );
     render(<JobResultReview institutionSlug="acme" jobId="job-1" results={mixedResults} />);

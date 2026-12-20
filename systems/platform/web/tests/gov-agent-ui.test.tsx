@@ -57,16 +57,23 @@ vi.mock("@/components/gov-agent/client", () => ({
       },
     });
   }),
-  reloadConversation: vi.fn(
-    async (_conversationId: string, dispatch: (action: ClientAction) => void) => {
+  reloadConversation: vi.fn((_conversationId: string, dispatch: (action: ClientAction) => void) => {
+    try {
       testVars.reloadCalls += 1;
-      if (!testVars.reloadedConversation) return;
+      if (!testVars.reloadedConversation) return Promise.resolve();
       dispatch({
         type: "conversation_loaded",
         conversation: structuredClone(testVars.reloadedConversation),
       });
-    },
-  ),
+    } catch (__error) {
+      return Promise.reject(
+        __error instanceof Error
+          ? __error
+          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+      );
+    }
+    return Promise.resolve();
+  }),
   sendTurn: vi.fn(
     async (
       conversationId: string,
@@ -583,11 +590,21 @@ describe("Gov-Agent UI", () => {
   function stubFormFetch() {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => {
-        return new Response(JSON.stringify({ error: "FORM_NOT_FOUND" }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        });
+      vi.fn(() => {
+        try {
+          return Promise.resolve(
+            new Response(JSON.stringify({ error: "FORM_NOT_FOUND" }), {
+              status: 404,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        } catch (__error) {
+          return Promise.reject(
+            __error instanceof Error
+              ? __error
+              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+          );
+        }
       }),
     );
   }

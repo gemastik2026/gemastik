@@ -30,32 +30,40 @@ const institutionAdmin: UserActor = {
 };
 
 function controller() {
-  const query = vi.fn(async (sql: string) => {
-    if (sql.includes("from public.knowledge_jobs")) {
-      return [
-        {
-          status: "completed",
-          created_at: new Date("2026-07-19T09:00:00.000Z"),
-          available_at: null,
-          started_at: new Date("2026-07-19T09:01:00.000Z"),
-          completed_at: new Date("2026-07-19T09:02:00.000Z"),
-          lease_expires_at: null,
-        },
-      ];
+  const query = vi.fn((sql: string) => {
+    try {
+      if (sql.includes("from public.knowledge_jobs")) {
+        return Promise.resolve([
+          {
+            status: "completed",
+            created_at: new Date("2026-07-19T09:00:00.000Z"),
+            available_at: null,
+            started_at: new Date("2026-07-19T09:01:00.000Z"),
+            completed_at: new Date("2026-07-19T09:02:00.000Z"),
+            lease_expires_at: null,
+          },
+        ]);
+      }
+      if (sql.includes("from public.mcp_connections")) {
+        return Promise.resolve([{ status: "healthy", count: 2 }]);
+      }
+      if (sql.includes("from public.web_scrape_workers")) {
+        return Promise.resolve([{ last_heartbeat_at: new Date("2026-07-19T09:03:00.000Z") }]);
+      }
+      if (sql.includes("from public.web_scrape_jobs")) {
+        return Promise.resolve([
+          { status: "queued", count: 1 },
+          { status: "needs_review", count: 3 },
+        ]);
+      }
+      return Promise.resolve([]);
+    } catch (__error) {
+      return Promise.reject(
+        __error instanceof Error
+          ? __error
+          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+      );
     }
-    if (sql.includes("from public.mcp_connections")) {
-      return [{ status: "healthy", count: 2 }];
-    }
-    if (sql.includes("from public.web_scrape_workers")) {
-      return [{ last_heartbeat_at: new Date("2026-07-19T09:03:00.000Z") }];
-    }
-    if (sql.includes("from public.web_scrape_jobs")) {
-      return [
-        { status: "queued", count: 1 },
-        { status: "needs_review", count: 3 },
-      ];
-    }
-    return [];
   });
   return new PlatformHealthController({ query } as unknown as DataSource);
 }

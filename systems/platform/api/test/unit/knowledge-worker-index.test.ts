@@ -10,59 +10,69 @@ const markdown = Buffer.from("# Judul\n\nFakta unik: ALPHA-2026.\n", "utf8");
 const checksum = createHash("sha256").update(markdown).digest("hex");
 
 function service() {
-  const query = vi.fn(async (sql: string, _params?: unknown[]) => {
-    if (sql.includes("claim_knowledge_job")) {
-      return [
-        {
-          id: JOB_ID,
-          knowledge_space_id: SPACE_ID,
-          source_id: SOURCE_ID,
-          revision_id: REVISION_ID,
-          draft_id: null,
-          operation: "index_revision",
-          mapping_id: null,
-        },
-      ];
+  const query = vi.fn((sql: string, _params?: unknown[]) => {
+    try {
+      if (sql.includes("claim_knowledge_job")) {
+        return Promise.resolve([
+          {
+            id: JOB_ID,
+            knowledge_space_id: SPACE_ID,
+            source_id: SOURCE_ID,
+            revision_id: REVISION_ID,
+            draft_id: null,
+            operation: "index_revision",
+            mapping_id: null,
+          },
+        ]);
+      }
+      if (sql.includes("from public.knowledge_sources")) {
+        return Promise.resolve([
+          {
+            id: SOURCE_ID,
+            knowledge_space_id: SPACE_ID,
+            kind: "text",
+            title: "Dokumen",
+            storage_path: null,
+            content_text: "lama",
+            source_url: null,
+            mime_type: "text/markdown",
+            is_active: true,
+          },
+        ]);
+      }
+      if (sql.includes("from public.knowledge_spaces")) {
+        return Promise.resolve([{ owner_scope: "platform", institution_id: null }]);
+      }
+      if (sql.includes("from public.knowledge_source_revisions")) {
+        return Promise.resolve([
+          {
+            id: REVISION_ID,
+            content_storage_bucket: "knowledge-files",
+            content_storage_path: `platform/${SOURCE_ID}/${REVISION_ID}.md`,
+            content_checksum: checksum,
+            title_snapshot: "Dokumen",
+          },
+        ]);
+      }
+      if (sql.includes("claim_knowledge_publication_job_v2")) return Promise.resolve([]);
+      if (sql.includes("claim_knowledge_generation_cleanup")) return Promise.resolve([]);
+      return Promise.resolve([]);
+    } catch (__error) {
+      return Promise.reject(
+        __error instanceof Error
+          ? __error
+          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+      );
     }
-    if (sql.includes("from public.knowledge_sources")) {
-      return [
-        {
-          id: SOURCE_ID,
-          knowledge_space_id: SPACE_ID,
-          kind: "text",
-          title: "Dokumen",
-          storage_path: null,
-          content_text: "lama",
-          source_url: null,
-          mime_type: "text/markdown",
-          is_active: true,
-        },
-      ];
-    }
-    if (sql.includes("from public.knowledge_spaces")) {
-      return [{ owner_scope: "platform", institution_id: null }];
-    }
-    if (sql.includes("from public.knowledge_source_revisions")) {
-      return [
-        {
-          id: REVISION_ID,
-          content_storage_bucket: "knowledge-files",
-          content_storage_path: `platform/${SOURCE_ID}/${REVISION_ID}.md`,
-          content_checksum: checksum,
-          title_snapshot: "Dokumen",
-        },
-      ];
-    }
-    if (sql.includes("claim_knowledge_publication_job_v2")) return [];
-    if (sql.includes("claim_knowledge_generation_cleanup")) return [];
-    return [];
   });
-  const putObject = vi.fn(async () => undefined);
-  const getObjectBytes = vi.fn(async () => markdown);
-  const getReadiness = vi.fn(async () => ({
-    status: "ready",
-    pipelineHash: "a".repeat(64),
-  }));
+  const putObject = vi.fn(() => Promise.resolve(undefined));
+  const getObjectBytes = vi.fn(() => Promise.resolve(markdown));
+  const getReadiness = vi.fn(() =>
+    Promise.resolve({
+      status: "ready",
+      pipelineHash: "a".repeat(64),
+    }),
+  );
   const worker = new KnowledgeWorkerService(
     { query } as never,
     {

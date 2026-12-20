@@ -27,21 +27,29 @@ describe("Platform dashboard service", () => {
     const dashboard = createPlatformDashboardService({
       authorize: vi.fn(),
       now: () => new Date("2026-08-12T10:00:00.000Z"),
-      loadActivity: async () => [],
-      count: async (table, filters = {}) => {
-        const suffix =
-          filters["status"] === "active"
-            ? ":active"
-            : filters["status"] === "healthy"
-              ? ":healthy"
-              : filters["status"] === "unknown"
-                ? ":unknown"
-                : filters["publication_status"] === "published"
-                  ? ":published"
-                  : filters["serving_state"] === "serving"
-                    ? ":serving"
-                    : "";
-        return counts[`${table}${suffix}`] ?? null;
+      loadActivity: () => Promise.resolve([]),
+      count: (table, filters = {}) => {
+        try {
+          const suffix =
+            filters["status"] === "active"
+              ? ":active"
+              : filters["status"] === "healthy"
+                ? ":healthy"
+                : filters["status"] === "unknown"
+                  ? ":unknown"
+                  : filters["publication_status"] === "published"
+                    ? ":published"
+                    : filters["serving_state"] === "serving"
+                      ? ":serving"
+                      : "";
+          return Promise.resolve(counts[`${table}${suffix}`] ?? null);
+        } catch (__error) {
+          return Promise.reject(
+            __error instanceof Error
+              ? __error
+              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+          );
+        }
       },
     });
 
@@ -58,26 +66,27 @@ describe("Platform dashboard service", () => {
   it("returns latest cross-owner activity with Platform and institution owner labels", async () => {
     const dashboard = createPlatformDashboardService({
       authorize: vi.fn(),
-      count: async () => 0,
+      count: () => Promise.resolve(0),
       now: () => new Date("2026-08-12T10:00:00.000Z"),
-      loadActivity: async () => [
-        {
-          id: 2,
-          action: "platform.updated",
-          objectType: "platform",
-          result: "success",
-          createdAt: "2026-08-12T09:00:00.000Z",
-          ownerLabel: "Platform",
-        },
-        {
-          id: 1,
-          action: "knowledge.published",
-          objectType: "knowledge_source",
-          result: "success",
-          createdAt: "2026-08-12T08:00:00.000Z",
-          ownerLabel: "PPID A",
-        },
-      ],
+      loadActivity: () =>
+        Promise.resolve([
+          {
+            id: 2,
+            action: "platform.updated",
+            objectType: "platform",
+            result: "success",
+            createdAt: "2026-08-12T09:00:00.000Z",
+            ownerLabel: "Platform",
+          },
+          {
+            id: 1,
+            action: "knowledge.published",
+            objectType: "knowledge_source",
+            result: "success",
+            createdAt: "2026-08-12T08:00:00.000Z",
+            ownerLabel: "PPID A",
+          },
+        ]),
     });
 
     await expect(dashboard(actor)).resolves.toMatchObject({
@@ -91,9 +100,9 @@ describe("Platform dashboard service", () => {
   it("keeps metrics available when the Platform activity query is unavailable", async () => {
     const dashboard = createPlatformDashboardService({
       authorize: vi.fn(),
-      count: async () => 1,
+      count: () => Promise.resolve(1),
       now: () => new Date(),
-      loadActivity: async () => null,
+      loadActivity: () => Promise.resolve(null),
     });
 
     await expect(dashboard(actor)).resolves.toMatchObject({

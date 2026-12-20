@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bodyOf, firstRecord, recordArrayOf, recordOf, requiredValue, textOf } from "./helpers";
 import {
   INTEGRATION,
   ORIGIN,
@@ -54,7 +55,7 @@ describe("DPMPTSP admin API", () => {
     const admin = await login(context.agent);
     const summary = await context.agent.get("/api/admin/dashboard/summary");
     expect(summary.status).toBe(200);
-    expect(summary.body).toEqual({
+    expect(bodyOf(summary)).toEqual({
       total: 1,
       queued: 1,
       under_review: 0,
@@ -62,93 +63,109 @@ describe("DPMPTSP admin API", () => {
       rejected: 0,
     });
 
-    const listing = await context.agent
-      .get("/api/admin/applications")
-      .query({ service_code: "research_clearance", search: created.body.ticket_number });
+    const listing = await context.agent.get("/api/admin/applications").query({
+      service_code: "research_clearance",
+      search: textOf(bodyOf(created)["ticket_number"]),
+    });
     expect(listing.status).toBe(200);
-    expect(listing.body.items[0].applicant).toBe("K***");
-    expect(listing.body.items[0].events).toBeUndefined();
-    expect(listing.body.items[0].payload).toBeUndefined();
+    const listed = firstRecord(bodyOf(listing)["items"]);
+    expect(listed["applicant"]).toBe("K***");
+    expect(listed["events"]).toBeUndefined();
+    expect(listed["payload"]).toBeUndefined();
 
-    const detail = await context.agent.get(`/api/admin/applications/${created.body.ticket_number}`);
+    const detail = await context.agent.get(
+      `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`,
+    );
     expect(detail.status).toBe(200);
-    expect(detail.body.payload.project_title).toBe("Pemetaan UMKM Desa");
-    expect(detail.body.documents[0].filename).toBe("surat-penelitian.pdf");
+    expect(recordOf(bodyOf(detail)["payload"])["project_title"]).toBe("Pemetaan UMKM Desa");
+    expect(firstRecord(bodyOf(detail)["documents"])["filename"]).toBe("surat-penelitian.pdf");
     expect(detail.text).not.toContain('"url"');
-    expect(detail.body.admin_context.username).toBe(admin.body.username);
-    expect(detail.body.events[0].actor_admin_id).toBeNull();
+    expect(recordOf(bodyOf(detail)["admin_context"])["username"]).toBe(bodyOf(admin)["username"]);
+    expect(firstRecord(bodyOf(detail)["events"])["actor_admin_id"]).toBeNull();
   });
 
   it("records the decision actor in one transition and rejects stale transitions", async () => {
     const created = await createApplication(context, "admin-dpmptsp-0002");
     const admin = await login(context.agent);
     const review = await context.agent
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set(ORIGIN)
       .send({ status: "under_review", reason: "Pemeriksaan awal" });
     expect(review.status).toBe(200);
-    expect(review.body.status).toBe("under_review");
-    expect(review.body.events.at(-1).actor_admin_id).toBe(admin.body.id);
-    expect(review.body.events.at(-1).reason).toBe("Pemeriksaan awal");
+    expect(bodyOf(review)["status"]).toBe("under_review");
+    const reviewed = requiredValue(recordArrayOf(bodyOf(review)["events"]).at(-1));
+    expect(reviewed["actor_admin_id"]).toBe(bodyOf(admin)["id"]);
+    expect(reviewed["reason"]).toBe("Pemeriksaan awal");
 
     const rejected = await context.agent
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set(ORIGIN)
       .send({ status: "rejected", reason: "Dokumen belum lengkap" });
     expect(rejected.status).toBe(200);
-    expect(rejected.body.status).toBe("rejected");
+    expect(bodyOf(rejected)["status"]).toBe("rejected");
 
     const stale = await context.agent
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set(ORIGIN)
       .send({ status: "approved", reason: "Tidak boleh berubah" });
     expect(stale.status).toBe(409);
-    expect(stale.body.detail).toBe("Perubahan status tidak diperbolehkan");
+    expect(bodyOf(stale)["detail"]).toBe("Perubahan status tidak diperbolehkan");
   });
 
   it("requires the trusted origin and a non-empty decision reason", async () => {
     const created = await createApplication(context, "admin-dpmptsp-0003");
     await login(context.agent);
     const untrusted = await context.agent
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Origin", "https://evil.example")
       .send({ status: "under_review", reason: "Pemeriksaan awal" });
     expect(untrusted.status).toBe(403);
 
     const shortReason = await context.agent
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set(ORIGIN)
       .send({ status: "under_review", reason: "  a  " });
     expect(shortReason.status).toBe(422);
-    expect(shortReason.body.detail).toEqual({ reason: "Alasan wajib diisi" });
+    expect(bodyOf(shortReason)["detail"]).toEqual({ reason: "Alasan wajib diisi" });
   });
 
   it("downloads stored documents only with an admin session", async () => {
     const { requestBody, rawByFilename } = requestWithDocumentContent();
     const created = await createApplication(context, "admin-dpmptsp-download", requestBody);
     expect(
-      (await context.agent.get(`/api/admin/applications/${created.body.ticket_number}`)).status,
+      (
+        await context.agent.get(
+          `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`,
+        )
+      ).status,
     ).toBe(401);
 
     await login(context.agent);
-    const detail = await context.agent.get(`/api/admin/applications/${created.body.ticket_number}`);
-    const document = detail.body.documents.find(
-      (item: { filename: string }) => item.filename === "surat-penelitian.pdf",
+    const detail = await context.agent.get(
+      `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`,
     );
-    expect(document.document_id).toBeTruthy();
-    expect(document.data).toBeUndefined();
-    expect(document.storage_key).toBeUndefined();
+    const document = recordArrayOf(bodyOf(detail)["documents"]).find(
+      (item) => item["filename"] === "surat-penelitian.pdf",
+    );
+    const foundDocument = requiredValue(document);
+    expect(foundDocument["document_id"]).toBeTruthy();
+    expect(foundDocument["data"]).toBeUndefined();
+    expect(foundDocument["storage_key"]).toBeUndefined();
 
     const downloaded = await context.agent.get(
-      `/api/admin/applications/${created.body.ticket_number}/documents/${document.document_id}`,
+      `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/documents/${String(foundDocument["document_id"])}`,
     );
     expect(downloaded.status).toBe(200);
     expect(downloaded.headers["content-type"]).toContain("application/pdf");
-    expect(downloaded.body.equals(rawByFilename["surat-penelitian.pdf"])).toBe(true);
+    const downloadedBody: unknown = downloaded.body;
+    if (!Buffer.isBuffer(downloadedBody)) throw new Error("Unduhan bukan buffer");
+    expect(downloadedBody.equals(rawByFilename["surat-penelitian.pdf"] ?? Buffer.alloc(0))).toBe(
+      true,
+    );
     expect(
       (
         await context.agent.get(
-          `/api/admin/applications/${created.body.ticket_number}/documents/not-a-document`,
+          `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/documents/not-a-document`,
         )
       ).status,
     ).toBe(404);
@@ -162,8 +179,8 @@ describe("DPMPTSP admin API", () => {
       .get("/api/admin/applications")
       .query({ status: "submitted", page: 1, page_size: 1 });
     expect(submitted.status).toBe(200);
-    expect(submitted.body.total).toBe(2);
-    expect(submitted.body.items).toHaveLength(1);
+    expect(bodyOf(submitted)["total"]).toBe(2);
+    expect(bodyOf(submitted)["items"]).toHaveLength(1);
     expect(
       (await context.agent.get("/api/admin/applications").query({ page_size: 51 })).status,
     ).toBe(422);

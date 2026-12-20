@@ -12,14 +12,22 @@ describe("MCP HTTP endpoints", () => {
 
   function createRuntime(overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {}) {
     return createPpidMcpRuntime({
-      createServer: async () => {
-        const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
-        server.registerTool("greet", { description: "A greeting tool" }, () => ({
-          content: [{ type: "text" as const, text: "hello" }],
-        }));
-        return server;
+      createServer: () => {
+        try {
+          const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
+          server.registerTool("greet", { description: "A greeting tool" }, () => ({
+            content: [{ type: "text" as const, text: "hello" }],
+          }));
+          return Promise.resolve(server);
+        } catch (__error) {
+          return Promise.reject(
+            __error instanceof Error
+              ? __error
+              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+          );
+        }
       },
-      readiness: async () => true,
+      readiness: () => Promise.resolve(true),
       accessTokens: [token],
       rateLimitPerMinute: 1000,
       allowedOrigins: [],
