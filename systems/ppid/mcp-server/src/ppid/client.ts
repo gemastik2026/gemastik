@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { PpidError, SAFE_ERROR_MESSAGES } from "./errors.js";
 import type { PpidContractValidators } from "./contracts.js";
 
@@ -72,12 +73,12 @@ export interface CreateOutput {
 export type LookupInput =
   | {
       ticket_number: string;
-      nik?: never | undefined;
-      page?: never | undefined;
-      page_size?: never | undefined;
+      nik?: never;
+      page?: never;
+      page_size?: never;
     }
   | {
-      ticket_number?: never | undefined;
+      ticket_number?: never;
       nik: string;
       page?: number | undefined;
       page_size?: number | undefined;
@@ -108,6 +109,43 @@ export interface LookupOutput {
 }
 export type ReconcileInput = { idempotency_key: string };
 export type ReconcileOutput = SafeStatus[];
+
+const safeStatusSchema: z.ZodType<SafeStatus> = z.object({
+  record_type: z.enum(["information_request", "objection"]),
+  ticket_number: z.string(),
+  parent_ticket_number: z.string().nullable(),
+  rincian_informasi: z.string(),
+  objection_type: z.string().nullable(),
+  objection_reason: z.string().nullable(),
+  status: z.string(),
+  created_at: z.string(),
+  first_responded_at: z.string().nullable(),
+  processed_at: z.string().nullable(),
+  admin_response: z.string().nullable(),
+  rejection_reason: z.string().nullable(),
+});
+
+const validateOutputSchema: z.ZodType<ValidateOutput> = z.object({
+  valid: z.boolean(),
+  missing_fields: z.array(z.string()),
+  issues: z.array(z.string()).optional(),
+});
+
+const createOutputSchema: z.ZodType<CreateOutput> = z.object({
+  status: z.enum(["submitted", "duplicate", "unknown"]),
+  ticket_number: z.string(),
+});
+
+const lookupOutputSchema: z.ZodType<LookupOutput> = z.object({
+  items: z.array(safeStatusSchema),
+  server_now: z.string(),
+  page: z.number(),
+  page_size: z.number(),
+  total_items: z.number(),
+  total_pages: z.number(),
+});
+
+const reconcileOutputSchema = z.union([z.array(safeStatusSchema), safeStatusSchema]);
 
 const OPERATIONS = {
   validate: ["validateInformationRequest", "/integration/v1/information-requests/validate", false],
@@ -428,20 +466,20 @@ export class PpidClient {
     }
 
     this.#contracts?.assertIntegrationResponse(operationId, data);
-    return data as CreateOutput;
+    return createOutputSchema.parse(data);
   }
 
   async validate(input: InformationRequestDraft, signal: AbortSignal): Promise<ValidateOutput> {
-    return this.#request("validate", input, signal) as Promise<ValidateOutput>;
+    return validateOutputSchema.parse(await this.#request("validate", input, signal));
   }
 
   async validateObjection(input: ObjectionDraft, signal: AbortSignal): Promise<ValidateOutput> {
-    return this.#request("validateObjection", input, signal) as Promise<ValidateOutput>;
+    return validateOutputSchema.parse(await this.#request("validateObjection", input, signal));
   }
 
   async create(input: CreateInput, signal: AbortSignal): Promise<CreateOutput> {
     const { idempotency_key, ...draft } = input;
-    return this.#request("create", draft, signal, idempotency_key) as Promise<CreateOutput>;
+    return createOutputSchema.parse(await this.#request("create", draft, signal, idempotency_key));
   }
 
   async createWithDocuments(
@@ -554,17 +592,14 @@ export class PpidClient {
     }
 
     this.#contracts?.assertIntegrationResponse("createInformationRequest", data);
-    return data as CreateOutput;
+    return createOutputSchema.parse(data);
   }
 
   async createObjection(input: CreateObjectionInput, signal: AbortSignal): Promise<CreateOutput> {
     const { idempotency_key, ...draft } = input;
-    return this.#request(
-      "createObjection",
-      draft,
-      signal,
-      idempotency_key,
-    ) as Promise<CreateOutput>;
+    return createOutputSchema.parse(
+      await this.#request("createObjection", draft, signal, idempotency_key),
+    );
   }
 
   async createObjectionWithDocuments(
@@ -585,13 +620,12 @@ export class PpidClient {
   }
 
   async lookup(input: LookupInput, signal: AbortSignal): Promise<LookupOutput> {
-    return this.#request("lookup", input, signal) as Promise<LookupOutput>;
+    return lookupOutputSchema.parse(await this.#request("lookup", input, signal));
   }
 
   async reconcile(input: ReconcileInput, signal: AbortSignal): Promise<ReconcileOutput> {
-    const result = await this.#request("reconcile", input, signal);
-    if (Array.isArray(result)) return result as ReconcileOutput;
-    return [result] as ReconcileOutput;
+    const result = reconcileOutputSchema.parse(await this.#request("reconcile", input, signal));
+    return Array.isArray(result) ? result : [result];
   }
 
   async ready(signal: AbortSignal): Promise<boolean> {

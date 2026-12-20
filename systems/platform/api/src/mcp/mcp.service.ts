@@ -27,6 +27,13 @@ import {
   validateToolContract,
   validateToolReferences,
 } from "../conversations/agent/service-contract";
+import { isRecord, recordOf } from "../common/value";
+
+function errorString(error: unknown, key: string): string | undefined {
+  if (!isRecord(error)) return undefined;
+  const value = error[key];
+  return typeof value === "string" ? value : undefined;
+}
 
 type ConnectionRow = {
   id: string;
@@ -143,7 +150,7 @@ function catalogResourceList(value: unknown) {
   if (!Array.isArray(value)) return [];
   return value.flatMap((resource) => {
     if (!resource || typeof resource !== "object" || Array.isArray(resource)) return [];
-    const item = resource as Record<string, unknown>;
+    const item = recordOf(resource);
     const path = typeof item["path"] === "string" ? item["path"] : null;
     const uri = typeof item["uri"] === "string" ? item["uri"] : null;
     if (!path && !uri) return [];
@@ -663,7 +670,7 @@ export class McpService {
         description: tool.description ?? "",
         inputSchema:
           tool.input_schema && typeof tool.input_schema === "object"
-            ? (tool.input_schema as Record<string, unknown>)
+            ? recordOf(tool.input_schema)
             : {},
       });
       toolsByConnection.set(tool.connection_id, list);
@@ -867,8 +874,8 @@ export class McpService {
         connection: await this.getConnection(input.institutionId, input.connectionId),
       };
     } catch (error) {
-      const code = (error as { code?: string | undefined }).code;
-      const message = (error as { message?: string | undefined }).message ?? "";
+      const code = errorString(error, "code");
+      const message = errorString(error, "message") ?? "";
       if (code === "40001" || message.includes("MCP_PUBLICATION_REVISION_CONFLICT")) {
         throw new AppError(409, "MCP_PUBLICATION_REVISION_CONFLICT");
       }
@@ -887,9 +894,9 @@ export class McpService {
   }
 
   private mutationError(error: unknown): unknown {
-    const code = (error as { code?: string | undefined }).code;
-    const constraint = (error as { constraint?: string | undefined }).constraint ?? "";
-    const message = (error as { message?: string | undefined }).message ?? "";
+    const code = errorString(error, "code");
+    const constraint = errorString(error, "constraint") ?? "";
+    const message = errorString(error, "message") ?? "";
     if (
       code === "23505" &&
       (message.includes("MCP_ENDPOINT_ALREADY_REGISTERED") ||
@@ -938,7 +945,7 @@ export class McpService {
       const health = {
         status: "unhealthy",
         checkedAt: new Date().toISOString(),
-        code: (error as { code?: string | undefined }).code ?? "MCP_UNAVAILABLE",
+        code: errorString(error, "code") ?? "MCP_UNAVAILABLE",
       };
       await this.dataSource.query(
         `select public.record_mcp_health($1::uuid, $2::uuid, 'unhealthy'::public.connection_status, $3::jsonb)`,
@@ -1040,7 +1047,7 @@ export class McpService {
     try {
       const result = await callTool(secret, this.key, tool.name, input.args);
       return {
-        status: (result as { isError?: boolean | undefined }).isError ? "error" : "success",
+        status: isRecord(result) && result["isError"] === true ? "error" : "success",
         result,
         retryable: false,
       };

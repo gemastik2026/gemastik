@@ -10,6 +10,7 @@ import {
   numberedPageOffset,
   parsePageWindow,
 } from "../common/pagination";
+import { recordOf } from "../common/value";
 
 export type AuditQuery = {
   limit?: number | undefined;
@@ -676,7 +677,7 @@ function firstReturnedRow(result: unknown): Record<string, unknown> | undefined 
   const outer = result as unknown[];
   const row: unknown = Array.isArray(outer[0]) ? (outer[0] as unknown[])[0] : outer[0];
   if (typeof row !== "object" || row === null) return undefined;
-  return row as Record<string, unknown>;
+  return recordOf(row);
 }
 
 function zUuid(value: string): boolean {

@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ScrapeJobAction, ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
+import { scrapeJobDetailViewSchema } from "@/lib/web-scraping/job-schemas";
 import { throwSafeApiError } from "./playground-response";
 
 const ACTION_LABELS: Record<ScrapeJobAction, string> = {
@@ -90,7 +91,8 @@ export function ScrapeJobActions({
         );
         return;
       }
-      const updated = (await response.json()) as ScrapeJobDetailView | null;
+      const updatedRaw: unknown = await response.json();
+      const updated = updatedRaw === null ? null : scrapeJobDetailViewSchema.parse(updatedRaw);
       setAnnouncement(`${ACTION_LABELS[action]} berhasil.`);
       if (updated && typeof updated === "object" && typeof updated.id === "string") {
         onChanged?.(updated);

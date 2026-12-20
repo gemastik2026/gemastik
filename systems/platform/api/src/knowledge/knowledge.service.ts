@@ -277,6 +277,10 @@ function validateKnowledgeFile(file: UploadedKnowledgeFile): FileValidation {
   };
 }
 
+function isKnowledgeStatus(value: string): value is (typeof KNOWLEDGE_STATUSES)[number] {
+  return KNOWLEDGE_STATUSES.some((status) => status === value);
+}
+
 @Injectable()
 export class KnowledgeService {
   constructor(
@@ -1371,14 +1375,23 @@ export class KnowledgeService {
         group by src.status`,
       filter.params,
     );
-    const counts = Object.fromEntries(KNOWLEDGE_STATUSES.map((status) => [status, 0])) as Record<
-      (typeof KNOWLEDGE_STATUSES)[number],
-      number
-    >;
+    const counts: Record<(typeof KNOWLEDGE_STATUSES)[number], number> = {
+      awaiting_review: 0,
+      ready: 0,
+      uploaded: 0,
+      parsing: 0,
+      indexing: 0,
+      pending: 0,
+      processing: 0,
+      parse_failed: 0,
+      index_failed: 0,
+      failed: 0,
+      rejected: 0,
+      approved: 0,
+      superseded: 0,
+    };
     for (const row of rows) {
-      if ((KNOWLEDGE_STATUSES as readonly string[]).includes(row.status)) {
-        counts[row.status as (typeof KNOWLEDGE_STATUSES)[number]] = Number.parseInt(row.count, 10);
-      }
+      if (isKnowledgeStatus(row.status)) counts[row.status] = Number.parseInt(row.count, 10);
     }
     return counts;
   }

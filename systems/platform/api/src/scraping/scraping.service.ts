@@ -12,6 +12,7 @@ import {
   parsePageWindow,
 } from "../common/pagination";
 import { StorageService } from "../storage/storage.service";
+import { arrayOf, nullableTextOf, recordOf, textOf } from "../common/value";
 
 export type ScrapeScope = {
   actorId: string;
@@ -48,6 +49,10 @@ const SCRAPE_JOB_STATES = [
 ] as const;
 
 const SCRAPE_JOB_OPERATIONS = ["scrape", "crawl", "map"] as const;
+
+function isScrapeJobState(value: string): value is (typeof SCRAPE_JOB_STATES)[number] {
+  return SCRAPE_JOB_STATES.some((state) => state === value);
+}
 
 const ownerParameter = z.union([z.literal("all"), z.literal("platform"), z.uuid()]);
 
@@ -219,7 +224,7 @@ export class ScrapingService {
     if (query.operation && (SCRAPE_JOB_OPERATIONS as readonly string[]).includes(query.operation)) {
       clauses.push(`j.operation::text = ${push(query.operation)}`);
     }
-    if (query.state && (SCRAPE_JOB_STATES as readonly string[]).includes(query.state)) {
+    if (query.state && isScrapeJobState(query.state)) {
       clauses.push(`j.state::text = ${push(query.state)}`);
     }
     if (query.search) {
@@ -316,23 +321,26 @@ export class ScrapingService {
         group by j.state`,
       filter.params,
     );
-    const counts = Object.fromEntries(SCRAPE_JOB_STATES.map((state) => [state, 0])) as Record<
-      (typeof SCRAPE_JOB_STATES)[number],
-      number
-    >;
+    const counts: Record<(typeof SCRAPE_JOB_STATES)[number], number> = {
+      queued: 0,
+      scraping: 0,
+      needs_review: 0,
+      failed: 0,
+      cancelled: 0,
+      retrying: 0,
+      indexing: 0,
+      purging: 0,
+      completed: 0,
+    };
     for (const row of rows) {
-      if ((SCRAPE_JOB_STATES as readonly string[]).includes(row.state)) {
-        counts[row.state as (typeof SCRAPE_JOB_STATES)[number]] = Number.parseInt(row.count, 10);
-      }
+      if (isScrapeJobState(row.state)) counts[row.state] = Number.parseInt(row.count, 10);
     }
     return counts;
   }
 
   private parseCounts(value: unknown) {
     const source =
-      value && typeof value === "object" && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : {};
+      value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : {};
     const number = (key: string) => (typeof source[key] === "number" ? source[key] : 0);
     return {
       discovered: number("discovered"),
@@ -456,9 +464,11 @@ export class ScrapingService {
     }));
 
     const mapResult = (row: Record<string, unknown>) => {
-      const kind = row["result_kind"] as string;
+      const kind = textOf(row["result_kind"]);
       const stored = Array.isArray(row["available_artifacts"])
-        ? (row["available_artifacts"] as string[])
+        ? arrayOf(row["available_artifacts"]).filter(
+            (item): item is string => typeof item === "string",
+          )
         : [];
       const artifacts = kind === "content" ? [...stored] : stored;
       if (kind === "content") {
@@ -477,11 +487,14 @@ export class ScrapingService {
         description: row["description"] ?? null,
         mediaType: row["media_type"] ?? null,
         byteSize: row["byte_size"] ?? null,
-        normalizedChecksum: (row["normalized_checksum"] as string | null) ?? null,
+        normalizedChecksum: nullableTextOf(row["normalized_checksum"]),
         availableArtifacts: artifacts,
         retryable: Boolean(row["retryable"]),
         failure: row["failure_code"]
-          ? { code: row["failure_code"], summary: (row["failed_phase"] as string | null) ?? "" }
+          ? {
+              code: row["failure_code"],
+              summary: nullableTextOf(row["failed_phase"]) ?? "",
+            }
           : null,
         knowledgeItem: sourceId
           ? (knowledgeLinks.find((link) => link.sourceId === sourceId) ?? null)
@@ -515,7 +528,7 @@ export class ScrapingService {
       state: job["state"],
       counts: this.parseCounts(job["counts"]),
       attemptCount: job["attempt_count"],
-      allowedActions: this.allowedActions(job["state"] as string),
+      allowedActions: this.allowedActions(textOf(job["state"])),
       failure: job["last_error_code"]
         ? { code: job["last_error_code"], summary: job["last_error_summary"] ?? "" }
         : null,
@@ -638,7 +651,7 @@ export class ScrapingService {
     if (!manifest) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
     const bytes = await this.storage.getObjectBytes(
       this.storage.buckets.scrape,
-      manifest["storage_key"] as string,
+      textOf(manifest["storage_key"]),
     );
     if (createHash("sha256").update(bytes).digest("hex") !== manifest["checksum"]) {
       throw new AppError(500, "WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH");

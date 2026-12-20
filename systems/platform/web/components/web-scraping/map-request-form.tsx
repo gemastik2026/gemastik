@@ -73,7 +73,10 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             role="radio"
             value={[value.options.sitemap]}
             onValueChange={(values) => {
-              const next = values.find(Boolean) as MapOptions["sitemap"] | undefined;
+              const next = values.find(
+                (mode): mode is MapOptions["sitemap"] =>
+                  mode === "include" || mode === "skip" || mode === "only",
+              );
               if (next) update({ ...requiredValue(value.options), sitemap: next });
             }}
           >

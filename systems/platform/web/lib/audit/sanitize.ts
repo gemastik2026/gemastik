@@ -1,3 +1,5 @@
+import { isRecord } from "@/lib/validation";
+
 const forbiddenKey =
   /nik|authorization|cookie|password|token|secret|credential|api[_-]?key|private[_-]?key|document|file|binary|base64|raw|payload|content|prompt|transcript|evaluation|signed[_-]?url|external[_-]?error/i;
 const forbiddenValue =
@@ -5,8 +7,8 @@ const forbiddenValue =
 
 function sanitizeValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sanitizeValue);
-  if (typeof value === "object" && value !== null) {
-    return sanitizeAuditMetadata(value as Record<string, unknown>);
+  if (isRecord(value)) {
+    return sanitizeAuditMetadata(value);
   }
   if (typeof value === "string") {
     if (forbiddenValue.test(value)) return "[REDACTED]";
@@ -29,7 +31,7 @@ export function assertNoSensitiveValue(value: unknown): void {
     value.forEach(assertNoSensitiveValue);
     return;
   }
-  if (value && typeof value === "object") {
+  if (isRecord(value)) {
     for (const [key, nested] of Object.entries(value)) {
       if (forbiddenKey.test(key)) throw new Error("SENSITIVE_VALUE");
       assertNoSensitiveValue(nested);

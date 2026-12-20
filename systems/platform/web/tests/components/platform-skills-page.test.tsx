@@ -1,12 +1,22 @@
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  requirePlatformManagementContext: vi.fn(),
-  getMcpCatalogPage: vi.fn(),
-  getMcpOwnerFilterOptions: vi.fn(),
-  skillCatalogProps: null as Record<string, unknown> | null,
-}));
+const mocks = vi.hoisted(() => {
+  const state: { skillCatalogProps: Record<string, unknown> | null } = {
+    skillCatalogProps: null,
+  };
+  return {
+    requirePlatformManagementContext: vi.fn(),
+    getMcpCatalogPage: vi.fn(),
+    getMcpOwnerFilterOptions: vi.fn(),
+    get skillCatalogProps(): Record<string, unknown> | null {
+      return state.skillCatalogProps;
+    },
+    set skillCatalogProps(value: Record<string, unknown> | null) {
+      state.skillCatalogProps = value;
+    },
+  };
+});
 
 vi.mock("@/lib/auth/access", () => ({
   requirePlatformManagementContext: mocks.requirePlatformManagementContext,

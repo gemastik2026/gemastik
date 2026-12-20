@@ -26,6 +26,7 @@ import {
   validateKnowledgeBatch,
 } from "@/lib/knowledge/schema";
 import type { KnowledgeBatchResult } from "@/lib/knowledge/types";
+import { arrayOf, isRecord } from "@/lib/validation";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 import {
   PlatformOwnerSelect,
@@ -115,15 +116,8 @@ export function AddSourceForm({
     setError("");
     startTransition(async () => {
       try {
-        const submitted = await onSubmit(payload);
-        if (
-          submitted &&
-          typeof submitted === "object" &&
-          "files" in submitted &&
-          Array.isArray(submitted.files)
-        ) {
-          setResult(submitted as KnowledgeBatchResult);
-        }
+        const submitted = readBatchResult(await onSubmit(payload));
+        if (submitted) setResult(submitted);
         if (file.current) file.current.value = "";
       } catch {
         setError("Sumber tidak dapat ditambahkan.");
@@ -204,7 +198,7 @@ export function AddSourceForm({
       <Tabs
         value={kind}
         onValueChange={(next) => {
-          setKind(next as typeof kind);
+          if (next === "file" || next === "text") setKind(next);
           setError("");
         }}
       >
@@ -289,4 +283,21 @@ export function AddSourceForm({
 function requiredValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
+}
+
+function readBatchResult(value: unknown): KnowledgeBatchResult | null {
+  if (!isRecord(value) || typeof value["batchId"] !== "string") return null;
+  if (!Array.isArray(value["files"])) return null;
+  const files: KnowledgeBatchResult["files"] = [];
+  for (const raw of arrayOf(value["files"])) {
+    if (!isRecord(raw) || typeof raw["name"] !== "string") return null;
+    const sourceId = raw["sourceId"];
+    const error = raw["error"];
+    files.push({
+      name: raw["name"],
+      ...(typeof sourceId === "string" ? { sourceId } : {}),
+      ...(typeof error === "string" ? { error } : {}),
+    });
+  }
+  return { batchId: value["batchId"], files };
 }
