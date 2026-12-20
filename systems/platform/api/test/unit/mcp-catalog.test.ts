@@ -29,10 +29,19 @@ function row(overrides: Record<string, unknown> = {}) {
 function serviceFor(rows: unknown[]) {
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const dataSource = {
-    query: vi.fn(async (sql: string, params: unknown[] = []) => {
-      calls.push({ sql, params });
-      if (/^select count\(\*\)/.test(sql.trim())) return [{ count: rows.length }];
-      return rows;
+    query: vi.fn((sql: string, params: unknown[] = []) => {
+      try {
+        calls.push({ sql, params });
+        if (/^select count\(\*\)/.test(sql.trim()))
+          return Promise.resolve([{ count: rows.length }]);
+        return Promise.resolve(rows);
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     }),
   };
   const configService = {

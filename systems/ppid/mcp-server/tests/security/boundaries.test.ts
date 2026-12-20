@@ -11,14 +11,22 @@ const nextToken = "b".repeat(32);
 
 function createRuntime(logger = createLogger("error")) {
   return createPpidMcpRuntime({
-    createServer: async () => {
-      const server = new McpServer({ name: "security-test", version: "1.0.0" });
-      server.registerTool("greet", { description: "A test tool" }, () => ({
-        content: [{ type: "text" as const, text: "hello" }],
-      }));
-      return server;
+    createServer: () => {
+      try {
+        const server = new McpServer({ name: "security-test", version: "1.0.0" });
+        server.registerTool("greet", { description: "A test tool" }, () => ({
+          content: [{ type: "text" as const, text: "hello" }],
+        }));
+        return Promise.resolve(server);
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     },
-    readiness: async () => true,
+    readiness: () => Promise.resolve(true),
     accessTokens: [activeToken, nextToken],
     rateLimitPerMinute: 60,
     allowedOrigins: ["https://app.example.com"],
@@ -189,7 +197,7 @@ describe("PPID MCP security boundary", () => {
         ok: true,
         status: 200,
         headers: new Headers(),
-        text: async () => "{not-json",
+        text: () => Promise.resolve("{not-json"),
       });
       vi.stubGlobal("fetch", fetchMock);
 
@@ -224,27 +232,36 @@ describe("PPID MCP security boundary", () => {
   });
 
   describe("log safety", () => {
-    it("logs and snapshots contain no NIK or token", async () => {
-      const logs: string[] = [];
-      const logger = createLogger("info");
-      const origLog = console.log;
-      console.log = (...args: unknown[]) => {
-        logs.push(args.map(String).join(" "));
-      };
-
+    it("logs and snapshots contain no NIK or token", () => {
       try {
-        logger({ event: "started" });
-        logger({ event: "toolCall", toolName: "greet", durationMs: 100, outcome: "success" });
-        logger({ event: "sessionOpened", sessionIdHash: "abc12345" });
-        logger({ event: "sessionError", sessionIdHash: "def56789", errorCode: "TIMEOUT" });
+        const logs: string[] = [];
+        const logger = createLogger("info");
+        const origLog = console.log;
+        console.log = (...args: unknown[]) => {
+          logs.push(args.map(String).join(" "));
+        };
 
-        for (const line of logs) {
-          expect(line).not.toMatch(/\b\d{16}\b/);
-          expect(line).not.toMatch(/bearer|authorization|credential|token|password|secret/i);
+        try {
+          logger({ event: "started" });
+          logger({ event: "toolCall", toolName: "greet", durationMs: 100, outcome: "success" });
+          logger({ event: "sessionOpened", sessionIdHash: "abc12345" });
+          logger({ event: "sessionError", sessionIdHash: "def56789", errorCode: "TIMEOUT" });
+
+          for (const line of logs) {
+            expect(line).not.toMatch(/\b\d{16}\b/);
+            expect(line).not.toMatch(/bearer|authorization|credential|token|password|secret/i);
+          }
+        } finally {
+          console.log = origLog;
         }
-      } finally {
-        console.log = origLog;
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
       }
+      return Promise.resolve();
     });
   });
 });

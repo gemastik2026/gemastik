@@ -1,4 +1,13 @@
 import request from "supertest";
+import {
+  bodyOf,
+  firstRecord,
+  httpServer,
+  recordArrayOf,
+  recordOf,
+  requiredValue,
+  textOf,
+} from "./helpers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ADMIN_ORIGIN,
@@ -15,7 +24,7 @@ let context: TestApp;
 let cookie: string;
 
 function server() {
-  return context.app.getHttpServer();
+  return httpServer(context.app);
 }
 
 async function createApplication(key: string, body = validBirthRequest()) {
@@ -55,7 +64,7 @@ describe("Dukcapil admin API", () => {
       .get("/api/admin/dashboard/summary")
       .set("Cookie", cookie);
     expect(summary.status).toBe(200);
-    expect(summary.body).toEqual({
+    expect(bodyOf(summary)).toEqual({
       total: 1,
       queued: 1,
       under_review: 0,
@@ -65,63 +74,63 @@ describe("Dukcapil admin API", () => {
 
     const listing = await request(server())
       .get("/api/admin/applications")
-      .query({ service_code: "birth_certificate", search: created.body.ticket_number })
+      .query({ service_code: "birth_certificate", search: bodyOf(created)["ticket_number"] })
       .set("Cookie", cookie);
     expect(listing.status).toBe(200);
-    expect(listing.body.total).toBe(1);
-    const item = listing.body.items[0];
-    expect(item.ticket_number).toBe(created.body.ticket_number);
-    expect(item.applicant).toBe("S***");
-    expect(item.payload).toBeUndefined();
-    expect(item.events).toBeUndefined();
+    expect(bodyOf(listing)["total"]).toBe(1);
+    const item = firstRecord(bodyOf(listing)["items"]);
+    expect(item["ticket_number"]).toBe(bodyOf(created)["ticket_number"]);
+    expect(item["applicant"]).toBe("S***");
+    expect(item["payload"]).toBeUndefined();
+    expect(item["events"]).toBeUndefined();
 
     const detail = await request(server())
-      .get(`/api/admin/applications/${created.body.ticket_number}`)
+      .get(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`)
       .set("Cookie", cookie);
     expect(detail.status).toBe(200);
-    expect(detail.body.payload.nik).toBe("3507010203040506");
-    expect(detail.body.documents[0].filename).toBe("surat-lahir.pdf");
+    expect(recordOf(bodyOf(detail)["payload"])["nik"]).toBe("3507010203040506");
+    expect(firstRecord(bodyOf(detail)["documents"])["filename"]).toBe("surat-lahir.pdf");
     expect(detail.text).not.toContain("storage_key");
-    expect(detail.body.admin_context.username).toBe("admin-test");
+    expect(recordOf(bodyOf(detail)["admin_context"])["username"]).toBe("admin-test");
   });
 
   it("records the deciding admin and rejects stale transitions", async () => {
     const created = await createApplication("admin-dukcapil-2");
     const review = await request(server())
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Cookie", cookie)
       .set("Origin", ADMIN_ORIGIN)
       .send({ status: "under_review", reason: "Berkas sedang diperiksa" });
     expect(review.status).toBe(200);
-    const reviewEvent = review.body.events.find(
-      (event: { status: string }) => event.status === "under_review",
+    const reviewEvent = recordArrayOf(bodyOf(review)["events"]).find(
+      (event) => event["status"] === "under_review",
     );
-    expect(reviewEvent.actor_admin_id).toBeTruthy();
+    expect(requiredValue(reviewEvent)["actor_admin_id"]).toBeTruthy();
 
     const rejected = await request(server())
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Cookie", cookie)
       .set("Origin", ADMIN_ORIGIN)
       .send({ status: "rejected", reason: "Berkas belum lengkap" });
     expect(rejected.status).toBe(200);
-    expect(rejected.body.status).toBe("rejected");
+    expect(bodyOf(rejected)["status"]).toBe("rejected");
 
     const stale = await request(server())
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Cookie", cookie)
       .set("Origin", ADMIN_ORIGIN)
       .send({ status: "approved", reason: "Tidak boleh berubah" });
     expect(stale.status).toBe(409);
 
     const detail = await request(server())
-      .get(`/api/admin/applications/${created.body.ticket_number}`)
+      .get(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`)
       .set("Cookie", cookie);
-    const actorIds = detail.body.events
-      .filter((event: { status: string }) => event.status !== "submitted")
-      .map((event: { actor_admin_id: string }) => event.actor_admin_id);
+    const actorIds = recordArrayOf(bodyOf(detail)["events"])
+      .filter((event) => event["status"] !== "submitted")
+      .map((event) => event["actor_admin_id"]);
     expect(actorIds).toHaveLength(2);
     expect(actorIds.every(Boolean)).toBe(true);
-    const reasons = detail.body.events.map((event: { reason: string }) => event.reason);
+    const reasons = recordArrayOf(bodyOf(detail)["events"]).map((event) => event["reason"]);
     expect(reasons).toContain("Berkas sedang diperiksa");
     expect(reasons).toContain("Berkas belum lengkap");
   });
@@ -129,21 +138,21 @@ describe("Dukcapil admin API", () => {
   it("requires a reason and a trusted origin for decisions", async () => {
     const created = await createApplication("admin-dukcapil-3");
     const empty = await request(server())
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Cookie", cookie)
       .set("Origin", ADMIN_ORIGIN)
       .send({ status: "under_review", reason: "  " });
     expect(empty.status).toBe(422);
 
     const foreign = await request(server())
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Cookie", cookie)
       .set("Origin", "https://evil.example")
       .send({ status: "under_review", reason: "Berkas diperiksa" });
     expect(foreign.status).toBe(403);
 
     const missing = await request(server())
-      .post(`/api/admin/applications/${created.body.ticket_number}/decision`)
+      .post(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/decision`)
       .set("Cookie", cookie)
       .send({ status: "under_review", reason: "Berkas diperiksa" });
     expect(missing.status).toBe(403);
@@ -154,34 +163,43 @@ describe("Dukcapil admin API", () => {
     const created = await createApplication("admin-dukcapil-download", body);
 
     expect(
-      (await request(server()).get(`/api/admin/applications/${created.body.ticket_number}`)).status,
+      (
+        await request(server()).get(
+          `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`,
+        )
+      ).status,
     ).toBe(401);
 
     const detail = await request(server())
-      .get(`/api/admin/applications/${created.body.ticket_number}`)
+      .get(`/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}`)
       .set("Cookie", cookie);
-    const document = detail.body.documents.find(
-      (item: { filename: string }) => item.filename === "surat-lahir.pdf",
+    const document = recordArrayOf(bodyOf(detail)["documents"]).find(
+      (item) => item["filename"] === "surat-lahir.pdf",
     );
-    expect(document.document_id).toBeTruthy();
-    expect(document.data).toBeUndefined();
-    expect(document.storage_key).toBeUndefined();
+    const foundDocument = requiredValue(document);
+    expect(foundDocument["document_id"]).toBeTruthy();
+    expect(foundDocument["data"]).toBeUndefined();
+    expect(foundDocument["storage_key"]).toBeUndefined();
 
     const downloaded = await request(server())
       .get(
-        `/api/admin/applications/${created.body.ticket_number}/documents/${String(
-          document.document_id,
+        `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/documents/${String(
+          foundDocument["document_id"],
         )}`,
       )
       .set("Cookie", cookie);
     expect(downloaded.status).toBe(200);
     expect(downloaded.headers["content-type"]).toContain("application/pdf");
-    expect(downloaded.body).toEqual(rawByFilename["surat-lahir.pdf"]);
+    const downloadedBody: unknown = downloaded.body;
+    if (!Buffer.isBuffer(downloadedBody)) throw new Error("Unduhan bukan buffer");
+    expect(downloadedBody).toEqual(rawByFilename["surat-lahir.pdf"]);
 
     expect(
       (
         await request(server())
-          .get(`/api/admin/applications/${created.body.ticket_number}/documents/not-a-document`)
+          .get(
+            `/api/admin/applications/${textOf(bodyOf(created)["ticket_number"])}/documents/not-a-document`,
+          )
           .set("Cookie", cookie)
       ).status,
     ).toBe(404);

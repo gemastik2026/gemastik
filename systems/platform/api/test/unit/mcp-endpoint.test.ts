@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { McpEndpointError, prepareMcpEndpoint } from "../../src/mcp/mcp.endpoint";
 
-const noDns = async () => [];
+const noDns = () => Promise.resolve([]);
 
 describe("MCP endpoint policy", () => {
   it("rejects plain HTTP endpoints outside development reference mode", async () => {
@@ -39,7 +39,7 @@ describe("MCP endpoint policy", () => {
       prepareMcpEndpoint("https://mcp.example.com/mcp", {
         nodeEnv: "production",
         referenceAdapter: false,
-        dnsLookup: async () => [{ address: "10.0.0.5", family: 4 }],
+        dnsLookup: () => Promise.resolve([{ address: "10.0.0.5", family: 4 }]),
       }),
     ).rejects.toMatchObject({ code: "MCP_PRIVATE_ADDRESS" });
   });

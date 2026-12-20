@@ -10,11 +10,19 @@ import {
 function loaderFor(rows: unknown[]) {
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const dataSource = {
-    query: vi.fn(async (sql: string, params: unknown[] = []) => {
-      calls.push({ sql, params });
-      if (/from public\.skills\b/.test(sql)) throw new Error("LOCAL_SKILL_READ");
-      if (sql.includes("public.mcp_skills")) return rows;
-      return [];
+    query: vi.fn((sql: string, params: unknown[] = []) => {
+      try {
+        calls.push({ sql, params });
+        if (/from public\.skills\b/.test(sql)) throw new Error("LOCAL_SKILL_READ");
+        if (sql.includes("public.mcp_skills")) return Promise.resolve(rows);
+        return Promise.resolve([]);
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     }),
   };
   const loader = new SkillRuntimeLoader(dataSource as never, {} as never);

@@ -199,20 +199,20 @@ function runtime(overrides: Partial<FormRuntime> = {}): FormRuntime {
     submitStatus: "idle",
     submitMessage: null,
     receipt: null,
-    open: vi.fn(async () => undefined),
-    refresh: vi.fn(async () => undefined),
+    open: vi.fn(() => Promise.resolve(undefined)),
+    refresh: vi.fn(() => Promise.resolve(undefined)),
     reset: vi.fn(),
     setField: vi.fn(),
-    flush: vi.fn(async () => true),
-    retrySave: vi.fn(async () => undefined),
-    resolveConflict: vi.fn(async () => undefined),
-    uploadDocument: vi.fn(async () => undefined),
+    flush: vi.fn(() => Promise.resolve(true)),
+    retrySave: vi.fn(() => Promise.resolve(undefined)),
+    resolveConflict: vi.fn(() => Promise.resolve(undefined)),
+    uploadDocument: vi.fn(() => Promise.resolve(undefined)),
     cancelUpload: vi.fn(),
-    retryUpload: vi.fn(async () => undefined),
-    removeDocument: vi.fn(async () => undefined),
-    consentDocument: vi.fn(async () => false),
-    submit: vi.fn(async () => undefined),
-    nextDraft: vi.fn(async () => undefined),
+    retryUpload: vi.fn(() => Promise.resolve(undefined)),
+    removeDocument: vi.fn(() => Promise.resolve(undefined)),
+    consentDocument: vi.fn(() => Promise.resolve(false)),
+    submit: vi.fn(() => Promise.resolve(undefined)),
+    nextDraft: vi.fn(() => Promise.resolve(undefined)),
     dismissReceipt: vi.fn(),
     ...overrides,
   };
@@ -226,7 +226,7 @@ function renderPanel(input: {
     <FormPanel
       form={runtime(input.form)}
       conversationId="00000000-0000-4000-8000-000000000102"
-      onSaveAppField={input.onSaveAppField ?? vi.fn(async () => true)}
+      onSaveAppField={input.onSaveAppField ?? vi.fn(() => Promise.resolve(true))}
       onAppContext={vi.fn()}
       onShowChat={vi.fn()}
     />,
@@ -248,7 +248,7 @@ describe("interactive service form", () => {
         attachments={[]}
         onClose={vi.fn()}
         onSend={vi.fn()}
-        onSaveAppField={vi.fn(async () => true)}
+        onSaveAppField={vi.fn(() => Promise.resolve(true))}
         onAppContext={vi.fn()}
         onClearFormFocus={vi.fn()}
       />,
@@ -288,7 +288,7 @@ describe("interactive service form", () => {
         attachments={[]}
         onClose={vi.fn()}
         onSend={vi.fn()}
-        onSaveAppField={vi.fn(async () => true)}
+        onSaveAppField={vi.fn(() => Promise.resolve(true))}
         onAppContext={vi.fn()}
         onClearFormFocus={vi.fn()}
       />,
@@ -321,7 +321,7 @@ describe("interactive service form", () => {
 
   it("shows a field-level conflict with explicit choices", async () => {
     const user = userEvent.setup();
-    const resolveConflict = vi.fn(async () => undefined);
+    const resolveConflict = vi.fn(() => Promise.resolve(undefined));
     renderPanel({
       form: {
         conflict: {
@@ -339,7 +339,7 @@ describe("interactive service form", () => {
 
   it("offers one Kirim button and waits for the app before submitting", async () => {
     const user = userEvent.setup();
-    const submit = vi.fn(async () => undefined);
+    const submit = vi.fn(() => Promise.resolve(undefined));
     renderPanel({ form: { submit } });
     await user.click(screen.getByRole("button", { name: "Kirim" }));
     expect(submit).not.toHaveBeenCalled();
@@ -348,13 +348,13 @@ describe("interactive service form", () => {
 
   it("shows an accessible receipt, copies the exact ticket, and keeps the dialog open", async () => {
     const user = userEvent.setup();
-    const writeText = vi.fn(async () => undefined);
+    const writeText = vi.fn(() => Promise.resolve(undefined));
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText },
     });
     const dismissReceipt = vi.fn();
-    const nextDraft = vi.fn(async () => undefined);
+    const nextDraft = vi.fn(() => Promise.resolve(undefined));
     renderPanel({
       form: {
         receipt: { ticketNumber: "035/PPID/XII/2026" },
@@ -377,7 +377,7 @@ describe("interactive service form", () => {
     const user = userEvent.setup();
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
-      value: { writeText: vi.fn(async () => Promise.reject(new Error("denied"))) },
+      value: { writeText: vi.fn(() => Promise.resolve(Promise.reject(new Error("denied")))) },
     });
     renderPanel({ form: { receipt: { ticketNumber: "036/PPID/XII/2026" } } });
     await user.click(screen.getByRole("button", { name: "Salin nomor tiket" }));

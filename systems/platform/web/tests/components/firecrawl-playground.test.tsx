@@ -68,7 +68,7 @@ function stubFetch(implementation: (url: string, init?: RequestInit) => Promise<
 }
 
 function okResponse(body: unknown): Response {
-  return { ok: true, status: 201, json: async () => body } as unknown as Response;
+  return { ok: true, status: 201, json: () => Promise.resolve(body) } as unknown as Response;
 }
 
 describe("FirecrawlPlayground forms and composition", () => {
@@ -288,10 +288,11 @@ describe("FirecrawlPlayground forms and composition", () => {
       Promise.resolve({
         ok: false,
         status: 400,
-        json: async () => ({
-          error: "WEB_SCRAPE_URL_POLICY",
-          errors: [{ field: "sourceUrl", message: "Only public HTTP(S) URLs are allowed." }],
-        }),
+        json: () =>
+          Promise.resolve({
+            error: "WEB_SCRAPE_URL_POLICY",
+            errors: [{ field: "sourceUrl", message: "Only public HTTP(S) URLs are allowed." }],
+          }),
       }),
     );
     render(<FirecrawlPlayground institutionSlug="ppid" />);
@@ -321,9 +322,17 @@ describe("useScrapeJobPolling", () => {
   it("polls the same-origin job detail endpoint", async () => {
     vi.useFakeTimers();
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
-    stubFetch(async (url: string) => {
-      expect(url).toBe("/api/workspaces/ppid/scrape-jobs/job-1");
-      return { ok: true, json: async () => fetchJob() };
+    stubFetch((url: string) => {
+      try {
+        expect(url).toBe("/api/workspaces/ppid/scrape-jobs/job-1");
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) });
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
     renderHook(() =>
       useScrapeJobPolling({
@@ -347,10 +356,10 @@ describe("useScrapeJobPolling", () => {
       makeJob({ state: "scraping", updatedAt: "t1" }),
       makeJob({ state: "scraping", updatedAt: "t1" }),
     ];
-    const fetchJob = vi.fn(
-      async () => jobs.shift() ?? makeJob({ state: "scraping", updatedAt: "t1" }),
+    const fetchJob = vi.fn(() =>
+      Promise.resolve(jobs.shift() ?? makeJob({ state: "scraping", updatedAt: "t1" })),
     );
-    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }));
+    stubFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) }));
     renderHook(() =>
       useScrapeJobPolling({
         institutionSlug: "ppid",
@@ -409,7 +418,7 @@ describe("useScrapeJobPolling", () => {
     vi.useFakeTimers();
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "scraping", updatedAt: "t1" }));
-    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }));
+    stubFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) }));
     renderHook(() =>
       useScrapeJobPolling({
         institutionSlug: "ppid",
@@ -432,7 +441,7 @@ describe("useScrapeJobPolling", () => {
   it("stops polling when the job reaches a terminal state", async () => {
     vi.useFakeTimers();
     const fetchJob = vi.fn().mockResolvedValue(makeJob({ state: "needs_review", updatedAt: "t2" }));
-    stubFetch(async () => ({ ok: true, json: async () => fetchJob() }));
+    stubFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve(fetchJob()) }));
     renderHook(() =>
       useScrapeJobPolling({
         institutionSlug: "ppid",
@@ -466,7 +475,7 @@ describe("useScrapeJobPolling", () => {
             resolveFirst = resolve;
           });
         }
-        return Promise.resolve({ ok: true, json: async () => nextPolled });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(nextPolled) });
       }),
     );
     const { result, rerender } = renderHook(
@@ -489,7 +498,7 @@ describe("useScrapeJobPolling", () => {
     expect(requiredValue(signals[0]).aborted).toBe(true);
     expect(result.current.data?.updatedAt).toBe("b1");
     await act(async () => {
-      resolveFirst?.({ ok: true, json: async () => firstJob });
+      resolveFirst?.({ ok: true, json: () => Promise.resolve(firstJob) });
       await Promise.resolve();
     });
     expect(result.current.data?.id).toBe("job-b");
@@ -522,7 +531,7 @@ describe("useScrapeJobPolling", () => {
     unmount();
     expect(requiredValue(signals[0]).aborted).toBe(true);
     await act(async () => {
-      resolvePending?.({ ok: true, json: async () => makeJob({ state: "completed" }) });
+      resolvePending?.({ ok: true, json: () => Promise.resolve(makeJob({ state: "completed" })) });
       await Promise.resolve();
       await vi.advanceTimersByTimeAsync(20_000);
     });

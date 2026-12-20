@@ -44,7 +44,7 @@ const operation: AgentOperationRow = {
 };
 
 function createService() {
-  const query = vi.fn(async () => []);
+  const query = vi.fn(() => Promise.resolve([]));
   const service = new PpidOperationsService(
     { query } as never,
     {} as never,
@@ -114,23 +114,25 @@ describe("PpidOperationsService", () => {
 
   it("sends one idempotency key and reports the confirmed ticket number", async () => {
     const { service } = createService();
-    const call = vi.fn(async () => ({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            success: true,
-            data: { status: "submitted", ticket_number: "PPID-001" },
-          }),
-        },
-      ],
-    }));
+    const call = vi.fn(() =>
+      Promise.resolve({
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              success: true,
+              data: { status: "submitted", ticket_number: "PPID-001" },
+            }),
+          },
+        ],
+      }),
+    );
 
     const result = await service.dispatch({
       operation,
       connection,
       call,
-      reconcile: vi.fn(async () => ({})),
+      reconcile: vi.fn(() => Promise.resolve({})),
     });
 
     expect(result).toMatchObject({ status: "submitted", ticketNumber: "PPID-001" });
@@ -144,21 +146,31 @@ describe("PpidOperationsService", () => {
 
   it("reconciles with the same key when the create response is lost", async () => {
     const { service } = createService();
-    const call = vi.fn(async () => {
-      throw new Error("socket closed");
+    const call = vi.fn(() => {
+      try {
+        throw new Error("socket closed");
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
-    const reconcile = vi.fn(async () => ({
-      success: true,
-      data: {
-        items: [
-          {
-            record_type: "information_request",
-            ticket_number: "PPID-002",
-            status: "submitted",
-          },
-        ],
-      },
-    }));
+    const reconcile = vi.fn(() =>
+      Promise.resolve({
+        success: true,
+        data: {
+          items: [
+            {
+              record_type: "information_request",
+              ticket_number: "PPID-002",
+              status: "submitted",
+            },
+          ],
+        },
+      }),
+    );
 
     const result = await service.dispatch({
       operation,
@@ -177,8 +189,8 @@ describe("PpidOperationsService", () => {
     const result = await service.dispatch({
       operation,
       connection,
-      call: vi.fn(async () => ({})),
-      reconcile: vi.fn(async () => ({})),
+      call: vi.fn(() => Promise.resolve({})),
+      reconcile: vi.fn(() => Promise.resolve({})),
     });
 
     expect(result.status).toBe("unknown");
@@ -187,12 +199,14 @@ describe("PpidOperationsService", () => {
 
   it("maps a nested payload and chat documents for cross-institution tools", async () => {
     const { service } = createService();
-    const call = vi.fn(async () => ({
-      structuredContent: {
-        success: true,
-        data: { status: "submitted", ticket_number: "DUK-001" },
-      },
-    }));
+    const call = vi.fn(() =>
+      Promise.resolve({
+        structuredContent: {
+          success: true,
+          data: { status: "submitted", ticket_number: "DUK-001" },
+        },
+      }),
+    );
 
     const result = await service.dispatch({
       operation: {
@@ -202,7 +216,7 @@ describe("PpidOperationsService", () => {
       },
       connection,
       call,
-      reconcile: vi.fn(async () => ({})),
+      reconcile: vi.fn(() => Promise.resolve({})),
       draftShape: "payload_documents",
     });
 

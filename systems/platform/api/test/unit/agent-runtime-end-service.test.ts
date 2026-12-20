@@ -131,7 +131,7 @@ describe("agent runtime end_service", () => {
     const events: Array<Record<string, unknown>> = [];
     const sink = {
       emit: (event: Record<string, unknown>) => events.push(event),
-      flush: vi.fn(async () => undefined),
+      flush: vi.fn(() => Promise.resolve(undefined)),
     };
     const built = internals.buildAgent({
       agent: {

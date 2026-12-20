@@ -10,14 +10,22 @@ describe("createPpidMcpRuntime", () => {
 
   function createRuntime(overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {}) {
     return createPpidMcpRuntime({
-      createServer: async () => {
-        const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
-        server.registerTool("greet", { description: "A greeting tool" }, () => ({
-          content: [{ type: "text" as const, text: "hello" }],
-        }));
-        return server;
+      createServer: () => {
+        try {
+          const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
+          server.registerTool("greet", { description: "A greeting tool" }, () => ({
+            content: [{ type: "text" as const, text: "hello" }],
+          }));
+          return Promise.resolve(server);
+        } catch (__error) {
+          return Promise.reject(
+            __error instanceof Error
+              ? __error
+              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+          );
+        }
       },
-      readiness: async () => true,
+      readiness: () => Promise.resolve(true),
       accessTokens: [token],
       rateLimitPerMinute: 1000,
       allowedOrigins: [],
@@ -42,7 +50,7 @@ describe("createPpidMcpRuntime", () => {
   });
 
   it("serves readyz when upstream is ready", async () => {
-    const runtime = createRuntime({ readiness: async () => true });
+    const runtime = createRuntime({ readiness: () => Promise.resolve(true) });
     const server = await runtime.listen(0);
     const port = (server.address() as AddressInfo).port;
 
@@ -57,7 +65,7 @@ describe("createPpidMcpRuntime", () => {
   });
 
   it("serves readyz 503 when upstream is unavailable", async () => {
-    const runtime = createRuntime({ readiness: async () => false });
+    const runtime = createRuntime({ readiness: () => Promise.resolve(false) });
     const server = await runtime.listen(0);
     const port = (server.address() as AddressInfo).port;
 
@@ -72,7 +80,7 @@ describe("createPpidMcpRuntime", () => {
   });
 
   it("keeps liveness healthy while readiness reports upstream unavailable", async () => {
-    const runtime = createRuntime({ readiness: async () => false });
+    const runtime = createRuntime({ readiness: () => Promise.resolve(false) });
     const server = await runtime.listen(0);
     const port = (server.address() as AddressInfo).port;
 
