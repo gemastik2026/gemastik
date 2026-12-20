@@ -34,7 +34,7 @@ export function readAccessToken(secret: string, token: string): string | null {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
     if (typeof payload !== "object") return null;
-    const subject = (payload as { sub?: unknown | undefined }).sub;
+    const subject = (payload as { sub?: unknown }).sub;
     return typeof subject === "string" && subject ? subject : null;
   } catch {
     return null;

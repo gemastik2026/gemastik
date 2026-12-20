@@ -49,7 +49,7 @@ function safeDraftState(view: Record<string, unknown>): Record<string, unknown> 
 function textSummary(view: Record<string, unknown>): string {
   const definition =
     view["definition"] && typeof view["definition"] === "object"
-      ? (view["definition"] as { serviceName?: unknown | undefined })
+      ? (view["definition"] as { serviceName?: unknown })
       : undefined;
   const serviceName =
     typeof definition?.serviceName === "string" ? definition.serviceName : "layanan";
@@ -69,8 +69,7 @@ export function createFormMcpServer(input: {
 }): McpServer {
   const { drafts, conversationId, draftId, bindingHash, initial } = input;
   const resourceUri =
-    typeof (initial["definition"] as { uiResource?: unknown | undefined } | undefined)
-      ?.uiResource === "string"
+    typeof (initial["definition"] as { uiResource?: unknown } | undefined)?.uiResource === "string"
       ? (initial["definition"] as { uiResource: string }).uiResource
       : null;
   const server = new McpServer(

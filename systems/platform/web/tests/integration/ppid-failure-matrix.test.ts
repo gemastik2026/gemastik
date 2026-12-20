@@ -58,7 +58,7 @@ async function invalidIdentifier() {
     const rawResult = result as {
       content?: Array<{ text?: string | undefined }> | undefined;
       isError?: boolean | undefined;
-      structuredContent?: unknown | undefined;
+      structuredContent?: unknown;
     };
     if (rawResult.isError && rawResult.structuredContent === undefined) {
       const message = rawResult.content?.[0]?.text ?? "MCP request rejected";

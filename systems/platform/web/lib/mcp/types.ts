@@ -22,7 +22,7 @@ export type McpDiscoveredTool = {
 };
 export type McpCallResult = {
   status: "success" | "error" | "unknown";
-  result?: unknown | undefined;
+  result?: unknown;
   error?: string | undefined;
 
   validationFeedback?: string | undefined;
@@ -135,7 +135,7 @@ export type DispatchResult =
       status: "success";
       mode: TransferMode;
       deliveryId?: string | undefined;
-      toolResult?: unknown | undefined;
+      toolResult?: unknown;
     }
   | { status: "failed"; code: string; message?: string | undefined }
   | { status: "unknown"; verificationHint?: string | undefined };

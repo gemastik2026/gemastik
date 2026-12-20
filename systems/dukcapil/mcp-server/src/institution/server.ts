@@ -187,10 +187,10 @@ function envelope(data: unknown, isError = false) {
 function errorEnvelope(error: unknown) {
   const candidate = error as
     | {
-        code?: unknown | undefined;
-        message?: unknown | undefined;
-        retryable?: unknown | undefined;
-        details?: unknown | undefined;
+        code?: unknown;
+        message?: unknown;
+        retryable?: unknown;
+        details?: unknown;
       }
     | null
     | undefined;

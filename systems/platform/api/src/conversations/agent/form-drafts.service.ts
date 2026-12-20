@@ -218,7 +218,7 @@ function stableStringify(value: unknown): string {
 
 function pgErrorCode(error: unknown): string | null {
   if (!error || typeof error !== "object") return null;
-  const message = (error as { message?: unknown | undefined }).message;
+  const message = (error as { message?: unknown }).message;
   if (typeof message !== "string") return null;
   const codes = [
     "FORM_DRAFT_INPUT_INVALID",
