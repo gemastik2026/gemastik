@@ -72,7 +72,7 @@ export class LegacyDpmptspCompatibility1700000000002 implements MigrationInterfa
       )) as Array<{ id: string; payload_json: string }>;
       for (const row of rows) {
         try {
-          const payload = JSON.parse(row.payload_json) as { nik?: unknown | undefined };
+          const payload = JSON.parse(row.payload_json) as { nik?: unknown };
           const candidate = typeof payload.nik === "string" ? payload.nik.trim() : "";
           if (!/^\d{16}$/.test(candidate)) continue;
           await queryRunner.query('UPDATE "dpmptsp_applications" SET "nik" = ? WHERE "id" = ?', [

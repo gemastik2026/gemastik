@@ -12,8 +12,7 @@ function errorCode(body: unknown): string {
 }
 
 export type FormResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; status: number; code: string; details?: unknown | undefined };
+  { ok: true; data: T } | { ok: false; status: number; code: string; details?: unknown };
 
 export async function openForm(conversationId: string): Promise<FormResult<FormDraftView>> {
   const res = await fetch(`/api/gov-agent/conversations/${conversationId}/drafts`, {
@@ -26,10 +25,7 @@ export async function openForm(conversationId: string): Promise<FormResult<FormD
       ok: false,
       status: res.status,
       code: errorCode(body),
-      details:
-        body && typeof body === "object"
-          ? (body as { details?: unknown | undefined }).details
-          : null,
+      details: body && typeof body === "object" ? (body as { details?: unknown }).details : null,
     };
   }
   return { ok: true, data: body as FormDraftView };
@@ -78,10 +74,7 @@ export async function patchForm(input: {
       ok: false,
       status: res.status,
       code: errorCode(body),
-      details:
-        body && typeof body === "object"
-          ? (body as { details?: unknown | undefined }).details
-          : null,
+      details: body && typeof body === "object" ? (body as { details?: unknown }).details : null,
     };
   }
   return { ok: true, data: body as FormDraftView };

@@ -108,7 +108,7 @@ function decodeJobCursor(value: string | undefined) {
 type CreateBody = {
   operation?: string | undefined;
   sourceUrl?: string | undefined;
-  options?: unknown | undefined;
+  options?: unknown;
 };
 
 function checksum(value: unknown): string {
@@ -657,9 +657,9 @@ export class ScrapingService {
   ): Promise<{ checksum: string; markdown: string }> {
     const payload = typeof body === "object" && body !== null ? body : {};
     const record = payload as {
-      markdown?: unknown | undefined;
-      expectedChecksum?: unknown | undefined;
-      checksum?: unknown | undefined;
+      markdown?: unknown;
+      expectedChecksum?: unknown;
+      checksum?: unknown;
     };
     const markdown = record.markdown;
     const expectedChecksum = record.expectedChecksum ?? record.checksum;
