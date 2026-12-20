@@ -35,6 +35,13 @@ function makeJob(overrides: Partial<ScrapeJobDetailView> = {}): ScrapeJobDetailV
     allowedActions: ["cancel"],
     failure: null,
     optionsPurgedAt: null,
+    owner: {
+      ownerScope: "platform",
+      institutionId: null,
+      institutionSlug: null,
+      institutionName: null,
+      institutionStatus: null,
+    },
     createdAt: "2026-08-01T00:00:00Z",
     updatedAt: "2026-08-01T00:00:00Z",
     attempts: [],
