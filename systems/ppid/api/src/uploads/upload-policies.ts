@@ -47,9 +47,9 @@ export const KTP_POLICY: UploadPolicy = {
 export const TOR_POLICY: UploadPolicy = {
   extensions: new Set([".pdf", ".doc", ".docx"]),
   mimeByExtension: {
-    ".pdf": OFFICE_MIME[".pdf"],
-    ".doc": OFFICE_MIME[".doc"],
-    ".docx": OFFICE_MIME[".docx"],
+    ".pdf": requiredValue(OFFICE_MIME[".pdf"]),
+    ".doc": requiredValue(OFFICE_MIME[".doc"]),
+    ".docx": requiredValue(OFFICE_MIME[".docx"]),
   },
   maxBytes: 10 * 1024 * 1024,
 };
@@ -61,9 +61,9 @@ export const RESULT_POLICY: UploadPolicy = {
 };
 
 const OBJECTION_MIME: Readonly<Record<string, ReadonlySet<string>>> = {
-  ".pdf": OFFICE_MIME[".pdf"],
-  ".doc": OFFICE_MIME[".doc"],
-  ".docx": OFFICE_MIME[".docx"],
+  ".pdf": requiredValue(OFFICE_MIME[".pdf"]),
+  ".doc": requiredValue(OFFICE_MIME[".doc"]),
+  ".docx": requiredValue(OFFICE_MIME[".docx"]),
   ".jpg": new Set(["image/jpeg"]),
   ".jpeg": new Set(["image/jpeg"]),
   ".png": new Set(["image/png"]),
@@ -163,4 +163,9 @@ export function validateUpload(
     content: upload.buffer,
     size: upload.buffer.length,
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

@@ -47,7 +47,12 @@ describe("legacy web scraping routes", () => {
     await RunDetailPage({ params: Promise.resolve({ institutionSlug: "acme", runId: "run-1" }) });
 
     expect(mocks.requireInstitutionAdmin.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.redirect.mock.invocationCallOrder[0],
+      requiredValue(mocks.redirect.mock.invocationCallOrder[0]),
     );
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

@@ -80,7 +80,7 @@ describe("pinned Firecrawl v2 adapter", () => {
       `${BASE_URL}/v2/scrape`,
       expect.objectContaining({ redirect: "error" }),
     );
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+    expect(JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body))).toEqual({
       url: scrapeInput.url,
       formats: ["markdown", "html"],
       onlyMainContent: true,
@@ -122,7 +122,7 @@ describe("pinned Firecrawl v2 adapter", () => {
 
     const document = await client.scrape(allFormatsInput, AbortSignal.timeout(1000));
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const body = JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body));
     expect(body.formats).toEqual([
       "markdown",
       "html",
@@ -166,7 +166,7 @@ describe("pinned Firecrawl v2 adapter", () => {
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await client.scrape(scrapeInput, AbortSignal.timeout(1000));
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const body = JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body));
     expect(body).not.toHaveProperty("parsers");
   });
 
@@ -244,8 +244,8 @@ describe("pinned Firecrawl v2 adapter", () => {
       { ...scrapeInput, url: "https://other.example/path?x=1" },
       AbortSignal.timeout(1000),
     );
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/v2/scrape`);
+    const body = JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body));
+    expect(requiredValue(fetchMock.mock.calls[0])[0]).toBe(`${BASE_URL}/v2/scrape`);
     expect(body.headers).toEqual({ "User-Agent": "GemastikPublicKnowledgeBot/1.0" });
     expect(JSON.stringify(body)).not.toContain("robotsUserAgent");
   });
@@ -261,8 +261,8 @@ describe("pinned Firecrawl v2 adapter", () => {
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await client.startCrawl(crawlInput, AbortSignal.timeout(1000));
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/v2/crawl`);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+    expect(requiredValue(fetchMock.mock.calls[0])[0]).toBe(`${BASE_URL}/v2/crawl`);
+    expect(JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body))).toEqual({
       url: crawlInput.url,
       includePaths: ["/public*"],
       excludePaths: ["/admin*"],
@@ -293,7 +293,7 @@ describe("pinned Firecrawl v2 adapter", () => {
       AbortSignal.timeout(1000),
     );
     expect(withSubdomains).toEqual({ jobId: "fc-job-1" });
-    const secondBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const secondBody = JSON.parse(String(requiredValue(fetchMock.mock.calls[1])[1]?.body));
     expect(secondBody.allowSubdomains).toBe(true);
     expect(JSON.stringify(secondBody)).not.toContain("robotsUserAgent");
   });
@@ -306,8 +306,8 @@ describe("pinned Firecrawl v2 adapter", () => {
 
     const discoveries = await client.map(mapInput, AbortSignal.timeout(1000));
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/v2/map`);
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(requiredValue(fetchMock.mock.calls[0])[0]).toBe(`${BASE_URL}/v2/map`);
+    const body = JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body));
     expect(body).toEqual({
       url: mapInput.url,
       search: "layanan",
@@ -347,7 +347,7 @@ describe("pinned Firecrawl v2 adapter", () => {
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await client.map({ ...mapInput, search: "" }, AbortSignal.timeout(1000));
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const body = JSON.parse(String(requiredValue(fetchMock.mock.calls[0])[1]?.body));
     expect(body).not.toHaveProperty("search");
   });
 
@@ -431,8 +431,8 @@ describe("pinned Firecrawl v2 adapter", () => {
     expect(page.status).toBe("scraping");
     expect(page.nextCursor).toBe(`${BASE_URL}/v2/crawl/fc-crawl-2?skip=1`);
     expect(page.documents).toHaveLength(1);
-    expect(page.documents[0].finalUrl).toBe("https://example.go.id");
-    expect(page.documents[0].links).toEqual(["https://example.go.id/layanan"]);
+    expect(requiredValue(page.documents[0]).finalUrl).toBe("https://example.go.id");
+    expect(requiredValue(page.documents[0]).links).toEqual(["https://example.go.id/layanan"]);
     expect(page.failures).toEqual([]);
     expect(page.total).toBe(2);
     expect(page.completed).toBe(1);
@@ -602,3 +602,8 @@ describe("pinned Firecrawl v2 adapter", () => {
     });
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

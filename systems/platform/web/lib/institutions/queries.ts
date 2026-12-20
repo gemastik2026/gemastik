@@ -110,7 +110,10 @@ export async function queryInstitutions(
       items,
       nextCursor:
         hasMore && items.length > 0
-          ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
+          ? encodeCursor(
+              requiredValue(items[items.length - 1]).name,
+              requiredValue(items[items.length - 1]).id,
+            )
           : null,
       previousCursor: query.cursor,
       totalCount: rows.length,
@@ -151,7 +154,10 @@ export async function queryInstitutions(
       items,
       nextCursor:
         hasMore && items.length > 0
-          ? encodeCursor(items[items.length - 1].name, items[items.length - 1].id)
+          ? encodeCursor(
+              requiredValue(items[items.length - 1]).name,
+              requiredValue(items[items.length - 1]).id,
+            )
           : null,
       previousCursor: null,
       totalCount: rows.length,
@@ -169,4 +175,9 @@ export async function queryInstitutions(
     totalItems: page.totalItems,
     totalPages: page.totalPages,
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

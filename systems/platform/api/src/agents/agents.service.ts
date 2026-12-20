@@ -45,8 +45,8 @@ export class AgentsService {
     return {
       agent,
       counts: {
-        skills: Number(counts.skills),
-        mcpConnections: Number(counts.mcp_connections),
+        skills: Number(requiredValue(counts).skills),
+        mcpConnections: Number(requiredValue(counts).mcp_connections),
       },
     };
   }
@@ -91,4 +91,9 @@ export class AgentsService {
     });
     return { agent: await this.getAgent(input.institutionId), result };
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

@@ -117,7 +117,7 @@ describe("LightRagParseClient", () => {
       new Uint8Array([1, 2, 3]),
       "my-idem-key",
     );
-    const headers = fetcher.mock.calls[0][1].headers;
+    const headers = requiredValue(fetcher.mock.calls[0])[1].headers;
     expect(headers["Idempotency-Key"]).toBe("my-idem-key");
   });
 
@@ -150,11 +150,11 @@ describe("LightRagParseClient", () => {
     await client.createParseJob("w".repeat(64), metadata, bytes, "idem-1");
 
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(Array.from(fetcher.mock.calls[0][1].body as Uint8Array)).toEqual(
-      Array.from(fetcher.mock.calls[1][1].body as Uint8Array),
+    expect(Array.from(requiredValue(fetcher.mock.calls[0])[1].body as Uint8Array)).toEqual(
+      Array.from(requiredValue(fetcher.mock.calls[1])[1].body as Uint8Array),
     );
-    expect(fetcher.mock.calls[0][1].headers["content-type"]).toBe(
-      fetcher.mock.calls[1][1].headers["content-type"],
+    expect(requiredValue(fetcher.mock.calls[0])[1].headers["content-type"]).toBe(
+      requiredValue(fetcher.mock.calls[1])[1].headers["content-type"],
     );
   });
 
@@ -189,3 +189,8 @@ describe("LightRagParseClient", () => {
     expect(result.artifacts.markdown).toBe("markdown");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

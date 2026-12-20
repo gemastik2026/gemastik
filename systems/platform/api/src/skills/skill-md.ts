@@ -38,7 +38,7 @@ export function normalizeSkillName(value: string) {
 export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
   const match = FRONTMATTER.exec(markdown.replace(/^\uFEFF/, ""));
   if (!match) throw new Error("SKILL.md wajib memiliki YAML frontmatter.");
-  const document = parseDocument(match[1], { uniqueKeys: true });
+  const document = parseDocument(requiredValue_(match[1]), { uniqueKeys: true });
   if (document.errors.length) throw new Error("Frontmatter SKILL.md tidak valid.");
   const value: unknown = document.toJS();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -47,7 +47,7 @@ export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
   const frontmatter = value as Record<string, unknown>;
   const name = skillNameSchema.parse(frontmatter["name"]);
   const description = skillDescriptionSchema.parse(frontmatter["description"]);
-  const body = match[2].replace(/\s+$/, "");
+  const body = requiredValue(match[2]).replace(/\s+$/, "");
   skillInstructionsSchema.parse(body);
   return {
     frontmatter: { ...frontmatter, name, description },
@@ -63,10 +63,10 @@ function recoverSafeScalarFrontmatter(source: string) {
     const value = match[4];
 
     if (
-      !value.includes(":") ||
-      /^["']/.test(value) ||
-      /^[\[\]{}|>-]/.test(value) ||
-      /\s+#/.test(value)
+      !requiredValue(value).includes(":") ||
+      /^["']/.test(requiredValue_(value)) ||
+      /^[\[\]{}|>-]/.test(requiredValue_(value)) ||
+      /\s+#/.test(requiredValue_(value))
     )
       return line;
     recovered = true;
@@ -88,10 +88,10 @@ export function parseCompatibleSkillMarkdown(
   if (!match) throw new Error("SKILL.md wajib memiliki YAML frontmatter.");
 
   let frontmatterSource = match[1];
-  let document = parseDocument(frontmatterSource, { uniqueKeys: true });
+  let document = parseDocument(requiredValue_(frontmatterSource), { uniqueKeys: true });
   const warnings: SkillCompatibilityDiagnostic[] = [];
   if (document.errors.length > 0) {
-    const recovered = recoverSafeScalarFrontmatter(frontmatterSource);
+    const recovered = recoverSafeScalarFrontmatter(requiredValue_(frontmatterSource));
     if (!recovered.recovered) throw new Error("Frontmatter SKILL.md tidak valid.");
     frontmatterSource = recovered.source;
     document = parseDocument(frontmatterSource, { uniqueKeys: true });
@@ -111,7 +111,7 @@ export function parseCompatibleSkillMarkdown(
   const frontmatter = value as Record<string, unknown>;
   const rawName = compatibilityNameSchema.parse(frontmatter["name"]);
   const description = skillDescriptionSchema.parse(frontmatter["description"]);
-  const body = match[2].replace(/\s+$/, "");
+  const body = requiredValue(match[2]).replace(/\s+$/, "");
   skillInstructionsSchema.parse(body);
 
   for (const key of ["license", "compatibility", "allowed-tools"] as const) {
@@ -244,4 +244,14 @@ export function createManualOpenAiYaml(initialName: string) {
     },
     { lineWidth: 0 },
   );
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

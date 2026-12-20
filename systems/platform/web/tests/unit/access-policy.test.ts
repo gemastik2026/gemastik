@@ -60,7 +60,7 @@ describe("operationAccessPolicySchema", () => {
       .safeParse(policies);
     expect(result.success).toBe(false);
     expect(result.error?.issues ?? []).toHaveLength(1);
-    expect(result.error?.issues[0].message).toMatch(/duplicate/i);
+    expect(requiredValue(result.error?.issues[0]).message).toMatch(/duplicate/i);
   });
 
   it("rejects a sensitive field in publicProjection for public mode", () => {
@@ -106,7 +106,7 @@ describe("operationAccessPolicySchema", () => {
     };
     const result = operationAccessPolicySchema.safeParse(policy);
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0].message).toMatch(/adapter_explicit/i);
+    expect(requiredValue(result.error?.issues[0]).message).toMatch(/adapter_explicit/i);
   });
 
   it("rejects adapter_explicit documentVisibility without adapterPolicyRef", () => {
@@ -196,3 +196,8 @@ describe("authorizeInstitutionAdmin", () => {
     expect(membership.role).toBe("institution_admin");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

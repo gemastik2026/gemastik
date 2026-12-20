@@ -163,7 +163,7 @@ describe("govAgentReducer service offer card transitions", () => {
         version: 2,
         prompt: null,
         messages: [
-          baseState.conversation.messages[0],
+          requiredValue(baseState.conversation.messages[0]),
           {
             kind: "service_offer",
             id: offerId,
@@ -236,3 +236,8 @@ describe("govAgentReducer citation transitions", () => {
     });
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

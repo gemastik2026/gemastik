@@ -349,7 +349,7 @@ describe("federated knowledge retrieval", () => {
     expect(result.citations).toHaveLength(2);
     expect(result.diagnostics.retrievalCalls).toBe(2);
     expect(released).toHaveLength(2);
-    expect(result.diagnostics.needs[0].status).toBe("answered");
+    expect(requiredValue(result.diagnostics.needs[0]).status).toBe("answered");
   });
 
   it.each([false, true])(
@@ -373,7 +373,8 @@ describe("federated knowledge retrieval", () => {
           };
         }
         if (request.workspaceKey === workspaceKey(PLATFORM)) {
-          response.chunks[0].text = "Buka menu Brankas. Pilih Kenari, lalu tekan Unduh.";
+          requiredValue(response.chunks[0]).text =
+            "Buka menu Brankas. Pilih Kenari, lalu tekan Unduh.";
         }
         return response;
       });
@@ -556,9 +557,9 @@ describe("federated knowledge retrieval", () => {
       signal: new AbortController().signal,
       ...collect(),
     });
-    const context = client.synthesize.mock.calls[0][0].request.evidence;
+    const context = requiredValue(client.synthesize.mock.calls[0])[0].request.evidence;
     expect(context).toHaveLength(1);
-    expect(context[0].text.length).toBeLessThanOrEqual(200);
+    expect(requiredValue(context[0]).text.length).toBeLessThanOrEqual(200);
     expect(result.diagnostics.stopReason).toBe("context_budget");
   });
 
@@ -721,7 +722,7 @@ describe("federated knowledge retrieval", () => {
           "Berkas izin reklame reguler mencakup desain reklame dan foto lokasi. Panduan ini untuk jalur reguler.",
       },
     });
-    const { retrieval } = service({ client, authorized: [descriptors[1]] });
+    const { retrieval } = service({ client, authorized: [requiredValue_(descriptors[1])] });
     const sink = collect();
 
     const result = await retrieval.answer({
@@ -1053,3 +1054,13 @@ describe("federated knowledge retrieval", () => {
     expect(released).toHaveLength(1);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

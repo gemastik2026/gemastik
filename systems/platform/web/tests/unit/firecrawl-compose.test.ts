@@ -38,14 +38,18 @@ describe("self-hosted Firecrawl deployment", () => {
     expect(compose.networks?.["firecrawl-backend"]).toBeUndefined();
     expect(compose.networks?.["firecrawl-egress"]).toBeUndefined();
     expect(compose.volumes?.["firecrawl_postgres"]).toBeUndefined();
-    expect(compose.services["platform-web"].environment!["FIRECRAWL_BASE_URL"]).toBe(
-      "${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}",
-    );
-    expect(compose.services["platform-scraping-worker"].environment!["FIRECRAWL_BASE_URL"]).toBe(
+    expect(requiredValue(compose.services["platform-web"]).environment!["FIRECRAWL_BASE_URL"]).toBe(
       "${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}",
     );
     expect(
-      compose.services["platform-knowledge-worker"].environment!["FIRECRAWL_BASE_URL"],
+      requiredValue(compose.services["platform-scraping-worker"]).environment![
+        "FIRECRAWL_BASE_URL"
+      ],
+    ).toBe("${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}");
+    expect(
+      requiredValue(compose.services["platform-knowledge-worker"]).environment![
+        "FIRECRAWL_BASE_URL"
+      ],
     ).toBeUndefined();
   });
 
@@ -74,3 +78,8 @@ describe("self-hosted Firecrawl deployment", () => {
     expect(published).toEqual(BASELINE_PUBLISHED_PORTS);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

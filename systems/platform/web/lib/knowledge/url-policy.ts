@@ -149,16 +149,18 @@ export async function fetchPublicDocument(
   try {
     for (let redirectCount = 0; ; redirectCount += 1) {
       const addresses = await abortable(
-        dnsLookup(current.hostname, { all: true, verbatim: true }),
+        requiredValue_(dnsLookup(current.hostname, { all: true, verbatim: true })),
         controller.signal,
       );
       if (!addresses.length) throw urlError("URL_DNS", "Hostname URL tidak dapat diurai.");
       for (const address of addresses) validateAddress(address.address);
-      const pinnedAddress = addresses[0].address;
+      const pinnedAddress = requiredValue(addresses[0]).address;
       const dispatcher =
-        deps.createDispatcher?.(pinnedAddress, addresses[0].family) ??
+        deps.createDispatcher?.(pinnedAddress, requiredValue(addresses[0]).family) ??
         new Agent({
-          connect: { lookup: createPinnedLookup(pinnedAddress, addresses[0].family) },
+          connect: {
+            lookup: createPinnedLookup(pinnedAddress, requiredValue(addresses[0]).family),
+          },
         });
       try {
         const response = deps.fetchImpl
@@ -171,25 +173,32 @@ export async function fetchPublicDocument(
               signal: controller.signal,
               dispatcher: dispatcher as Agent,
             })) as unknown as Response);
-        if ([301, 302, 303, 307, 308].includes(response.status)) {
-          await response.body?.cancel().catch(() => undefined);
+        if ([301, 302, 303, 307, 308].includes(requiredValue(response).status)) {
+          await requiredValue(response)
+            .body?.cancel()
+            .catch(() => undefined);
           if (redirectCount >= MAX_REDIRECTS)
             throw urlError("URL_REDIRECT_LIMIT", "Terlalu banyak pengalihan URL.");
-          const location = response.headers.get("location");
+          const location = requiredValue(response).headers.get("location");
           if (!location) throw urlError("URL_REDIRECT", "Pengalihan URL tidak memiliki lokasi.");
           current = parseHttpUrl(new URL(location, current).toString());
           continue;
         }
-        if (response.status < 200 || response.status >= 300)
-          throw Object.assign(new Error(`URL merespons HTTP ${String(response.status)}.`), {
-            status: response.status,
-            code: "URL_HTTP",
-          });
-        const contentType = normalizedContentType(response.headers.get("content-type"));
+        if (requiredValue(response).status < 200 || requiredValue(response).status >= 300)
+          throw Object.assign(
+            new Error(`URL merespons HTTP ${String(requiredValue(response).status)}.`),
+            {
+              status: requiredValue(response).status,
+              code: "URL_HTTP",
+            },
+          );
+        const contentType = normalizedContentType(
+          requiredValue(response).headers.get("content-type"),
+        );
         return {
           finalUrl: current.toString(),
           contentType,
-          bytes: await bodyBytes(response, controller.signal),
+          bytes: await bodyBytes(requiredValue_(response), controller.signal),
         };
       } catch (error) {
         if (controller.signal.aborted)
@@ -202,4 +211,14 @@ export async function fetchPublicDocument(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

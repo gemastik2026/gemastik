@@ -167,7 +167,7 @@ export function createPlatformDashboardService(
       dependencies.count("mcp_connections"),
       dependencies.count("mcp_connections", { status: "healthy" }),
       dependencies.count("mcp_connections", { status: "unknown" }),
-      loadActivity({ page: options.page ?? 1, pageSize }).catch(() => null),
+      requiredValue(loadActivity({ page: options.page ?? 1, pageSize })).catch(() => null),
     ]);
 
     const legacyArray = Array.isArray(activityResult);
@@ -211,3 +211,8 @@ export function createPlatformDashboardService(
 }
 
 export const getPlatformDashboard = createPlatformDashboardService();
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

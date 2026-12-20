@@ -20,7 +20,7 @@ describe("MCP credential encryption", () => {
   it("fails closed when the authentication tag is changed", () => {
     const encrypted = encryptCredential("secret-token", key);
     const tamperedTag = Buffer.from(encrypted.tag);
-    tamperedTag[0] ^= 1;
+    requiredValue(tamperedTag[0]) ^= 1;
     expect(() => decryptCredential({ ...encrypted, tag: tamperedTag }, key)).toThrow(
       "credential authentication failed",
     );
@@ -57,3 +57,8 @@ describe("MCP credential encryption", () => {
     expect(() => fromPostgresBytea("c2VjcmV0")).toThrow("MCP credential bytea value is invalid");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
