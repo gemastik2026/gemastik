@@ -1,4 +1,4 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AdminUser, Application, ApplicationEvent } from "../database/entities";
 import { DocumentsModule } from "../documents/documents.module";
@@ -6,7 +6,7 @@ import { AuthModule } from "../auth/auth.module";
 import { ApplicationsService } from "./applications.service";
 import { AdminController } from "./admin.controller";
 
-export const ApplicationsModule = defineModule("ApplicationsModule", {
+@Module({
   imports: [
     TypeOrmModule.forFeature([Application, ApplicationEvent, AdminUser]),
     DocumentsModule,
@@ -15,4 +15,5 @@ export const ApplicationsModule = defineModule("ApplicationsModule", {
   controllers: [AdminController],
   providers: [ApplicationsService],
   exports: [ApplicationsService],
-});
+})
+export class ApplicationsModule {}

@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "24dca8be4f9441824b85b7d3a0acb6d6d980214e",
+  "baselineDate": "2026-12-20",
+  "baselineRun": {
+    "id": 50458709355,
+    "url": "https://github.com/gemastik2026/gemastik/actions/runs/50458709355",
+    "wallClockSeconds": 771,
+    "jobs": {
+      "build": 765,
+      "e2e": 327,
+      "strict-lint": 226,
+      "test": 212,
+      "ai-plane-test": 137,
+      "typecheck": 134,
+      "zero-comments": 117,
+      "quality-policy": 91
+    }
+  },
+  "requiredStatuses": {
+    "legacy": [
+      "zero-comments",
+      "strict-lint",
+      "quality-policy",
+      "typecheck",
+      "test",
+      "build",
+      "e2e",
+      "ai-plane-test",
+      "trusted-quality-policy"
+    ],
+    "planned": ["pr-validation", "trusted-quality-policy"]
+  },
+  "workspaces": [
+    {
+      "path": "packages/mcp-apps",
+      "name": "@gemastik/mcp-apps",
+      "kind": "shared-library",
+      "runtimeEntries": [],
+      "buildOutputs": ["dist/index.js", "dist/contract.js", "dist/server.js", "dist/ui.js"],
+      "unitSuites": ["vitest"],
+      "integrationSuites": [],
+      "liveSuites": [],
+      "images": []
+    },
+    {
+      "path": "systems/platform/web",
+      "name": "@gemastik/platform-web",
+      "kind": "nextjs-web",
+      "runtimeEntries": [".next/standalone/systems/platform/web/server.js"],
+      "buildOutputs": [".next/standalone", ".next/static"],
+      "unitSuites": ["vitest"],
+      "integrationSuites": ["tests/integration"],
+      "liveSuites": ["tests/acceptance"],
+      "images": ["platform-web"]
+    },
+    {
+      "path": "systems/platform/api",
+      "name": "@gemastik/platform-api",
+      "kind": "nestjs-api",
+      "runtimeEntries": [
+        "dist/main.js",
+        "dist/workers/knowledge-worker.js",
+        "dist/workers/attachment-worker.js",
+        "dist/workers/scraping-worker.js",
+        "dist/bootstrap/run-bootstrap.js",
+        "dist/database/run-migrations.js"
+      ],
+      "buildOutputs": ["dist"],
+      "unitSuites": ["test/unit"],
+      "integrationSuites": ["test/integration", "scripts/test-platform-database.mjs"],
+      "liveSuites": [],
+      "images": [
+        "platform-api",
+        "platform-knowledge-worker",
+        "platform-attachment-worker",
+        "platform-scraping-worker"
+      ]
+    },
+    {
+      "path": "systems/ppid/api",
+      "name": "@gemastik/ppid-api",
+      "kind": "nestjs-api",
+      "runtimeEntries": [
+        "dist/main.js",
+        "dist/bootstrap/run-bootstrap.js",
+        "dist/database/run-migrations.js"
+      ],
+      "buildOutputs": ["dist"],
+      "unitSuites": [],
+      "integrationSuites": ["test", "PostgreSQL sementara untuk seluruh suite"],
+      "liveSuites": [],
+      "images": ["ppid-api"]
+    },
+    {
+      "path": "systems/ppid/mcp-server",
+      "name": "@gemastik/ppid-mcp-server",
+      "kind": "nestjs-mcp",
+      "runtimeEntries": ["dist/main.js"],
+      "buildOutputs": ["dist"],
+      "unitSuites": [
+        "tests/core",
+        "tests/ppid",
+        "tests/security",
+        "tests/contract-manifest.test.ts"
+      ],
+      "integrationSuites": ["tests/fixtures/reference-ppid"],
+      "liveSuites": ["tests/integration/real-ppid-api.test.ts", "test:real"],
+      "images": ["ppid-mcp-server"]
+    },
+    {
+      "path": "systems/ppid/web",
+      "name": "@gemastik/ppid-web",
+      "kind": "vite-web",
+      "runtimeEntries": ["dist"],
+      "buildOutputs": ["dist"],
+      "unitSuites": ["vitest"],
+      "integrationSuites": [],
+      "liveSuites": ["acceptance-browser-*"],
+      "images": ["ppid-web"]
+    },
+    {
+      "path": "systems/dukcapil/api",
+      "name": "@gemastik/dukcapil-api",
+      "kind": "nestjs-api",
+      "runtimeEntries": ["dist/main.js", "dist/database/run-migrations.js"],
+      "buildOutputs": ["dist"],
+      "unitSuites": [
+        "test/admin.test.ts",
+        "test/auth.test.ts",
+        "test/migrations.test.ts",
+        "test/services.test.ts"
+      ],
+      "integrationSuites": ["test/integration.test.ts"],
+      "liveSuites": [],
+      "images": ["dukcapil-api"]
+    },
+    {
+      "path": "systems/dukcapil/mcp-server",
+      "name": "@gemastik/dukcapil-mcp-server",
+      "kind": "nestjs-mcp",
+      "runtimeEntries": ["dist/main.js"],
+      "buildOutputs": ["dist"],
+      "unitSuites": ["tests"],
+      "integrationSuites": [],
+      "liveSuites": [],
+      "images": ["dukcapil-mcp-server"]
+    },
+    {
+      "path": "systems/dpmptsp/api",
+      "name": "@gemastik/dpmptsp-api",
+      "kind": "nestjs-api",
+      "runtimeEntries": ["dist/main.js", "dist/database/run-migrations.js"],
+      "buildOutputs": ["dist"],
+      "unitSuites": [
+        "test/admin-api.test.ts",
+        "test/auth-security.test.ts",
+        "test/migration.test.ts",
+        "test/services.test.ts"
+      ],
+      "integrationSuites": ["test/integration.test.ts"],
+      "liveSuites": [],
+      "images": ["dpmptsp-api"]
+    },
+    {
+      "path": "systems/dpmptsp/mcp-server",
+      "name": "@gemastik/dpmptsp-mcp-server",
+      "kind": "nestjs-mcp",
+      "runtimeEntries": ["dist/main.js"],
+      "buildOutputs": ["dist"],
+      "unitSuites": ["tests"],
+      "integrationSuites": [],
+      "liveSuites": [],
+      "images": ["dpmptsp-mcp-server"]
+    },
+    {
+      "path": "systems/ai-plane",
+      "name": "gemastik-ai-plane",
+      "kind": "python-system",
+      "runtimeEntries": [
+        "app/main.py:create_app",
+        "mineru/inference_supervisor.py",
+        "mineru/inference_health.py"
+      ],
+      "buildOutputs": [],
+      "unitSuites": [
+        "tests/unit",
+        "tests/contract",
+        "tests/failure",
+        "tests/security",
+        "tests/release"
+      ],
+      "integrationSuites": ["tests/integration"],
+      "liveSuites": ["tests/acceptance", "tests/load"],
+      "images": ["lightrag-postgres", "mineru", "lightrag-adapter", "firecrawl-api"]
+    }
+  ],
+  "excludedFromCi": {
+    "reasons": [
+      "E2E perjalanan pengguna dan browser",
+      "Pengujian lintas layanan penuh",
+      "Acceptance Gov-Agent",
+      "Inference langsung dan model nyata",
+      "Publikasi image dan deployment/CD"
+    ],
+    "scripts": [
+      "test:ppid-api",
+      "test:ppid-cross-plane",
+      "test:instansi-cross-plane",
+      "test:acceptance-layanan",
+      "test:sdk2-lifecycle",
+      "test:new-connection",
+      "test:resilience",
+      "test:browser-read-app",
+      "test:browser-read-navigation",
+      "test:browser-status-handoff",
+      "test:browser-timing",
+      "test:browser-images",
+      "test:browser-platform",
+      "test:ppid-compose",
+      "test:mcp-ownership",
+      "bench:knowledge"
+    ]
+  },
+  "legacyCheckMapping": {
+    "quality-policy": ["trusted-quality-policy", "pr-validation/quality-policy"],
+    "zero-comments": ["pr-validation/quality-policy"],
+    "strict-lint": ["pr-validation/lint"],
+    "typecheck": ["pr-validation/typecheck"],
+    "test": ["pr-validation/unit-tests", "pr-validation/integration-tests"],
+    "build": ["pr-validation/build-definition", "main-validation/images"],
+    "e2e": ["dikeluarkan dari CI; dipertahankan sebagai skrip manual"],
+    "ai-plane-test": ["pr-validation/ai-plane"],
+    "trusted-quality-policy": ["trusted-quality.yml"]
+  },
+  "imageBuildRules": {
+    "platform-api": {
+      "context": ".",
+      "dockerfile": "systems/platform/api/Dockerfile",
+      "target": "production",
+      "services": [
+        "platform-api",
+        "platform-knowledge-worker",
+        "platform-attachment-worker",
+        "platform-scraping-worker"
+      ]
+    },
+    "platform-web": {
+      "context": ".",
+      "dockerfile": "systems/platform/web/Dockerfile",
+      "target": "production",
+      "services": ["platform-web"]
+    },
+    "ppid-api": {
+      "context": ".",
+      "dockerfile": "systems/ppid/api/Dockerfile",
+      "target": "production",
+      "services": ["ppid-api"]
+    },
+    "ppid-web": {
+      "context": ".",
+      "dockerfile": "systems/ppid/web/Dockerfile",
+      "target": "production",
+      "services": ["ppid-web"]
+    },
+    "ppid-mcp-server": {
+      "context": ".",
+      "dockerfile": "systems/ppid/mcp-server/Dockerfile",
+      "target": "production",
+      "services": ["ppid-mcp-server"]
+    },
+    "dukcapil-api": {
+      "context": ".",
+      "dockerfile": "systems/dukcapil/api/Dockerfile",
+      "target": "production",
+      "services": ["dukcapil-api"]
+    },
+    "dukcapil-mcp-server": {
+      "context": ".",
+      "dockerfile": "systems/dukcapil/mcp-server/Dockerfile",
+      "target": "production",
+      "services": ["dukcapil-mcp-server"]
+    },
+    "dpmptsp-api": {
+      "context": ".",
+      "dockerfile": "systems/dpmptsp/api/Dockerfile",
+      "target": "production",
+      "services": ["dpmptsp-api"]
+    },
+    "dpmptsp-mcp-server": {
+      "context": ".",
+      "dockerfile": "systems/dpmptsp/mcp-server/Dockerfile",
+      "target": "production",
+      "services": ["dpmptsp-mcp-server"]
+    },
+    "ai-plane": {
+      "compose": "systems/ai-plane/compose.yml",
+      "targets": [
+        {
+          "name": "lightrag-postgres",
+          "context": "systems/ai-plane/postgres",
+          "dockerfile": "systems/ai-plane/postgres/Dockerfile",
+          "target": "runtime"
+        },
+        {
+          "name": "mineru",
+          "context": "systems/ai-plane/mineru",
+          "dockerfile": "systems/ai-plane/mineru/Dockerfile",
+          "target": "",
+          "heavy": true
+        },
+        {
+          "name": "lightrag-adapter",
+          "context": "systems/ai-plane",
+          "dockerfile": "systems/ai-plane/adapter.Dockerfile",
+          "target": "runtime"
+        }
+      ]
+    }
+  }
+}

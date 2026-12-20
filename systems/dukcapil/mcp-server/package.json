@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@gemastik/dukcapil-mcp-server",
   "version": "0.2.0",
   "private": true,
@@ -9,7 +9,8 @@
     "start": "node dist/main.js",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@gemastik/mcp-apps": "0.1.0",

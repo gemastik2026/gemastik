@@ -1,11 +1,11 @@
+import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { defineModule } from "../common/nest-module";
 import type { AppConfig } from "../config/configuration";
 import { LightRagClient } from "./lightrag.client";
 
 export const LIGHTRAG_CLIENT = Symbol("LIGHTRAG_CLIENT");
 
-export const LightRagModule = defineModule("LightRagModule", {
+@Module({
   providers: [
     {
       provide: LIGHTRAG_CLIENT,
@@ -28,4 +28,5 @@ export const LightRagModule = defineModule("LightRagModule", {
     },
   ],
   exports: [LIGHTRAG_CLIENT],
-});
+})
+export class LightRagModule {}

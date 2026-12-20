@@ -1,0 +1,97 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/verify-*.mjs",
+        "scripts/test-*.mjs",
+        "scripts/lint-dockerfiles.mjs",
+        "scripts/compose-build.mjs",
+        "scripts/ci/*.mjs",
+        "scripts/test-ci-impact.mjs",
+        "scripts/test-static-analysis.mjs",
+        "scripts/lib/knowledge-evaluation.test.mjs"
+      ],
+      "project": ["scripts/**/*.{js,mjs,ts}", "eslint.config.mjs"],
+      "ignore": [
+        "scripts/acceptance-*.mjs",
+        "scripts/capture-*.mjs",
+        "scripts/seed-*.mjs",
+        "scripts/inspect-*.mjs",
+        "scripts/migrate-*.mjs",
+        "scripts/provision-*.mjs",
+        "scripts/audit-*.mjs",
+        "scripts/knowledge-*.mjs",
+        "scripts/test-browser-*.mjs",
+        "scripts/test-ppid-cross-plane.mjs",
+        "scripts/test-instansi-cross-plane.mjs",
+        "scripts/test-ppid-compose.mjs",
+        "scripts/verify-evidence.mjs",
+        "scripts/mcp-ownership-fixtures.mjs"
+      ]
+    },
+    "packages/mcp-apps": {
+      "entry": [
+        "src/index.ts",
+        "src/contract.ts",
+        "src/server.ts",
+        "src/ui.ts",
+        "scripts/build-ui.mjs"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.ts", "scripts/**/*.mjs"],
+      "ignore": ["src/ui-generated.ts", "ui/*.html"]
+    },
+    "systems/platform/web": {
+      "entry": ["next.config.{js,mjs,ts}", "app/**/*.{ts,tsx}", "scripts/**/*.{sh,mjs}"],
+      "project": [
+        "app/**/*.{ts,tsx}",
+        "components/**/*.{ts,tsx}",
+        "lib/**/*.{ts,tsx}",
+        "hooks/**/*.ts",
+        "tests/**/*.{ts,tsx}",
+        "*.{ts,mts,mjs}"
+      ],
+      "ignore": [".next/**", "public/**"]
+    },
+    "systems/platform/api": {
+      "entry": [
+        "src/main.ts",
+        "src/workers/knowledge-worker.ts",
+        "src/workers/attachment-worker.ts",
+        "src/workers/scraping-worker.ts",
+        "src/bootstrap/run-bootstrap.ts",
+        "src/database/run-migrations.ts",
+        "src/database/sql/*.sql"
+      ],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "systems/ppid/api": {
+      "entry": ["src/main.ts", "src/bootstrap/run-bootstrap.ts", "src/database/run-migrations.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"]
+    },
+    "systems/ppid/mcp-server": {
+      "entry": ["src/main.ts", "tests/fixtures/reference-ppid/server.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.mts"]
+    },
+    "systems/ppid/web": {
+      "entry": ["index.html", "src/main.tsx", "vite.config.ts", "vitest.config.ts"],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"]
+    },
+    "systems/dukcapil/api": {
+      "entry": ["src/main.ts", "src/database/run-migrations.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"]
+    },
+    "systems/dukcapil/mcp-server": {
+      "entry": ["src/main.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.mts"]
+    },
+    "systems/dpmptsp/api": {
+      "entry": ["src/main.ts", "src/database/run-migrations.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "systems/dpmptsp/mcp-server": {
+      "entry": ["src/main.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
+    }
+  }
+}

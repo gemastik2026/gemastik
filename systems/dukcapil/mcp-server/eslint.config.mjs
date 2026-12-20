@@ -1,3 +1,3 @@
-import { createNodeConfig } from "../../../eslint.config.mjs";
+import { createNestConfig } from "../../../eslint.config.mjs";
 
-export default createNodeConfig(import.meta.dirname);
+export default createNestConfig(import.meta.dirname);

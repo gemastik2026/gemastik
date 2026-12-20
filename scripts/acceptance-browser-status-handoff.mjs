@@ -1,5 +1,4 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.mjs";
 

@@ -1,0 +1,499 @@
+name: Main validation
+on:
+  push:
+    branches:
+      - main
+concurrency:
+  group: main-validation
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      selection: ${{ steps.impact.outputs.selection }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - name: Hitung dampak perubahan penuh
+        id: impact
+        run: node scripts/ci/impact.mjs --mode main --head HEAD --github-summary --github-output
+  build_plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      standard: ${{ steps.plan.outputs.standard }}
+      heavy: ${{ steps.plan.outputs.heavy }}
+      ai_db: ${{ steps.plan.outputs.ai_db }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Turunkan target build unik dari Compose
+        id: plan
+        run: |
+          set -euo pipefail
+          for pair in standard:standard heavy:heavy ai_db:ai-db; do
+            key="${pair%%:*}"
+            group="${pair#*:}"
+            matrix="$(node scripts/ci/build-plan.mjs --matrix --matrix-group "$group")"
+            echo "$key<<__MATRIX__" >> "$GITHUB_OUTPUT"
+            echo "$matrix" >> "$GITHUB_OUTPUT"
+            echo "__MATRIX__" >> "$GITHUB_OUTPUT"
+          done
+          node scripts/ci/build-plan.mjs
+  policy:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - name: Siapkan Hadolint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          chmod +x "$RUNNER_TEMP/hadolint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Verifikasi kebijakan global
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check policy
+  generated-ui:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi generated UI
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check generated-ui
+  docs:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi dokumentasi
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check docs
+  contract-checks:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi kontrak layanan
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check contract-checks
+  lint:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: npm run build --workspace @gemastik/mcp-apps
+      - name: Jalankan ESLint penuh
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check lint
+  typecheck:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Jalankan compiler TypeScript penuh
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check typecheck
+  ts-no-any:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Periksa tipe any tersarang
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check ts-no-any
+  ts-coverage:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Verifikasi cakupan compiler dan lint
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check ts-coverage
+  knip:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Jalankan Knip biasa dan ketat
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check knip
+  format:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Jalankan Prettier penuh
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check format
+  unit-tests:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: npm run build --workspace @gemastik/mcp-apps
+      - name: Jalankan seluruh unit test
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check unit-tests
+  integration-tests:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: npm run build --workspace @gemastik/mcp-apps
+      - name: Jalankan seluruh integrasi terdampak
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check integration-tests
+  sql-lint:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - name: Jalankan SQLFluff penuh
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check sql-lint
+  docker-lint:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Siapkan Hadolint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+          chmod +x "$RUNNER_TEMP/hadolint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Jalankan Hadolint penuh
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check docker-lint
+  build-definition:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --legacy-peer-deps --include=optional --prefer-offline --no-audit --no-fund
+      - name: Validasi definisi image dan Compose
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-check.mjs --check build-definition
+  ai-plane:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - run: sudo apt-get update && sudo apt-get install -y libmagic1 bats
+      - run: python -m pip install --cache-dir ~/.cache/pip -r scripts/requirements-quality.in
+      - working-directory: systems/ai-plane
+        run: python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
+      - name: Jalankan Pytest non-live, Bats, dan evaluasi knowledge
+        env:
+          CI_SELECTION: ${{ needs.changes.outputs.selection }}
+        run: node scripts/ci/run-ai-plane.mjs
+  build-standard:
+    needs: build_plan
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.build_plan.outputs.standard) }}
+    name: build ${{ matrix.dockerfile }}#${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Bangun image produksi
+        run: node scripts/ci/build-image.mjs --matrix-json '${{ toJSON(matrix) }}' --tag "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
+      - name: Inspeksi image produksi secara offline
+        run: node scripts/ci/inspect-image.mjs "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}" --require-nonroot
+  build-ai-db:
+    needs: build_plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.build_plan.outputs.ai_db) }}
+    name: build AI database ${{ matrix.dockerfile }}#${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.24.0"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.in', 'systems/ai-plane/requirements.lock') }}
+      - run: sudo apt-get update && sudo apt-get install -y libmagic1
+      - working-directory: systems/ai-plane
+        run: python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
+      - name: Bangun image PostgreSQL AI
+        run: node scripts/ci/build-image.mjs --matrix-json '${{ toJSON(matrix) }}' --tag "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}"
+      - name: Inspeksi image PostgreSQL AI secara offline
+        run: node scripts/ci/inspect-image.mjs "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}"
+      - name: Jalankan integrasi database AI Plane memakai image hasil build
+        run: node scripts/ci/run-ai-plane.mjs --integration-only --postgres-image "gemastik-ci-ai-db:${{ github.sha }}"
+  build-heavy:
+    needs: build_plan
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.build_plan.outputs.heavy) }}
+    name: build AI berat ${{ matrix.dockerfile }}#${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Bangun image AI berat
+        run: node scripts/ci/build-image.mjs --matrix-json '${{ toJSON(matrix) }}' --tag "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
+      - name: Inspeksi image AI berat secara offline
+        run: node scripts/ci/inspect-image.mjs "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}"

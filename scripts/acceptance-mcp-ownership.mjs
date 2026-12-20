@@ -12,7 +12,9 @@ async function ensureFixtures() {
   try {
     await fetch("http://127.0.0.1:9101/__counts", { signal: AbortSignal.timeout(1000) });
     return;
-  } catch {}
+  } catch {
+    void 0;
+  }
   fixtureProcess = spawn(process.execPath, [`${ROOT}scripts/mcp-ownership-fixtures.mjs`], {
     stdio: "ignore",
   });
@@ -21,7 +23,9 @@ async function ensureFixtures() {
     try {
       await fetch("http://127.0.0.1:9101/__counts", { signal: AbortSignal.timeout(1000) });
       return;
-    } catch {}
+    } catch {
+      void 0;
+    }
   }
   throw new Error("MCP fixture servers did not start on ports 9101/9102");
 }
@@ -192,7 +196,6 @@ async function resetCounters() {
 const created = [];
 let cleanupClient = null;
 const startedAt = new Date().toISOString();
-let thirdFixture = null;
 let counterFixtureA = null;
 let counterFixtureB = null;
 let brokenFixture = null;

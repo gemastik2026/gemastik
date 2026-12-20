@@ -1,4 +1,4 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { InformationRequestsModule } from "../information-requests/information-requests.module";
 import { ObjectionsModule } from "../objections/objections.module";
@@ -9,7 +9,7 @@ import { IntegrationAuthGuard, IntegrationRateLimitGuard } from "./integration.g
 import { IntegrationService } from "./integration.service";
 import { IntegrationIdempotencyEntity } from "./idempotency.entity";
 
-export const IntegrationModule = defineModule("IntegrationModule", {
+@Module({
   imports: [
     TypeOrmModule.forFeature([IntegrationIdempotencyEntity]),
     InformationRequestsModule,
@@ -19,4 +19,5 @@ export const IntegrationModule = defineModule("IntegrationModule", {
   ],
   controllers: [IntegrationController],
   providers: [IntegrationService, IntegrationAuthGuard, IntegrationRateLimitGuard],
-});
+})
+export class IntegrationModule {}
