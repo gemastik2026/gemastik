@@ -239,7 +239,7 @@ describe("Pemkab Bojonegoro homepage", () => {
     await waitFor(() => {
       expect(testVars.sendTurnCalls).toHaveLength(1);
     });
-    expect(testVars.sendTurnCalls[0].pending.input).toEqual({
+    expect(requiredValue(testVars.sendTurnCalls[0]).pending.input).toEqual({
       type: "message",
       text: "Berikan ringkasan singkat dari lampiran yang dikirim.",
       attachmentIds: ["00000000-0000-4000-8000-0000000000a1"],
@@ -271,3 +271,8 @@ describe("Pemkab Bojonegoro homepage", () => {
     expect(screen.getByText("surat-permohonan.docx")).toBeInTheDocument();
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 
 import { z } from "zod";
 import { readSearchParam, type SearchParamValue } from "@/lib/management/query";
@@ -273,7 +273,10 @@ export async function getScrapeJobCollection(input: {
     previousCursor: null,
     nextCursor:
       hasMore && items.length > 0
-        ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
+        ? encodeCursor(
+            requiredValue(items[items.length - 1]).createdAt,
+            requiredValue(items[items.length - 1]).id,
+          )
         : null,
   };
 }
@@ -339,4 +342,9 @@ export async function getScrapeJobOwnerFilterOptions(
       institutionName: institution.name,
       institutionStatus: institution.status,
     }));
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

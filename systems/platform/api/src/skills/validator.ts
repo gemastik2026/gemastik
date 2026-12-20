@@ -310,7 +310,7 @@ export function validateSkillWorkingFiles(files: SkillWorkingFile[]): SkillValid
     });
     return { status: "invalid", errors, warnings };
   }
-  if (!skillMd[0].isText || skillMd[0].text === null) {
+  if (!requiredValue(skillMd[0]).isText || requiredValue(skillMd[0]).text === null) {
     errors.push({
       code: "SKILL_MD_BINARY",
       message: "SKILL.md wajib berupa UTF-8 text.",
@@ -348,7 +348,7 @@ export function validateSkillWorkingFiles(files: SkillWorkingFile[]): SkillValid
 
   let document: SkillMarkdownDocument;
   try {
-    document = parseSkillMarkdown(skillMd[0].text);
+    document = parseSkillMarkdown(requiredValue(skillMd[0]).text);
   } catch {
     errors.push({
       code: "SKILL_MD_FRONTMATTER",
@@ -364,4 +364,9 @@ export function validateSkillWorkingFiles(files: SkillWorkingFile[]): SkillValid
     errors,
     warnings,
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

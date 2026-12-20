@@ -158,17 +158,19 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [ids.platformAdmin, connectionId, JSON.stringify(payload), JSON.stringify(skillPayload)],
       );
 
-    const revisionA = (await discover(ids.connectionA))[0].replace_mcp_discovery_v2;
-    const revisionB = (await discover(ids.connectionB))[0].replace_mcp_discovery_v2;
+    const revisionA = requiredValue((await discover(ids.connectionA))[0]).replace_mcp_discovery_v2;
+    const revisionB = requiredValue((await discover(ids.connectionB))[0]).replace_mcp_discovery_v2;
     expect(revisionA).toBe(1);
     expect(revisionB).toBe(1);
 
-    const skillA = (
-      await q<{ id: string }>(
-        `select id from public.mcp_skills where connection_id = $1 and uri = $2`,
-        [ids.connectionA, skillUri],
-      )
-    )[0].id;
+    const skillA = requiredValue(
+      (
+        await q<{ id: string }>(
+          `select id from public.mcp_skills where connection_id = $1 and uri = $2`,
+          [ids.connectionA, skillUri],
+        )
+      )[0],
+    ).id;
 
     const activeTools = await q<{ connection_id: string }>(
       `select connection_id from public.mcp_tools
@@ -193,7 +195,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [ids.platformAdmin, ids.connectionA, revisionA],
       )
     )[0];
-    expect(published.published_revision).toBe(revisionA);
+    expect(requiredValue(published).published_revision).toBe(revisionA);
 
     await runner.query(
       `select public.record_mcp_health($1::uuid, $2::uuid, 'unhealthy'::public.connection_status, '{}'::jsonb)`,
@@ -203,7 +205,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       `select published_revision from public.mcp_connections where id = $1`,
       [ids.connectionA],
     );
-    expect(afterHealth[0].published_revision).toBe(revisionA);
+    expect(requiredValue(afterHealth[0]).published_revision).toBe(revisionA);
 
     const toolA = await q<{ id: string }>(
       `select id from public.mcp_tools
@@ -213,11 +215,11 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     await runner.query(`select public.set_mcp_tool_active($1::uuid, $2::uuid, $3::uuid, false)`, [
       ids.platformAdmin,
       ids.connectionA,
-      toolA[0].id,
+      requiredValue(toolA[0]).id,
     ]);
-    const revisionA2 = (
-      await discover(ids.connectionA, [{ ...tools[0], description: "Cek status KTP v2" }])
-    )[0].replace_mcp_discovery_v2;
+    const revisionA2 = requiredValue(
+      (await discover(ids.connectionA, [{ ...tools[0], description: "Cek status KTP v2" }]))[0],
+    ).replace_mcp_discovery_v2;
     expect(revisionA2).toBe(revisionA + 1);
     const disabled = await q<{ is_active: boolean; admin_disabled: boolean }>(
       `select is_active, admin_disabled from public.mcp_tools
@@ -230,7 +232,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       `select published_revision from public.mcp_connections where id = $1`,
       [ids.connectionA],
     );
-    expect(pinned[0].published_revision).toBe(revisionA);
+    expect(requiredValue(pinned[0]).published_revision).toBe(revisionA);
 
     await expectReject(
       `select public.create_agent_service_offer(
@@ -259,12 +261,12 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
          )).id`,
         [conversationId, skillA, ids.connectionA, revisionA],
       );
-      expect(offer[0].id).toBeTruthy();
+      expect(requiredValue(offer[0]).id).toBeTruthy();
       const decision = await q<{ outcome: string }>(
         `select outcome from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
-        [conversationId, offer[0].id],
+        [conversationId, requiredValue(offer[0]).id],
       );
-      expect(decision[0].outcome).toBe("accepted");
+      expect(requiredValue(decision[0]).outcome).toBe("accepted");
     }
 
     const withdrew = (
@@ -279,7 +281,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       `select active_skill_id from public.agent_service_sessions where conversation_id = $1`,
       [ids.conversationA],
     );
-    expect(session[0].active_skill_id).toBeNull();
+    expect(requiredValue(session[0]).active_skill_id).toBeNull();
     await expectReject(
       `select public.create_agent_service_offer(
          $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, 'digest-1',
@@ -297,7 +299,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     await runner.query(`select public.set_mcp_tool_active($1::uuid, $2::uuid, $3::uuid, true)`, [
       ids.platformAdmin,
       ids.connectionA,
-      toolA2[0].id,
+      requiredValue(toolA2[0]).id,
     ]);
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
@@ -316,8 +318,8 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     }>(`select published_revision, discovery_revision from public.mcp_connections where id = $1`, [
       ids.connectionA,
     ]);
-    expect(changed[0].published_revision).toBeNull();
-    expect(changed[0].discovery_revision).toBe(revisionA2 + 1);
+    expect(requiredValue(changed[0]).published_revision).toBeNull();
+    expect(requiredValue(changed[0]).discovery_revision).toBe(revisionA2 + 1);
 
     await expectReject(
       `select public.create_mcp_connection(
@@ -344,15 +346,15 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [ids.platformAdmin, connectionId, JSON.stringify(payload), JSON.stringify(skillPayload)],
       );
 
-    const published = (await discover(ids.connectionB))[0].replace_mcp_discovery_v2;
+    const published = requiredValue((await discover(ids.connectionB))[0]).replace_mcp_discovery_v2;
     if (!published) throw new Error("Missing published");
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, ids.connectionB, published],
     );
-    const draft = (
-      await discover(ids.connectionB, [{ ...tools[0], description: "Cek status KTP v2" }])
-    )[0].replace_mcp_discovery_v2;
+    const draft = requiredValue(
+      (await discover(ids.connectionB, [{ ...tools[0], description: "Cek status KTP v2" }]))[0],
+    ).replace_mcp_discovery_v2;
     expect(draft).toBe(published + 1);
 
     const served = await q<{ name: string; is_active: boolean }>(
@@ -394,15 +396,15 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
          )`,
         [ids.platformAdmin, ids.connectionC, JSON.stringify(payload), JSON.stringify(skillPayload)],
       );
-    const r1 = (await discover())[0].replace_mcp_discovery_v2;
+    const r1 = requiredValue((await discover())[0]).replace_mcp_discovery_v2;
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, ids.connectionC, r1],
     );
 
-    const r2 = (
-      await discover(tools, [{ ...skills[0], description: "Cek status KTP versi draft" }])
-    )[0].replace_mcp_discovery_v2;
+    const r2 = requiredValue(
+      (await discover(tools, [{ ...skills[0], description: "Cek status KTP versi draft" }]))[0],
+    ).replace_mcp_discovery_v2;
     expect(r2).toBe(r1 + 1);
     const publishedSkills = await q<{ name: string; is_active: boolean; revision: number }>(
       `select sr.name, s.is_active, sr.revision
@@ -433,7 +435,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     await runner.query(`select public.set_mcp_tool_active($1::uuid, $2::uuid, $3::uuid, false)`, [
       ids.platformAdmin,
       ids.connectionC,
-      draftTool[0].id,
+      requiredValue(draftTool[0]).id,
     ]);
     const disabledRows = await q<{
       discovery_revision: number;
@@ -450,7 +452,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     await runner.query(`select public.set_mcp_tool_active($1::uuid, $2::uuid, $3::uuid, true)`, [
       ids.platformAdmin,
       ids.connectionC,
-      draftTool[0].id,
+      requiredValue(draftTool[0]).id,
     ]);
     const restoredRows = await q<{
       discovery_revision: number;
@@ -479,12 +481,12 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       `select published_revision from public.mcp_connections where id = $1`,
       [ids.connectionC],
     );
-    expect(stillPublished[0].published_revision).toBe(r2);
+    expect(requiredValue(stillPublished[0]).published_revision).toBe(r2);
     const withdrawn = await q<{ published_revision: number | null }>(
       `select (public.set_mcp_connection_publication($1::uuid, $2::uuid, false, $3)).published_revision`,
       [ids.platformAdmin, ids.connectionC, r2],
     );
-    expect(withdrawn[0].published_revision).toBeNull();
+    expect(requiredValue(withdrawn[0]).published_revision).toBeNull();
   });
 
   it("retires sessions and pending offers for skills removed by a new publication", async () => {
@@ -565,8 +567,9 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
         [id, binding, ids.institutionA, ids.agent],
       );
     }
-    const r1 = (await discover([keepTool, removedTool], [keepSkill, removedSkill]))[0]
-      .replace_mcp_discovery_v2;
+    const r1 = requiredValue(
+      (await discover([keepTool, removedTool], [keepSkill, removedSkill]))[0],
+    ).replace_mcp_discovery_v2;
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, connectionId, r1],
@@ -582,7 +585,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       [keepConversation, keepId, "digest-keep"],
       [removedConversation, removedId, "digest-removed"],
     ]) {
-      await seedCandidate(conversationId, skillId, connectionId);
+      await seedCandidate(requiredValue_(conversationId), skillId, connectionId);
       const offer = await q<{ id: string }>(
         `select (public.create_agent_service_offer(
            $1::uuid, $2::uuid, $2::uuid, $3::uuid, $4::integer, $5::text,
@@ -599,9 +602,9 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       );
       const decision = await q<{ outcome: string }>(
         `select outcome from public.decide_agent_service_offer($1::uuid, $2::uuid, true)`,
-        [conversationId, offer[0].id],
+        [conversationId, requiredValue(offer[0]).id],
       );
-      expect(decision[0].outcome).toBe("accepted");
+      expect(requiredValue(decision[0]).outcome).toBe("accepted");
     }
     await seedCandidate(pendingConversation, removedId, connectionId);
     const pendingOffer = await q<{ id: string }>(
@@ -612,7 +615,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
       [pendingConversation, removedId, connectionId, r1],
     );
 
-    const r2 = (await discover([keepTool], [keepSkill]))[0].replace_mcp_discovery_v2;
+    const r2 = requiredValue((await discover([keepTool], [keepSkill]))[0]).replace_mcp_discovery_v2;
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, connectionId, r2],
@@ -642,9 +645,9 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
 
     const offerState = await q<{ state: string }>(
       `select state::text as state from public.agent_service_offers where id = $1`,
-      [pendingOffer[0].id],
+      [requiredValue(pendingOffer[0]).id],
     );
-    expect(offerState[0].state).toBe("unavailable");
+    expect(requiredValue(offerState[0]).state).toBe("unavailable");
     const removedSkillState = await q<{ is_active: boolean; admin_disabled: boolean }>(
       `select is_active, admin_disabled from public.mcp_skills where id = $1`,
       [removedId],
@@ -659,7 +662,7 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
        )`,
       [ids.platformAdmin, ids.connectionC, JSON.stringify(tools), JSON.stringify(skills)],
     );
-    const revision = discover[0].replace_mcp_discovery_v2;
+    const revision = requiredValue(discover[0]).replace_mcp_discovery_v2;
     await runner.query(
       `select public.set_mcp_connection_publication($1::uuid, $2::uuid, true, $3)`,
       [ids.platformAdmin, ids.connectionC, revision],
@@ -712,3 +715,13 @@ describe.skipIf(!url)("MCP publication and ownership SQL", () => {
     ]);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

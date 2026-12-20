@@ -173,11 +173,11 @@ describe("PPID API with real PostgreSQL", () => {
     const usersAfter = await dataSource.query<Array<{ count: string }>>(
       "SELECT COUNT(*)::text AS count FROM ppid.users",
     );
-    expect(usersAfter[0].count).toBe(usersBefore[0].count);
+    expect(requiredValue(usersAfter[0]).count).toBe(requiredValue(usersBefore[0]).count);
     const requests = await dataSource.query<Array<{ count: string }>>(
       "SELECT COUNT(*)::text AS count FROM ppid.permohonan_informasi",
     );
-    expect(requests[0].count).toBe("1");
+    expect(requiredValue(requests[0]).count).toBe("1");
     const detail = await (await login()).get(`/api/admin/permohonan/${String(created.body.id)}`);
     expect(detail.status).toBe(200);
   });
@@ -1092,3 +1092,8 @@ describe("PPID API with real PostgreSQL", () => {
     await integration("/statistics").send({ unexpected: true }).expect(422);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

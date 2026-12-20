@@ -27,7 +27,7 @@ async function main() {
            values ($1, $2, now()) returning id`,
           [config.BOOTSTRAP_ADMIN_EMAIL, passwordHash],
         );
-        adminId = rows[0].id;
+        adminId = requiredValue(rows[0]).id;
       } else {
         const passwordHash = await argonHash(config.BOOTSTRAP_ADMIN_PASSWORD, {
           type: 2,
@@ -66,7 +66,7 @@ async function main() {
            values ($1, $2, $3) returning id`,
           [config.BOOTSTRAP_INSTITUTION_NAME, config.BOOTSTRAP_INSTITUTION_SLUG, adminId],
         );
-        institutionId = rows[0].id;
+        institutionId = requiredValue(rows[0]).id;
       } else {
         await manager.query(
           `update public.institutions set name = $2, updated_at = now() where id = $1`,
@@ -156,3 +156,8 @@ void main().catch((error: unknown) => {
   );
   process.exitCode = 1;
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

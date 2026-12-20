@@ -226,7 +226,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
       mcp: {
         status: !diagnosticsValue.mcp.available
           ? "unknown"
-          : mcpCounts["unhealthy"] > 0
+          : requiredValue(mcpCounts["unhealthy"]) > 0
             ? "degraded"
             : Object.keys(mcpCounts).length
               ? "healthy"
@@ -376,4 +376,9 @@ export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthS
     overall: overallFrom(subsystems),
     subsystems,
   };
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

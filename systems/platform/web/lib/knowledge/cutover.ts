@@ -162,16 +162,16 @@ export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
     const phase = OWNER_SCOPED_CUTOVER_PHASES[index];
     if (phase === "maintenance") continue;
 
-    await input.ports.setState("maintenance", phase);
+    await input.ports.setState("maintenance", requiredValue(phase));
     try {
-      const handlerName = phaseHandlers[phase];
+      const handlerName = phaseHandlers[requiredValue(phase)];
       if (!handlerName) continue;
       const handler = input.ports[handlerName] as () => Promise<void>;
       await handler();
-      completed.push(phase);
+      completed.push(requiredValue(phase));
     } catch (error) {
-      await input.ports.setState("maintenance", phase).catch(() => undefined);
-      throw wrapPhaseFailure(error, phase);
+      await input.ports.setState("maintenance", requiredValue(phase)).catch(() => undefined);
+      throw wrapPhaseFailure(error, requiredValue(phase));
     }
 
     if (phase === "synthetic-smoke") {
@@ -206,4 +206,9 @@ export async function verifyOwnerScopedResources(
     await ports.setState("maintenance", "clean-verify").catch(() => undefined);
     throw error;
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

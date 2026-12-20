@@ -68,11 +68,11 @@ function extractPdfText(bytes: Uint8Array): string {
   while ((match = streamRe.exec(latin))) {
     let content = match[1];
     try {
-      content = inflateSync(Buffer.from(content, "latin1")).toString("latin1");
+      content = inflateSync(Buffer.from(requiredValue_(content), "latin1")).toString("latin1");
     } catch {}
     const textRe = /\((?:\\.|[^\\()])*\)\s*Tj|\[(?:[^\]]*)\]\s*TJ/g;
     let textMatch: RegExpExecArray | null;
-    while ((textMatch = textRe.exec(content))) {
+    while ((textMatch = textRe.exec(requiredValue_(content)))) {
       const token = textMatch[0];
       const stringRe = /\((?:\\.|[^\\()])*\)/g;
       let stringMatch: RegExpExecArray | null;
@@ -90,7 +90,9 @@ function extractParagraphs(xml: string, paragraphTag: string): string[] {
   let match: RegExpExecArray | null;
   while ((match = re.exec(xml))) {
     const line = stripXmlText(
-      match[1].replace(/<w:tab[^>]*\/>/g, " ").replace(/<a:br[^>]*\/>/g, "\n"),
+      requiredValue(match[1])
+        .replace(/<w:tab[^>]*\/>/g, " ")
+        .replace(/<a:br[^>]*\/>/g, "\n"),
     );
     if (line) lines.push(line);
   }
@@ -107,7 +109,7 @@ function extractDocxText(entries: Record<string, Uint8Array>): string | null {
   const blocks: string[] = [];
   const blockRe = /<w:(p|tbl)\b[^>]*>[\s\S]*?<\/w:\1>/g;
   let match: RegExpExecArray | null;
-  while ((match = blockRe.exec(body))) {
+  while ((match = blockRe.exec(requiredValue_(body)))) {
     const blockXml = match[0];
     if (match[1] === "p") {
       const text = stripXmlText(blockXml.replace(/<w:tab[^>]*\/>/g, " "));
@@ -120,8 +122,8 @@ function extractDocxText(entries: Record<string, Uint8Array>): string | null {
         const cells: string[] = [];
         const cellRe = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g;
         let cellMatch: RegExpExecArray | null;
-        while ((cellMatch = cellRe.exec(rowMatch[1]))) {
-          const cellParagraphs = extractParagraphs(cellMatch[1], "w:p");
+        while ((cellMatch = cellRe.exec(requiredValue_(rowMatch[1])))) {
+          const cellParagraphs = extractParagraphs(requiredValue_(cellMatch[1]), "w:p");
           cells.push(cellParagraphs.join(" / ").replace(/\|/g, "\\|"));
         }
         if (cells.some((c) => c.length > 0)) {
@@ -140,7 +142,7 @@ function extractPptxText(entries: Record<string, Uint8Array>): string | null {
   const slideEntries = Object.keys(entries)
     .map((name) => {
       const m = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
-      return m ? { name, number: Number.parseInt(m[1], 10) } : null;
+      return m ? { name, number: Number.parseInt(requiredValue_(m[1]), 10) } : null;
     })
     .filter((item): item is { name: string; number: number } => item !== null)
     .sort((a, b) => a.number - b.number);
@@ -174,8 +176,8 @@ function parseSharedStrings(xml: string): string[] {
     const tParts: string[] = [];
     const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
     let tMatch: RegExpExecArray | null;
-    while ((tMatch = tRe.exec(match[1]))) {
-      tParts.push(decodeXmlEntities(tMatch[1]));
+    while ((tMatch = tRe.exec(requiredValue_(match[1])))) {
+      tParts.push(decodeXmlEntities(requiredValue_(tMatch[1])));
     }
     strings.push(tParts.join(""));
   }
@@ -185,7 +187,7 @@ function parseSharedStrings(xml: string): string[] {
 function parseAttribute(attrs: string, name: string): string | null {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const m = new RegExp(`(?:^|\\s)${escaped}="([^"]*)"`).exec(attrs);
-  return m ? decodeXmlEntities(m[1]) : null;
+  return m ? decodeXmlEntities(requiredValue_(m[1])) : null;
 }
 
 function resolveWorkbookSheets(
@@ -202,8 +204,8 @@ function resolveWorkbookSheets(
     const relRe = /<Relationship\b([^>]*)\/?>/g;
     let relMatch: RegExpExecArray | null;
     while ((relMatch = relRe.exec(relsXml))) {
-      const id = parseAttribute(relMatch[1], "Id");
-      const target = parseAttribute(relMatch[1], "Target");
+      const id = parseAttribute(requiredValue_(relMatch[1]), "Id");
+      const target = parseAttribute(requiredValue_(relMatch[1]), "Target");
       if (id && target) {
         const normalized = target.startsWith("/")
           ? target.slice(1)
@@ -218,8 +220,9 @@ function resolveWorkbookSheets(
   let sheetMatch: RegExpExecArray | null;
   let fallbackIndex = 1;
   while ((sheetMatch = sheetRe.exec(workbookXml))) {
-    const name = parseAttribute(sheetMatch[1], "name") ?? `Sheet${String(fallbackIndex)}`;
-    const rId = parseAttribute(sheetMatch[1], "r:id");
+    const name =
+      parseAttribute(requiredValue_(sheetMatch[1]), "name") ?? `Sheet${String(fallbackIndex)}`;
+    const rId = parseAttribute(requiredValue_(sheetMatch[1]), "r:id");
     const targetPath =
       (rId ? relTargets.get(rId) : undefined) ?? `xl/worksheets/sheet${String(fallbackIndex)}.xml`;
     sheets.push({ name, path: targetPath });
@@ -258,27 +261,29 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
       const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
       let cellMatch: RegExpExecArray | null;
       let sequentialCol = 0;
-      while ((cellMatch = cellRe.exec(rowMatch[1]))) {
+      while ((cellMatch = cellRe.exec(requiredValue_(rowMatch[1])))) {
         const attrs = cellMatch[1];
         const inner = cellMatch[2];
-        const ref = parseAttribute(attrs, "r");
+        const ref = parseAttribute(requiredValue_(attrs), "r");
         const colMatch = ref ? /^([A-Z]+)\d+$/i.exec(ref) : null;
-        const colIdx = colMatch ? columnLettersToIndex(colMatch[1].toUpperCase()) : sequentialCol;
+        const colIdx = colMatch
+          ? columnLettersToIndex(requiredValue(colMatch[1]).toUpperCase())
+          : sequentialCol;
         sequentialCol = colIdx + 1;
 
-        const cellType = parseAttribute(attrs, "t");
+        const cellType = parseAttribute(requiredValue_(attrs), "t");
         let value = "";
         if (cellType === "inlineStr") {
           const tParts: string[] = [];
           const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
           let tMatch: RegExpExecArray | null;
-          while ((tMatch = tRe.exec(inner))) {
-            tParts.push(decodeXmlEntities(tMatch[1]));
+          while ((tMatch = tRe.exec(requiredValue_(inner)))) {
+            tParts.push(decodeXmlEntities(requiredValue_(tMatch[1])));
           }
           value = tParts.join("");
         } else {
-          const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner);
-          const raw = vMatch ? decodeXmlEntities(vMatch[1]) : "";
+          const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(requiredValue_(inner));
+          const raw = vMatch ? decodeXmlEntities(requiredValue_(vMatch[1])) : "";
           if (cellType === "s") {
             const idx = Number.parseInt(raw, 10);
             value =
@@ -352,4 +357,14 @@ function extractOfficeText(bytes: Uint8Array, mime?: string): string | null {
   } catch {
     return null;
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

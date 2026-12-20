@@ -90,15 +90,15 @@ export class AuthService {
       [email],
     );
     const [account] = rows;
-    if (rows.length === 0 || !account.password_hash) {
+    if (rows.length === 0 || !requiredValue(account).password_hash) {
       throw new AppError(401, "INVALID_CREDENTIALS");
     }
-    const valid = await this.verifyPassword(account.password_hash, input.password);
+    const valid = await this.verifyPassword(requiredValue(account).password_hash, input.password);
     if (!valid) throw new AppError(401, "INVALID_CREDENTIALS");
-    if (account.disabled_at || account.profile_disabled_at) {
+    if (requiredValue(account).disabled_at || requiredValue(account).profile_disabled_at) {
       throw new AppError(403, "ACCOUNT_DISABLED");
     }
-    return this.createSession(account.id, {
+    return this.createSession(requiredValue(account).id, {
       ip: input.ip,
       userAgent: input.userAgent,
     });
@@ -286,7 +286,7 @@ export class AuthService {
        returning id`,
       [email, input.passwordHash],
     );
-    const userId = rows[0].id;
+    const userId = requiredValue(rows[0]).id;
     await manager.query(
       `insert into public.profiles (id, email, display_name)
        values ($1, $2, $3)
@@ -344,4 +344,9 @@ export class AuthService {
       [AuthService.hashToken(bindingHash), this.config.CITIZEN_SESSION_TTL_SECONDS],
     );
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

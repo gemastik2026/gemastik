@@ -233,7 +233,7 @@ function referencesAcquisition(need: Need): boolean {
 function acquisitionTerms(text: string): string[] {
   const attachment = text.match(/\b(?:lampirkan|melampirkan)\s+([^.!?]+)/i)?.[1];
   if (!attachment) return [];
-  return tokens(attachment.split(/\s+(?:yang|melalui|dari|di)\s+/i)[0]);
+  return tokens(requiredValue_(attachment.split(/\s+(?:yang|melalui|dari|di)\s+/i)[0]));
 }
 
 function supportsNeed(need: Need, items: Evidence[]): boolean {
@@ -247,7 +247,7 @@ function supportsNeed(need: Need, items: Evidence[]): boolean {
         item.id !== need.acquisition?.source &&
         ACTION.test(item.text) &&
         terms.length > 0 &&
-        hasStem(item.text.toLowerCase(), terms[terms.length - 1])
+        hasStem(item.text.toLowerCase(), requiredValue_(terms[terms.length - 1]))
       );
     });
   }
@@ -1009,7 +1009,7 @@ export class KnowledgeRetrievalService {
                 if (job.focus)
                   return (
                     ACTION.test(text) &&
-                    hasStem(text.toLowerCase(), job.focus[job.focus.length - 1])
+                    hasStem(text.toLowerCase(), requiredValue_(job.focus[job.focus.length - 1]))
                   );
                 if (job.title && row.title === job.title) return true;
                 if (job.title && job.space.titles?.includes(row.title)) return false;
@@ -1026,7 +1026,7 @@ export class KnowledgeRetrievalService {
               await retrieveForTargets(
                 job.needs.map((need) => need.id),
                 [job.space.id],
-                job.queries[variant],
+                requiredValue_(job.queries[variant]),
                 "direct",
                 [job.trigger.id],
                 accept,
@@ -1121,7 +1121,7 @@ export class KnowledgeRetrievalService {
                 })),
                 evidence: evidence.slice(0, 60).map((item): PlanEvidence => ({
                   id: item.id,
-                  needId: [...item.needIds][0] ?? open[0].id,
+                  needId: [...item.needIds][0] ?? requiredValue(open[0]).id,
                   target: item.alias,
                   title: item.title,
                   text: item.text,
@@ -1630,7 +1630,10 @@ export class KnowledgeRetrievalService {
         .sort((left, right) => right.score - left.score);
       const best = ranked[0];
 
-      const targetId: string = best.score > 0 ? best.space.id : (lastTarget ?? selected[0].id);
+      const targetId: string =
+        requiredValue(best).score > 0
+          ? requiredValue(best).space.id
+          : (lastTarget ?? requiredValue(selected[0]).id);
       lastTarget = targetId;
       addNeed(clause, [targetId]);
     }
@@ -1810,7 +1813,7 @@ export class KnowledgeRetrievalService {
         cursor += 1;
         if (index >= items.length) return;
         try {
-          results[index] = await work(items[index]);
+          results[index] = await work(requiredValue_(items[index]));
         } catch (error) {
           stopped = true;
           throw error;
@@ -1822,4 +1825,14 @@ export class KnowledgeRetrievalService {
     if (failed) throw failed.reason;
     return results;
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

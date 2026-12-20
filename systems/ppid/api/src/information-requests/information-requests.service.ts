@@ -80,7 +80,7 @@ export class InformationRequestsService {
       } else if (field === "no_telpon") {
         if (!/^\d{8,15}$/.test(stripped)) missing.push(field);
       } else {
-        const [minimum, maximum] = FIELD_RULES[field];
+        const [minimum, maximum] = requiredValue(FIELD_RULES[field]);
         if (stripped.length < minimum || stripped.length > maximum) {
           missing.push(field);
         } else if (rejectControlCharacters(stripped)) {
@@ -430,4 +430,9 @@ export class InformationRequestsService {
       { pattern },
     );
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

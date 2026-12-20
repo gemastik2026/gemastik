@@ -493,7 +493,7 @@ describe("PpidClient", () => {
       );
       const result = await client.lookup({ ticket_number: "PPID-001" }, signal);
       expect(result.items).toHaveLength(1);
-      expect(result.items[0].ticket_number).toBe("PPID-001");
+      expect(requiredValue(result.items[0]).ticket_number).toBe("PPID-001");
     });
 
     it("reconcile wraps the API status object in the MCP status list", async () => {
@@ -701,3 +701,8 @@ describe("PpidClient", () => {
     });
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

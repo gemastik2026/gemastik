@@ -391,11 +391,11 @@ describe("useScrapeJobPolling", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(signals).toHaveLength(1);
-    expect(signals[0].aborted).toBe(false);
+    expect(requiredValue(signals[0]).aborted).toBe(false);
     act(() => {
       result.current.refresh();
     });
-    expect(signals[0].aborted).toBe(true);
+    expect(requiredValue(signals[0]).aborted).toBe(true);
   });
 
   it("pauses polling while the document is hidden and resumes on visibility", async () => {
@@ -479,7 +479,7 @@ describe("useScrapeJobPolling", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(signals).toHaveLength(2);
-    expect(signals[0].aborted).toBe(true);
+    expect(requiredValue(signals[0]).aborted).toBe(true);
     expect(result.current.data?.updatedAt).toBe("b1");
     await act(async () => {
       resolveFirst?.({ ok: true, json: async () => firstJob });
@@ -513,7 +513,7 @@ describe("useScrapeJobPolling", () => {
     });
     expect(fetchJob).toHaveBeenCalledTimes(1);
     unmount();
-    expect(signals[0].aborted).toBe(true);
+    expect(requiredValue(signals[0]).aborted).toBe(true);
     await act(async () => {
       resolvePending?.({ ok: true, json: async () => makeJob({ state: "completed" }) });
       await Promise.resolve();
@@ -523,3 +523,8 @@ describe("useScrapeJobPolling", () => {
     expect(result.current.data?.state).toBe("queued");
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

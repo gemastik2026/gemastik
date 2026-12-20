@@ -779,7 +779,7 @@ export class ScrapingService {
           checksum(request),
         ],
       );
-      return await this.get(target, rows[0].create_web_scrape_job);
+      return await this.get(target, requiredValue(rows[0]).create_web_scrape_job);
     } catch (error) {
       throw this.mapError(error);
     }
@@ -961,4 +961,9 @@ export class ScrapingService {
     }
     return new AppError(500, "WEB_SCRAPE_RPC_FAILED");
   }
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

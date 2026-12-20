@@ -43,8 +43,8 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
        returning id`,
       [binding, agentId, otherBinding],
     );
-    conversationId = rows[0].id;
-    otherConversationId = rows[1].id;
+    conversationId = requiredValue(rows[0]).id;
+    otherConversationId = requiredValue(rows[1]).id;
 
     for (const id of [conversationId, otherConversationId]) {
       await q(
@@ -143,7 +143,7 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
       changeKey: "change-1",
       changes: [{ fieldKey: "nama_lengkap", value: "Budi Santoso" }],
     });
-    expect(saved.revision).toBe(2);
+    expect(requiredValue(saved).revision).toBe(2);
     const fields = await q<Array<{ field_key: string; value: unknown }>>(
       `select field_key, value from public.agent_form_draft_fields where draft_id = $1`,
       [draftId],
@@ -178,7 +178,7 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
       changeKey: "fresh-tab",
       changes: [{ fieldKey: "tujuan_penggunaan", value: "Skripsi" }],
     });
-    expect(saved.revision).toBe(3);
+    expect(requiredValue(saved).revision).toBe(3);
   });
 
   it("does not expose a draft to another conversation owner", async () => {
@@ -262,7 +262,7 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
        ) returning id`,
       [conversationId, "f".repeat(64), skillId],
     );
-    const operationId = operations[0].id;
+    const operationId = requiredValue(operations[0]).id;
     await q(`update public.agent_form_drafts set operation_id = $2 where id = $1`, [
       draftId,
       operationId,
@@ -307,3 +307,8 @@ describe.skipIf(!url)("interactive form draft invariants", () => {
     ).rejects.toThrow(/FORM_DRAFT_CLOSED/);
   });
 });
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

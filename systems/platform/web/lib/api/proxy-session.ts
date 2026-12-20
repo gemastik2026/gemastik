@@ -26,12 +26,14 @@ function applySetCookies(response: NextResponse, upstream: Response) {
       : rawSetCookie
         ? [rawSetCookie]
         : [];
-  for (const header of setCookies) {
+  for (const header of requiredValue(setCookies)) {
     const [pair] = header.split(";");
-    const separator = pair.indexOf("=");
+    const separator = requiredValue(pair).indexOf("=");
     if (separator <= 0) continue;
-    const name = pair.slice(0, separator).trim();
-    const value = pair.slice(separator + 1).trim();
+    const name = requiredValue(pair).slice(0, separator).trim();
+    const value = requiredValue(pair)
+      .slice(separator + 1)
+      .trim();
     response.cookies.set(name, value, { path: "/" });
   }
 }
@@ -64,4 +66,9 @@ export async function updateSession(request: NextRequest) {
 
   applySetCookies(response, upstream);
   return response;
+}
+
+function requiredValue<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }
