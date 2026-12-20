@@ -16,20 +16,27 @@ function notifyUnauthorized(response: Response): void {
   }
 }
 
-type ErrorBody = {
-  detail?: string | Array<{ msg?: string | undefined }> | undefined;
-  message?: string | undefined;
-};
+function errorMessageFrom(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const detail =
+    "detail" in value && typeof value["detail"] === "string" ? value["detail"] : undefined;
+  if (detail) return detail;
+  if ("detail" in value && Array.isArray(value["detail"])) {
+    const messages = value["detail"].flatMap((item: unknown) => {
+      if (typeof item !== "object" || item === null || !("msg" in item)) return [];
+      return typeof item["msg"] === "string" ? [item["msg"]] : [];
+    });
+    if (messages.length > 0) return messages.join("; ");
+  }
+  if ("message" in value && typeof value["message"] === "string") return value["message"];
+  return undefined;
+}
 
 async function getErrorMessage(response: Response): Promise<string> {
   try {
-    const data = (await response.json()) as ErrorBody;
-    if (typeof data.detail === "string") return data.detail;
-    if (Array.isArray(data.detail)) {
-      const messages = data.detail.flatMap((item) => item.msg ?? []);
-      if (messages.length > 0) return messages.join("; ");
-    }
-    if (data.message) return data.message;
+    const data: unknown = await response.json();
+    const message = errorMessageFrom(data);
+    if (message) return message;
   } catch {}
 
   if (response.status === 401) return "Sesi Anda berakhir. Silakan masuk kembali.";
@@ -38,7 +45,7 @@ async function getErrorMessage(response: Response): Promise<string> {
   return "Terjadi kesalahan pada layanan. Silakan coba lagi.";
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<unknown> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -55,8 +62,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(await getErrorMessage(response), response.status);
   }
 
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  if (response.status === 204) return undefined;
+  const data: unknown = await response.json();
+  return data;
 }
 
 function getDownloadName(response: Response, fallback: string): string {

@@ -71,7 +71,7 @@ function recoverSafeScalarFrontmatter(source: string) {
     )
       return line;
     recovered = true;
-    return `${match[1]}${match[2]}: ${JSON.stringify(value)}`;
+    return `${match[1] ?? ""}${match[2] ?? ""}: ${JSON.stringify(requiredValue_(value))}`;
   });
   return { source: lines.join("\n"), recovered };
 }

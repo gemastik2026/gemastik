@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -99,22 +100,21 @@ export class AuthService implements OnApplicationBootstrap {
     try {
       const [header, payload, signature] = token.split(".");
       if (!header || !payload || !signature) return null;
-      const parsedHeader = JSON.parse(decodeBase64Url(header).toString("utf8")) as {
-        alg?: unknown;
-      };
-      if (parsedHeader.alg !== "HS256") return null;
+      const parsedHeader: unknown = JSON.parse(decodeBase64Url(header).toString("utf8"));
+      const headerResult = z.object({ alg: z.unknown() }).safeParse(parsedHeader);
+      if (!headerResult.success || headerResult.data.alg !== "HS256") return null;
       const expected = createHmac("sha256", this.secret).update(`${header}.${payload}`).digest();
       const provided = decodeBase64Url(signature);
       if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
-      const claims = JSON.parse(decodeBase64Url(payload).toString("utf8")) as {
-        sub?: unknown;
-        exp?: unknown;
-      };
-      if (typeof claims.sub !== "string" || !claims.sub) return null;
-      if (typeof claims.exp !== "number" || claims.exp <= Math.floor(Date.now() / 1000)) {
+      const parsedClaims: unknown = JSON.parse(decodeBase64Url(payload).toString("utf8"));
+      const claimsResult = z.object({ sub: z.unknown(), exp: z.unknown() }).safeParse(parsedClaims);
+      if (!claimsResult.success) return null;
+      const { sub, exp } = claimsResult.data;
+      if (typeof sub !== "string" || !sub) return null;
+      if (typeof exp !== "number" || exp <= Math.floor(Date.now() / 1000)) {
         return null;
       }
-      const admin = await this.admins.findOne({ where: { username: claims.sub } });
+      const admin = await this.admins.findOne({ where: { username: sub } });
       if (!admin || !admin.isActive) return null;
       return admin;
     } catch {

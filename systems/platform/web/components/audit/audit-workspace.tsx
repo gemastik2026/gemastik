@@ -50,7 +50,9 @@ export function AuditWorkspace({
         valueLabels={showOwner ? ownerLabels : undefined}
         current={
           new URLSearchParams(
-            Object.entries(current).filter(([, v]) => v !== undefined) as [string, string][],
+            Object.entries(current).filter(
+              (entry): entry is [string, string] => entry[1] !== undefined,
+            ),
           )
         }
       />

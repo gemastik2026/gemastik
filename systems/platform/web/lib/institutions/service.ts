@@ -1,6 +1,8 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { institutionApiRowSchema } from "@/lib/api/schemas";
 import type { PageMeta } from "@/lib/management/pagination";
 import { pageMeta, parsePageParam, DEFAULT_PAGE_SIZE } from "@/lib/management/pagination";
 import { institutionLogoUrl } from "./logo";
@@ -19,20 +21,30 @@ export type PlatformInstitutionListItem = Pick<
   "id" | "name" | "slug" | "status" | "createdBy" | "deactivatedAt"
 >;
 
-type PlatformInstitutionApiRow = {
-  id: string;
-  name: string;
-  slug: string;
-  status: "active" | "inactive";
-  created_by: string | null;
-  deactivated_at: string | null;
-  logo_path: string | null;
-};
+const institutionListSchema = z.object({
+  institutions: z.array(institutionApiRowSchema),
+});
+const membersPageSchema = z.object({
+  page: z.number(),
+  pageSize: z.number(),
+  totalItems: z.number(),
+  totalPages: z.number(),
+});
+const institutionDetailSchema = z.object({
+  institution: institutionApiRowSchema,
+  members: z.array(
+    z.object({
+      id: z.string(),
+      email: z.string(),
+      display_name: z.string().nullable(),
+      status: z.enum(["active", "inactive"]),
+    }),
+  ),
+  membersPage: membersPageSchema.optional(),
+});
 
 export async function listPlatformInstitutions(): Promise<PlatformInstitutionListItem[]> {
-  const result = await apiServerRequest<{ institutions: PlatformInstitutionApiRow[] }>(
-    "/api/platform/institutions",
-  );
+  const result = await apiServerRequestData("/api/platform/institutions", institutionListSchema);
   if (!result.ok || !result.data) throw new Error("Daftar instansi tidak dapat dimuat.");
   return result.data.institutions.map((item) => ({
     id: item.id,
@@ -61,18 +73,9 @@ export async function getPlatformInstitutionDetail(
 ): Promise<PlatformInstitutionDetail | null> {
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
   const membersPage = parsePageParam(options.membersPage ?? 1);
-  const result = await apiServerRequest<{
-    institution: PlatformInstitutionApiRow;
-    members: Array<{
-      id: string;
-      email: string;
-      display_name: string | null;
-      status: "active" | "inactive";
-    }>;
-    membersPage?:
-      { page: number; pageSize: number; totalItems: number; totalPages: number } | undefined;
-  }>(
+  const result = await apiServerRequestData(
     `/api/platform/institutions/${institutionId}?membersPage=${String(membersPage)}&membersPageSize=${String(pageSize)}`,
+    institutionDetailSchema,
   );
   if (result.status === 404) return null;
   if (!result.ok || !result.data) throw new Error("Detail instansi tidak dapat dimuat.");

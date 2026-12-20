@@ -60,7 +60,7 @@ export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): D
     synchronize: false,
     logging: false,
   };
-  return { ...base, ...overrides } as DataSourceOptions;
+  return Object.assign({}, base, overrides);
 }
 
 export function createDataSource(overrides: Partial<DataSourceOptions> = {}): DataSource {

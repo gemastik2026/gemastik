@@ -4,6 +4,7 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { z } from "zod";
 import { AppError, isUniqueViolation } from "../common/errors";
+import { isArray } from "../common/value";
 import {
   effectivePage,
   isNumberedPageQuery,
@@ -858,9 +859,7 @@ export class KnowledgeService {
     }
 
     const failure =
-      source.last_error &&
-      typeof source.last_error === "object" &&
-      !Array.isArray(source.last_error)
+      source.last_error && typeof source.last_error === "object" && !isArray(source.last_error)
         ? (source.last_error as { code?: unknown; message?: unknown })
         : {};
     const publicationJobFailed = publicationJob?.status === "failed";
@@ -1012,7 +1011,7 @@ export class KnowledgeService {
       parserVersion: draft.parser_version,
       pipelineVersion: draft.pipeline_version,
       statistics: draft.parse_statistics,
-      warnings: Array.isArray(draft.warnings)
+      warnings: isArray(draft.warnings)
         ? draft.warnings.filter((value): value is string => typeof value === "string")
         : [],
       error: draft.error_code

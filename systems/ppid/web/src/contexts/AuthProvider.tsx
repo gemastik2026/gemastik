@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, AUTH_UNAUTHORIZED_EVENT } from "@/lib/api";
+import { authLoginResponseSchema, authUserSchema } from "@/lib/schemas";
 import type { AuthUser } from "@/types/api";
 import { AuthContext, type AuthContextValue } from "@/contexts/AuthContext";
 
@@ -13,7 +14,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
     };
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, clearExpiredSession);
-    apiFetch<AuthUser>("/api/auth/me", { signal: controller.signal })
+    apiFetch("/api/auth/me", { signal: controller.signal })
+      .then((value) => authUserSchema.parse(value))
       .then(setUser)
       .catch(() => {
         setUser(null);
@@ -33,15 +35,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: user !== null,
       isLoading,
       login: async (username, password) => {
-        const response = await apiFetch<{ message: string; user: AuthUser }>("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ username, password }),
-        });
+        const response = authLoginResponseSchema.parse(
+          await apiFetch("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ username, password }),
+          }),
+        );
         setUser(response.user);
       },
       logout: async () => {
         try {
-          await apiFetch<{ message: string }>("/api/auth/logout", { method: "POST" });
+          await apiFetch("/api/auth/logout", { method: "POST" });
         } finally {
           setUser(null);
         }

@@ -5,7 +5,8 @@ import type { VerifiedActor } from "@/lib/auth/types";
 import type { SummaryActivityState } from "@/lib/management/summary";
 import type { PageMeta } from "@/lib/management/pagination";
 import { ACTIVITY_PAGE_SIZE, pageMeta } from "@/lib/management/pagination";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
 
 export type DashboardMetric = number | null;
 
@@ -81,12 +82,40 @@ type PlatformDashboardApi = {
   generatedAt?: string | undefined;
 };
 
+const platformActivityItemSchema: z.ZodType<PlatformActivityItem> = z.object({
+  id: z.number(),
+  action: z.string(),
+  objectType: z.string(),
+  result: z.string(),
+  createdAt: z.string(),
+  ownerLabel: z.string(),
+});
+const platformDashboardApiSchema: z.ZodType<PlatformDashboardApi> = z.object({
+  institutions: z.object({ total: z.number(), active: z.number() }),
+  skills: z.object({ total: z.number(), published: z.number() }),
+  knowledge: z.object({ total: z.number(), serving: z.number() }),
+  mcp: z.object({ total: z.number(), healthy: z.number(), unknown: z.number() }),
+  activity: z.array(platformActivityItemSchema),
+  activityPage: z
+    .object({
+      page: z.number(),
+      pageSize: z.number(),
+      totalItems: z.number(),
+      totalPages: z.number(),
+    })
+    .optional(),
+  generatedAt: z.string().optional(),
+});
+
 async function defaultCount(
   table: string,
   filters: Record<string, unknown> = {},
 ): Promise<number | null> {
   try {
-    const result = await apiServerRequest<PlatformDashboardApi>("/api/platform/dashboard");
+    const result = await apiServerRequestData(
+      "/api/platform/dashboard",
+      platformDashboardApiSchema,
+    );
     if (!result.ok || !result.data) return null;
     const data = result.data;
     if (table === "institutions")
@@ -115,8 +144,9 @@ async function defaultLoadActivity(
     const params = new URLSearchParams();
     if (input.page && input.page > 1) params.set("page", String(input.page));
     params.set("pageSize", String(input.pageSize ?? ACTIVITY_PAGE_SIZE));
-    const result = await apiServerRequest<PlatformDashboardApi>(
+    const result = await apiServerRequestData(
       `/api/platform/dashboard?${params.toString()}`,
+      platformDashboardApiSchema,
     );
     if (!result.ok || !result.data) return null;
     const activityPage = result.data.activityPage;

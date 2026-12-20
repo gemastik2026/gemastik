@@ -1,6 +1,7 @@
 import { hash as argonHash } from "argon2";
 import type { DataSource } from "typeorm";
 import { QueryFailedError } from "typeorm";
+import { isRecord } from "../common/value";
 import { hasInvalidUsernameCharacter } from "../common/date-ticket";
 
 export type BootstrapOptions = {
@@ -63,10 +64,9 @@ export async function ensureFirstAdmin(
     ]);
     return "created";
   } catch (error) {
-    const driver = (error as QueryFailedError & { driverError: { code?: string | undefined } })
-      .driverError;
-    if (error instanceof QueryFailedError && driver.code === "23505") {
-      return "preserved";
+    if (error instanceof QueryFailedError) {
+      const driver: unknown = error.driverError;
+      if (isRecord(driver) && driver["code"] === "23505") return "preserved";
     }
     throw error;
   }

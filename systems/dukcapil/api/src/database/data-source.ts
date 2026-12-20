@@ -21,7 +21,7 @@ export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): D
       database.pragma("foreign_keys = ON");
     },
   };
-  return { ...base, ...overrides } as DataSourceOptions;
+  return Object.assign({}, base, overrides);
 }
 
 export function createDataSource(overrides: Partial<DataSourceOptions> = {}): DataSource {

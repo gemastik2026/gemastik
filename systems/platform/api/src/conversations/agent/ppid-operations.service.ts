@@ -7,7 +7,7 @@ import type { AppConfig } from "../../config/configuration";
 import { StorageService } from "../../storage/storage.service";
 import { decryptAttachmentObject } from "../../attachments/crypto";
 import type { AgentMcpConnection } from "./agent-mcp";
-import { arrayOf, isRecord, recordOf } from "../../common/value";
+import { arrayOf, isArray, isRecord, recordOf } from "../../common/value";
 
 export const PPID_INFORMATION_OPERATION = "ppid.create_information_request";
 export const PPID_VALIDATE_OPERATION = "ppid.validate_information_request";
@@ -104,7 +104,7 @@ export function checksum(value: string): string {
 
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   const record = recordOf(value);
   return `{${Object.keys(record)
     .sort()
@@ -113,7 +113,7 @@ function stableStringify(value: unknown): string {
 }
 
 function contentTypeText(value: unknown): string {
-  if (!isRecord(value) || !Array.isArray(value["content"])) return "";
+  if (!isRecord(value) || !isArray(value["content"])) return "";
   return arrayOf(value["content"])
     .flatMap((entry) =>
       isRecord(entry) && typeof entry["text"] === "string" ? [entry["text"]] : [],
@@ -128,7 +128,7 @@ function resultPayload(value: unknown): Record<string, unknown> {
   if (!text) return {};
   try {
     const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? recordOf(parsed) : {};
+    return parsed && typeof parsed === "object" && !isArray(parsed) ? recordOf(parsed) : {};
   } catch {
     return {};
   }
@@ -163,7 +163,7 @@ export function normalizeValidation(value: Record<string, unknown>): {
   const envelope = extractMcpEnvelope(value);
   const data = responseData(envelope);
   const stringArray = (candidate: unknown): string[] =>
-    Array.isArray(candidate)
+    isArray(candidate)
       ? candidate.filter((entry): entry is string => typeof entry === "string")
       : [];
   const missingFields = [
@@ -172,8 +172,8 @@ export function normalizeValidation(value: Record<string, unknown>): {
   ];
   const issues = stringArray(data["issues"]);
   const error = envelope["error"];
-  if (issues.length === 0 && error && typeof error === "object") {
-    const message = (error as { message?: unknown }).message;
+  if (issues.length === 0 && isRecord(error)) {
+    const message = error["message"];
     if (typeof message === "string" && message.length > 0) issues.push(message);
   }
   return {
@@ -553,7 +553,7 @@ export class AgentOperationsService {
       const payload =
         operation.payload["payload"] &&
         typeof operation.payload["payload"] === "object" &&
-        !Array.isArray(operation.payload["payload"])
+        !isArray(operation.payload["payload"])
           ? recordOf(operation.payload["payload"])
           : operation.payload;
       return {
@@ -746,7 +746,7 @@ export class PpidOperationsService extends AgentOperationsService {}
 
 function reconciledTicket(value: Record<string, unknown>): string | null {
   const data = responseData(extractMcpEnvelope(value));
-  const items = Array.isArray(data["items"]) ? arrayOf(data["items"]).map(recordOf) : [];
+  const items = isArray(data["items"]) ? arrayOf(data["items"]).map(recordOf) : [];
   for (const item of items) {
     const ticket = item["ticket_number"];
     if (typeof ticket === "string") return ticket;

@@ -1,7 +1,8 @@
 import { lookup as nodeLookup } from "node:dns/promises";
 import type { LookupFunction } from "node:net";
 import ipaddr from "ipaddr.js";
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent } from "undici";
+import { fetchWithAgent } from "@/lib/undici-fetch";
 import { InputFailure } from "./retry";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -155,8 +156,12 @@ export async function fetchPublicDocument(
       if (!addresses.length) throw urlError("URL_DNS", "Hostname URL tidak dapat diurai.");
       for (const address of addresses) validateAddress(address.address);
       const pinnedAddress = requiredValue(addresses[0]).address;
+      const customDispatcher = deps.createDispatcher?.(
+        pinnedAddress,
+        requiredValue(addresses[0]).family,
+      );
       const dispatcher =
-        deps.createDispatcher?.(pinnedAddress, requiredValue(addresses[0]).family) ??
+        customDispatcher ??
         new Agent({
           connect: {
             lookup: createPinnedLookup(pinnedAddress, requiredValue(addresses[0]).family),
@@ -168,11 +173,11 @@ export async function fetchPublicDocument(
               redirect: "manual",
               signal: controller.signal,
             })
-          : ((await undiciFetch(current, {
-              redirect: "manual",
-              signal: controller.signal,
-              dispatcher: dispatcher as Agent,
-            })) as unknown as Response);
+          : await fetchWithAgent(
+              current,
+              { redirect: "manual", signal: controller.signal },
+              requireAgentDispatcher(dispatcher),
+            );
         if ([301, 302, 303, 307, 308].includes(requiredValue(response).status)) {
           await requiredValue(response)
             .body?.cancel()
@@ -211,6 +216,11 @@ export async function fetchPublicDocument(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function requireAgentDispatcher(value: { close(): Promise<void> }): Agent {
+  if (!(value instanceof Agent)) throw urlError("URL_DISPATCHER", "Dispatcher tidak valid.");
+  return value;
 }
 
 function requiredValue<T>(value: T | null | undefined): T {
