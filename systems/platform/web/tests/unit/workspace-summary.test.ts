@@ -229,20 +229,14 @@ describe("workspace overview data loading", () => {
   });
 
   it("fails when a summary source cannot be loaded", async () => {
-    apiServerRequest.mockImplementation((path: string) => {
-      try {
+    apiServerRequest.mockImplementation((path: string) =>
+      Promise.resolve().then(() => {
         if (path.includes("/knowledge/status-counts")) {
-          return Promise.resolve({ ok: false, status: 503, error: "API_UNAVAILABLE", data: null });
+          return { ok: false, status: 503, error: "API_UNAVAILABLE", data: null };
         }
-        return Promise.resolve(overviewApiResult(path));
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    });
+        return overviewApiResult(path);
+      }),
+    );
 
     await expect(
       getWorkspaceOverview({ institutionName: "Dukcapil", institutionSlug: "dukcapil" }),

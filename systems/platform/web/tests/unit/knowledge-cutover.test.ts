@@ -17,19 +17,12 @@ function ports(
   let state = initial;
   const base: OwnerScopedCutoverPorts = {
     readState: () => Promise.resolve(state),
-    setState: (mode, checkpoint) => {
-      try {
+    setState: (mode, checkpoint) =>
+      Promise.resolve().then(() => {
         state = { mode, checkpoint };
         calls.push(`state:${mode}:${checkpoint}`);
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-      return Promise.resolve();
-    },
+        return;
+      }),
     preflight: () => {
       calls.push("preflight");
       return Promise.resolve();
@@ -132,17 +125,10 @@ describe("owner-scoped cutover", () => {
     const fake = ports(
       { mode: "active", checkpoint: "initial" },
       {
-        purgeRemote: () => {
-          try {
+        purgeRemote: () =>
+          Promise.resolve().then(() => {
             throw new Error("REMOTE_DELETE_NOT_CONFIRMED");
-          } catch (__error) {
-            return Promise.reject(
-              __error instanceof Error
-                ? __error
-                : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-            );
-          }
-        },
+          }),
       },
     );
 
@@ -160,17 +146,10 @@ describe("owner-scoped cutover", () => {
     const fake = ports(
       { mode: "maintenance", checkpoint: "clean-verify" },
       {
-        syntheticSmoke: () => {
-          try {
+        syntheticSmoke: () =>
+          Promise.resolve().then(() => {
             throw { code: "PGRST202", message: "function signature mismatch" };
-          } catch (__error) {
-            return Promise.reject(
-              __error instanceof Error
-                ? __error
-                : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-            );
-          }
-        },
+          }),
       },
     );
 
@@ -206,17 +185,10 @@ describe("owner-scoped cutover", () => {
     const fake = ports(
       { mode: "maintenance", checkpoint: "synthetic-smoke" },
       {
-        syntheticSmoke: () => {
-          try {
+        syntheticSmoke: () =>
+          Promise.resolve().then(() => {
             throw new Error("SYNTHETIC_SMOKE_FAILED");
-          } catch (__error) {
-            return Promise.reject(
-              __error instanceof Error
-                ? __error
-                : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-            );
-          }
-        },
+          }),
       },
     );
 
@@ -252,17 +224,10 @@ describe("owner-scoped cutover", () => {
     const fake = ports(
       { mode: "active", checkpoint: "synthetic-smoke" },
       {
-        verifyClean: () => {
-          try {
+        verifyClean: () =>
+          Promise.resolve().then(() => {
             throw new Error("CUTOVER_NOT_CLEAN");
-          } catch (__error) {
-            return Promise.reject(
-              __error instanceof Error
-                ? __error
-                : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-            );
-          }
-        },
+          }),
       },
     );
 

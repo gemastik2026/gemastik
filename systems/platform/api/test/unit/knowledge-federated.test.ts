@@ -104,51 +104,41 @@ function config(overrides: Record<string, unknown> = {}) {
 
 function fakeDataSource() {
   const released: string[] = [];
-  const query = vi.fn((sql: string, params?: unknown[]) => {
-    try {
-      if (sql.includes("ensure_knowledge_space_generation")) return Promise.resolve([{}]);
+  const query = vi.fn((sql: string, params?: unknown[]) =>
+    Promise.resolve().then(() => {
+      if (sql.includes("ensure_knowledge_space_generation")) return [{}];
       if (sql.includes("acquire_knowledge_read_leases")) {
         const spaceIds = (params?.[0] as string[] | undefined) ?? [];
-        return Promise.resolve(
-          spaceIds.map((spaceId) => ({
-            lease_id: `lease-${spaceId}`,
-            knowledge_space_id: spaceId,
-            generation_id: `gen-${spaceId}`,
-            workspace_key: workspaceKey(spaceId),
-          })),
-        );
+        return spaceIds.map((spaceId) => ({
+          lease_id: `lease-${spaceId}`,
+          knowledge_space_id: spaceId,
+          generation_id: `gen-${spaceId}`,
+          workspace_key: workspaceKey(spaceId),
+        }));
       }
       if (sql.includes("from public.knowledge_generation_documents")) {
         const generationIds = (params?.[0] as string[] | undefined) ?? [];
-        return Promise.resolve(
-          generationIds.map((generationId) => {
-            const spaceId = generationId.replace("gen-", "");
-            const descriptor = descriptors.find((item) => item.id === spaceId)!;
-            return {
-              generation_id: generationId,
-              source_id: sourceId(spaceId),
-              revision_id: revisionId(spaceId),
-              document_key: docKey(spaceId),
-              title: `${descriptor.name} panduan`,
-              kind: "text",
-              source_url: null,
-            };
-          }),
-        );
+        return generationIds.map((generationId) => {
+          const spaceId = generationId.replace("gen-", "");
+          const descriptor = descriptors.find((item) => item.id === spaceId)!;
+          return {
+            generation_id: generationId,
+            source_id: sourceId(spaceId),
+            revision_id: revisionId(spaceId),
+            document_key: docKey(spaceId),
+            title: `${descriptor.name} panduan`,
+            kind: "text",
+            source_url: null,
+          };
+        });
       }
       if (sql.includes("release_knowledge_read_leases")) {
         released.push(...((params?.[0] as string[] | undefined) ?? []));
-        return Promise.resolve([]);
+        return [];
       }
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      return [];
+    }),
+  );
   return {
     released,
     dataSource: {
@@ -184,15 +174,15 @@ function fakeClient(input: {
   const plans = [...(input.plans ?? [])];
   return {
     retrieve: vi.fn(
-      ({ workspaceKey: key, query = "" }: { workspaceKey: string; query?: string | undefined }) => {
-        try {
+      ({ workspaceKey: key, query = "" }: { workspaceKey: string; query?: string | undefined }) =>
+        Promise.resolve().then(() => {
           const spaceId = descriptors.find((item) => workspaceKey(item.id) === key)?.id ?? "";
           const text =
             input.chunkOverrides?.[spaceId] ??
             (spaceId === DPMPTSP && /\breguler\b/i.test(query)
               ? "Berkas izin reklame reguler terdiri dari desain reklame dan foto lokasi."
               : (TEXTS[spaceId] ?? ""));
-          return Promise.resolve({
+          return {
             apiVersion: "1" as const,
             chunks: text
               ? [
@@ -205,33 +195,20 @@ function fakeClient(input: {
                 ]
               : [],
             dropped: 0,
-          });
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      },
+          };
+        }),
     ),
-    plan: vi.fn(() => {
-      try {
+    plan: vi.fn(() =>
+      Promise.resolve().then(() => {
         const next = plans.shift() ?? { action: "finish" as const };
-        return Promise.resolve({
+        return {
           apiVersion: "1" as const,
           action: next.action,
           searches: next.searches ?? [],
           reason: "",
-        });
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    }),
+        };
+      }),
+    ),
     rerank: vi.fn(
       ({
         request,
@@ -248,32 +225,24 @@ function fakeClient(input: {
           })),
         }),
     ),
-    synthesize: vi.fn(
-      (payload: { request: Parameters<NonNullable<typeof input.synthesize>>[0] }) => {
-        try {
-          const request = payload.request;
-          if (input.synthesize) return Promise.resolve(input.synthesize(request));
-          return Promise.resolve({
-            apiVersion: "1" as const,
-            sections: [
-              {
-                heading: "Jawaban",
-                claims: request.evidence.map((item) => ({
-                  text: `Jawaban untuk ${item.text.slice(0, 40)}.`,
-                  evidenceIds: [item.id],
-                })),
-              },
-            ],
-            limitations: [],
-          });
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      },
+    synthesize: vi.fn((payload: { request: Parameters<NonNullable<typeof input.synthesize>>[0] }) =>
+      Promise.resolve().then(() => {
+        const request = payload.request;
+        if (input.synthesize) return input.synthesize(request);
+        return {
+          apiVersion: "1" as const,
+          sections: [
+            {
+              heading: "Jawaban",
+              claims: request.evidence.map((item) => ({
+                text: `Jawaban untuk ${item.text.slice(0, 40)}.`,
+                evidenceIds: [item.id],
+              })),
+            },
+          ],
+          limitations: [],
+        };
+      }),
     ),
   };
 }
@@ -546,18 +515,12 @@ describe("federated knowledge retrieval", () => {
   it("releases every acquired lease if the manifest cannot be loaded", async () => {
     const { dataSource, released } = fakeDataSource();
     const query = dataSource.query.getMockImplementation()!;
-    dataSource.query.mockImplementation((sql, params) => {
-      try {
+    dataSource.query.mockImplementation((sql, params) =>
+      Promise.resolve().then(() => {
         if (sql.includes("knowledge_generation_documents")) throw new Error("MANIFEST_UNAVAILABLE");
-        return Promise.resolve(query(sql, params));
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    });
+        return query(sql, params);
+      }),
+    );
     const client = fakeClient({});
     const access = {
       authorizedSpaces: vi.fn(() => Promise.resolve(descriptors)),

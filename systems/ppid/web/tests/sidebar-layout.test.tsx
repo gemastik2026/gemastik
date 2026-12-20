@@ -246,8 +246,8 @@ describe("admin sidebar layout", () => {
     expect(await screen.findAllByRole("menuitem", { name: "Keluar Sesi" })).toHaveLength(1);
   });
 
-  it("toggles the desktop sidebar between expanded and icon modes without touching the URL", () => {
-    try {
+  it("toggles the desktop sidebar between expanded and icon modes without touching the URL", () =>
+    Promise.resolve().then(() => {
       renderLayout(["/admin/permohonan/antrian?page=2&search=Siti"]);
 
       const toggle = screen.getByRole("button", { name: "Ciutkan sidebar" });
@@ -270,15 +270,8 @@ describe("admin sidebar layout", () => {
       fireEvent.click(screen.getByRole("button", { name: "Perluas sidebar" }));
       expect(sidebarContainer()).toHaveAttribute("data-state", "expanded");
       expect(document.cookie).toContain("sidebar_state=true");
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-    return Promise.resolve();
-  });
+      return;
+    }));
 
   it("keeps focus on the header toggle while the desktop sidebar collapses", () => {
     renderLayout();
@@ -292,8 +285,8 @@ describe("admin sidebar layout", () => {
     expect(screen.getByRole("button", { name: "Menu akun" })).toBeInTheDocument();
   });
 
-  it("supports the Ctrl+B shortcut and restores the saved collapsed state after reload", () => {
-    try {
+  it("supports the Ctrl+B shortcut and restores the saved collapsed state after reload", () =>
+    Promise.resolve().then(() => {
       const first = renderLayout();
 
       fireEvent.keyDown(window, { key: "b", ctrlKey: true });
@@ -303,15 +296,8 @@ describe("admin sidebar layout", () => {
       renderLayout();
       expect(sidebarContainer()).toHaveAttribute("data-state", "collapsed");
       expect(screen.getByRole("button", { name: "Perluas sidebar" })).toBeInTheDocument();
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-    return Promise.resolve();
-  });
+      return;
+    }));
 
   it("shows the menu name and queue counter through a tooltip when an icon receives focus", async () => {
     document.cookie = "sidebar_state=false; path=/";
@@ -427,8 +413,8 @@ describe("admin sidebar layout", () => {
     expect(sidebarContainer()).toHaveAttribute("data-state", "expanded");
   });
 
-  it("shows the desktop sidebar on mobile widths only as a drawer", () => {
-    try {
+  it("shows the desktop sidebar on mobile widths only as a drawer", () =>
+    Promise.resolve().then(() => {
       setViewportWidth(767);
       renderLayout();
 
@@ -439,13 +425,6 @@ describe("admin sidebar layout", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByText("PPID Kabupaten Bojonegoro")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Menu akun" })).toBeInTheDocument();
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-    return Promise.resolve();
-  });
+      return;
+    }));
 });

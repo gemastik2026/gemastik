@@ -263,19 +263,12 @@ describe("direct MCP service probe", () => {
       { requiredTools: ["service.read"], uiResourceUri: null },
       {
         timeoutMs: 500,
-        dnsLookup: () => {
-          try {
+        dnsLookup: () =>
+          Promise.resolve().then(() => {
             throw Object.assign(new Error("getaddrinfo ENOTFOUND nonexistent-host-xyz.invalid"), {
               code: "ENOTFOUND",
             });
-          } catch (__error) {
-            return Promise.reject(
-              __error instanceof Error
-                ? __error
-                : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-            );
-          }
-        },
+          }),
       },
     );
     expect(dns).toMatchObject({

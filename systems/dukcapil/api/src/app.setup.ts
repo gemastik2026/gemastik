@@ -38,6 +38,7 @@ export function configureApp(app: INestApplication): void {
       transform: true,
       whitelist: true,
       forbidNonWhitelisted: true,
+      forbidUnknownValues: true,
       errorHttpStatusCode: 422,
       exceptionFactory: (errors: ValidationError[]) =>
         new HttpException({ detail: validationDetails(errors) }, 422),

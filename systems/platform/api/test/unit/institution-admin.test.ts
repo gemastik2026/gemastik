@@ -27,15 +27,15 @@ function createWorkspaceHarness(
       : options.institution;
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const manager = {
-    query: vi.fn((sql: string, params: unknown[]) => {
-      try {
+    query: vi.fn((sql: string, params: unknown[]) =>
+      Promise.resolve().then(() => {
         calls.push({ sql, params });
         if (sql.includes("from public.institutions")) {
-          return Promise.resolve(institution ? [institution] : []);
+          return institution ? [institution] : [];
         }
         if (sql.includes("insert into public.institution_members")) {
           if (options.membershipError) throw options.membershipError;
-          return Promise.resolve([
+          return [
             {
               id: MEMBER_ID,
               user_id: USER_ID,
@@ -43,17 +43,11 @@ function createWorkspaceHarness(
               status: "active",
               created_at: "2026-12-10T00:00:00.000Z",
             },
-          ]);
+          ];
         }
-        return Promise.resolve([]);
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    }),
+        return [];
+      }),
+    ),
   };
   const dataSource = {
     transaction: vi.fn((run: (manager: unknown) => Promise<unknown>) =>
@@ -62,18 +56,12 @@ function createWorkspaceHarness(
     query: vi.fn(),
   };
   const auth = {
-    createAccountInTransaction: vi.fn(() => {
-      try {
+    createAccountInTransaction: vi.fn(() =>
+      Promise.resolve().then(() => {
         if (options.accountError) throw options.accountError;
-        return Promise.resolve(USER_ID);
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    }),
+        return USER_ID;
+      }),
+    ),
   };
   const service = new WorkspacesService(dataSource as never, auth as never);
   return { service, dataSource, manager, auth, calls };
@@ -209,22 +197,16 @@ describe("AuthService.createAccountInTransaction", () => {
   function createAuthHarness(existingEmail = false) {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
     const manager = {
-      query: vi.fn((sql: string, params: unknown[]) => {
-        try {
+      query: vi.fn((sql: string, params: unknown[]) =>
+        Promise.resolve().then(() => {
           calls.push({ sql, params });
           if (sql.includes("select id from auth.users")) {
-            return Promise.resolve(existingEmail ? [{ id: USER_ID }] : []);
+            return existingEmail ? [{ id: USER_ID }] : [];
           }
-          if (sql.includes("insert into auth.users")) return Promise.resolve([{ id: USER_ID }]);
-          return Promise.resolve([]);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      }),
+          if (sql.includes("insert into auth.users")) return [{ id: USER_ID }];
+          return [];
+        }),
+      ),
     };
     const service = new AuthService(
       { transaction: vi.fn() } as never,
@@ -245,7 +227,7 @@ describe("AuthService.createAccountInTransaction", () => {
     expect(id).toBe(USER_ID);
     const accountInsert = harness.calls.find((call) => call.sql.includes("insert into auth.users"));
     expect(accountInsert?.params[0]).toBe("admin@example.go.id");
-    expect(accountInsert?.params[1]).toEqual(expect.any(String));
+    expect(accountInsert?.params[1]).toEqual(expect.any(String) as unknown);
     expect(accountInsert?.params[1]).not.toBe("rahasia-kuat");
     const profileInsert = harness.calls.find((call) =>
       call.sql.includes("insert into public.profiles"),

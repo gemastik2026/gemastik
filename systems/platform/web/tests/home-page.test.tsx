@@ -43,18 +43,10 @@ vi.mock("@/components/gov-agent/client", () => ({
     dispatch({ type: "connected", conversation });
   }),
   startNewConversation: vi.fn(),
-  reloadConversation: vi.fn(
-    (_conversationId: string, _dispatch: (action: ClientAction) => void) => {
-      try {
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-      return Promise.resolve();
-    },
+  reloadConversation: vi.fn((_conversationId: string, _dispatch: (action: ClientAction) => void) =>
+    Promise.resolve().then(() => {
+      return;
+    }),
   ),
   sendTurn: vi.fn(
     async (
@@ -73,33 +65,21 @@ vi.mock("@/components/gov-agent/client", () => ({
 }));
 
 vi.mock("@/components/gov-agent/attachment-client", () => ({
-  createUploadIntent: vi.fn((conversationId: string, file: File) => {
-    try {
+  createUploadIntent: vi.fn((conversationId: string, file: File) =>
+    Promise.resolve().then(() => {
       testVars.uploadIntents.push({ conversationId, fileName: file.name });
-      return Promise.resolve({
+      return {
         attachmentId: "00000000-0000-4000-8000-0000000000a1",
         uploadUrl: "https://upload.test/attachment",
-      });
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  }),
-  uploadFile: vi.fn((_uploadUrl: string, _file: File, onProgress?: (pct: number) => void) => {
-    try {
+      };
+    }),
+  ),
+  uploadFile: vi.fn((_uploadUrl: string, _file: File, onProgress?: (pct: number) => void) =>
+    Promise.resolve().then(() => {
       onProgress?.(100);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-    return Promise.resolve();
-  }),
+      return;
+    }),
+  ),
   finalizeUpload: vi.fn(() =>
     Promise.resolve({
       transportState: "ready",
@@ -250,18 +230,12 @@ describe("Pemkab Bojonegoro homepage", () => {
     expect(await screen.findByRole("dialog", { name: /gov-agent/i })).toBeVisible();
     expect(testVars.uploadIntents).toHaveLength(0);
 
-    await act(() => {
-      try {
+    await act(() =>
+      Promise.resolve().then(() => {
         testVars.releaseCreate?.();
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-      return Promise.resolve();
-    });
+        return;
+      }),
+    );
 
     await waitFor(() => {
       expect(testVars.uploadIntents).toHaveLength(1);

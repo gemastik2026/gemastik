@@ -29,20 +29,13 @@ function row(overrides: Record<string, unknown> = {}) {
 function serviceFor(rows: unknown[]) {
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const dataSource = {
-    query: vi.fn((sql: string, params: unknown[] = []) => {
-      try {
+    query: vi.fn((sql: string, params: unknown[] = []) =>
+      Promise.resolve().then(() => {
         calls.push({ sql, params });
-        if (/^select count\(\*\)/.test(sql.trim()))
-          return Promise.resolve([{ count: rows.length }]);
-        return Promise.resolve(rows);
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    }),
+        if (/^select count\(\*\)/.test(sql.trim())) return [{ count: rows.length }];
+        return rows;
+      }),
+    ),
   };
   const configService = {
     getOrThrow: () => ({ MCP_CREDENTIAL_KEY_BASE64: Buffer.alloc(32).toString("base64") }),
@@ -135,7 +128,10 @@ describe("MCP connection ownership", () => {
     await expect(
       service.testConnection({ actorId, institutionId: dukcapilId, connectionId }),
     ).rejects.toMatchObject({ status: 404, code: "MCP_CONNECTION_NOT_FOUND" });
-    expect(dataSource.query).toHaveBeenCalledWith(expect.any(String), [connectionId, dukcapilId]);
+    expect(dataSource.query).toHaveBeenCalledWith(expect.any(String) as unknown, [
+      connectionId,
+      dukcapilId,
+    ]);
   });
 
   it("rejects discovery and skill activation before contacting a foreign connection", async () => {

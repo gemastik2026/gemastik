@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { Inject, Injectable, OnApplicationShutdown } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -39,7 +40,8 @@ export class McpSessionService implements OnApplicationShutdown {
       return;
     }
 
-    const body = request.body as Record<string, unknown> | undefined;
+    const parsedBody = z.record(z.string(), z.unknown()).safeParse(request.body);
+    const body = parsedBody.success ? parsedBody.data : undefined;
     if (!body || body["jsonrpc"] !== "2.0" || body["method"] !== "initialize") {
       this.send(response, 400, { error: "First request must be initialize" });
       return;

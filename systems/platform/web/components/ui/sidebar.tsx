@@ -123,7 +123,7 @@ function SidebarProvider({
         style={cssVariables({
           "--sidebar-width": SIDEBAR_WIDTH,
           "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
-          ...requiredValue(style),
+          ...(style ?? {}),
         })}
         className={cn(
           "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
@@ -680,8 +680,3 @@ export {
   SidebarTrigger,
   useSidebar,
 };
-
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
-}
