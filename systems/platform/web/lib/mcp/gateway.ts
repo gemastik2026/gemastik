@@ -201,7 +201,7 @@ async function withClient<T>(
   const headers = bearer ? { Authorization: `Bearer ${bearer}` } : undefined;
   const transport = new StreamableHTTPClientTransport(prepared.endpoint, {
     fetch: prepared.fetch,
-    requestInit: headers ? { headers } : undefined,
+    ...(headers ? { requestInit: { headers } } : {}),
     reconnectionOptions: {
       maxRetries: 0,
       initialReconnectionDelay: 1000,

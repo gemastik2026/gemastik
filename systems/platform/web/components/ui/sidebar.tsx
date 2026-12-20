@@ -60,7 +60,7 @@ function SidebarProvider({
 }: React.ComponentProps<"div"> & {
   defaultOpen?: boolean | undefined;
   open?: boolean | undefined;
-  onOpenChange?: (open: boolean) => void | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
@@ -123,7 +123,7 @@ function SidebarProvider({
           {
             "--sidebar-width": SIDEBAR_WIDTH,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
-            ...style,
+            ...requiredValue(style),
           } as React.CSSProperties
         }
         className={cn(
@@ -685,3 +685,8 @@ export {
   SidebarTrigger,
   useSidebar,
 };
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

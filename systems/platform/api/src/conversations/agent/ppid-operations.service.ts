@@ -268,7 +268,7 @@ export class AgentOperationsService {
     const args =
       input.attachmentMode === "metadata"
         ? {
-            ...input.payload,
+            ...requiredValue(input.payload),
             documents: (input.attachments ?? []).map((attachment) => ({
               field_key: attachment.fieldKey,
               filename: "lampiran",
@@ -573,7 +573,7 @@ export class AgentOperationsService {
       };
     }
     const payload: Record<string, unknown> = {
-      ...operation.payload,
+      ...requiredValue(operation.payload),
       idempotency_key: operation.idempotency_key,
     };
     for (const document of documents) {
@@ -765,4 +765,9 @@ function reconciledTicket(value: Record<string, unknown>): string | null {
 
 export function reconciledTicketFrom(value: Record<string, unknown>): string | null {
   return reconciledTicket(value);
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

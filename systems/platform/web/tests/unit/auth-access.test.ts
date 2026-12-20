@@ -41,7 +41,7 @@ const admin: VerifiedActor = {
 
 const member: VerifiedActor = {
   ...admin,
-  memberships: [{ ...admin.memberships[0], role: "member" }],
+  memberships: [{ ...requiredValue(admin.memberships[0]), role: "member" }],
 };
 
 function fakeSession(actor: VerifiedActor | null) {
@@ -90,7 +90,7 @@ describe("authorization", () => {
       authorizeWorkspace(
         {
           ...admin,
-          memberships: [{ ...admin.memberships[0], institutionStatus: "inactive" }],
+          memberships: [{ ...requiredValue(admin.memberships[0]), institutionStatus: "inactive" }],
         },
         "ppid-bojonegoro",
       ),
@@ -99,7 +99,7 @@ describe("authorization", () => {
       authorizeWorkspace(
         {
           ...admin,
-          memberships: [{ ...admin.memberships[0], membershipStatus: "inactive" }],
+          memberships: [{ ...requiredValue(admin.memberships[0]), membershipStatus: "inactive" }],
         },
         "ppid-bojonegoro",
       ),
@@ -112,7 +112,7 @@ describe("authorization", () => {
       memberships: [
         admin.memberships[0],
         {
-          ...admin.memberships[0],
+          ...requiredValue(admin.memberships[0]),
           institutionId: "00000000-0000-4000-8000-000000000011",
           institutionSlug: "pemkab-bojonegoro",
           institutionName: "Pemkab Bojonegoro",
@@ -158,7 +158,7 @@ describe("authorizeInstitutionAdmin", () => {
       authorizeInstitutionAdmin(
         {
           ...admin,
-          memberships: [{ ...admin.memberships[0], institutionStatus: "inactive" }],
+          memberships: [{ ...requiredValue(admin.memberships[0]), institutionStatus: "inactive" }],
         },
         "ppid-bojonegoro",
       ),
@@ -167,7 +167,7 @@ describe("authorizeInstitutionAdmin", () => {
       authorizeInstitutionAdmin(
         {
           ...admin,
-          memberships: [{ ...admin.memberships[0], membershipStatus: "inactive" }],
+          memberships: [{ ...requiredValue(admin.memberships[0]), membershipStatus: "inactive" }],
         },
         "ppid-bojonegoro",
       ),
@@ -288,3 +288,8 @@ describe("requireApiPlatformAdmin", () => {
     });
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

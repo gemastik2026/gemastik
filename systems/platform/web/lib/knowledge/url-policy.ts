@@ -15,12 +15,12 @@ export type PublicDocument = {
 };
 type DnsAddress = { address: string; family: number };
 export type UrlPolicyDependencies = {
-  dnsLookup?: (
-    hostname: string,
-    options: { all: true; verbatim: true },
-  ) => Promise<DnsAddress[]> | undefined;
-  fetchImpl?: (url: string, init: RequestInit) => Promise<Response> | undefined;
-  createDispatcher?: (address: string, family: number) => { close(): Promise<void> } | undefined;
+  dnsLookup?:
+    | ((hostname: string, options: { all: true; verbatim: true }) => Promise<DnsAddress[]>)
+    | undefined;
+  fetchImpl?: ((url: string, init: RequestInit) => Promise<Response>) | undefined;
+  createDispatcher?:
+    ((address: string, family: number) => { close(): Promise<void> } | undefined) | undefined;
   externalSignal?: AbortSignal | undefined;
 };
 
@@ -213,12 +213,12 @@ export async function fetchPublicDocument(
   }
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }
 
-function requiredValue_<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

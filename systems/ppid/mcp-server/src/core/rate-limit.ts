@@ -2,7 +2,7 @@ import type { RequestHandler } from "express";
 
 export function createRateLimitMiddleware(options: {
   limitPerMinute: number;
-  now?: () => number | undefined;
+  now?: (() => number) | undefined;
 }): RequestHandler {
   const now = options.now ?? Date.now;
   const windows = new Map<string, { startedAt: number; count: number }>();
@@ -12,7 +12,7 @@ export function createRateLimitMiddleware(options: {
     const previous = windows.get(key);
     const bucket =
       !previous || requiredValue(current) - previous.startedAt >= 60_000
-        ? { startedAt: current, count: 0 }
+        ? { startedAt: requiredValue(current), count: 0 }
         : previous;
     bucket.count += 1;
     windows.set(key, bucket);
@@ -24,7 +24,7 @@ export function createRateLimitMiddleware(options: {
   };
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

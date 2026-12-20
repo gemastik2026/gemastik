@@ -31,7 +31,7 @@ function workspaceScope(context: KnowledgeAuthorizationContext): ResourceScope {
   };
 }
 
-function refresh(slug: string, scope: ResourceScope, sourceId?: string) {
+function refresh(_slug: string, scope: ResourceScope, sourceId?: string) {
   for (const path of resourceRevalidationPaths({
     domain: "knowledge",
     scope,

@@ -85,7 +85,7 @@ export type FormRuntime = FormRuntimeState & {
 
 export function useFormDraft(input: {
   getConversationId: () => string | null;
-  onSubmitted?: () => void | undefined;
+  onSubmitted?: (() => void) | undefined;
 }): FormRuntime {
   const [state, setState] = useState<FormRuntimeState>(INITIAL_STATE);
   const stateRef = useRef(state);
@@ -318,7 +318,7 @@ export function useFormDraft(input: {
               const merged = {
                 ...previous,
                 fieldErrors: {
-                  ...previous.fieldErrors,
+                  ...requiredValue(previous.fieldErrors),
                   [fieldKey]: [formatErrorCode(result.code)],
                 },
               };
@@ -349,14 +349,14 @@ export function useFormDraft(input: {
   const setField = useCallback(
     (fieldKey: string, value: string) => {
       if (sameValue(valuesRef.current[fieldKey], value)) return;
-      valuesRef.current = { ...valuesRef.current, [fieldKey]: value };
+      valuesRef.current = { ...requiredValue(valuesRef.current), [fieldKey]: value };
       pendingRef.current.set(fieldKey, value);
       setState((previous) => {
         const merged = {
           ...previous,
           values: valuesRef.current,
           saveStatus: previous.saveStatus === "saved" ? "saving" : previous.saveStatus,
-          fieldErrors: { ...previous.fieldErrors, [fieldKey]: [] },
+          fieldErrors: { ...requiredValue(previous.fieldErrors), [fieldKey]: [] },
         };
         stateRef.current = merged;
         return merged;
@@ -378,7 +378,10 @@ export function useFormDraft(input: {
       const conflict = stateRef.current.conflict;
       if (!conflict) return;
       if (choice === "server") {
-        const local = { ...valuesRef.current, [conflict.fieldKey]: conflict.serverValue };
+        const local = {
+          ...requiredValue(valuesRef.current),
+          [conflict.fieldKey]: conflict.serverValue,
+        };
         valuesRef.current = local;
         update({ values: local, conflict: null, saveStatus: "saved", saveError: null });
         return;
@@ -435,7 +438,7 @@ export function useFormDraft(input: {
       ) {
         update({
           fieldErrors: {
-            ...stateRef.current.fieldErrors,
+            ...requiredValue(stateRef.current.fieldErrors),
             [fieldKey]: [`Format harus ${descriptor.formats.join("/")}.`],
           },
         });
@@ -444,7 +447,7 @@ export function useFormDraft(input: {
       if (file.size > descriptor.maxBytes) {
         update({
           fieldErrors: {
-            ...stateRef.current.fieldErrors,
+            ...requiredValue(stateRef.current.fieldErrors),
             [fieldKey]: [
               `Ukuran maksimum ${String(Math.floor(descriptor.maxBytes / 1024 / 1024))} MiB.`,
             ],
@@ -519,7 +522,7 @@ export function useFormDraft(input: {
           await deleteAttachment(conversationId, replaced).catch(() => undefined);
         }
         updateUpload(clientId, { status: "ready", progress: 100, error: null });
-        update({ fieldErrors: { ...stateRef.current.fieldErrors, [fieldKey]: [] } });
+        update({ fieldErrors: { ...requiredValue(stateRef.current.fieldErrors), [fieldKey]: [] } });
       } catch (error) {
         const message = error instanceof Error ? error.message : "UPLOAD_FAILED";
         updateUpload(clientId, { status: "failed", error: message });
@@ -587,7 +590,7 @@ export function useFormDraft(input: {
         if (attachmentId) {
           await deleteAttachment(conversationId, attachmentId).catch(() => undefined);
         }
-        update({ fieldErrors: { ...stateRef.current.fieldErrors, [fieldKey]: [] } });
+        update({ fieldErrors: { ...requiredValue(stateRef.current.fieldErrors), [fieldKey]: [] } });
       }
     },
     [applyView, flush, input, update],
@@ -691,7 +694,7 @@ export function useFormDraft(input: {
       if (result.status === "submitted" && result.ticketNumber) {
         if (viewRef.current) {
           viewRef.current = {
-            ...viewRef.current,
+            ...requiredValue(viewRef.current),
             frozen: true,
             status: "submitted",
             values: {},
@@ -717,14 +720,18 @@ export function useFormDraft(input: {
       }
       if (result.status === "submitted") {
         if (viewRef.current) {
-          viewRef.current = { ...viewRef.current, frozen: true, status: "submitted" };
+          viewRef.current = {
+            ...requiredValue(viewRef.current),
+            frozen: true,
+            status: "submitted",
+          };
           update({ view: viewRef.current });
         }
         input.onSubmitted?.();
         return;
       }
       if (viewRef.current) {
-        viewRef.current = { ...viewRef.current, frozen: true };
+        viewRef.current = { ...requiredValue(viewRef.current), frozen: true };
         update({
           view: viewRef.current,
           submitMessage:
@@ -785,4 +792,9 @@ export function useFormDraft(input: {
     nextDraft,
     dismissReceipt,
   };
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

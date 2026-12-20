@@ -16,7 +16,7 @@ const RESERVED_AGENT_ID = "00000000-0000-4000-8000-000000000000";
 type CreateAiHealthCheckerOptions = {
   baseUrl: string;
   fetchImpl?: typeof fetch | undefined;
-  portProbe?: (host: string, port: number) => Promise<boolean> | undefined;
+  portProbe?: ((host: string, port: number) => Promise<boolean>) | undefined;
   lightragClient?: LightRagClient | undefined;
   workspaceKey?: string | undefined;
 };

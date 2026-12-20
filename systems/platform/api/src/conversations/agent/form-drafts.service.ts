@@ -451,7 +451,7 @@ export class FormDraftsService {
         activationVersion: draft.activation_version,
       },
       definition: {
-        ...draft.definition,
+        ...requiredValue(draft.definition),
         fields: draft.definition.fields.map((field) => ({
           ...field,
           aiWritable: (field.aiWritable as boolean | undefined) ?? true,
@@ -952,7 +952,7 @@ export class FormDraftsService {
           fieldKey,
           messages,
         })),
-        validation: { ...remote.raw, valid: false },
+        validation: { ...requiredValue(remote.raw), valid: false },
       };
     }
 
@@ -1457,4 +1457,9 @@ function extractValidation(raw: Record<string, unknown>): {
       ...strings(data["required_documents"]),
     ],
   };
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

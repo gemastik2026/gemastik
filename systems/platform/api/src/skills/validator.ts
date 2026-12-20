@@ -348,7 +348,7 @@ export function validateSkillWorkingFiles(files: SkillWorkingFile[]): SkillValid
 
   let document: SkillMarkdownDocument;
   try {
-    document = parseSkillMarkdown(requiredValue(skillMd[0]).text);
+    document = parseSkillMarkdown(requiredValue(requiredValue(skillMd[0]).text));
   } catch {
     errors.push({
       code: "SKILL_MD_FRONTMATTER",
@@ -366,7 +366,7 @@ export function validateSkillWorkingFiles(files: SkillWorkingFile[]): SkillValid
   };
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

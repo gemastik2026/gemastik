@@ -288,7 +288,7 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
             const idx = Number.parseInt(raw, 10);
             value =
               Number.isInteger(idx) && idx >= 0 && idx < sharedStrings.length
-                ? sharedStrings[idx]
+                ? requiredValue_(sharedStrings[idx])
                 : raw;
           } else if (cellType === "b") {
             value = raw === "1" ? "TRUE" : "FALSE";
@@ -359,12 +359,12 @@ function extractOfficeText(bytes: Uint8Array, mime?: string): string | null {
   }
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }
 
-function requiredValue_<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

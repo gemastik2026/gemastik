@@ -93,11 +93,12 @@ export class LightRagClient {
     });
     const response = await this.fetcher(`${this.config.baseUrl}${path}`, {
       method,
-      headers: {
+      headers: buildHeaders({
         ...headers,
         ...(contentType ? { "content-type": contentType } : {}),
-      },
-      body: body.length ? (body as BodyInit) : undefined,
+      }),
+
+      body: body.length ? (body as BodyInit) : null,
       signal: externalSignal
         ? AbortSignal.any([externalSignal, AbortSignal.timeout(this.config.timeoutMs)])
         : AbortSignal.timeout(this.config.timeoutMs),
@@ -393,4 +394,12 @@ async function adapterError(response: Response) {
     retryAfter,
     correlationId: parsed.correlationId,
   });
+}
+
+function buildHeaders(input: Record<string, string | undefined>): Record<string, string> {
+  const output: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) output[key] = value;
+  }
+  return output;
 }
