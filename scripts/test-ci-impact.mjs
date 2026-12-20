@@ -131,6 +131,26 @@ function change(root, base, mutate, mode = "pr") {
   return analyzeImpact({ root, mode, base, head });
 }
 
+test("perubahan metadata tidak mengganti nama status validasi kode atau membatalkan verifier", () => {
+  const workflow = (file) =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const pr = workflow("pr.yml");
+  const trusted = workflow("trusted-quality.yml");
+  const metadata = "github.event.action == 'edited' && github.event.changes.base == null";
+  assert.ok(pr.includes("(" + metadata + ") && 'Metadata PR' || 'Validasi PR'"));
+  assert.ok(pr.includes("(" + metadata + ") && 'pr-metadata' || 'pr-validation'"));
+  assert.ok(pr.includes("(" + metadata + ") && '-metadata' || ''"));
+  assert.ok(
+    trusted.includes("!startsWith(github.event.workflow_run.display_title, 'Metadata PR ')"),
+  );
+  assert.ok(
+    trusted.includes(
+      "startsWith(github.event.workflow_run.display_title, 'Metadata PR ') && '-metadata' || ''",
+    ),
+  );
+  assert.ok(workflow("fast.yml").includes("name: fast-typecheck"));
+});
+
 function readWorkflowJobs(relativePath) {
   const content = readFileSync(path.join(import.meta.dirname, "..", relativePath), "utf8");
   const jobs = new Map();
