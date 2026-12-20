@@ -1,6 +1,7 @@
 import { lookup as nodeLookup } from "node:dns/promises";
 import ipaddr from "ipaddr.js";
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent } from "undici";
+import { fetchWithAgent } from "../common/undici-fetch";
 
 type DnsAddress = { address: string; family: number };
 export type DnsLookup = (
@@ -155,16 +156,16 @@ export async function prepareMcpEndpoint(
     ) {
       return fail("MCP_REDIRECT_FORBIDDEN", "MCP transport left the approved endpoint");
     }
-    const response = await undiciFetch(requestUrl, {
-      ...requiredValue(init),
-      redirect: "manual",
+    const response = await fetchWithAgent(
+      requestUrl,
+      { ...requiredValue(init), redirect: "manual" },
       dispatcher,
-    } as unknown as Parameters<typeof undiciFetch>[1]);
+    );
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => undefined);
       return fail("MCP_REDIRECT_FORBIDDEN", "MCP endpoint redirects are forbidden");
     }
-    return response as unknown as Response;
+    return response;
   };
   return { endpoint, fetch: pinnedFetch, close: () => dispatcher.close() };
 }

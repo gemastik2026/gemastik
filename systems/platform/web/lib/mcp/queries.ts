@@ -1,7 +1,9 @@
 import "server-only";
 
 import { z } from "zod";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { institutionOwnerSchema, paginationFields } from "@/lib/api/schemas";
+import { mcpConnectionListItemSchema } from "./api-schemas";
 import {
   cursorPage,
   parseCursor,
@@ -210,6 +212,16 @@ export async function queryMcpConnectionPage({
   };
 }
 
+const mcpCollectionResponseSchema = z.object({
+  items: z.array(mcpConnectionListItemSchema),
+  totalCount: z.number().optional(),
+  ...paginationFields,
+});
+
+const mcpOwnerOptionsSchema = z.object({
+  institutions: z.array(institutionOwnerSchema),
+});
+
 export async function getMcpConnectionPage(input: {
   management: ManagementActorContext;
   ownerFilter: ResourceOwnerFilter;
@@ -236,14 +248,10 @@ export async function getMcpConnectionPage(input: {
           params.set("cursorId", cursor.id);
           params.set("cursorDirection", cursor.direction);
         }
-        const response = await apiServerRequest<{
-          items: McpConnectionListItem[];
-          totalCount?: number | undefined;
-          page?: number | undefined;
-          pageSize?: number | undefined;
-          totalItems?: number | undefined;
-          totalPages?: number | undefined;
-        }>(`${mcpApiPath(input.management)}/collection?${params}`);
+        const response = await apiServerRequestData(
+          `${mcpApiPath(input.management)}/collection?${params}`,
+          mcpCollectionResponseSchema,
+        );
         if (!response.ok || !response.data)
           throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
         return {
@@ -266,9 +274,7 @@ export async function getMcpOwnerFilterOptions(
     throw new Error("MANAGEMENT_CONTEXT_INVALID");
   }
   if (management.kind !== "platform_admin") return [];
-  const response = await apiServerRequest<{
-    institutions: Array<{ id: string; slug: string; name: string; status: "active" | "inactive" }>;
-  }>("/api/platform/institutions");
+  const response = await apiServerRequestData("/api/platform/institutions", mcpOwnerOptionsSchema);
   if (!response.ok || !response.data) throw new Error("Daftar pemilik MCP tidak dapat dimuat.");
   return response.data.institutions.map((institution) => ({
     filter: { kind: "institution", institutionId: institution.id },

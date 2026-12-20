@@ -1,6 +1,7 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
 import type { SummaryActivityItem } from "@/lib/management/summary";
 
 export type WorkspaceConnectionCounts = {
@@ -35,19 +36,6 @@ export type WorkspaceOverviewViewModel = {
   activity: Array<Omit<SummaryActivityItem, "ownerLabel">>;
 };
 
-type ConnectionListResponse = {
-  items?: unknown[] | undefined;
-  totalItems?: number | undefined;
-  totalCount?: number | undefined;
-  page?: number | undefined;
-  pageSize?: number | undefined;
-  totalPages?: number | undefined;
-};
-
-type KnowledgeStatusCountsResponse = {
-  counts: Record<string, number | undefined>;
-};
-
 type KnowledgeStatus =
   | "uploaded"
   | "parsing"
@@ -62,6 +50,26 @@ type KnowledgeStatus =
   | "processing"
   | "failed"
   | "superseded";
+
+const connectionListSchema = z.object({
+  totalItems: z.number().optional(),
+  totalCount: z.number().optional(),
+});
+const knowledgeStatusCountsSchema = z.object({
+  counts: z.record(z.string(), z.number()),
+});
+const workspaceAuditSchema = z.object({
+  events: z.array(
+    z.object({
+      id: z.number(),
+      action: z.string(),
+      target_type: z.string().nullish(),
+      object_type: z.string().nullish(),
+      result: z.string(),
+      created_at: z.string(),
+    }),
+  ),
+});
 
 function safeCount(value: unknown): number {
   const parsed =
@@ -133,7 +141,10 @@ async function loadConnectionCount(
 ): Promise<number> {
   const params = new URLSearchParams({ mode: "numbered", page: "1", pageSize: "1" });
   if (health) params.set("health", health);
-  const result = await apiServerRequest<ConnectionListResponse>(`${base}/mcp/collection?${params}`);
+  const result = await apiServerRequestData(
+    `${base}/mcp/collection?${params}`,
+    connectionListSchema,
+  );
   if (!result.ok || !result.data) {
     throw new Error("Ringkasan koneksi MCP tidak dapat dimuat.");
   }
@@ -161,17 +172,8 @@ export async function getWorkspaceOverview({
     loadConnectionCount(base, "healthy"),
     loadConnectionCount(base, "unhealthy"),
     loadConnectionCount(base, "unknown"),
-    apiServerRequest<KnowledgeStatusCountsResponse>(`${base}/knowledge/status-counts`),
-    apiServerRequest<{
-      events: Array<{
-        id: number;
-        action: string;
-        target_type?: string | null | undefined;
-        object_type?: string | null | undefined;
-        result: string;
-        created_at: string;
-      }>;
-    }>(`${base}/audit?limit=8`),
+    apiServerRequestData(`${base}/knowledge/status-counts`, knowledgeStatusCountsSchema),
+    apiServerRequestData(`${base}/audit?limit=8`, workspaceAuditSchema),
   ]);
 
   if (!knowledgeCountsResult.ok || !knowledgeCountsResult.data) {

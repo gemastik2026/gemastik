@@ -24,7 +24,7 @@ function OverallBadge({ overall }: { overall: PlatformHealthSummary["overall"] }
 }
 
 function SubsystemCard({ subsystem }: { subsystem: SubsystemHealth }) {
-  const statusColors: Record<string, string> = {
+  const statusColors: Record<SubsystemHealth["status"], string> = {
     healthy: "border-l-green-500",
     degraded: "border-l-yellow-500",
     unhealthy: "border-l-red-500",

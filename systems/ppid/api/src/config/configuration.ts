@@ -112,9 +112,15 @@ const schema = z
     }
 
     if (!value.DATABASE_URL) {
-      const prefix = value.PPID_POSTGRES_HOST ? "PPID_POSTGRES_" : "POSTGRES_";
-      for (const key of ["HOST", "DB", "USER", "PASSWORD"]) {
-        const field = `${prefix}${key}` as keyof typeof value;
+      const fields = value.PPID_POSTGRES_HOST
+        ? ([
+            "PPID_POSTGRES_HOST",
+            "PPID_POSTGRES_DB",
+            "PPID_POSTGRES_USER",
+            "PPID_POSTGRES_PASSWORD",
+          ] as const)
+        : (["POSTGRES_HOST", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"] as const);
+      for (const field of fields) {
         if (!value[field]) {
           context.addIssue({
             code: "custom",

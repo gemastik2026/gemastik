@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { humanizeFieldKey, type DocumentPolicy, type ReviewMetadata } from "./service-contract";
-import { recordOf } from "../../common/value";
+import { isArray, recordOf } from "../../common/value";
 
 export const FORM_META = "gov.gemastik/form";
 export const META_FORM_UI_RESOURCE = "gov.gemastik/formUiResource";
@@ -97,7 +97,7 @@ const DEFAULT_GROUP = "detail";
 const DEFAULT_GROUP_LABEL = "Detail layanan";
 
 function record(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : null;
+  return value && typeof value === "object" && !isArray(value) ? recordOf(value) : null;
 }
 
 function text(value: unknown, max: number): string | null {
@@ -105,7 +105,7 @@ function text(value: unknown, max: number): string | null {
 }
 
 function optionList(value: unknown): Array<{ value: string; label: string }> {
-  if (!Array.isArray(value)) return [];
+  if (!isArray(value)) return [];
   return value
     .flatMap((entry) => {
       if (typeof entry === "string" && entry.length > 0 && entry.length <= 200) {
@@ -122,7 +122,7 @@ function optionList(value: unknown): Array<{ value: string; label: string }> {
 }
 
 function aiActions(value: unknown): FormAiAction[] {
-  if (!Array.isArray(value)) return [];
+  if (!isArray(value)) return [];
   const parsed = value.flatMap((entry) => {
     const result = formAiActionSchema.safeParse(entry);
     return result.success ? [result.data] : [];
@@ -139,7 +139,7 @@ export function readFormUiResource(metadata: Record<string, unknown>): string | 
   const explicit = metadata[META_FORM_UI_RESOURCE];
   if (typeof explicit === "string" && explicit.startsWith("ui://")) return explicit;
   const ui = metadata["ui"];
-  if (ui && typeof ui === "object" && !Array.isArray(ui)) {
+  if (ui && typeof ui === "object" && !isArray(ui)) {
     const resourceUri = (ui as { resourceUri?: unknown }).resourceUri;
     if (typeof resourceUri === "string" && resourceUri.startsWith("ui://")) return resourceUri;
   }
@@ -153,7 +153,7 @@ export function readFormContract(metadata: Record<string, unknown>): FormContrac
   if (!raw) return null;
   if (raw["schemaVersion"] !== 1) return null;
 
-  const groups = (Array.isArray(raw["groups"]) ? raw["groups"] : [])
+  const groups = (isArray(raw["groups"]) ? raw["groups"] : [])
     .flatMap((entry) => {
       const item = record(entry);
       const id = text(item?.["id"], 80);
@@ -169,7 +169,7 @@ export function readFormContract(metadata: Record<string, unknown>): FormContrac
     .slice(0, 20);
   const groupIds = new Set(groups.map((group) => group.id));
 
-  const fields = (Array.isArray(raw["fields"]) ? raw["fields"] : [])
+  const fields = (isArray(raw["fields"]) ? raw["fields"] : [])
     .flatMap((entry) => {
       const item = record(entry);
       const path = text(item?.["path"], 200);
@@ -192,7 +192,7 @@ export function readFormContract(metadata: Record<string, unknown>): FormContrac
     })
     .slice(0, 100);
 
-  const documents = (Array.isArray(raw["documents"]) ? raw["documents"] : [])
+  const documents = (isArray(raw["documents"]) ? raw["documents"] : [])
     .flatMap((entry) => {
       const item = record(entry);
       const fieldKey = text(item?.["fieldKey"], 80);
@@ -261,7 +261,7 @@ function requiredPaths(inputSchema: Record<string, unknown>, nested: boolean): s
     if (!payload) return [];
     current = payload;
   }
-  const required = Array.isArray(current.required)
+  const required = isArray(current.required)
     ? current.required.filter((entry): entry is string => typeof entry === "string")
     : [];
   const properties = record(current.properties) ?? {};
@@ -269,7 +269,7 @@ function requiredPaths(inputSchema: Record<string, unknown>, nested: boolean): s
   for (const [key, raw] of Object.entries(properties)) {
     const nestedSchema = record(raw);
     if (nestedSchema?.["type"] !== "object" || required.includes(key)) continue;
-    const nestedRequired = Array.isArray(nestedSchema["required"])
+    const nestedRequired = isArray(nestedSchema["required"])
       ? nestedSchema["required"].filter((entry): entry is string => typeof entry === "string")
       : [];
     for (const child of nestedRequired) {
@@ -293,7 +293,7 @@ function controlFor(input: {
   label: string;
 }): FormControl {
   if (input.hint?.control) return input.hint.control;
-  if (Array.isArray(input.schema.properties?.["options"]) || input.schema.type === "boolean") {
+  if (isArray(input.schema.properties?.["options"]) || input.schema.type === "boolean") {
     return "checkbox";
   }
   const path = input.hint?.path ?? "";
@@ -316,7 +316,7 @@ function controlFor(input: {
 }
 
 function schemaOptions(schema: JsonSchema): string[] {
-  const values = Array.isArray(schema.enum) ? schema.enum : [];
+  const values = isArray(schema.enum) ? schema.enum : [];
   return values.filter((entry): entry is string => typeof entry === "string").slice(0, 50);
 }
 

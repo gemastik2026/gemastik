@@ -2,20 +2,20 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 import type { Response } from "express";
 import { QueryFailedError } from "typeorm";
 import { PpidHttpError } from "./errors";
+import { isRecord, isUnknownArray } from "./value";
 
 const DATABASE_UNAVAILABLE = "Layanan sementara tidak tersedia. Silakan coba lagi.";
 
-function multerDetail(error: {
-  code?: string | undefined;
-  message?: string | undefined;
-}): PpidHttpError | null {
-  if (error.code === "LIMIT_FILE_SIZE") {
+function multerDetail(error: unknown): PpidHttpError | null {
+  if (!isRecord(error)) return null;
+  const code = error["code"];
+  if (code === "LIMIT_FILE_SIZE") {
     return new PpidHttpError(413, "Ukuran berkas melebihi batas");
   }
-  if (error.code === "LIMIT_UNEXPECTED_FILE") {
+  if (code === "LIMIT_UNEXPECTED_FILE") {
     return new PpidHttpError(422, "Field berkas tidak valid");
   }
-  if (error.code?.startsWith("LIMIT_")) {
+  if (typeof code === "string" && code.startsWith("LIMIT_")) {
     return new PpidHttpError(422, "Unggahan berkas tidak valid");
   }
   return null;
@@ -34,9 +34,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    const multer = multerDetail(
-      error as { code?: string | undefined; message?: string | undefined },
-    );
+    const multer = multerDetail(error);
     if (multer) {
       response.status(multer.status).json({ detail: multer.detail });
       return;
@@ -51,13 +49,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
       const status = error.getStatus();
       const body = error.getResponse();
 
-      if (typeof body === "object") {
-        const record = body as Record<string, unknown>;
+      if (isRecord(body)) {
+        const record = body;
         if (record["detail"] !== undefined) {
           response.status(status).json({ detail: record["detail"] });
           return;
         }
-        if (Array.isArray(record["message"])) {
+        if (isUnknownArray(record["message"])) {
           response.status(status).json({
             detail: record["message"].map((message) => ({ msg: String(message) })),
           });

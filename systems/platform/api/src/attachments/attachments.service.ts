@@ -216,7 +216,7 @@ export class AttachmentsService {
       throw new AppError(413, "FILE_TOO_LARGE");
     }
 
-    let inspection;
+    let inspection: ReturnType<typeof inspectAttachment>;
     try {
       inspection = inspectAttachment(bytes, attachment.declared_mime);
     } catch (error) {

@@ -30,7 +30,7 @@ export function dataSourceOptions(overrides: Partial<DataSourceOptions> = {}): D
     synchronize: false,
     logging: process.env["DPMPTSP_DATABASE_LOG"] === "true",
   };
-  return { ...base, ...overrides } as DataSourceOptions;
+  return Object.assign({}, base, overrides);
 }
 
 export function createDataSource(overrides: Partial<DataSourceOptions> = {}): DataSource {

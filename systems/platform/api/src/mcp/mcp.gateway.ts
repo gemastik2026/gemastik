@@ -6,7 +6,7 @@ import { operationClassSchema } from "../conversations/agent/service-contract";
 import { mcpEndpointOptions, prepareMcpEndpoint, type DnsLookup } from "./mcp.endpoint";
 import { decryptCredential } from "./mcp.crypto";
 import { META_OPERATION_CLASS, type OperationClass } from "../conversations/agent/service-contract";
-import { isRecord, recordOf } from "../common/value";
+import { isArray, isRecord, recordOf } from "../common/value";
 
 export type McpConnectionSecret = {
   id: string;
@@ -410,10 +410,7 @@ async function withClient<T>(
 }
 
 function documentPolicyFromSchema(inputSchema: Record<string, unknown>): Record<string, unknown> {
-  const properties =
-    typeof inputSchema["properties"] === "object" && inputSchema["properties"]
-      ? inputSchema["properties"]
-      : {};
+  const properties = isRecord(inputSchema["properties"]) ? inputSchema["properties"] : {};
   const policy: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(properties)) {
     if (!raw || typeof raw !== "object") continue;
@@ -421,10 +418,8 @@ function documentPolicyFromSchema(inputSchema: Record<string, unknown>): Record<
     if (!file || typeof file !== "object") continue;
     const descriptor = recordOf(file);
     policy[key] = {
-      required: Array.isArray(inputSchema["required"])
-        ? (inputSchema["required"] as unknown[]).includes(key)
-        : false,
-      format: Array.isArray(descriptor["accept"])
+      required: isArray(inputSchema["required"]) ? inputSchema["required"].includes(key) : false,
+      format: isArray(descriptor["accept"])
         ? descriptor["accept"].filter((item): item is string => typeof item === "string")
         : [],
       maxBytes:

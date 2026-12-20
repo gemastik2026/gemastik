@@ -197,7 +197,7 @@ export function AddSourceForm({
       ) : null}
       <Tabs
         value={kind}
-        onValueChange={(next) => {
+        onValueChange={(next: unknown) => {
           if (next === "file" || next === "text") setKind(next);
           setError("");
         }}

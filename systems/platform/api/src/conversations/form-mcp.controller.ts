@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
+import { isRecord } from "../common/value";
 import { Public } from "../auth/decorators";
 import { hmacBinding, readCookie } from "./binding";
 import { FormDraftsService } from "./agent/form-drafts.service";
@@ -68,9 +69,10 @@ export function createFormMcpServer(input: {
   initial: Record<string, unknown>;
 }): McpServer {
   const { drafts, conversationId, draftId, bindingHash, initial } = input;
+  const definition = initial["definition"];
   const resourceUri =
-    typeof (initial["definition"] as { uiResource?: unknown } | undefined)?.uiResource === "string"
-      ? (initial["definition"] as { uiResource: string }).uiResource
+    isRecord(definition) && typeof definition["uiResource"] === "string"
+      ? definition["uiResource"]
       : null;
   const server = new McpServer(
     { name: "gov-agent-form-adapter", version: "1.0.0" },

@@ -1,4 +1,4 @@
-import { isRecord, recordOf } from "@/lib/validation";
+import { isArray, isRecord, recordOf } from "@/lib/validation";
 
 const sensitiveKey =
   /nik|authorization|cookie|password|token|secret|credential|document|file|binary|base64|raw|payload|content|prompt|transcript/i;
@@ -44,7 +44,7 @@ function clean(value: unknown, depth: number, seen: WeakSet<object>): JsonSafe {
   if (depth >= MAX_DEPTH) return "[DEPTH_LIMIT]";
   if (seen.has(value)) return "[CIRCULAR]";
   seen.add(value);
-  if (Array.isArray(value))
+  if (isArray(value))
     return value.slice(0, MAX_ARRAY).map((entry) => clean(entry, depth + 1, seen));
   const result: { [key: string]: JsonSafe } = {};
   for (const rawKey of Object.keys(value).slice(0, MAX_KEYS)) {
@@ -65,7 +65,7 @@ export function sanitizeTrace(input: unknown): JsonSafe {
 
 export function assertNoSensitiveValue(value: unknown): void {
   if (typeof value === "string" && forbiddenValue.test(value)) throw new Error("SENSITIVE_VALUE");
-  if (Array.isArray(value)) {
+  if (isArray(value)) {
     value.forEach(assertNoSensitiveValue);
     return;
   }

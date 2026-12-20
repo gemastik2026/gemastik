@@ -1,6 +1,8 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { resourceOwnerSummarySchema } from "./api-schemas";
 import {
   isTrustedManagementActorContext,
   type ManagementActorContext,
@@ -50,6 +52,47 @@ export type McpCatalogPage = PageMeta & {
   filtered: boolean;
 };
 
+const mcpCatalogItemSchema: z.ZodType<McpCatalogItem> = z.object({
+  id: z.string(),
+  connectionId: z.string(),
+  connectionName: z.string(),
+  uri: z.string(),
+  name: z.string(),
+  description: z.string(),
+  digest: z.string(),
+  revision: z.number(),
+  isActive: z.boolean(),
+  resourceCount: z.number(),
+  updatedAt: z.string(),
+  connection: z.object({
+    id: z.string(),
+    name: z.string(),
+    status: z.string().nullable(),
+    discoveryRevision: z.number(),
+  }),
+  owner: resourceOwnerSummarySchema,
+});
+const mcpCatalogPageResponseSchema = z.object({
+  items: z.array(mcpCatalogItemSchema).optional(),
+  page: z.number().optional(),
+  pageSize: z.number().optional(),
+  totalItems: z.number().optional(),
+  totalPages: z.number().optional(),
+  filtered: z.boolean().optional(),
+});
+const mcpCatalogResourceSchema: z.ZodType<McpCatalogResource> = z.object({
+  path: z.string(),
+  uri: z.string(),
+  mimeType: z.string(),
+  byteSize: z.number(),
+  content: z.string().nullable(),
+});
+const mcpCatalogDetailSchema: z.ZodType<McpCatalogDetail> = z.object({
+  skill: mcpCatalogItemSchema,
+  instructions: z.string(),
+  resources: z.array(mcpCatalogResourceSchema),
+});
+
 function catalogPath(management: ManagementActorContext, skillId?: string) {
   if (!isTrustedManagementActorContext(management)) {
     throw new Error("MANAGEMENT_CONTEXT_INVALID");
@@ -81,14 +124,10 @@ export async function getMcpCatalogPage(input: {
       params.set("owner", input.ownerFilter.institutionId);
     }
   }
-  const response = await apiServerRequest<{
-    items?: McpCatalogItem[] | undefined;
-    page?: number | undefined;
-    pageSize?: number | undefined;
-    totalItems?: number | undefined;
-    totalPages?: number | undefined;
-    filtered?: boolean | undefined;
-  }>(`${catalogPath(input.management)}?${params.toString()}`);
+  const response = await apiServerRequestData(
+    `${catalogPath(input.management)}?${params.toString()}`,
+    mcpCatalogPageResponseSchema,
+  );
   if (!response.ok || !response.data) throw new Error("Katalog Skill MCP tidak dapat dimuat.");
   const items = response.data.items ?? [];
   const meta = pageMeta(
@@ -112,7 +151,10 @@ export async function getMcpCatalogEntry(
   management: ManagementActorContext,
   skillId: string,
 ): Promise<McpCatalogDetail | null> {
-  const response = await apiServerRequest<McpCatalogDetail>(catalogPath(management, skillId));
+  const response = await apiServerRequestData(
+    catalogPath(management, skillId),
+    mcpCatalogDetailSchema,
+  );
   if (response.status === 404) return null;
   if (!response.ok || !response.data) throw new Error("Detail Skill MCP tidak dapat dimuat.");
   return response.data;

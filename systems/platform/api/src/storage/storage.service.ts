@@ -10,10 +10,11 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import { buffer as consumeBuffer } from "node:stream/consumers";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
+import { isRecord } from "../common/value";
 
 export type StoredObject = {
   body: Readable;
@@ -104,7 +105,7 @@ export class StorageService implements OnModuleInit {
       await this.internal.send(new CreateBucketCommand({ Bucket: bucket }));
       this.logger.log(`Created private bucket ${bucket}`);
     } catch (error) {
-      const name = (error as { name?: string | undefined }).name;
+      const name = isRecord(error) && typeof error["name"] === "string" ? error["name"] : undefined;
       if (name === "BucketAlreadyOwnedByYou" || name === "BucketAlreadyExists") {
         return;
       }
@@ -134,15 +135,16 @@ export class StorageService implements OnModuleInit {
     try {
       const result = await this.internal.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
       if (!result.Body) throw new AppError(404, "OBJECT_NOT_FOUND");
+      if (!(result.Body instanceof Readable)) throw new AppError(502, "OBJECT_BODY_INVALID");
       return {
-        body: result.Body as Readable,
+        body: result.Body,
         contentType: result.ContentType,
         contentLength: result.ContentLength,
         etag: result.ETag,
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      const name = (error as { name?: string | undefined }).name;
+      const name = isRecord(error) && typeof error["name"] === "string" ? error["name"] : undefined;
       if (name === "NoSuchKey" || name === "NotFound") {
         throw new AppError(404, "OBJECT_NOT_FOUND");
       }

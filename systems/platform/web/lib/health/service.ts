@@ -1,6 +1,7 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
 import { getAiHealth } from "@/lib/ai/health";
 import type { AiHealth } from "@/lib/ai/types";
 import { authorizePlatform } from "@/lib/auth/access";
@@ -240,8 +241,35 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
   };
 }
 
+const apiHealthSchema: z.ZodType<ApiHealth> = z.object({
+  status: z.string(),
+  database: z.enum(["ok", "unavailable"]),
+  databaseLatencyMs: z.number().optional(),
+  storage: z.enum(["ok", "unavailable"]),
+  storageLatencyMs: z.number().optional(),
+  latencyMs: z.number().optional(),
+});
+const platformDiagnosticsSchema: z.ZodType<PlatformDiagnostics> = z.object({
+  checkedAt: z.string(),
+  knowledgeWorker: z.object({
+    available: z.boolean(),
+    lastJobAt: z.string().nullable(),
+    oldestPendingActivityAt: z.string().nullable(),
+    expiredProcessingCount: z.number(),
+    latestFailedAt: z.string().nullable(),
+    counts: z.record(z.string(), z.number()),
+  }),
+  mcp: z.object({ available: z.boolean(), counts: z.record(z.string(), z.number()) }),
+  scraping: z.object({
+    available: z.boolean(),
+    lastHeartbeatAt: z.string().nullable(),
+    candidateQueueDepth: z.number(),
+    promotionQueueDepth: z.number(),
+  }),
+});
+
 async function defaultApiCheck() {
-  const result = await apiServerRequest<ApiHealth>("/api/health");
+  const result = await apiServerRequestData("/api/health", apiHealthSchema);
   if (!result.data) {
     throw Object.assign(new Error("API unavailable"), { code: result.error ?? "API_UNAVAILABLE" });
   }
@@ -261,7 +289,10 @@ async function defaultApiCheck() {
 }
 
 async function defaultDiagnosticsCheck(): Promise<PlatformDiagnostics> {
-  const result = await apiServerRequest<PlatformDiagnostics>("/api/platform/health/metrics");
+  const result = await apiServerRequestData(
+    "/api/platform/health/metrics",
+    platformDiagnosticsSchema,
+  );
   if (!result.ok || !result.data) {
     throw Object.assign(new Error("Diagnostics unavailable"), {
       code: result.error ?? "CHECK_FAILED",

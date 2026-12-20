@@ -5,6 +5,7 @@ import { isSecureAppUrl, type AppConfig } from "../config/configuration";
 import type { RequestActor } from "../common/actor";
 import { AppError } from "../common/errors";
 import { CurrentActor } from "../common/current-actor.decorator";
+import { isRecord } from "../common/value";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./auth.dto";
 import { Public } from "./decorators";
@@ -68,7 +69,9 @@ export class AuthController {
   @Post("logout")
   @HttpCode(200)
   async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    const token = request.cookies[this.config.SESSION_COOKIE_NAME] as string | undefined;
+    const cookies: unknown = request.cookies;
+    const rawToken = isRecord(cookies) ? cookies[this.config.SESSION_COOKIE_NAME] : undefined;
+    const token = typeof rawToken === "string" ? rawToken : undefined;
     await this.auth.logout(token);
     response.clearCookie(this.config.SESSION_COOKIE_NAME, {
       path: "/",
