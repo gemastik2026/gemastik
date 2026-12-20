@@ -36,10 +36,10 @@ function createService(input: {
   offers: ServiceOfferHistory[];
   pendingOffer?: Record<string, unknown> | null | undefined;
 }) {
-  const query = vi.fn((sql: string) => {
-    try {
+  const query = vi.fn((sql: string) =>
+    Promise.resolve().then(() => {
       if (sql.includes("from public.agent_conversations")) {
-        return Promise.resolve([
+        return [
           {
             id: conversationId,
             institution_id: null,
@@ -49,20 +49,13 @@ function createService(input: {
             session_status: "active",
             expires_at: new Date("2027-01-01T00:00:00.000Z"),
           },
-        ]);
+        ];
       }
-      if (sql.includes("from public.agent_messages")) return Promise.resolve(input.messages);
-      if (sql.includes("from public.agent_workflow_snapshots"))
-        return Promise.resolve([{ gate_state: {} }]);
-      return Promise.resolve([]);
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-  });
+      if (sql.includes("from public.agent_messages")) return input.messages;
+      if (sql.includes("from public.agent_workflow_snapshots")) return [{ gate_state: {} }];
+      return [];
+    }),
+  );
   const services = {
     loadState: vi.fn(() =>
       Promise.resolve({

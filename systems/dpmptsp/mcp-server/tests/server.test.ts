@@ -112,11 +112,11 @@ describe("DPMPTSP MCP contract", () => {
       expect(client.listServices).toHaveBeenCalledTimes(1);
       expect(client.getRequirements).toHaveBeenCalledWith(
         "research_clearance",
-        expect.any(AbortSignal),
+        expect.any(AbortSignal) as unknown,
       );
       expect(client.status).toHaveBeenCalledWith(
         { nik: "1234567890123456", page: 2, page_size: 5 },
-        expect.any(AbortSignal),
+        expect.any(AbortSignal) as unknown,
       );
     } finally {
       await mcpClient.close();
@@ -196,30 +196,30 @@ describe("DPMPTSP MCP contract", () => {
       expect(result.isError).not.toBe(true);
       expect(client.validate).toHaveBeenCalledWith(
         "research_clearance",
-        expect.objectContaining({ payload: expect.any(Object) }),
-        expect.any(AbortSignal),
+        expect.objectContaining({ payload: expect.any(Object) as unknown }),
+        expect.any(AbortSignal) as unknown,
       );
       expect(client.validate).not.toHaveBeenCalledWith(
         "research_clearance",
-        expect.objectContaining({ idempotency_key: expect.any(String) }),
-        expect.any(AbortSignal),
+        expect.objectContaining({ idempotency_key: expect.any(String) as unknown }),
+        expect.any(AbortSignal) as unknown,
       );
       expect(client.submit).toHaveBeenCalledWith(
         "research_clearance",
         expect.objectContaining({
-          payload: expect.any(Object),
+          payload: expect.any(Object) as unknown,
           documents: expect.arrayContaining([
-            expect.objectContaining({ data: "AQI=", sha256: expect.any(String) }),
+            expect.objectContaining({ data: "AQI=", sha256: expect.any(String) as unknown }),
           ]),
         }),
         "123e4567-e89b-12d3-a456-426614174000",
-        expect.any(AbortSignal),
+        expect.any(AbortSignal) as unknown,
       );
       expect(client.submit).not.toHaveBeenCalledWith(
         "research_clearance",
-        expect.objectContaining({ idempotency_key: expect.any(String) }),
-        expect.any(String),
-        expect.any(AbortSignal),
+        expect.objectContaining({ idempotency_key: expect.any(String) as unknown }),
+        expect.any(String) as unknown,
+        expect.any(AbortSignal) as unknown,
       );
       expect(
         (result.structuredContent as { data: { ticket_number: string } }).data.ticket_number,

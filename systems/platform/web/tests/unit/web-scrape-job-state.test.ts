@@ -218,7 +218,7 @@ describe("derivePurgeEligibility", () => {
       resultStates: ["rejected"],
     });
     expect(denied.eligible).toBe(false);
-    expect(denied.reason).toEqual(expect.any(String));
+    expect(denied.reason).toEqual(expect.any(String) as unknown);
     expect(
       derivePurgeEligibility({
         operation: "map",

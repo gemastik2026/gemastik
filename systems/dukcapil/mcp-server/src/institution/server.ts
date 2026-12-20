@@ -55,12 +55,12 @@ export type InstitutionStatus = {
 export type InstitutionStatusInput =
   | {
       ticket_number: string;
-      nik?: never | undefined;
-      page?: never | undefined;
-      page_size?: never | undefined;
+      nik?: never;
+      page?: never;
+      page_size?: never;
     }
   | {
-      ticket_number?: never | undefined;
+      ticket_number?: never;
       nik: string;
       page?: number | undefined;
       page_size?: number | undefined;
@@ -185,28 +185,21 @@ function envelope(data: unknown, isError = false) {
 }
 
 function errorEnvelope(error: unknown) {
-  const candidate = error as
-    | {
-        code?: unknown;
-        message?: unknown;
-        retryable?: unknown;
-        details?: unknown;
-      }
-    | null
-    | undefined;
-  const code = typeof candidate?.code === "string" ? candidate.code : "TEMPORARY_FAILURE";
+  const candidate = z.record(z.string(), z.unknown()).safeParse(error);
+  const fields = candidate.success ? candidate.data : {};
+  const code = typeof fields["code"] === "string" ? fields["code"] : "TEMPORARY_FAILURE";
   const message =
-    typeof candidate?.message === "string"
-      ? candidate.message
+    typeof fields["message"] === "string"
+      ? fields["message"]
       : "Layanan instansi sedang tidak tersedia";
-  const retryable = typeof candidate?.retryable === "boolean" ? candidate.retryable : true;
+  const retryable = typeof fields["retryable"] === "boolean" ? fields["retryable"] : true;
   const result = {
     success: false as const,
     error: {
       code,
       message,
       retryable,
-      ...(candidate?.details ? { details: candidate.details } : {}),
+      ...(fields["details"] ? { details: fields["details"] } : {}),
     },
   };
   return {

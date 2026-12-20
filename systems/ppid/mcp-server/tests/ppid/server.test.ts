@@ -144,7 +144,7 @@ describe("createPpidMcpServer", () => {
       expect(envelope.data.items[0]).not.toHaveProperty("nik");
       expect(client.lookup).toHaveBeenCalledWith(
         { nik: "1234567890123456", page: 2, page_size: 5 },
-        expect.any(AbortSignal),
+        expect.any(AbortSignal) as unknown,
       );
     } finally {
       await mcpClient.close();
@@ -192,11 +192,11 @@ describe("createPpidMcpServer", () => {
             mime_type: "application/pdf",
           }),
         }),
-        expect.any(AbortSignal),
+        expect.any(AbortSignal) as unknown,
       );
       expect(client.validate).toHaveBeenCalledWith(
         expect.objectContaining({ nik: "1234567890123456" }),
-        expect.any(AbortSignal),
+        expect.any(AbortSignal) as unknown,
       );
     } finally {
       await mcpClient.close();

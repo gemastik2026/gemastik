@@ -21,7 +21,7 @@ function createDeferred<T>() {
   return { promise, resolve, reject };
 }
 
-const detail: Detail = {
+const baseDetail: Extract<Detail, { contentState: "available" }> = {
   id: "source-1",
   title: "Judul awal",
   kind: "file",
@@ -62,8 +62,8 @@ const statusSnapshot: KnowledgeProcessingSnapshot = {
   editVersion: 3,
   latestRevisionId: "rev-3",
   activeRevisionId: "rev-2",
-  latestRevision: detail.latestRevision,
-  activeRevision: detail.activeRevision,
+  latestRevision: baseDetail.latestRevision,
+  activeRevision: baseDetail.activeRevision,
   latestJob: null,
 };
 
@@ -75,8 +75,21 @@ type RenderOptions = {
   deleteAction?: ((sourceId: string) => Promise<void>) | undefined;
 };
 
+function mergeDetail(patch: Partial<Detail> | undefined): Detail {
+  if (!patch) return baseDetail;
+  const merged = { ...baseDetail, ...patch };
+  if (merged.contentState === "content_unavailable") {
+    return { ...merged, contentState: "content_unavailable", markdown: null };
+  }
+  return {
+    ...merged,
+    contentState: "available",
+    markdown: merged.markdown ?? baseDetail.markdown,
+  };
+}
+
 function renderDetail(options: RenderOptions = {}) {
-  const mergedDetail = { ...detail, ...requiredValue(options.detail) } as Detail;
+  const detail = mergeDetail(options.detail);
   const saveAction =
     options.saveAction ??
     vi.fn().mockResolvedValue({
@@ -85,13 +98,13 @@ function renderDetail(options: RenderOptions = {}) {
       jobId: "job-4",
       status: "indexing",
     });
-  const detailAction = options.detailAction ?? vi.fn().mockResolvedValue(mergedDetail);
+  const detailAction = options.detailAction ?? vi.fn().mockResolvedValue(detail);
   const statusAction = options.statusAction ?? vi.fn().mockResolvedValue(statusSnapshot);
   const deleteAction = options.deleteAction ?? vi.fn().mockResolvedValue(undefined);
   render(
     <KnowledgeSourceDetail
       institutionSlug="acme"
-      detail={mergedDetail}
+      detail={detail}
       saveAction={saveAction}
       detailAction={detailAction}
       statusAction={statusAction}
@@ -334,7 +347,7 @@ describe("KnowledgeSourceDetail", () => {
     const deferred = createDeferred<KnowledgeSaveResult>();
     const saveAction = vi.fn(() => deferred.promise);
     const detailAction = vi.fn().mockResolvedValue({
-      ...detail,
+      ...baseDetail,
       title: "Judul terbaru",
       markdown: "Konten dari server",
       editVersion: 6,
@@ -469,8 +482,3 @@ describe("KnowledgeSourceDetail", () => {
     });
   });
 });
-
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
-}

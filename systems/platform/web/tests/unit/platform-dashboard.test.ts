@@ -28,8 +28,8 @@ describe("Platform dashboard service", () => {
       authorize: vi.fn(),
       now: () => new Date("2026-08-12T10:00:00.000Z"),
       loadActivity: () => Promise.resolve([]),
-      count: (table, filters = {}) => {
-        try {
+      count: (table, filters = {}) =>
+        Promise.resolve().then(() => {
           const suffix =
             filters["status"] === "active"
               ? ":active"
@@ -42,15 +42,8 @@ describe("Platform dashboard service", () => {
                     : filters["serving_state"] === "serving"
                       ? ":serving"
                       : "";
-          return Promise.resolve(counts[`${table}${suffix}`] ?? null);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      },
+          return counts[`${table}${suffix}`] ?? null;
+        }),
     });
 
     await expect(dashboard(actor)).resolves.toEqual({
