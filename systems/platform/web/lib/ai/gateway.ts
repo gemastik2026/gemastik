@@ -40,7 +40,7 @@ export type AiGateway = {
 
 type CreateAiGatewayOptions = {
   baseUrl: string;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: typeof fetch | undefined;
 };
 
 type JsonRecord = Record<string, unknown>;

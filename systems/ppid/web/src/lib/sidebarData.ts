@@ -7,7 +7,8 @@ export interface SidebarLink {
 
   matchPath: string;
 
-  queueKeys?: Array<"pending" | "in_progress" | "objections_pending" | "objections_in_progress">;
+  queueKeys?:
+    Array<"pending" | "in_progress" | "objections_pending" | "objections_in_progress"> | undefined;
 }
 
 export const sidebarLinks: SidebarLink[] = [

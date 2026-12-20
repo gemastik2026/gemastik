@@ -35,13 +35,13 @@ export class DocumentInputDto {
   @IsOptional()
   @IsString()
   @MaxLength(14_000_000)
-  data?: string | null;
+  data?: string | null | undefined;
 
   @IsOptional()
   @IsString()
   @Length(64, 64)
   @Matches(/^[0-9a-fA-F]{64}$/)
-  sha256?: string | null;
+  sha256?: string | null | undefined;
 }
 
 export class DraftRequestDto {
@@ -59,23 +59,23 @@ export class StatusRequestDto {
   @IsOptional()
   @IsString()
   @Length(1, 40)
-  ticket_number?: string;
+  ticket_number?: string | undefined;
 
   @IsOptional()
   @IsString()
   @Matches(/^\d{16}$/)
-  nik?: string;
+  nik?: string | undefined;
 
   @IsOptional()
   @IsInt()
   @Min(1)
-  page?: number;
+  page?: number | undefined;
 
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(10)
-  page_size?: number;
+  page_size?: number | undefined;
 }
 
 export class AdminDecisionDto {

@@ -257,11 +257,16 @@ export const publicCasePageSchema = z
   .strict();
 
 export type PublicCaseSearchInput =
-  | { kind: "list"; caseType?: "application" | "objection"; cursor?: string; limit?: number }
+  | {
+      kind: "list";
+      caseType?: "application" | "objection" | undefined;
+      cursor?: string | undefined;
+      limit?: number | undefined;
+    }
   | {
       kind: "lookup";
       lookup: { type: "registration_number" | "nik"; value: string };
-      limit?: number;
+      limit?: number | undefined;
     };
 
 export type PublicUploadIntentRequest = {

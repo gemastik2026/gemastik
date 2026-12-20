@@ -62,7 +62,7 @@ type SkillRow = {
   instructions: string;
   digest: string;
   revision: number;
-  public_metadata?: Record<string, unknown> | null;
+  public_metadata?: Record<string, unknown> | null | undefined;
   resources: AgentMcpSkillResource[];
   is_active: boolean;
 };
@@ -96,7 +96,7 @@ export type AgentMcpAppProjection = {
   openerTool: string;
   resourceUri: string;
   operations: {
-    status?: string;
+    status?: string | undefined;
   };
   appTools: string[];
 };
@@ -452,7 +452,7 @@ export class AgentMcpLoader {
 
   async probeService(
     entry: SkillCatalogEntry,
-    options: { timeoutMs?: number } = {},
+    options: { timeoutMs?: number | undefined } = {},
   ): Promise<ServiceProbeResult> {
     if (!entry.connectionId) {
       return {

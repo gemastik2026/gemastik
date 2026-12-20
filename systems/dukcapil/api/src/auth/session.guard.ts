@@ -3,7 +3,7 @@ import type { Request } from "express";
 import { AdminUser } from "../database/entities";
 import { AuthService } from "./auth.service";
 
-export type AdminRequest = Request & { admin?: AdminUser };
+export type AdminRequest = Request & { admin?: AdminUser | undefined };
 
 export function readCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;

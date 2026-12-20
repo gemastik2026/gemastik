@@ -5,14 +5,14 @@ export const EMBEDDING_DIMENSIONS = 1024 as const;
 
 export type GenerateRequest = {
   prompt: string;
-  system?: string;
-  format?: object;
-  signal?: AbortSignal;
+  system?: string | undefined;
+  format?: object | undefined;
+  signal?: AbortSignal | undefined;
 };
 
 export type GenerateResult = {
   text: string;
-  thinking?: string;
+  thinking?: string | undefined;
   totalDurationNs: number;
   promptTokens: number;
   completionTokens: number;
@@ -32,7 +32,7 @@ export type AiToolMessage = {
 export type AiToolTurnRequest = {
   messages: AiToolMessage[];
   tools: AiToolDefinition[];
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 };
 
 export type AiToolCall = {

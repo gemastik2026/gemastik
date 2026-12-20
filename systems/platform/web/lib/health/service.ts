@@ -36,10 +36,10 @@ export type PlatformDiagnostics = {
 type ApiHealth = {
   status: string;
   database: "ok" | "unavailable";
-  databaseLatencyMs?: number;
+  databaseLatencyMs?: number | undefined;
   storage: "ok" | "unavailable";
-  storageLatencyMs?: number;
-  latencyMs?: number;
+  storageLatencyMs?: number | undefined;
+  latencyMs?: number | undefined;
 };
 
 type HealthDependencies = {

@@ -11,7 +11,7 @@ export function PageState({
   kind: "empty" | "filtered-empty" | "error";
   title: string;
   description: string;
-  action?: ReactNode;
+  action?: ReactNode | undefined;
 }) {
   if (kind === "error")
     return (

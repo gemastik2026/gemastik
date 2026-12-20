@@ -526,7 +526,7 @@ export function PlaygroundResponse({
 }: {
   state: PlaygroundResponseState;
   institutionSlug: string;
-  apiBasePath?: string;
+  apiBasePath?: string | undefined;
 }) {
   const resolvedApiBasePath =
     apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;

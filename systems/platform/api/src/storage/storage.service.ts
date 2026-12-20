@@ -104,7 +104,7 @@ export class StorageService implements OnModuleInit {
       await this.internal.send(new CreateBucketCommand({ Bucket: bucket }));
       this.logger.log(`Created private bucket ${bucket}`);
     } catch (error) {
-      const name = (error as { name?: string }).name;
+      const name = (error as { name?: string | undefined }).name;
       if (name === "BucketAlreadyOwnedByYou" || name === "BucketAlreadyExists") {
         return;
       }
@@ -116,8 +116,8 @@ export class StorageService implements OnModuleInit {
     bucket: string;
     key: string;
     body: Uint8Array | Buffer | string;
-    contentType?: string;
-    metadata?: Record<string, string>;
+    contentType?: string | undefined;
+    metadata?: Record<string, string> | undefined;
   }): Promise<void> {
     await this.internal.send(
       new PutObjectCommand({
@@ -142,7 +142,7 @@ export class StorageService implements OnModuleInit {
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      const name = (error as { name?: string }).name;
+      const name = (error as { name?: string | undefined }).name;
       if (name === "NoSuchKey" || name === "NotFound") {
         throw new AppError(404, "OBJECT_NOT_FOUND");
       }
@@ -158,7 +158,7 @@ export class StorageService implements OnModuleInit {
   async headObject(
     bucket: string,
     key: string,
-  ): Promise<{ contentLength: number; contentType?: string } | null> {
+  ): Promise<{ contentLength: number; contentType?: string | undefined } | null> {
     try {
       const result = await this.internal.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
       return {
@@ -178,7 +178,7 @@ export class StorageService implements OnModuleInit {
     bucket: string;
     key: string;
     contentType: string;
-    expiresIn?: number;
+    expiresIn?: number | undefined;
   }): Promise<{ url: string; expiresAt: string }> {
     const expiresIn = input.expiresIn ?? this.config.STORAGE_URL_TTL_SECONDS;
     const url = await getSignedUrl(
@@ -199,8 +199,8 @@ export class StorageService implements OnModuleInit {
   async presignDownload(input: {
     bucket: string;
     key: string;
-    expiresIn?: number;
-    filename?: string;
+    expiresIn?: number | undefined;
+    filename?: string | undefined;
   }): Promise<{ url: string; expiresAt: string }> {
     const expiresIn = input.expiresIn ?? this.config.STORAGE_URL_TTL_SECONDS;
     const command = new GetObjectCommand({

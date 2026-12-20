@@ -64,8 +64,8 @@ export type FirecrawlJobPage = {
   documents: FirecrawlDocument[];
   failures: Array<{ url: string; code: string; retryable: boolean }>;
   nextCursor: string | null;
-  total?: number | null;
-  completed?: number | null;
+  total?: number | null | undefined;
+  completed?: number | null | undefined;
 };
 
 const firecrawlMetadataSchema = z

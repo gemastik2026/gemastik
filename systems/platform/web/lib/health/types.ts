@@ -1,7 +1,7 @@
 import type { AiHealth } from "@/lib/ai/types";
 
 export type ScrapingHealth = {
-  firecrawl: { status: "healthy" | "unhealthy"; latencyMs?: number };
+  firecrawl: { status: "healthy" | "unhealthy"; latencyMs?: number | undefined };
   scrapingWorker: { status: "healthy" | "stale" | "unknown"; lastHeartbeatAt: string | null };
   candidateQueue: { status: "healthy" | "backlogged" | "unknown"; depth: number };
   promotionQueue: { status: "healthy" | "backlogged" | "unknown"; depth: number };
@@ -10,7 +10,7 @@ export type ScrapingHealth = {
 export type ComponentHealth = {
   status: "healthy" | "unavailable";
   latencyMs: number;
-  code?: string;
+  code?: string | undefined;
 };
 
 export type PlatformHealth = {

@@ -26,7 +26,7 @@ export function ToolTable({
 }: {
   tools: McpConnectionDetail["tools"];
   connectionId: string;
-  onSetActive?: (toolId: string, active: boolean) => Promise<void>;
+  onSetActive?: (toolId: string, active: boolean) => Promise<void> | undefined;
   onTest: (input: TestToolInput) => Promise<ToolTestOutcome>;
 }) {
   return (

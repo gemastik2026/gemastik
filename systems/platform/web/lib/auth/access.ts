@@ -29,7 +29,7 @@ type SessionResponse = {
       institutionId: string;
       institutionSlug: string;
       institutionName: string;
-      institutionLogoPath?: string | null;
+      institutionLogoPath?: string | null | undefined;
       institutionStatus: "active" | "inactive";
       membershipStatus: "active" | "inactive";
       role: string;

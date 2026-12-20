@@ -102,7 +102,7 @@ export class LightRagParseClient {
       filename: string;
       mediaType: string;
       inputChecksum: string;
-      parseProfile?: "knowledge" | "chat-fast";
+      parseProfile?: "knowledge" | "chat-fast" | undefined;
     },
     file: Uint8Array,
     idempotencyKey: string,

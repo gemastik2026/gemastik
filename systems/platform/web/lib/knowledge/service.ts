@@ -193,11 +193,11 @@ export function getKnowledgeIntakeQueue(
 ): Promise<KnowledgeIntakeListItem[]>;
 export function getKnowledgeIntakeQueue(
   context: KnowledgeAuthorizationContext,
-  options: { page?: number; pageSize?: number },
+  options: { page?: number | undefined; pageSize?: number | undefined },
 ): Promise<{ items: KnowledgeIntakeListItem[] } & PageMeta>;
 export async function getKnowledgeIntakeQueue(
   context: KnowledgeAuthorizationContext,
-  options?: { page?: number; pageSize?: number },
+  options?: { page?: number | undefined; pageSize?: number | undefined },
 ): Promise<KnowledgeIntakeListItem[] | ({ items: KnowledgeIntakeListItem[] } & PageMeta)> {
   const numbered = options !== undefined;
   const params = new URLSearchParams();
@@ -227,10 +227,10 @@ export async function getKnowledgeIntakeQueue(
       status: string;
       updated_at: string;
     }>;
-    page?: number;
-    pageSize?: number;
-    totalItems?: number;
-    totalPages?: number;
+    page?: number | undefined;
+    pageSize?: number | undefined;
+    totalItems?: number | undefined;
+    totalPages?: number | undefined;
   }>(`${apiBasePath}/intake?${params.toString()}`);
   if (!result.ok || !result.data) {
     throw new Error("Antrean intake tidak dapat dimuat.");

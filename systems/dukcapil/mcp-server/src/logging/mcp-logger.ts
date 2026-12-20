@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 
 export type RuntimeLogEvent = {
   event: "started" | "shutdown" | "sessionOpened" | "sessionClosed" | "sessionError";
-  sessionIdHash?: string;
+  sessionIdHash?: string | undefined;
 };
 
 @Injectable()

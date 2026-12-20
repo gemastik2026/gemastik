@@ -17,7 +17,7 @@ export type AppFieldOption =
   | string
   | {
       value: string;
-      label?: string;
+      label?: string | undefined;
     };
 
 export type AppFieldConfig = {
@@ -25,17 +25,17 @@ export type AppFieldConfig = {
   label: string;
   type: string;
   required: boolean;
-  pattern?: string;
-  options?: readonly AppFieldOption[];
-  optionLabels?: Readonly<Record<string, string>>;
-  group?: string;
-  hint?: string;
-  control?: FormControl;
-  aiHelp?: readonly FormAiAction[];
-  aiWritable?: boolean;
-  secret?: boolean;
-  readOnly?: boolean;
-  maxLength?: number;
+  pattern?: string | undefined;
+  options?: readonly AppFieldOption[] | undefined;
+  optionLabels?: Readonly<Record<string, string>> | undefined;
+  group?: string | undefined;
+  hint?: string | undefined;
+  control?: FormControl | undefined;
+  aiHelp?: readonly FormAiAction[] | undefined;
+  aiWritable?: boolean | undefined;
+  secret?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  maxLength?: number | undefined;
 };
 
 export type AppDocumentConfig = {
@@ -45,15 +45,15 @@ export type AppDocumentConfig = {
 
   format: readonly string[];
   maxBytes: number;
-  group?: string;
-  hint?: string;
-  aiRead?: boolean;
+  group?: string | undefined;
+  hint?: string | undefined;
+  aiRead?: boolean | undefined;
 };
 
 export type AppGroupConfig = {
   id: string;
   label: string;
-  description?: string;
+  description?: string | undefined;
 };
 
 export type AppFormConfig = {
@@ -61,8 +61,8 @@ export type AppFormConfig = {
   action: string;
   fields: readonly AppFieldConfig[];
   documents: readonly AppDocumentConfig[];
-  groups?: readonly AppGroupConfig[];
-  aiHelp?: boolean;
+  groups?: readonly AppGroupConfig[] | undefined;
+  aiHelp?: boolean | undefined;
 };
 
 export type FormMetadata = {
@@ -75,21 +75,21 @@ export type FormMetadata = {
     label: string;
     group: string;
     control: FormControl;
-    hint?: string;
-    options?: Array<{ value: string; label: string }>;
-    aiHelp?: FormAiAction[];
-    aiWritable?: boolean;
-    secret?: boolean;
-    readOnly?: boolean;
+    hint?: string | undefined;
+    options?: Array<{ value: string; label: string }> | undefined;
+    aiHelp?: FormAiAction[] | undefined;
+    aiWritable?: boolean | undefined;
+    secret?: boolean | undefined;
+    readOnly?: boolean | undefined;
   }>;
   documents: Array<{
     fieldKey: string;
     label: string;
     group: string;
-    hint?: string;
-    aiRead?: boolean;
+    hint?: string | undefined;
+    aiRead?: boolean | undefined;
   }>;
-  aiHelp?: boolean;
+  aiHelp?: boolean | undefined;
 };
 
 export type McpAppMetadata = {
@@ -99,13 +99,13 @@ export type McpAppMetadata = {
   openerTool: string;
   resourceUri: string;
   operations: {
-    validate?: string;
-    submit?: string;
-    reconcile?: string;
-    status?: string;
+    validate?: string | undefined;
+    submit?: string | undefined;
+    reconcile?: string | undefined;
+    status?: string | undefined;
   };
 
-  appTools?: string[];
+  appTools?: string[] | undefined;
 };
 
 const DEFAULT_GROUP = "detail";
@@ -221,8 +221,8 @@ export function buildAppMetadata(input: {
   skillUri: string;
   openerTool: string;
   resourceUri: string;
-  operations?: McpAppMetadata["operations"];
-  appTools?: readonly string[];
+  operations?: McpAppMetadata["operations"] | undefined;
+  appTools?: readonly string[] | undefined;
 }): McpAppMetadata {
   return {
     schemaVersion: 1,

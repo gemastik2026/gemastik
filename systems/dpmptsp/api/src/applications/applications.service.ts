@@ -18,7 +18,7 @@ type EventView = {
   status: string;
   reason: string;
   created_at: string;
-  actor_admin_id?: string | null;
+  actor_admin_id?: string | null | undefined;
 };
 
 type SafeApplication = {
@@ -181,7 +181,7 @@ export class ApplicationsService {
       if (error instanceof DocumentInputError) {
         throw new HttpException({ detail: "Berkas tidak valid" }, HttpStatus.UNPROCESSABLE_ENTITY);
       }
-      const code = (error as { code?: string }).code;
+      const code = (error as { code?: string | undefined }).code;
       if (code === "SQLITE_CONSTRAINT_UNIQUE") {
         const duplicate = await this.applications.findOneBy({ idempotencyKey });
         if (duplicate && duplicate.requestHash === requestHash) {
@@ -216,7 +216,10 @@ export class ApplicationsService {
 
   private async safeApplication(
     application: ApplicationEntity,
-    options: { detail?: boolean; admin?: Pick<AdminUserEntity, "id" | "username"> } = {},
+    options: {
+      detail?: boolean | undefined;
+      admin?: Pick<AdminUserEntity, "id" | "username"> | undefined;
+    } = {},
   ): Promise<SafeApplication & Record<string, unknown>> {
     const payload = parseJson<Record<string, unknown>>(application.payloadJson, {});
     const result: SafeApplication & Record<string, unknown> = {

@@ -5,8 +5,8 @@ import type { ScrapingHealth } from "@/lib/health/types";
 const FIRECRAWL_HEALTH_TIMEOUT_MS = 5_000;
 
 type FirecrawlHealthOptions = {
-  baseUrl?: string;
-  fetchImpl?: typeof fetch;
+  baseUrl?: string | undefined;
+  fetchImpl?: typeof fetch | undefined;
 };
 
 export async function checkFirecrawlHealth({

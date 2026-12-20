@@ -39,9 +39,9 @@ export type ParsedAttachmentArtifact = {
   version: 1;
   filename: string;
   mime: string;
-  totalPages?: number;
+  totalPages?: number | undefined;
   text: string;
-  pageImages?: ParsedAttachmentPageImage[];
+  pageImages?: ParsedAttachmentPageImage[] | undefined;
 };
 
 @Injectable()

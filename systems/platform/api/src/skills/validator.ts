@@ -97,6 +97,7 @@ function normalizeOneWrapper(files: RawSkillFile[]) {
   const rootSkill = files.some((file) => file.path.toLocaleLowerCase("en-US") === "skill.md");
   if (rootSkill || roots.size !== 1 || files.some((file) => !file.path.includes("/"))) return files;
   const wrapper = [...roots][0];
+  if (!wrapper) throw new Error("Missing wrapper");
   return files.map((file) => ({ ...file, path: file.path.slice(wrapper.length + 1) }));
 }
 

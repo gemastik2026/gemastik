@@ -8,8 +8,8 @@ export function PageHeader({
 }: {
   title: string;
   description: string;
-  action?: ReactNode;
-  status?: ReactNode;
+  action?: ReactNode | undefined;
+  status?: ReactNode | undefined;
 }) {
   return (
     <header className="management-page-header">

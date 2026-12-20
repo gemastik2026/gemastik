@@ -6,9 +6,9 @@ export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    error?: string;
-    invitation?: string;
-    logout?: string;
+    error?: string | undefined;
+    invitation?: string | undefined;
+    logout?: string | undefined;
   }>;
 }) {
   const params = await searchParams;

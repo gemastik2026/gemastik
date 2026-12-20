@@ -37,14 +37,14 @@ const objectionDraft = {
 
 async function callTool(client: Client, name: string, args: Record<string, unknown>) {
   const response = await client.callTool({ name, arguments: args });
-  const text = (response.content as Array<{ type: string; text?: string }>).find(
+  const text = (response.content as Array<{ type: string; text?: string | undefined }>).find(
     (item) => item.type === "text",
   )?.text;
   if (!text) throw new Error(`Tool ${name} returned no text envelope`);
   return JSON.parse(text) as {
     success: boolean;
-    data?: unknown;
-    error?: { code: string; message: string; retryable: boolean };
+    data?: unknown | undefined;
+    error?: { code: string; message: string; retryable: boolean } | undefined;
   };
 }
 
@@ -148,7 +148,7 @@ describe.skipIf(!enabled)("real PPID NestJS stack", () => {
     expect(objectionLookup.success).toBe(true);
     const objectionPage = objectionLookup.data as {
       items: Array<Record<string, unknown>>;
-      server_now?: string;
+      server_now?: string | undefined;
     };
     expect(objectionPage.items[0]?.["record_type"]).toBe("objection");
     expect(objectionPage.items[0]?.["parent_ticket_number"]).toBe(ticketNumber);

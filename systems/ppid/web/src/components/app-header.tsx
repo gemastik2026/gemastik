@@ -15,7 +15,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 
 type AppHeaderProps = {
-  variant?: "admin" | "login";
+  variant?: "admin" | "login" | undefined;
 };
 
 function AccountMenu() {

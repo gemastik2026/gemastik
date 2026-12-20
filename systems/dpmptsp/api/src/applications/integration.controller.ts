@@ -34,7 +34,7 @@ export class IntegrationController {
   @HttpCode(200)
   reconcile(
     @Param("service_code") serviceCode: string,
-    @Body() body: { idempotency_key?: string },
+    @Body() body: { idempotency_key?: string | undefined },
   ) {
     return this.applications.reconcile(serviceCode, body.idempotency_key ?? "");
   }

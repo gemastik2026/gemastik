@@ -22,12 +22,12 @@ export type McpDiscoveredTool = {
 };
 export type McpCallResult = {
   status: "success" | "error" | "unknown";
-  result?: unknown;
-  error?: string;
+  result?: unknown | undefined;
+  error?: string | undefined;
 
-  validationFeedback?: string;
+  validationFeedback?: string | undefined;
   retryable: boolean;
-  verificationHint?: string;
+  verificationHint?: string | undefined;
 };
 export type McpConnectionSecret = {
   id: string;
@@ -53,19 +53,23 @@ export type McpConnectionListItem = {
   status: "unknown" | "healthy" | "unhealthy";
   discoveryRevision: number;
   lastCheckedAt: string | null;
-  publication?: {
-    isPublished: boolean;
-    publishedRevision: number | null;
-    publishedAt: string | null;
-    publishedBy: string | null;
-    pendingRevision: boolean;
-  };
-  counts?: {
-    tools: number;
-    activeTools: number;
-    skills: number;
-    activeSkills: number;
-  };
+  publication?:
+    | {
+        isPublished: boolean;
+        publishedRevision: number | null;
+        publishedAt: string | null;
+        publishedBy: string | null;
+        pendingRevision: boolean;
+      }
+    | undefined;
+  counts?:
+    | {
+        tools: number;
+        activeTools: number;
+        skills: number;
+        activeSkills: number;
+      }
+    | undefined;
   owner: ResourceOwnerSummary;
 };
 
@@ -78,7 +82,7 @@ export type McpConnectionTool = {
   capabilityMetadata: unknown;
   discoveryRevision: number;
   active: boolean;
-  adminDisabled?: boolean;
+  adminDisabled?: boolean | undefined;
 };
 
 export type McpRemoteSkill = {
@@ -89,8 +93,8 @@ export type McpRemoteSkill = {
   digest: string;
   revision: number;
   is_active: boolean;
-  admin_disabled?: boolean;
-  resources?: unknown[];
+  admin_disabled?: boolean | undefined;
+  resources?: unknown[] | undefined;
 };
 
 export type McpConnectionDetail = {
@@ -98,17 +102,19 @@ export type McpConnectionDetail = {
     referenceAdapter: boolean;
     credentialStored: boolean;
     healthMetadata: unknown;
-    protocolRevision?: string | null;
-    skillsRevision?: number;
+    protocolRevision?: string | null | undefined;
+    skillsRevision?: number | undefined;
   };
   tools: McpConnectionTool[];
-  skills?: McpRemoteSkill[];
-  toolsPage?: {
-    page: number;
-    pageSize: number;
-    totalItems: number;
-    totalPages: number;
-  };
+  skills?: McpRemoteSkill[] | undefined;
+  toolsPage?:
+    | {
+        page: number;
+        pageSize: number;
+        totalItems: number;
+        totalPages: number;
+      }
+    | undefined;
 };
 
 export type TransferMode = "direct" | "upload_intent" | "opaque_reference";
@@ -125,9 +131,14 @@ export type DeliveryRecord = {
 };
 
 export type DispatchResult =
-  | { status: "success"; mode: TransferMode; deliveryId?: string; toolResult?: unknown }
-  | { status: "failed"; code: string; message?: string }
-  | { status: "unknown"; verificationHint?: string };
+  | {
+      status: "success";
+      mode: TransferMode;
+      deliveryId?: string | undefined;
+      toolResult?: unknown | undefined;
+    }
+  | { status: "failed"; code: string; message?: string | undefined }
+  | { status: "unknown"; verificationHint?: string | undefined };
 
 export type DocumentEnvelope = {
   fieldKey: string;

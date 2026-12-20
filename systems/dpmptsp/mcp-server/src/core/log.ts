@@ -1,6 +1,6 @@
 export type RuntimeLogEvent = {
   event: "started" | "shutdown" | "sessionOpened" | "sessionClosed" | "sessionError";
-  sessionIdHash?: string;
+  sessionIdHash?: string | undefined;
 };
 export type Logger = (event: RuntimeLogEvent) => void;
 export function createLogger(level: string): Logger {

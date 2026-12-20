@@ -51,10 +51,10 @@ export function ScrapeJobActions({
   job,
   onChanged,
 }: {
-  portal?: "workspace" | "platform";
-  institutionSlug?: string;
+  portal?: "workspace" | "platform" | undefined;
+  institutionSlug?: string | undefined;
   job: ScrapeJobDetailView;
-  onChanged?: (job: ScrapeJobDetailView) => void;
+  onChanged?: (job: ScrapeJobDetailView) => void | undefined;
 }) {
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<ScrapeJobAction | null>(null);

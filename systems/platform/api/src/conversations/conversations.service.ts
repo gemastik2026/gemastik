@@ -176,9 +176,9 @@ export class ConversationsService {
       .query<
         Array<{
           app: {
-            view?: unknown;
-            openerTool?: unknown;
-            resourceUri?: unknown;
+            view?: unknown | undefined;
+            openerTool?: unknown | undefined;
+            resourceUri?: unknown | undefined;
           };
         }>
       >(
@@ -279,7 +279,7 @@ export class ConversationsService {
     }
 
     const snapshot = await this.dataSource.query<
-      Array<{ gate_state: { pendingPrompt?: unknown } }>
+      Array<{ gate_state: { pendingPrompt?: unknown | undefined } }>
     >(
       `select gate_state from public.agent_workflow_snapshots
         where conversation_id = $1 limit 1`,

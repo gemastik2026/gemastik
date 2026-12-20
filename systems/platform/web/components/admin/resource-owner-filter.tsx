@@ -6,12 +6,12 @@ export function ResourceOwnerFilter({
   allLabel = "Semua",
   alwaysShow = false,
 }: {
-  owner?: string;
-  ownerOptions?: Array<{ value: string; label: string }>;
-  name?: string;
-  label?: string;
-  allLabel?: string;
-  alwaysShow?: boolean;
+  owner?: string | undefined;
+  ownerOptions?: Array<{ value: string; label: string }> | undefined;
+  name?: string | undefined;
+  label?: string | undefined;
+  allLabel?: string | undefined;
+  alwaysShow?: boolean | undefined;
 }) {
   const options = ownerOptions ?? [];
   if (!options.length && !alwaysShow) return null;

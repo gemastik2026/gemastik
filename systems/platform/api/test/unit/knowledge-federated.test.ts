@@ -149,26 +149,34 @@ function fakeDataSource() {
 
 type PlanScript = Array<{
   action: "search" | "finish" | "clarify";
-  searches?: Array<{
-    needId: string;
-    target: string;
-    query: string;
-    basedOnEvidenceIds: string[];
-  }>;
+  searches?:
+    | Array<{
+        needId: string;
+        target: string;
+        query: string;
+        basedOnEvidenceIds: string[];
+      }>
+    | undefined;
 }>;
 
 function fakeClient(input: {
-  plans?: PlanScript;
-  chunkOverrides?: Record<string, string>;
+  plans?: PlanScript | undefined;
+  chunkOverrides?: Record<string, string> | undefined;
   synthesize?: (request: {
     needs: Array<{ id: string; text: string; status: string }>;
     evidence: Array<{ id: string; needIds: string[]; text: string }>;
-  }) => unknown;
+  }) => unknown | undefined;
 }) {
   const plans = [...(input.plans ?? [])];
   return {
     retrieve: vi.fn(
-      async ({ workspaceKey: key, query = "" }: { workspaceKey: string; query?: string }) => {
+      async ({
+        workspaceKey: key,
+        query = "",
+      }: {
+        workspaceKey: string;
+        query?: string | undefined;
+      }) => {
         const spaceId = descriptors.find((item) => workspaceKey(item.id) === key)?.id ?? "";
         const text =
           input.chunkOverrides?.[spaceId] ??
@@ -239,11 +247,13 @@ function fakeClient(input: {
 
 function service(input: {
   client: ReturnType<typeof fakeClient>;
-  routeSelector?: {
-    select(input: { query: string; spaces: KnowledgeSpaceDescriptor[] }): string[] | null;
-  };
-  authorized?: KnowledgeSpaceDescriptor[];
-  overrides?: Record<string, unknown>;
+  routeSelector?:
+    | {
+        select(input: { query: string; spaces: KnowledgeSpaceDescriptor[] }): string[] | null;
+      }
+    | undefined;
+  authorized?: KnowledgeSpaceDescriptor[] | undefined;
+  overrides?: Record<string, unknown> | undefined;
 }) {
   const { dataSource, released } = fakeDataSource();
   const access = {
@@ -265,7 +275,7 @@ function collect() {
   return {
     events,
     onToken: (delta: string) => events.push({ kind: "token", value: delta }),
-    onCitation: (citation: { referenceId?: string; sourceId: string }) =>
+    onCitation: (citation: { referenceId?: string | undefined; sourceId: string }) =>
       events.push({ kind: "citation", value: citation.referenceId ?? "" }),
   };
 }

@@ -6,8 +6,8 @@ import type { AppConfig } from "../config/configuration";
 import { PpidHttpError } from "../common/errors";
 
 export type IntegrationRequest = Request & {
-  credentialId?: string;
-  credentialFingerprint?: string;
+  credentialId?: string | undefined;
+  credentialFingerprint?: string | undefined;
 };
 
 function digest(value: string): Buffer {

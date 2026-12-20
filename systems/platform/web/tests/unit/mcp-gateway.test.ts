@@ -321,6 +321,6 @@ describe("callMcpTool", () => {
     const result = await promise;
     expect(JSON.stringify(result)).not.toContain("secret-credential");
     expect(JSON.stringify(result)).not.toContain("mcp.secret.internal");
-    expect((result as { error?: string }).error).toBe("MCP request cancelled");
+    expect((result as { error?: string | undefined }).error).toBe("MCP request cancelled");
   });
 });
