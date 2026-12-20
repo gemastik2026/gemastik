@@ -5,7 +5,6 @@ import {
   setDefaultModelProvider,
   setOpenAIAPI,
   setTracingDisabled,
-  type OpenAIClient,
 } from "@openai/agents";
 import type { AppConfig } from "../../config/configuration";
 
@@ -349,14 +348,11 @@ export function ensureAgentsSdkBootstrap(config: AppConfig): void {
   });
   setDefaultModelProvider(
     new OpenAIProvider({
-      openAIClient: openAiClient as unknown as OpenAIClient,
+      openAIClient: openAiClient,
       useResponses: false,
     }),
   );
-  chatModel = new OpenAIChatCompletionsModel(
-    openAiClient as unknown as OpenAIClient,
-    config.OLLAMA_MODEL,
-  );
+  chatModel = new OpenAIChatCompletionsModel(openAiClient, config.OLLAMA_MODEL);
   bootstrapped = { baseUrl: config.OLLAMA_BASE_URL, model: config.OLLAMA_MODEL };
 }
 
