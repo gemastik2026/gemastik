@@ -1,12 +1,8 @@
 name: Trusted quality policy
 on:
-  pull_request_target:
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - edited
-      - ready_for_review
+  workflow_run:
+    workflows: ["PR validation"]
+    types: [in_progress]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -18,20 +14,25 @@ on:
         required: true
         type: string
 concurrency:
-  group: trusted-${{ github.event.pull_request.number || inputs.pr_number }}${{ (github.event.action == 'edited' && github.event.changes.base == null) && '-metadata' || '' }}
+  group: trusted-${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 permissions:
   contents: read
+  pull-requests: read
   statuses: write
 jobs:
   trusted-policy:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/pr.yml'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -39,12 +40,21 @@ jobs:
           node-version: "22.24.0"
       - name: Periksa input terlindungi tanpa mengeksekusi kandidat
         env:
-          CANDIDATE: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
-          BASE: ${{ github.event.pull_request.base.sha || github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          CANDIDATE: ${{ github.event.workflow_run.head_sha || inputs.head_sha }}
+          BASE: ${{ github.sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          fi
+          matches="$(gh api "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE/pulls" --paginate | jq -sr --arg sha "$CANDIDATE" --arg base "$BASE" --arg number "$PR_NUMBER" '
+            [ .[][] | select(.state == "open" and .base.ref == "main" and .base.sha == $base and .head.sha == $sha)
+              | select($number == "" or (.number | tostring) == $number) | .number ] | unique | .[]')"
+          [[ "$matches" =~ ^[1-9][0-9]*$ ]]
+          PR_NUMBER="$matches"
           git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
           test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
           git fetch --force --tags origin
