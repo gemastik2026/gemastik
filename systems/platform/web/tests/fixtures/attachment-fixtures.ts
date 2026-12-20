@@ -399,7 +399,7 @@ export const hugeDimensionPng: Uint8Array = (() => {
 
 export const invalidUtf8: Uint8Array = new Uint8Array([0xff, 0xfe, 0x80, 0x00, 0xfe]);
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

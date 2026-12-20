@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { serverEnv } from "@/lib/env";
 
-const originalEnv = { ...process.env };
+const originalEnv = { ...requiredValue(process.env) };
 const key = Buffer.alloc(32, 7).toString("base64");
 
 function setValidServerEnvironment() {
@@ -59,3 +59,8 @@ describe("serverEnv locked generation model", () => {
     expect(() => serverEnv()).toThrow("LIGHTRAG_ADAPTER_URL must use the local SSH tunnel");
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

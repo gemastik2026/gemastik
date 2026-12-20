@@ -12,7 +12,7 @@ type FormPanelProps = {
   onSaveAppField: (fieldKey: string, value: string) => Promise<boolean>;
   onAppContext: (text: string) => void;
   onShowChat: () => void;
-  onAppUnavailable?: () => void | undefined;
+  onAppUnavailable?: (() => void) | undefined;
 };
 
 function sizeLabel(bytes: number): string {
@@ -458,7 +458,7 @@ export function FormPanel({
   );
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

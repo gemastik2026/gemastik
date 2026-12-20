@@ -184,7 +184,7 @@ describe("authorizeInstitutionAdmin", () => {
   it("rejects an active institution_member even inside an active workspace", () => {
     const member: VerifiedActor = {
       ...adminActor,
-      memberships: [{ ...adminActor.memberships[0], role: "institution_member" }],
+      memberships: [{ ...requiredValue_(adminActor.memberships[0]), role: "institution_member" }],
     };
     expect(() => authorizeInstitutionAdmin(member, "ppid-bojonegoro")).toThrow(
       "institution_admin required",
@@ -197,7 +197,12 @@ describe("authorizeInstitutionAdmin", () => {
   });
 });
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}
+
+function requiredValue_<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

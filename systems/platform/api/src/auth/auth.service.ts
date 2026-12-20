@@ -93,7 +93,10 @@ export class AuthService {
     if (rows.length === 0 || !requiredValue(account).password_hash) {
       throw new AppError(401, "INVALID_CREDENTIALS");
     }
-    const valid = await this.verifyPassword(requiredValue(account).password_hash, input.password);
+    const valid = await this.verifyPassword(
+      requiredValue(requiredValue(account).password_hash),
+      input.password,
+    );
     if (!valid) throw new AppError(401, "INVALID_CREDENTIALS");
     if (requiredValue(account).disabled_at || requiredValue(account).profile_disabled_at) {
       throw new AppError(403, "ACCOUNT_DISABLED");
@@ -346,7 +349,7 @@ export class AuthService {
   }
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

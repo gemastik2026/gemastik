@@ -490,7 +490,7 @@ export class SkillsService {
     try {
       const validated = validatePackageFilesWithBytes(
         this.decodeFiles({
-          ...input.data,
+          ...requiredValue(input.data),
           expectedLockVersion: input.data.expectedLockVersion ?? 0,
           source: input.data.source ?? "manual",
         }),
@@ -861,3 +861,8 @@ export class SkillsService {
 }
 
 export { rootChecksum };
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

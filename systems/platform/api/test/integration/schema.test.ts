@@ -8,7 +8,7 @@ describe.skipIf(!url)("database schema invariants", () => {
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    dataSource = createDataSource({ url });
+    dataSource = createDataSource({ url: url ?? "" });
     await dataSource.initialize();
   });
 

@@ -48,7 +48,7 @@ export function AddSourceForm({
   onSubmit: (input: AddSourceInput) => unknown;
   status?: VisibleStatus | undefined;
   allowDelete?: boolean | undefined;
-  onDelete?: () => unknown | undefined;
+  onDelete?: (() => unknown) | undefined;
   ownerOptions?: PlatformOwnerOption[] | undefined;
   institutionName?: string | undefined;
   batchBasePath?: string | undefined;
@@ -106,7 +106,7 @@ export function AddSourceForm({
       else
         payload = {
           kind,
-          ...parsed.data,
+          ...requiredValue(parsed.data),
           text: sanitizePastedText(parsed.data.text),
           ...(ownerOptions.length ? { owner } : {}),
         };
@@ -284,4 +284,9 @@ export function AddSourceForm({
       </div>
     </form>
   );
+}
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
 }

@@ -18,7 +18,7 @@ function apiInternalUrl() {
 }
 
 function applySetCookies(response: NextResponse, upstream: Response) {
-  const headers = upstream.headers as { getSetCookie?: () => string[] | undefined };
+  const headers = upstream.headers as { getSetCookie?: (() => string[]) | undefined };
   const rawSetCookie = upstream.headers.get("set-cookie");
   const setCookies =
     typeof headers.getSetCookie === "function"
@@ -68,7 +68,7 @@ export async function updateSession(request: NextRequest) {
   return response;
 }
 
-function requiredValue<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Nilai wajib tidak tersedia");
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
 }

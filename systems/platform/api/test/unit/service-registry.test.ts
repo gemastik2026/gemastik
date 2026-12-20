@@ -116,13 +116,13 @@ describe("service tool grants", () => {
       ...base,
       tools: [
         {
-          ...base.tools[0],
+          ...requiredValue(base.tools[0]),
           id: "tool-list",
           name: "dukcapil.list_services",
           capabilityMetadata: {},
         },
         {
-          ...base.tools[0],
+          ...requiredValue(base.tools[0]),
           id: "tool-validate-ktp",
           name: "dukcapil.validate_e_ktp",
           capabilityMetadata: {
@@ -130,7 +130,7 @@ describe("service tool grants", () => {
           },
         },
         {
-          ...base.tools[1],
+          ...requiredValue(base.tools[1]),
           id: "tool-status",
           name: "dukcapil.get_application_status",
           capabilityMetadata: {
@@ -138,7 +138,7 @@ describe("service tool grants", () => {
           },
         },
         {
-          ...base.tools[2],
+          ...requiredValue(base.tools[2]),
           id: "tool-submit-ktp",
           name: "dukcapil.submit_e_ktp",
           capabilityMetadata: {
@@ -146,7 +146,7 @@ describe("service tool grants", () => {
           },
         },
         {
-          ...base.tools[0],
+          ...requiredValue(base.tools[0]),
           id: "tool-reconcile",
           name: "ppid.reconcile_information_request",
           operationRole: "reconciliation",
@@ -374,3 +374,8 @@ describe("published revision validation", () => {
     expect(offerCall?.sql).toContain("sr.digest = o.digest");
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

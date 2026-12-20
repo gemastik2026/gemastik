@@ -109,7 +109,10 @@ describe("trusted management contexts", () => {
       {
         ...institutionActor,
         memberships: [
-          { ...institutionActor.memberships[0], membershipStatus: "inactive" as const },
+          {
+            ...requiredValue(institutionActor.memberships[0]),
+            membershipStatus: "inactive" as const,
+          },
         ],
       },
     ],
@@ -118,7 +121,10 @@ describe("trusted management contexts", () => {
       {
         ...institutionActor,
         memberships: [
-          { ...institutionActor.memberships[0], institutionStatus: "inactive" as const },
+          {
+            ...requiredValue(institutionActor.memberships[0]),
+            institutionStatus: "inactive" as const,
+          },
         ],
       },
     ],
@@ -215,3 +221,8 @@ describe("management owner helpers", () => {
     expect(resolveTargetOwner(institution, foreignOwner)).toBeNull();
   });
 });
+
+function requiredValue<T>(value: T | null | undefined): T {
+  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
+  return value;
+}

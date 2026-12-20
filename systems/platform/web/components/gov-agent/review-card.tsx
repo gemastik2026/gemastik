@@ -32,7 +32,7 @@ type ReviewCardProps = {
   disabled?: boolean | undefined;
   onDecision: (accepted: boolean) => void;
   onCancel: () => void;
-  onEdit?: () => void | undefined;
+  onEdit?: (() => void) | undefined;
 };
 
 type ServiceOfferCardProps = {
@@ -41,8 +41,8 @@ type ServiceOfferCardProps = {
   activity?: ServiceOfferActivity | null | undefined;
   disabled?: boolean | undefined;
   onDecision: (accepted: boolean) => void;
-  onCheckAgain?: () => void | undefined;
-  onReload?: () => void | undefined;
+  onCheckAgain?: (() => void) | undefined;
+  onReload?: (() => void) | undefined;
 };
 
 const JAKARTA_TZ = "Asia/Jakarta";

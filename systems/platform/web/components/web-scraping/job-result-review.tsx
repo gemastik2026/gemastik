@@ -185,8 +185,8 @@ export function JobResultReview({
   resultsPage?: PageMeta | undefined;
   discoveriesPage?: PageMeta | undefined;
   paginationBase?: { pathname: string; current: Record<string, string | undefined> };
-  onChanged?: (job: ScrapeJobDetailView) => void | undefined;
-  onReload?: () => void | undefined;
+  onChanged?: ((job: ScrapeJobDetailView) => void) | undefined;
+  onReload?: (() => void) | undefined;
 }) {
   const contentResults = results.filter((result) => result.kind === "content");
   const discoveries = discoveriesProp ?? results.filter((result) => result.kind === "discovery");
