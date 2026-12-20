@@ -88,8 +88,8 @@ function item(id: string, name: string, owner: ResourceOwnerSummary): McpConnect
 
 function port(rows: McpConnectionListItem[]): McpConnectionQueryPort {
   return {
-    list: vi.fn(({ ownerFilter }) => {
-      try {
+    list: vi.fn(({ ownerFilter }) =>
+      Promise.resolve().then(() => {
         const items = rows.filter(
           (row) =>
             ownerFilter.kind === "all" ||
@@ -97,15 +97,9 @@ function port(rows: McpConnectionListItem[]): McpConnectionQueryPort {
             (ownerFilter.kind === "institution" &&
               row.owner.institutionId === ownerFilter.institutionId),
         );
-        return Promise.resolve({ items, totalCount: items.length });
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    }),
+        return { items, totalCount: items.length };
+      }),
+    ),
   };
 }
 

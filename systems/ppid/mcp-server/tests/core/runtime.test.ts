@@ -10,21 +10,14 @@ describe("createPpidMcpRuntime", () => {
 
   function createRuntime(overrides: Partial<Parameters<typeof createPpidMcpRuntime>[0]> = {}) {
     return createPpidMcpRuntime({
-      createServer: () => {
-        try {
+      createServer: () =>
+        Promise.resolve().then(() => {
           const server = new McpServer({ name: "runtime-test", version: "1.0.0" });
           server.registerTool("greet", { description: "A greeting tool" }, () => ({
             content: [{ type: "text" as const, text: "hello" }],
           }));
-          return Promise.resolve(server);
-        } catch (__error) {
-          return Promise.reject(
-            __error instanceof Error
-              ? __error
-              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-          );
-        }
-      },
+          return server;
+        }),
       readiness: () => Promise.resolve(true),
       accessTokens: [token],
       rateLimitPerMinute: 1000,

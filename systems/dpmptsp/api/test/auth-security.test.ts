@@ -20,7 +20,7 @@ describe("DPMPTSP admin authentication", () => {
     expect(response.headers["set-cookie"]).toEqual([expect.stringContaining("HttpOnly")]);
     const me = await context.agent.get("/api/auth/me");
     expect(me.status).toBe(200);
-    expect(me.body).toEqual({ id: expect.any(String), username: ADMIN.username });
+    expect(me.body).toEqual({ id: expect.any(String) as unknown, username: ADMIN.username });
   });
 
   it("uses a generic error for wrong credentials and does not set a cookie", async () => {

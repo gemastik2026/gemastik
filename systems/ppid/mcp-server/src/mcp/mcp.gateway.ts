@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import type { PpidMcpConfig } from "../core/config.js";
 import { PPID_MCP_SERVER_FACTORY } from "./mcp.providers.js";
 
@@ -12,6 +13,12 @@ type Session = {
   transport: NodeStreamableHTTPServerTransport;
   inFlight: number;
 };
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
+}
 
 @Injectable()
 export class McpGateway implements OnApplicationShutdown {
@@ -29,7 +36,7 @@ export class McpGateway implements OnApplicationShutdown {
   }
 
   async handlePost(request: Request, response: Response, body: unknown): Promise<void> {
-    const sessionId = request.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(request.headers["mcp-session-id"]);
 
     if (sessionId) {
       const stored = this.sessions.get(sessionId);
@@ -41,8 +48,12 @@ export class McpGateway implements OnApplicationShutdown {
       return;
     }
 
-    const payload = body as Record<string, unknown> | undefined;
-    if (!payload || payload["jsonrpc"] !== "2.0" || payload["method"] !== "initialize") {
+    const parsedBody = z.record(z.string(), z.unknown()).safeParse(body);
+    if (
+      !parsedBody.success ||
+      parsedBody.data["jsonrpc"] !== "2.0" ||
+      parsedBody.data["method"] !== "initialize"
+    ) {
       response.status(400).json({ error: "First request must be initialize" });
       return;
     }
@@ -90,7 +101,7 @@ export class McpGateway implements OnApplicationShutdown {
   }
 
   async handleExisting(request: Request, response: Response, body: unknown): Promise<void> {
-    const sessionId = request.headers["mcp-session-id"] as string | undefined;
+    const sessionId = headerValue(request.headers["mcp-session-id"]);
     if (!sessionId) {
       response.status(404).json({ error: "Session not found" });
       return;

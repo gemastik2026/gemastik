@@ -22,6 +22,7 @@ export function configureApp(app: NestExpressApplication): AppConfig {
       transform: true,
       whitelist: true,
       forbidNonWhitelisted: true,
+      forbidUnknownValues: true,
       errorHttpStatusCode: 422,
       exceptionFactory: validationExceptionFactory,
     }),

@@ -146,17 +146,11 @@ describe("PpidOperationsService", () => {
 
   it("reconciles with the same key when the create response is lost", async () => {
     const { service } = createService();
-    const call = vi.fn(() => {
-      try {
+    const call = vi.fn(() =>
+      Promise.resolve().then(() => {
         throw new Error("socket closed");
-      } catch (__error) {
-        return Promise.reject(
-          __error instanceof Error
-            ? __error
-            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-        );
-      }
-    });
+      }),
+    );
     const reconcile = vi.fn(() =>
       Promise.resolve({
         success: true,

@@ -562,7 +562,7 @@ describe("admin shell components", () => {
       expect(summaryAttempts).toBe(2);
       expect(apiFetchMock).toHaveBeenCalledWith(
         "/api/admin/dashboard/summary",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
   });
@@ -607,7 +607,7 @@ describe("admin shell components", () => {
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenCalledWith(
         "/api/admin/dashboard/performance?days=7",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
   });
@@ -705,7 +705,7 @@ describe("admin request workflows", () => {
 
     expect(apiFetchMock).toHaveBeenCalledWith(
       "/api/admin/permohonan?status=pending&sort=oldest&page=2&page_size=10&search=Siti",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
     );
   });
 
@@ -721,7 +721,7 @@ describe("admin request workflows", () => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
         "/api/admin/permohonan?status=pending&sort=oldest&page=3&page_size=10",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
 
@@ -731,7 +731,7 @@ describe("admin request workflows", () => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         3,
         "/api/admin/permohonan?status=pending&sort=oldest&page=2&page_size=10",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
   });
@@ -747,7 +747,7 @@ describe("admin request workflows", () => {
     expect(apiFetchMock).toHaveBeenNthCalledWith(
       1,
       "/api/admin/permohonan?status=approved%2Crejected&sort=newest&page=3&page_size=10&search=lama",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
     );
 
     fireEvent.change(screen.getByLabelText("Cari permohonan"), {
@@ -759,7 +759,7 @@ describe("admin request workflows", () => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
         "/api/admin/permohonan?status=approved%2Crejected&sort=newest&page=1&page_size=10&search=baru",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
   });
@@ -790,7 +790,7 @@ describe("admin request workflows", () => {
 
     expect(apiFetchMock).toHaveBeenCalledWith(
       "/api/admin/keberatan?status=pending&sort=oldest&page=1&page_size=10&search=Aminah",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
     );
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Daftar keberatan mobile" })).toBeInTheDocument();
@@ -808,7 +808,7 @@ describe("admin request workflows", () => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
         "/api/admin/keberatan?status=pending&sort=oldest&page=3&page_size=10",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
 
@@ -818,7 +818,7 @@ describe("admin request workflows", () => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         3,
         "/api/admin/keberatan?status=pending&sort=oldest&page=2&page_size=10",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
   });
@@ -834,7 +834,7 @@ describe("admin request workflows", () => {
     expect(apiFetchMock).toHaveBeenNthCalledWith(
       1,
       "/api/admin/keberatan?status=responded&sort=newest&page=4&page_size=10&search=lama",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
     );
 
     fireEvent.change(screen.getByLabelText("Cari keberatan"), {
@@ -846,7 +846,7 @@ describe("admin request workflows", () => {
       expect(apiFetchMock).toHaveBeenNthCalledWith(
         2,
         "/api/admin/keberatan?status=responded&sort=newest&page=1&page_size=10&search=baru",
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
       );
     });
   });
@@ -1089,7 +1089,7 @@ describe("admin detail workflows", () => {
         "/api/admin/permohonan/7/approve",
         expect.objectContaining({
           method: "POST",
-          body: expect.any(FormData),
+          body: expect.any(FormData) as unknown,
         }),
       );
     });

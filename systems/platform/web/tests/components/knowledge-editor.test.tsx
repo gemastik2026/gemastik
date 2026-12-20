@@ -264,22 +264,15 @@ describe("KnowledgeEditor", () => {
     deferred.resolve({ revisionId, editVersion, jobId, status: "indexing" });
   });
 
-  it("announces the indexing progress with the revision number through role=status", () => {
-    try {
+  it("announces the indexing progress with the revision number through role=status", () =>
+    Promise.resolve().then(() => {
       renderEditor({ latestRevision: indexingRevision });
       expect(screen.getByRole("status")).toHaveTextContent("Mengindeks versi 3");
       expect(screen.getByRole("status")).not.toHaveTextContent(
         "5f8f0e1e-8f0a-4a9c-9a5e-1234567890ab",
       );
-    } catch (__error) {
-      return Promise.reject(
-        __error instanceof Error
-          ? __error
-          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
-      );
-    }
-    return Promise.resolve();
-  });
+      return;
+    }));
 
   it("shows Siap when the latest revision is ready", () => {
     renderEditor({ latestRevision: readyRevision });
