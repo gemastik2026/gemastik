@@ -143,7 +143,7 @@ export function validateUpload(
   }
 
   const mimeType = (upload.mimetype.split(";", 1)[0] ?? "").trim().toLowerCase();
-  const allowedMimeTypes = policy.mimeByExtension[extension] as ReadonlySet<string> | undefined;
+  const allowedMimeTypes = policy.mimeByExtension[extension];
   if (!allowedMimeTypes?.has(mimeType)) {
     throw new PpidHttpError(422, `Tipe MIME berkas ${label} tidak sesuai`);
   }
