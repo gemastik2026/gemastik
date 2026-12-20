@@ -36,52 +36,63 @@ function createService(input: {
   offers: ServiceOfferHistory[];
   pendingOffer?: Record<string, unknown> | null | undefined;
 }) {
-  const query = vi.fn(async (sql: string) => {
-    if (sql.includes("from public.agent_conversations")) {
-      return [
-        {
-          id: conversationId,
-          institution_id: null,
-          agent_id: agentId,
-          public_state: "active",
-          version: 3,
-          session_status: "active",
-          expires_at: new Date("2027-01-01T00:00:00.000Z"),
-        },
-      ];
+  const query = vi.fn((sql: string) => {
+    try {
+      if (sql.includes("from public.agent_conversations")) {
+        return Promise.resolve([
+          {
+            id: conversationId,
+            institution_id: null,
+            agent_id: agentId,
+            public_state: "active",
+            version: 3,
+            session_status: "active",
+            expires_at: new Date("2027-01-01T00:00:00.000Z"),
+          },
+        ]);
+      }
+      if (sql.includes("from public.agent_messages")) return Promise.resolve(input.messages);
+      if (sql.includes("from public.agent_workflow_snapshots"))
+        return Promise.resolve([{ gate_state: {} }]);
+      return Promise.resolve([]);
+    } catch (__error) {
+      return Promise.reject(
+        __error instanceof Error
+          ? __error
+          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+      );
     }
-    if (sql.includes("from public.agent_messages")) return input.messages;
-    if (sql.includes("from public.agent_workflow_snapshots")) return [{ gate_state: {} }];
-    return [];
   });
   const services = {
-    loadState: vi.fn(async () => ({
-      active: null,
-      pendingOffer: input.pendingOffer
-        ? {
-            offerId: input.pendingOffer["offerId"],
-            skillId: serviceId,
-            revisionId: "revision",
-            connectionId: "connection",
-            serviceName: input.pendingOffer["serviceName"],
-            connectionName: "Koneksi",
-            institution: "Instansi",
-            summary: "Ringkasan",
-            activationVersion: 0,
-            createdAt: "2026-12-16T11:45:00.000Z",
-            expiresAt: "2026-12-16T12:00:00.000Z",
-          }
-        : null,
-      activationVersion: 0,
-    })),
-    loadOfferHistory: vi.fn(async () => input.offers),
-    end: vi.fn(async () => 1),
+    loadState: vi.fn(() =>
+      Promise.resolve({
+        active: null,
+        pendingOffer: input.pendingOffer
+          ? {
+              offerId: input.pendingOffer["offerId"],
+              skillId: serviceId,
+              revisionId: "revision",
+              connectionId: "connection",
+              serviceName: input.pendingOffer["serviceName"],
+              connectionName: "Koneksi",
+              institution: "Instansi",
+              summary: "Ringkasan",
+              activationVersion: 0,
+              createdAt: "2026-12-16T11:45:00.000Z",
+              expiresAt: "2026-12-16T12:00:00.000Z",
+            }
+          : null,
+        activationVersion: 0,
+      }),
+    ),
+    loadOfferHistory: vi.fn(() => Promise.resolve(input.offers)),
+    end: vi.fn(() => Promise.resolve(1)),
   };
   const service = new ConversationsService(
     { query } as never,
     {} as never,
     services as never,
-    { loadEntry: vi.fn(async () => null) } as never,
+    { loadEntry: vi.fn(() => Promise.resolve(null)) } as never,
   );
   return { service, services, query };
 }

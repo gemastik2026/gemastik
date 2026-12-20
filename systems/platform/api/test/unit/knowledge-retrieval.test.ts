@@ -47,43 +47,51 @@ function configService(overrides: Record<string, unknown> = {}) {
 
 function fakeDataSource() {
   const released: string[] = [];
-  const query = vi.fn(async (sql: string, params?: unknown[]) => {
-    if (sql.includes("ensure_knowledge_space_generation")) return [{}];
-    if (sql.includes("acquire_knowledge_read_leases")) {
-      return [
-        {
-          lease_id: "30000000-0000-4000-8000-000000000001",
-          knowledge_space_id: SPACE_ID,
-          generation_id: GENERATION_ID,
-          workspace_key: "a".repeat(64),
-        },
-      ];
+  const query = vi.fn((sql: string, params?: unknown[]) => {
+    try {
+      if (sql.includes("ensure_knowledge_space_generation")) return Promise.resolve([{}]);
+      if (sql.includes("acquire_knowledge_read_leases")) {
+        return Promise.resolve([
+          {
+            lease_id: "30000000-0000-4000-8000-000000000001",
+            knowledge_space_id: SPACE_ID,
+            generation_id: GENERATION_ID,
+            workspace_key: "a".repeat(64),
+          },
+        ]);
+      }
+      if (sql.includes("from public.knowledge_generation_documents")) {
+        return Promise.resolve([
+          {
+            generation_id: GENERATION_ID,
+            source_id: SOURCE_ID,
+            revision_id: REVISION_ID,
+            document_key: DOCUMENT_KEY,
+            title: "Dokumen Resmi",
+            kind: "text",
+            source_url: "https://example.test/dokumen",
+          },
+        ]);
+      }
+      if (sql.includes("release_knowledge_read_leases")) {
+        released.push(...((params?.[0] as string[] | undefined) ?? []));
+        return Promise.resolve([]);
+      }
+      return Promise.resolve([]);
+    } catch (__error) {
+      return Promise.reject(
+        __error instanceof Error
+          ? __error
+          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+      );
     }
-    if (sql.includes("from public.knowledge_generation_documents")) {
-      return [
-        {
-          generation_id: GENERATION_ID,
-          source_id: SOURCE_ID,
-          revision_id: REVISION_ID,
-          document_key: DOCUMENT_KEY,
-          title: "Dokumen Resmi",
-          kind: "text",
-          source_url: "https://example.test/dokumen",
-        },
-      ];
-    }
-    if (sql.includes("release_knowledge_read_leases")) {
-      released.push(...((params?.[0] as string[] | undefined) ?? []));
-      return [];
-    }
-    return [];
   });
   return {
     released,
     dataSource: {
       query,
-      transaction: async (work: (manager: { query: typeof query }) => Promise<unknown>) =>
-        work({ query }),
+      transaction: (work: (manager: { query: typeof query }) => Promise<unknown>) =>
+        Promise.resolve(work({ query })),
     },
   };
 }
@@ -96,8 +104,8 @@ function service(client: Record<string, unknown>, overrides: Record<string, unkn
       dataSource as never,
       client as never,
       {
-        authorizedSpaces: vi.fn(async () => [descriptor]),
-        authorize: vi.fn(async (ids: string[]) => new Set(ids)),
+        authorizedSpaces: vi.fn(() => Promise.resolve([descriptor])),
+        authorize: vi.fn((ids: string[]) => Promise.resolve(new Set(ids))),
       } as never,
       configService(overrides) as never,
     ),
@@ -106,23 +114,27 @@ function service(client: Record<string, unknown>, overrides: Record<string, unkn
 
 function claimingClient(documentKey = DOCUMENT_KEY, text = "Jawaban resmi.") {
   return {
-    retrieve: vi.fn(async () => ({
-      apiVersion: "1" as const,
-      chunks: [{ chunkId: "chunk-1", documentKey, text, rank: 0 }],
-      dropped: 0,
-    })),
+    retrieve: vi.fn(() =>
+      Promise.resolve({
+        apiVersion: "1" as const,
+        chunks: [{ chunkId: "chunk-1", documentKey, text, rank: 0 }],
+        dropped: 0,
+      }),
+    ),
     rerank: vi.fn(),
     plan: vi.fn(),
-    synthesize: vi.fn(async () => ({
-      apiVersion: "1" as const,
-      sections: [
-        {
-          heading: "Jawaban",
-          claims: [{ text: "Jawaban berdasarkan bukti.", evidenceIds: ["e1"] }],
-        },
-      ],
-      limitations: [],
-    })),
+    synthesize: vi.fn(() =>
+      Promise.resolve({
+        apiVersion: "1" as const,
+        sections: [
+          {
+            heading: "Jawaban",
+            claims: [{ text: "Jawaban berdasarkan bukti.", evidenceIds: ["e1"] }],
+          },
+        ],
+        limitations: [],
+      }),
+    ),
   };
 }
 
@@ -177,11 +189,13 @@ describe("KnowledgeRetrievalService adaptive path", () => {
   it("reports no evidence when retrieval returns no chunks", async () => {
     const client = {
       ...claimingClient(),
-      retrieve: vi.fn(async () => ({
-        apiVersion: "1" as const,
-        chunks: [],
-        dropped: 0,
-      })),
+      retrieve: vi.fn(() =>
+        Promise.resolve({
+          apiVersion: "1" as const,
+          chunks: [],
+          dropped: 0,
+        }),
+      ),
     };
     const { retrieval, released } = service(client, { KNOWLEDGE_MAX_ROUNDS: 1 });
 

@@ -15,8 +15,8 @@ function mockFetch(status: number, body: unknown) {
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(),
-    text: async () => JSON.stringify(body),
-    json: async () => body,
+    text: () => Promise.resolve(JSON.stringify(body)),
+    json: () => Promise.resolve(body),
   });
 }
 
@@ -87,8 +87,8 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () => JSON.stringify({ valid: true, missing_fields: [] }),
-            json: async () => ({ valid: true, missing_fields: [] }),
+            text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
+            json: () => Promise.resolve({ valid: true, missing_fields: [] }),
           });
         }),
       );
@@ -111,8 +111,8 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () => JSON.stringify({ valid: true, missing_fields: [] }),
-            json: async () => ({ valid: true, missing_fields: [] }),
+            text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
+            json: () => Promise.resolve({ valid: true, missing_fields: [] }),
           });
         }),
       );
@@ -131,8 +131,9 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () => JSON.stringify({ status: "submitted", ticket_number: "PPID-001" }),
-            json: async () => ({ status: "submitted", ticket_number: "PPID-001" }),
+            text: () =>
+              Promise.resolve(JSON.stringify({ status: "submitted", ticket_number: "PPID-001" })),
+            json: () => Promise.resolve({ status: "submitted", ticket_number: "PPID-001" }),
           });
         }),
       );
@@ -154,8 +155,10 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () =>
-              JSON.stringify({ status: "submitted", ticket_number: "001/KBR/VII/2026" }),
+            text: () =>
+              Promise.resolve(
+                JSON.stringify({ status: "submitted", ticket_number: "001/KBR/VII/2026" }),
+              ),
           });
         }),
       );
@@ -180,7 +183,7 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () => JSON.stringify({ valid: true, missing_fields: [] }),
+            text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
           });
         }),
       );
@@ -199,8 +202,19 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () =>
-              JSON.stringify({
+            text: () =>
+              Promise.resolve(
+                JSON.stringify({
+                  items: [],
+                  server_now: "2024-01-01T00:00:00Z",
+                  page: 1,
+                  page_size: 1,
+                  total_items: 0,
+                  total_pages: 0,
+                }),
+              ),
+            json: () =>
+              Promise.resolve({
                 items: [],
                 server_now: "2024-01-01T00:00:00Z",
                 page: 1,
@@ -208,14 +222,6 @@ describe("PpidClient", () => {
                 total_items: 0,
                 total_pages: 0,
               }),
-            json: async () => ({
-              items: [],
-              server_now: "2024-01-01T00:00:00Z",
-              page: 1,
-              page_size: 1,
-              total_items: 0,
-              total_pages: 0,
-            }),
           });
         }),
       );
@@ -234,7 +240,7 @@ describe("PpidClient", () => {
             ok: true,
             status: 200,
             headers: new Headers(),
-            text: async () => JSON.stringify(informationStatus),
+            text: () => Promise.resolve(JSON.stringify(informationStatus)),
           });
         }),
       );
@@ -303,7 +309,7 @@ describe("PpidClient", () => {
           ok: true,
           status: 200,
           headers: new Headers(),
-          text: async () => "{not-json",
+          text: () => Promise.resolve("{not-json"),
         }),
       );
       await expect(client.validate(validDraft, signal)).rejects.toMatchObject({
@@ -328,7 +334,8 @@ describe("PpidClient", () => {
             ok: true,
             status: 201,
             headers: new Headers(),
-            text: async () => JSON.stringify({ status: "submitted", ticket_number: "PPID-001" }),
+            text: () =>
+              Promise.resolve(JSON.stringify({ status: "submitted", ticket_number: "PPID-001" })),
           });
         }),
       );
@@ -407,11 +414,13 @@ describe("PpidClient", () => {
             ok: true,
             status: 201,
             headers: new Headers(),
-            text: async () =>
-              JSON.stringify({
-                status: "submitted",
-                ticket_number: "001/KBR/VIII/2026",
-              }),
+            text: () =>
+              Promise.resolve(
+                JSON.stringify({
+                  status: "submitted",
+                  ticket_number: "001/KBR/VIII/2026",
+                }),
+              ),
           });
         }),
       );
@@ -516,15 +525,15 @@ describe("PpidClient", () => {
           ok: false,
           status: 503,
           headers: new Headers(),
-          text: async () => "{}",
-          json: async () => ({}),
+          text: () => Promise.resolve("{}"),
+          json: () => Promise.resolve({}),
         })
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
           headers: new Headers(),
-          text: async () => JSON.stringify({ valid: true, missing_fields: [] }),
-          json: async () => ({ valid: true, missing_fields: [] }),
+          text: () => Promise.resolve(JSON.stringify({ valid: true, missing_fields: [] })),
+          json: () => Promise.resolve({ valid: true, missing_fields: [] }),
         });
       vi.stubGlobal("fetch", fetchMock);
 
@@ -560,8 +569,8 @@ describe("PpidClient", () => {
           ok: false,
           status: 404,
           headers: new Headers(),
-          text: async () => "{}",
-          json: async () => ({}),
+          text: () => Promise.resolve("{}"),
+          json: () => Promise.resolve({}),
         }),
       );
       const result = await client.reconcile(
@@ -580,8 +589,8 @@ describe("PpidClient", () => {
           ok: false,
           status: 409,
           headers: new Headers(),
-          text: async () => "{}",
-          json: async () => ({}),
+          text: () => Promise.resolve("{}"),
+          json: () => Promise.resolve({}),
         }),
       );
       await expect(

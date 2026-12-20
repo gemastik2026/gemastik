@@ -13,25 +13,35 @@ describe("Gov-Agent vision provider boundary", () => {
       apiKey: "ollama",
       dangerouslyAllowBrowser: true,
       baseURL: "http://127.0.0.1:21434/v1",
-      fetch: vi.fn(async (_input, init) => {
-        requestBody.value = parseRecord(JSON.parse(String(init?.body)));
-        return new Response(
-          JSON.stringify({
-            id: "vision-test",
-            choices: [
+      fetch: vi.fn((_input, init) => {
+        try {
+          requestBody.value = parseRecord(JSON.parse(String(init?.body)));
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                id: "vision-test",
+                choices: [
+                  {
+                    index: 0,
+                    finish_reason: "stop",
+                    message: { role: "assistant", content: "terbaca" },
+                  },
+                ],
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+              }),
               {
-                index: 0,
-                finish_reason: "stop",
-                message: { role: "assistant", content: "terbaca" },
+                status: 200,
+                headers: { "content-type": "application/json" },
               },
-            ],
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-          }),
-          {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          },
-        );
+            ),
+          );
+        } catch (__error) {
+          return Promise.reject(
+            __error instanceof Error
+              ? __error
+              : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+          );
+        }
       }),
     });
     const model = new OpenAIChatCompletionsModel(client, GENERATION_MODEL);

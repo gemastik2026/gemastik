@@ -58,9 +58,9 @@ describe("platform audit reader", () => {
     const authorize = vi.fn(() => {
       throw new Error("forbidden");
     });
-    const loadOwnerOptions = vi.fn(async () => []);
-    const query = vi.fn(
-      async (_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) => emptyPage,
+    const loadOwnerOptions = vi.fn(() => Promise.resolve([]));
+    const query = vi.fn((_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) =>
+      Promise.resolve(emptyPage),
     );
     const reader = createPlatformAuditReader({ authorize, loadOwnerOptions, query });
 
@@ -70,9 +70,9 @@ describe("platform audit reader", () => {
   });
 
   it("rejects a non-Platform actor through the real authorization boundary", async () => {
-    const loadOwnerOptions = vi.fn(async () => []);
-    const query = vi.fn(
-      async (_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) => emptyPage,
+    const loadOwnerOptions = vi.fn(() => Promise.resolve([]));
+    const query = vi.fn((_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) =>
+      Promise.resolve(emptyPage),
     );
     const reader = createPlatformAuditReader({
       authorize: (actor) => {
@@ -89,12 +89,12 @@ describe("platform audit reader", () => {
   });
 
   it("passes all, Platform, and known institution owners to the query", async () => {
-    const query = vi.fn(
-      async (_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) => emptyPage,
+    const query = vi.fn((_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) =>
+      Promise.resolve(emptyPage),
     );
     const reader = createPlatformAuditReader({
       authorize: vi.fn(),
-      loadOwnerOptions: async () => [{ value: institutionId, label: "PPID A" }],
+      loadOwnerOptions: () => Promise.resolve([{ value: institutionId, label: "PPID A" }]),
       query,
     });
 
@@ -110,12 +110,12 @@ describe("platform audit reader", () => {
   });
 
   it("normalizes malformed and unknown owner values to all owners", async () => {
-    const query = vi.fn(
-      async (_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) => emptyPage,
+    const query = vi.fn((_filters: Parameters<PlatformAuditReaderDependencies["query"]>[0]) =>
+      Promise.resolve(emptyPage),
     );
     const reader = createPlatformAuditReader({
       authorize: vi.fn(),
-      loadOwnerOptions: async () => [{ value: institutionId, label: "PPID A" }],
+      loadOwnerOptions: () => Promise.resolve([{ value: institutionId, label: "PPID A" }]),
       query,
     });
 
@@ -166,8 +166,8 @@ describe("platform audit reader", () => {
 
   it("drops owner input before the workspace query contract", async () => {
     const query = vi.fn(
-      async (_filters: Parameters<Parameters<typeof createTenantAuditReader>[0]["query"]>[0]) =>
-        emptyPage,
+      (_filters: Parameters<Parameters<typeof createTenantAuditReader>[0]["query"]>[0]) =>
+        Promise.resolve(emptyPage),
     );
     await createTenantAuditReader({ query })(tenantActor, "ppid", { owner: "platform" });
 

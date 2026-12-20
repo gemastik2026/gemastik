@@ -135,15 +135,15 @@ describe.skipIf(!url)("AI form editing end to end", () => {
 
   function serviceFor(connection: AgentMcpConnection, skillId: string): FormDraftsService {
     const mcp = {
-      load: async () => [connection],
+      load: () => Promise.resolve([connection]),
       credentialKey: () => Buffer.alloc(32),
-      call: async () => ({}),
+      call: () => Promise.resolve({}),
     };
     const skills = {
-      loadEntry: async () => entries.get(skillId) ?? null,
+      loadEntry: () => Promise.resolve(entries.get(skillId) ?? null),
     };
     const services = {
-      loadState: async (conversationId: string) => states.get(conversationId) ?? null,
+      loadState: (conversationId: string) => Promise.resolve(states.get(conversationId) ?? null),
     };
     return new FormDraftsService(
       dataSource,

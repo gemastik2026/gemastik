@@ -46,7 +46,7 @@ async function startMcpServer(port?: number) {
         description: "A test tool",
         inputSchema: z.object({}),
       },
-      async () => ({ content: [{ type: "text", text: "OK" }] }),
+      () => Promise.resolve({ content: [{ type: "text", text: "OK" }] }),
     );
     const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,

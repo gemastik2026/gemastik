@@ -49,13 +49,21 @@ function sourceRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function createService(rows: Rows, readText = async () => null as string | null) {
-  const query = vi.fn(async (sql: string, _params?: unknown[]) => {
-    if (sql.includes("from public.knowledge_spaces")) return [{ id: SPACE_ID }];
-    for (const [table, values] of Object.entries(rows)) {
-      if (sql.includes(`from public.${table}`)) return values;
+function createService(rows: Rows, readText = () => Promise.resolve(null as string | null)) {
+  const query = vi.fn((sql: string, _params?: unknown[]) => {
+    try {
+      if (sql.includes("from public.knowledge_spaces")) return Promise.resolve([{ id: SPACE_ID }]);
+      for (const [table, values] of Object.entries(rows)) {
+        if (sql.includes(`from public.${table}`)) return Promise.resolve(values);
+      }
+      return Promise.resolve([]);
+    } catch (__error) {
+      return Promise.reject(
+        __error instanceof Error
+          ? __error
+          : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+      );
     }
-    return [];
   });
   const getObjectBytes = vi.fn(async (_bucket: string, key: string) => {
     const text = await readText();
@@ -92,7 +100,7 @@ describe("KnowledgeService.detail", () => {
         web_scrape_item_revisions: [],
         knowledge_publication_jobs: [],
       },
-      async () => "# Hasil parser\n\nIsi dokumen.",
+      () => Promise.resolve("# Hasil parser\n\nIsi dokumen."),
     );
 
     const detail = await service.detail(platformScope, SOURCE_ID);
@@ -170,25 +178,34 @@ describe("KnowledgeService.detail", () => {
   });
 
   it("scopes workspace original downloads to the institution Space", async () => {
-    const query = vi.fn(async (sql: string, _params?: unknown[]) => {
-      if (sql.includes("from public.knowledge_sources")) {
-        return [
-          {
-            id: SOURCE_ID,
-            title: "Dokumen",
-            mime_type: "application/pdf",
-            storage_path: `${INSTITUTION_ID}/${SOURCE_ID}/original/dokumen.pdf`,
-          },
-        ];
+    const query = vi.fn((sql: string, _params?: unknown[]) => {
+      try {
+        if (sql.includes("from public.knowledge_sources")) {
+          return Promise.resolve([
+            {
+              id: SOURCE_ID,
+              title: "Dokumen",
+              mime_type: "application/pdf",
+              storage_path: `${INSTITUTION_ID}/${SOURCE_ID}/original/dokumen.pdf`,
+            },
+          ]);
+        }
+        if (sql.includes("from public.knowledge_spaces"))
+          return Promise.resolve([{ id: SPACE_ID }]);
+        return Promise.resolve([]);
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
       }
-      if (sql.includes("from public.knowledge_spaces")) return [{ id: SPACE_ID }];
-      return [];
     });
     const service = new KnowledgeService(
       { query } as never,
       {
         buckets: { knowledge: "knowledge-files" },
-        getObjectBytes: vi.fn(async () => Buffer.from("content", "utf8")),
+        getObjectBytes: vi.fn(() => Promise.resolve(Buffer.from("content", "utf8"))),
       } as never,
     );
 
@@ -242,11 +259,21 @@ describe("KnowledgeService.detail", () => {
   });
 
   it("uses the detail scope for Platform publication actions on institution sources", async () => {
-    const query = vi.fn(async (sql: string, _params?: unknown[]) => {
-      if (sql.includes("select id from public.knowledge_sources")) return [{ id: SOURCE_ID }];
-      if (sql.includes("select edit_version")) return [{ edit_version: 2 }];
-      if (sql.includes("request_knowledge_publication")) return [{ result: { ok: true } }];
-      return [];
+    const query = vi.fn((sql: string, _params?: unknown[]) => {
+      try {
+        if (sql.includes("select id from public.knowledge_sources"))
+          return Promise.resolve([{ id: SOURCE_ID }]);
+        if (sql.includes("select edit_version")) return Promise.resolve([{ edit_version: 2 }]);
+        if (sql.includes("request_knowledge_publication"))
+          return Promise.resolve([{ result: { ok: true } }]);
+        return Promise.resolve([]);
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
     const service = new KnowledgeService({ query } as never, {} as never);
 
@@ -264,11 +291,21 @@ describe("KnowledgeService.detail", () => {
   });
 
   it("keeps workspace publication actions inside the institution scope", async () => {
-    const query = vi.fn(async (sql: string, _params?: unknown[]) => {
-      if (sql.includes("select id from public.knowledge_sources")) return [{ id: SOURCE_ID }];
-      if (sql.includes("select edit_version")) return [{ edit_version: 2 }];
-      if (sql.includes("request_knowledge_publication")) return [{ result: { ok: true } }];
-      return [];
+    const query = vi.fn((sql: string, _params?: unknown[]) => {
+      try {
+        if (sql.includes("select id from public.knowledge_sources"))
+          return Promise.resolve([{ id: SOURCE_ID }]);
+        if (sql.includes("select edit_version")) return Promise.resolve([{ edit_version: 2 }]);
+        if (sql.includes("request_knowledge_publication"))
+          return Promise.resolve([{ result: { ok: true } }]);
+        return Promise.resolve([]);
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     });
     const service = new KnowledgeService({ query } as never, {} as never);
 

@@ -165,7 +165,7 @@ function renderFrame(
       view={view(draftId)}
       values={{ nama_lengkap: "Nilai tersimpan" }}
       fieldErrors={{}}
-      onSaveField={vi.fn(async () => true)}
+      onSaveField={vi.fn(() => Promise.resolve(true))}
       onModelContext={vi.fn()}
       onFallback={input.onFallback ?? vi.fn()}
       onRetry={vi.fn()}
@@ -277,7 +277,7 @@ describe("MCPAppFrame failure stages", () => {
         view={view("00000000-0000-4000-8000-000000000303")}
         values={{}}
         fieldErrors={{}}
-        onSaveField={vi.fn(async () => true)}
+        onSaveField={vi.fn(() => Promise.resolve(true))}
         onModelContext={vi.fn()}
         onFallback={onFallback}
         onRetry={vi.fn()}

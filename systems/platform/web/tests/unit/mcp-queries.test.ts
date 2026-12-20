@@ -88,15 +88,23 @@ function item(id: string, name: string, owner: ResourceOwnerSummary): McpConnect
 
 function port(rows: McpConnectionListItem[]): McpConnectionQueryPort {
   return {
-    list: vi.fn(async ({ ownerFilter }) => {
-      const items = rows.filter(
-        (row) =>
-          ownerFilter.kind === "all" ||
-          (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform") ||
-          (ownerFilter.kind === "institution" &&
-            row.owner.institutionId === ownerFilter.institutionId),
-      );
-      return { items, totalCount: items.length };
+    list: vi.fn(({ ownerFilter }) => {
+      try {
+        const items = rows.filter(
+          (row) =>
+            ownerFilter.kind === "all" ||
+            (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform") ||
+            (ownerFilter.kind === "institution" &&
+              row.owner.institutionId === ownerFilter.institutionId),
+        );
+        return Promise.resolve({ items, totalCount: items.length });
+      } catch (__error) {
+        return Promise.reject(
+          __error instanceof Error
+            ? __error
+            : new Error(typeof __error === "string" ? __error : "Operasi gagal"),
+        );
+      }
     }),
   };
 }

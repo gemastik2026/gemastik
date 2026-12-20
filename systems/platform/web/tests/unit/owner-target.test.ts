@@ -29,11 +29,13 @@ describe("resolvePlatformOwnerTarget", () => {
 
   it("returns the canonical active institution scope", async () => {
     const request: PlatformOwnerRequest = { kind: "institution", institutionId: INSTITUTION_ID };
-    const loadInstitution = vi.fn(async () => ({
-      id: INSTITUTION_ID,
-      slug: "dinkes",
-      status: "active" as const,
-    }));
+    const loadInstitution = vi.fn(() =>
+      Promise.resolve({
+        id: INSTITUTION_ID,
+        slug: "dinkes",
+        status: "active" as const,
+      }),
+    );
 
     await expect(
       resolvePlatformOwnerTarget(platformActor, request, { loadInstitution }),
@@ -55,7 +57,7 @@ describe("resolvePlatformOwnerTarget", () => {
   });
 
   it("rejects a missing institution", async () => {
-    const loadInstitution = vi.fn(async () => null);
+    const loadInstitution = vi.fn(() => Promise.resolve(null));
 
     await expect(
       resolvePlatformOwnerTarget(
@@ -67,11 +69,13 @@ describe("resolvePlatformOwnerTarget", () => {
   });
 
   it("rejects an inactive institution", async () => {
-    const loadInstitution = vi.fn(async () => ({
-      id: INSTITUTION_ID,
-      slug: "dinkes",
-      status: "inactive" as const,
-    }));
+    const loadInstitution = vi.fn(() =>
+      Promise.resolve({
+        id: INSTITUTION_ID,
+        slug: "dinkes",
+        status: "inactive" as const,
+      }),
+    );
 
     await expect(
       resolvePlatformOwnerTarget(

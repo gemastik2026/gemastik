@@ -1,40 +1,35 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { AddressInfo } from "node:net";
 import { afterEach, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/client";
+import { z } from "zod";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createPpidServer } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/server";
-import { lookupStatusEnvelopeSchema } from "@/lib/integrations/ppid/contracts";
+import {
+  createEnvelopeSchema,
+  lookupStatusEnvelopeSchema,
+  validateEnvelopeSchema,
+} from "@/lib/integrations/ppid/contracts";
+import type { FaultConfig } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/tools";
 
 const directories: string[] = [];
 const closeables: Array<{ close(): Promise<void> }> = [];
 
-async function startAdapter(options?: {
-  dataFile?: string | undefined;
-  faults?: Record<string, unknown> | undefined;
-}) {
+async function startAdapter(options?: { dataFile?: string | undefined; faults?: FaultConfig }) {
   const directory = await mkdtemp(path.join(tmpdir(), "ppid-failure-matrix-"));
   directories.push(directory);
   const adapter = createPpidServer({
     dataFile: options?.dataFile ?? path.join(directory, "data.json"),
     allowedOrigins: new Set(["https://platform.example.test"]),
-    faults: options?.faults as
-      | {
-          rateLimitAfter?: number | undefined;
-          unavailable?: boolean | undefined;
-          delayMs?: number | undefined;
-          malformed?: boolean | undefined;
-          mutationTimeout?: boolean | undefined;
-          inconsistentReconciliation?: boolean | undefined;
-        }
-      | undefined,
+    faults: options?.faults,
   });
   const httpServer = await adapter.listen(0);
   closeables.push(adapter);
-  const { port } = httpServer.address() as AddressInfo;
+  const address = httpServer.address();
+  if (!address || typeof address === "string") throw new Error("Alamat server tidak tersedia");
+  const { port } = address;
   return { adapter, port };
 }
 
@@ -44,24 +39,35 @@ afterEach(async () => {
 });
 
 function envelopeFromResult(result: unknown) {
-  const content = (result as { content: Array<{ text: string }> }).content;
-  return JSON.parse(requiredValue(content[0]).text);
+  if (!isRecord(result)) throw new Error("Hasil MCP tidak valid");
+  const first = z.array(z.unknown()).parse(result["content"])[0];
+  if (!isRecord(first) || typeof first["text"] !== "string") {
+    throw new Error("Konten hasil MCP tidak valid");
+  }
+  const parsed: unknown = JSON.parse(first["text"]);
+  return genericEnvelopeSchema.parse(parsed);
 }
 
 async function invalidIdentifier() {
   const { port } = await startAdapter();
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
-    const result = await client.callTool({ name: "ppid.lookup_status", arguments: {} });
-    const rawResult = result as {
-      content?: Array<{ text?: string | undefined }> | undefined;
-      isError?: boolean | undefined;
-      structuredContent?: unknown;
-    };
-    if (rawResult.isError && rawResult.structuredContent === undefined) {
-      const message = rawResult.content?.[0]?.text ?? "MCP request rejected";
+    const result: unknown = await client.callTool({
+      name: "ppid.lookup_status",
+      arguments: {},
+    });
+    if (
+      isRecord(result) &&
+      result["isError"] === true &&
+      result["structuredContent"] === undefined
+    ) {
+      const first = z.array(z.unknown()).parse(result["content"] ?? [])[0];
+      const message =
+        isRecord(first) && typeof first["text"] === "string"
+          ? first["text"]
+          : "MCP request rejected";
       expect(message).toMatch(/^(MCP error -32602:|Input validation error:)/);
       return {
         message,
@@ -70,8 +76,8 @@ async function invalidIdentifier() {
     }
     const envelope = envelopeFromResult(result);
     return {
-      message: envelope.error?.message ?? "Request completed",
-      error: envelope.ok ? undefined : envelope.error,
+      message: errorOf(envelope)?.message ?? "Request completed",
+      error: errorOf(envelope),
     };
   } finally {
     await client.close();
@@ -81,7 +87,7 @@ async function invalidIdentifier() {
 async function missingTicket() {
   const { port } = await startAdapter();
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const result = await client.callTool({
@@ -90,8 +96,8 @@ async function missingTicket() {
     });
     const envelope = envelopeFromResult(result);
     return {
-      message: envelope.ok ? "No information request found" : (envelope.error?.message ?? ""),
-      error: envelope.ok ? undefined : envelope.error,
+      message: envelope.ok ? "No information request found" : (errorOf(envelope)?.message ?? ""),
+      error: errorOf(envelope),
     };
   } finally {
     await client.close();
@@ -101,13 +107,13 @@ async function missingTicket() {
 async function tooManyLookups() {
   const { port } = await startAdapter({ faults: { rateLimitAfter: 3 } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     for (let i = 0; i < 3; i++) {
       await client.callTool({
         name: "ppid.lookup_status",
-        arguments: { ticket_number: `TICKET-${i}` },
+        arguments: { ticket_number: `TICKET-${String(i)}` },
       });
     }
     const result = await client.callTool({
@@ -116,8 +122,8 @@ async function tooManyLookups() {
     });
     const envelope = envelopeFromResult(result);
     return {
-      message: envelope.error?.message ?? "Request completed",
-      error: envelope.ok ? undefined : envelope.error,
+      message: errorOf(envelope)?.message ?? "Request completed",
+      error: errorOf(envelope),
     };
   } finally {
     await client.close();
@@ -143,7 +149,7 @@ async function connectionRefused() {
 async function delayedLookup() {
   const { port } = await startAdapter({ faults: { delayMs: 5000 } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const timeout = new Promise<never>((_, reject) =>
@@ -172,7 +178,7 @@ async function delayedLookup() {
 async function malformedStructuredContent() {
   const { port } = await startAdapter({ faults: { malformed: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const idKey = "10000000-0000-4000-8000-000000000001";
@@ -194,7 +200,7 @@ async function malformedStructuredContent() {
         },
       }),
     );
-    const ticketNumber = createResult.data.ticket_number;
+    const ticketNumber = okData(createEnvelopeSchema.parse(createResult)).ticket_number;
     const lookupResult = await client.callTool({
       name: "ppid.lookup_status",
       arguments: { ticket_number: ticketNumber },
@@ -227,7 +233,7 @@ async function malformedStructuredContent() {
 async function droppedMutationResponse() {
   const { port } = await startAdapter({ faults: { mutationTimeout: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const result = await client.callTool({
@@ -248,8 +254,8 @@ async function droppedMutationResponse() {
     });
     const envelope = envelopeFromResult(result);
     return {
-      message: envelope.error?.message ?? "Create completed unexpectedly",
-      error: envelope.ok ? undefined : envelope.error,
+      message: errorOf(envelope)?.message ?? "Create completed unexpectedly",
+      error: errorOf(envelope),
     };
   } finally {
     await client.close();
@@ -282,7 +288,7 @@ async function streamDisconnectBeforeDispatch() {
 async function streamDisconnectAfterDispatch() {
   const { port } = await startAdapter({ faults: { mutationTimeout: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const result = await client.callTool({
@@ -303,8 +309,8 @@ async function streamDisconnectAfterDispatch() {
     });
     const envelope = envelopeFromResult(result);
     return {
-      message: envelope.error?.message ?? "Completed despite mutation timeout",
-      error: envelope.ok ? undefined : envelope.error,
+      message: errorOf(envelope)?.message ?? "Completed despite mutation timeout",
+      error: errorOf(envelope),
     };
   } finally {
     await client.close();
@@ -314,7 +320,7 @@ async function streamDisconnectAfterDispatch() {
 async function validationFailure() {
   const { port } = await startAdapter();
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const result = await client.callTool({
@@ -333,8 +339,10 @@ async function validationFailure() {
       },
     });
     const envelope = envelopeFromResult(result);
-    const valid = envelope.data?.valid ?? false;
-    const missingFields = envelope.data?.missing_fields ?? [];
+    const validated = validateEnvelopeSchema.safeParse(envelope);
+    const data = validated.success && validated.data.ok ? validated.data.data : null;
+    const valid = data?.valid ?? false;
+    const missingFields = data?.missing_fields ?? [];
     return {
       message: valid
         ? "Validation passed unexpectedly"
@@ -351,7 +359,7 @@ async function validationFailure() {
 async function contradictoryReceipt() {
   const { port } = await startAdapter({ faults: { inconsistentReconciliation: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
     await client.connect(transport);
     const idKey = "30000000-0000-4000-8000-000000000003";
@@ -373,15 +381,15 @@ async function contradictoryReceipt() {
         },
       }),
     );
-    const ticketNumber = createResult.data.ticket_number;
+    const ticketNumber = okData(createEnvelopeSchema.parse(createResult)).ticket_number;
     const reconcileResult = await client.callTool({
       name: "ppid.reconcile_information_request",
       arguments: { ticket_number: ticketNumber },
     });
     const envelope = envelopeFromResult(reconcileResult);
     return {
-      message: envelope.error?.message ?? "Reconciliation completed",
-      error: envelope.ok ? undefined : envelope.error,
+      message: errorOf(envelope)?.message ?? "Reconciliation completed",
+      error: errorOf(envelope),
     };
   } finally {
     await client.close();
@@ -418,7 +426,31 @@ it.each([
   );
 });
 
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
+const genericEnvelopeSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: z.unknown() }).strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean() }).strict(),
+    })
+    .strict(),
+]);
+
+type GenericEnvelope = z.infer<typeof genericEnvelopeSchema>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function errorOf(envelope: GenericEnvelope) {
+  return envelope.ok ? undefined : envelope.error;
+}
+
+function okData<T>(envelope: { ok: true; data: T } | { ok: false; error: unknown }): T {
+  if (!envelope.ok) throw new Error("Envelope gagal");
+  return envelope.data;
+}
+
+function mcpUrl(port: number): string {
+  return `http://127.0.0.1:${String(port)}/mcp`;
 }
