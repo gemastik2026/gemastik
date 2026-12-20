@@ -31,13 +31,13 @@ class CreateUploadIntentDto {
 
   @IsOptional()
   @IsIn(["chat", "form_requirement"])
-  purpose?: "chat" | "form_requirement";
+  purpose?: "chat" | "form_requirement" | undefined;
 
   @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(80)
-  formFieldKey?: string;
+  formFieldKey?: string | undefined;
 }
 
 class FinalizeUploadDto {

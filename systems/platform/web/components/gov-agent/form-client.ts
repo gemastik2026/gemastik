@@ -12,7 +12,8 @@ function errorCode(body: unknown): string {
 }
 
 export type FormResult<T> =
-  { ok: true; data: T } | { ok: false; status: number; code: string; details?: unknown };
+  | { ok: true; data: T }
+  | { ok: false; status: number; code: string; details?: unknown | undefined };
 
 export async function openForm(conversationId: string): Promise<FormResult<FormDraftView>> {
   const res = await fetch(`/api/gov-agent/conversations/${conversationId}/drafts`, {
@@ -25,7 +26,10 @@ export async function openForm(conversationId: string): Promise<FormResult<FormD
       ok: false,
       status: res.status,
       code: errorCode(body),
-      details: body && typeof body === "object" ? (body as { details?: unknown }).details : null,
+      details:
+        body && typeof body === "object"
+          ? (body as { details?: unknown | undefined }).details
+          : null,
     };
   }
   return { ok: true, data: body as FormDraftView };
@@ -74,7 +78,10 @@ export async function patchForm(input: {
       ok: false,
       status: res.status,
       code: errorCode(body),
-      details: body && typeof body === "object" ? (body as { details?: unknown }).details : null,
+      details:
+        body && typeof body === "object"
+          ? (body as { details?: unknown | undefined }).details
+          : null,
     };
   }
   return { ok: true, data: body as FormDraftView };
@@ -87,7 +94,7 @@ export type FormSubmitResult =
       revision: number;
       errors: Array<{ fieldKey: string; messages: string[] }>;
     }
-  | { ok: true; status: "submitted" | "unknown"; ticketNumber?: string }
+  | { ok: true; status: "submitted" | "unknown"; ticketNumber?: string | undefined }
   | { ok: false; status: number; code: string };
 
 export async function submitForm(input: {

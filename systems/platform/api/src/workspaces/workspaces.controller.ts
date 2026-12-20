@@ -163,7 +163,8 @@ export class PlatformInstitutionsController {
 
   @Get()
   async list(
-    @Query() query: NumberedPageQuery & { search?: string; status?: string },
+    @Query()
+    query: NumberedPageQuery & { search?: string | undefined; status?: string | undefined },
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     requirePlatformAdminActor(actor);
@@ -195,7 +196,11 @@ export class PlatformInstitutionsController {
   @Get(":institutionId")
   async detail(
     @Param("institutionId") institutionId: string,
-    @Query() query: NumberedPageQuery & { membersPage?: string; membersPageSize?: string },
+    @Query()
+    query: NumberedPageQuery & {
+      membersPage?: string | undefined;
+      membersPageSize?: string | undefined;
+    },
     @CurrentActor() actor: RequestActor | undefined,
   ) {
     requirePlatformAdminActor(actor);

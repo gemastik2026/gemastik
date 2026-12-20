@@ -9,7 +9,7 @@ export type SkillResource = {
   byteSize: number;
   storageKey: string;
   isText: boolean;
-  content?: string;
+  content?: string | undefined;
 };
 
 export type SkillToolPermission = {
@@ -62,7 +62,7 @@ type McpSkillRow = {
   instructions: string;
   digest: string;
   revision: number;
-  public_metadata?: Record<string, unknown> | null;
+  public_metadata?: Record<string, unknown> | null | undefined;
   resources: Array<{
     uri: string;
     path: string;
@@ -84,7 +84,7 @@ type SearchRow = {
   description: string;
   institution_name: string | null;
   connection_name: string;
-  public_metadata?: Record<string, unknown> | null;
+  public_metadata?: Record<string, unknown> | null | undefined;
 };
 
 function publicFactsOf(value: unknown): Record<string, unknown> {
@@ -149,8 +149,8 @@ export function relevanceScore(input: {
   tokens: string[];
   name: string;
   description: string;
-  institution?: string;
-  connectionName?: string;
+  institution?: string | undefined;
+  connectionName?: string | undefined;
 }): number {
   const phrase = input.query.toLowerCase().trim();
   const name = input.name.toLowerCase();
@@ -206,7 +206,7 @@ export class SkillRuntimeLoader {
     agentId: string;
     institutionId: string | null;
     query: string;
-    limit?: number;
+    limit?: number | undefined;
   }): Promise<SkillSearchResult[]> {
     const phrase = input.query.trim().slice(0, 120);
     const tokens = searchTokens(phrase);
@@ -268,8 +268,8 @@ export class SkillRuntimeLoader {
   async list(input: {
     agentId: string;
     institutionId: string | null;
-    cursor?: string | null;
-    limit?: number;
+    cursor?: string | null | undefined;
+    limit?: number | undefined;
   }): Promise<SkillListPage> {
     const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
     const cursor = input.cursor?.trim() || null;
@@ -312,10 +312,10 @@ export class SkillRuntimeLoader {
     agentId: string;
     institutionId: string | null;
     skillId: string;
-    expectedConnectionId?: string | null;
-    expectedRevisionId?: string | null;
-    expectedRevision?: number | null;
-    expectedDigest?: string | null;
+    expectedConnectionId?: string | null | undefined;
+    expectedRevisionId?: string | null | undefined;
+    expectedRevision?: number | null | undefined;
+    expectedDigest?: string | null | undefined;
   }): Promise<SkillCatalogEntry | null> {
     const remote = await this.dataSource.query<McpSkillRow[]>(
       `select s.id, s.connection_id, c.name as connection_name, sr.uri, sr.name, sr.description,

@@ -11,12 +11,12 @@ import {
 import type { ApplicationDraft, PermohonanInfo } from "./types.js";
 
 export type FaultConfig = {
-  rateLimitAfter?: number;
-  unavailable?: boolean;
-  delayMs?: number;
-  malformed?: boolean;
-  mutationTimeout?: boolean;
-  inconsistentReconciliation?: boolean;
+  rateLimitAfter?: number | undefined;
+  unavailable?: boolean | undefined;
+  delayMs?: number | undefined;
+  malformed?: boolean | undefined;
+  mutationTimeout?: boolean | undefined;
+  inconsistentReconciliation?: boolean | undefined;
 };
 
 const draftSchema = {

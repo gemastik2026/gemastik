@@ -4,7 +4,7 @@ import { PpidHttpError } from "../common/errors";
 import type { UserEntity } from "../users/user.entity";
 import { AuthService } from "./auth.service";
 
-export type AuthenticatedRequest = Request & { user?: UserEntity };
+export type AuthenticatedRequest = Request & { user?: UserEntity | undefined };
 
 @Injectable()
 export class AuthGuard implements CanActivate {

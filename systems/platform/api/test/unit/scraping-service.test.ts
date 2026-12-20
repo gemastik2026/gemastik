@@ -154,7 +154,7 @@ describe("ScrapingService.get error handling", () => {
 const RESULT_ID = "20000000-0000-4000-8000-000000000001";
 const ORIGINAL_CHECKSUM = "a".repeat(64);
 
-function createDraftService(overrides: { saveError?: Error } = {}) {
+function createDraftService(overrides: { saveError?: Error | undefined } = {}) {
   const query = vi.fn(async (sql: string, params?: unknown[]) => {
     if (sql.includes("from public.knowledge_spaces")) {
       if (params?.[0] === INSTITUTION_ID) return [{ id: INSTITUTION_SPACE_ID }];

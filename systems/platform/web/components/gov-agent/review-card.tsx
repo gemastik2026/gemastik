@@ -29,20 +29,20 @@ export type ServiceOfferActivity = "processing" | "checking" | "check_failed";
 
 type ReviewCardProps = {
   prompt: ReviewPrompt;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   onDecision: (accepted: boolean) => void;
   onCancel: () => void;
-  onEdit?: () => void;
+  onEdit?: () => void | undefined;
 };
 
 type ServiceOfferCardProps = {
   offer: ServiceOfferMessage;
-  prompt?: Extract<PromptDescriptor, { kind: "service_offer" }> | null;
-  activity?: ServiceOfferActivity | null;
-  disabled?: boolean;
+  prompt?: Extract<PromptDescriptor, { kind: "service_offer" }> | null | undefined;
+  activity?: ServiceOfferActivity | null | undefined;
+  disabled?: boolean | undefined;
   onDecision: (accepted: boolean) => void;
-  onCheckAgain?: () => void;
-  onReload?: () => void;
+  onCheckAgain?: () => void | undefined;
+  onReload?: () => void | undefined;
 };
 
 const JAKARTA_TZ = "Asia/Jakarta";

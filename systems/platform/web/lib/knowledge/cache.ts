@@ -36,8 +36,8 @@ export function knowledgeBatchCacheTag(space: KnowledgeSpace, batchId: string): 
 
 export function getKnowledgeCacheTags(input: {
   space: KnowledgeSpace;
-  sourceId?: string;
-  batchId?: string;
+  sourceId?: string | undefined;
+  batchId?: string | undefined;
 }): string[] {
   const tags = [knowledgeOwnerCacheTag(input.space)];
   if (input.sourceId) tags.push(knowledgeSourceCacheTag(input.space, input.sourceId));

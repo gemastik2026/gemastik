@@ -9,11 +9,11 @@ import {
 } from "@/lib/management/pagination";
 
 export type InstitutionQuery = {
-  search?: string;
-  status?: "active" | "inactive";
-  cursor?: string;
-  page?: number;
-  limit?: number;
+  search?: string | undefined;
+  status?: "active" | "inactive" | undefined;
+  cursor?: string | undefined;
+  page?: number | undefined;
+  limit?: number | undefined;
 };
 
 export type CursorPageItem = {
@@ -43,16 +43,16 @@ type InstitutionApiRow = {
   status: "active" | "inactive";
   deactivated_at: string | null;
   created_by: string | null;
-  logo_path?: string | null;
+  logo_path?: string | null | undefined;
 };
 
 type InstitutionApiResponse = {
-  institutions?: InstitutionApiRow[];
-  items?: InstitutionApiRow[];
-  page?: number;
-  pageSize?: number;
-  totalItems?: number;
-  totalPages?: number;
+  institutions?: InstitutionApiRow[] | undefined;
+  items?: InstitutionApiRow[] | undefined;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  totalItems?: number | undefined;
+  totalPages?: number | undefined;
 };
 
 function encodeCursor(name: string, id: string): string {

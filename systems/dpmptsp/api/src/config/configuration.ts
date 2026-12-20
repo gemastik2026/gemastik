@@ -34,7 +34,7 @@ export type AppConfig = {
   sessionExpireMinutes: number;
   cookieSecure: boolean;
   cookieSameSite: "lax" | "strict" | "none";
-  cookieDomain?: string;
+  cookieDomain?: string | undefined;
   documentStorageDir: string;
   adminOrigins: string[];
   loginRateLimitPerMinute: number;

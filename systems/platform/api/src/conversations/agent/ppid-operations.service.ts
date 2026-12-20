@@ -29,10 +29,10 @@ export type PpidOperationAttachment = {
   attachmentId: string;
   fieldKey: string;
 
-  checksum?: string | null;
-  displayName?: string | null;
-  detectedMime?: string | null;
-  byteSize?: number | null;
+  checksum?: string | null | undefined;
+  displayName?: string | null | undefined;
+  detectedMime?: string | null | undefined;
+  byteSize?: number | null | undefined;
 };
 
 export type AgentOperationRow = {
@@ -54,16 +54,16 @@ export type AgentOperationRow = {
   confirmed_at: Date | null;
   result: Record<string, unknown> | null;
   safe_failure_code: string | null;
-  connection_id?: string | null;
-  operation_class?: "draft" | "transaction";
-  review_metadata?: Record<string, unknown> | null;
-  request_state?: Record<string, unknown> | null;
-  expires_at?: Date | null;
-  institution_name?: string | null;
-  service_name?: string | null;
-  skill_id?: string | null;
-  skill_revision_id?: string | null;
-  activation_version?: number;
+  connection_id?: string | null | undefined;
+  operation_class?: "draft" | "transaction" | undefined;
+  review_metadata?: Record<string, unknown> | null | undefined;
+  request_state?: Record<string, unknown> | null | undefined;
+  expires_at?: Date | null | undefined;
+  institution_name?: string | null | undefined;
+  service_name?: string | null | undefined;
+  skill_id?: string | null | undefined;
+  skill_revision_id?: string | null | undefined;
+  activation_version?: number | undefined;
 };
 
 export const PPID_FIELD_LABELS: Record<keyof PpidDraft, string> = {
@@ -101,9 +101,9 @@ function stableStringify(value: unknown): string {
 }
 
 type CallResult = {
-  content?: Array<{ type?: string; text?: string }>;
-  structuredContent?: unknown;
-  isError?: boolean;
+  content?: Array<{ type?: string | undefined; text?: string | undefined }> | undefined;
+  structuredContent?: unknown | undefined;
+  isError?: boolean | undefined;
 };
 
 function resultPayload(value: unknown): Record<string, unknown> {
@@ -174,7 +174,7 @@ export function normalizeValidation(value: Record<string, unknown>): {
   const issues = stringArray(data["issues"]);
   const error = envelope["error"];
   if (issues.length === 0 && error && typeof error === "object") {
-    const message = (error as { message?: unknown }).message;
+    const message = (error as { message?: unknown | undefined }).message;
     if (typeof message === "string" && message.length > 0) issues.push(message);
   }
   return {
@@ -248,9 +248,9 @@ export class AgentOperationsService {
       args: Record<string, unknown>,
     ) => Promise<unknown>;
     payload: Record<string, unknown>;
-    toolName?: string;
-    attachmentMode?: "omit" | "metadata";
-    attachments?: PpidOperationAttachment[];
+    toolName?: string | undefined;
+    attachmentMode?: "omit" | "metadata" | undefined;
+    attachments?: PpidOperationAttachment[] | undefined;
   }): Promise<ReturnType<typeof normalizeValidation>> {
     const toolName = input.toolName ?? PPID_VALIDATE_OPERATION;
     const connection = input.connections.find((candidate) =>
@@ -316,16 +316,16 @@ export class AgentOperationsService {
       valid: boolean;
       state: "awaiting_consent" | "awaiting_review" | "drafting";
       resetConsent: boolean;
-      connectionId?: string | null;
-      operationClass?: "draft" | "transaction";
-      reviewMetadata?: Record<string, unknown> | null;
-      requestState?: Record<string, unknown> | null;
-      expiresAt?: Date | null;
-      institutionName?: string | null;
-      serviceName?: string | null;
-      skillId?: string | null;
-      skillRevisionId?: string | null;
-      activationVersion?: number;
+      connectionId?: string | null | undefined;
+      operationClass?: "draft" | "transaction" | undefined;
+      reviewMetadata?: Record<string, unknown> | null | undefined;
+      requestState?: Record<string, unknown> | null | undefined;
+      expiresAt?: Date | null | undefined;
+      institutionName?: string | null | undefined;
+      serviceName?: string | null | undefined;
+      skillId?: string | null | undefined;
+      skillRevisionId?: string | null | undefined;
+      activationVersion?: number | undefined;
     },
     db: DataSource | EntityManager = this.dataSource,
   ): Promise<AgentOperationRow> {
@@ -596,11 +596,11 @@ export class AgentOperationsService {
       args: Record<string, unknown>,
     ) => Promise<unknown>;
     reconcile: (connection: AgentMcpConnection, key: string) => Promise<Record<string, unknown>>;
-    toolName?: string;
-    draftShape?: DraftShape;
+    toolName?: string | undefined;
+    draftShape?: DraftShape | undefined;
   }): Promise<{
     status: "submitted" | "unknown";
-    ticketNumber?: string;
+    ticketNumber?: string | undefined;
     result: Record<string, unknown>;
   }> {
     const { operation } = input;
@@ -715,7 +715,7 @@ export class AgentOperationsService {
     reconcile: (connection: AgentMcpConnection, key: string) => Promise<Record<string, unknown>>;
   }): Promise<{
     status: "submitted" | "unknown";
-    ticketNumber?: string;
+    ticketNumber?: string | undefined;
     result: Record<string, unknown>;
   }> {
     const reconciled = await input
@@ -755,7 +755,7 @@ function reconciledTicket(value: Record<string, unknown>): string | null {
     if (
       item &&
       typeof item === "object" &&
-      typeof (item as { ticket_number?: unknown }).ticket_number === "string"
+      typeof (item as { ticket_number?: unknown | undefined }).ticket_number === "string"
     ) {
       return (item as { ticket_number: string }).ticket_number;
     }

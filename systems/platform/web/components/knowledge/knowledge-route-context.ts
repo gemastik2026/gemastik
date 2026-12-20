@@ -2,7 +2,7 @@ export type KnowledgeRouteContext = {
   portal: "platform" | "workspace";
   basePath: string;
   apiBasePath: string;
-  institutionSlug?: string;
+  institutionSlug?: string | undefined;
 };
 
 export function createPlatformKnowledgeRouteContext(): KnowledgeRouteContext {

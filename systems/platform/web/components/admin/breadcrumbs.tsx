@@ -35,7 +35,7 @@ const workspaceRouteLabels: Record<string, string> = {
 export function ManagementBreadcrumbs({
   institution,
 }: {
-  institution?: { slug: string; name: string };
+  institution?: { slug: string; name: string } | undefined;
 }) {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);

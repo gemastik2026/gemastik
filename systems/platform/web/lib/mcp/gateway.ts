@@ -141,20 +141,20 @@ function validationFeedbackFromToolResult(result: unknown): string | undefined {
   if (
     !result ||
     typeof result !== "object" ||
-    !Array.isArray((result as { content?: unknown }).content)
+    !Array.isArray((result as { content?: unknown | undefined }).content)
   ) {
     return undefined;
   }
   const structured = validationFeedbackFromStructured(
-    (result as { structuredContent?: unknown }).structuredContent,
+    (result as { structuredContent?: unknown | undefined }).structuredContent,
   );
   if (structured) return structured;
   const text = (result as { content: unknown[] }).content
     .map((item) =>
       item &&
       typeof item === "object" &&
-      (item as { type?: unknown }).type === "text" &&
-      typeof (item as { text?: unknown }).text === "string"
+      (item as { type?: unknown | undefined }).type === "text" &&
+      typeof (item as { text?: unknown | undefined }).text === "string"
         ? (item as { text: string }).text
         : null,
     )
@@ -266,7 +266,7 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
     )
       throw new Error("MCP discovery returned an invalid tool schema");
     const meta = (tool as Record<string, unknown>)["_meta"] as Record<string, unknown> | undefined;
-    const annotations = (tool as { annotations?: Record<string, unknown> }).annotations;
+    const annotations = (tool as { annotations?: Record<string, unknown> | undefined }).annotations;
     const documentPolicy =
       meta?.["gov.gemastik/documentPolicy"] ?? annotations?.["gov.gemastik/documentPolicy"];
     const validationTool = normalizeValidationTool(

@@ -44,9 +44,9 @@ export function TestToolDialog({
   active = true,
   onTest,
 }: {
-  tool: { id: string; name: string; inputSchema?: unknown };
+  tool: { id: string; name: string; inputSchema?: unknown | undefined };
   connectionId: string;
-  active?: boolean;
+  active?: boolean | undefined;
   onTest: (input: TestToolInput) => Promise<ToolTestOutcome>;
 }) {
   const [json, setJson] = useState("{}");

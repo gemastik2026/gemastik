@@ -6,12 +6,12 @@ type AdminStatusBadgeProps =
   | {
       kind: "application";
       status: ApplicationStatus;
-      className?: string;
+      className?: string | undefined;
     }
   | {
       kind: "objection";
       status: ObjectionStatus;
-      className?: string;
+      className?: string | undefined;
     };
 
 const statusConfig = {

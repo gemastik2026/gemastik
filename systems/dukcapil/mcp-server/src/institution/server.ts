@@ -21,8 +21,8 @@ export type InstitutionDocument = {
   filename: string;
   mime_type: string;
   size_bytes: number;
-  data?: string;
-  sha256?: string;
+  data?: string | undefined;
+  sha256?: string | undefined;
 };
 
 export type InstitutionDraft = {
@@ -46,15 +46,25 @@ export type InstitutionStatus = {
   ticket_number: string;
   service_code: string;
   status: string;
-  applicant?: string;
-  submitted_at?: string;
-  updated_at?: string;
-  events?: unknown[];
+  applicant?: string | undefined;
+  submitted_at?: string | undefined;
+  updated_at?: string | undefined;
+  events?: unknown[] | undefined;
 };
 
 export type InstitutionStatusInput =
-  | { ticket_number: string; nik?: never; page?: never; page_size?: never }
-  | { ticket_number?: never; nik: string; page?: number; page_size?: number };
+  | {
+      ticket_number: string;
+      nik?: never | undefined;
+      page?: never | undefined;
+      page_size?: never | undefined;
+    }
+  | {
+      ticket_number?: never | undefined;
+      nik: string;
+      page?: number | undefined;
+      page_size?: number | undefined;
+    };
 
 export type InstitutionStatusPage = {
   items: InstitutionStatus[];
@@ -177,10 +187,10 @@ function envelope(data: unknown, isError = false) {
 function errorEnvelope(error: unknown) {
   const candidate = error as
     | {
-        code?: unknown;
-        message?: unknown;
-        retryable?: unknown;
-        details?: unknown;
+        code?: unknown | undefined;
+        message?: unknown | undefined;
+        retryable?: unknown | undefined;
+        details?: unknown | undefined;
       }
     | null
     | undefined;

@@ -131,7 +131,7 @@ function stableUuid(value: string): string {
 function isRetryable(error: unknown): boolean {
   if (error instanceof LightRagError) return error.retryable;
   return error instanceof Error && "retryable" in error
-    ? Boolean((error as { retryable?: boolean }).retryable)
+    ? Boolean((error as { retryable?: boolean | undefined }).retryable)
     : true;
 }
 

@@ -19,7 +19,7 @@ export function resourceCacheTags(input: {
   domain: ResourcePortalDomain;
   ownerScope: ResourceOwnerScope;
   institutionId: string | null;
-  resourceId?: string;
+  resourceId?: string | undefined;
 }): string[] {
   const tags = [`${input.domain}:platform`];
   if (input.ownerScope === "institution") {
@@ -63,7 +63,7 @@ export function resourceDetailPath(
 export function resourceRevalidationPaths(input: {
   domain: ResourcePortalDomain;
   scope: ResourceScope;
-  resourceId?: string;
+  resourceId?: string | undefined;
 }): string[] {
   const platform = resourcePortalBasePath(input.domain, null);
   const paths = [platform];

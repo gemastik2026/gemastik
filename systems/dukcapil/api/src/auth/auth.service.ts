@@ -100,15 +100,15 @@ export class AuthService implements OnApplicationBootstrap {
       const [header, payload, signature] = token.split(".");
       if (!header || !payload || !signature) return null;
       const parsedHeader = JSON.parse(decodeBase64Url(header).toString("utf8")) as {
-        alg?: unknown;
+        alg?: unknown | undefined;
       };
       if (parsedHeader.alg !== "HS256") return null;
       const expected = createHmac("sha256", this.secret).update(`${header}.${payload}`).digest();
       const provided = decodeBase64Url(signature);
       if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
       const claims = JSON.parse(decodeBase64Url(payload).toString("utf8")) as {
-        sub?: unknown;
-        exp?: unknown;
+        sub?: unknown | undefined;
+        exp?: unknown | undefined;
       };
       if (typeof claims.sub !== "string" || !claims.sub) return null;
       if (typeof claims.exp !== "number" || claims.exp <= Math.floor(Date.now() / 1000)) {

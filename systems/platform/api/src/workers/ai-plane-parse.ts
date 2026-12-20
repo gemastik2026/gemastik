@@ -4,7 +4,7 @@ export type AiPlaneParseConfig = {
   baseUrl: string;
   token: string;
   signingSecret: string;
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 };
 
 export type AiPlaneParseResult =
@@ -180,8 +180,8 @@ export async function parseDocumentWithAiPlane(
         throw new AiPlaneParseError("PARSER_UNAVAILABLE", true);
       }
       const statusJson = (await statusResp.json()) as {
-        status?: string;
-        failure?: { code?: string; retryable?: boolean } | null;
+        status?: string | undefined;
+        failure?: { code?: string | undefined; retryable?: boolean | undefined } | null | undefined;
       };
       if (statusJson.status === "completed") {
         break;

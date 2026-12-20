@@ -147,11 +147,11 @@ export class RespondObjectionDto {
 export class AdminRequestListQueryDto {
   @IsOptional()
   @IsString()
-  status_filter?: string;
+  status_filter?: string | undefined;
 
   @IsOptional()
   @IsString()
-  status?: string;
+  status?: string | undefined;
 
   @IsOptional()
   @IsIn(["newest", "oldest"])
@@ -171,7 +171,7 @@ export class AdminRequestListQueryDto {
 
   @IsOptional()
   @IsString()
-  search?: string;
+  search?: string | undefined;
 }
 
 export class AdminObjectionListQueryDto {
@@ -197,7 +197,7 @@ export class AdminObjectionListQueryDto {
 
   @IsOptional()
   @IsString()
-  search?: string;
+  search?: string | undefined;
 }
 
 export class PublicArchiveQueryDto {
@@ -216,7 +216,7 @@ export class PublicArchiveQueryDto {
 
   @IsOptional()
   @IsString()
-  search?: string;
+  search?: string | undefined;
 
   @IsOptional()
   @IsString()
@@ -224,7 +224,7 @@ export class PublicArchiveQueryDto {
 
   @IsOptional()
   @IsString()
-  year?: string;
+  year?: string | undefined;
 }
 
 export class DashboardActivityQueryDto {

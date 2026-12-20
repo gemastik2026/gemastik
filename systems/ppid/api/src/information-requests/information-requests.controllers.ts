@@ -39,8 +39,8 @@ import { InformationRequestsService } from "./information-requests.service";
 import { ReportingService } from "../reporting/reporting.service";
 
 type PublicFiles = {
-  ktp?: Express.Multer.File[];
-  tor?: Express.Multer.File[];
+  ktp?: Express.Multer.File[] | undefined;
+  tor?: Express.Multer.File[] | undefined;
 };
 
 @Controller("api/public")
@@ -192,7 +192,7 @@ export class AdminInformationRequestsController {
   async approve(
     @Param("request_id") rawId: string,
     @Body("admin_response") adminResponse: string | undefined,
-    @UploadedFiles() files: { result?: Express.Multer.File[] } | undefined,
+    @UploadedFiles() files: { result?: Express.Multer.File[] | undefined } | undefined,
     @CurrentUser() user: UserEntity,
   ) {
     const requestId = parseIntegerId(rawId, "Permohonan tidak ditemukan");

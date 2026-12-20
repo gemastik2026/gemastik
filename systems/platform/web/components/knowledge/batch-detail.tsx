@@ -9,7 +9,7 @@ export function BatchDetail({
   pagination,
 }: {
   detail: KnowledgeBatchDetail;
-  pagination?: ReactNode;
+  pagination?: ReactNode | undefined;
 }) {
   const hasActiveJobs = detail.files.some(
     (f) => f.sourceStatus === "processing" || f.sourceStatus === "pending",

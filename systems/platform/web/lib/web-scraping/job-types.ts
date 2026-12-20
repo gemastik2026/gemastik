@@ -41,10 +41,10 @@ export type SafeFailure = { code: string; summary: string };
 export type CursorPage<T> = {
   items: T[];
   nextCursor: string | null;
-  page?: number;
-  pageSize?: number;
-  totalItems?: number;
-  totalPages?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  totalItems?: number | undefined;
+  totalPages?: number | undefined;
 };
 export type KnowledgeItemLink = {
   sourceId: string;
@@ -102,14 +102,14 @@ export type ScrapeJobSummary = {
 };
 export type ScrapeJobDetailView = ScrapeJobSummary & {
   attempts: ScrapeJobAttemptSummary[];
-  attemptsPage?: CursorPage<ScrapeJobAttemptSummary>;
+  attemptsPage?: CursorPage<ScrapeJobAttemptSummary> | undefined;
   results: CursorPage<ScrapeResultSummary>;
-  resultsPage?: CursorPage<ScrapeResultSummary>;
-  discoveries?: CursorPage<ScrapeResultSummary>;
-  discoveriesPage?: CursorPage<ScrapeResultSummary>;
-  allDiscoveries?: ScrapeResultSummary[];
+  resultsPage?: CursorPage<ScrapeResultSummary> | undefined;
+  discoveries?: CursorPage<ScrapeResultSummary> | undefined;
+  discoveriesPage?: CursorPage<ScrapeResultSummary> | undefined;
+  allDiscoveries?: ScrapeResultSummary[] | undefined;
   knowledgeLinks: KnowledgeItemLink[];
-  knowledgeLinksPage?: CursorPage<KnowledgeItemLink>;
+  knowledgeLinksPage?: CursorPage<KnowledgeItemLink> | undefined;
   reviewedAt: string | null;
   terminalAt: string | null;
 };

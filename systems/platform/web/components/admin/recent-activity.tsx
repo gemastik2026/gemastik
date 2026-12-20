@@ -12,7 +12,7 @@ export function RecentActivity({
   showOwner = false,
 }: {
   activity: SummaryActivityState;
-  showOwner?: boolean;
+  showOwner?: boolean | undefined;
 }) {
   return (
     <section aria-labelledby="recent-activity-title">

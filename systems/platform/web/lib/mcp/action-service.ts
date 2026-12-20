@@ -57,9 +57,9 @@ async function request<T>(path: string, init: Parameters<typeof apiServerRequest
 type ApiHealth = {
   status: McpHealth["status"];
   checkedAt: string;
-  toolCount?: number;
-  latencyMs?: number;
-  code?: string;
+  toolCount?: number | undefined;
+  latencyMs?: number | undefined;
+  code?: string | undefined;
 };
 
 async function revalidateMcpConnection(
@@ -90,7 +90,7 @@ export async function getPage(input: {
 export async function getDetail(
   management: McpAdminContext["management"],
   connectionId: string,
-  options: { page?: number; pageSize?: number } = {},
+  options: { page?: number | undefined; pageSize?: number | undefined } = {},
 ): Promise<McpConnectionDetail | null> {
   const params = new URLSearchParams({
     mode: "numbered",
@@ -106,15 +106,15 @@ export async function getDetail(
 }
 
 export async function saveConnection(
-  ctx: McpAdminContext & { targetScope?: ResourceScope },
+  ctx: McpAdminContext & { targetScope?: ResourceScope | undefined },
   input: {
     name: string;
     endpoint: string;
     authType: "none" | "bearer_token";
-    bearerToken?: string;
+    bearerToken?: string | undefined;
     referenceAdapter: boolean;
-    id?: string;
-    targetScope?: ResourceScope;
+    id?: string | undefined;
+    targetScope?: ResourceScope | undefined;
   },
 ): Promise<{ id: string }> {
   const { id, targetScope = ctx.targetScope, ...connection } = input;
@@ -176,8 +176,8 @@ export async function setPublication(
   input: {
     connectionId: string;
     published: boolean;
-    expectedDiscoveryRevision?: number;
-    expectedPublishedRevision?: number;
+    expectedDiscoveryRevision?: number | undefined;
+    expectedPublishedRevision?: number | undefined;
   },
 ): Promise<{ isPublished: boolean; publishedRevision: number | null }> {
   const result = await request<{
@@ -212,7 +212,12 @@ export async function deleteConnection(
 
 export async function testTool(
   ctx: McpAdminContext,
-  input: { connectionId: string; toolId: string; input: unknown; idempotencyKey?: string },
+  input: {
+    connectionId: string;
+    toolId: string;
+    input: unknown;
+    idempotencyKey?: string | undefined;
+  },
 ): Promise<McpCallResult> {
   return request(
     `${connectionPath(ctx, input.connectionId)}/tools/${encodeURIComponent(input.toolId)}/test`,

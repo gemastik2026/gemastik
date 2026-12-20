@@ -2,9 +2,9 @@ import emblem from "@/assets/Logo-Bojonegoro.png";
 import { cn } from "@/lib/utils";
 
 type PpIdIdentityProps = {
-  className?: string;
+  className?: string | undefined;
 
-  showCaption?: boolean;
+  showCaption?: boolean | undefined;
 };
 
 export function PpIdIdentity({ className, showCaption = true }: PpIdIdentityProps) {

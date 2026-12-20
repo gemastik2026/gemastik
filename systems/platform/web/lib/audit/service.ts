@@ -45,7 +45,7 @@ const auditFilters = z.object({
 export type ParsedFilters = z.infer<typeof auditFilters> & {
   cursor: StableCursor | null;
   page: number;
-  numbered?: boolean;
+  numbered?: boolean | undefined;
 };
 
 export function parseAuditFilters(
@@ -80,7 +80,7 @@ export type AuditListItem = {
   result: string;
   createdAt: string;
   metadata: Record<string, Json>;
-  ownerLabel?: string;
+  ownerLabel?: string | undefined;
 };
 
 export type AuditOwnerOption = { value: string; label: string };
@@ -93,7 +93,7 @@ export type PlatformAuditData = {
 
 type ReaderDependencies = {
   query: (
-    filters: ParsedFilters & { institutionId: string; institutionSlug?: string },
+    filters: ParsedFilters & { institutionId: string; institutionSlug?: string | undefined },
   ) => Promise<CursorPage<AuditListItem>>;
 };
 
@@ -154,7 +154,7 @@ export function authorizeTenantAudit(actor: VerifiedActor, slug: string) {
 
 type AuditQueryRow = {
   id: number;
-  institution_id?: string | null;
+  institution_id?: string | null | undefined;
   actor_id: string;
   action: string;
   object_type: string;
@@ -187,16 +187,16 @@ export function toAuditListItem(event: AuditQueryRow, ownerLabel?: string): Audi
 
 type AuditApiEvent = {
   id: number;
-  institution_id?: string | null;
-  institution_name?: string | null;
+  institution_id?: string | null | undefined;
+  institution_name?: string | null | undefined;
   actor_id: string;
   actor_name: string | null;
   actor_email: string | null;
   action: string;
   object_type: string | null;
   object_id: string | null;
-  target_type?: string | null;
-  target_id?: string | null;
+  target_type?: string | null | undefined;
+  target_id?: string | null | undefined;
   result: string;
   created_at: string;
   metadata: unknown;
@@ -264,7 +264,7 @@ function pageFromApiEvents(
 }
 
 async function queryTenantAudit(
-  filters: ParsedFilters & { institutionId: string; institutionSlug?: string },
+  filters: ParsedFilters & { institutionId: string; institutionSlug?: string | undefined },
 ) {
   if (!filters.institutionSlug) throw new Error("Audit tidak dapat dimuat.");
   const result = await apiServerRequest<{ events: AuditApiEvent[] }>(
@@ -335,10 +335,10 @@ export async function queryPlatformAudit(
     }
     const result = await apiServerRequest<{
       events: AuditApiEvent[];
-      page?: number;
-      pageSize?: number;
-      totalItems?: number;
-      totalPages?: number;
+      page?: number | undefined;
+      pageSize?: number | undefined;
+      totalItems?: number | undefined;
+      totalPages?: number | undefined;
     }>(`/api/platform/audit?${params.toString()}`);
     if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
     const items = result.data.events

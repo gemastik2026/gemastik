@@ -115,7 +115,9 @@ function sameHash(left: string, right: string): boolean {
 function uniqueConstraint(error: unknown, constraint: string): boolean {
   if (!(error instanceof QueryFailedError)) return false;
   const driver = (
-    error as QueryFailedError & { driverError: { code?: string; constraint?: string } }
+    error as QueryFailedError & {
+      driverError: { code?: string | undefined; constraint?: string | undefined };
+    }
   ).driverError;
   return driver.code === "23505" && driver.constraint === constraint;
 }

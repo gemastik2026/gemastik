@@ -68,11 +68,11 @@ const statusSnapshot: KnowledgeProcessingSnapshot = {
 };
 
 type RenderOptions = {
-  detail?: Partial<Detail>;
-  saveAction?: () => Promise<KnowledgeSaveResult>;
-  detailAction?: (sourceId: string) => Promise<Detail>;
-  statusAction?: (sourceId: string) => Promise<KnowledgeProcessingSnapshot>;
-  deleteAction?: (sourceId: string) => Promise<void>;
+  detail?: Partial<Detail> | undefined;
+  saveAction?: () => Promise<KnowledgeSaveResult> | undefined;
+  detailAction?: (sourceId: string) => Promise<Detail> | undefined;
+  statusAction?: (sourceId: string) => Promise<KnowledgeProcessingSnapshot> | undefined;
+  deleteAction?: (sourceId: string) => Promise<void> | undefined;
 };
 
 function renderDetail(options: RenderOptions = {}) {

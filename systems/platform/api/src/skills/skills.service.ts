@@ -163,17 +163,17 @@ export class SkillsService {
   private async loadRows(
     scope: SkillScope,
     filters: {
-      search?: string;
-      status?: string;
-      ownerInstitutionId?: string | null;
+      search?: string | undefined;
+      status?: string | undefined;
+      ownerInstitutionId?: string | null | undefined;
     },
   ): Promise<SkillRow[]>;
   private async loadRows(
     scope: SkillScope,
     filters: {
-      search?: string;
-      status?: string;
-      ownerInstitutionId?: string | null;
+      search?: string | undefined;
+      status?: string | undefined;
+      ownerInstitutionId?: string | null | undefined;
     },
     pagination: { page: number; pageSize: number },
   ): Promise<{
@@ -186,9 +186,9 @@ export class SkillsService {
   private async loadRows(
     scope: SkillScope,
     filters: {
-      search?: string;
-      status?: string;
-      ownerInstitutionId?: string | null;
+      search?: string | undefined;
+      status?: string | undefined;
+      ownerInstitutionId?: string | null | undefined;
     },
     pagination?: { page: number; pageSize: number },
   ) {
@@ -298,7 +298,11 @@ export class SkillsService {
 
   async list(
     scope: SkillScope,
-    filters: { search?: string; status?: string; ownerInstitutionId?: string | null } = {},
+    filters: {
+      search?: string | undefined;
+      status?: string | undefined;
+      ownerInstitutionId?: string | null | undefined;
+    } = {},
   ) {
     const rows = await this.loadRows(scope, filters);
     return rows.map((row) => this.mapSummary(row));
@@ -306,7 +310,11 @@ export class SkillsService {
 
   async listPage(
     scope: SkillScope,
-    filters: { search?: string; status?: string; ownerInstitutionId?: string | null },
+    filters: {
+      search?: string | undefined;
+      status?: string | undefined;
+      ownerInstitutionId?: string | null | undefined;
+    },
     pagination: { page: number; pageSize: number },
   ) {
     const result = await this.loadRows(scope, filters, pagination);

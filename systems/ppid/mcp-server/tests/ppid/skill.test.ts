@@ -90,7 +90,7 @@ describe("PPID skills over MCP", () => {
     const { client, server } = await connect();
     try {
       const contents = await client.readResource({ uri: PPID_SKILLS[0].uri });
-      const text = (contents.contents[0] as { text?: string }).text ?? "";
+      const text = (contents.contents[0] as { text?: string | undefined }).text ?? "";
       expect(text).toContain("Permohonan Informasi PPID");
 
       const tools = await client.listTools();

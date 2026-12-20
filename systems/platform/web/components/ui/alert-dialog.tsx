@@ -36,7 +36,7 @@ function AlertDialogContent({
   size = "default",
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
-  size?: "default" | "sm";
+  size?: "default" | "sm" | undefined;
 }) {
   return (
     <AlertDialogPortal>

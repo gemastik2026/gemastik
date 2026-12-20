@@ -58,7 +58,7 @@ function DropdownMenuLabel({
   inset,
   ...props
 }: MenuPrimitive.GroupLabel.Props & {
-  inset?: boolean;
+  inset?: boolean | undefined;
 }) {
   return (
     <MenuPrimitive.GroupLabel
@@ -79,8 +79,8 @@ function DropdownMenuItem({
   variant = "default",
   ...props
 }: MenuPrimitive.Item.Props & {
-  inset?: boolean;
-  variant?: "default" | "destructive";
+  inset?: boolean | undefined;
+  variant?: "default" | "destructive" | undefined;
 }) {
   return (
     <MenuPrimitive.Item
@@ -106,7 +106,7 @@ function DropdownMenuSubTrigger({
   children,
   ...props
 }: MenuPrimitive.SubmenuTrigger.Props & {
-  inset?: boolean;
+  inset?: boolean | undefined;
 }) {
   return (
     <MenuPrimitive.SubmenuTrigger
@@ -155,7 +155,7 @@ function DropdownMenuCheckboxItem({
   inset,
   ...props
 }: MenuPrimitive.CheckboxItem.Props & {
-  inset?: boolean;
+  inset?: boolean | undefined;
 }) {
   return (
     <MenuPrimitive.CheckboxItem
@@ -191,7 +191,7 @@ function DropdownMenuRadioItem({
   inset,
   ...props
 }: MenuPrimitive.RadioItem.Props & {
-  inset?: boolean;
+  inset?: boolean | undefined;
 }) {
   return (
     <MenuPrimitive.RadioItem

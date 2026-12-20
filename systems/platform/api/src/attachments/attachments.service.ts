@@ -102,8 +102,8 @@ export class AttachmentsService {
     declaredMime: string;
     declaredBytes: number;
     idempotencyKey: string;
-    purpose?: "chat" | "form_requirement";
-    formFieldKey?: string | null;
+    purpose?: "chat" | "form_requirement" | undefined;
+    formFieldKey?: string | null | undefined;
   }): Promise<{ attachmentId: string; uploadUrl: string; expiresAt: string }> {
     if (input.declaredBytes > MAX_ATTACHMENT_FILE_BYTES) {
       throw new AppError(413, "FILE_TOO_LARGE");

@@ -59,7 +59,7 @@ function validateAddress(address: string): void {
 export function createPinnedLookup(address: string, family: number): LookupFunction {
   return (
     _hostname: string,
-    options: { all?: boolean } | number,
+    options: { all?: boolean | undefined } | number,
     callback: (
       error: NodeJS.ErrnoException | null,
       result: string | DnsAddress[],

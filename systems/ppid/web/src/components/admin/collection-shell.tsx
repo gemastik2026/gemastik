@@ -6,13 +6,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 type CollectionShellProps = {
-  toolbar?: React.ReactNode;
+  toolbar?: React.ReactNode | undefined;
   children: React.ReactNode;
   loading: boolean;
-  empty?: React.ReactNode;
-  error?: React.ReactNode;
-  pagination?: React.ReactNode;
-  className?: string;
+  empty?: React.ReactNode | undefined;
+  error?: React.ReactNode | undefined;
+  pagination?: React.ReactNode | undefined;
+  className?: string | undefined;
 };
 
 function CollectionLoadingState() {

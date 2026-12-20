@@ -20,8 +20,8 @@ export type DiscoveredTool = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  capabilityMetadata?: Record<string, unknown>;
-  operationClass?: OperationClass;
+  capabilityMetadata?: Record<string, unknown> | undefined;
+  operationClass?: OperationClass | undefined;
 };
 
 export type DiscoveredSkillResource = {
@@ -46,9 +46,9 @@ export type DiscoveredSkill = {
 export type McpHealth = {
   status: "healthy" | "unhealthy";
   checkedAt: string;
-  toolCount?: number;
-  latencyMs?: number;
-  code?: string;
+  toolCount?: number | undefined;
+  latencyMs?: number | undefined;
+  code?: string | undefined;
 };
 
 export type DiscoveryResult = {
@@ -180,7 +180,7 @@ export async function probeServiceEndpoint(
   connection: McpConnectionSecret,
   key: Buffer,
   input: { requiredTools: string[]; uiResourceUri: string | null },
-  options: { timeoutMs?: number; dnsLookup?: DnsLookup } = {},
+  options: { timeoutMs?: number | undefined; dnsLookup?: DnsLookup | undefined } = {},
 ): Promise<ServiceProbeResult> {
   const timeout = options.timeoutMs ?? HEALTH_TIMEOUT_MS;
   let stage: ServiceProbeStage = "connection";
@@ -261,7 +261,7 @@ export async function probeServiceEndpoint(
       stage = "resource_read";
       const read = await client.readResource({ uri: input.uiResourceUri });
       const content = read.contents.find(
-        (entry): entry is { uri: string; text: string; mimeType?: string } =>
+        (entry): entry is { uri: string; text: string; mimeType?: string | undefined } =>
           "text" in entry && typeof entry.text === "string",
       );
       if (!content) {
@@ -444,7 +444,13 @@ function metadataWithOperationClass(input: {
   return metadata;
 }
 
-function resourceText(contents: Array<{ uri?: string; mimeType?: string; text?: string }>): string {
+function resourceText(
+  contents: Array<{
+    uri?: string | undefined;
+    mimeType?: string | undefined;
+    text?: string | undefined;
+  }>,
+): string {
   return contents.map((entry) => entry.text ?? "").join("");
 }
 
@@ -453,29 +459,31 @@ async function discoverSkills(client: Client): Promise<DiscoveredSkill[]> {
   type SkillListPage = {
     skills: Array<{
       uri: string;
-      name?: string;
-      description?: string;
-      digest?: string;
-      publicMetadata?: Record<string, unknown>;
+      name?: string | undefined;
+      description?: string | undefined;
+      digest?: string | undefined;
+      publicMetadata?: Record<string, unknown> | undefined;
     }>;
-    nextCursor?: string;
+    nextCursor?: string | undefined;
   };
   type SkillDetail = {
     skill: {
       uri: string;
-      name?: string;
-      description?: string;
-      digest?: string;
-      instructions?: string;
-      content?: string;
-      publicMetadata?: Record<string, unknown>;
-      resources?: Array<{
-        uri: string;
-        path?: string;
-        mimeType?: string;
-        byteSize?: number;
-        content?: string;
-      }>;
+      name?: string | undefined;
+      description?: string | undefined;
+      digest?: string | undefined;
+      instructions?: string | undefined;
+      content?: string | undefined;
+      publicMetadata?: Record<string, unknown> | undefined;
+      resources?:
+        | Array<{
+            uri: string;
+            path?: string | undefined;
+            mimeType?: string | undefined;
+            byteSize?: number | undefined;
+            content?: string | undefined;
+          }>
+        | undefined;
     };
   };
   const request = client.request.bind(client) as unknown as (
@@ -654,7 +662,7 @@ export async function checkConnection(
     return {
       status: "unhealthy",
       checkedAt: new Date().toISOString(),
-      code: (error as { code?: string }).code ?? "MCP_UNAVAILABLE",
+      code: (error as { code?: string | undefined }).code ?? "MCP_UNAVAILABLE",
       latencyMs: Date.now() - startedAt,
     };
   }
@@ -680,7 +688,7 @@ export async function readUiResource(
   return withClient(connection, key, CALL_TIMEOUT_MS, async (client) => {
     const result = await client.readResource({ uri });
     const content = result.contents.find(
-      (entry): entry is { uri: string; text: string; mimeType?: string } =>
+      (entry): entry is { uri: string; text: string; mimeType?: string | undefined } =>
         "text" in entry && typeof entry.text === "string" && entry.text.length > 0,
     );
     if (!content) return null;

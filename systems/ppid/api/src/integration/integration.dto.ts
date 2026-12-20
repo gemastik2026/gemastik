@@ -17,25 +17,25 @@ export class IntegrationLookupDto {
   @IsString()
   @MinLength(1)
   @MaxLength(50)
-  ticket_number?: string;
+  ticket_number?: string | undefined;
 
   @IsOptional()
   @IsString()
   @Matches(/^\d{16}$/)
-  nik?: string;
+  nik?: string | undefined;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  page?: number;
+  page?: number | undefined;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(10)
-  page_size?: number;
+  page_size?: number | undefined;
 }
 
 export class IntegrationReconcileDto {
@@ -48,7 +48,7 @@ export class IntegrationPublicInformationSearchDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
-  search?: string | null;
+  search?: string | null | undefined;
 
   @IsOptional()
   @IsIn(["all", "approved", "rejected"])
@@ -70,5 +70,5 @@ export class IntegrationPublicInformationSearchDto {
   @IsOptional()
   @IsString()
   @MaxLength(4)
-  year?: string | null;
+  year?: string | null | undefined;
 }

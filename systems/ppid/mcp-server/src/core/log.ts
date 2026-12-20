@@ -1,10 +1,10 @@
 export type RuntimeLogEvent = {
   event: "started" | "shutdown" | "sessionOpened" | "sessionClosed" | "sessionError" | "toolCall";
-  sessionIdHash?: string;
-  toolName?: string;
-  durationMs?: number;
-  outcome?: "success" | "failure" | "cancelled";
-  errorCode?: string;
+  sessionIdHash?: string | undefined;
+  toolName?: string | undefined;
+  durationMs?: number | undefined;
+  outcome?: "success" | "failure" | "cancelled" | undefined;
+  errorCode?: string | undefined;
 };
 
 export type Logger = (event: RuntimeLogEvent) => void;

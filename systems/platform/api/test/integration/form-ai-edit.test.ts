@@ -159,9 +159,9 @@ describe.skipIf(!url)("AI form editing end to end", () => {
   async function createScenario(input: {
     tool: AgentMcpTool;
     contractMetadata: Record<string, unknown>;
-    definition?: FormDefinition;
-    aiEnabled?: boolean;
-    mcpAppsEnabled?: boolean;
+    definition?: FormDefinition | undefined;
+    aiEnabled?: boolean | undefined;
+    mcpAppsEnabled?: boolean | undefined;
   }): Promise<Scenario> {
     const conversationId = randomUUID();
     const skillId = randomUUID();
@@ -371,7 +371,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
         field.path === "ringkasan"
           ? (() => {
               const copy = { ...field };
-              delete (copy as { aiWritable?: boolean }).aiWritable;
+              delete (copy as { aiWritable?: boolean | undefined }).aiWritable;
               return copy;
             })()
           : field,
@@ -486,7 +486,7 @@ describe.skipIf(!url)("AI form editing end to end", () => {
     const connectionId = randomUUID();
     const metadata = differentContractMetadata();
     const formMeta = metadata[FORM_META] as {
-      fields: Array<{ path: string; aiWritable?: boolean }>;
+      fields: Array<{ path: string; aiWritable?: boolean | undefined }>;
     };
     formMeta.fields = formMeta.fields.map((field) =>
       field.path === "email" ? { ...field, aiWritable: true } : field,

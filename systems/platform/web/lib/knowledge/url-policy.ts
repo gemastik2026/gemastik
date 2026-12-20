@@ -15,10 +15,13 @@ export type PublicDocument = {
 };
 type DnsAddress = { address: string; family: number };
 export type UrlPolicyDependencies = {
-  dnsLookup?: (hostname: string, options: { all: true; verbatim: true }) => Promise<DnsAddress[]>;
-  fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
-  createDispatcher?: (address: string, family: number) => { close(): Promise<void> };
-  externalSignal?: AbortSignal;
+  dnsLookup?: (
+    hostname: string,
+    options: { all: true; verbatim: true },
+  ) => Promise<DnsAddress[]> | undefined;
+  fetchImpl?: (url: string, init: RequestInit) => Promise<Response> | undefined;
+  createDispatcher?: (address: string, family: number) => { close(): Promise<void> } | undefined;
+  externalSignal?: AbortSignal | undefined;
 };
 
 export class UrlPolicyError extends InputFailure {}
@@ -53,7 +56,7 @@ function validateAddress(address: string) {
 export function createPinnedLookup(address: string, family: number): LookupFunction {
   return (
     _hostname: string,
-    options: { all?: boolean } | number,
+    options: { all?: boolean | undefined } | number,
     callback: (
       error: NodeJS.ErrnoException | null,
       result: string | DnsAddress[],

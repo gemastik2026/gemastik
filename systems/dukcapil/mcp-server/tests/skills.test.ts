@@ -154,7 +154,7 @@ describe("Dukcapil service skills", () => {
       expect(ktp?.name).toBe("KTP Elektronik");
       expect(ktp?.digest).toMatch(/^[0-9a-f]{64}$/);
       const contents = await client.readResource({ uri: ktp!.uri });
-      const text = (contents.contents[0] as { text?: string }).text ?? "";
+      const text = (contents.contents[0] as { text?: string | undefined }).text ?? "";
       expect(text).toContain("KTP saya hilang");
       expect(text).toContain("tool persiapan pengajuan yang disediakan platform");
       expect(text).toContain("Jangan memanggil tool pengiriman MCP secara langsung");
@@ -162,7 +162,9 @@ describe("Dukcapil service skills", () => {
       const reference = await client.readResource({
         uri: "skill://dukcapil/ktp-elektronik/references/ktp-elektronik.md",
       });
-      expect((reference.contents[0] as { text?: string }).text).toContain("Panduan pilihan");
+      expect((reference.contents[0] as { text?: string | undefined }).text).toContain(
+        "Panduan pilihan",
+      );
     } finally {
       await client.close();
       await server.close();

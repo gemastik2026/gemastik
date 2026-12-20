@@ -73,7 +73,10 @@ describe("PPID API with real PostgreSQL", () => {
 
   const submit = (
     overrides: Record<string, unknown> = {},
-    options: { ktp?: [string, Buffer, string] | null; tor?: [string, Buffer, string] } = {},
+    options: {
+      ktp?: [string, Buffer, string] | null | undefined;
+      tor?: [string, Buffer, string] | undefined;
+    } = {},
   ) => {
     const payload = { ...DRAFT, ...overrides };
     let builder = request(server).post("/api/public/permohonan").set("Origin", ORIGIN);
@@ -96,7 +99,10 @@ describe("PPID API with real PostgreSQL", () => {
   const submitObjection = (
     original: request.Response,
     overrides: Record<string, unknown> = {},
-    files: { pendukung?: [string, Buffer, string]; ktp?: [string, Buffer, string] } = {},
+    files: {
+      pendukung?: [string, Buffer, string] | undefined;
+      ktp?: [string, Buffer, string] | undefined;
+    } = {},
   ) => {
     const payload = {
       ...OBJECTION_DRAFT,
@@ -1011,7 +1017,7 @@ describe("PPID API with real PostgreSQL", () => {
     const requestCreated = await createIntegrationRequest("objection-parent-key").expect(201);
     const parentTicket = requestCreated.body.ticket_number as string;
     const draft = { ...OBJECTION_DRAFT, nomor_permohonan: parentTicket };
-    delete (draft as { pernyataan_disetujui?: string }).pernyataan_disetujui;
+    delete (draft as { pernyataan_disetujui?: string | undefined }).pernyataan_disetujui;
 
     const first = await integration("/objections")
       .set("Idempotency-Key", "objection-create-key")

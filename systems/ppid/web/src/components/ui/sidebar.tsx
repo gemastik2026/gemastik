@@ -41,9 +41,9 @@ function SidebarProvider({
   children,
   ...props
 }: React.ComponentProps<"div"> & {
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  defaultOpen?: boolean | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: (open: boolean) => void | undefined;
 }) {
   const isMobile = useIsMobile();
   const [openMobile, _setOpenMobile] = React.useState(false);
@@ -160,9 +160,9 @@ function Sidebar({
   children,
   ...props
 }: React.ComponentProps<"div"> & {
-  side?: "left" | "right";
-  variant?: "sidebar" | "floating" | "inset";
-  collapsible?: "offcanvas" | "icon" | "none";
+  side?: "left" | "right" | undefined;
+  variant?: "sidebar" | "floating" | "inset" | undefined;
+  collapsible?: "offcanvas" | "icon" | "none" | undefined;
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
@@ -391,7 +391,7 @@ function SidebarGroupLabel({
   className,
   asChild = false,
   ...props
-}: React.ComponentProps<"div"> & { asChild?: boolean }) {
+}: React.ComponentProps<"div"> & { asChild?: boolean | undefined }) {
   const Comp = asChild ? Slot : "div";
 
   return (
@@ -412,7 +412,7 @@ function SidebarGroupAction({
   className,
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> & { asChild?: boolean }) {
+}: React.ComponentProps<"button"> & { asChild?: boolean | undefined }) {
   const Comp = asChild ? Slot : "button";
 
   return (
@@ -495,9 +495,9 @@ function SidebarMenuButton({
   className,
   ...props
 }: React.ComponentProps<"button"> & {
-  asChild?: boolean;
-  isActive?: boolean;
-  tooltip?: string | React.ComponentProps<typeof TooltipContent>;
+  asChild?: boolean | undefined;
+  isActive?: boolean | undefined;
+  tooltip?: string | React.ComponentProps<typeof TooltipContent> | undefined;
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot : "button";
   const { isMobile, state } = useSidebar();
@@ -542,8 +542,8 @@ function SidebarMenuAction({
   showOnHover = false,
   ...props
 }: React.ComponentProps<"button"> & {
-  asChild?: boolean;
-  showOnHover?: boolean;
+  asChild?: boolean | undefined;
+  showOnHover?: boolean | undefined;
 }) {
   const Comp = asChild ? Slot : "button";
 
@@ -592,7 +592,7 @@ function SidebarMenuSkeleton({
   showIcon = false,
   ...props
 }: React.ComponentProps<"div"> & {
-  showIcon?: boolean;
+  showIcon?: boolean | undefined;
 }) {
   const skeletonId = React.useId();
   const width = React.useMemo(() => {
@@ -654,9 +654,9 @@ function SidebarMenuSubButton({
   className,
   ...props
 }: React.ComponentProps<"a"> & {
-  asChild?: boolean;
-  size?: "sm" | "md";
-  isActive?: boolean;
+  asChild?: boolean | undefined;
+  size?: "sm" | "md" | undefined;
+  isActive?: boolean | undefined;
 }) {
   const Comp = asChild ? Slot : "a";
 

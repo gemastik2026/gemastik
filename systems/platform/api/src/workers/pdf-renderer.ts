@@ -73,7 +73,7 @@ async function renderPageToPng(
 
 export async function renderScannedPdfPages(
   pdfBytes: Uint8Array,
-  options?: { forceRender?: boolean },
+  options?: { forceRender?: boolean | undefined },
 ): Promise<PdfRenderResult> {
   const workDir = await mkdtemp(join(tmpdir(), "govagent-pdf-"));
   try {

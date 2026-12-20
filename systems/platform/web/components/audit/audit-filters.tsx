@@ -12,8 +12,8 @@ export function AuditFilters({
   values = {},
   ownerOptions,
 }: {
-  values?: Values;
-  ownerOptions?: AuditOwnerOption[];
+  values?: Values | undefined;
+  ownerOptions?: AuditOwnerOption[] | undefined;
 }) {
   return (
     <form method="get">
