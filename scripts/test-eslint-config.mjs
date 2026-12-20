@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { ESLint } from "eslint";
+
+const workspace = path.resolve(import.meta.dirname, "../systems/platform/api");
+const probe = path.join(workspace, "src", "__eslint_probe__.ts");
+const moduleProbe = path.join(workspace, "src", "__eslint_probe__.module.ts");
+
+async function lint(file, code, relative) {
+  writeFileSync(file, code, "utf8");
+  const eslint = new ESLint({ cwd: workspace });
+  const [result] = await eslint.lintFiles([relative]);
+  return result.messages;
+}
+
+try {
+  const valid = await lint(
+    moduleProbe,
+    'import { Module } from "@nestjs/common";\n@Module({})\nexport class GoodModule {}\n',
+    "src/__eslint_probe__.module.ts",
+  );
+  assert.equal(
+    valid.filter((message) => message.ruleId === "@typescript-eslint/no-extraneous-class").length,
+    0,
+    JSON.stringify(valid),
+  );
+  assert.equal(
+    valid.filter((message) => message.ruleId === "local/require-nest-module-decorator").length,
+    0,
+    JSON.stringify(valid),
+  );
+  const plain = await lint(
+    moduleProbe,
+    "export class EmptyModule {}\n",
+    "src/__eslint_probe__.module.ts",
+  );
+  assert.ok(
+    plain.some((message) => message.ruleId === "local/require-nest-module-decorator"),
+    JSON.stringify(plain),
+  );
+  const otherDecorator = await lint(
+    moduleProbe,
+    "function Other(): ClassDecorator { return () => undefined; }\n@Other()\nexport class OtherModule {}\n",
+    "src/__eslint_probe__.module.ts",
+  );
+  assert.ok(
+    otherDecorator.some((message) => message.ruleId === "local/require-nest-module-decorator"),
+    JSON.stringify(otherDecorator),
+  );
+  const wrongImport = await lint(
+    moduleProbe,
+    'import { Module } from "../common/nest-module";\n@Module({})\nexport class WrongModule {}\n',
+    "src/__eslint_probe__.module.ts",
+  );
+  assert.ok(
+    wrongImport.some((message) => message.ruleId === "local/require-nest-module-decorator"),
+    JSON.stringify(wrongImport),
+  );
+  const nonModule = await lint(
+    probe,
+    "function Other(): ClassDecorator { return () => undefined; }\n@Other()\nexport class PlainClass {}\n",
+    "src/__eslint_probe__.ts",
+  );
+  assert.ok(
+    nonModule.some((message) => message.ruleId === "@typescript-eslint/no-extraneous-class"),
+    JSON.stringify(nonModule),
+  );
+  console.log("Konfigurasi ESLint NestJS menolak kelas kosong biasa dan dekorator lain");
+} finally {
+  rmSync(probe, { force: true });
+  rmSync(moduleProbe, { force: true });
+}

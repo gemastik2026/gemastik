@@ -1,0 +1,53 @@
+﻿{
+  "id": 29568835,
+  "name": "Linear history and required pull requests",
+  "target": "branch",
+  "source_type": "Repository",
+  "source": "gemastik2026/gemastik",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "exclude": [], "include": ["~DEFAULT_BRANCH"] } },
+  "rules": [
+    { "type": "required_linear_history" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "required_reviewers": [],
+        "require_code_owner_review": false,
+        "dismissal_restriction": { "enabled": false, "allowed_actors": [] },
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false,
+        "require_extra_approval_for_unattributed_changes": false,
+        "allowed_merge_methods": ["rebase"]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          { "context": "zero-comments", "integration_id": 15368 },
+          { "context": "strict-lint", "integration_id": 15368 },
+          { "context": "quality-policy", "integration_id": 15368 },
+          { "context": "typecheck", "integration_id": 15368 },
+          { "context": "test", "integration_id": 15368 },
+          { "context": "build", "integration_id": 15368 },
+          { "context": "e2e", "integration_id": 15368 },
+          { "context": "ai-plane-test", "integration_id": 15368 },
+          { "context": "trusted-quality-policy" }
+        ]
+      }
+    }
+  ],
+  "node_id": "RRS_lACqUmVwb3NpdG9yec5MP3CzzgHDL0M",
+  "created_at": "2026-12-15T16:56:24.314+07:00",
+  "updated_at": "2026-12-19T13:26:22.641+07:00",
+  "bypass_actors": [],
+  "current_user_can_bypass": "never",
+  "_links": {
+    "self": { "href": "https://api.github.com/repos/gemastik2026/gemastik/rulesets/29568835" },
+    "html": { "href": "https://github.com/gemastik2026/gemastik/rules/29568835" }
+  }
+}

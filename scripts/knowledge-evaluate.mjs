@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { evaluateCase, summarizeEvaluations, loadJson } from "./lib/knowledge-evaluation.mjs";
 
 const args = new Map();

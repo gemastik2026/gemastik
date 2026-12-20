@@ -1,4 +1,4 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AuthModule } from "../auth/auth.module";
 import { ReportingModule } from "../reporting/reporting.module";
@@ -13,7 +13,7 @@ import {
 } from "./information-requests.controllers";
 import { InformationRequestsService } from "./information-requests.service";
 
-export const InformationRequestsModule = defineModule("InformationRequestsModule", {
+@Module({
   imports: [
     TypeOrmModule.forFeature([InformationRequestEntity, InformationRequestDocumentEntity]),
     AuthModule,
@@ -23,4 +23,5 @@ export const InformationRequestsModule = defineModule("InformationRequestsModule
   controllers: [PublicInformationRequestsController, AdminInformationRequestsController],
   providers: [InformationRequestsService],
   exports: [InformationRequestsService],
-});
+})
+export class InformationRequestsModule {}

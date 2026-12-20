@@ -4,8 +4,9 @@
 
 ## Menyiapkan workspace
 
-Siapkan Git, Node.js 22.x, dan npm 10.x. Jalankan perintah dari root repositori.
-Instalasi penuh memerlukan Python dan toolchain C++ untuk modul native
+Siapkan Git, Node.js `22.24.0`, dan npm 10.x sesuai `.nvmrc` dan batas `engines` di
+`package.json`. Jalankan perintah dari root repositori.
+Instalasi penuh memerlukan Python 3.13 dan toolchain C++ untuk modul native
 `better-sqlite3`. Di Windows gunakan Visual Studio Build Tools dengan beban
 kerja Desktop development with C++. Di Linux siapkan `make` dan `g++`.
 Pada checkout baru, pasang dependensi dari lockfile dan kompilasi
@@ -34,38 +35,67 @@ Jalankan pemeriksaan berikut sebelum mengirim perubahan.
 ```sh
 npm run verify:comments
 npm run test:comments
+npm run test:ci-impact
+npm run test:ci-policy
+npm run test:static-analysis
+npm run verify:static-coverage
+npm run verify:any
+npm run knip
+npm run knip:strict
 npm run verify
 ```
 
-GitHub mewajibkan pemeriksaan dan PR. Review kode bersifat opsional. Perubahan file
-yang dilindungi, seperti konfigurasi lint, manifest, lockfile, skrip quality
-dan suite tes, diperiksa secara independen oleh maintainer sebelum tag
-`quality-approved/<SHA>` dibuat. Tag persetujuan menunjuk SHA kandidat secara
-tepat dan tidak dapat diubah. Persetujuan tidak boleh menurunkan severity,
-cakupan pemeriksaan, atau tingkat typing. Jalankan
-`node scripts/verify-quality-policy.mjs <SHA-dasar> <SHA-kandidat>`
-untuk membandingkan konfigurasi efektif dan masukan terlindungi.
+CI memakai dua status wajib untuk setiap PR ke `main`: `pr-validation` dari
+GitHub Actions dan `trusted-quality-policy` dari workflow tepercaya.
+Perubahan rutin seperti source,
+dokumentasi, dan penambahan atau perbaikan unit test biasa tidak memerlukan
+tag admin atau review wajib. Perubahan dengan dampak luas memerlukan review
+@mfaishalif melalui [CODEOWNERS](.github/CODEOWNERS). Hanya @mfaishalif yang
+dapat melewati review melalui PR. Kedua status CI tetap wajib untuk semua orang.
+Perubahan kontrol CI memerlukan tag admin
+`quality-approved/<SHA>` yang menunjuk persis SHA head final; tag tidak pernah
+membuat konfigurasi yang lebih lemah lulus.
 
-GitHub Free membatasi sumber status CI standar ke GitHub Actions, sedangkan
-status `trusted-quality-policy` dapat dibuat oleh pemegang izin tulis. Untuk PR
-pertama, maintainer memeriksa SHA, tag dan identitas pembuat status. PR berikutnya
-menjalankan pemeriksaan masukan terlindungi dari revisi dasar tepercaya melalui
-`pull_request_target`. Perubahan masukan terlindungi memerlukan tag admin.
+Pemisahan suite tes:
+
+- `npm run test:unit` menjalankan unit test Vitest/Python yang tidak memerlukan
+  database eksternal.
+- `npm run test:integration` menjalankan integrasi dengan PostgreSQL sementara
+  atau SQLite terpisah.
+- Skrip E2E, lintas layanan, acceptance Gov-Agent, inference langsung, publikasi
+  image, dan deployment tidak dijalankan CI. Jalankan manual di lingkungan uji
+  sesuai bagian [pengujian lintas layanan](#pengujian-lintas-layanan).
+
+Workflow:
+
+- `fast.yml` memberi umpan balik cepat pada push branch tanpa PR aktif dan
+  berhenti sebelum instalasi bila PR terbuka terdeteksi.
+- `pr.yml` memvalidasi gabungan PR dengan base, menghitung dampak, dan selalu
+  menjalankan job akhir `pr-validation`.
+- `trusted-quality.yml` membaca objek kandidat sebagai data tanpa mengeksekusi
+  kode kandidat, memeriksa tag dan SHA, lalu menulis
+  `trusted-quality-policy`.
+- `main.yml` memvalidasi seluruh repo dan membangun setiap image produksi unik
+  sekali.
 
 ## Memilih pemeriksaan
 
-| Perintah                                                | Cakupan                                                                                      |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `npm run verify:docs`                                   | Tautan lokal, navigasi README, dan nama skrip npm                                            |
-| `npm run lint` dan `npm run typecheck`                  | ESLint dan TypeScript di workspace                                                           |
-| `npm run format:check`                                  | Format Prettier tanpa menulis                                                                |
-| `npm run lint:python` dan `npm run format:check:python` | Ruff                                                                                         |
-| `npm run lint:sql` dan `npm run lint:docker`            | SQLFluff dan Hadolint                                                                        |
-| `npm run quality`                                       | Seluruh pemeriksaan statis kode dan format di atas                                           |
-| `npm test`                                              | Tes workspace npm                                                                            |
-| `npm run verify:compose`                                | Konfigurasi gabungan dan mandiri menggunakan berkas contoh                                   |
-| `npm run build`                                         | Build image melalui Compose                                                                  |
-| `npm run verify`                                        | Struktur, dokumentasi, kontrak PPID, Dockerfile, kualitas, tes workspace, build, dan Compose |
+| Perintah                                                | Cakupan                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------- |
+| `npm run verify:docs`                                   | Tautan lokal, navigasi README, dan nama skrip npm             |
+| `npm run lint` dan `npm run typecheck`                  | ESLint dan TypeScript di workspace                            |
+| `npm run format:check`                                  | Format Prettier tanpa menulis                                 |
+| `npm run lint:python` dan `npm run format:check:python` | Ruff seluruh aturan stabil                                    |
+| `npm run lint:sql` dan `npm run lint:docker`            | SQLFluff seluruh aturan dan Hadolint                          |
+| `npm run verify:static-coverage`                        | Inventaris Git dibanding program compiler dan cakupan ESLint  |
+| `npm run verify:any`                                    | Pencegahan `any` eksplisit dan hasil inferensi                |
+| `npm run knip` dan `npm run knip:strict`                | Knip mode biasa dan ketat tanpa suppression                   |
+| `npm run test:ci-impact` dan `npm run test:ci-policy`   | Tes pemilih dampak, kebijakan approval, dan verifier          |
+| `npm run test:unit` dan `npm run test:integration`      | Unit test dan integrasi database terpisah                     |
+| `npm run verify:compose`                                | Konfigurasi gabungan dan mandiri menggunakan berkas contoh    |
+| `npm run ci:build-plan`                                 | Target build unik dari Compose root dan AI Plane              |
+| `npm run build`                                         | Build image melalui Compose                                   |
+| `npm run verify`                                        | Orkestrasi lokal seluruh pemeriksaan, tes, build, dan Compose |
 
 Untuk menerapkan format, gunakan `npm run format` dan `npm run format:python`.
 Tinjau diff sebelum menyertakan perubahan di luar pekerjaan Anda.
@@ -106,14 +136,22 @@ Versi tooling dikunci di `package.json` dan `package-lock.json`.
 
 - TypeScript `6.0.3`
 - ESLint `9.39.5`
-- typescript-eslint `8.64.0`
+- typescript-eslint dan parser `8.64.0`
 - Prettier `3.10.2`
+- Knip `6.57.0`
+- `@darraghor/eslint-plugin-nestjs-typed` `7.2.5`
+- `class-validator` `0.14.3`
+- Node.js `22.24.0` dan npm 10.x
 
 Konfigurasi ESLint bersama berada di `eslint.config.mjs` di root monorepo.
-Berkas TypeScript/TSX memakai `strictTypeChecked` dengan
-`projectService`. Berkas JavaScript/MJS/CJS memakai aturan `recommended`.
-Workspace Next.js memakai aturan Next.js/React, sedangkan workspace Vite memakai
-aturan React, React Hooks, dan React Refresh.
+Berkas TypeScript/TSX memakai `strictTypeChecked` dengan `projectService` dan
+`noInlineConfig`. Berkas JavaScript/MJS/CJS di root, skrip, dan konfigurasi
+memakai aturan `recommended` dengan cakupan root. Workspace Next.js memakai
+aturan Next.js/React, workspace Vite memakai aturan React, React Hooks, dan
+React Refresh, sedangkan tujuh workspace NestJS memakai
+`flatRecommended` dan `flatNoSwagger` dari
+`@darraghor/eslint-plugin-nestjs-typed`. Kelas kosong di berkas `.module.ts`
+wajib memakai dekorator `Module` dari `@nestjs/common`.
 
 Prettier memakai double quotes, semicolon, lebar 100 kolom, dan LF. Output build,
 cache, lockfile, serta tipe hasil generate dikecualikan melalui `.prettierignore`.
@@ -141,9 +179,10 @@ ruff --version
 ```
 
 Kode Python berada di `systems/ai-plane/`. Konfigurasi
-`systems/ai-plane/ruff.toml` menetapkan `target-version = "py313"` dan
-`line-length = 100`. API Platform, PPID, Dukcapil, dan DPMPTSP menggunakan
-TypeScript dengan NestJS.
+`systems/ai-plane/ruff.toml` memakai `select = ["ALL"]`, `target-version = "py313"`,
+dan `line-length = 100`. Lihat pengecualian di
+[konfigurasi Ruff](systems/ai-plane/ruff.toml). API Platform, PPID, Dukcapil, dan
+DPMPTSP menggunakan TypeScript dengan NestJS.
 
 ### Pemasangan SQLFluff 4.6.0
 
@@ -163,10 +202,11 @@ sqlfluff --version
 # sqlfluff, version 4.6.0
 ```
 
-Konfigurasi di `.sqlfluff` memakai dialek `postgres`, templater `raw`, aturan
-`CV01`, `CV05`, dan `LT12`, serta `large_file_skip_byte_limit = 0` agar berkas
-SQL besar tetap diperiksa. `.sqlfluffignore` mengecualikan output build dan
-dependency.
+Konfigurasi di `.sqlfluff` memakai dialek `postgres`, templater `raw`, dan
+`rules = all`, dengan pengecualian konflik format dan kapitalisasi yang
+tercantum di [konfigurasi SQLFluff](.sqlfluff).
+`large_file_skip_byte_limit = 0` agar berkas SQL besar tetap diperiksa.
+`.sqlfluffignore` mengecualikan output build dan dependency.
 
 ### Pemasangan Hadolint 2.16.1
 

@@ -1,9 +1,12 @@
 import js from "@eslint/js";
+import nestjsTyped from "@darraghor/eslint-plugin-nestjs-typed";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -23,7 +26,11 @@ const ignores = [
   "**/*.tsbuildinfo",
   "**/next-env.d.ts",
   "**/database.types.ts",
-  "**/tests/fixtures/**",
+  "**/.data/**",
+  "**/.worktrees/**",
+  "**/.venv/**",
+  "**/.ruff_cache/**",
+  "**/__pycache__/**",
 ];
 
 const unusedVars = [
@@ -39,6 +46,71 @@ const unusedVars = [
   },
 ];
 
+const mandatoryTypeRules = {
+  "@typescript-eslint/no-explicit-any": "error",
+  "@typescript-eslint/no-unsafe-assignment": "error",
+  "@typescript-eslint/no-unsafe-argument": "error",
+  "@typescript-eslint/no-unsafe-call": "error",
+  "@typescript-eslint/no-unsafe-member-access": "error",
+  "@typescript-eslint/no-unsafe-return": "error",
+  "@typescript-eslint/no-unsafe-type-assertion": "error",
+  "@typescript-eslint/no-unsafe-unary-minus": "error",
+  "@typescript-eslint/no-non-null-assertion": "error",
+  "@typescript-eslint/no-floating-promises": "error",
+  "@typescript-eslint/no-misused-promises": "error",
+  "@typescript-eslint/switch-exhaustiveness-check": "error",
+};
+
+const localPlugin = {
+  rules: {
+    "require-nest-module-decorator": {
+      meta: {
+        type: "problem",
+        docs: { description: "Kelas modul kosong wajib memakai dekorator Module NestJS" },
+        schema: [],
+        messages: {
+          missing:
+            "Kelas kosong di berkas modul wajib memakai dekorator Module dari @nestjs/common",
+        },
+      },
+      create(context) {
+        function moduleImported() {
+          const sourceCode = context.sourceCode ?? context.getSourceCode();
+          return sourceCode.ast.body.some(
+            (node) =>
+              node.type === "ImportDeclaration" &&
+              node.source.value === "@nestjs/common" &&
+              node.specifiers.some(
+                (specifier) =>
+                  specifier.type === "ImportSpecifier" &&
+                  (specifier.imported.name === "Module" || specifier.imported.value === "Module"),
+              ),
+          );
+        }
+        return {
+          ClassDeclaration(node) {
+            if (!node.body || node.body.body.length > 0) return;
+            const decorators = node.decorators ?? [];
+            const hasModule = decorators.some((decorator) => {
+              const expression = decorator.expression;
+              const callee = expression.type === "CallExpression" ? expression.callee : expression;
+              return (
+                (callee.type === "Identifier" && callee.name === "Module") ||
+                (callee.type === "MemberExpression" &&
+                  callee.property.type === "Identifier" &&
+                  callee.property.name === "Module")
+              );
+            });
+            if (!hasModule || !moduleImported()) {
+              context.report({ node, messageId: "missing" });
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
 function javascript(environment) {
   return [
     {
@@ -50,6 +122,10 @@ function javascript(environment) {
         parserOptions: { ecmaFeatures: { jsx: true } },
         globals: environment,
       },
+      rules: {
+        ...js.configs.recommended.rules,
+        "no-unused-vars": unusedVars,
+      },
     },
     {
       ...js.configs.recommended,
@@ -58,6 +134,10 @@ function javascript(environment) {
         ecmaVersion: "latest",
         sourceType: "commonjs",
         globals: environment,
+      },
+      rules: {
+        ...js.configs.recommended.rules,
+        "no-unused-vars": unusedVars,
       },
     },
   ];
@@ -75,6 +155,7 @@ function typescript(tsconfigRootDir, environment) {
       },
     },
     rules: {
+      ...mandatoryTypeRules,
       "@typescript-eslint/no-unused-vars": unusedVars,
       "@typescript-eslint/consistent-type-imports": [
         "error",
@@ -91,27 +172,10 @@ function tests(environment) {
       globals: {
         ...environment,
         ...globals.vitest,
-
         __ENV: "readonly",
         __ITER: "readonly",
         __VU: "readonly",
       },
-    },
-    rules: {
-      "@typescript-eslint/no-base-to-string": "off",
-      "@typescript-eslint/no-dynamic-delete": "off",
-      "@typescript-eslint/no-misused-spread": "off",
-      "@typescript-eslint/no-non-null-assertion": "off",
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/no-unnecessary-condition": "off",
-      "@typescript-eslint/only-throw-error": "off",
-      "@typescript-eslint/require-await": "off",
-      "@typescript-eslint/restrict-template-expressions": "off",
-      "@typescript-eslint/unbound-method": "off",
     },
   };
 }
@@ -138,6 +202,42 @@ function reactRules() {
   ];
 }
 
+function nestConfigs(tsconfigRootDir) {
+  const manifestPath = path.join(tsconfigRootDir, "package.json");
+  const manifest = existsSync(manifestPath)
+    ? JSON.parse(readFileSync(manifestPath, "utf8").replace(/^\uFEFF/, ""))
+    : {};
+  const usesSwagger =
+    Object.hasOwn(manifest.dependencies ?? {}, "@nestjs/swagger") ||
+    Object.hasOwn(manifest.devDependencies ?? {}, "@nestjs/swagger");
+  const configs = nestjsTyped.configs.flatRecommended.map((entry) => ({
+    ...entry,
+    files: ["**/*.ts"],
+  }));
+  if (!usesSwagger) {
+    configs.push(
+      ...nestjsTyped.configs.flatNoSwagger.map((entry) => ({
+        ...entry,
+        files: ["**/*.ts"],
+      })),
+    );
+  }
+  return configs;
+}
+
+function moduleClassRules() {
+  return [
+    {
+      files: ["**/*.module.ts"],
+      plugins: { local: localPlugin },
+      rules: {
+        "@typescript-eslint/no-extraneous-class": ["error", { allowWithDecorator: true }],
+        "local/require-nest-module-decorator": "error",
+      },
+    },
+  ];
+}
+
 export function createNodeConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
@@ -145,6 +245,19 @@ export function createNodeConfig(tsconfigRootDir) {
     ...javascript(globals.node),
     typescript(tsconfigRootDir, globals.node),
     tests(globals.node),
+    ...moduleClassRules(),
+  );
+}
+
+export function createNestConfig(tsconfigRootDir) {
+  return tseslint.config(
+    { ignores },
+    { linterOptions: { noInlineConfig: true } },
+    ...javascript(globals.node),
+    ...nestConfigs(tsconfigRootDir),
+    typescript(tsconfigRootDir, globals.node),
+    tests(globals.node),
+    ...moduleClassRules(),
   );
 }
 
@@ -168,6 +281,7 @@ export function createNextConfig(tsconfigRootDir) {
     ...nextTypescript,
     typescript(tsconfigRootDir, { ...globals.browser, ...globals.node }),
     {
+      files: ["**/*.{ts,tsx,mts,cts}"],
       rules: {
         "@typescript-eslint/no-unused-vars": unusedVars,
       },
@@ -175,3 +289,56 @@ export function createNextConfig(tsconfigRootDir) {
     tests({ ...globals.browser, ...globals.node }),
   );
 }
+
+const rootConfig = tseslint.config(
+  {
+    ignores: [
+      ...ignores,
+      "packages/mcp-apps/**",
+      "systems/platform/web/**",
+      "systems/platform/api/**",
+      "systems/ppid/api/**",
+      "systems/ppid/mcp-server/**",
+      "systems/ppid/web/**",
+      "systems/dukcapil/api/**",
+      "systems/dukcapil/mcp-server/**",
+      "systems/dpmptsp/api/**",
+      "systems/dpmptsp/mcp-server/**",
+      "node_modules/**",
+      ".next/**",
+    ],
+  },
+  { linterOptions: { noInlineConfig: true } },
+  ...javascript({
+    ...globals.node,
+    ...globals.browser,
+    __ENV: "readonly",
+    __ITER: "readonly",
+    __VU: "readonly",
+  }),
+  {
+    files: ["scripts/**/*.ts"],
+    extends: [...tseslint.configs.strictTypeChecked],
+    languageOptions: {
+      globals: globals.node,
+      parserOptions: {
+        project: "./tsconfig.check.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      ...mandatoryTypeRules,
+      "@typescript-eslint/no-unused-vars": unusedVars,
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        { prefer: "type-imports", fixStyle: "inline-type-imports" },
+      ],
+    },
+  },
+  {
+    ...tests(globals.node),
+    files: ["scripts/**/*.{test,spec}.{js,mjs,cjs,ts}", "scripts/**/test_*.{js,mjs,cjs,ts}"],
+  },
+);
+
+export default rootConfig;

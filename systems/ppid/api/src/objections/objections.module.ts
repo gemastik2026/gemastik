@@ -1,4 +1,4 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AuthModule } from "../auth/auth.module";
 import { InformationRequestEntity } from "../information-requests/information-request.entity";
@@ -7,7 +7,7 @@ import { AdminObjectionsController, PublicObjectionsController } from "./objecti
 import { ObjectionDocumentEntity, ObjectionEntity } from "./objection.entity";
 import { ObjectionsService } from "./objections.service";
 
-export const ObjectionsModule = defineModule("ObjectionsModule", {
+@Module({
   imports: [
     TypeOrmModule.forFeature([ObjectionEntity, ObjectionDocumentEntity, InformationRequestEntity]),
     AuthModule,
@@ -16,4 +16,5 @@ export const ObjectionsModule = defineModule("ObjectionsModule", {
   controllers: [PublicObjectionsController, AdminObjectionsController],
   providers: [ObjectionsService],
   exports: [ObjectionsService],
-});
+})
+export class ObjectionsModule {}

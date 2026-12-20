@@ -1,11 +1,12 @@
-import { defineModule } from "../common/nest-module";
+import { Module } from "@nestjs/common";
 import { StorageModule } from "../storage/storage.module";
 import { AttachmentsController } from "./attachments.controller";
 import { AttachmentsService } from "./attachments.service";
 
-export const AttachmentsModule = defineModule("AttachmentsModule", {
+@Module({
   imports: [StorageModule],
   controllers: [AttachmentsController],
   providers: [AttachmentsService],
   exports: [AttachmentsService],
-});
+})
+export class AttachmentsModule {}
