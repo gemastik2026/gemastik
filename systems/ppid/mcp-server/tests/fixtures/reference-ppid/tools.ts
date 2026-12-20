@@ -259,17 +259,21 @@ export function registerPpidTools(
           .strict(),
       ]),
     },
-    async ({ ticket_number, nik, page = 1, page_size = 5 }) => {
+    async (input) => {
+      const ticketNumber = "ticket_number" in input ? input.ticket_number : undefined;
+      const nik = "nik" in input ? input.nik : undefined;
+      const page = "page" in input ? input.page : 1;
+      const pageSize = "page_size" in input ? input.page_size : 5;
       await _faultDelay(faults?.delayMs);
       const faulted = _checkFaults(faults);
       if (faulted) return faulted;
-      if (!ticket_number && !nik) {
+      if (!ticketNumber && !nik) {
         return errorEnvelope("INVALID_INPUT", "Either ticket_number or nik is required", false);
       }
       try {
-        const results = await repository.lookupStatus(ticket_number, nik);
-        const effectivePage = ticket_number ? 1 : page;
-        const effectivePageSize = ticket_number ? 1 : page_size;
+        const results = await repository.lookupStatus(ticketNumber, nik);
+        const effectivePage = ticketNumber ? 1 : page;
+        const effectivePageSize = ticketNumber ? 1 : pageSize;
         const totalItems = results.length;
         const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / effectivePageSize);
         const items = results.slice(

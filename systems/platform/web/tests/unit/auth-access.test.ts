@@ -110,7 +110,7 @@ describe("authorization", () => {
     const multi = {
       ...admin,
       memberships: [
-        admin.memberships[0],
+        requiredValue(admin.memberships[0]),
         {
           ...requiredValue(admin.memberships[0]),
           institutionId: "00000000-0000-4000-8000-000000000011",

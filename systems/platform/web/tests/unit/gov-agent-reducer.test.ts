@@ -22,6 +22,8 @@ function stateWithPendingAttachment() {
       state: "active" as const,
       messages: [],
       prompt: null,
+      activeService: null,
+      mcpApp: null,
     },
     attachments: [
       {
@@ -48,7 +50,7 @@ describe("govAgentReducer message attachment transitions", () => {
     });
 
     expect(next.attachments).toEqual([]);
-    expect(next.conversation?.messages[0]?.attachments).toEqual([summary]);
+    expect(messageAttachments(next.conversation?.messages[0])).toEqual([summary]);
   });
 
   it("keeps pending attachments when a text message has no attachment IDs", () => {
@@ -60,7 +62,7 @@ describe("govAgentReducer message attachment transitions", () => {
     });
 
     expect(next.attachments).toHaveLength(1);
-    expect(next.conversation?.messages[0]?.attachments).toEqual([]);
+    expect(messageAttachments(next.conversation?.messages[0])).toEqual([]);
   });
 });
 
@@ -162,6 +164,8 @@ describe("govAgentReducer service offer card transitions", () => {
         ...reloading.conversation!,
         version: 2,
         prompt: null,
+        activeService: null,
+        mcpApp: null,
         messages: [
           requiredValue(baseState.conversation.messages[0]),
           {
@@ -216,6 +220,8 @@ describe("govAgentReducer citation transitions", () => {
           state: "active",
           messages: [],
           prompt: null,
+          activeService: null,
+          mcpApp: null,
         },
       },
       {
@@ -240,4 +246,10 @@ describe("govAgentReducer citation transitions", () => {
 function requiredValue<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
+}
+
+function messageAttachments(
+  message: import("@/lib/gov-agent/contracts").ConversationMessage | undefined,
+) {
+  return message && !("kind" in message) ? message.attachments : undefined;
 }

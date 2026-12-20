@@ -182,7 +182,9 @@ describe("JobResultReview", () => {
       screen.queryByRole("textbox", { name: "Markdown hasil scrape" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Isi asli" })).toBeVisible();
-    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/markdown-draft"))).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([input]) => requestUrl(input).endsWith("/markdown-draft")),
+    ).toBe(false);
   });
 
   it("keeps the editor text and holds Approve when saving a draft fails", async () => {
@@ -560,4 +562,10 @@ function requiredValue<T>(value: T | null | undefined): T {
 function requiredValue_<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
   return value;
+}
+
+function requestUrl(input: string | URL | Request): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
 }

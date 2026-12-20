@@ -32,6 +32,7 @@ describe("MCP gateway resilience", () => {
   it("reports unhealthy from a remote MCP failure without breaking /api/health", async () => {
     const { checkMcpConnection } = await import("@/lib/mcp/gateway");
     const health = await checkMcpConnection({
+      ownerScope: "institution" as const,
       id: "test",
       institutionId: "test",
       endpoint: "https://mcp.example.test/mcp",
@@ -52,6 +53,7 @@ describe("MCP gateway resilience", () => {
 
     const result = await callMcpTool(
       {
+        ownerScope: "institution" as const,
         id: "test",
         institutionId: "test",
         endpoint: "https://mcp.example.test/mcp",
