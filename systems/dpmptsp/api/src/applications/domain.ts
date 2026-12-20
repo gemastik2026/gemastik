@@ -3,8 +3,8 @@ export type ServiceField = {
   label: string;
   type: "text" | "textarea" | "date" | "select";
   required: boolean;
-  options?: string[];
-  pattern?: string;
+  options?: string[] | undefined;
+  pattern?: string | undefined;
 };
 
 export type ServiceDocumentPolicy = {
@@ -30,8 +30,8 @@ export type DraftDocument = {
   filename: string;
   mime_type: string;
   size_bytes: number;
-  data?: string | null;
-  sha256?: string | null;
+  data?: string | null | undefined;
+  sha256?: string | null | undefined;
 };
 
 export type DraftValidation = {

@@ -53,17 +53,17 @@ class CreateConnectionDto {
   @IsString()
   @MinLength(32)
   @MaxLength(4096)
-  bearerToken?: string;
+  bearerToken?: string | undefined;
 }
 
 class CreateOwnedConnectionDto extends CreateConnectionDto {
   @IsOptional()
   @IsUUID()
-  institutionId?: string;
+  institutionId?: string | undefined;
 
   @IsOptional()
   @IsIn(["platform", "institution"])
-  ownerScope?: "platform" | "institution";
+  ownerScope?: "platform" | "institution" | undefined;
 }
 
 class PublicationDto {
@@ -72,11 +72,11 @@ class PublicationDto {
 
   @IsOptional()
   @IsInt()
-  expectedDiscoveryRevision?: number;
+  expectedDiscoveryRevision?: number | undefined;
 
   @IsOptional()
   @IsInt()
-  expectedPublishedRevision?: number;
+  expectedPublishedRevision?: number | undefined;
 }
 
 class ToolActiveDto {

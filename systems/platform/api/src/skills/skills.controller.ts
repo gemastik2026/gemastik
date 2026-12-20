@@ -204,9 +204,9 @@ export class PlatformSkillsController {
     @CurrentActor() actor: RequestActor | undefined,
     @Query()
     query: NumberedPageQuery & {
-      search?: string;
-      status?: string;
-      owner?: string;
+      search?: string | undefined;
+      status?: string | undefined;
+      owner?: string | undefined;
     },
   ) {
     const scope = platformScope(actor);

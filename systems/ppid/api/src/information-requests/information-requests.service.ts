@@ -23,20 +23,20 @@ import {
 import { TOR_REQUIRED_MESSAGE, torRequiredForPurpose } from "./information-request-policy";
 
 export type InformationRequestStatusIdentifier = {
-  ticket_number?: string | null;
-  nik?: string | null;
+  ticket_number?: string | null | undefined;
+  nik?: string | null | undefined;
 };
 
 export type CreateInformationRequestCommand = {
   draft: InformationRequestDraftDto;
   source: "public_portal" | "gov_agent";
-  ktp_upload?: ValidatedUpload | null;
-  tor_upload?: ValidatedUpload | null;
+  ktp_upload?: ValidatedUpload | null | undefined;
+  tor_upload?: ValidatedUpload | null | undefined;
 };
 
 export type ApproveInformationRequestCommand = {
-  admin_response?: string | null;
-  result_upload?: ValidatedUpload | null;
+  admin_response?: string | null | undefined;
+  result_upload?: ValidatedUpload | null | undefined;
   processed_by_user_id: number;
 };
 
@@ -243,8 +243,8 @@ export class InformationRequestsService {
     status: string;
     page: number;
     pageSize: number;
-    search?: string;
-    sort?: "newest" | "oldest";
+    search?: string | undefined;
+    sort?: "newest" | "oldest" | undefined;
   }): Promise<{ items: InformationRequestEntity[]; total: number }> {
     const { status, page, pageSize, search, sort = "newest" } = options;
     if (page < 1 || pageSize < 1 || pageSize > 100) {

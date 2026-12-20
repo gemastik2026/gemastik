@@ -65,8 +65,8 @@ export function KnowledgeItemDetail({
   routeContext,
   item,
 }: {
-  institutionSlug?: string;
-  routeContext?: KnowledgeRouteContext;
+  institutionSlug?: string | undefined;
+  routeContext?: KnowledgeRouteContext | undefined;
   item: KnowledgeItemDetailView;
 }) {
   const router = useRouter();

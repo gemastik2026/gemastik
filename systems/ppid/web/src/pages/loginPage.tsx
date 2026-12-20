@@ -29,7 +29,9 @@ export default function LoginPage() {
   const location = useLocation();
   const destination = (
     location.state as {
-      from?: { pathname?: string; search?: string; hash?: string };
+      from?:
+        | { pathname?: string | undefined; search?: string | undefined; hash?: string | undefined }
+        | undefined;
     } | null
   )?.from;
   const destinationUrl = destination?.pathname?.startsWith("/admin")

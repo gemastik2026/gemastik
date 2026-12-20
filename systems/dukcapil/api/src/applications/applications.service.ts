@@ -20,7 +20,7 @@ export interface SafeEvent {
   status: string;
   reason: string;
   created_at: string;
-  actor_admin_id?: string | null;
+  actor_admin_id?: string | null | undefined;
 }
 
 export interface SafeApplication {
@@ -31,9 +31,9 @@ export interface SafeApplication {
   created_at: string;
   updated_at: string;
   events: SafeEvent[];
-  payload?: Record<string, unknown>;
-  documents?: Array<Record<string, unknown>>;
-  admin_context?: { id: string; username: string };
+  payload?: Record<string, unknown> | undefined;
+  documents?: Array<Record<string, unknown>> | undefined;
+  admin_context?: { id: string; username: string } | undefined;
 }
 
 export interface StatusPage {
@@ -124,7 +124,7 @@ function eventPayload(event: ApplicationEvent, includeActor = false): SafeEvent 
 function safeApplication(
   application: Application,
   events: ApplicationEvent[],
-  options: { detail?: boolean; admin?: AdminUser } = {},
+  options: { detail?: boolean | undefined; admin?: AdminUser | undefined } = {},
 ): SafeApplication {
   const payload = parsePayload(application.payloadJson);
   const result: SafeApplication = {
@@ -309,9 +309,9 @@ export class ApplicationsService {
   }
 
   async list(params: {
-    status?: string;
-    serviceCode?: string;
-    search?: string;
+    status?: string | undefined;
+    serviceCode?: string | undefined;
+    search?: string | undefined;
     page: number;
     pageSize: number;
   }): Promise<AdminApplicationPage> {

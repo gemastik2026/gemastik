@@ -21,7 +21,7 @@ export type SignedHeaders = {
   "X-Gemastik-Correlation-Id": string;
   "X-Gemastik-Workspace-Key": string;
   "X-Gemastik-Signature": string;
-  "Idempotency-Key"?: string;
+  "Idempotency-Key"?: string | undefined;
 };
 
 export function canonicalSignatureInput(input: SignatureInput) {

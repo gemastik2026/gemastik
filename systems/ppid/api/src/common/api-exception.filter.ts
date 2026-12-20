@@ -5,7 +5,10 @@ import { PpidHttpError } from "./errors";
 
 const DATABASE_UNAVAILABLE = "Layanan sementara tidak tersedia. Silakan coba lagi.";
 
-function multerDetail(error: { code?: string; message?: string }): PpidHttpError | null {
+function multerDetail(error: {
+  code?: string | undefined;
+  message?: string | undefined;
+}): PpidHttpError | null {
   if (error.code === "LIMIT_FILE_SIZE") {
     return new PpidHttpError(413, "Ukuran berkas melebihi batas");
   }
@@ -31,7 +34,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    const multer = multerDetail(error as { code?: string; message?: string });
+    const multer = multerDetail(
+      error as { code?: string | undefined; message?: string | undefined },
+    );
     if (multer) {
       response.status(multer.status).json({ detail: multer.detail });
       return;
@@ -74,14 +79,14 @@ export class ApiExceptionFilter implements ExceptionFilter {
       error instanceof SyntaxError ||
       (typeof error === "object" &&
         error !== null &&
-        (error as { type?: string }).type === "entity.parse.failed")
+        (error as { type?: string | undefined }).type === "entity.parse.failed")
     ) {
       response.status(422).json({ detail: "Invalid JSON body" });
       return;
     }
     const status =
       typeof error === "object" && error !== null && "status" in error
-        ? Number((error as { status?: unknown }).status)
+        ? Number((error as { status?: unknown | undefined }).status)
         : NaN;
     if (status === 400) {
       response.status(422).json({ detail: "Invalid request body" });

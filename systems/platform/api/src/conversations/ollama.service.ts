@@ -5,7 +5,7 @@ import type { AppConfig } from "../config/configuration";
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
   content: string;
-  images?: string[];
+  images?: string[] | undefined;
 };
 
 export type TokenSink = (delta: string) => void;
@@ -65,7 +65,7 @@ export class OllamaService {
       });
       if (response.ok) {
         const data = (await response.json()) as {
-          model_info?: Record<string, unknown>;
+          model_info?: Record<string, unknown> | undefined;
         };
         const info = data.model_info ?? {};
         for (const [key, value] of Object.entries(info)) {
@@ -144,8 +144,8 @@ export class OllamaService {
         if (line) {
           try {
             const parsed = JSON.parse(line) as {
-              message?: { content?: string };
-              done?: boolean;
+              message?: { content?: string | undefined } | undefined;
+              done?: boolean | undefined;
             };
             const delta = parsed.message?.content;
             if (delta) yield delta;

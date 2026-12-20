@@ -100,7 +100,7 @@ describe("DPMPTSP integration API", () => {
     );
 
     const invalid = requestWithDocumentContent().requestBody;
-    (invalid.documents[0] as { sha256?: string }).sha256 = "0".repeat(64);
+    (invalid.documents[0] as { sha256?: string | undefined }).sha256 = "0".repeat(64);
     const rejected = await context.agent
       .post("/integration/v1/research_clearance")
       .set({ ...INTEGRATION, "Idempotency-Key": "document-content-0002" })

@@ -18,7 +18,7 @@ function apiInternalUrl() {
 }
 
 function applySetCookies(response: NextResponse, upstream: Response) {
-  const headers = upstream.headers as { getSetCookie?: () => string[] };
+  const headers = upstream.headers as { getSetCookie?: () => string[] | undefined };
   const rawSetCookie = upstream.headers.get("set-cookie");
   const setCookies =
     typeof headers.getSetCookie === "function"

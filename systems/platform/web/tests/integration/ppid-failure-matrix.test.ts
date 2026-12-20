@@ -12,7 +12,10 @@ import { lookupStatusEnvelopeSchema } from "@/lib/integrations/ppid/contracts";
 const directories: string[] = [];
 const closeables: Array<{ close(): Promise<void> }> = [];
 
-async function startAdapter(options?: { dataFile?: string; faults?: Record<string, unknown> }) {
+async function startAdapter(options?: {
+  dataFile?: string | undefined;
+  faults?: Record<string, unknown> | undefined;
+}) {
   const directory = await mkdtemp(path.join(tmpdir(), "ppid-failure-matrix-"));
   directories.push(directory);
   const adapter = createPpidServer({
@@ -20,12 +23,12 @@ async function startAdapter(options?: { dataFile?: string; faults?: Record<strin
     allowedOrigins: new Set(["https://platform.example.test"]),
     faults: options?.faults as
       | {
-          rateLimitAfter?: number;
-          unavailable?: boolean;
-          delayMs?: number;
-          malformed?: boolean;
-          mutationTimeout?: boolean;
-          inconsistentReconciliation?: boolean;
+          rateLimitAfter?: number | undefined;
+          unavailable?: boolean | undefined;
+          delayMs?: number | undefined;
+          malformed?: boolean | undefined;
+          mutationTimeout?: boolean | undefined;
+          inconsistentReconciliation?: boolean | undefined;
         }
       | undefined,
   });
@@ -53,9 +56,9 @@ async function invalidIdentifier() {
     await client.connect(transport);
     const result = await client.callTool({ name: "ppid.lookup_status", arguments: {} });
     const rawResult = result as {
-      content?: Array<{ text?: string }>;
-      isError?: boolean;
-      structuredContent?: unknown;
+      content?: Array<{ text?: string | undefined }> | undefined;
+      isError?: boolean | undefined;
+      structuredContent?: unknown | undefined;
     };
     if (rawResult.isError && rawResult.structuredContent === undefined) {
       const message = rawResult.content?.[0]?.text ?? "MCP request rejected";

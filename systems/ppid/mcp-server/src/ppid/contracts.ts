@@ -28,12 +28,14 @@ export function createContractValidators(options: {
   integrationContractPath: string;
 }): PpidContractValidators {
   const integrationRaw = JSON.parse(fs.readFileSync(options.integrationContractPath, "utf8")) as {
-    operations?: Array<{
-      operationId: string;
-      requestSchema: Record<string, unknown>;
-      responseSchema: Record<string, unknown>;
-    }>;
-    $defs?: Record<string, unknown>;
+    operations?:
+      | Array<{
+          operationId: string;
+          requestSchema: Record<string, unknown>;
+          responseSchema: Record<string, unknown>;
+        }>
+      | undefined;
+    $defs?: Record<string, unknown> | undefined;
   };
 
   const integrationAjv = createAjv();

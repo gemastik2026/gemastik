@@ -40,6 +40,7 @@ describe("LightRagParseClient", () => {
     expect(result.status).toBe("queued");
     expect(fetcher).toHaveBeenCalledOnce();
     const call = fetcher.mock.calls[0];
+    if (!call) throw new Error("Missing call");
     expect(call[1].method).toBe("POST");
     expect(call[1].body).toBeInstanceOf(Uint8Array);
   });

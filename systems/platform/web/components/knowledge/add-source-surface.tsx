@@ -22,10 +22,10 @@ export function AddSourceSurface({
   defaultOpen = false,
 }: {
   onSubmit: (input: AddSourceInput) => unknown;
-  ownerOptions?: PlatformOwnerOption[];
-  institutionName?: string;
-  batchBasePath?: string;
-  defaultOpen?: boolean;
+  ownerOptions?: PlatformOwnerOption[] | undefined;
+  institutionName?: string | undefined;
+  batchBasePath?: string | undefined;
+  defaultOpen?: boolean | undefined;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   if (desktop) {

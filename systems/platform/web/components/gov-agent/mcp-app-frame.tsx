@@ -173,7 +173,7 @@ export function MCPAppFrame({
         const read = await client.readResource({ uri: descriptorUri });
         if (isCancelled()) return;
         const html = read.contents.find(
-          (entry): entry is { uri: string; text: string; mimeType?: string } =>
+          (entry): entry is { uri: string; text: string; mimeType?: string | undefined } =>
             "text" in entry && typeof entry.text === "string",
         )?.text;
         if (html === undefined) {

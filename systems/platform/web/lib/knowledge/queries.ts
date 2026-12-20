@@ -25,12 +25,12 @@ import type {
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
 
 export type KnowledgeCollectionQuery = {
-  search?: string;
-  type?: KnowledgeSourceKind;
-  status?: KnowledgeProcessingStatus;
+  search?: string | undefined;
+  type?: KnowledgeSourceKind | undefined;
+  status?: KnowledgeProcessingStatus | undefined;
   cursor: StableCursor | null;
-  page?: number;
-  pageSize?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
   limit: number;
 };
 
@@ -43,30 +43,30 @@ export type KnowledgeCollectionPage = CursorPage<KnowledgeCollectionItem> & {
   filtered: boolean;
   statusCounts: Record<KnowledgeProcessingStatus, number>;
   totalCount: number;
-  page?: number;
-  pageSize?: number;
-  totalItems?: number;
-  totalPages?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  totalItems?: number | undefined;
+  totalPages?: number | undefined;
 };
 
 export type KnowledgeCollectionPort = {
   list(input: {
     ownerFilter: ResourceOwnerFilter;
-    search?: string;
-    type?: KnowledgeSourceKind;
-    status?: KnowledgeProcessingStatus;
+    search?: string | undefined;
+    type?: KnowledgeSourceKind | undefined;
+    status?: KnowledgeProcessingStatus | undefined;
     cursor: StableCursor | null;
     limit: number;
-    page?: number;
-    pageSize?: number;
+    page?: number | undefined;
+    pageSize?: number | undefined;
     order: Array<{ column: string; ascending: boolean }>;
   }): Promise<{
     items: KnowledgeCollectionItem[];
     totalCount: number;
-    page?: number;
-    pageSize?: number;
-    totalItems?: number;
-    totalPages?: number;
+    page?: number | undefined;
+    pageSize?: number | undefined;
+    totalItems?: number | undefined;
+    totalPages?: number | undefined;
   }>;
   statusCounts(input: {
     ownerFilter: ResourceOwnerFilter;
@@ -230,10 +230,10 @@ function createApiKnowledgeCollectionPort(
     const result = await apiServerRequest<{
       items: KnowledgeCollectionApiRow[];
       totalCount: number;
-      page?: number;
-      pageSize?: number;
-      totalItems?: number;
-      totalPages?: number;
+      page?: number | undefined;
+      pageSize?: number | undefined;
+      totalItems?: number | undefined;
+      totalPages?: number | undefined;
     }>(`${basePath}/collection?${params.toString()}`);
     if (!result.ok || !result.data) {
       throw new Error("Daftar sumber pengetahuan tidak dapat dimuat.");

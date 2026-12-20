@@ -40,7 +40,7 @@ export type PlatformDashboardData = {
   activity:
     | (SummaryActivityState & { status: "loaded"; items: PlatformActivityItem[] })
     | { status: "unavailable" };
-  activityPage?: PageMeta;
+  activityPage?: PageMeta | undefined;
   generatedAt: string;
 };
 
@@ -56,9 +56,9 @@ type DashboardDependencies = {
   authorize: (actor: VerifiedActor) => unknown;
   count: (table: string, filters?: Record<string, unknown>) => Promise<number | null>;
   loadActivity?: (input?: {
-    page?: number;
-    pageSize?: number;
-  }) => Promise<PlatformActivityItem[] | ActivityLoad | null>;
+    page?: number | undefined;
+    pageSize?: number | undefined;
+  }) => Promise<PlatformActivityItem[] | ActivityLoad | null> | undefined;
   now: () => Date;
 };
 
@@ -68,13 +68,15 @@ type PlatformDashboardApi = {
   knowledge: { total: number; serving: number };
   mcp: { total: number; healthy: number; unknown: number };
   activity: PlatformActivityItem[];
-  activityPage?: {
-    page: number;
-    pageSize: number;
-    totalItems: number;
-    totalPages: number;
-  };
-  generatedAt?: string;
+  activityPage?:
+    | {
+        page: number;
+        pageSize: number;
+        totalItems: number;
+        totalPages: number;
+      }
+    | undefined;
+  generatedAt?: string | undefined;
 };
 
 async function defaultCount(
@@ -105,7 +107,7 @@ async function defaultCount(
 }
 
 async function defaultLoadActivity(
-  input: { page?: number; pageSize?: number } = {},
+  input: { page?: number | undefined; pageSize?: number | undefined } = {},
 ): Promise<ActivityLoad | null> {
   try {
     const params = new URLSearchParams();
@@ -139,7 +141,7 @@ export function createPlatformDashboardService(
 ) {
   return async function getPlatformDashboard(
     actor: VerifiedActor,
-    options: { page?: number; pageSize?: number } = {},
+    options: { page?: number | undefined; pageSize?: number | undefined } = {},
   ): Promise<PlatformDashboardData> {
     dependencies.authorize(actor);
     const loadActivity = dependencies.loadActivity ?? defaultLoadActivity;

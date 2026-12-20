@@ -115,7 +115,7 @@ export class LightRagClient {
     workspaceKey: string;
     idempotencyKey: string;
     correlationId: string;
-    operation?: KnowledgeOperation;
+    operation?: KnowledgeOperation | undefined;
   }): Record<string, string> {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const nonce = randomUUID();
@@ -149,13 +149,13 @@ export class LightRagClient {
     method: string;
     path: string;
     workspaceKey: string;
-    body?: Uint8Array;
-    contentType?: string;
-    idempotencyKey?: string;
-    correlationId?: string;
-    signal?: AbortSignal;
-    timeoutMs?: number;
-    operation?: KnowledgeOperation;
+    body?: Uint8Array | undefined;
+    contentType?: string | undefined;
+    idempotencyKey?: string | undefined;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
+    timeoutMs?: number | undefined;
+    operation?: KnowledgeOperation | undefined;
   }): Promise<Response> {
     const body = input.body ?? new Uint8Array();
     const correlationId = input.correlationId ?? randomUUID();
@@ -218,8 +218,8 @@ export class LightRagClient {
     metadata: DocumentMetadata;
     file: Uint8Array;
     idempotencyKey: string;
-    correlationId?: string;
-    signal?: AbortSignal;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }) {
     const path = `/v1/workspaces/${input.workspaceKey}/documents`;
     const encoded = multipart(input.metadata, input.file);
@@ -238,7 +238,11 @@ export class LightRagClient {
     );
   }
 
-  async getDocument(input: { workspaceKey: string; documentKey: string; signal?: AbortSignal }) {
+  async getDocument(input: {
+    workspaceKey: string;
+    documentKey: string;
+    signal?: AbortSignal | undefined;
+  }) {
     const path = `/v1/workspaces/${input.workspaceKey}/documents/${input.documentKey}`;
     const response = await this.request({
       method: "GET",
@@ -255,8 +259,8 @@ export class LightRagClient {
     workspaceKey: string;
     documentKey: string;
     idempotencyKey: string;
-    correlationId?: string;
-    signal?: AbortSignal;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }) {
     const path = `/v1/workspaces/${input.workspaceKey}/documents/${input.documentKey}`;
     const response = await this.request({
@@ -275,9 +279,9 @@ export class LightRagClient {
   async *queryStream(input: {
     workspaceKey: string;
     query: string;
-    responseInstructions?: string;
-    correlationId?: string;
-    signal?: AbortSignal;
+    responseInstructions?: string | undefined;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }): AsyncGenerator<AdapterStreamEvent> {
     const path = `/v1/workspaces/${input.workspaceKey}/query/stream`;
     const body = encoder.encode(
@@ -327,9 +331,9 @@ export class LightRagClient {
   async retrieve(input: {
     workspaceKey: string;
     query: string;
-    limit?: number;
-    correlationId?: string;
-    signal?: AbortSignal;
+    limit?: number | undefined;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }): Promise<RetrieveResponse> {
     const body = encoder.encode(
       JSON.stringify(
@@ -358,8 +362,8 @@ export class LightRagClient {
     path: string;
     payload: unknown;
     parser: { parse(value: unknown): T };
-    correlationId?: string;
-    signal?: AbortSignal;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }): Promise<T> {
     const body = encoder.encode(JSON.stringify(input.payload));
     const workspaceKey = deriveOperationContextKey(this.config.signingSecret, input.operation);
@@ -380,8 +384,8 @@ export class LightRagClient {
 
   async plan(input: {
     request: PlanRequest;
-    correlationId?: string;
-    signal?: AbortSignal;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }): Promise<PlanResponse> {
     return this.operationRequest({
       operation: "knowledge-plan",
@@ -395,8 +399,8 @@ export class LightRagClient {
 
   async rerank(input: {
     request: RerankRequest;
-    correlationId?: string;
-    signal?: AbortSignal;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }): Promise<RerankResponse> {
     return this.operationRequest({
       operation: "knowledge-rerank",
@@ -410,8 +414,8 @@ export class LightRagClient {
 
   async synthesize(input: {
     request: SynthesizeRequest;
-    correlationId?: string;
-    signal?: AbortSignal;
+    correlationId?: string | undefined;
+    signal?: AbortSignal | undefined;
   }): Promise<SynthesizeResponse> {
     return this.operationRequest({
       operation: "knowledge-synthesize",

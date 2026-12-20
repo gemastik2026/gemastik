@@ -12,7 +12,7 @@ import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
 
 type Props = {
   detail: KnowledgeReviewDetail;
-  backHref?: string;
+  backHref?: string | undefined;
   onSave: (input: {
     draftId: string;
     markdown: string;

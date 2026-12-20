@@ -24,16 +24,16 @@ export function AuditWorkspace({
   current,
   pageInfo,
 }: {
-  scope?: "platform" | "workspace";
-  institutionSlug?: string;
-  ownerOptions?: AuditOwnerOption[];
+  scope?: "platform" | "workspace" | undefined;
+  institutionSlug?: string | undefined;
+  ownerOptions?: AuditOwnerOption[] | undefined;
   filters: FilterValues;
   events: AuditListItem[];
   previousCursor: string | null;
   nextCursor: string | null;
   pathname: string;
   current: Record<string, string | undefined>;
-  pageInfo?: PageMeta;
+  pageInfo?: PageMeta | undefined;
 }) {
   const showOwner = scope === "platform";
   const ownerLabels: Record<string, string> = Object.fromEntries([

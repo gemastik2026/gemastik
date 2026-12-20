@@ -44,7 +44,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    const pg = error as { code?: string; constraint?: string; detail?: string };
+    const pg = error as {
+      code?: string | undefined;
+      constraint?: string | undefined;
+      detail?: string | undefined;
+    };
     if (pg.code === "23505") {
       response.status(409).json({
         error: "CONFLICT",

@@ -12,16 +12,16 @@ const MAX_BODY_BYTES = 24 * 1024 * 1024;
 type RequestOptions = {
   method: "GET" | "POST";
   path: string;
-  body?: unknown;
-  idempotencyKey?: string;
+  body?: unknown | undefined;
+  idempotencyKey?: string | undefined;
   signal: AbortSignal;
-  mutation?: boolean;
+  mutation?: boolean | undefined;
 };
 
 export interface InstitutionClientConfig {
   baseUrl: string;
   token: string;
-  requestTimeoutMs?: number;
+  requestTimeoutMs?: number | undefined;
 }
 
 export class InstitutionApiClient implements InstitutionClient {
@@ -115,7 +115,7 @@ export class InstitutionApiClient implements InstitutionClient {
   #mapHttpError(status: number, data: unknown) {
     const detail =
       data && typeof data === "object" && "detail" in data
-        ? (data as { detail?: unknown }).detail
+        ? (data as { detail?: unknown | undefined }).detail
         : undefined;
     if (status === 401) {
       return new InstitutionMcpError(

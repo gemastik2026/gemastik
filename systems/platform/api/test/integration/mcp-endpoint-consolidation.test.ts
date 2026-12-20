@@ -82,10 +82,10 @@ const statusTool = {
 };
 
 type SeedOptions = {
-  sourceDigest?: string;
-  targetDigest?: string;
-  sourceName?: string;
-  addThirdDuplicate?: boolean;
+  sourceDigest?: string | undefined;
+  targetDigest?: string | undefined;
+  sourceName?: string | undefined;
+  addThirdDuplicate?: boolean | undefined;
 };
 
 async function seedDuplicatePair(

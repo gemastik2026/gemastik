@@ -27,8 +27,8 @@ export type UploadedKnowledgeFile = {
 };
 
 export type KnowledgeUploadInput = {
-  title?: string;
-  text?: string;
+  title?: string | undefined;
+  text?: string | undefined;
   files: UploadedKnowledgeFile[];
 };
 
@@ -52,17 +52,17 @@ export type KnowledgeScope = {
 };
 
 export type KnowledgeCollectionQuery = {
-  owner?: string;
-  search?: string;
-  type?: string;
-  status?: string;
-  cursorValue?: string;
-  cursorId?: string;
-  cursorDirection?: string;
-  limit?: string;
-  mode?: string;
-  page?: string;
-  pageSize?: string;
+  owner?: string | undefined;
+  search?: string | undefined;
+  type?: string | undefined;
+  status?: string | undefined;
+  cursorValue?: string | undefined;
+  cursorId?: string | undefined;
+  cursorDirection?: string | undefined;
+  limit?: string | undefined;
+  mode?: string | undefined;
+  page?: string | undefined;
+  pageSize?: string | undefined;
 };
 
 const KNOWLEDGE_STATUSES = [
@@ -95,19 +95,19 @@ type KnowledgeSourceListRow = {
   title: string;
   kind: string;
   status: string;
-  source_url?: string | null;
-  mime_type?: string | null;
-  byte_size?: string | number | null;
-  is_active?: boolean;
-  serving_state?: string | null;
-  edit_version?: number;
+  source_url?: string | null | undefined;
+  mime_type?: string | null | undefined;
+  byte_size?: string | number | null | undefined;
+  is_active?: boolean | undefined;
+  serving_state?: string | null | undefined;
+  edit_version?: number | undefined;
   updated_at: Date;
-  created_at?: Date;
-  owner_scope?: string;
-  institution_id?: string | null;
-  institution_slug?: string | null;
-  institution_name?: string | null;
-  institution_status?: string | null;
+  created_at?: Date | undefined;
+  owner_scope?: string | undefined;
+  institution_id?: string | null | undefined;
+  institution_slug?: string | null | undefined;
+  institution_name?: string | null | undefined;
+  institution_status?: string | null | undefined;
 };
 
 type KnowledgeIntakeRow = {
@@ -390,7 +390,11 @@ export class KnowledgeService {
       throw new AppError(400, "KNOWLEDGE_BATCH_BYTES_INVALID");
     }
 
-    const results: Array<{ name: string; sourceId?: string; error?: string }> = [];
+    const results: Array<{
+      name: string;
+      sourceId?: string | undefined;
+      error?: string | undefined;
+    }> = [];
     const valid: Array<Extract<FileValidation, { ok: true }>> = [];
     for (const file of input.files) {
       const inspection = validateKnowledgeFile(file);
@@ -433,6 +437,7 @@ export class KnowledgeService {
 
     if (input.files.length === 1 && uploaded.length === 1) {
       const item = uploaded[0];
+      if (!item) throw new Error("Missing item");
       try {
         await this.dataSource.transaction(async (manager) => {
           await manager.query(
@@ -852,7 +857,7 @@ export class KnowledgeService {
       source.last_error &&
       typeof source.last_error === "object" &&
       !Array.isArray(source.last_error)
-        ? (source.last_error as { code?: unknown; message?: unknown })
+        ? (source.last_error as { code?: unknown | undefined; message?: unknown | undefined })
         : {};
     const publicationJobFailed = publicationJob?.status === "failed";
     const publicationFailureCode =

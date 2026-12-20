@@ -12,17 +12,17 @@ import {
 } from "../common/pagination";
 
 export type AuditQuery = {
-  limit?: number;
-  numbered?: boolean;
-  page?: number;
-  pageSize?: number;
-  actor?: string;
-  action?: string;
-  object?: string;
-  result?: string;
-  start?: string;
-  end?: string;
-  owner?: string;
+  limit?: number | undefined;
+  numbered?: boolean | undefined;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  actor?: string | undefined;
+  action?: string | undefined;
+  object?: string | undefined;
+  result?: string | undefined;
+  start?: string | undefined;
+  end?: string | undefined;
+  owner?: string | undefined;
 };
 
 type InstitutionRow = {
@@ -153,8 +153,8 @@ export class WorkspacesService {
   async listInstitutionsPage(input: {
     page: number;
     pageSize: number;
-    search?: string;
-    status?: string;
+    search?: string | undefined;
+    status?: string | undefined;
   }) {
     const clauses: string[] = [];
     const params: unknown[] = [];
@@ -339,7 +339,7 @@ export class WorkspacesService {
     );
   }
 
-  async dashboard(input: { page?: number; pageSize?: number } = {}) {
+  async dashboard(input: { page?: number | undefined; pageSize?: number | undefined } = {}) {
     const window = parsePageWindow(
       {
         page: input.page === undefined ? undefined : String(input.page),

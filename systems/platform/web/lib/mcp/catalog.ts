@@ -61,10 +61,10 @@ function catalogPath(management: ManagementActorContext, skillId?: string) {
 export async function getMcpCatalogPage(input: {
   management: ManagementActorContext;
   ownerFilter: ResourceOwnerFilter;
-  search?: string;
-  status?: "active" | "all";
-  page?: number;
-  pageSize?: number;
+  search?: string | undefined;
+  status?: "active" | "all" | undefined;
+  page?: number | undefined;
+  pageSize?: number | undefined;
 }): Promise<McpCatalogPage> {
   const page = input.page ?? 1;
   const pageSize = input.pageSize ?? DEFAULT_PAGE_SIZE;
@@ -82,12 +82,12 @@ export async function getMcpCatalogPage(input: {
     }
   }
   const response = await apiServerRequest<{
-    items?: McpCatalogItem[];
-    page?: number;
-    pageSize?: number;
-    totalItems?: number;
-    totalPages?: number;
-    filtered?: boolean;
+    items?: McpCatalogItem[] | undefined;
+    page?: number | undefined;
+    pageSize?: number | undefined;
+    totalItems?: number | undefined;
+    totalPages?: number | undefined;
+    filtered?: boolean | undefined;
   }>(`${catalogPath(input.management)}?${params.toString()}`);
   if (!response.ok || !response.data) throw new Error("Katalog Skill MCP tidak dapat dimuat.");
   const items = response.data.items ?? [];

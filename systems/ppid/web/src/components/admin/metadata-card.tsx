@@ -3,10 +3,10 @@ import { cn } from "@/lib/utils";
 
 type MetadataCardProps = {
   title: string;
-  description?: string;
+  description?: string | undefined;
   children: React.ReactNode;
-  className?: string;
-  contentClassName?: string;
+  className?: string | undefined;
+  contentClassName?: string | undefined;
 };
 
 export function MetadataCard({

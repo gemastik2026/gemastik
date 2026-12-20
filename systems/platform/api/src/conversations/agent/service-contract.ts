@@ -93,7 +93,7 @@ function declaredClass(metadata: Record<string, unknown>): OperationClass | null
 
 export function classifyTool(input: {
   name: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | undefined;
 }): OperationClass {
   const declared = declaredClass(input.metadata ?? {});
   return declared ?? "unknown";
@@ -118,7 +118,7 @@ export type ToolContractInput = {
   name: string;
   metadata: Record<string, unknown>;
   inputSchema: Record<string, unknown>;
-  operationClass?: OperationClass;
+  operationClass?: OperationClass | undefined;
 };
 
 export function validateToolContract(input: ToolContractInput): string[] {
@@ -222,9 +222,9 @@ export function validateToolReferences(
   tools: Array<{
     name: string;
     operationClass: OperationClass;
-    operationRole?: string | null;
-    validationTool?: string | null;
-    reconcileTool?: string | null;
+    operationRole?: string | null | undefined;
+    validationTool?: string | null | undefined;
+    reconcileTool?: string | null | undefined;
   }>,
 ): Array<{ name: string; issues: string[] }> {
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
@@ -313,10 +313,10 @@ export function draftInputSchema(input: {
   draftShape: "flat" | "payload_documents";
 }): Record<string, unknown> {
   const schema = structuredClone(input.inputSchema) as {
-    type?: unknown;
-    properties?: Record<string, unknown>;
-    required?: unknown;
-    additionalProperties?: unknown;
+    type?: unknown | undefined;
+    properties?: Record<string, unknown> | undefined;
+    required?: unknown | undefined;
+    additionalProperties?: unknown | undefined;
     [key: string]: unknown;
   };
   if (!schema.properties || typeof schema.properties !== "object") {
@@ -388,6 +388,7 @@ export function documentPolicyIssues(input: {
 }): string[] {
   if (!Object.hasOwn(input.policy, input.fieldKey)) return [];
   const policy = input.policy[input.fieldKey];
+  if (!policy) throw new Error("Missing policy");
   const extension = input.displayName.toLowerCase().split(".").at(-1) ?? "";
   const mime = input.detectedMime.toLowerCase();
   const format = policy.format.map((value) => value.toLowerCase());

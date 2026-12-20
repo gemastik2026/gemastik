@@ -58,9 +58,9 @@ function SidebarProvider({
   children,
   ...props
 }: React.ComponentProps<"div"> & {
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  defaultOpen?: boolean | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: (open: boolean) => void | undefined;
 }) {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
@@ -147,9 +147,9 @@ function Sidebar({
   dir,
   ...props
 }: React.ComponentProps<"div"> & {
-  side?: "left" | "right";
-  variant?: "sidebar" | "floating" | "inset";
-  collapsible?: "offcanvas" | "icon" | "none";
+  side?: "left" | "right" | undefined;
+  variant?: "sidebar" | "floating" | "inset" | undefined;
+  collapsible?: "offcanvas" | "icon" | "none" | undefined;
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
@@ -482,8 +482,8 @@ function SidebarMenuButton({
   ...props
 }: useRender.ComponentProps<"button"> &
   React.ComponentProps<"button"> & {
-    isActive?: boolean;
-    tooltip?: string | React.ComponentProps<typeof TooltipContent>;
+    isActive?: boolean | undefined;
+    tooltip?: string | React.ComponentProps<typeof TooltipContent> | undefined;
   } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const { isMobile, state } = useSidebar();
   const comp = useRender({
@@ -533,7 +533,7 @@ function SidebarMenuAction({
   ...props
 }: useRender.ComponentProps<"button"> &
   React.ComponentProps<"button"> & {
-    showOnHover?: boolean;
+    showOnHover?: boolean | undefined;
   }) {
   return useRender({
     defaultTagName: "button",
@@ -575,7 +575,7 @@ function SidebarMenuSkeleton({
   showIcon = false,
   ...props
 }: React.ComponentProps<"div"> & {
-  showIcon?: boolean;
+  showIcon?: boolean | undefined;
 }) {
   const [width] = React.useState(() => {
     return `${String(Math.floor(Math.random() * 40) + 50)}%`;
@@ -635,8 +635,8 @@ function SidebarMenuSubButton({
   ...props
 }: useRender.ComponentProps<"a"> &
   React.ComponentProps<"a"> & {
-    size?: "sm" | "md";
-    isActive?: boolean;
+    size?: "sm" | "md" | undefined;
+    isActive?: boolean | undefined;
   }) {
   return useRender({
     defaultTagName: "a",

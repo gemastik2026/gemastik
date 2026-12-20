@@ -202,9 +202,9 @@ export type ScrapeJobListQuery = {
   state: ScrapeJobState | null;
   search: string | null;
   cursor: string | null;
-  page?: number;
-  pageSize?: number;
-  mode?: "cursor" | "numbered";
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  mode?: "cursor" | "numbered" | undefined;
   limit: number;
 };
 
@@ -213,10 +213,10 @@ export type ScrapeJobDetailQuery = {
   resultId: string | null;
   artifact: ResultArtifactKind | null;
   download: boolean;
-  resultsPage?: number;
-  discoveriesPage?: number;
-  attemptsPage?: number;
-  knowledgeLinksPage?: number;
+  resultsPage?: number | undefined;
+  discoveriesPage?: number | undefined;
+  attemptsPage?: number | undefined;
+  knowledgeLinksPage?: number | undefined;
 };
 
 const scrapeJobOperationSchema = z.enum(["scrape", "crawl", "map"]);

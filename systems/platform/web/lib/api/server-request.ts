@@ -18,13 +18,13 @@ export function apiInternalUrl(): string {
 }
 
 type CookieOptions = {
-  path?: string;
-  domain?: string;
-  maxAge?: number;
-  expires?: Date;
-  httpOnly?: boolean;
-  secure?: boolean;
-  sameSite?: "lax" | "strict" | "none";
+  path?: string | undefined;
+  domain?: string | undefined;
+  maxAge?: number | undefined;
+  expires?: Date | undefined;
+  httpOnly?: boolean | undefined;
+  secure?: boolean | undefined;
+  sameSite?: "lax" | "strict" | "none" | undefined;
 };
 
 function parseSetCookie(
@@ -62,7 +62,7 @@ function parseSetCookie(
 }
 
 async function copySetCookies(response: Response): Promise<void> {
-  const headers = response.headers as { getSetCookie?: () => string[] };
+  const headers = response.headers as { getSetCookie?: () => string[] | undefined };
   const rawSetCookie = response.headers.get("set-cookie");
   const setCookies =
     typeof headers.getSetCookie === "function"
@@ -83,7 +83,7 @@ async function copySetCookies(response: Response): Promise<void> {
 
 export async function apiServerFetch(
   path: string,
-  init: { method?: string; headers?: Record<string, string> } = {},
+  init: { method?: string | undefined; headers?: Record<string, string> | undefined } = {},
 ): Promise<Response> {
   const store = await cookies();
   const cookieHeader = store
@@ -104,10 +104,10 @@ export async function apiServerFetch(
 export async function apiServerRequest<T>(
   path: string,
   init: {
-    method?: string;
-    body?: unknown;
-    headers?: Record<string, string>;
-    forwardCookies?: boolean;
+    method?: string | undefined;
+    body?: unknown | undefined;
+    headers?: Record<string, string> | undefined;
+    forwardCookies?: boolean | undefined;
   } = {},
 ): Promise<ApiResponse<T>> {
   const store = await cookies();

@@ -32,7 +32,10 @@ afterEach(async () => {
 });
 
 function structuredContent(result: unknown) {
-  return (result as { structuredContent?: unknown }).structuredContent as Record<string, unknown>;
+  return (result as { structuredContent?: unknown | undefined }).structuredContent as Record<
+    string,
+    unknown
+  >;
 }
 
 describe("PPID reference MCP adapter", () => {

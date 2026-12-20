@@ -34,7 +34,7 @@ function offer(overrides: Partial<ServiceOfferHistory>): ServiceOfferHistory {
 function createService(input: {
   messages: Array<Record<string, unknown>>;
   offers: ServiceOfferHistory[];
-  pendingOffer?: Record<string, unknown> | null;
+  pendingOffer?: Record<string, unknown> | null | undefined;
 }) {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("from public.agent_conversations")) {

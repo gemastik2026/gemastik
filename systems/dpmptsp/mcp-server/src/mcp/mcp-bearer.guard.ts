@@ -10,7 +10,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request } from "express";
 import type { InstitutionMcpConfig } from "../core/config";
 
-export type CredentialRequest = Request & { credentialId?: string };
+export type CredentialRequest = Request & { credentialId?: string | undefined };
 
 const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
 

@@ -43,8 +43,8 @@ export type ScrapeJobCollectionQuery = {
   state: string | null;
   search: string | null;
   cursor: string | null;
-  page?: number;
-  pageSize?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
 };
 
 export const OPERATION_LABELS: Record<ScrapeJobOperation, string> = {
@@ -114,13 +114,13 @@ export function ScrapeJobCollection({
   ownerFilter,
   ownerOptions,
 }: {
-  institutionSlug?: string;
-  routeContext?: KnowledgeRouteContext;
+  institutionSlug?: string | undefined;
+  routeContext?: KnowledgeRouteContext | undefined;
   page: CursorPage<ScrapeJobSummary>;
   counts: Record<ScrapeJobState, number>;
-  query?: ScrapeJobCollectionQuery | null;
-  ownerFilter?: string;
-  ownerOptions?: Array<{ value: string; label: string }>;
+  query?: ScrapeJobCollectionQuery | null | undefined;
+  ownerFilter?: string | undefined;
+  ownerOptions?: Array<{ value: string; label: string }> | undefined;
 }) {
   const pathname = usePathname();
   const queryRef = useRef(query ?? null);

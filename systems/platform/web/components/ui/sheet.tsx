@@ -44,9 +44,9 @@ function SheetContent({
   closeLabel = "Close",
   ...props
 }: SheetPrimitive.Popup.Props & {
-  side?: "top" | "right" | "bottom" | "left";
-  showCloseButton?: boolean;
-  closeLabel?: string;
+  side?: "top" | "right" | "bottom" | "left" | undefined;
+  showCloseButton?: boolean | undefined;
+  closeLabel?: string | undefined;
 }) {
   return (
     <SheetPortal>

@@ -63,10 +63,10 @@ type GovAgentProviderProps = {
   children: ReactNode;
   isOpen: boolean;
   onClose: () => void;
-  startInConversation?: boolean;
-  heroQueueRef?: RefObject<string | null>;
-  heroFilesQueueRef?: RefObject<File[] | null>;
-  onHeroMessageSent?: () => void;
+  startInConversation?: boolean | undefined;
+  heroQueueRef?: RefObject<string | null> | undefined;
+  heroFilesQueueRef?: RefObject<File[] | null> | undefined;
+  onHeroMessageSent?: () => void | undefined;
 };
 
 export function GovAgentProvider({
@@ -147,7 +147,7 @@ export function GovAgentProvider({
     async (
       convId: string,
       offerId: string,
-      options: { checking?: boolean } = {},
+      options: { checking?: boolean | undefined } = {},
     ): Promise<boolean> => {
       if (conversationIdRef.current !== convId) return false;
       if (options.checking) {

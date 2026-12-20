@@ -30,7 +30,7 @@ export function parseIdempotencyKey(headers: Headers): string {
 export type SafeApiError = {
   status: number;
   code: string;
-  errors?: Array<{ field: string; message: string }>;
+  errors?: Array<{ field: string; message: string }> | undefined;
 };
 
 const WEB_SCRAPE_STATUS: Record<string, number | undefined> = {

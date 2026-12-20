@@ -351,9 +351,9 @@ export function FirecrawlPlayground({
   ownerOptions = [],
 }: {
   institutionSlug: string;
-  onJobCreated?: (job: ScrapeJobDetailView) => void;
-  apiBasePath?: string;
-  ownerOptions?: PlatformOwnerOption[];
+  onJobCreated?: (job: ScrapeJobDetailView) => void | undefined;
+  apiBasePath?: string | undefined;
+  ownerOptions?: PlatformOwnerOption[] | undefined;
 }) {
   const [operation, setOperation] = useState<Operation>("scrape");
   const [drafts, setDrafts] = useState<Drafts>(makeDrafts);

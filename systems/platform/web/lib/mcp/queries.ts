@@ -23,40 +23,40 @@ import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pa
 export type McpCollectionHealth = "unknown" | "healthy" | "unhealthy";
 
 export type McpCollectionQuery = {
-  search?: string;
-  health?: McpCollectionHealth;
+  search?: string | undefined;
+  health?: McpCollectionHealth | undefined;
   cursor: StableCursor | null;
-  page?: number;
-  pageSize?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
   limit: 25;
 };
 
 export type McpCollectionPage = CursorPage<McpConnectionListItem> & {
   totalCount: number;
   filtered: boolean;
-  page?: number;
-  pageSize?: number;
-  totalItems?: number;
-  totalPages?: number;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  totalItems?: number | undefined;
+  totalPages?: number | undefined;
 };
 
 export type McpConnectionQueryPort = {
   list(input: {
     ownerFilter: ResourceOwnerFilter;
-    search?: string;
-    health?: McpCollectionHealth;
+    search?: string | undefined;
+    health?: McpCollectionHealth | undefined;
     cursor: StableCursor | null;
     limit: number;
-    page?: number;
-    pageSize?: number;
+    page?: number | undefined;
+    pageSize?: number | undefined;
     order: Array<{ column: string; ascending: boolean }>;
   }): Promise<{
     items: McpConnectionListItem[];
     totalCount: number;
-    page?: number;
-    pageSize?: number;
-    totalItems?: number;
-    totalPages?: number;
+    page?: number | undefined;
+    pageSize?: number | undefined;
+    totalItems?: number | undefined;
+    totalPages?: number | undefined;
   }>;
 };
 
@@ -238,11 +238,11 @@ export async function getMcpConnectionPage(input: {
         }
         const response = await apiServerRequest<{
           items: McpConnectionListItem[];
-          totalCount?: number;
-          page?: number;
-          pageSize?: number;
-          totalItems?: number;
-          totalPages?: number;
+          totalCount?: number | undefined;
+          page?: number | undefined;
+          pageSize?: number | undefined;
+          totalItems?: number | undefined;
+          totalPages?: number | undefined;
         }>(`${mcpApiPath(input.management)}/collection?${params}`);
         if (!response.ok || !response.data)
           throw new Error("Daftar koneksi MCP tidak dapat dimuat.");

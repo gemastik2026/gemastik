@@ -17,7 +17,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
           response.status(status).json(body);
           return;
         }
-        const message = (body as { message?: unknown }).message;
+        const message = (body as { message?: unknown | undefined }).message;
         response.status(status).json({
           detail:
             status === 404

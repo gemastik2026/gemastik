@@ -9,7 +9,10 @@ export async function createUploadIntent(
   conversationId: string,
   file: File,
   idempotencyKey: string,
-  options?: { purpose?: "chat" | "form_requirement"; formFieldKey?: string },
+  options?: {
+    purpose?: "chat" | "form_requirement" | undefined;
+    formFieldKey?: string | undefined;
+  },
 ): Promise<{ attachmentId: string; uploadUrl: string }> {
   const res = await fetch(`/api/gov-agent/conversations/${conversationId}/attachments`, {
     method: "POST",

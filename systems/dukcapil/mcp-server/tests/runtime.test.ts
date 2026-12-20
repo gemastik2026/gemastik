@@ -51,7 +51,7 @@ function mockClient(ready: boolean, overrides: Partial<InstitutionClient> = {}):
 }
 
 async function createContext(
-  options: { rateLimit?: number; ready?: boolean } = {},
+  options: { rateLimit?: number | undefined; ready?: boolean | undefined } = {},
 ): Promise<TestContext> {
   setEnvironment(options.rateLimit ?? 60);
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })

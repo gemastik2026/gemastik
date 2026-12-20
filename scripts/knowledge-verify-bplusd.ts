@@ -105,7 +105,7 @@ function client() {
   });
 }
 
-type TraceEvent = Record<string, unknown> & { remainingBefore?: number };
+type TraceEvent = Record<string, unknown> & { remainingBefore?: number | undefined };
 
 async function main() {
   const dataSource = new DataSource({
