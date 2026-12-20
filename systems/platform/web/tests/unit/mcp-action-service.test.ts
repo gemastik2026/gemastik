@@ -18,7 +18,7 @@ const ctx = {
   management: {
     kind: "platform_admin" as const,
     actorId: "00000000-0000-4000-8000-000000000001",
-    scope: { kind: "platform" as const },
+    createScope: { kind: "platform" as const },
   },
 };
 

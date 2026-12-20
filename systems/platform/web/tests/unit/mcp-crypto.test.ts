@@ -20,7 +20,7 @@ describe("MCP credential encryption", () => {
   it("fails closed when the authentication tag is changed", () => {
     const encrypted = encryptCredential("secret-token", key);
     const tamperedTag = Buffer.from(encrypted.tag);
-    requiredValue(tamperedTag[0]) ^= 1;
+    tamperedTag[0] = requiredValue(tamperedTag[0]) ^ 1;
     expect(() => decryptCredential({ ...encrypted, tag: tamperedTag }, key)).toThrow(
       "credential authentication failed",
     );

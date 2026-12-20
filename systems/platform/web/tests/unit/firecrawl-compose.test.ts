@@ -18,7 +18,7 @@ function publishedHostPorts(ports: unknown): string[] {
       const interpolated = host.match(/^\$\{[^}]*:-([^}]*)\}$/);
       return interpolated ? interpolated[1] : host;
     })
-    .filter(Boolean);
+    .filter((value): value is string => Boolean(value));
 }
 
 const BASELINE_PUBLISHED_PORTS: Array<[string, string[]]> = [

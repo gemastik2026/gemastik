@@ -124,12 +124,6 @@ export function checkRepositoryForAny(root = process.cwd()) {
       if (type.flags & ts.TypeFlags.IndexedAccess || type.flags & ts.TypeFlags.Conditional) {
         return;
       }
-      if (type.objectFlags & ts.ObjectFlags.Reference) {
-        for (const argument of checker.getTypeArguments(type)) {
-          inspectType(argument, node, sourceFile, location, seen);
-        }
-      }
-      if (!(type.flags & ts.TypeFlags.Object)) return;
       const symbol = type.getSymbol?.();
       const declarations = symbol?.getDeclarations?.() ?? [];
       const repoDeclared = declarations.some(
@@ -137,6 +131,13 @@ export function checkRepositoryForAny(root = process.cwd()) {
           declaration.getSourceFile() &&
           tracked.has(normalize(root, declaration.getSourceFile().fileName)),
       );
+      if (declarations.length > 0 && !repoDeclared) return;
+      if (type.objectFlags & ts.ObjectFlags.Reference) {
+        for (const argument of checker.getTypeArguments(type)) {
+          inspectType(argument, node, sourceFile, location, seen);
+        }
+      }
+      if (!(type.flags & ts.TypeFlags.Object)) return;
       const anonymous = Boolean(type.objectFlags & ts.ObjectFlags.Anonymous);
       if (!anonymous) return;
       if (!repoDeclared && symbol && declarations.length > 0) return;

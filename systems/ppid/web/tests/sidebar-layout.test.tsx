@@ -216,8 +216,10 @@ describe("admin sidebar layout", () => {
 
     const logoutOptions = await screen.findAllByRole("menuitem", { name: "Keluar Sesi" });
     expect(logoutOptions).toHaveLength(1);
+    const logoutOption = logoutOptions[0];
+    if (!logoutOption) throw new Error("Opsi keluar tidak tersedia");
 
-    fireEvent.click(logoutOptions[0]);
+    fireEvent.click(logoutOption);
 
     expect(logoutMock).toHaveBeenCalledTimes(1);
     await waitFor(() => {

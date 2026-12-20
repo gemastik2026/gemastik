@@ -302,7 +302,13 @@ describe("admin shell components", () => {
     ] as const;
 
     for (const item of cases) {
-      const { unmount } = render(<AdminStatusBadge kind={item.kind} status={item.status} />);
+      const { unmount } = render(
+        item.kind === "application" ? (
+          <AdminStatusBadge kind="application" status={item.status} />
+        ) : (
+          <AdminStatusBadge kind="objection" status={item.status} />
+        ),
+      );
 
       const badge = screen.getByText(item.label);
       expect(badge).toHaveAttribute("data-slot", "badge");
@@ -878,7 +884,9 @@ describe("admin request workflows", () => {
 
     await screen.findByRole("heading", { name: "Antrian Permohonan" });
     const detailLinks = await screen.findAllByRole("link", { name: /detail/i });
-    fireEvent.click(detailLinks[0]);
+    const firstDetailLink = detailLinks[0];
+    if (!firstDetailLink) throw new Error("Detail link tidak tersedia");
+    fireEvent.click(firstDetailLink);
 
     await screen.findByRole("heading", { name: "Detail Permohonan" });
     fireEvent.click(screen.getByRole("link", { name: /kembali/i }));

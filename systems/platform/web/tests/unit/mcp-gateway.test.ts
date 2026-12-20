@@ -31,8 +31,8 @@ import { callMcpTool, callMcpToolForServerParsing, discoverTools } from "@/lib/m
 
 function connection(overrides: Record<string, unknown> = {}) {
   return {
+    ownerScope: "institution" as const,
     id: "connection-1",
-    ownerScope: "institution",
     institutionId: "institution-1",
     endpoint: "https://mcp.example.test/mcp",
     referenceAdapter: false,
