@@ -130,7 +130,7 @@ function resolveOfferVisual(
             text: "Layanan tidak tersedia",
             tone: "warning",
           };
-    default:
+    case "pending":
       return {
         state: "pending",
         text: "Menunggu keputusan Anda",

@@ -67,8 +67,6 @@ export type McpOwnerFilterOption = {
   owner: ResourceOwnerSummary;
 };
 
-const healthValues = new Set<McpCollectionHealth>(["unknown", "healthy", "unhealthy"]);
-
 function effectiveOwnerFilter(
   management: ManagementActorContext,
   requested: ResourceOwnerFilter,
@@ -98,14 +96,16 @@ export function mcpApiPath(management: ManagementActorContext): string {
     : `/api/workspaces/${encodeURIComponent(management.scope.institutionSlug)}/mcp`;
 }
 
+function isMcpCollectionHealth(value: string | undefined): value is McpCollectionHealth {
+  return value === "unknown" || value === "healthy" || value === "unhealthy";
+}
+
 export function parseMcpCollectionQuery(
   input: Record<string, SearchParamValue>,
 ): McpCollectionQuery {
   const search = readSearchParam(input["search"])?.slice(0, 120);
   const healthValue = readSearchParam(input["health"]);
-  const health = healthValues.has(healthValue as McpCollectionHealth)
-    ? (healthValue as McpCollectionHealth)
-    : undefined;
+  const health = isMcpCollectionHealth(healthValue) ? healthValue : undefined;
   let cursor: StableCursor | null = null;
   try {
     cursor = validateCursor(parseCursor(readSearchParam(input["cursor"])), {

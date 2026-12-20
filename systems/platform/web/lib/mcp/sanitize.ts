@@ -1,3 +1,5 @@
+import { isRecord, recordOf } from "@/lib/validation";
+
 const sensitiveKey =
   /nik|authorization|cookie|password|token|secret|credential|document|file|binary|base64|raw|payload|content|prompt|transcript/i;
 const bearerValue = /\bbearer\s+[a-z0-9._~+\/-]+=*/gi;
@@ -49,7 +51,7 @@ function clean(value: unknown, depth: number, seen: WeakSet<object>): JsonSafe {
     const key = rawKey.slice(0, MAX_KEY);
     result[key] = sensitiveKey.test(key)
       ? "[REDACTED]"
-      : clean((value as Record<string, unknown>)[rawKey], depth + 1, seen);
+      : clean(recordOf(value)[rawKey], depth + 1, seen);
   }
   return result;
 }
@@ -67,7 +69,7 @@ export function assertNoSensitiveValue(value: unknown): void {
     value.forEach(assertNoSensitiveValue);
     return;
   }
-  if (value && typeof value === "object") {
+  if (isRecord(value)) {
     for (const [key, nested] of Object.entries(value)) {
       if (sensitiveKey.test(key)) throw new Error("SENSITIVE_VALUE");
       assertNoSensitiveValue(nested);

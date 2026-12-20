@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
+import { scrapeJobDetailViewSchema } from "@/lib/web-scraping/job-schemas";
 import {
   ACTIVE_JOB_STATES,
   POLL_DELAYS_MS,
@@ -55,7 +56,7 @@ export function useScrapeJobPolling(input: {
           cache: "no-store",
         });
         if (!response.ok) await throwSafeApiError(response);
-        return (await response.json()) as ScrapeJobDetailView;
+        return scrapeJobDetailViewSchema.parse(await response.json());
       },
       [basePath],
     ),

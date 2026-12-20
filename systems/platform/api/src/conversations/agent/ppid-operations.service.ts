@@ -7,6 +7,7 @@ import type { AppConfig } from "../../config/configuration";
 import { StorageService } from "../../storage/storage.service";
 import { decryptAttachmentObject } from "../../attachments/crypto";
 import type { AgentMcpConnection } from "./agent-mcp";
+import { arrayOf, isRecord, recordOf } from "../../common/value";
 
 export const PPID_INFORMATION_OPERATION = "ppid.create_information_request";
 export const PPID_VALIDATE_OPERATION = "ppid.validate_information_request";
@@ -79,10 +80,21 @@ export const PPID_FIELD_LABELS: Record<keyof PpidDraft, string> = {
   cara_mendapatkan_salinan: "Cara mendapatkan salinan",
 };
 
+const PPID_FIELD_KEYS = [
+  "nama_lengkap",
+  "nik",
+  "alamat",
+  "pekerjaan",
+  "no_telpon",
+  "email",
+  "rincian_informasi",
+  "tujuan_penggunaan",
+  "cara_memperoleh",
+  "cara_mendapatkan_salinan",
+] as const satisfies ReadonlyArray<keyof PpidDraft>;
+
 export function canonicalPayload(payload: PpidDraft): string {
-  const ordered = Object.fromEntries(
-    (Object.keys(PPID_FIELD_LABELS) as Array<keyof PpidDraft>).map((key) => [key, payload[key]]),
-  );
+  const ordered = Object.fromEntries(PPID_FIELD_KEYS.map((key) => [key, payload[key]]));
   return JSON.stringify(ordered);
 }
 
@@ -93,35 +105,30 @@ export function checksum(value: string): string {
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  const record = value as Record<string, unknown>;
+  const record = recordOf(value);
   return `{${Object.keys(record)
     .sort()
     .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
     .join(",")}}`;
 }
 
-type CallResult = {
-  content?: Array<{ type?: string | undefined; text?: string | undefined }> | undefined;
-  structuredContent?: unknown;
-  isError?: boolean | undefined;
-};
+function contentTypeText(value: unknown): string {
+  if (!isRecord(value) || !Array.isArray(value["content"])) return "";
+  return arrayOf(value["content"])
+    .flatMap((entry) =>
+      isRecord(entry) && typeof entry["text"] === "string" ? [entry["text"]] : [],
+    )
+    .join("");
+}
 
 function resultPayload(value: unknown): Record<string, unknown> {
-  const result = value as CallResult;
-  if (result.structuredContent && typeof result.structuredContent === "object") {
-    return result.structuredContent as Record<string, unknown>;
-  }
-  const text = Array.isArray(result.content)
-    ? result.content
-        .flatMap((entry) => (typeof entry.text === "string" ? [entry.text] : []))
-        .join("")
-    : "";
+  const structured = isRecord(value) ? value["structuredContent"] : undefined;
+  if (isRecord(structured)) return structured;
+  const text = contentTypeText(value);
   if (!text) return {};
   try {
     const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? recordOf(parsed) : {};
   } catch {
     return {};
   }
@@ -129,27 +136,19 @@ function resultPayload(value: unknown): Record<string, unknown> {
 
 function responseData(value: Record<string, unknown>): Record<string, unknown> {
   return value["success"] === true && value["data"] && typeof value["data"] === "object"
-    ? (value["data"] as Record<string, unknown>)
+    ? recordOf(value["data"])
     : value;
 }
 
 function extractMcpEnvelope(value: Record<string, unknown>): Record<string, unknown> {
-  const result = value as CallResult & Record<string, unknown>;
-  if (result.structuredContent && typeof result.structuredContent === "object") {
-    return result.structuredContent as Record<string, unknown>;
-  }
-  if (Array.isArray(result.content)) {
-    const text = result.content
-      .flatMap((entry) => (typeof entry.text === "string" ? [entry.text] : []))
-      .join("");
-    if (text) {
-      try {
-        const parsed: unknown = JSON.parse(text);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          return parsed as Record<string, unknown>;
-        }
-      } catch {}
-    }
+  const structured = value["structuredContent"];
+  if (isRecord(structured)) return structured;
+  const text = contentTypeText(value);
+  if (text) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (isRecord(parsed)) return parsed;
+    } catch {}
   }
   return value;
 }
@@ -277,9 +276,7 @@ export class AgentOperationsService {
             })),
           }
         : input.payload;
-    return normalizeValidation(
-      (await input.call(connection, toolName, args)) as Record<string, unknown>,
-    );
+    return normalizeValidation(recordOf(await input.call(connection, toolName, args)));
   }
 
   async upsertDraft(input: {
@@ -557,7 +554,7 @@ export class AgentOperationsService {
         operation.payload["payload"] &&
         typeof operation.payload["payload"] === "object" &&
         !Array.isArray(operation.payload["payload"])
-          ? (operation.payload["payload"] as Record<string, unknown>)
+          ? recordOf(operation.payload["payload"])
           : operation.payload;
       return {
         payload,
@@ -745,20 +742,14 @@ export class AgentOperationsService {
   }
 }
 
-@Injectable()
 export class PpidOperationsService extends AgentOperationsService {}
 
 function reconciledTicket(value: Record<string, unknown>): string | null {
   const data = responseData(extractMcpEnvelope(value));
-  const items = Array.isArray(data["items"]) ? data["items"] : [];
+  const items = Array.isArray(data["items"]) ? arrayOf(data["items"]).map(recordOf) : [];
   for (const item of items) {
-    if (
-      item &&
-      typeof item === "object" &&
-      typeof (item as { ticket_number?: unknown }).ticket_number === "string"
-    ) {
-      return (item as { ticket_number: string }).ticket_number;
-    }
+    const ticket = item["ticket_number"];
+    if (typeof ticket === "string") return ticket;
   }
   return null;
 }

@@ -6,11 +6,10 @@ import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
 import type { FormDraftView } from "./form-types";
+import { recordOf } from "@/lib/validation";
 
 function record(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : null;
 }
 
 export type MCPAppFailureStage =
@@ -20,7 +19,7 @@ const SAFE_CODE = /^[A-Za-z0-9_.:-]{1,80}$/;
 
 function errorCode(error: unknown): string {
   if (error && typeof error === "object") {
-    const entry = error as Record<string, unknown>;
+    const entry = recordOf(error);
     for (const key of ["code", "status", "statusCode"]) {
       const value = entry[key];
       if (typeof value === "string" && SAFE_CODE.test(value)) return value;

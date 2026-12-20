@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
+import { scrapeJobDetailViewSchema } from "@/lib/web-scraping/job-schemas";
 import {
   DEFAULT_CRAWL_OPTIONS,
   DEFAULT_MAP_OPTIONS,
@@ -442,7 +443,7 @@ export function FirecrawlPlayground({
         setPhase("idle");
         return;
       }
-      const created = (await response.json()) as ScrapeJobDetailView;
+      const created = scrapeJobDetailViewSchema.parse(await response.json());
       setInitialJob(created);
       setJobId(created.id);
       setSelectedResultId(null);

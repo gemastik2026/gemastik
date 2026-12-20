@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { AlertTriangle, Loader2, RotateCcw } from "lucide-react";
+import { recordOf } from "@/lib/validation";
 
 type ReadAppDescriptor = {
   view: "status";
@@ -13,9 +14,7 @@ type ReadAppDescriptor = {
 };
 
 function record(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : null;
 }
 
 function toolError(text: string) {

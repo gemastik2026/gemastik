@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { humanizeFieldKey, type DocumentPolicy, type ReviewMetadata } from "./service-contract";
+import { recordOf } from "../../common/value";
 
 export const FORM_META = "gov.gemastik/form";
 export const META_FORM_UI_RESOURCE = "gov.gemastik/formUiResource";
@@ -96,9 +97,7 @@ const DEFAULT_GROUP = "detail";
 const DEFAULT_GROUP_LABEL = "Detail layanan";
 
 function record(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? recordOf(value) : null;
 }
 
 function text(value: unknown, max: number): string | null {

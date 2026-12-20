@@ -1,3 +1,12 @@
+import { z } from "zod";
+
+const uploadIntentSchema = z.object({ attachmentId: z.string(), uploadUrl: z.string() });
+const attachmentStatusSchema = z.object({
+  transportState: z.string(),
+  contextState: z.string(),
+  failureCode: z.string().nullable(),
+});
+
 function readErrorCode(body: unknown): string | undefined {
   if (body !== null && typeof body === "object" && "error" in body) {
     return typeof body.error === "string" ? body.error : undefined;
@@ -31,7 +40,7 @@ export async function createUploadIntent(
     const body = (await res.json().catch(() => null)) as unknown;
     throw new Error(readErrorCode(body) ?? "CREATE_UPLOAD_INTENT_FAILED");
   }
-  return (await res.json()) as { attachmentId: string; uploadUrl: string };
+  return uploadIntentSchema.parse(await res.json());
 }
 
 export function uploadFile(
@@ -113,7 +122,7 @@ export async function getAttachmentStatus(
     { credentials: "same-origin", cache: "no-store" },
   );
   if (!statusResponse.ok) throw new Error("ATTACHMENT_STATUS_FAILED");
-  return (await statusResponse.json()) as AttachmentStatusResponse;
+  return attachmentStatusSchema.parse(await statusResponse.json());
 }
 
 async function waitUntilTransportReady(
