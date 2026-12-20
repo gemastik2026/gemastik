@@ -105,7 +105,7 @@ export async function apiServerRequest<T>(
   path: string,
   init: {
     method?: string | undefined;
-    body?: unknown | undefined;
+    body?: unknown;
     headers?: Record<string, string> | undefined;
     forwardCookies?: boolean | undefined;
   } = {},

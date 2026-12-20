@@ -44,7 +44,7 @@ export function TestToolDialog({
   active = true,
   onTest,
 }: {
-  tool: { id: string; name: string; inputSchema?: unknown | undefined };
+  tool: { id: string; name: string; inputSchema?: unknown };
   connectionId: string;
   active?: boolean | undefined;
   onTest: (input: TestToolInput) => Promise<ToolTestOutcome>;

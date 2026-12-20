@@ -344,9 +344,7 @@ export class AgentRuntimeService {
       [conversationId],
     );
     return rows
-      .filter(
-        (row) => !isAutomatedLegacyMessage((row as { metadata?: unknown | undefined }).metadata),
-      )
+      .filter((row) => !isAutomatedLegacyMessage((row as { metadata?: unknown }).metadata))
       .reverse()
       .map((row) => ({
         role: row.role,
@@ -1941,9 +1939,7 @@ export class AgentRuntimeService {
       return toolResult;
     } catch (error) {
       const code =
-        error instanceof Error && "code" in error
-          ? (error as { code?: unknown | undefined }).code
-          : undefined;
+        error instanceof Error && "code" in error ? (error as { code?: unknown }).code : undefined;
       if (code === "SCOPE_VIOLATION") {
         const toolResult: KnowledgeToolResult = {
           status: "forbidden",
@@ -2486,7 +2482,7 @@ export class AgentRuntimeService {
         });
         const record =
           raw && typeof raw === "object" && "structuredContent" in raw
-            ? ((raw as { structuredContent?: unknown | undefined }).structuredContent as Record<
+            ? ((raw as { structuredContent?: unknown }).structuredContent as Record<
                 string,
                 unknown
               >)

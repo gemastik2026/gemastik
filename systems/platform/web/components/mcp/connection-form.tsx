@@ -38,8 +38,8 @@ export function isFailedSave(value: unknown): value is { ok: false; message: str
     typeof value === "object" &&
     value !== null &&
     "ok" in value &&
-    (value as { ok?: unknown | undefined }).ok === false &&
-    typeof (value as { message?: unknown | undefined }).message === "string"
+    (value as { ok?: unknown }).ok === false &&
+    typeof (value as { message?: unknown }).message === "string"
   );
 }
 
