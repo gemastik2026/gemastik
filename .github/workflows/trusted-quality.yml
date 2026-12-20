@@ -14,7 +14,7 @@ on:
         required: true
         type: string
 concurrency:
-  group: trusted-${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.event.workflow_run.head_sha }}
+  group: trusted-${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.event.workflow_run.head_sha }}${{ startsWith(github.event.workflow_run.display_title, 'Metadata PR ') && '-metadata' || '' }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -26,6 +26,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'pull_request' &&
+      !startsWith(github.event.workflow_run.display_title, 'Metadata PR ') &&
       github.event.workflow_run.path == '.github/workflows/pr.yml'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
