@@ -1,7 +1,8 @@
 import "server-only";
 
 import sanitizeHtml from "sanitize-html";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { knowledgeDetailApiSchema, knowledgeIntakeResponseSchema } from "./api-schemas";
 import {
   DEFAULT_PAGE_SIZE,
   pageMeta,
@@ -9,13 +10,7 @@ import {
   type PageMeta,
 } from "@/lib/management/pagination";
 import { sourceIdSchema } from "./schema";
-import type {
-  KnowledgeIntakeListItem,
-  KnowledgeItemDetailView,
-  KnowledgeProcessingStatus,
-  KnowledgePublicationAction,
-  KnowledgeReviewStatus,
-} from "./types";
+import type { KnowledgeIntakeListItem, KnowledgeItemDetailView } from "./types";
 import type { KnowledgeAuthorizationContext } from "./context";
 
 const reviewableStatuses = new Set([
@@ -48,39 +43,6 @@ export class KnowledgeSourceNotFoundError extends Error {
   }
 }
 
-type KnowledgeDetailApiResponse = {
-  id: string;
-  title: string;
-  kind: KnowledgeItemDetailView["kind"];
-  status: KnowledgeProcessingStatus;
-  updatedAt: string;
-  mimeType: string | null;
-  byteSize: number | null;
-  sourceUrl: string | null;
-  isActive: boolean;
-  errorCode: string | null;
-  errorMessage: string | null;
-  editVersion: number;
-  latestRevisionId: string | null;
-  indexedRevisionId: string | null;
-  activeRevisionId: string | null;
-  publicationState: KnowledgeItemDetailView["publicationState"];
-  pendingAction: KnowledgePublicationAction | null;
-  indexedAt: string | null;
-  checksum: string | null;
-  indexedDocumentAvailable: boolean;
-  sourceJobId: string | null;
-  sourceResultId: string | null;
-  canonicalUrl: string | null;
-  finalUrl: string | null;
-  preview: { mediaType: "text/markdown" | "text/plain"; text: string };
-  availableAction: KnowledgePublicationAction | null;
-  publicationFailure: { code: string; summary: string } | null;
-  reviewAvailable: boolean;
-  reviewStatus: KnowledgeReviewStatus | null;
-  reviewError: { code: string; message: string } | null;
-};
-
 function knowledgeApiBasePath(context: KnowledgeAuthorizationContext): string {
   if (context.portal === "platform") return "/api/platform/knowledge";
   if (!context.contextInstitutionSlug) throw new KnowledgeSourceNotFoundError();
@@ -92,8 +54,9 @@ export async function getKnowledgeItemDetail(
   sourceId: string,
 ): Promise<KnowledgeItemDetailView> {
   if (!sourceIdSchema.safeParse(sourceId).success) throw new KnowledgeSourceNotFoundError();
-  const response = await apiServerRequest<KnowledgeDetailApiResponse>(
+  const response = await apiServerRequestData(
     `${knowledgeApiBasePath(context)}/${encodeURIComponent(sourceId)}`,
+    knowledgeDetailApiSchema,
   );
   if (response.status === 404) throw new KnowledgeSourceNotFoundError();
   if (!response.ok || !response.data) {
@@ -219,19 +182,10 @@ export async function getKnowledgeIntakeQueue(
     apiBasePath = `/api/workspaces/${encodeURIComponent(context.contextInstitutionSlug)}/knowledge`;
   }
 
-  const result = await apiServerRequest<{
-    items: Array<{
-      id: string;
-      title: string;
-      kind: KnowledgeIntakeListItem["kind"];
-      status: string;
-      updated_at: string;
-    }>;
-    page?: number | undefined;
-    pageSize?: number | undefined;
-    totalItems?: number | undefined;
-    totalPages?: number | undefined;
-  }>(`${apiBasePath}/intake?${params.toString()}`);
+  const result = await apiServerRequestData(
+    `${apiBasePath}/intake?${params.toString()}`,
+    knowledgeIntakeResponseSchema,
+  );
   if (!result.ok || !result.data) {
     throw new Error("Antrean intake tidak dapat dimuat.");
   }

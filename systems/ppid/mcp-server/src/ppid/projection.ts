@@ -1,5 +1,9 @@
 import type { LookupOutput, SafeStatus } from "./client.js";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 const FORBIDDEN_FIELDS = new Set([
   "nik",
   "alamat",
@@ -20,8 +24,8 @@ export function assertSafeOutput(obj: unknown, path = "$"): void {
     }
     return;
   }
-  if (typeof obj === "object") {
-    const record = obj as Record<string, unknown>;
+  if (isRecord(obj)) {
+    const record = obj;
     for (const key of Object.keys(record)) {
       if (FORBIDDEN_FIELDS.has(key)) {
         throw new Error(`SAFETY: forbidden field '${key}' at ${path}`);

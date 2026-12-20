@@ -27,7 +27,8 @@ export function resourceCacheTags(input: {
     tags.push(`${input.domain}:institution:${input.institutionId}`);
   }
   if (input.resourceId) {
-    const ownerTag = tags[tags.length - 1];
+    const ownerTag = tags.at(-1);
+    if (!ownerTag) throw new Error("RESOURCE_TAG_MISSING");
     tags.push(`${ownerTag}:resource:${input.resourceId}`);
   }
   return tags;

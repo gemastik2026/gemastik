@@ -22,7 +22,7 @@ import {
   type FormDefinition,
   type FormFieldDefinition,
 } from "./form-contract";
-import { arrayOf, recordOf } from "../../common/value";
+import { arrayOf, isArray, recordOf } from "../../common/value";
 
 type DraftRow = {
   id: string;
@@ -196,11 +196,11 @@ export function validateFormChange(
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  return Boolean(value) && typeof value === "object" && !isArray(value);
 }
 
 export function redactSecrets(value: unknown, secretPaths: Set<string>, prefix = ""): unknown {
-  if (Array.isArray(value)) {
+  if (isArray(value)) {
     return value.map((entry) => redactSecrets(entry, secretPaths, prefix));
   }
   if (!isRecord(value)) return value;
@@ -218,7 +218,7 @@ const DRAFT_TTL_SECONDS = 60 * 60 * 6;
 function stableStringify(value: unknown): string {
   if (value === null || value === undefined) return "null";
   if (typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   const record = recordOf(value);
   return `{${Object.keys(record)
     .sort()
@@ -1427,11 +1427,11 @@ function extractValidation(raw: Record<string, unknown>): {
     envelope["success"] === true &&
     envelope["data"] &&
     typeof envelope["data"] === "object" &&
-    !Array.isArray(envelope["data"])
+    !isArray(envelope["data"])
       ? recordOf(envelope["data"])
       : envelope;
   const strings = (value: unknown) =>
-    Array.isArray(value)
+    isArray(value)
       ? arrayOf(value).filter((entry): entry is string => typeof entry === "string")
       : [];
   return {

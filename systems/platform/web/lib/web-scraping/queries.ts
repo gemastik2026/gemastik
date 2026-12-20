@@ -4,7 +4,9 @@ import { z } from "zod";
 import { nullableTextOf, numberOf, recordOf, textOf } from "@/lib/validation";
 import { readSearchParam, type SearchParamValue } from "@/lib/management/query";
 import { DEFAULT_PAGE_SIZE, pageMeta, parsePageParam } from "@/lib/management/pagination";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { institutionOwnerSchema } from "@/lib/api/schemas";
+import { scrapeJobDetailViewSchema } from "./job-schemas";
 import {
   isTrustedKnowledgeAuthorizationContext,
   type KnowledgeAuthorizationContext,
@@ -70,12 +72,47 @@ type ScrapeJobApiRow = {
   institution_status: "active" | "inactive" | null;
 };
 
-type InstitutionOwnerRow = {
-  id: string;
-  slug: string;
-  name: string;
-  status: "active" | "inactive";
-};
+const scrapeJobApiRowSchema: z.ZodType<ScrapeJobApiRow> = z.object({
+  id: z.string(),
+  knowledge_space_id: z.string(),
+  operation: z.enum(validScrapeJobOperations),
+  source_url: z.string(),
+  state: z.enum(validScrapeJobStates),
+  attempt_count: z.number(),
+  counts: z.unknown(),
+  last_error_code: z.string().nullable(),
+  last_error_summary: z.string().nullable(),
+  options_purged_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  owner_scope: z.enum(["platform", "institution"]),
+  institution_id: z.string().nullable(),
+  institution_slug: z.string().nullable(),
+  institution_name: z.string().nullable(),
+  institution_status: z.enum(["active", "inactive"]).nullable(),
+});
+const scrapeJobNumberedCollectionSchema = z.object({
+  items: z.array(scrapeJobApiRowSchema),
+  page: z.number().optional(),
+  pageSize: z.number().optional(),
+  totalItems: z.number().optional(),
+  totalPages: z.number().optional(),
+});
+const scrapeJobCursorCollectionSchema = z.object({ items: z.array(scrapeJobApiRowSchema) });
+const scrapeJobStateCountsSchema: z.ZodType<Record<ScrapeJobState, number>> = z.object({
+  queued: z.number().default(0),
+  scraping: z.number().default(0),
+  needs_review: z.number().default(0),
+  failed: z.number().default(0),
+  cancelled: z.number().default(0),
+  retrying: z.number().default(0),
+  indexing: z.number().default(0),
+  purging: z.number().default(0),
+  completed: z.number().default(0),
+});
+const scrapeJobOwnerOptionsSchema = z.object({
+  institutions: z.array(institutionOwnerSchema),
+});
 
 function scrapeApiBasePath(context: KnowledgeAuthorizationContext): string {
   if (context.portal === "platform") return "/api/platform/scrape-jobs";
@@ -250,13 +287,10 @@ export async function getScrapeJobCollection(input: {
     numberedParams.set("mode", "numbered");
     numberedParams.set("page", String(input.query.page ?? 1));
     numberedParams.set("pageSize", String(pageSize));
-    const result = await apiServerRequest<{
-      items: ScrapeJobApiRow[];
-      page?: number | undefined;
-      pageSize?: number | undefined;
-      totalItems?: number | undefined;
-      totalPages?: number | undefined;
-    }>(`${scrapeApiBasePath(input.context)}/collection?${numberedParams.toString()}`);
+    const result = await apiServerRequestData(
+      `${scrapeApiBasePath(input.context)}/collection?${numberedParams.toString()}`,
+      scrapeJobNumberedCollectionSchema,
+    );
     if (!result.ok || !result.data) {
       throw new Error("Daftar pekerjaan tidak dapat dimuat.");
     }
@@ -276,8 +310,9 @@ export async function getScrapeJobCollection(input: {
 
   if (input.query.cursor) params.set("cursor", input.query.cursor);
   params.set("limit", String(limit + 1));
-  const result = await apiServerRequest<{ items: ScrapeJobApiRow[] }>(
+  const result = await apiServerRequestData(
     `${scrapeApiBasePath(input.context)}/collection?${params.toString()}`,
+    scrapeJobCursorCollectionSchema,
   );
   if (!result.ok || !result.data) {
     throw new Error("Daftar pekerjaan tidak dapat dimuat.");
@@ -306,8 +341,9 @@ export async function getScrapeJobStateCounts(
   const params = new URLSearchParams();
   const owner = ownerQueryValue(effectiveScrapeOwnerFilter(context, ownerFilter));
   if (owner) params.set("owner", owner);
-  const result = await apiServerRequest<{ counts: Record<ScrapeJobState, number> }>(
+  const result = await apiServerRequestData(
     `${scrapeApiBasePath(context)}/status-counts?${params.toString()}`,
+    z.object({ counts: scrapeJobStateCountsSchema }),
   );
   if (!result.ok || !result.data) {
     throw new Error("Jumlah pekerjaan tidak dapat dimuat.");
@@ -328,8 +364,9 @@ export async function getScrapeJobDetail(input: {
     attemptsPage: String(input.query.attemptsPage ?? 1),
     pageSize: String(DEFAULT_PAGE_SIZE),
   });
-  const result = await apiServerRequest<ScrapeJobDetailView>(
+  const result = await apiServerRequestData(
     `${scrapeApiBasePath(input.context)}/${encodeURIComponent(jobId)}?${params.toString()}`,
+    scrapeJobDetailViewSchema,
   );
   if (result.status === 404) return null;
   if (!result.ok || !result.data) {
@@ -343,8 +380,9 @@ export async function getScrapeJobOwnerFilterOptions(
 ): Promise<ResourceOwnerSummary[]> {
   assertTrustedContext(context);
   if (context.management.kind !== "platform_admin") return [];
-  const result = await apiServerRequest<{ institutions: InstitutionOwnerRow[] }>(
+  const result = await apiServerRequestData(
     "/api/platform/institutions",
+    scrapeJobOwnerOptionsSchema,
   );
   if (!result.ok || !result.data) {
     throw new Error("Daftar pemilik pekerjaan tidak dapat dimuat.");

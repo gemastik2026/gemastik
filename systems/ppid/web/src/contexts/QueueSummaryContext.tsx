@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, AUTH_UNAUTHORIZED_EVENT } from "@/lib/api";
+import { dashboardStatsSchema } from "@/lib/schemas";
 import type { DashboardStats } from "@/types/api";
 import {
   QueueSummaryContext,
@@ -17,8 +18,9 @@ export function QueueSummaryProvider({ children }: { children: React.ReactNode }
     const controller = new AbortController();
     const key = refreshKey;
 
-    apiFetch<DashboardStats>("/api/admin/dashboard/summary", { signal: controller.signal })
-      .then((next) => {
+    apiFetch("/api/admin/dashboard/summary", { signal: controller.signal })
+      .then((value) => {
+        const next = dashboardStatsSchema.parse(value);
         if (controller.signal.aborted) return;
         setSummary(next);
         setError(null);

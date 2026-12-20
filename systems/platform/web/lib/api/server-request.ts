@@ -101,25 +101,28 @@ export async function apiServerFetch(
   });
 }
 
-export async function apiServerRequest<T>(
+export type ApiServerRequestInit = {
+  method?: string | undefined;
+  body?: unknown;
+  headers?: Record<string, string> | undefined;
+  forwardCookies?: boolean | undefined;
+};
+
+export async function apiServerRequest(
   path: string,
-  init: {
-    method?: string | undefined;
-    body?: unknown;
-    headers?: Record<string, string> | undefined;
-    forwardCookies?: boolean | undefined;
-  } = {},
-): Promise<ApiResponse<T>> {
+  init: ApiServerRequestInit = {},
+): Promise<ApiResponse<unknown>> {
   const store = await cookies();
   const cookieHeader = store
     .getAll()
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
-  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const formData =
+    typeof FormData !== "undefined" && init.body instanceof FormData ? init.body : null;
   const headers: Record<string, string> = {
     accept: "application/json",
     origin: process.env["APP_URL"] ?? "http://localhost:3000",
-    ...(init.body === undefined || isFormData ? {} : { "content-type": "application/json" }),
+    ...(init.body === undefined || formData ? {} : { "content-type": "application/json" }),
     ...(init.forwardCookies === false || !cookieHeader ? {} : { cookie: cookieHeader }),
     ...requiredValue_(init.headers),
   };
@@ -129,12 +132,7 @@ export async function apiServerRequest<T>(
     response = await fetch(`${apiInternalUrl()}${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers,
-      body:
-        init.body === undefined || isFormData
-          ? isFormData
-            ? (init.body as BodyInit)
-            : null
-          : JSON.stringify(init.body),
+      body: formData ?? (init.body === undefined ? null : JSON.stringify(init.body)),
       cache: "no-store",
     });
   } catch {
@@ -159,7 +157,7 @@ export async function apiServerRequest<T>(
   return {
     status: response.status,
     ok: response.ok,
-    data: (data as T | null) ?? null,
+    data: data ?? null,
     error,
   };
 }

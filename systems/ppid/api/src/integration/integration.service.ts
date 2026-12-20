@@ -6,6 +6,7 @@ import { utcNow } from "../common/date-ticket";
 import { PpidHttpError } from "../common/errors";
 import type { ObjectionDraftDto } from "../common/dto";
 import { toPublicStatusRead } from "../common/serializers";
+import { recordOf } from "../common/value";
 import type { ValidationResult } from "../common/serializers";
 import { InformationRequestDraftDto } from "../common/dto";
 import type { ValidatedUpload } from "../uploads/upload-policies";
@@ -93,7 +94,7 @@ function attachmentRecord(upload: ValidatedUpload | null): Record<string, string
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
+    const record = recordOf(value);
     return `{${Object.keys(record)
       .sort()
       .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
@@ -325,9 +326,10 @@ export class IntegrationService {
       };
     }
 
+    if (!nik) throw new PpidHttpError(422, "Provide exactly one of ticket_number or nik");
     const page = payload.page ?? 1;
     const pageSize = payload.page_size ?? 5;
-    const total = await this.requests.countByNik(nik as string);
+    const total = await this.requests.countByNik(nik);
     const items = (await this.requests.lookup({ nik }, page, pageSize)).map((item) =>
       this.projectInformationStatus(item),
     );
@@ -362,13 +364,21 @@ export class IntegrationService {
       year: payload.year ?? undefined,
     });
     return {
-      items: result.items.map((item) => ({
-        ticket_number: item.ticket_number,
-        rincian_informasi: item.rincian_informasi,
-        status: item.status as "approved" | "rejected",
-        created_at: item.created_at,
-        processed_at: item.processed_at as Date,
-      })),
+      items: result.items.map((item) => {
+        if (
+          (item.status !== "approved" && item.status !== "rejected") ||
+          item.processed_at === null
+        ) {
+          throw new PpidHttpError(500, "Data arsip publik tidak valid");
+        }
+        return {
+          ticket_number: item.ticket_number,
+          rincian_informasi: item.rincian_informasi,
+          status: item.status,
+          created_at: item.created_at,
+          processed_at: item.processed_at,
+        };
+      }),
       total: result.total,
       page: result.page,
       page_size: result.page_size,

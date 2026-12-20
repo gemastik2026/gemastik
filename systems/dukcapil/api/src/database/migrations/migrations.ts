@@ -1,4 +1,5 @@
 import type { MigrationInterface, QueryRunner } from "typeorm";
+import { z } from "zod";
 
 const FINAL_APPLICATION_COLUMNS = `
   "id" varchar(36) PRIMARY KEY NOT NULL,
@@ -32,18 +33,33 @@ const FINAL_ADMIN_COLUMNS = `
   "updated_at" datetime NOT NULL
 `;
 
+const tableRowSchema = z.object({ name: z.string() });
+const columnSchema = z.object({
+  name: z.string(),
+  type: z.string(),
+  not_null: z.number(),
+  dflt_value: z.string().nullable(),
+});
+
 async function tableExists(queryRunner: QueryRunner, table: string): Promise<boolean> {
-  const rows = (await queryRunner.query(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-    [table],
-  )) as Array<{ name: string }>;
+  const rows = z
+    .array(tableRowSchema)
+    .parse(
+      await queryRunner.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [
+        table,
+      ]),
+    );
   return rows.length > 0;
 }
 
 async function columns(queryRunner: QueryRunner, table: string) {
-  return (await queryRunner.query(
-    `SELECT name, type, "notnull" AS not_null, dflt_value FROM pragma_table_info('${table}')`,
-  )) as Array<{ name: string; type: string; not_null: number; dflt_value: string | null }>;
+  return z
+    .array(columnSchema)
+    .parse(
+      await queryRunner.query(
+        `SELECT name, type, "notnull" AS not_null, dflt_value FROM pragma_table_info('${table}')`,
+      ),
+    );
 }
 
 async function hasColumn(

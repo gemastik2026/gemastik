@@ -551,7 +551,7 @@ export class SkillsService {
     if (!skillFile) {
       return { status: "validation", message: "Paket wajib memiliki SKILL.md." };
     }
-    let projection;
+    let projection: ReturnType<typeof projectSkillMarkdown>;
     try {
       projection =
         input.source === "import" || input.source === "migration"

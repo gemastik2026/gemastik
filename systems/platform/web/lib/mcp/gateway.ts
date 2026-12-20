@@ -7,7 +7,7 @@ import { decryptCredential, credentialKeyFromEnv } from "./crypto";
 import { mcpEndpointOptions, prepareMcpEndpoint } from "./endpoint-policy";
 import { validateToolSchema } from "./policy";
 import { sanitizeTrace } from "./sanitize";
-import { arrayOf, isRecord, optionalRecordOf, recordOf } from "@/lib/validation";
+import { arrayOf, isArray, isRecord, optionalRecordOf, recordOf } from "@/lib/validation";
 import type { McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth } from "./types";
 
 const HEALTH_TIMEOUT_MS = 10_000;
@@ -17,9 +17,10 @@ const MCP_INVALID_PARAMS = -32_602;
 const VALIDATION_FEEDBACK_MAX = 500;
 
 function normalizeAttachmentRequirements(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value)) {
     return undefined;
   }
+  const record = value;
   const output: Record<
     string,
     {
@@ -28,16 +29,11 @@ function normalizeAttachmentRequirements(value: unknown) {
       maxBytes: number;
     }
   > = {};
-  for (const [fieldKey, raw] of Object.entries(value).slice(0, 10)) {
-    if (
-      !/^[a-z][a-z0-9_]{0,63}$/.test(fieldKey) ||
-      !raw ||
-      typeof raw !== "object" ||
-      Array.isArray(raw)
-    )
+  for (const [fieldKey, raw] of Object.entries(record).slice(0, 10)) {
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(fieldKey) || !raw || typeof raw !== "object" || isArray(raw))
       continue;
     const item = recordOf(raw);
-    const format = Array.isArray(item["format"])
+    const format = isArray(item["format"])
       ? [
           ...new Set(
             item["format"]
@@ -107,13 +103,11 @@ function boundedValidationFeedback(value: unknown): string | undefined {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? recordOf(value)
-    : null;
+  return value !== null && typeof value === "object" && !isArray(value) ? recordOf(value) : null;
 }
 
 function stringList(value: unknown): string[] {
-  return Array.isArray(value)
+  return isArray(value)
     ? arrayOf(value)
         .filter((item): item is string => typeof item === "string")
         .slice(0, 20)
@@ -141,7 +135,7 @@ function validationFeedbackFromStructured(value: unknown): string | undefined {
 }
 
 function validationFeedbackFromToolResult(result: unknown): string | undefined {
-  if (!isRecord(result) || !Array.isArray(result["content"])) return undefined;
+  if (!isRecord(result) || !isArray(result["content"])) return undefined;
   const structured = validationFeedbackFromStructured(result["structuredContent"]);
   if (structured) return structured;
   const text = arrayOf(result["content"])
@@ -240,7 +234,7 @@ export async function checkMcpConnection(connection: McpConnectionSecret): Promi
 }
 
 export async function discoverTools(connection: McpConnectionSecret): Promise<McpDiscoveredTool[]> {
-  let response;
+  let response: Awaited<ReturnType<Client["listTools"]>>;
   try {
     response = await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) =>
       client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }),

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { apiFetch, formatDate } from "@/lib/api";
+import { applicationPageSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ApplicationSummary, PaginatedResponse } from "@/types/api";
 
@@ -203,10 +204,11 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
       params.set("search", search);
     }
 
-    apiFetch<PaginatedResponse<ApplicationSummary>>(`/api/admin/permohonan?${params.toString()}`, {
+    apiFetch(`/api/admin/permohonan?${params.toString()}`, {
       signal: controller.signal,
     })
-      .then((next) => {
+      .then((value) => {
+        const next = applicationPageSchema.parse(value);
         setData(next);
         setError(null);
       })

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { apiFetch, formatDate } from "@/lib/api";
+import { objectionPageSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionSummary, PaginatedResponse } from "@/types/api";
 
@@ -214,10 +215,11 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
       params.set("search", search);
     }
 
-    apiFetch<PaginatedResponse<ObjectionSummary>>(`/api/admin/keberatan?${params.toString()}`, {
+    apiFetch(`/api/admin/keberatan?${params.toString()}`, {
       signal: controller.signal,
     })
-      .then((next) => {
+      .then((value) => {
+        const next = objectionPageSchema.parse(value);
         setData(next);
         setError(null);
       })

@@ -48,6 +48,10 @@ export type DashboardPerformanceResult = {
 
 const PERFORMANCE_DAYS = [7, 30, 90] as const;
 
+function isPerformanceDays(days: number): days is (typeof PERFORMANCE_DAYS)[number] {
+  return PERFORMANCE_DAYS.some((value) => value === days);
+}
+
 function performanceStart(reference: Date, days: number): Date {
   const shifted = new Date(reference.getTime() + JAKARTA_OFFSET_MS);
   const todayUtc = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
@@ -194,7 +198,7 @@ export class ReportingService {
   }
 
   async dashboardPerformance(days: number): Promise<DashboardPerformanceResult> {
-    if (!PERFORMANCE_DAYS.includes(days as (typeof PERFORMANCE_DAYS)[number])) {
+    if (!isPerformanceDays(days)) {
       throw new PpidHttpError(422, "Periode kinerja tidak valid");
     }
 

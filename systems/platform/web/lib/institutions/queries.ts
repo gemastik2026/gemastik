@@ -1,6 +1,8 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { institutionApiRowSchema, paginationFields } from "@/lib/api/schemas";
 import {
   DEFAULT_PAGE_SIZE,
   pageMeta,
@@ -46,14 +48,11 @@ type InstitutionApiRow = {
   logo_path?: string | null | undefined;
 };
 
-type InstitutionApiResponse = {
-  institutions?: InstitutionApiRow[] | undefined;
-  items?: InstitutionApiRow[] | undefined;
-  page?: number | undefined;
-  pageSize?: number | undefined;
-  totalItems?: number | undefined;
-  totalPages?: number | undefined;
-};
+const institutionResponseSchema = z.object({
+  institutions: z.array(institutionApiRowSchema).optional(),
+  items: z.array(institutionApiRowSchema).optional(),
+  ...paginationFields,
+});
 
 function encodeCursor(name: string, id: string): string {
   return Buffer.from(`${name}\x00${id}`).toString("base64url");
@@ -89,8 +88,9 @@ export async function queryInstitutions(
   if (query.search) params.set("search", query.search);
   if (query.status) params.set("status", query.status);
 
-  const result = await apiServerRequest<InstitutionApiResponse>(
+  const result = await apiServerRequestData(
     `/api/platform/institutions?${params.toString()}`,
+    institutionResponseSchema,
   );
   if (!result.ok || !result.data) throw new Error("Daftar instansi tidak dapat dimuat.");
 

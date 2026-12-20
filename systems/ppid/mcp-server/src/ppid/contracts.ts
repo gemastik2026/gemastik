@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import AjvModule from "ajv";
 import addFormats from "ajv-formats";
-import type { Ajv as AjvInstance } from "ajv";
+import type { Ajv as AjvInstance, AnySchema } from "ajv";
+import { z } from "zod";
 import { PpidError } from "./errors.js";
 
 export type PpidContractValidators = {
@@ -17,26 +18,46 @@ function createAjv(): AjvInstance {
   return ajv;
 }
 
+function isAjvSchema(value: unknown): value is AnySchema {
+  return (
+    typeof value === "boolean" ||
+    (typeof value === "object" && value !== null && !Array.isArray(value))
+  );
+}
+
+function requireSchema(value: unknown): AnySchema {
+  if (!isAjvSchema(value)) {
+    throw new PpidError("UPSTREAM_CONTRACT_INVALID", "Upstream contract schema is invalid", false);
+  }
+  return value;
+}
+
+const integrationContractSchema = z.object({
+  operations: z
+    .array(
+      z.object({
+        operationId: z.string(),
+        requestSchema: z.unknown(),
+        responseSchema: z.unknown(),
+      }),
+    )
+    .optional(),
+  $defs: z.record(z.string(), z.unknown()).optional(),
+});
+
 function registerDefs(ajv: AjvInstance, defs: Record<string, unknown> | undefined): void {
   if (!defs) return;
   for (const [key, schema] of Object.entries(defs)) {
-    ajv.addSchema(schema as object, `#/$defs/${key}`);
+    ajv.addSchema(requireSchema(schema), `#/$defs/${key}`);
   }
 }
 
 export function createContractValidators(options: {
   integrationContractPath: string;
 }): PpidContractValidators {
-  const integrationRaw = JSON.parse(fs.readFileSync(options.integrationContractPath, "utf8")) as {
-    operations?:
-      | Array<{
-          operationId: string;
-          requestSchema: Record<string, unknown>;
-          responseSchema: Record<string, unknown>;
-        }>
-      | undefined;
-    $defs?: Record<string, unknown> | undefined;
-  };
+  const integrationRaw = integrationContractSchema.parse(
+    JSON.parse(fs.readFileSync(options.integrationContractPath, "utf8")),
+  );
 
   const integrationAjv = createAjv();
   registerDefs(integrationAjv, integrationRaw.$defs);
@@ -44,8 +65,11 @@ export function createContractValidators(options: {
   const requestValidators = new Map<string, ReturnType<(typeof integrationAjv)["compile"]>>();
   const responseValidators = new Map<string, ReturnType<(typeof integrationAjv)["compile"]>>();
   for (const op of integrationRaw.operations ?? []) {
-    requestValidators.set(op.operationId, integrationAjv.compile(op.requestSchema as object));
-    responseValidators.set(op.operationId, integrationAjv.compile(op.responseSchema as object));
+    requestValidators.set(op.operationId, integrationAjv.compile(requireSchema(op.requestSchema)));
+    responseValidators.set(
+      op.operationId,
+      integrationAjv.compile(requireSchema(op.responseSchema)),
+    );
   }
 
   function assert(

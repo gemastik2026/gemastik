@@ -18,7 +18,7 @@ export default async function KnowledgeDetailPage({
   if (!UUID_PATTERN.test(sourceId)) notFound();
   const authorized = await requireInstitutionAdmin(institutionSlug);
   const context = createWorkspaceKnowledgeContext(authorized, institutionSlug);
-  let item;
+  let item: Awaited<ReturnType<typeof getKnowledgeItemDetail>>;
   try {
     item = await getKnowledgeItemDetail(context, sourceId);
   } catch (error) {

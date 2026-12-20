@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { InstitutionMcpError } from "./errors";
 import type {
   InstitutionClient,
@@ -8,6 +9,43 @@ import type {
   InstitutionValidation,
 } from "./server";
 const MAX_BODY_BYTES = 24 * 1024 * 1024;
+const submissionSchema = z.object({
+  status: z.enum(["submitted", "duplicate", "unknown"]),
+  ticket_number: z.string(),
+});
+const validationSchema = z.object({
+  valid: z.boolean(),
+  missing_fields: z.array(z.string()),
+  missing_documents: z.array(z.string()),
+  issues: z.array(z.string()),
+});
+const statusSchema = z
+  .object({
+    ticket_number: z.string(),
+    service_code: z.string(),
+    status: z.string(),
+    applicant: z.string().optional(),
+    submitted_at: z.string().optional(),
+    updated_at: z.string().optional(),
+    events: z.array(z.unknown()).optional(),
+  })
+  .loose();
+const statusPageSchema = z.object({
+  items: z.array(statusSchema),
+  page: z.number(),
+  page_size: z.number(),
+  total_items: z.number(),
+  total_pages: z.number(),
+});
+const reconcileSchema = z.object({
+  found: z.boolean(),
+  status: z.string(),
+  ticket_number: z.string().nullable(),
+});
+const healthSchema = z.object({ status: z.string() });
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 export class InstitutionApiClient implements InstitutionClient {
   readonly #baseUrl: string;
   readonly #token: string;
@@ -25,14 +63,17 @@ export class InstitutionApiClient implements InstitutionClient {
       ...requiredValue(extra),
     };
   }
-  async #request<T>(options: {
-    method: "GET" | "POST";
-    path: string;
-    body?: unknown;
-    idempotencyKey?: string | undefined;
-    signal: AbortSignal;
-    mutation?: boolean | undefined;
-  }): Promise<T> {
+  async #request<T>(
+    parse: (value: unknown) => T,
+    options: {
+      method: "GET" | "POST";
+      path: string;
+      body?: unknown;
+      idempotencyKey?: string | undefined;
+      signal: AbortSignal;
+      mutation?: boolean | undefined;
+    },
+  ): Promise<T> {
     const body = options.body === undefined ? undefined : JSON.stringify(options.body);
     if (body && Buffer.byteLength(body) > MAX_BODY_BYTES)
       throw new InstitutionMcpError("INVALID_INPUT", "Request input is invalid", false);
@@ -65,7 +106,7 @@ export class InstitutionApiClient implements InstitutionClient {
         );
       }
       if (!response.ok) throw this.#map(response.status, data);
-      return data as T;
+      return parse(data);
     } catch (error) {
       if (error instanceof InstitutionMcpError) throw error;
       if (
@@ -92,10 +133,7 @@ export class InstitutionApiClient implements InstitutionClient {
     }
   }
   #map(status: number, data: unknown) {
-    const detail =
-      data && typeof data === "object" && "detail" in data
-        ? (data as { detail?: unknown }).detail
-        : undefined;
+    const detail = isRecord(data) ? data["detail"] : undefined;
     if (status === 401)
       return new InstitutionMcpError(
         "AUTHENTICATION_FAILED",
@@ -130,22 +168,28 @@ export class InstitutionApiClient implements InstitutionClient {
     );
   }
   ready(signal: AbortSignal) {
-    return this.#request<{ status: string }>({ method: "GET", path: "/api/health", signal }).then(
-      (data) => data.status === "ok",
-    );
+    return this.#request((value) => healthSchema.parse(value).status === "ok", {
+      method: "GET",
+      path: "/api/health",
+      signal,
+    });
   }
   listServices(signal: AbortSignal) {
-    return this.#request<unknown[]>({ method: "GET", path: "/integration/v1/services", signal });
+    return this.#request((value) => z.array(z.unknown()).parse(value), {
+      method: "GET",
+      path: "/integration/v1/services",
+      signal,
+    });
   }
   getRequirements(code: string, signal: AbortSignal) {
-    return this.#request<unknown>({
+    return this.#request((value) => z.unknown().parse(value), {
       method: "GET",
       path: `/integration/v1/services/${encodeURIComponent(code)}/requirements`,
       signal,
     });
   }
   validate(code: string, draft: InstitutionDraft, signal: AbortSignal) {
-    return this.#request<InstitutionValidation>({
+    return this.#request((value): InstitutionValidation => validationSchema.parse(value), {
       method: "POST",
       path: `/integration/v1/${encodeURIComponent(code)}/validate`,
       body: draft,
@@ -153,7 +197,7 @@ export class InstitutionApiClient implements InstitutionClient {
     });
   }
   submit(code: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal) {
-    return this.#request<InstitutionSubmission>({
+    return this.#request((value): InstitutionSubmission => submissionSchema.parse(value), {
       method: "POST",
       path: `/integration/v1/${encodeURIComponent(code)}`,
       body: draft,
@@ -163,7 +207,7 @@ export class InstitutionApiClient implements InstitutionClient {
     });
   }
   status(input: InstitutionStatusInput, signal: AbortSignal) {
-    return this.#request<InstitutionStatusPage>({
+    return this.#request((value): InstitutionStatusPage => statusPageSchema.parse(value), {
       method: "POST",
       path: "/integration/v1/status",
       body: input,
@@ -172,12 +216,16 @@ export class InstitutionApiClient implements InstitutionClient {
   }
 
   reconcile(serviceCode: string, idempotencyKey: string, signal: AbortSignal) {
-    return this.#request<{ found: boolean; status: string; ticket_number: string | null }>({
-      method: "POST",
-      path: `/integration/v1/${encodeURIComponent(serviceCode)}/reconcile`,
-      body: { idempotency_key: idempotencyKey },
-      signal,
-    });
+    return this.#request(
+      (value): { found: boolean; status: string; ticket_number: string | null } =>
+        reconcileSchema.parse(value),
+      {
+        method: "POST",
+        path: `/integration/v1/${encodeURIComponent(serviceCode)}/reconcile`,
+        body: { idempotency_key: idempotencyKey },
+        signal,
+      },
+    );
   }
 }
 

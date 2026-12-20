@@ -12,7 +12,7 @@ export default async function WorkspaceSummaryPage({
 }) {
   const { institutionSlug } = await params;
   const { membership } = await requireInstitutionAdmin(institutionSlug);
-  let view;
+  let view: Awaited<ReturnType<typeof getWorkspaceOverview>>;
   try {
     view = await getWorkspaceOverview({
       institutionId: membership.institutionId,

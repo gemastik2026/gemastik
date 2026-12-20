@@ -5,7 +5,15 @@ import { getMcpConnectionPage, mcpApiPath } from "./queries";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import { resourceScopeFromOwner } from "@/lib/resources/scope";
 import type { ResourceScope } from "@/lib/resources/scope";
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { apiServerRequest, type ApiServerRequestInit } from "@/lib/api/server-request";
+import {
+  mcpCallResultSchema,
+  mcpConnectionDetailSchema,
+  mcpConnectionSchema,
+  resourceOwnerSummarySchema,
+} from "./api-schemas";
 import { DEFAULT_PAGE_SIZE, parsePageParam } from "@/lib/management/pagination";
 
 const errorMap: Record<string, string> = {
@@ -45,8 +53,12 @@ function connectionPath(ctx: McpAdminContext, connectionId?: string) {
   return connectionId ? `${path}/${encodeURIComponent(connectionId)}` : path;
 }
 
-async function request<T>(path: string, init: Parameters<typeof apiServerRequest<T>>[1]) {
-  const response = await apiServerRequest<T>(path, init);
+async function request<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  init?: ApiServerRequestInit,
+): Promise<T> {
+  const response = await apiServerRequestData(path, schema, init);
   if (!response.ok || !response.data) {
     const code = response.error ?? "REQUEST_FAILED";
     throw new Error(errorMap[code] ?? code);
@@ -54,13 +66,33 @@ async function request<T>(path: string, init: Parameters<typeof apiServerRequest
   return response.data;
 }
 
-type ApiHealth = {
-  status: McpHealth["status"];
-  checkedAt: string;
-  toolCount?: number | undefined;
-  latencyMs?: number | undefined;
-  code?: string | undefined;
-};
+async function requestVoid(path: string, init?: ApiServerRequestInit): Promise<void> {
+  const response =
+    init === undefined ? await apiServerRequest(path) : await apiServerRequest(path, init);
+  if (!response.ok) {
+    const code = response.error ?? "REQUEST_FAILED";
+    throw new Error(errorMap[code] ?? code);
+  }
+}
+
+const apiHealthSchema = z
+  .object({
+    status: z.enum(["healthy", "unhealthy"]),
+    checkedAt: z.string(),
+    toolCount: z.number().optional(),
+    latencyMs: z.number().optional(),
+    code: z.string().optional(),
+  })
+  .loose();
+const saveConnectionResultSchema = z.object({
+  id: z.string(),
+  owner: resourceOwnerSummarySchema,
+});
+const discoverConnectionToolsSchema = z.object({
+  revision: z.number(),
+  tools: z.array(z.unknown()),
+});
+const publicationResultSchema = z.object({ connection: mcpConnectionSchema });
 
 async function revalidateMcpConnection(
   ctx: McpAdminContext,
@@ -97,8 +129,9 @@ export async function getDetail(
     page: String(parsePageParam(options.page ?? 1)),
     pageSize: String(options.pageSize ?? DEFAULT_PAGE_SIZE),
   });
-  const response = await apiServerRequest<McpConnectionDetail>(
+  const response = await apiServerRequestData(
     `${connectionPath({ management }, connectionId)}?${params.toString()}`,
+    mcpConnectionDetailSchema,
   );
   if (response.status === 404) return null;
   if (!response.ok || !response.data) throw new Error("Detail koneksi MCP tidak dapat dimuat.");
@@ -118,20 +151,17 @@ export async function saveConnection(
   },
 ): Promise<{ id: string }> {
   const { id, targetScope = ctx.targetScope, ...connection } = input;
-  const result = await request<{ id: string; owner: McpConnectionDetail["connection"]["owner"] }>(
-    connectionPath(ctx, id),
-    {
-      method: id ? "PATCH" : "POST",
-      body: {
-        ...connection,
-        ...(!id && ctx.management.kind === "platform_admin"
-          ? targetScope?.kind === "institution"
-            ? { institutionId: targetScope.institutionId }
-            : { ownerScope: "platform" }
-          : {}),
-      },
+  const result = await request(connectionPath(ctx, id), saveConnectionResultSchema, {
+    method: id ? "PATCH" : "POST",
+    body: {
+      ...connection,
+      ...(!id && ctx.management.kind === "platform_admin"
+        ? targetScope?.kind === "institution"
+          ? { institutionId: targetScope.institutionId }
+          : { ownerScope: "platform" }
+        : {}),
     },
-  );
+  });
   await revalidateMcpConnection(ctx, result.id, result.owner);
   return { id: result.id };
 }
@@ -140,8 +170,9 @@ export async function checkConnection(
   ctx: McpAdminContext,
   connectionId: string,
 ): Promise<McpHealth> {
-  const { status, checkedAt, ...metadata } = await request<ApiHealth>(
+  const { status, checkedAt, ...metadata } = await request(
     `${connectionPath(ctx, connectionId)}/test`,
+    apiHealthSchema,
     { method: "POST" },
   );
   await revalidateMcpConnection(ctx, connectionId);
@@ -152,8 +183,9 @@ export async function discoverConnectionTools(
   ctx: McpAdminContext,
   connectionId: string,
 ): Promise<{ revision: number; toolCount: number }> {
-  const result = await request<{ revision: number; tools: unknown[] }>(
+  const result = await request(
     `${connectionPath(ctx, connectionId)}/discover`,
+    discoverConnectionToolsSchema,
     { method: "POST" },
   );
   await revalidateMcpConnection(ctx, connectionId);
@@ -164,7 +196,7 @@ export async function setToolActive(
   ctx: McpAdminContext,
   input: { connectionId: string; toolId: string; active: boolean },
 ): Promise<void> {
-  await request(
+  await requestVoid(
     `${connectionPath(ctx, input.connectionId)}/tools/${encodeURIComponent(input.toolId)}/active`,
     { body: { isActive: input.active } },
   );
@@ -180,20 +212,22 @@ export async function setPublication(
     expectedPublishedRevision?: number | undefined;
   },
 ): Promise<{ isPublished: boolean; publishedRevision: number | null }> {
-  const result = await request<{
-    connection: McpConnectionDetail["connection"];
-  }>(`${connectionPath(ctx, input.connectionId)}/publication`, {
-    method: "PUT",
-    body: {
-      published: input.published,
-      ...(input.expectedDiscoveryRevision !== undefined
-        ? { expectedDiscoveryRevision: input.expectedDiscoveryRevision }
-        : {}),
-      ...(input.expectedPublishedRevision !== undefined
-        ? { expectedPublishedRevision: input.expectedPublishedRevision }
-        : {}),
+  const result = await request(
+    `${connectionPath(ctx, input.connectionId)}/publication`,
+    publicationResultSchema,
+    {
+      method: "PUT",
+      body: {
+        published: input.published,
+        ...(input.expectedDiscoveryRevision !== undefined
+          ? { expectedDiscoveryRevision: input.expectedDiscoveryRevision }
+          : {}),
+        ...(input.expectedPublishedRevision !== undefined
+          ? { expectedPublishedRevision: input.expectedPublishedRevision }
+          : {}),
+      },
     },
-  });
+  );
   await revalidateMcpConnection(ctx, input.connectionId, result.connection.owner);
   return {
     isPublished: result.connection.publication?.isPublished ?? false,
@@ -206,7 +240,7 @@ export async function deleteConnection(
   input: { connectionId: string },
 ): Promise<void> {
   const detail = await getDetail(ctx.management, input.connectionId);
-  await request(connectionPath(ctx, input.connectionId), { method: "DELETE" });
+  await requestVoid(connectionPath(ctx, input.connectionId), { method: "DELETE" });
   if (detail) await revalidateMcpConnection(ctx, input.connectionId, detail.connection.owner);
 }
 
@@ -221,6 +255,7 @@ export async function testTool(
 ): Promise<McpCallResult> {
   return request(
     `${connectionPath(ctx, input.connectionId)}/tools/${encodeURIComponent(input.toolId)}/test`,
+    mcpCallResultSchema,
     {
       body: { arguments: input.input },
       headers: input.idempotencyKey ? { "idempotency-key": input.idempotencyKey } : undefined,

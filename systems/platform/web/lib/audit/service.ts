@@ -1,6 +1,8 @@
 import "server-only";
 
-import { apiServerRequest } from "@/lib/api/server-request";
+import { z } from "zod";
+import { apiServerRequestData } from "@/lib/api/parsed-request";
+import { auditEventsResponseSchema, institutionRefSchema } from "@/lib/api/schemas";
 import { authorizePlatform, authorizeWorkspace } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -8,7 +10,6 @@ import {
   parseResourceOwnerFilter,
   type ResourceOwnerFilter,
 } from "@/lib/resources/management-context";
-import { z } from "zod";
 import { sanitizeAuditMetadata } from "./sanitize";
 import { isRecord } from "@/lib/validation";
 import {
@@ -188,16 +189,16 @@ type AuditApiEvent = {
   institution_id?: string | null | undefined;
   institution_name?: string | null | undefined;
   actor_id: string;
-  actor_name: string | null;
-  actor_email: string | null;
+  actor_name?: string | null | undefined;
+  actor_email?: string | null | undefined;
   action: string;
-  object_type: string | null;
-  object_id: string | null;
+  object_type?: string | null | undefined;
+  object_id?: string | null | undefined;
   target_type?: string | null | undefined;
   target_id?: string | null | undefined;
   result: string;
   created_at: string;
-  metadata: unknown;
+  metadata?: unknown;
 };
 
 function apiEventToAuditItem(event: AuditApiEvent, ownerLabel?: string): AuditListItem {
@@ -262,8 +263,9 @@ async function queryTenantAudit(
   filters: ParsedFilters & { institutionId: string; institutionSlug?: string | undefined },
 ) {
   if (!filters.institutionSlug) throw new Error("Audit tidak dapat dimuat.");
-  const result = await apiServerRequest<{ events: AuditApiEvent[] }>(
+  const result = await apiServerRequestData(
     `/api/workspaces/${filters.institutionSlug}/audit?limit=200`,
+    auditEventsResponseSchema,
   );
   if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
   return pageFromApiEvents(result.data.events, filters);
@@ -273,9 +275,10 @@ export const listTenantAuditEvents = createTenantAuditReader({ query: queryTenan
 
 export async function loadPlatformAuditOwnerOptions(): Promise<AuditOwnerOption[]> {
   try {
-    const result = await apiServerRequest<{
-      institutions: Array<{ id: string; name: string }>;
-    }>("/api/platform/institutions");
+    const result = await apiServerRequestData(
+      "/api/platform/institutions",
+      z.object({ institutions: z.array(institutionRefSchema) }),
+    );
     if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
     return result.data.institutions
       .map((institution) => ({ value: institution.id, label: institution.name }))
@@ -292,8 +295,9 @@ export async function queryPlatformAudit(
 ): Promise<CursorPage<AuditListItem> & PageMeta> {
   try {
     if (!filters.numbered) {
-      const legacy = await apiServerRequest<{ events: AuditApiEvent[] }>(
+      const legacy = await apiServerRequestData(
         "/api/platform/audit?limit=200",
+        auditEventsResponseSchema,
       );
       if (!legacy.ok || !legacy.data) throw new Error("Audit tidak dapat dimuat.");
       const events = legacy.data.events.filter((event) => {
@@ -328,13 +332,10 @@ export async function queryPlatformAudit(
     if (filters.ownerFilter.kind === "institution") {
       params.set("owner", filters.ownerFilter.institutionId);
     }
-    const result = await apiServerRequest<{
-      events: AuditApiEvent[];
-      page?: number | undefined;
-      pageSize?: number | undefined;
-      totalItems?: number | undefined;
-      totalPages?: number | undefined;
-    }>(`/api/platform/audit?${params.toString()}`);
+    const result = await apiServerRequestData(
+      `/api/platform/audit?${params.toString()}`,
+      auditEventsResponseSchema,
+    );
     if (!result.ok || !result.data) throw new Error("Audit tidak dapat dimuat.");
     const items = result.data.events
       .filter((event) => {

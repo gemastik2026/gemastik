@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { z } from "zod";
 
 export type AiPlaneParseConfig = {
   baseUrl: string;
@@ -9,6 +10,16 @@ export type AiPlaneParseConfig = {
 
 export type AiPlaneParseResult =
   { status: "completed"; markdown: string } | { status: "quality_floor_not_met"; markdown: null };
+
+const statusResponseSchema = z.object({
+  status: z.string().optional(),
+  failure: z
+    .object({
+      code: z.string().optional(),
+      retryable: z.boolean().optional(),
+    })
+    .nullish(),
+});
 
 export class AiPlaneParseError extends Error {
   constructor(
@@ -179,10 +190,7 @@ export async function parseDocumentWithAiPlane(
       if (!statusResp.ok) {
         throw new AiPlaneParseError("PARSER_UNAVAILABLE", true);
       }
-      const statusJson = (await statusResp.json()) as {
-        status?: string | undefined;
-        failure?: { code?: string | undefined; retryable?: boolean | undefined } | null | undefined;
-      };
+      const statusJson = statusResponseSchema.parse(await statusResp.json());
       if (statusJson.status === "completed") {
         break;
       }
