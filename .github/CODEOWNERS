@@ -1,56 +1,56 @@
-/.github/workflows/ @bagaskar44 @jovanamartatilova @mfaishalif
-/.github/CODEOWNERS @bagaskar44 @jovanamartatilova @mfaishalif
-/.github/ci/ @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/ci/ @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/verify-*.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/test-*.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/verify_comments.py @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/quality-protected-paths.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/lint-dockerfiles.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/compose-build.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/test-platform-database.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/regenerate-ai-locks.py @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/requirements-quality.in @bagaskar44 @jovanamartatilova @mfaishalif
-/scripts/requirements-lock-generator.lock @bagaskar44 @jovanamartatilova @mfaishalif
-/package.json @bagaskar44 @jovanamartatilova @mfaishalif
-/package-lock.json @bagaskar44 @jovanamartatilova @mfaishalif
-/eslint.config.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/**/eslint.config.mjs @bagaskar44 @jovanamartatilova @mfaishalif
-/**/eslint.config.js @bagaskar44 @jovanamartatilova @mfaishalif
-/tsconfig*.json @bagaskar44 @jovanamartatilova @mfaishalif
-/**/tsconfig*.json @bagaskar44 @jovanamartatilova @mfaishalif
-/knip.json @bagaskar44 @jovanamartatilova @mfaishalif
-/.prettierrc.json @bagaskar44 @jovanamartatilova @mfaishalif
-/.prettierignore @bagaskar44 @jovanamartatilova @mfaishalif
-/.sqlfluff @bagaskar44 @jovanamartatilova @mfaishalif
-/.sqlfluffignore @bagaskar44 @jovanamartatilova @mfaishalif
-/.hadolint.yaml @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/ai-plane/ruff.toml @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/ai-plane/pyproject.toml @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/ai-plane/requirements.lock @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/ai-plane/mineru/requirements.lock @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/ai-plane/models.lock.json @bagaskar44 @jovanamartatilova @mfaishalif
-/packages/*/package.json @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/*/*/package.json @bagaskar44 @jovanamartatilova @mfaishalif
-/packages/*/package-lock.json @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/*/*/package-lock.json @bagaskar44 @jovanamartatilova @mfaishalif
-**/Dockerfile @bagaskar44 @jovanamartatilova @mfaishalif
-**/*.Dockerfile @bagaskar44 @jovanamartatilova @mfaishalif
-**/Dockerfile.* @bagaskar44 @jovanamartatilova @mfaishalif
-/compose.yml @bagaskar44 @jovanamartatilova @mfaishalif
-/compose.dev.yml @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/**/compose*.yml @bagaskar44 @jovanamartatilova @mfaishalif
-**/vitest.config.* @bagaskar44 @jovanamartatilova @mfaishalif
-**/vitest.integration.config.* @bagaskar44 @jovanamartatilova @mfaishalif
-**/vite.config.test.ts @bagaskar44 @jovanamartatilova @mfaishalif
-**/tests/setup* @bagaskar44 @jovanamartatilova @mfaishalif
-**/test/setup* @bagaskar44 @jovanamartatilova @mfaishalif
-**/tests/helpers* @bagaskar44 @jovanamartatilova @mfaishalif
-**/test/helpers* @bagaskar44 @jovanamartatilova @mfaishalif
-**/vitest.setup.ts @bagaskar44 @jovanamartatilova @mfaishalif
-**/tests/fixtures/**/*.ts @bagaskar44 @jovanamartatilova @mfaishalif
-**/tests/fixtures/**/*.tsx @bagaskar44 @jovanamartatilova @mfaishalif
-**/tests/fixtures/**/*.py @bagaskar44 @jovanamartatilova @mfaishalif
-**/test/fixtures/**/*.ts @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/ai-plane/tests/fixtures/*.py @bagaskar44 @jovanamartatilova @mfaishalif
-/systems/platform/tests/ @bagaskar44 @jovanamartatilova @mfaishalif
+/.github/workflows/ @mfaishalif
+/.github/CODEOWNERS @mfaishalif
+/.github/ci/ @mfaishalif
+/scripts/ci/ @mfaishalif
+/scripts/verify-*.mjs @mfaishalif
+/scripts/test-*.mjs @mfaishalif
+/scripts/verify_comments.py @mfaishalif
+/scripts/quality-protected-paths.mjs @mfaishalif
+/scripts/lint-dockerfiles.mjs @mfaishalif
+/scripts/compose-build.mjs @mfaishalif
+/scripts/test-platform-database.mjs @mfaishalif
+/scripts/regenerate-ai-locks.py @mfaishalif
+/scripts/requirements-quality.in @mfaishalif
+/scripts/requirements-lock-generator.lock @mfaishalif
+/package.json @mfaishalif
+/package-lock.json @mfaishalif
+/eslint.config.mjs @mfaishalif
+/**/eslint.config.mjs @mfaishalif
+/**/eslint.config.js @mfaishalif
+/tsconfig*.json @mfaishalif
+/**/tsconfig*.json @mfaishalif
+/knip.json @mfaishalif
+/.prettierrc.json @mfaishalif
+/.prettierignore @mfaishalif
+/.sqlfluff @mfaishalif
+/.sqlfluffignore @mfaishalif
+/.hadolint.yaml @mfaishalif
+/systems/ai-plane/ruff.toml @mfaishalif
+/systems/ai-plane/pyproject.toml @mfaishalif
+/systems/ai-plane/requirements.lock @mfaishalif
+/systems/ai-plane/mineru/requirements.lock @mfaishalif
+/systems/ai-plane/models.lock.json @mfaishalif
+/packages/*/package.json @mfaishalif
+/systems/*/*/package.json @mfaishalif
+/packages/*/package-lock.json @mfaishalif
+/systems/*/*/package-lock.json @mfaishalif
+**/Dockerfile @mfaishalif
+**/*.Dockerfile @mfaishalif
+**/Dockerfile.* @mfaishalif
+/compose.yml @mfaishalif
+/compose.dev.yml @mfaishalif
+/systems/**/compose*.yml @mfaishalif
+**/vitest.config.* @mfaishalif
+**/vitest.integration.config.* @mfaishalif
+**/vite.config.test.ts @mfaishalif
+**/tests/setup* @mfaishalif
+**/test/setup* @mfaishalif
+**/tests/helpers* @mfaishalif
+**/test/helpers* @mfaishalif
+**/vitest.setup.ts @mfaishalif
+**/tests/fixtures/**/*.ts @mfaishalif
+**/tests/fixtures/**/*.tsx @mfaishalif
+**/tests/fixtures/**/*.py @mfaishalif
+**/test/fixtures/**/*.ts @mfaishalif
+/systems/ai-plane/tests/fixtures/*.py @mfaishalif
+/systems/platform/tests/ @mfaishalif
