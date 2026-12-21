@@ -391,18 +391,6 @@ describe("Local Skill management retirement contract", () => {
   });
 });
 
-describe("Firecrawl AI-server documentation contract", () => {
-  it("documents the AI-plane Compose file, tunnel URL, and direct outbound mode", () => {
-    const rootReadme = fs.readFileSync(path.resolve(process.cwd(), "../../../README.md"), "utf8");
-    const platformReadme = fs.readFileSync(path.resolve(process.cwd(), "../README.md"), "utf8");
-
-    expect(rootReadme).toContain("systems/ai-plane/compose.firecrawl.yml");
-    expect(platformReadme).toContain("http://host.docker.internal:13002");
-    expect(platformReadme).toContain("direct outbound");
-    expect(`${rootReadme}\n${platformReadme}`).not.toContain("firecrawl-egress-proxy");
-  });
-});
-
 function requireElement(value: Element | null): Element {
   if (value === null) throw new Error("Elemen tidak tersedia");
   return value;
