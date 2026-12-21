@@ -80,3 +80,20 @@ def test_mineru_runtime_has_a_vllm_compatible_dependency_view() -> None:
     assert "/opt/mineru-runtime/huggingface_hub*" in dockerfile
     assert "/opt/mineru-runtime/tokenizers*" in dockerfile
     assert 'PYTHONPATH="/opt/mineru-packages:${PYTHONPATH}"' not in dockerfile
+
+
+def test_mineru_runtime_removes_and_guards_against_test_dependencies() -> None:
+    dockerfile = (ROOT / "mineru/Dockerfile").read_text()
+    lock = (ROOT / "mineru/requirements.lock").read_text()
+
+    uninstall = "python3 -m pip uninstall -y --break-system-packages lmcache pytest"
+    assert uninstall in dockerfile
+    assert dockerfile.index(uninstall) < dockerfile.index("python3 -m pip install")
+    assert "for app_path in /opt/mineru-packages /opt/mineru-runtime; do" in dockerfile
+    assert "importlib.util.find_spec(name)" in dockerfile
+    for package in ("pytest", "_pytest", "playwright"):
+        assert f'"{package}"' in dockerfile
+        assert f"{package}*" not in dockerfile
+        assert package not in lock
+    assert "lmcache" not in lock
+    assert "sys.exit(" in dockerfile and "|| exit 1" in dockerfile
