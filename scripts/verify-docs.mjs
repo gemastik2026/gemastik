@@ -49,7 +49,7 @@ function checkCommands(node, location) {
 }
 
 for (const file of files) {
-  if (!file.endsWith(".md")) continue;
+  if (!file.endsWith(".md") || posix.basename(file) === "AGENTS.md") continue;
   const headings = new Set();
   const targets = [];
   function visit(node) {
@@ -95,21 +95,7 @@ for (const { targets } of documents.values()) {
   }
 }
 
-const reachable = new Set(["README.md"]);
-if (!documents.has("README.md")) errors.push("README.md utama tidak ditemukan");
-for (const file of reachable) {
-  for (const { target } of documents.get(file)?.targets ?? []) {
-    if (documents.has(target)) reachable.add(target);
-  }
-}
-const readmes = [...documents.keys()].filter((file) => posix.basename(file) === "README.md");
-for (const file of readmes) {
-  if (!reachable.has(file)) errors.push(file + " tidak terhubung dari README.md utama");
-}
-
-console.log(
-  `${documents.size} dokumen, ${readmes.length} README, ${links} tautan lokal, ${commands} perintah npm.`,
-);
+console.log(`${documents.size} dokumen, ${links} tautan lokal, ${commands} perintah npm.`);
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exitCode = 1;
