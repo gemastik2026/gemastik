@@ -1,4 +1,5 @@
 import json
+from typing import NotRequired, TypedDict
 from unittest.mock import AsyncMock
 
 import pytest
@@ -12,10 +13,38 @@ from app.contracts import (
     SynthesizeNeed,
     SynthesizeRequest,
 )
+from app.errors import DependencyFailure
 from app.knowledge import KnowledgeService, KnowledgeValidationError
 
 
-def service_with(raw: dict) -> KnowledgeService:
+class PlanSearchPayload(TypedDict):
+    needId: str
+    target: str
+    query: str
+    basedOnEvidenceIds: list[str]
+
+
+class PlanPayload(TypedDict, total=False):
+    action: str
+    searches: list[PlanSearchPayload]
+
+
+class SynthesisClaimPayload(TypedDict):
+    text: str
+    evidenceIds: list[str]
+
+
+class SynthesisSectionPayload(TypedDict):
+    heading: str
+    claims: list[SynthesisClaimPayload]
+
+
+class SynthesisPayload(TypedDict):
+    sections: list[SynthesisSectionPayload]
+    limitations: NotRequired[list[str]]
+
+
+def service_with(raw: PlanPayload | SynthesisPayload) -> KnowledgeService:
     service = object.__new__(KnowledgeService)
     service.timeout_seconds = 5
     service._complete = AsyncMock(return_value=json.dumps(raw))
@@ -81,7 +110,7 @@ async def test_plan_accepts_a_new_target_backed_by_validated_evidence() -> None:
 
 @pytest.mark.asyncio
 async def test_plan_rejects_a_target_or_trigger_outside_the_supplied_context() -> None:
-    for raw in [
+    invalid_payloads: list[PlanPayload] = [
         {
             "action": "search",
             "searches": [
@@ -104,7 +133,8 @@ async def test_plan_rejects_a_target_or_trigger_outside_the_supplied_context() -
                 }
             ],
         },
-    ]:
+    ]
+    for raw in invalid_payloads:
         with pytest.raises(KnowledgeValidationError):
             await service_with(raw).plan(plan_request())
 
@@ -116,6 +146,7 @@ async def test_plan_finishes_when_no_budget_remains_without_calling_the_model() 
         plan_request(budget={"remainingRounds": 0, "remainingCalls": 0, "remainingMs": 0})
     )
     assert response.action == "finish"
+    assert isinstance(service._complete, AsyncMock)
     service._complete.assert_not_awaited()
 
 
@@ -131,7 +162,7 @@ async def test_rerank_rejects_duplicate_or_unknown_ids(
 
     monkeypatch.setattr("app.knowledge.validated_vllm_rerank", duplicate_rerank)
     service = object.__new__(KnowledgeService)
-    with pytest.raises(Exception) as error:
+    with pytest.raises(DependencyFailure, match=r"^RERANKER_UNAVAILABLE$"):
         await service.rerank(
             RerankRequest(
                 need=RerankNeed(id="n1", text="izin"),
@@ -141,7 +172,6 @@ async def test_rerank_rejects_duplicate_or_unknown_ids(
                 ],
             )
         )
-    assert "RERANKER_UNAVAILABLE" in str(error.value)
 
 
 @pytest.mark.asyncio

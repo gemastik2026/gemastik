@@ -55,12 +55,16 @@ class OllamaVisualDescriptionClient:
             ) as client:
                 response = await client.post(f"{self.endpoint}/api/chat", json=payload)
                 response.raise_for_status()
-                data = response.json()
+                data: object = response.json()
         except (httpx.HTTPError, ValueError) as error:
             raise VisualDescriptionError("VISUAL_DESCRIPTION_UNAVAILABLE") from error
 
-        message = data.get("message") if isinstance(data, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(data, dict):
+            raise VisualDescriptionError("VISUAL_DESCRIPTION_EMPTY")
+        message: object = data.get("message")
+        if not isinstance(message, dict):
+            raise VisualDescriptionError("VISUAL_DESCRIPTION_EMPTY")
+        content: object = message.get("content")
         if not isinstance(content, str):
             raise VisualDescriptionError("VISUAL_DESCRIPTION_EMPTY")
         description = content.replace("\x00", "").strip()

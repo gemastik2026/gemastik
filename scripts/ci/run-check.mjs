@@ -104,6 +104,7 @@ function main() {
       break;
     case "policy": {
       runNpm("verify:comments");
+      runNpm("verify:dependencies");
       run("test:comments", node, [path.join(scriptsDir, "test-comments.mjs")]);
       if (
         !selection.jobs?.[selection.mode]?.includes("docs") &&
@@ -132,6 +133,8 @@ function main() {
       ) {
         if (selection.mode !== "fast") {
           for (const script of [
+            "test:ci-warnings",
+            "test:ci-dependencies",
             "test:ci-inventory",
             "test:ci-impact",
             "test:static-analysis",
@@ -194,14 +197,20 @@ function main() {
       break;
     }
     case "python-lint":
-      run("ruff check", "ruff", ["check", ".", "--ignore-noqa"], {
-        cwd: path.join(root, "systems/ai-plane"),
-      });
+      run("ruff check", node, [
+        path.join(scriptsDir, "ci/python-quality.mjs"),
+        "ruff",
+        "check",
+        "--ignore-noqa",
+      ]);
       break;
     case "python-format":
-      run("ruff format --check", "ruff", ["format", "--check", "."], {
-        cwd: path.join(root, "systems/ai-plane"),
-      });
+      run("ruff format --check", node, [
+        path.join(scriptsDir, "ci/python-quality.mjs"),
+        "ruff",
+        "format",
+        "--check",
+      ]);
       break;
     case "sql-lint": {
       const sqlFiles = (selection.files ?? []).filter(

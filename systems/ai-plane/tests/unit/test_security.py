@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import time
 import uuid
+from typing import TypedDict
 
 import pytest
 
@@ -20,11 +21,18 @@ class MemoryLedger:
         return True
 
 
+class RequestArgs(TypedDict):
+    method: str
+    path: str
+    workspace: str
+    body: bytes
+
+
 def signed_request(
     *,
     body: bytes = b'{"query":"aturan"}',
     idempotency: str = "",
-) -> tuple[dict[str, str], dict[str, object]]:
+) -> tuple[dict[str, str], RequestArgs, SecurityVerifier]:
     secret = bytes([9]) * 32
     institution = "00000000-0000-4000-8000-000000000001"
     agent = "00000000-0000-4000-8000-000000000002"
@@ -56,23 +64,24 @@ def signed_request(
         "x-gemastik-signature": f"v1={signature}",
         **({"idempotency-key": idempotency} if idempotency else {}),
     }
-    config = {
-        "service_token": "s" * 40,
-        "signing_secret": base64.b64encode(secret).decode(),
-    }
-    return headers, {
-        "method": "POST",
-        "path": path,
-        "workspace": workspace,
-        "body": body,
-        "config": config,
-    }
+    verifier = SecurityVerifier(
+        MemoryLedger(), service_token="s" * 40, signing_secret=base64.b64encode(secret).decode()
+    )
+    return (
+        headers,
+        {
+            "method": "POST",
+            "path": path,
+            "workspace": workspace,
+            "body": body,
+        },
+        verifier,
+    )
 
 
 @pytest.mark.asyncio
 async def test_valid_request_claims_nonce_and_replay_fails() -> None:
-    headers, request = signed_request()
-    verifier = SecurityVerifier(MemoryLedger(), **request.pop("config"))
+    headers, request, verifier = signed_request()
     verified = await verifier.verify(headers=headers, **request)
     assert verified.workspace_key == request["workspace"]
     with pytest.raises(SecurityError, match="NONCE_REPLAY"):
@@ -81,21 +90,21 @@ async def test_valid_request_claims_nonce_and_replay_fails() -> None:
 
 @pytest.mark.asyncio
 async def test_tampered_body_and_workspace_fail_closed() -> None:
-    headers, request = signed_request()
-    verifier = SecurityVerifier(MemoryLedger(), **request.pop("config"))
+    headers, request, verifier = signed_request()
+    tampered = request.copy()
+    tampered["body"] = b'{"query":"lain"}'
     with pytest.raises(SecurityError, match="SIGNATURE_INVALID"):
-        await verifier.verify(headers=headers, **{**request, "body": b'{"query":"lain"}'})
+        await verifier.verify(headers=headers, **tampered)
+    request["workspace"] = "f" * 64
     with pytest.raises(SecurityError, match="WORKSPACE_MISMATCH"):
-        await verifier.verify(headers=headers, **{**request, "workspace": "f" * 64})
+        await verifier.verify(headers=headers, **request)
 
 
 @pytest.mark.asyncio
 async def test_fresh_nonce_retry_keeps_stable_mutation_hash() -> None:
     idempotency = "00000000-0000-4000-8000-000000000007"
-    first_headers, first = signed_request(body=b"same mutation", idempotency=idempotency)
-    second_headers, second = signed_request(body=b"same mutation", idempotency=idempotency)
-    verifier = SecurityVerifier(MemoryLedger(), **first.pop("config"))
-    second.pop("config")
+    first_headers, first, verifier = signed_request(body=b"same mutation", idempotency=idempotency)
+    second_headers, second, _ = signed_request(body=b"same mutation", idempotency=idempotency)
     first_result = await verifier.verify(headers=first_headers, mutation=True, **first)
     second_result = await verifier.verify(headers=second_headers, mutation=True, **second)
     assert first_result.nonce != second_result.nonce

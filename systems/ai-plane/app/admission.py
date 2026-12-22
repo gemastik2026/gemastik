@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 
@@ -20,7 +20,7 @@ class AdmissionController:
         self.lock = asyncio.Lock()
 
     @asynccontextmanager
-    async def query(self) -> AsyncIterator[None]:
+    async def query(self) -> AsyncGenerator[None]:
         async with self.lock:
             self.waiting_queries += 1
             if self.active_queries >= self.query_limit:
@@ -35,7 +35,7 @@ class AdmissionController:
                 self.active_queries -= 1
 
     @asynccontextmanager
-    async def ingestion(self) -> AsyncIterator[None]:
+    async def ingestion(self) -> AsyncGenerator[None]:
         async with self.lock:
             if (
                 self.active_ingestions >= self.ingestion_limit

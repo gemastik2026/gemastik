@@ -1,7 +1,8 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from typing import Protocol
 from uuid import UUID
 
 import asyncpg
@@ -10,10 +11,19 @@ Workload = str
 logger = logging.getLogger("uvicorn.error")
 
 
+class LeaseConnection(Protocol):
+    async def fetchval(self, query: str, *args: object) -> bool: ...
+    async def execute(self, query: str, *args: object) -> str: ...
+
+
+class LeasePool(Protocol):
+    def acquire(self) -> AbstractAsyncContextManager[LeaseConnection]: ...
+
+
 class PostgresModelLeaseCoordinator:
     def __init__(
         self,
-        pool: asyncpg.Pool,
+        pool: LeasePool,
         ttl_seconds: int = 30,
         poll_seconds: float = 0.1,
         waiter_ttl_seconds: int = 5,
@@ -24,7 +34,7 @@ class PostgresModelLeaseCoordinator:
         self._poll = poll_seconds
         self._waiter_ttl = waiter_ttl_seconds
         self._renewal_interval = renewal_interval
-        self._renewal_tasks: dict[UUID, asyncio.Task] = {}
+        self._renewal_tasks: dict[UUID, asyncio.Task[None]] = {}
 
     async def try_claim(self, workload: Workload, owner_id: UUID) -> bool:
         async with self._pool.acquire() as conn:
@@ -79,8 +89,7 @@ class PostgresModelLeaseCoordinator:
             logger.debug("model_lease_renewal_stopped: %s", type(error).__name__)
 
     @asynccontextmanager
-    async def acquire(self, workload: Workload, owner_id: UUID) -> AsyncIterator[None]:
-        task: asyncio.Task | None = None
+    async def acquire(self, workload: Workload, owner_id: UUID) -> AsyncGenerator[None]:
         try:
             await self.register_waiter(workload, owner_id)
             while not await self.try_claim(workload, owner_id):
@@ -88,9 +97,9 @@ class PostgresModelLeaseCoordinator:
                 await self.register_waiter(workload, owner_id)
             task = asyncio.create_task(self._renew_loop(owner_id))
             self._renewal_tasks[owner_id] = task
-            yield
-        finally:
-            if task is not None:
+            try:
+                yield
+            finally:
                 task.cancel()
                 try:
                     await task
@@ -104,4 +113,5 @@ class PostgresModelLeaseCoordinator:
                 ) as error:
                     logger.debug("model_lease_renewal_cleanup_failed: %s", type(error).__name__)
                 self._renewal_tasks.pop(owner_id, None)
+        finally:
             await self.release(owner_id)

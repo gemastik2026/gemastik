@@ -1,3 +1,4 @@
+import security from "eslint-plugin-security";
 import js from "@eslint/js";
 import nestjsTyped from "@darraghor/eslint-plugin-nestjs-typed";
 import nextVitals from "eslint-config-next/core-web-vitals";
@@ -9,6 +10,14 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+const securityConfig = {
+  files: ["**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}"],
+  plugins: { security },
+  rules: Object.fromEntries(
+    Object.keys(security.rules).map((rule) => ["security/" + rule, "error"]),
+  ),
+};
 
 const ignores = [
   "**/node_modules/**",
@@ -240,6 +249,7 @@ function moduleClassRules() {
 export function createNodeConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    securityConfig,
     { linterOptions: { noInlineConfig: true } },
     ...javascript(globals.node),
     typescript(tsconfigRootDir, globals.node),
@@ -251,6 +261,7 @@ export function createNodeConfig(tsconfigRootDir) {
 export function createNestConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    securityConfig,
     { linterOptions: { noInlineConfig: true } },
     ...javascript(globals.node),
     ...nestConfigs(tsconfigRootDir),
@@ -263,6 +274,7 @@ export function createNestConfig(tsconfigRootDir) {
 export function createReactConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    securityConfig,
     { linterOptions: { noInlineConfig: true } },
     ...javascript(globals.browser),
     typescript(tsconfigRootDir, globals.browser),
@@ -274,6 +286,7 @@ export function createReactConfig(tsconfigRootDir) {
 export function createNextConfig(tsconfigRootDir) {
   return tseslint.config(
     { ignores },
+    securityConfig,
     { linterOptions: { noInlineConfig: true } },
     ...javascript({ ...globals.browser, ...globals.node }),
     ...nextVitals,
@@ -306,6 +319,7 @@ const rootConfig = tseslint.config(
       ".next/**",
     ],
   },
+  securityConfig,
   { linterOptions: { noInlineConfig: true } },
   ...javascript({
     ...globals.node,

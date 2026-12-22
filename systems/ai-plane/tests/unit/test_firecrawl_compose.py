@@ -1,9 +1,58 @@
 import re
 from pathlib import Path
+from typing import Literal, NotRequired, TypedDict, overload
 
 import yaml
+from pydantic import TypeAdapter
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class ComposeInclude(TypedDict):
+    path: str
+
+
+class PrimaryCompose(TypedDict):
+    include: list[ComposeInclude]
+
+
+class LoggingConfig(TypedDict):
+    driver: str
+    options: dict[str, str]
+
+
+class HealthcheckConfig(TypedDict):
+    test: list[str]
+
+
+class FirecrawlService(TypedDict):
+    image: str
+    cpus: float
+    mem_limit: str
+    pids_limit: int
+    tmpfs: list[str]
+    logging: LoggingConfig
+    healthcheck: HealthcheckConfig
+    command: NotRequired[list[str]]
+    ports: NotRequired[list[str]]
+    environment: NotRequired[dict[str, str]]
+    volumes: NotRequired[list[str]]
+
+
+class FirecrawlCompose(TypedDict):
+    services: dict[str, FirecrawlService]
+
+
+class LockImage(TypedDict):
+    reference: str
+    compressedBytes: int
+    unpackedBytes: int
+
+
+class ImagesLock(TypedDict):
+    images: dict[str, LockImage]
+
+
 FIRECRAWL = {
     "firecrawl-api",
     "firecrawl-playwright",
@@ -14,8 +63,25 @@ FIRECRAWL = {
 DIGEST = re.compile(r"^[^@\s]+@sha256:[a-f0-9]{64}$")
 
 
-def load(name: str) -> dict:
-    return yaml.safe_load((ROOT / name).read_text())
+@overload
+def load(name: Literal["compose.yml"]) -> PrimaryCompose: ...
+
+
+@overload
+def load(name: Literal["compose.firecrawl.yml"]) -> FirecrawlCompose: ...
+
+
+@overload
+def load(name: Literal["firecrawl/images.lock.json"]) -> ImagesLock: ...
+
+
+def load(name: str) -> PrimaryCompose | FirecrawlCompose | ImagesLock:
+    data = yaml.safe_load((ROOT / name).read_text())
+    if name == "compose.yml":
+        return TypeAdapter(PrimaryCompose).validate_python(data)
+    if name == "compose.firecrawl.yml":
+        return TypeAdapter(FirecrawlCompose).validate_python(data)
+    return TypeAdapter(ImagesLock).validate_python(data)
 
 
 def test_primary_compose_includes_firecrawl_module() -> None:

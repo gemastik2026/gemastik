@@ -1,6 +1,6 @@
-import sys
-
 import pytest
 
-sys.argv = ["lightrag", "--key", "test-key"]
+from tests.lightrag_config import configure_lightrag
+
+configure_lightrag()
 pytest.register_assert_rewrite("tests.helpers")

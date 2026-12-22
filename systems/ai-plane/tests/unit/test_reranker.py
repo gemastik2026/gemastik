@@ -60,6 +60,7 @@ async def test_reranker_uses_locked_vllm_contract(
     result = await validated_vllm_rerank("izin usaha", ["olahraga", "syarat izin"])
 
     assert result[0]["index"] == 1
+    assert upstream.await_args is not None
     assert upstream.await_args.kwargs == {
         "query": "izin usaha",
         "documents": ["olahraga", "syarat izin"],

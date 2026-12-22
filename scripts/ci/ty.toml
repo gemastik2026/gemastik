@@ -1,0 +1,9 @@
+[environment]
+python-version = "3.13"
+python-platform = "linux"
+
+[src]
+respect-ignore-files = false
+
+[rules]
+all = "error"

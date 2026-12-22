@@ -146,7 +146,7 @@ def test_ai_inference_overrides_embedded_supervisor_without_rebuilding_mineru() 
 
 def test_every_runtime_has_security_and_resource_bounds() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
-    for name, service in compose["services"].items():
+    for service in compose["services"].values():
         assert "no-new-privileges:true" in service["security_opt"]
         assert service["cap_drop"] == ["ALL"]
         assert service["read_only"] is True

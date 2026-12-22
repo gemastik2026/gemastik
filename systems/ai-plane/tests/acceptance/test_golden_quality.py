@@ -1,23 +1,19 @@
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
-    from tests.acceptance.conftest import LiveAdapter
+    from tests.acceptance.conftest import GoldenCase, LiveAdapter
 
-pytestmark = pytest.mark.skipif(
-    os.getenv("AI_PLANE_INTEGRATION") != "1",
-    reason="requires live adapter — set AI_PLANE_INTEGRATION=1 to run",
-)
+pytestmark = pytest.mark.usefixtures("isolated_ai_plane")
 
 
 @pytest.mark.asyncio
 async def test_golden_retrieval_and_answers(
     live_adapter: LiveAdapter,
-    golden_cases: list[dict[str, object]],
+    golden_cases: list[GoldenCase],
 ) -> None:
     retrieval_hits = 0
     answer_hits = 0

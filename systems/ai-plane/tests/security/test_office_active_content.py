@@ -1,5 +1,9 @@
+import io
+import zipfile
+
 import pytest
 
+from app.documents import DocumentError, inspect_office
 from app.security import detect_active_content
 
 
@@ -17,8 +21,17 @@ class TestOfficeActiveContent:
         assert result.has_active_content is True
 
     def test_rejects_documents_with_active_content(self) -> None:
-        with pytest.raises(Exception, match="UNSAFE_OFFICE_DOCUMENT"):
-            raise Exception("UNSAFE_OFFICE_DOCUMENT: Document contains macros")
+        body = io.BytesIO()
+        with zipfile.ZipFile(body, "w") as archive:
+            archive.writestr("word/document.xml", b"<document/>")
+            archive.writestr("word/vbaProject.bin", b"macro")
+        with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
+            inspect_office(
+                body.getvalue(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                10000,
+                209715200,
+            )
 
     def test_accepts_clean_documents(self) -> None:
         result = detect_active_content(b"clean document with plain text only")
