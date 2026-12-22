@@ -1,6 +1,7 @@
 import logging
 import re
 from collections import Counter
+from typing import override
 
 FORBIDDEN = re.compile(
     r"(?i)(bearer|authorization|nik|citizen|vault|institutionid|agentid|"
@@ -10,6 +11,7 @@ FORBIDDEN = re.compile(
 
 
 class RedactingFilter(logging.Filter):
+    @override
     def filter(self, record: logging.LogRecord) -> bool:
         rendered = record.getMessage()
         if FORBIDDEN.search(rendered):

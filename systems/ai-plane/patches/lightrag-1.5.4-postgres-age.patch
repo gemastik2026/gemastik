@@ -1,0 +1,9 @@
+--- a/lightrag/kg/postgres_impl.py
++++ b/lightrag/kg/postgres_impl.py
+@@ -832,5 +832,6 @@
+         except (
++            asyncpg.exceptions.DuplicateSchemaError,
+             asyncpg.exceptions.InvalidSchemaNameError,
+             asyncpg.exceptions.UniqueViolationError,
+         ):
+             pass

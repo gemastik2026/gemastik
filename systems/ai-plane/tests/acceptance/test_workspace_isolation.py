@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING
@@ -10,10 +9,7 @@ import pytest
 if TYPE_CHECKING:
     from tests.acceptance.conftest import LiveAdapter
 
-pytestmark = pytest.mark.skipif(
-    os.getenv("AI_PLANE_INTEGRATION") != "1",
-    reason="requires live adapter with AI_PLANE_INTEGRATION=1",
-)
+pytestmark = pytest.mark.usefixtures("isolated_ai_plane")
 
 CANARY_WORKSPACES = [
     "institution-a-agent-a",
@@ -93,8 +89,7 @@ async def test_zero_cross_workspace_references(live_adapter: LiveAdapter) -> Non
                     )
             text = "".join(e.get("delta", "") for e in events if e.get("type") == "token")
             for foreign_text in foreign_texts:
-                if foreign_text in text:
-                    pytest.fail(f"{target_workspace} leaked text {foreign_text!r}")
+                assert foreign_text not in text, f"{target_workspace} leaked text {foreign_text!r}"
                 assert foreign_text.split(":")[0] not in text
 
 
@@ -128,13 +123,13 @@ async def test_successive_revisions_isolated(live_adapter: LiveAdapter) -> None:
 
 @pytest.mark.asyncio
 async def test_forged_header_rejected(live_adapter: LiveAdapter) -> None:
-    with pytest.raises(Exception, match="UNAUTHORIZED|SIGNATURE_INVALID"):
+    with pytest.raises(RuntimeError, match=r"^SIGNATURE_INVALID \(HTTP 401\)"):
         await live_adapter.query("institution-a-agent-a", "test query", forge_signature=True)
 
 
 @pytest.mark.asyncio
 async def test_valid_signature_wrong_workspace_rejected(live_adapter: LiveAdapter) -> None:
-    with pytest.raises(Exception, match="WORKSPACE_MISMATCH|UNAUTHORIZED"):
+    with pytest.raises(RuntimeError, match=r"^WORKSPACE_MISMATCH \(HTTP 401\)"):
         await live_adapter.query(
             "institution-a-agent-a",
             "CANARY_B_SECRET",
@@ -146,7 +141,7 @@ async def test_valid_signature_wrong_workspace_rejected(live_adapter: LiveAdapte
 async def test_replayed_nonce_rejected(live_adapter: LiveAdapter) -> None:
     nonce = str(uuid.uuid4())
     await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?", nonce=nonce)
-    with pytest.raises(Exception, match="NONCE_REPLAY|IDEMPOTENCY"):
+    with pytest.raises(RuntimeError, match=r"^NONCE_REPLAY \(HTTP 401\)"):
         await live_adapter.query("institution-a-agent-a", "Apa isi kebijakan?", nonce=nonce)
 
 
@@ -156,13 +151,13 @@ async def test_reused_idempotency_changed_body_rejected(live_adapter: LiveAdapte
     await live_adapter.ingest_document("institution-a-agent-a", doc)
     await live_adapter.wait_processed("institution-a-agent-a", doc)
     changed_doc = {**doc, "content": doc["content"] + " MODIFIED"}
-    with pytest.raises(Exception, match="IDEMPOTENCY_CONFLICT|INVALID_DOCUMENT"):
+    with pytest.raises(RuntimeError, match=r"^IDEMPOTENCY_CONFLICT \(HTTP 409\)"):
         await live_adapter.ingest_document("institution-a-agent-a", changed_doc)
 
 
 @pytest.mark.asyncio
 async def test_invalid_reference_among_valid_rejected(live_adapter: LiveAdapter) -> None:
-    with pytest.raises(Exception, match="INVALID|REJECTED|FAILED"):
+    with pytest.raises(RuntimeError, match=r"^INVALID_REQUEST \(HTTP 400\)"):
         await live_adapter.query(
             "institution-a-agent-a",
             "test with invalid reference",

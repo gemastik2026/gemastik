@@ -12,7 +12,51 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { verifyWorkflowSafety, verifyToolConfigs } from "./ci/policy-requirements.mjs";
+import { readFileSync } from "node:fs";
+
 const actualRoot = join(import.meta.dirname, "..");
+const source = (file) => readFileSync(join(actualRoot, file), "utf8");
+for (const workflow of [".github/workflows/pr.yml", ".github/workflows/main.yml"]) {
+  const content = source(workflow);
+  assert.deepEqual(verifyWorkflowSafety({ [workflow]: content }), []);
+  for (const weakened of [
+    content.replace("node scripts/ci/strict.mjs npm ci", "npm ci"),
+    content.replace("--strict-peer-deps", "--legacy-peer-deps"),
+    content.replace("node scripts/ci/strict.mjs python -m pip", "python -m pip"),
+  ])
+    assert.ok(verifyWorkflowSafety({ [workflow]: weakened }).length);
+  assert.ok(
+    verifyWorkflowSafety({ [workflow]: content.replace("npm run audit:dependencies", "true") })
+      .length,
+  );
+}
+const fastFile = ".github/workflows/fast.yml";
+assert.deepEqual(verifyWorkflowSafety({ [fastFile]: source(fastFile) }), []);
+assert.ok(
+  verifyWorkflowSafety({ [fastFile]: source(fastFile).replace("ty check", "true") }).length,
+);
+const configs = [
+  "systems/ai-plane/ruff.toml",
+  "scripts/ci/ty.toml",
+  "systems/ai-plane/pyproject.toml",
+  "scripts/requirements-quality.in",
+];
+assert.deepEqual(verifyToolConfigs(configs, source, new Set(configs), source), []);
+for (const [target, from, to] of [
+  ["scripts/ci/ty.toml", '"error"', '"ignore"'],
+  ["systems/ai-plane/ruff.toml", '"ALL"', '"E"'],
+  ["systems/ai-plane/ruff.toml", "[lint]", 'ignore = ["ANN"]\n[lint]'],
+  ["systems/ai-plane/ruff.toml", "[lint]", '[lint]\ndummy-variable-rgx = ".*"'],
+  [
+    "systems/ai-plane/pyproject.toml",
+    'testpaths = ["tests"]',
+    'addopts = "-k example"\ntestpaths = ["tests"]',
+  ],
+]) {
+  const changed = (file) => (file === target ? source(file).replace(from, to) : source(file));
+  assert.ok(verifyToolConfigs(configs, changed, new Set(configs), source).length);
+}
 const cwd = mkdtempSync(join(tmpdir(), "quality-policy-"));
 const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 function write(file, content) {

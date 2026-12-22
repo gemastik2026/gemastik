@@ -2,32 +2,28 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from lightrag import LightRAG
+from typing import Protocol
 
 
-def _default_factory(workspace: str) -> LightRAG:
-    from app.models import create_lightrag
-
-    return create_lightrag(workspace)
+class Storage(Protocol):
+    async def initialize_storages(self) -> None: ...
+    async def finalize_storages(self) -> None: ...
 
 
 @dataclass
-class Entry:
-    rag: LightRAG
+class Entry[T: Storage]:
+    rag: T
     leases: int = 0
 
 
-class WorkspaceCache:
-    def __init__(self, limit: int, factory: Callable[[str], LightRAG] = _default_factory) -> None:
+class WorkspaceCache[T: Storage]:
+    def __init__(self, limit: int, factory: Callable[[str], T]) -> None:
         self.limit = limit
         self.factory = factory
-        self.entries: OrderedDict[str, Entry] = OrderedDict()
+        self.entries: OrderedDict[str, Entry[T]] = OrderedDict()
         self.lock = asyncio.Lock()
         self.workspace_locks: dict[str, asyncio.Lock] = {}
         self.workspace_users: dict[str, int] = {}
@@ -35,7 +31,7 @@ class WorkspaceCache:
         self._closed = False
 
     @asynccontextmanager
-    async def acquire(self, workspace: str) -> AsyncIterator[LightRAG]:
+    async def acquire(self, workspace: str) -> AsyncGenerator[T]:
         async with self.lock:
             if self._closed:
                 raise RuntimeError("WORKSPACE_CACHE_CLOSED")
@@ -69,7 +65,7 @@ class WorkspaceCache:
                         self.workspace_locks.pop(workspace, None)
 
     async def trim(self) -> None:
-        victims: list[Entry] = []
+        victims: list[Entry[T]] = []
         async with self.lock:
             for workspace, entry in list(self.entries.items()):
                 if len(self.entries) <= self.limit:

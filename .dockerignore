@@ -1,5 +1,7 @@
 .git
 .worktrees
+plans
+evidence
 **/.env
 **/.env.*
 !**/.env.example

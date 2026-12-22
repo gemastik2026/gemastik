@@ -246,7 +246,7 @@ export async function verifyQualityPolicy({ root = process.cwd(), base, candidat
   }
   errors.push(...compareToolVersions(manifest, lockfile, baseManifest));
   errors.push(...verifyPackageScripts(manifest, baseManifest, candidateFiles));
-  errors.push(...verifyToolConfigs(candidateFiles, candidateRead, new Set(baseFiles)));
+  errors.push(...verifyToolConfigs(candidateFiles, candidateRead, new Set(baseFiles), baseRead));
   let baseKnipConfig = null;
   const baseKnipFile = baseFiles.find((file) => /(?:^|\/)knip\.json$/.test(file));
   if (baseKnipFile) {

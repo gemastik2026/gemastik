@@ -1,3 +1,3 @@
-import sys
+from tests.lightrag_config import configure_lightrag
 
-sys.argv = ["lightrag", "--key", "test-key"]
+configure_lightrag()

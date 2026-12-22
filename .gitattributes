@@ -1,1 +1,2 @@
 /systems/platform/web/scripts/dev-with-cache-recovery.sh text eol=lf
+/.github/ci/*.sh text eol=lf

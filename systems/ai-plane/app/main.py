@@ -2,16 +2,18 @@ import asyncio
 import logging
 import re
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import TypeVar, overload
 from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ValidationError
-from starlette.datastructures import UploadFile
+from lightrag import LightRAG
+from pydantic import BaseModel, TypeAdapter, ValidationError
+from starlette.datastructures import State, UploadFile
 
 from app.admission import AdmissionController, AdmissionRejected
 from app.config import LIGHTRAG_COMMIT, Settings
@@ -22,11 +24,16 @@ from app.contracts import (
     ErrorResponse,
     ParseJobMetadata,
     ParseJobResponse,
+    ParseManifest,
     PlanRequest,
+    PlanResponse,
     QueryRequest,
     RerankRequest,
+    RerankResponse,
     RetrieveRequest,
+    RetrieveResponse,
     SynthesizeRequest,
+    SynthesizeResponse,
 )
 from app.dependencies import probe_dependencies
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
@@ -51,6 +58,31 @@ from app.visual_description import OllamaVisualDescriptionClient
 logger = logging.getLogger("uvicorn.error")
 
 
+class AppState(State):
+    pool: asyncpg.Pool
+    http: httpx.AsyncClient
+    model_digests: dict[str, str]
+    background_tasks: set[asyncio.Task[None]]
+    lease_coordinator: PostgresModelLeaseCoordinator
+    ledger: PostgresSecurityLedger
+    security: SecurityVerifier
+    admission: AdmissionController
+    cache: WorkspaceCache[LightRAG]
+    documents: DocumentService
+    parse_jobs: ParseJobService
+    query: QueryService
+    retrieve: RetrieveService
+    knowledge: KnowledgeService
+    metrics: Metrics
+
+
+VERIFIED_REQUEST = TypeAdapter(VerifiedRequest)
+
+
+def verified_request(request: Request) -> VerifiedRequest:
+    return VERIFIED_REQUEST.validate_python(request.state.security)
+
+
 def knowledge_operation(path: str) -> str | None:
     for operation in OPERATION_CONTEXTS:
         suffix = operation.removeprefix("knowledge-")
@@ -61,9 +93,9 @@ def knowledge_operation(path: str) -> str | None:
 
 def error_response(code: str, retryable: bool, correlation_id: UUID, status: int) -> JSONResponse:
     return JSONResponse(
-        ErrorResponse(code=code, retryable=retryable, correlationId=correlation_id).model_dump(
-            mode="json"
-        ),
+        ErrorResponse.model_validate(
+            {"code": code, "retryable": retryable, "correlationId": correlation_id}
+        ).model_dump(mode="json"),
         status_code=status,
     )
 
@@ -89,15 +121,16 @@ async def bounded_body(request: Request, maximum: int) -> bytes:
 def create_app(settings: Settings | None = None, runtime: object | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_safe_logging()
+    state = AppState()
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         if runtime is not None:
             for name, value in vars(runtime).items():
                 setattr(app.state, name, value)
             yield
             return
-        app.state.pool = await asyncpg.create_pool(
+        state.pool = await asyncpg.create_pool(
             host=settings.postgres_host,
             port=settings.postgres_port,
             user=settings.postgres_user,
@@ -106,10 +139,10 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
             min_size=2,
             max_size=settings.postgres_max_connections,
         )
-        app.state.http = httpx.AsyncClient(timeout=2.0)
-        app.state.model_digests = {}
+        state.http = httpx.AsyncClient(timeout=2.0)
+        state.model_digests = {}
         try:
-            model_response = await app.state.http.get(
+            model_response = await state.http.get(
                 str(settings.ollama_url).rstrip("/") + "/api/tags"
             )
             model_response.raise_for_status()
@@ -122,33 +155,33 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
                     resolved
                 )
                 if digest is not None:
-                    app.state.model_digests[required] = digest
+                    state.model_digests[required] = digest
         except Exception as error:
             logger.warning("model_probe_failed: %s", type(error).__name__)
-        app.state.background_tasks = set()
-        app.state.lease_coordinator = PostgresModelLeaseCoordinator(app.state.pool)
-        app.state.ledger = PostgresSecurityLedger(app.state.pool)
-        app.state.security = SecurityVerifier(
-            app.state.ledger,
+        state.background_tasks = set()
+        state.lease_coordinator = PostgresModelLeaseCoordinator(state.pool)
+        state.ledger = PostgresSecurityLedger(state.pool)
+        state.security = SecurityVerifier(
+            state.ledger,
             service_token=settings.service_token.get_secret_value(),
             signing_secret=settings.signing_secret.get_secret_value(),
         )
-        app.state.admission = AdmissionController()
-        app.state.cache = WorkspaceCache(
+        state.admission = AdmissionController()
+        state.cache = WorkspaceCache(
             settings.workspace_cache_limit,
             lambda workspace: create_lightrag(
-                workspace, settings, lease_coordinator=app.state.lease_coordinator
+                workspace, settings, lease_coordinator=state.lease_coordinator
             ),
         )
-        app.state.documents = DocumentService(
+        state.documents = DocumentService(
             settings.working_dir,
-            app.state.background_tasks,
-            app.state.admission,
+            state.background_tasks,
+            state.admission,
             parse_timeout_seconds=settings.parse_timeout_seconds,
         )
-        app.state.parse_jobs = ParseJobService(
+        state.parse_jobs = ParseJobService(
             root=settings.working_dir / "parse-jobs",
-            admission=app.state.admission,
+            admission=state.admission,
             mineru_factory=lambda: FastMinerUClient(
                 str(settings.mineru_url),
                 timeout_seconds=settings.parse_timeout_seconds,
@@ -170,23 +203,22 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
             max_pixels=settings.max_image_pixels,
             prefer_fast_pdf=True,
         )
-        app.state.query = QueryService(settings.query_timeout_seconds)
-        app.state.retrieve = RetrieveService(settings.query_timeout_seconds)
-        app.state.knowledge = KnowledgeService(
-            settings, lease_coordinator=app.state.lease_coordinator
-        )
-        app.state.metrics = Metrics()
+        state.query = QueryService(settings.query_timeout_seconds)
+        state.retrieve = RetrieveService(settings.query_timeout_seconds)
+        state.knowledge = KnowledgeService(settings, lease_coordinator=state.lease_coordinator)
+        state.metrics = Metrics()
         await purge_stale_uploads(settings.working_dir, settings.parse_timeout_seconds)
         yield
-        tasks = list(app.state.background_tasks)
+        tasks = list(state.background_tasks)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await app.state.cache.close()
-        await app.state.http.aclose()
-        await app.state.pool.close()
+        await state.cache.close()
+        await state.http.aclose()
+        await state.pool.close()
 
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
+    app.state = state
 
     @app.middleware("http")
     async def verify(
@@ -202,20 +234,22 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         response = error_response("DEPENDENCY_UNAVAILABLE", True, correlation, 503)
         try:
             requested_operation = knowledge_operation(request.url.path)
-            maximum = 524_288 if requested_operation else settings.max_file_bytes + 65_536
+            maximum = (
+                524_288 if requested_operation is not None else settings.max_file_bytes + 65_536
+            )
             raw_body = await bounded_body(request, maximum)
             headers = {key.lower(): value for key, value in request.headers.items()}
-            if requested_operation:
+            if requested_operation is not None:
                 if headers.get("x-gemastik-operation", "") != requested_operation:
                     raise SecurityError("INVALID_REQUEST", 400)
-                workspace = request.app.state.security.context_key(requested_operation)
+                workspace = state.security.context_key(requested_operation)
             else:
                 match = re.fullmatch(
                     r"/v1/workspaces/(?P<workspace>[a-f0-9]{64})(?:/.*)?",
                     request.url.path,
                 )
                 workspace = match.group("workspace") if match else ""
-            context = await request.app.state.security.verify(
+            context = await state.security.verify(
                 method=request.method,
                 path=request.url.path,
                 workspace=workspace,
@@ -235,7 +269,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
             )
         except Exception:
             logger.exception("request_failed")
-            request.app.state.metrics.increment("request", "internal_error")
+            state.metrics.increment("request", "internal_error")
         response.headers["x-correlation-id"] = str(correlation)
         return response
 
@@ -250,7 +284,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         return error_response(
             error.code,
             error.retryable,
-            UUID(request.state.security.correlation_id),
+            UUID(verified_request(request).correlation_id),
             status,
         )
 
@@ -261,7 +295,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         return error_response(
             error.code,
             error.status_code >= 500,
-            UUID(request.state.security.correlation_id),
+            UUID(verified_request(request).correlation_id),
             error.status_code,
         )
 
@@ -279,7 +313,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         return error_response(
             code,
             error.retryable,
-            UUID(request.state.security.correlation_id),
+            UUID(verified_request(request).correlation_id),
             503,
         )
 
@@ -288,7 +322,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         response = error_response(
             error.code,
             True,
-            UUID(request.state.security.correlation_id),
+            UUID(verified_request(request).correlation_id),
             429,
         )
         response.headers["Retry-After"] = str(error.retry_after)
@@ -302,11 +336,11 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
     async def ready(request: Request) -> JSONResponse:
         deps = await probe_dependencies(
             settings,
-            request.app.state.pool,
-            request.app.state.http,
+            state.pool,
+            state.http,
         )
         ready_state = all(v == "healthy" for v in deps.values())
-        snapshot = request.app.state.cache.snapshot()
+        snapshot = state.cache.snapshot()
         return JSONResponse(
             {
                 "status": "ready" if ready_state else "not_ready",
@@ -337,17 +371,17 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
                     "dimensions": 1024,
                     "prefixPolicy": "none",
                     "fingerprint": settings.embedding_fingerprint(
-                        request.app.state.model_digests.get("bge-m3", "")
+                        state.model_digests.get("bge-m3", "")
                     ),
                 },
                 "dependencies": dict(deps),
-                "queue": request.app.state.admission.snapshot(),
+                "queue": state.admission.snapshot(),
             },
             status_code=200 if ready_state else 503,
         )
 
     @app.post("/v1/workspaces/{workspace_key}/documents", status_code=202)
-    async def create_document(workspace_key: str, request: Request) -> dict[str, object]:
+    async def create_document(workspace_key: str, request: Request) -> DocumentMutationResponse:
         if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
             raise DocumentError("INVALID_DOCUMENT")
         form = await request.form()
@@ -364,7 +398,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         body = await upload.read()
         if metadata.pipelineHash != settings.pipeline_hash:
             raise DocumentError("INVALID_DOCUMENT")
-        cache_lease = request.app.state.cache.acquire(workspace_key)
+        cache_lease = state.cache.acquire(workspace_key)
         rag = await cache_lease.__aenter__()
         lease_transferred = False
 
@@ -375,8 +409,8 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
 
             async def operation() -> DocumentMutationResponse:
                 nonlocal lease_transferred
-                await register_document(request.app.state.pool, workspace_key, metadata)
-                result = await request.app.state.documents.enqueue(
+                await register_document(state.pool, workspace_key, metadata)
+                result = await state.documents.enqueue(
                     rag,
                     metadata,
                     body,
@@ -386,22 +420,20 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
                 return result
 
             result = await run_idempotent(
-                request.app.state.ledger,
-                request.state.security,
+                state.ledger,
+                verified_request(request),
                 operation,
             )
         finally:
             if not lease_transferred:
                 await cache_lease.__aexit__(None, None, None)
-        return result.model_dump(mode="json")
+        return result
 
     @app.get("/v1/workspaces/{workspace_key}/documents/{document_key}")
     async def get_document(
         workspace_key: str, document_key: str, request: Request
-    ) -> dict[str, object]:
-        metadata, deleted = await document_metadata(
-            request.app.state.pool, workspace_key, document_key
-        )
+    ) -> DocumentStatusResponse:
+        metadata, deleted = await document_metadata(state.pool, workspace_key, document_key)
         if deleted:
             return DocumentStatusResponse(
                 documentKey=document_key,
@@ -409,28 +441,25 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
                 contentChecksum=metadata.contentChecksum,
                 pipelineHash=metadata.pipelineHash,
                 failure=None,
-            ).model_dump(mode="json")
-        async with request.app.state.cache.acquire(workspace_key) as rag:
-            result = await request.app.state.documents.status(rag, metadata)
-        return result.model_dump(mode="json")
+            )
+        async with state.cache.acquire(workspace_key) as rag:
+            return await state.documents.status(rag, metadata)
 
     @app.delete("/v1/workspaces/{workspace_key}/documents/{document_key}", status_code=202)
     async def delete_document(
         workspace_key: str, document_key: str, request: Request
-    ) -> dict[str, object]:
-        metadata, deleted = await document_metadata(
-            request.app.state.pool, workspace_key, document_key
-        )
+    ) -> DocumentMutationResponse:
+        metadata, deleted = await document_metadata(state.pool, workspace_key, document_key)
         if deleted:
             return DocumentMutationResponse(
                 documentKey=document_key, status="deleted", replayed=True
-            ).model_dump(mode="json")
-        async with request.app.state.admission.ingestion():
-            async with request.app.state.cache.acquire(workspace_key) as rag:
+            )
+        async with state.admission.ingestion():
+            async with state.cache.acquire(workspace_key) as rag:
 
                 async def operation() -> DocumentMutationResponse:
-                    result = await request.app.state.documents.delete(rag, metadata)
-                    await request.app.state.pool.execute(
+                    result = await state.documents.delete(rag, metadata)
+                    await state.pool.execute(
                         """
                         update gemastik_documents set deleted_at = now()
                         where workspace_key = $1 and document_key = $2
@@ -441,11 +470,11 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
                     return result
 
                 result = await run_idempotent(
-                    request.app.state.ledger,
-                    request.state.security,
+                    state.ledger,
+                    verified_request(request),
                     operation,
                 )
-        return result.model_dump(mode="json")
+        return result
 
     @app.post("/v1/workspaces/{workspace_key}/query/stream")
     async def query_stream(workspace_key: str, request: Request) -> StreamingResponse:
@@ -455,8 +484,8 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
             query = QueryRequest.model_validate_json(await request.body())
         except ValidationError as error:
             raise DocumentError("INVALID_REQUEST") from error
-        admission = request.app.state.admission.query()
-        lease = request.app.state.cache.acquire(workspace_key)
+        admission = state.admission.query()
+        lease = state.cache.acquire(workspace_key)
         await admission.__aenter__()
         try:
             rag = await lease.__aenter__()
@@ -466,7 +495,7 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
 
         async def body() -> AsyncIterator[str]:
             try:
-                async for line in request.app.state.query.stream(rag, query):
+                async for line in state.query.stream(rag, query):
                     yield line
             finally:
                 await lease.__aexit__(None, None, None)
@@ -475,56 +504,53 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         return StreamingResponse(body(), media_type="application/x-ndjson")
 
     @app.post("/v1/workspaces/{workspace_key}/retrieve")
-    async def retrieve_chunks(workspace_key: str, request: Request) -> dict[str, object]:
+    async def retrieve_chunks(workspace_key: str, request: Request) -> RetrieveResponse:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
             retrieve_request = RetrieveRequest.model_validate_json(await request.body())
         except ValidationError as error:
             raise DocumentError("INVALID_REQUEST") from error
-        async with request.app.state.admission.query():
-            async with request.app.state.cache.acquire(workspace_key) as rag:
-                result = await request.app.state.retrieve.retrieve(rag, retrieve_request)
-        return result.model_dump(mode="json")
+        async with state.admission.query():
+            async with state.cache.acquire(workspace_key) as rag:
+                result = await state.retrieve.retrieve(rag, retrieve_request)
+        return result
 
     @app.post("/v1/knowledge/plan")
-    async def knowledge_plan(request: Request) -> dict[str, object]:
+    async def knowledge_plan(request: Request) -> PlanResponse:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
             plan_request = PlanRequest.model_validate_json(await request.body())
         except ValidationError as error:
             raise DocumentError("INVALID_REQUEST") from error
-        async with request.app.state.admission.query():
-            result = await request.app.state.knowledge.plan(plan_request)
-        return result.model_dump(mode="json")
+        async with state.admission.query():
+            return await state.knowledge.plan(plan_request)
 
     @app.post("/v1/knowledge/rerank")
-    async def knowledge_rerank(request: Request) -> dict[str, object]:
+    async def knowledge_rerank(request: Request) -> RerankResponse:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
             rerank_request = RerankRequest.model_validate_json(await request.body())
         except ValidationError as error:
             raise DocumentError("INVALID_REQUEST") from error
-        async with request.app.state.admission.query():
-            result = await request.app.state.knowledge.rerank(rerank_request)
-        return result.model_dump(mode="json")
+        async with state.admission.query():
+            return await state.knowledge.rerank(rerank_request)
 
     @app.post("/v1/knowledge/synthesize")
-    async def knowledge_synthesize(request: Request) -> dict[str, object]:
+    async def knowledge_synthesize(request: Request) -> SynthesizeResponse:
         if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
             raise DocumentError("INVALID_REQUEST")
         try:
             synthesize_request = SynthesizeRequest.model_validate_json(await request.body())
         except ValidationError as error:
             raise DocumentError("INVALID_REQUEST") from error
-        async with request.app.state.admission.query():
-            result = await request.app.state.knowledge.synthesize(synthesize_request)
-        return result.model_dump(mode="json")
+        async with state.admission.query():
+            return await state.knowledge.synthesize(synthesize_request)
 
     @app.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
-    async def create_parse_job(workspace_key: str, request: Request) -> dict[str, object]:
+    async def create_parse_job(workspace_key: str, request: Request) -> ParseJobResponse:
         if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
             raise DocumentError("INVALID_DOCUMENT")
         form = await request.form()
@@ -541,52 +567,46 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
         body = await upload.read()
 
         async def operation() -> ParseJobResponse:
-            return await request.app.state.parse_jobs.create(workspace_key, metadata, body)
+            return await state.parse_jobs.create(workspace_key, metadata, body)
 
-        return (
-            await run_idempotent(
-                request.app.state.ledger,
-                request.state.security,
-                operation,
-                ParseJobResponse,
-            )
-        ).model_dump(mode="json")
+        return await run_idempotent(
+            state.ledger,
+            verified_request(request),
+            operation,
+            ParseJobResponse,
+        )
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
     async def get_parse_job(
         workspace_key: str, parse_job_key: str, request: Request
-    ) -> dict[str, object]:
-        result = await request.app.state.parse_jobs.status(workspace_key, parse_job_key)
-        return result.model_dump(mode="json")
+    ) -> ParseJobResponse:
+        return await state.parse_jobs.status(workspace_key, parse_job_key)
 
     @app.delete("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}", status_code=202)
     async def delete_parse_job(
         workspace_key: str, parse_job_key: str, request: Request
-    ) -> dict[str, object]:
+    ) -> ParseJobResponse:
         async def operation() -> ParseJobResponse:
-            return await request.app.state.parse_jobs.delete(workspace_key, parse_job_key)
+            return await state.parse_jobs.delete(workspace_key, parse_job_key)
 
-        return (
-            await run_idempotent(
-                request.app.state.ledger,
-                request.state.security,
-                operation,
-                ParseJobResponse,
-            )
-        ).model_dump(mode="json")
+        return await run_idempotent(
+            state.ledger,
+            verified_request(request),
+            operation,
+            ParseJobResponse,
+        )
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
     async def get_parse_manifest(
         workspace_key: str, parse_job_key: str, request: Request
-    ) -> dict[str, object]:
-        result = await request.app.state.parse_jobs.manifest(workspace_key, parse_job_key)
-        return result.model_dump(mode="json")
+    ) -> ParseManifest:
+        return await state.parse_jobs.manifest(workspace_key, parse_job_key)
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
     async def get_parse_artifact(
         workspace_key: str, parse_job_key: str, artifact_name: str, request: Request
     ) -> FileResponse:
-        path, media_type = await request.app.state.parse_jobs.artifact(
+        path, media_type = await state.parse_jobs.artifact(
             workspace_key, parse_job_key, artifact_name
         )
         return FileResponse(path=path, media_type=media_type)
@@ -669,15 +689,35 @@ async def document_metadata(
     )
 
 
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+@overload
+async def run_idempotent(
+    ledger: PostgresSecurityLedger,
+    verified: VerifiedRequest,
+    operation: Callable[[], Awaitable[DocumentMutationResponse]],
+) -> DocumentMutationResponse: ...
+
+
+@overload
+async def run_idempotent(
+    ledger: PostgresSecurityLedger,
+    verified: VerifiedRequest,
+    operation: Callable[[], Awaitable[ModelT]],
+    response_model: type[ModelT],
+) -> ModelT: ...
+
+
 async def run_idempotent(
     ledger: PostgresSecurityLedger,
     verified: VerifiedRequest,
     operation: Callable[[], Awaitable[BaseModel]],
     response_model: type[BaseModel] | None = None,
 ) -> BaseModel:
-    if not verified.idempotency_key:
+    if verified.idempotency_key is None or verified.idempotency_key == "":
         raise SecurityError("INVALID_REQUEST", 400)
-    state, status_code, response = await ledger.begin_mutation(
+    state, _, response = await ledger.begin_mutation(
         verified.idempotency_key,
         verified.request_hash,
     )

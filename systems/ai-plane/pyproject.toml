@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==80.9.0", "wheel==0.46.1"]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -12,7 +12,6 @@ dependencies = [
   "httpx==0.28.1",
   "lightrag-hku[api]==1.5.4",
   "numpy==2.5.1",
-  "nvidia-ml-py==13.580.82",
   "ollama==0.6.2",
   "pgvector==0.5.0",
   "Pillow==11.3.0",
@@ -21,15 +20,18 @@ dependencies = [
   "pypdf==6.1.0",
   "python-magic==0.4.27",
   "python-multipart==0.0.32",
+  "starlette==1.11.2",
   "uvicorn==0.35.0",
 ]
 
 [project.optional-dependencies]
 test = [
-  "jsonschema==4.25.1",
+  "openpyxl==3.1.5",
+  "python-docx==1.2.0",
+  "python-pptx==1.0.2",
   "pytest==8.4.2",
   "pytest-asyncio==1.2.0",
-  "pyyaml==6.0.3",
+  "pyyaml==6.0.5",
   "reportlab==4.4.4",
   "ruff==0.14.0",
 ]

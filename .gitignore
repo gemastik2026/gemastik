@@ -5,6 +5,8 @@ playwright-report/
 test-results/
 .playwright-cli/
 .worktrees/
+/plans/
+/evidence/
 *.log
 .env.local
 .env

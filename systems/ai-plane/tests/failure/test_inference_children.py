@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,10 +8,7 @@ if TYPE_CHECKING:
     from tests.acceptance.conftest import LiveAdapter
 
 pytestmark = [
-    pytest.mark.skipif(
-        os.getenv("AI_PLANE_INTEGRATION") != "1",
-        reason="requires live adapter with AI_PLANE_INTEGRATION=1",
-    ),
+    pytest.mark.usefixtures("isolated_ai_plane"),
     pytest.mark.asyncio,
 ]
 

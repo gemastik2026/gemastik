@@ -30,10 +30,19 @@ try {
   write("safe.yml", 'url: "https://example.com/#heading"\nrun: true');
   write("safe.html", '<script>const url = "https://example.com";</script>');
   write("AGENTS.md", "<!-- docs -->");
+  write("README.md", "# Panduan");
+  write("plans/nested/desain.md", "# Desain");
+  write("evidence/laporan.markdown", "# Laporan");
   execFileSync("git", ["add", "."], { cwd });
   verify(0);
   verify(2, { ...process.env, PYTHONHOME: cwd });
   const failures = [
+    ["docs/README.md", "# Panduan", 1, 1, "forbidden Markdown"],
+    ["notes.MD", "# Catatan", 1, 1, "forbidden Markdown"],
+    ["plans-extra/AGENTS.md", "", 1, 1, "forbidden Markdown"],
+    ["nested/evidence/report.mdx", "", 1, 1, "forbidden Markdown"],
+    ["notes.Markdown", "", 1, 1, "forbidden Markdown"],
+    ["module.pyi", "x: int # ty: ignore", 1, 8, "suppression"],
     ["tests/unit.test.ts", "let x=0; // eslint-disable-line", 1, 10, "suppression"],
     ["a.tsx", "const x=<p>{/* note */}</p>", 1, 13],
     ["a.js", "/** note */", 1, 1],
@@ -71,6 +80,31 @@ try {
     ["health.Dockerfile", 'FROM alpine\nHEALTHCHECK CMD ["python", "-c", "# note"]', 2, 35],
     ["a.yml", "a: 1 # x", 1, 6],
     [".github/workflows/test.yml", "steps:\n  - run: |\n      echo x\n      # x", 4, 7],
+    ["any.py", "from typing import Any as Escape", 1, 20, "suppression"],
+    ["alias.py", "import typing as t\nvalue: t.Any", 2, 8, "suppression"],
+    ["bypass.py", "import typing\n@typing.no_type_check\ndef f(): pass", 2, 2, "suppression"],
+    ["cast.py", "from typing import cast as disguise", 1, 20, "suppression"],
+    ["false-pass.py", "assert True", 1, 1, "vacuous assertion"],
+    ["quoted.py", 'import typing as t\nx: "t.Any"', 2, 1, "suppression"],
+    ["callback.py", "def f(cb: Callable[..., int]) -> int: return cb()", 1, 7, "suppression"],
+    ["empty_test.py", "def test_fake() -> None: pass", 1, 1, "suppression"],
+    [
+      "fake_raise.py",
+      "with pytest.raises(ValueError):\n    raise ValueError()",
+      1,
+      1,
+      "suppression",
+    ],
+    ["mock_module.py", 'sys.modules["hidden"] = mock', 1, 1, "suppression"],
+    ["skip.py", "import pytest as p\np.mark.skipif(True)", 2, 1, "suppression"],
+    ["silence.py", 'import warnings\nwarnings.simplefilter("ignore")', 2, 1, "suppression"],
+    ["filter.py", "from warnings import filterwarnings as hide", 1, 22, "suppression"],
+    ["pytest-filter.py", 'pytest.mark.filterwarnings("ignore")', 1, 1, "suppression"],
+    ["xfail.py", "from pytest import xfail as hide", 1, 20, "suppression"],
+    ["dynamic.py", 'getattr(typing, "Any")', 1, 1, "suppression"],
+    ["exclude.py", "collect_ignore = ['test_app.py']", 1, 1, "suppression"],
+    ["hook.py", "def pytest_collection_modifyitems(items): items.clear()", 1, 1, "suppression"],
+    ["string.py", 'f"message"', 1, 1, "docstring"],
     ["a.py", '"""note"""', 1, 1, "docstring"],
     ["b.py", "x=1 # type: ignore", 1, 5, "suppression"],
     ["a.sql", "select 1; -- noqa", 1, 11, "suppression"],

@@ -38,7 +38,9 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
     assert settings.ollama_url.host == "host.docker.internal"
     assert len(settings.pipeline_hash) == 64
     assert len(MODELS_LOCK_SHA256) == 64
-    assert load_models_lock()["lightrag"]["version"] == "1.5.4"
+    lightrag = load_models_lock()["lightrag"]
+    assert isinstance(lightrag, dict)
+    assert lightrag["version"] == "1.5.4"
 
 
 def test_role_options_and_active_profile_are_exact() -> None:
@@ -114,7 +116,7 @@ def test_hybrid_mineru_backend_is_rejected(monkeypatch: pytest.MonkeyPatch) -> N
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("MINERU_LOCAL_BACKEND", "hybrid-http-client")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Input should be 'pipeline'"):
         Settings()
 
 

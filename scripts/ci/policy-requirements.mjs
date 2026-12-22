@@ -1,4 +1,5 @@
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 export const EXPECTED_TOOL_VERSIONS = {
   "@darraghor/eslint-plugin-nestjs-typed": "7.2.5",
@@ -14,6 +15,8 @@ export const EXPECTED_TOOL_VERSIONS = {
 
 export const EXPECTED_RUNTIME_TOOLS = {
   ruff: "0.14.0",
+  ty: "1.5.0",
+  "pip-audit": "2.10.1",
   sqlfluff: "4.6.0",
   hadolint: "2.16.1",
   node: "22",
@@ -252,6 +255,24 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
   ensure("format:check", ["prettier --check"]);
   ensure("lint:python", ["--ignore-noqa"]);
   ensure("format:check:python", ["ruff format --check"]);
+  const mandatory = {
+    "lint:python": "node scripts/ci/python-quality.mjs ruff check --ignore-noqa",
+    "format:check:python": "node scripts/ci/python-quality.mjs ruff format --check",
+    "test:ci-python": "node --test scripts/test-ci-python.mjs",
+    "typecheck:python": "node scripts/ci/python-quality.mjs ty check",
+    "verify:comments": "node scripts/verify-comments.mjs",
+    "verify:docs": "node scripts/verify-docs.mjs",
+    "verify:dependencies": "python -I scripts/ci/dependencies.py",
+    "audit:dependencies": "python -I scripts/ci/dependencies.py --audit",
+  };
+  if (
+    baseManifest?.scripts?.["typecheck:python"] ||
+    files?.includes("scripts/ci/python-quality.mjs")
+  ) {
+    for (const [key, command] of Object.entries(mandatory)) {
+      if (manifest?.scripts?.[key] !== command) errors.push(`Perintah wajib berubah: ${key}`);
+    }
+  }
   ensure("lint:sql", ["scripts/ci/lint-sql.mjs"]);
   ensure("lint:docker", ["scripts/lint-dockerfiles.mjs"]);
   for (const [key, before] of Object.entries(baseManifest?.scripts ?? {})) {
@@ -324,20 +345,110 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
   return errors;
 }
 
-export function verifyToolConfigs(files, readFile, baseFiles = new Set()) {
+function parseToml(contents) {
+  return JSON.parse(
+    execFileSync(
+      process.platform === "win32" ? "python" : "python3",
+      [
+        "-I",
+        "-S",
+        "-c",
+        "import json,sys,tomllib; json.dump(tomllib.load(sys.stdin.buffer),sys.stdout)",
+      ],
+      { input: contents, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+    ),
+  );
+}
+
+function verifyPythonConfigs(files, readFile, baseFiles, readBase) {
+  const errors = [];
+  const ruff = "systems/ai-plane/ruff.toml";
+  const ty = "scripts/ci/ty.toml";
+  const project = "systems/ai-plane/pyproject.toml";
+  const trusted = baseFiles.has(ty) || files.includes(ty);
+  if (!trusted && !files.includes(ruff)) return errors;
+  try {
+    const options = parseToml(readFile(ruff));
+    const before = baseFiles.has(ruff) && readBase ? parseToml(readBase(ruff)) : {};
+    const lint = options.lint ?? options;
+    const previous = before.lint ?? before;
+    if (JSON.stringify(lint.select) !== '["ALL"]') errors.push("Ruff wajib memakai seleksi ALL");
+    for (const key of [...Object.keys(options), ...Object.keys(lint)]) {
+      if (/exclude|extend|force-exclude|fix|preview|respect-gitignore/.test(key))
+        errors.push(`Opsi Ruff yang mengubah cakupan dilarang: ${key}`);
+    }
+    if (before.lint) {
+      for (const rule of lint.ignore ?? []) {
+        if (!previous.ignore?.includes(rule)) errors.push(`Pengecualian Ruff baru: ${rule}`);
+      }
+      for (const [pattern, rules] of Object.entries(lint["per-file-ignores"] ?? {})) {
+        for (const rule of rules) {
+          if (!previous["per-file-ignores"]?.[pattern]?.includes(rule))
+            errors.push(`Pengecualian Ruff baru: ${pattern} ${rule}`);
+        }
+      }
+    }
+    if (trusted) {
+      if (
+        options["target-version"] !== "py313" ||
+        options["line-length"] !== 100 ||
+        Object.keys(options).some(
+          (name) => !["target-version", "line-length", "lint"].includes(name),
+        ) ||
+        Object.keys(lint).some((name) => !["select", "ignore", "per-file-ignores"].includes(name))
+      )
+        errors.push("Konfigurasi Ruff di luar kebijakan");
+      const config = parseToml(readFile(ty));
+      if (
+        config.rules?.all !== "error" ||
+        Object.values(config.rules).some((value) => value !== "error") ||
+        config.src?.["respect-ignore-files"] !== false ||
+        Object.keys(config.src).length !== 1 ||
+        Object.keys(config).some((key) => !["environment", "src", "rules"].includes(key)) ||
+        config.environment?.["python-version"] !== "3.13" ||
+        config.environment?.["python-platform"] !== "linux" ||
+        Object.keys(config.environment).length !== 2
+      )
+        errors.push("Konfigurasi ty melemahkan pemeriksaan Python");
+      const pytest = parseToml(readFile(project)).tool?.pytest?.ini_options;
+      if (
+        pytest?.asyncio_mode !== "auto" ||
+        pytest?.asyncio_default_fixture_loop_scope !== "function" ||
+        JSON.stringify(pytest?.testpaths) !== '["tests"]' ||
+        Object.keys(pytest).some(
+          (name) =>
+            !["testpaths", "asyncio_mode", "asyncio_default_fixture_loop_scope"].includes(name),
+        )
+      )
+        errors.push("Konfigurasi pytest mengubah cakupan");
+      const requirements = readFile("scripts/requirements-quality.in").split(/\r?\n/);
+      for (const name of ["ruff", "ty", "pip-audit"]) {
+        if (!requirements.includes(`${name}==${EXPECTED_RUNTIME_TOOLS[name]}`))
+          errors.push(`Versi ${name} tidak sesuai`);
+      }
+      for (const file of files) {
+        if (
+          /(?:^|\/)(?:\.?ruff\.toml|ty\.toml|\.?pytest\.ini|pyproject\.toml)$/i.test(file) &&
+          ![ruff, ty, project].includes(file)
+        )
+          errors.push(`Konfigurasi Python tambahan: ${file}`);
+      }
+    }
+  } catch {
+    errors.push("Konfigurasi Python hilang atau tidak valid");
+  }
+  return errors;
+}
+
+export function verifyToolConfigs(files, readFile, baseFiles = new Set(), readBase) {
   const errors = [];
   const exists = (file) => files.includes(file);
   if (!exists("systems/ai-plane/ruff.toml")) {
     if (baseFiles.has("systems/ai-plane/ruff.toml")) {
       errors.push("Konfigurasi Ruff dihapus");
     }
-  } else {
-    const content = readFile("systems/ai-plane/ruff.toml") ?? "";
-    const select = content.match(/^\s*select\s*=\s*\[([^\]]*)\]/m);
-    if (!select || !/\bALL\b/.test(select[1])) {
-      errors.push("Ruff wajib memakai seleksi ALL");
-    }
   }
+  errors.push(...verifyPythonConfigs(files, readFile, baseFiles, readBase));
   if (!exists(".sqlfluff")) {
     if (baseFiles.has(".sqlfluff")) errors.push("Konfigurasi SQLFluff dihapus");
   } else {
@@ -489,7 +600,39 @@ export function compareEslintSourceStatic(baseText, candidateText, label, approv
 
 export function verifyWorkflowSafety(workflows) {
   const errors = [];
+  const pr = workflows[".github/workflows/pr.yml"];
+  if (
+    pr &&
+    (!pr.includes("uses: ./.github/workflows/security.yml") ||
+      !pr.includes("verify-required-jobs.mjs --require-security") ||
+      !/^      - security\r?$/m.test(pr))
+  )
+    errors.push("Pemeriksaan keamanan wajib pada PR");
   for (const [file, content] of Object.entries(workflows)) {
+    if (
+      /^\.github\/workflows\/main\.yml$/.test(file) &&
+      !/^ {8}run: node scripts\/ci\/strict\.mjs node scripts\/ci\/run-check\.mjs --check policy\r?\n {6}- name: [^\n]+\n {8}if: \$\{\{ !cancelled\(\) \}\}\r?\n {8}run: node scripts\/ci\/strict\.mjs npm run audit:dependencies\r?$/m.test(
+        content,
+      )
+    )
+      errors.push(`Audit dependensi wajib sesudah pemeriksaan kebijakan: ${file}`);
+    if (/^\.github\/workflows\/(?:fast|pr|main)\.yml$/.test(file)) {
+      for (const line of content.split(/\r?\n/)) {
+        if (
+          /(?:npm ci |npm run |python -m pip install |node scripts\/ci\/run-)/.test(line) &&
+          (!line.includes("scripts/ci/strict.mjs ") ||
+            /--legacy-peer-deps|--silent|--quiet|--loglevel|--no-warnings|\|\|/.test(line))
+        )
+          errors.push("Perintah wajib menolak peringatan di " + file);
+      }
+    }
+    if (
+      file === ".github/workflows/fast.yml" &&
+      !/^ {6}- run: node scripts\/ci\/strict\.mjs node scripts\/ci\/python-quality\.mjs ty check\r?$/m.test(
+        content,
+      )
+    )
+      errors.push("Typecheck Python wajib di fast CI");
     if (/continue-on-error:\s*true/.test(content)) {
       errors.push(`continue-on-error dilarang: ${file}`);
     }

@@ -1,7 +1,7 @@
 import hashlib
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal, TypedDict
 
@@ -42,7 +42,7 @@ async def stage_timer(
     model: str = "",
     model_digest: str = "",
     queue_depth: int = 0,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     start = time.monotonic()
     outcome = "ok"
     try:
@@ -87,13 +87,8 @@ async def probe_ollama(client: httpx.AsyncClient, settings: Settings) -> bool:
         for required in ("gemma4:26b", "bge-m3:latest"):
             digest = available.get(required)
             if digest is None:
-                resolved = required if ":" in required else f"{required}:latest"
-                digest = available.get(resolved)
-            if digest is None:
                 return False
-            locked_entry = locked.get(required) or locked.get(
-                required if ":" in required else f"{required}:latest"
-            )
+            locked_entry = locked.get(required)
             if not isinstance(locked_entry, dict) or digest != str(locked_entry.get("digest", "")):
                 return False
         return True
