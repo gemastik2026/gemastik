@@ -56,6 +56,8 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
                     "docker",
                     "run",
                     "--rm",
+                    "-e",
+                    "PYTHONWARNINGS=ignore::UserWarning",
                     "-v",
                     f"{temporary}:/work",
                     "-w",
