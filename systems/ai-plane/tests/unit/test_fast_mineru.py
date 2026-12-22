@@ -1,9 +1,11 @@
+import asyncio
 import hashlib
 import io
 import json
 import zipfile
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from pathlib import Path
+from typing import override
 
 import httpx
 import pytest
@@ -205,6 +207,71 @@ async def test_fast_mineru_rejects_failed_polled_request(
 
     with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
         await client.download_into(tmp_path / "raw", source)
+
+
+@pytest.mark.asyncio
+async def test_fast_mineru_times_out_during_polling(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.fast_mineru.POLL_INTERVAL_SECONDS", 0)
+    started = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json=task_created(upload=False), request=request)
+        if request.method == "GET" and request.url.path == "/v1/tasks/task-1":
+            started.set()
+            await asyncio.sleep(10)
+        raise AssertionError(f"unexpected request: {request.method} {request.url}")
+
+    source = tmp_path / "input.pdf"
+    source.write_bytes(SOURCE_BYTES)
+    client = FastMinerUClient(
+        "http://mineru-api:8000",
+        timeout_seconds=0.25,
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
+        await client.download_into(tmp_path / "raw", source)
+    assert started.is_set()
+
+
+@pytest.mark.asyncio
+async def test_fast_mineru_times_out_during_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.fast_mineru.POLL_INTERVAL_SECONDS", 0)
+    started = asyncio.Event()
+
+    class HangingStream(httpx.AsyncByteStream):
+        @override
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            started.set()
+            await asyncio.sleep(10)
+            yield b""
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(202, json=task_created(upload=False), request=request)
+        if request.method == "GET" and request.url.path == "/v1/tasks/task-1":
+            return httpx.Response(200, json=task_detail(), request=request)
+        if request.method == "GET" and request.url.path == "/v1/files/file-1/content":
+            return httpx.Response(200, stream=HangingStream(), request=request)
+        raise AssertionError(f"unexpected request: {request.method} {request.url}")
+
+    source = tmp_path / "input.pdf"
+    source.write_bytes(SOURCE_BYTES)
+    client = FastMinerUClient(
+        "http://mineru-api:8000",
+        timeout_seconds=0.25,
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
+        await client.download_into(tmp_path / "raw", source)
+    assert started.is_set()
 
 
 @pytest.mark.asyncio

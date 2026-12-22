@@ -56,8 +56,14 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
                     "docker",
                     "run",
                     "--rm",
-                    "-e",
-                    "PYTHONWARNINGS=ignore::UserWarning",
+                    *(
+                        [
+                            "-e",
+                            "PYTHONWARNINGS=ignore:License classifiers are deprecated.:UserWarning:setuptools.dist",
+                        ]
+                        if directory == ROOT / "mineru"
+                        else []
+                    ),
                     "-v",
                     f"{temporary}:/work",
                     "-w",
