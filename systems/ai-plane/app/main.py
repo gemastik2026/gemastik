@@ -747,7 +747,7 @@ async def run_idempotent(
     verified: VerifiedRequest,
     operation: Callable[[], Awaitable[DocumentMutationResponse]],
 ) -> DocumentMutationResponse:
-    pass
+    raise NotImplementedError
 
 
 @overload
@@ -757,7 +757,7 @@ async def run_idempotent(
     operation: Callable[[], Awaitable[ModelT]],
     response_model: type[ModelT],
 ) -> ModelT:
-    pass
+    raise NotImplementedError
 
 
 async def run_idempotent(
