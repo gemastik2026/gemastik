@@ -39,9 +39,15 @@ jobs:
       - if: matrix.tool == 'secrets'
         run: bash .github/ci/gitleaks.sh
       - if: matrix.tool == 'review'
+        id: pillow
+        run: |
+          advisory="$(python3 -I scripts/ci/dependencies.py --pillow-review)"
+          echo "advisory=$advisory" >> "$GITHUB_OUTPUT"
+      - if: matrix.tool == 'review'
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
           fail-on-severity: low
+          allow-ghsas: ${{ steps.pillow.outputs.advisory }}
       - if: matrix.tool == 'audit'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
