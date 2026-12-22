@@ -9,7 +9,7 @@
   "sourceRevisions": {
     "apache/age": "2db2f060c4c9265a14d40f007eb8c56febf31e4c",
     "HKUDS/LightRAG": "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc",
-    "opendatalab/MinerU": "0dfc9460cd9ab693b9af60ae3fbffd7bc111b062",
+    "opendatalab/MinerU": "6aeea477fabe8fc294315d63810bb41d49049ea2",
     "pgvector/pgvector": "159b79aaad5983fb7459c1e3df2897fbb2d11788"
   },
   "pythonPackages": {
@@ -19,8 +19,8 @@
       "sdistSha256": "a77e1c59d97f8d74e4f070a2ac7fcfa3ac3cc4c55161c7c1ce31379521053aa0"
     },
     "mineru": {
-      "version": "3.4.5",
-      "wheelSha256": "4a73b865920bb9109c1b8b1bc46567e296bf0133a67106a04effd219536ae72d"
+      "version": "4.4.6",
+      "wheelSha256": "d2a19786738fc8c5adb14e600ad84c38cd13c0443daa8a94b4f97a7adfc8f855"
     },
     "vllm": {
       "version": "0.25.1",
@@ -43,10 +43,9 @@
     }
   },
   "mineru": {
-    "version": "3.4.5",
+    "version": "4.4.6",
     "vllmVersion": "0.25.1",
-    "configurationSchemaVersion": "1.3.2",
-    "opendatalab/PDF-Extract-Kit-1.0": "ed6b654c018d742e65a17671e379c5e6ecc87ec9"
+    "opendatalab/MinerU-4_models_onnx": "e4fc880d61ed921c967ce796f2f9ec0956f65dce"
   },
   "reranker": {
     "repository": "https://huggingface.co/BAAI/bge-reranker-v2-m3",

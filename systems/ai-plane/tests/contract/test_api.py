@@ -32,7 +32,9 @@ def _probe_client(*, reranker_status: int = 200) -> httpx.AsyncClient:
             return httpx.Response(200, json=MODEL_TAGS_RESPONSE)
         if request.method == "POST" and request.url.path == "/v1/rerank":
             return httpx.Response(reranker_status, json={})
-        if request.url.path == "/health":
+        if request.url.host == "mineru-api" and request.url.path == "/v1/health":
+            return httpx.Response(200, json={})
+        if request.url.host == "ai-inference" and request.url.path == "/health":
             return httpx.Response(200, json={})
         return httpx.Response(404)
 

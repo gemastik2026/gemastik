@@ -20,23 +20,35 @@ def test_every_build_input_is_immutable() -> None:
     assert lock["dockerImages"]["postgres:16.6-bookworm"].startswith("sha256:")
     assert len(lock["sourceRevisions"]["apache/age"]) == 40
     assert len(lock["sourceRevisions"]["pgvector/pgvector"]) == 40
+    assert lock["pythonPackages"]["mineru"]["version"] == "4.4.6"
+    assert lock["mineru"]["version"] == "4.4.6"
+    assert len(lock["mineru"]["opendatalab/MinerU-4_models_onnx"]) == 40
 
 
-def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
+def test_lightrag_patch_uses_mineru_v1_tasks_contract() -> None:
     patch = (ROOT / "patches/lightrag-1.5.5-mineru-http-client.patch").read_text()
 
-    assert '"effort": self.hybrid_effort' in patch
-    assert '"server_url": self.local_server_url' in patch
-    assert '"formula_enable": _bool_form(self.enable_formula)' in patch
-    assert '"table_enable": _bool_form(self.enable_table)' in patch
-    assert '"image_analysis": _bool_form(self.local_image_analysis)' in patch
-    assert 'local_backend == "hybrid-http-client"' in patch
-    assert 'local_backend not in ("pipeline", "hybrid-http-client")' in patch
-    assert "MINERU_HYBRID_EFFORT" in patch
-    assert "MINERU_LOCAL_SERVER_URL" in patch
-    assert "http://ai-inference:30000" not in patch
-    assert '"effort": "medium"' not in patch
-    assert "_" + "gemastik_fast_effort" not in patch
+    assert 'f"{self.local_endpoint}/v1/tasks"' in patch
+    assert "f\"{self.local_endpoint}/v1/tasks/{quote(task_id, safe='')}\"" in patch
+    assert '"tier": "basic"' in patch
+    assert '"ocr_mode": self.local_parse_method' in patch
+    assert '"output_formats": ["default"]' in patch
+    assert '"file_name": upload_name' in patch
+    assert '"bytes": size' in patch
+    assert '"sha256sum": sha256sum' in patch
+    assert "upload_url" in patch
+    assert "client.put(" in patch
+    assert 'item.get("result_url")' in patch
+    assert "structured_content.json" in patch
+    assert "_convert_structured_content" in patch
+    assert "CONTENT_LIST_FILENAME" in patch
+    assert 'local_backend != "pipeline"' in patch
+    assert "MINERU_LOCAL_PARSE_METHOD must be auto, txt, or ocr" in patch
+    added = [line for line in patch.splitlines() if line.startswith("+")]
+    assert all("hybrid-http-client" not in line for line in added)
+    assert all("MINERU_HYBRID_EFFORT" not in line for line in added)
+    assert all("lang_list" not in line for line in added)
+    assert all("return_content_list" not in line for line in added)
 
 
 def test_lightrag_patch_hunk_counts_are_valid() -> None:
