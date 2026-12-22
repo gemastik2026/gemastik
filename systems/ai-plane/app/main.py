@@ -4,7 +4,7 @@ import re
 import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import TypeVar, overload
+from typing import TypeVar
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -342,6 +342,7 @@ async def create_document(workspace_key: str, request: Request) -> DocumentMutat
             state.ledger,
             verified_request(request),
             operation,
+            DocumentMutationResponse,
         )
     finally:
         if not lease_transferred:
@@ -394,6 +395,7 @@ async def delete_document(
                 state.ledger,
                 verified_request(request),
                 operation,
+                DocumentMutationResponse,
             )
     return result
 
@@ -741,31 +743,12 @@ async def document_metadata(
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 
-@overload
-async def run_idempotent(
-    ledger: PostgresSecurityLedger,
-    verified: VerifiedRequest,
-    operation: Callable[[], Awaitable[DocumentMutationResponse]],
-) -> DocumentMutationResponse:
-    raise NotImplementedError
-
-
-@overload
 async def run_idempotent(
     ledger: PostgresSecurityLedger,
     verified: VerifiedRequest,
     operation: Callable[[], Awaitable[ModelT]],
     response_model: type[ModelT],
 ) -> ModelT:
-    raise NotImplementedError
-
-
-async def run_idempotent(
-    ledger: PostgresSecurityLedger,
-    verified: VerifiedRequest,
-    operation: Callable[[], Awaitable[BaseModel]],
-    response_model: type[BaseModel] | None = None,
-) -> BaseModel:
     if verified.idempotency_key is None or verified.idempotency_key == "":
         raise SecurityError("INVALID_REQUEST", 400)
     state, _, response = await ledger.begin_mutation(
@@ -773,8 +756,7 @@ async def run_idempotent(
         verified.request_hash,
     )
     if state == "completed":
-        model = response_model or DocumentMutationResponse
-        replay = model.model_validate(response)
+        replay = response_model.model_validate(response)
         return replay.model_copy(update={"replayed": True})
     if state == "running":
         raise SecurityError("OVERLOADED", 409)
