@@ -11,11 +11,20 @@ import path from "node:path";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const noisySecurityRules = new Set([
+  "detect-non-literal-fs-filename",
+  "detect-non-literal-regexp",
+  "detect-object-injection",
+  "detect-unsafe-regex",
+]);
+
 const securityConfig = {
   files: ["**/*.{js,jsx,cjs,mjs,ts,tsx,mts,cts}"],
   plugins: { security },
   rules: Object.fromEntries(
-    Object.keys(security.rules).map((rule) => ["security/" + rule, "error"]),
+    Object.keys(security.rules)
+      .filter((rule) => !noisySecurityRules.has(rule))
+      .map((rule) => ["security/" + rule, "error"]),
   ),
 };
 

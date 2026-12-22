@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS dependencies
+FROM node:22-bookworm AS dependencies
 
 WORKDIR /usr/src/app
 
@@ -13,8 +13,6 @@ FROM dependencies AS runtime-deps
 
 RUN --mount=type=cache,target=/root/.npm \
     npm prune --workspace @gemastik/dukcapil-api --omit=dev --legacy-peer-deps --no-audit --no-fund
-
-RUN mv systems/dukcapil/api/node_modules/better-sqlite3 node_modules/better-sqlite3
 
 FROM dependencies AS base
 
@@ -48,5 +46,8 @@ RUN groupadd --system appgroup \
 USER 10001:10001
 
 EXPOSE 8000
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=12 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
 CMD ["node", "systems/dukcapil/api/dist/main.js"]

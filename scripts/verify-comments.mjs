@@ -191,12 +191,52 @@ function scan(path, source, formatPath = path, mapLocation) {
     );
   if (ext === "css") return css(source, 0);
   if (["yaml", "yml"].includes(ext)) {
+    const isPinnedUsesLine = (before) => {
+      const match = before.trim().match(/^(?:-\s+)?uses:\s+(\S+)$/);
+      if (!match) return false;
+      const reference = match[1];
+      const at = reference.lastIndexOf("@");
+      if (at <= 0) return false;
+      const action = reference.slice(0, at);
+      const sha = reference.slice(at + 1);
+      const parts = action.split("/");
+      return (
+        parts.length >= 2 &&
+        parts.every((part) => part.length > 0 && /^[A-Za-z0-9_.-]+$/.test(part)) &&
+        /^[0-9a-f]{40}$/.test(sha)
+      );
+    };
+    const allowedYamlComment = (offset, text) => {
+      if (!path.startsWith(".github/workflows/")) return false;
+      const lineStart = source.lastIndexOf("\n", offset - 1) + 1;
+      const lineEnd = source.indexOf("\n", offset);
+      const line = source.slice(lineStart, lineEnd < 0 ? source.length : lineEnd);
+      const before = line.slice(0, offset - lineStart);
+      const after = line.slice(offset - lineStart);
+      const comment = text.trim();
+      if (after.trim() !== comment) return false;
+      if (isPinnedUsesLine(before) && /^# v\d+\.\d+\.\d+$/.test(comment)) return true;
+      if (
+        /^\s*[a-z-]+:\s+(?:read|write|none)\s*$/.test(before) &&
+        /^# izin: [a-z0-9-]+$/.test(comment)
+      ) {
+        const indent = before.match(/^\s*/)[0].length;
+        const lines = source.slice(0, lineStart).split("\n");
+        for (let index = lines.length - 1; index >= 0; index -= 1) {
+          if (!lines[index].trim()) continue;
+          const parentIndent = lines[index].match(/^\s*/)[0].length;
+          if (parentIndent < indent) return lines[index].trim() === "permissions:";
+        }
+      }
+      return false;
+    };
     const doc = parseDocument(source);
     for (const e of doc.errors) issue(e.pos[0], "", "invalid YAML");
     function walk(token) {
       if (!token || typeof token !== "object") return;
-      if (token.type === "comment") issue(token.offset, token.source);
-      else Object.values(token).forEach(walk);
+      if (token.type === "comment") {
+        if (!allowedYamlComment(token.offset, token.source)) issue(token.offset, token.source);
+      } else Object.values(token).forEach(walk);
     }
     for (const token of new Parser().parse(source)) walk(token);
     if (path.startsWith(".github/workflows/") || path.startsWith(".github/actions/"))

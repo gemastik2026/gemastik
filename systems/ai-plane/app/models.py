@@ -92,7 +92,7 @@ def ollama_role(
         if max_output is not None:
             options["num_predict"] = max_output
         kwargs["think"] = thinking
-        return await _ollama_model_if_cache(
+        invocation = await _ollama_model_if_cache(
             model,
             prompt,
             system_prompt=system_prompt,
@@ -104,6 +104,39 @@ def ollama_role(
             image_inputs=image_inputs,
             **kwargs,
         )
+        if not thinking or isinstance(invocation, str):
+            return invocation
+
+        async def stream_with_fallback() -> AsyncIterator[str]:
+            produced = False
+            async for chunk in invocation:
+                if not chunk:
+                    continue
+                produced = True
+                yield chunk
+            if produced:
+                return
+            fallback = await _ollama_model_if_cache(
+                model,
+                prompt,
+                system_prompt=system_prompt,
+                history_messages=history_messages or [],
+                enable_cot=False,
+                host=host,
+                timeout=timeout,
+                options=options,
+                image_inputs=image_inputs,
+                **{**kwargs, "think": False},
+            )
+            if isinstance(fallback, str):
+                if fallback:
+                    yield fallback
+                return
+            async for chunk in fallback:
+                if chunk:
+                    yield chunk
+
+        return stream_with_fallback()
 
     async def complete(
         prompt: str,

@@ -107,3 +107,42 @@ async def test_ollama_role_owns_the_host_argument(monkeypatch: pytest.MonkeyPatc
     assert await role("prompt", None, None, False, host="http://unexpected") == "ok"
     assert received["host"] == "http://internal"
     assert received["options"] == {"num_ctx": 8192, "temperature": 0.1, "num_predict": 768}
+
+
+@pytest.mark.asyncio
+async def test_thinking_stream_falls_back_when_response_has_no_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[bool] = []
+
+    async def fake_model(*_args: object, **kwargs: object) -> object:
+        think = kwargs["think"]
+        assert isinstance(think, bool)
+        calls.append(think)
+        if think:
+
+            async def empty() -> object:
+                yield ""
+                yield ""
+
+            return empty()
+
+        async def content() -> object:
+            yield "Jawaban"
+
+        return content()
+
+    monkeypatch.setattr(models, "_ollama_model_if_cache", fake_model)
+    role = ollama_role(
+        model="gemma4:26b",
+        host="http://internal",
+        thinking=True,
+        timeout=1,
+        num_ctx=32768,
+        max_output=4096,
+    )
+    result = await role("prompt", None, None, False, stream=True)
+    assert not isinstance(result, str)
+    tokens = [token async for token in result]
+    assert tokens == ["Jawaban"]
+    assert calls == [True, False]

@@ -9,6 +9,7 @@ import { checkRepositoryForAny } from "./ci/check-any.mjs";
 import { inspectImageConfig, inspectImageFilesystem } from "./ci/inspect-image.mjs";
 import { evaluateFastGuard, findOpenPullRequest } from "./ci/open-pr.mjs";
 import { verifyStaticCoverage } from "./ci/static-coverage.mjs";
+import { validateCodeqlSarif } from "./ci/validate-codeql.mjs";
 import { verifyRequiredJobs } from "./ci/verify-required-jobs.mjs";
 
 function write(root, file, content) {
@@ -100,6 +101,72 @@ test("check-any menerima unknown yang divalidasi guard", () => {
   try {
     const result = checkRepositoryForAny(root);
     assert.deepEqual(result.findings, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("validasi SARIF CodeQL merangkum dan memblokir laporan gagal atau bertemuan", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "codeql-sarif-"));
+  const sarif = (runs) => JSON.stringify({ version: "2.1.0", runs });
+  const run = (overrides = {}) => ({
+    tool: { driver: { name: "CodeQL" } },
+    invocations: [{ executionSuccessful: true }],
+    results: [],
+    ...overrides,
+  });
+  try {
+    write(root, "ok/actions.sarif", sarif([run()]));
+    const clean = validateCodeqlSarif("actions", path.join(root, "ok"));
+    assert.equal(clean.ok, true, clean.errors.join("\n"));
+    assert.match(clean.lines[0], /CodeQL actions: files=1 runs=1 results=0/);
+    assert.match(clean.lines[1], /execution=success results=0/);
+
+    write(
+      root,
+      "finding/python.sarif",
+      sarif([
+        run({
+          results: [
+            {
+              ruleId: "py/example",
+              kind: "problem",
+              level: "error",
+              locations: [
+                {
+                  physicalLocation: {
+                    artifactLocation: { uri: "systems/ai-plane/app/main.py" },
+                    region: { startLine: 42 },
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      ]),
+    );
+    const finding = validateCodeqlSarif("python", path.join(root, "finding"));
+    assert.equal(finding.ok, false);
+    const findingOutput = finding.lines.join("\n");
+    assert.match(findingOutput, /results=1/);
+    assert.match(findingOutput, /kinds=problem/);
+    assert.match(findingOutput, /rules=py\/example/);
+    assert.match(findingOutput, /systems\/ai-plane\/app\/main\.py:42/);
+
+    write(
+      root,
+      "failed/javascript-typescript.sarif",
+      sarif([run({ invocations: [{ executionSuccessful: false }] })]),
+    );
+    const failed = validateCodeqlSarif("javascript-typescript", path.join(root, "failed"));
+    assert.equal(failed.ok, false);
+    assert.match(failed.lines.join("\n"), /execution=failure/);
+
+    write(root, "broken/actions.sarif", "{");
+    assert.equal(validateCodeqlSarif("actions", path.join(root, "broken")).ok, false);
+    write(root, "empty/actions.sarif", sarif([]));
+    assert.equal(validateCodeqlSarif("actions", path.join(root, "empty")).ok, false);
+    assert.equal(validateCodeqlSarif("actions", path.join(root, "missing")).ok, false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

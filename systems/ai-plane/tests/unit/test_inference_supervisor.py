@@ -1,5 +1,6 @@
 import json
 import math
+import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -30,7 +31,7 @@ def test_child_commands_start_only_the_locked_reranker() -> None:
             "--convert",
             "classify",
             "--host",
-            "0.0.0.0",
+            inference_supervisor.BIND_HOST,
             "--port",
             "8001",
             "--gpu-memory-utilization",
@@ -43,7 +44,7 @@ def test_child_commands_start_only_the_locked_reranker() -> None:
 
 def test_model_command_overrides_are_rejected() -> None:
     env = valid_env()
-    env["RERANKER_MODEL_PATH"] = "/tmp/unlocked"
+    env["RERANKER_MODEL_PATH"] = str(Path(tempfile.gettempdir()) / "unlocked")
 
     with pytest.raises(ValueError, match="RERANKER_MODEL_PATH"):
         inference_supervisor.child_commands(env)
@@ -67,8 +68,8 @@ def test_one_child_exit_returns_failure_and_cleans_runtime_files(
     exited.poll.return_value = 17
     fake_processes = [exited]
     monkeypatch.setattr(
-        inference_supervisor.subprocess,
-        "Popen",
+        inference_supervisor,
+        "spawn_process",
         MagicMock(side_effect=fake_processes),
     )
     pid_files = (tmp_path / "reranker.pid",)
@@ -89,8 +90,8 @@ def test_child_start_failure_cleans_started_reranker(
     tmp_path: Path,
 ) -> None:
     monkeypatch.setattr(
-        inference_supervisor.subprocess,
-        "Popen",
+        inference_supervisor,
+        "spawn_process",
         MagicMock(side_effect=FileNotFoundError("reranker")),
     )
     pid_files = (tmp_path / "reranker.pid",)
@@ -143,14 +144,11 @@ def test_inference_health_requires_marker_reranker_pid_and_one_endpoint(
     monkeypatch.setattr(inference_health, "READINESS_MARKER", marker)
     monkeypatch.setattr(inference_health, "PID_FILES", pid_files)
     monkeypatch.setattr(inference_health.os, "kill", MagicMock())
-    response = MagicMock()
-    response.status = 200
-    response.__enter__.return_value = response
-    urlopen = MagicMock(return_value=response)
-    monkeypatch.setattr(inference_health.urllib.request, "urlopen", urlopen)
+    status = MagicMock(return_value=200)
+    monkeypatch.setattr(inference_health, "_http_status", status)
 
     assert inference_health.healthy() is True
-    urlopen.assert_called_once_with("http://127.0.0.1:8001/health", timeout=2)
+    status.assert_called_once_with("http://127.0.0.1:8001/health", timeout=2)
 
     marker.unlink()
     assert inference_health.healthy() is False

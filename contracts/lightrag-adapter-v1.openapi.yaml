@@ -575,7 +575,7 @@ components:
       properties:
         status: { enum: [ready, not_ready] }
         apiVersion: { const: "1" }
-        lightragCommit: { const: "9a45b64c2ee25b1d806e90db926a8af37480bb16" }
+        lightragCommit: { const: "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc" }
         schemaVersion: { type: integer, minimum: 1 }
         pipelineHash: { $ref: "#/components/schemas/OpaqueKey" }
         workspace:
