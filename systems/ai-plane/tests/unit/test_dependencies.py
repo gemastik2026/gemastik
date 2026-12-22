@@ -156,6 +156,8 @@ async def test_probe_ollama_digest_mismatch(mock_http: MagicMock, test_settings:
 @pytest.mark.asyncio
 async def test_probe_mineru_api_healthy(mock_http: MagicMock, test_settings: Settings) -> None:
     assert await probe_mineru_api(mock_http, test_settings) is True
+    called_url = mock_http.get.await_args.args[0]
+    assert called_url == "http://mineru-api:8000/v1/health"
 
 
 @pytest.mark.asyncio

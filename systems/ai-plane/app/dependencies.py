@@ -98,7 +98,7 @@ async def probe_ollama(client: httpx.AsyncClient, settings: Settings) -> bool:
 
 async def probe_mineru_api(client: httpx.AsyncClient, settings: Settings) -> bool:
     try:
-        response = await client.get(str(settings.mineru_url).rstrip("/") + "/health")
+        response = await client.get(str(settings.mineru_url).rstrip("/") + "/v1/health")
         response.raise_for_status()
         return True
     except Exception:

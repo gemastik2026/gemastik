@@ -95,13 +95,46 @@ def test_mineru_api_mounts_locked_pipeline_snapshot() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     lock = json.loads((ROOT / "models.lock.json").read_text())
     volumes = compose["services"]["mineru-api"].get("volumes", [])
-    pipeline_volume = next(volume for volume in volumes if ":/models/mineru-pipeline:ro" in volume)
-    revision = lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"]
+    pipeline_volume = next(
+        volume for volume in volumes if ":/models/mineru-pipeline/MinerU-4_models_onnx:ro" in volume
+    )
+    revision = lock["mineru"]["opendatalab/MinerU-4_models_onnx"]
 
     assert (
-        f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline:ro"
+        f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline/MinerU-4_models_onnx:ro"
         in pipeline_volume
     )
+
+
+def test_mineru_api_runs_basic_onnx_cpu_profile() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    service = compose["services"]["mineru-api"]
+    command = service["command"]
+    environment = service["environment"]
+    tmpfs = service["tmpfs"]
+
+    assert command[command.index("--tier") + 1] == "basic"
+    assert command[command.index("--concurrency") + 1] == "1"
+    assert command[command.index("--upload-dir") + 1] == "/var/lib/mineru/output"
+    assert "--disable-image-analysis" in command
+    assert "--allow-public-http-client" not in command
+    assert environment["MINERU_CONFIG"] == "/etc/mineru/mineru-api.json"
+    assert environment["MINERU_MODEL_SOURCE"] == "local"
+    assert "MINERU_TOOLS_CONFIG_JSON" not in environment
+    assert "MINERU_API_OUTPUT_ROOT" not in environment
+    assert "8000/v1/health" in " ".join(service["healthcheck"]["test"])
+    model_tmpfs = next(mount for mount in tmpfs if mount.startswith("/models/mineru-pipeline:"))
+    assert "uid=${AI_PLANE_UID}" in model_tmpfs
+    assert "gid=${AI_PLANE_GID}" in model_tmpfs
+
+
+def test_mineru_api_config_selects_locked_onnx_cpu_models() -> None:
+    config = json.loads((ROOT / "mineru/mineru-api.json").read_text())
+
+    assert config["model"]["base_dir"] == "/models/mineru-pipeline"
+    assert config["model"]["source"] == "local"
+    assert config["model"]["small_backend"] == "onnx"
+    assert config["model"]["onnx_device"] == "cpu"
 
 
 def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:
