@@ -1,6 +1,7 @@
 import argparse
 import ast
 import asyncio
+import http.client
 import json
 import re
 import shutil
@@ -265,13 +266,60 @@ async def run_npm_audit() -> int:
     return await process.wait()
 
 
-async def run_pip_audit(lock: Path) -> int:
+PILLOW_GHSA = "GHSA-rr9w-vmjp-9cg9"
+PILLOW_CVE = "CVE-2026-137940"
+PILLOW_LOCKS = (AI / "requirements.lock", AI / "mineru/requirements.lock")
+
+
+def pillow_exception_allowed(metadata: dict[str, object]) -> bool:
+    info = metadata.get("info")
+    reports = metadata.get("vulnerabilities")
+    return bool(
+        isinstance(info, dict)
+        and info.get("name") == "pillow"
+        and info.get("version") == "13.0.0"
+        and isinstance(reports, list)
+        and any(
+            isinstance(report, dict)
+            and report.get("id") == PILLOW_GHSA
+            and PILLOW_CVE in report.get("aliases", [])
+            and report.get("fixed_in") == []
+            for report in reports
+        )
+    )
+
+
+def pillow_exceptions() -> set[Path]:
+    eligible = {path for path in PILLOW_LOCKS if locked(path).get("pillow") == "13.0.0"}
+    if not eligible:
+        return set()
+    connection = http.client.HTTPSConnection("pypi.org", timeout=20)
+    try:
+        connection.request("GET", "/pypi/pillow/json")
+        response = connection.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"Metadata Pillow tidak tersedia (HTTP {response.status})")
+        metadata = json.load(response)
+    finally:
+        connection.close()
+    if not pillow_exception_allowed(metadata):
+        print(
+            "Pengecualian Pillow tidak aktif. Periksa rilis dan perbarui kedua lock.",
+            file=sys.stderr,
+        )
+        return set()
+    print(f"Pengecualian sementara Pillow 13.0.0 {PILLOW_GHSA} ({PILLOW_CVE})", file=sys.stderr)
+    return eligible
+
+
+async def run_pip_audit(lock: Path, exceptions: set[Path]) -> int:
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-I",
         "-m",
         "pip_audit",
         "--strict",
+        *(["--ignore-vuln", PILLOW_CVE] if lock in exceptions else []),
         "--require-hashes",
         "--disable-pip",
         "--progress-spinner",
@@ -301,9 +349,10 @@ def audit() -> None:
     print("Audit npm", flush=True)
     if asyncio.run(run_npm_audit()):
         failed.append("npm")
+    exceptions = pillow_exceptions()
     for lock in LOCKS:
         print(f"Audit {lock}", flush=True)
-        if asyncio.run(run_pip_audit(lock)):
+        if asyncio.run(run_pip_audit(lock, exceptions)):
             failed.append(str(lock))
     if failed:
         raise SystemExit(f"Audit gagal: {', '.join(failed)}")
@@ -312,7 +361,16 @@ def audit() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--pillow-review", action="store_true")
     args = parser.parse_args()
+    if args.pillow_review:
+        manifest = tomllib.loads(read(AI / "pyproject.toml"))
+        if (
+            "Pillow==13.0.0" in manifest["project"]["dependencies"]
+            and AI / "requirements.lock" in pillow_exceptions()
+        ):
+            print(PILLOW_GHSA)
+        return
     paths = asyncio.run(capture_git_files())
     files = [Path(path) for path in paths.split("\0") if path]
     verify_npm(files)
