@@ -10,7 +10,8 @@ if TYPE_CHECKING:
 
 MODULE_PATH = Path(__file__).parents[2] / "release" / "verify-runtime-models.py"
 SPEC = importlib.util.spec_from_file_location("verify_runtime_models", MODULE_PATH)
-assert SPEC is not None and SPEC.loader is not None
+assert SPEC is not None
+assert SPEC.loader is not None
 VERIFY_RUNTIME_MODELS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY_RUNTIME_MODELS)
 

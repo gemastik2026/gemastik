@@ -18,11 +18,13 @@ from lightrag.utils import compute_mdhash_id
 from lightrag.utils_pipeline import input_dir_path
 from PIL import Image
 from pypdf import PdfReader
+from pypdf.generic import DictionaryObject, IndirectObject
 
 from app.admission import AdmissionController
 from app.contracts import (
     DocumentMetadata,
     DocumentMutationResponse,
+    DocumentState,
     DocumentStatusResponse,
     Failure,
 )
@@ -78,7 +80,7 @@ MEDIA_EXTENSIONS = {
     **IMAGE_TYPES,
     **OFFICE_TYPES,
 }
-STATUS_MAP = {
+STATUS_MAP: dict[str, DocumentState] = {
     "pending": "pending",
     "preprocessed": "processing",
     "parsing": "processing",
@@ -100,7 +102,10 @@ def _pdf_image_dimensions(reader: PdfReader) -> Iterator[tuple[int, int]]:
     for page in reader.pages:
         resources = page.get("/Resources") or {}
         xobjects = resources.get("/XObject") or {}
-        xobjects = xobjects.get_object() if hasattr(xobjects, "get_object") else xobjects
+        if isinstance(xobjects, IndirectObject):
+            xobjects = xobjects.get_object()
+        if not isinstance(xobjects, (DictionaryObject, dict)):
+            raise DocumentError("INVALID_DOCUMENT")
         for candidate in xobjects.values():
             obj = candidate.get_object()
             if obj.get("/Subtype") == "/Image":
@@ -192,7 +197,7 @@ def inspect_office(
         raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
 
     required = REQUIRED_OFFICE_MEMBERS.get(media_type)
-    if required and required not in [e.filename for e in entries]:
+    if required is not None and required not in [e.filename for e in entries]:
         raise DocumentError("INVALID_DOCUMENT")
 
     for rels in rels_files:
@@ -314,7 +319,7 @@ class DocumentService:
     def __init__(
         self,
         working_dir: Path,
-        background_tasks: set[asyncio.Task],
+        background_tasks: set[asyncio.Task[None]],
         admission: AdmissionController,
         parse_timeout_seconds: float = 600,
         inspection_timeout_seconds: float = 10,
@@ -391,7 +396,7 @@ class DocumentService:
         task = asyncio.create_task(process(), name=f"lightrag-ingest:{source_path.name}")
         self.background_tasks.add(task)
 
-        def completed(done: asyncio.Task) -> None:
+        def completed(done: asyncio.Task[None]) -> None:
             self.background_tasks.discard(done)
             if not done.cancelled():
                 done.exception()
@@ -436,7 +441,7 @@ class DocumentService:
                 row = await rag.doc_status.get_by_id(
                     self.internal_id(metadata.documentKey, enqueue_media_type)
                 )
-                if not row:
+                if row is None or not row:
                     await asyncio.to_thread(shutil.rmtree, source_dir, True)
                     raise DocumentError("PROCESSING_FAILED", retryable=True)
             self.processing_failures.pop(identity, None)
@@ -467,7 +472,7 @@ class DocumentService:
                 if state in {"pending", "processing", "processed"}:
                     self.processing_failures.pop(identity, None)
         failure = None
-        if state == "processed":
+        if state == "processed" and row is not None:
             chunk_ids = list(row.get("chunks_list") or [])
             full_doc, text_rows, vector_rows = await asyncio.gather(
                 rag.full_docs.get_by_id(self.internal_id(metadata.documentKey, metadata.mediaType)),
@@ -475,14 +480,15 @@ class DocumentService:
                 rag.chunks_vdb.get_by_ids(chunk_ids),
             )
             if (
-                not full_doc
+                full_doc is None
+                or not full_doc
                 or not chunk_ids
                 or len(text_rows) != len(chunk_ids)
                 or len(vector_rows) != len(chunk_ids)
             ):
                 state = "failed"
         if state == "failed":
-            error_text = str((row or {}).get("error_msg", "")).casefold()
+            error_text = str(row.get("error_msg", "") if row is not None else "").casefold()
             code = "PROCESSING_TIMEOUT" if "timeout" in error_text else "PROCESSING_FAILED"
             failure = Failure(code=code, retryable=True)
         return DocumentStatusResponse(

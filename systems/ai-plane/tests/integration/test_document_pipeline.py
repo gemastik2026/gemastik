@@ -1,21 +1,17 @@
 import asyncio
 import hashlib
-import os
 from pathlib import Path
 
 import pytest
 
 from app.admission import AdmissionController
 from app.config import Settings
-from app.contracts import DocumentMetadata
+from app.contracts import DocumentMediaType, DocumentMetadata
 from app.documents import DocumentService
 from app.instances import WorkspaceCache
 from app.models import create_lightrag
 
-pytestmark = pytest.mark.skipif(
-    os.getenv("AI_PLANE_INTEGRATION") != "1",
-    reason="requires the isolated AI-plane Compose profile",
-)
+pytestmark = pytest.mark.usefixtures("isolated_ai_plane")
 
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 
@@ -33,7 +29,7 @@ async def test_text_and_pdf_reach_processed_and_delete(tmp_path: Path) -> None:
         AdmissionController(),
         input_root=tmp_path / "inputs",
     )
-    fixtures = [
+    fixtures: list[tuple[DocumentMediaType, bytes]] = [
         ("text/plain", (FIXTURES_DIR / "policy-summary.txt").read_bytes()),
         (
             "application/pdf",

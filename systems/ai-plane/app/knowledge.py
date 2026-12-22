@@ -41,11 +41,16 @@ def parse_json_object(raw: str) -> dict[str, object]:
         raise KnowledgeValidationError("INVALID_SYNTHESIS", 502) from error
     if not isinstance(value, dict):
         raise KnowledgeValidationError("INVALID_SYNTHESIS", 502)
-    return value
+    result: dict[str, object] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise KnowledgeValidationError("INVALID_SYNTHESIS", 502)
+        result[key] = item
+    return result
 
 
 def normalize_query(value: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", value.lower()))
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
 
 class KnowledgeService:
@@ -116,14 +121,16 @@ class KnowledgeService:
         raw = await self._complete(system, prompt)
         data = parse_json_object(raw)
         action = data.get("action")
-        if action not in {"search", "finish", "clarify"}:
-            raise KnowledgeValidationError("INVALID_REQUEST")
         reason = data.get("reason")
         if not isinstance(reason, str):
             reason = ""
         reason = reason.strip()[:300]
+        if action == "finish":
+            return PlanResponse(action="finish", reason=reason)
+        if action == "clarify":
+            return PlanResponse(action="clarify", reason=reason)
         if action != "search":
-            return PlanResponse(action=action, reason=reason)
+            raise KnowledgeValidationError("INVALID_REQUEST")
 
         searches: list[PlanSearch] = []
         seen: set[tuple[str, str]] = set()
@@ -167,10 +174,7 @@ class KnowledgeService:
 
     async def rerank(self, request: RerankRequest) -> RerankResponse:
         documents = [candidate.text for candidate in request.candidates]
-        try:
-            ranked = await validated_vllm_rerank(request.need.text, documents)
-        except DependencyFailure:
-            raise
+        ranked = await validated_vllm_rerank(request.need.text, documents)
         if not isinstance(ranked, list):
             raise DependencyFailure("RERANKER_UNAVAILABLE")
         results: list[RerankResult] = []
@@ -180,7 +184,7 @@ class KnowledgeService:
             score = item.get("relevance_score")
             if type(index) is not int or not (0 <= index < len(request.candidates)):
                 raise DependencyFailure("RERANKER_UNAVAILABLE")
-            if type(score) not in (int, float) or not math.isfinite(score):
+            if (type(score) is not int and type(score) is not float) or not math.isfinite(score):
                 raise DependencyFailure("RERANKER_UNAVAILABLE")
             candidate = request.candidates[index]
             if candidate.id in seen:
@@ -278,9 +282,9 @@ class KnowledgeService:
         limitations: list[str] = []
         raw_limitations = data.get("limitations")
         if isinstance(raw_limitations, list):
-            limitations = [
-                item.strip()[:300]
-                for item in raw_limitations
-                if isinstance(item, str) and item.strip()
-            ][:8]
+            for item in raw_limitations:
+                if len(limitations) >= 8:
+                    break
+                if isinstance(item, str) and item.strip():
+                    limitations.append(item.strip()[:300])
         return SynthesizeResponse(sections=sections, limitations=limitations)

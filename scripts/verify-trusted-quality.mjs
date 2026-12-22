@@ -166,7 +166,7 @@ export function verifyTrustedQuality({ root = process.cwd(), base, candidate }) 
   }
   errors.push(...compareToolVersions(manifest, lockfile, baseManifest));
   errors.push(...verifyPackageScripts(manifest, baseManifest, candidateFiles));
-  errors.push(...verifyToolConfigs(candidateFiles, readCandidate, new Set(baseFiles)));
+  errors.push(...verifyToolConfigs(candidateFiles, readCandidate, new Set(baseFiles), readBase));
   let baseKnipConfig = null;
   const baseKnipFile = baseFiles.find((file) => /(?:^|\/)knip\.json$/.test(file));
   if (baseKnipFile) {

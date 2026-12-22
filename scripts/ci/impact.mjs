@@ -86,9 +86,9 @@ const KNOWN_ROOT_FILES = new Set([
 
 const JS_OR_TS = /\.(?:[cm]?[jt]sx?)$/i;
 const TS_FILES = /\.(?:[cm]?ts|tsx)$/i;
-const DOC_FILES = /\.(?:md|mdx|txt)$/i;
+const DOC_FILES = /\.(?:md|mdx|markdown|mdown|mkd|mkdn|mkdown|mdwn|mdtxt|mdtext|rmd|qmd|txt)$/i;
 const SQL_FILES = /\.sql$/i;
-const PYTHON_FILES = /\.py$/i;
+const PYTHON_FILES = /\.py[iw]?$/i;
 const DOCKER_FILES = /(?:^|\/)(?:Dockerfile(?:\..+)?|.+\.Dockerfile)$/i;
 const COMPOSE_FILES = /(?:^|\/)compose(?:\.[^/]+)?\.ya?ml$/i;
 const LOCK_FILES =
@@ -635,6 +635,12 @@ function nodeSuites(suites, workspaces) {
 function jobsForFast(result) {
   const jobs = new Set(["changes"]);
   const { workspaces, flags } = result;
+  if (flags.python || result.fullCoverage || workspaces.includes("systems/ai-plane")) {
+    jobs.add("python-lint");
+    jobs.add("python-format");
+    jobs.add("python-typecheck");
+    jobs.add("policy");
+  }
   if (workspaces.length === 0) {
     if (flags.markdownOnly) {
       jobs.add("docs");
@@ -651,10 +657,6 @@ function jobsForFast(result) {
   if (flags.comments || flags.policy) jobs.add("policy");
   if (flags.prettier) jobs.add("format");
   const unitSuites = nodeSuites(result.suites.unit, workspaces);
-  if (workspaces.includes("systems/ai-plane")) {
-    jobs.add("python-lint");
-    if (flags.python) jobs.add("python-format");
-  }
   if (flags.sql) jobs.add("sql-lint");
   if (flags.docker) jobs.add("docker-lint");
   if (unitSuites.length > 0 && !result.fullCoverage) jobs.add("unit-tests");
@@ -668,7 +670,7 @@ function jobsForFast(result) {
 }
 
 function jobsForPr(result) {
-  const jobs = new Set(["changes", "policy-config"]);
+  const jobs = new Set(["changes", "policy-config", "knip"]);
   const { workspaces, flags } = result;
   const nodeWorkspaces = workspaces.filter((workspace) => NODE_WORKSPACES.has(workspace));
   const aiPlane = workspaces.includes("systems/ai-plane");
@@ -694,7 +696,6 @@ function jobsForPr(result) {
     nodeWorkspaces.length > 0 ||
     result.fullCoverage
   ) {
-    jobs.add("knip");
     jobs.add("ts-coverage");
   }
   if (

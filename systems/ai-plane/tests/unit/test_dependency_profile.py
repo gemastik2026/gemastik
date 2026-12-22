@@ -96,4 +96,5 @@ def test_mineru_runtime_removes_and_guards_against_test_dependencies() -> None:
         assert f"{package}*" not in dockerfile
         assert package not in lock
     assert "lmcache" not in lock
-    assert "sys.exit(" in dockerfile and "|| exit 1" in dockerfile
+    assert "sys.exit(" in dockerfile
+    assert "|| exit 1" in dockerfile

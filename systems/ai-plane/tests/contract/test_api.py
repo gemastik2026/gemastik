@@ -121,7 +121,8 @@ async def test_ready_response_shape(test_settings: Settings, fake_runtime: Simpl
     assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
     assert "postgres" in data["dependencies"]
     assert "pipeline_profile" in data["dependencies"]
-    assert isinstance(data["queue"]["activeQueries"], int) and data["queue"]["activeQueries"] >= 0
+    assert isinstance(data["queue"]["activeQueries"], int)
+    assert data["queue"]["activeQueries"] >= 0
 
 
 def test_workspace_free_operations_require_their_derived_context_key(

@@ -2,13 +2,6 @@ import os
 import subprocess
 import uuid
 
-import pytest
-
-pytestmark = pytest.mark.skipif(
-    not os.getenv("AI_PLANE_TEST_DATABASE_CONTAINER"),
-    reason="requires the isolated AI-plane PostgreSQL test container",
-)
-
 
 async def test_restore_preserves_pgvector_and_age() -> None:
     container = os.environ["AI_PLANE_TEST_DATABASE_CONTAINER"]

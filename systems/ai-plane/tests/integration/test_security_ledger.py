@@ -7,11 +7,6 @@ import pytest
 
 from app.security import PostgresSecurityLedger, SecurityError
 
-pytestmark = pytest.mark.skipif(
-    "AI_PLANE_TEST_DATABASE_URL" not in os.environ,
-    reason="requires the Task 12 isolated PostgreSQL profile",
-)
-
 
 @pytest.mark.asyncio
 async def test_nonce_and_idempotency_survive_new_ledger_instances() -> None:

@@ -78,7 +78,7 @@ def json_request(
         decoded = json.loads(response.read())
     if not isinstance(decoded, dict):
         raise RuntimeError("INFERENCE_WARMUP_FAILED")
-    return decoded
+    return {key: value for key, value in decoded.items() if isinstance(key, str)}
 
 
 def wait_for_health(timeout: float) -> None:
@@ -133,7 +133,7 @@ def warm_up(timeout: float) -> None:
     _atomic_write(READINESS_MARKER, "ready\n")
 
 
-def _terminate_children(processes: Sequence[subprocess.Popen]) -> None:
+def _terminate_children(processes: Sequence[subprocess.Popen[bytes]]) -> None:
     running = [process for process in processes if process.poll() is None]
     for process in running:
         with suppress(ProcessLookupError):
@@ -152,10 +152,11 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
     if len(commands) != len(PID_FILES):
         raise ValueError(f"exactly {len(PID_FILES)} inference child command is required")
     _remove_runtime_files()
-    processes: list[subprocess.Popen] = []
+    processes: list[subprocess.Popen[bytes]] = []
     try:
-        for command in commands:
-            processes.append(subprocess.Popen(list(command), start_new_session=True))
+        processes.extend(
+            subprocess.Popen(list(command), start_new_session=True) for command in commands
+        )
     except OSError:
         _terminate_children(processes)
         _remove_runtime_files()
