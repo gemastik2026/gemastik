@@ -137,7 +137,7 @@ export function inspectImageFilesystem(entries, config, options = {}) {
 
 export function inspectImage(image, options = {}) {
   const errors = [];
-  let configResult = { errors: [], config: {} };
+  let configResult;
   try {
     const raw = docker(["image", "inspect", image]);
     const inspect = JSON.parse(raw)[0];

@@ -19,20 +19,50 @@ export function extractText(bytes: Uint8Array, mime: string): string | null {
 }
 
 function decodeXmlEntities(value: string): string {
-  return value
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
+  return value.replace(
+    /&(?:#x([0-9a-fA-F]+)|#(\d+)|(amp|lt|gt|quot|apos));/g,
+    (
+      match: string,
+      hex: string | undefined,
+      decimal: string | undefined,
+      named: string | undefined,
+    ) => {
+      if (hex !== undefined) {
+        return String.fromCodePoint(Number.parseInt(hex, 16));
+      }
+      if (decimal !== undefined) {
+        return String.fromCodePoint(Number.parseInt(decimal, 10));
+      }
+      switch (named) {
+        case "amp":
+          return "&";
+        case "lt":
+          return "<";
+        case "gt":
+          return ">";
+        case "quot":
+          return '"';
+        case "apos":
+          return "'";
+        default:
+          return match;
+      }
+    },
+  );
+}
+
+function stripXmlTags(xml: string): string {
+  let current = xml;
+  let previous: string;
+  do {
+    previous = current;
+    current = current.replace(/<[^>]+>/g, "");
+  } while (current !== previous);
+  return current.replace(/</g, "");
 }
 
 function stripXmlText(xml: string): string {
-  return decodeXmlEntities(xml.replace(/<[^>]+>/g, ""))
+  return decodeXmlEntities(stripXmlTags(xml))
     .replace(/[ \t]+/g, " ")
     .trim();
 }
@@ -124,7 +154,7 @@ function extractDocxText(entries: Record<string, Uint8Array>): string | null {
         let cellMatch: RegExpExecArray | null;
         while ((cellMatch = cellRe.exec(requiredValue_(rowMatch[1])))) {
           const cellParagraphs = extractParagraphs(requiredValue_(cellMatch[1]), "w:p");
-          cells.push(cellParagraphs.join(" / ").replace(/\|/g, "\\|"));
+          cells.push(cellParagraphs.join(" / ").replace(/\\/g, "\\\\").replace(/\|/g, "\\|"));
         }
         if (cells.some((c) => c.length > 0)) {
           rows.push(`| ${cells.join(" | ")} |`);
@@ -296,7 +326,11 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
             value = raw;
           }
         }
-        const cleaned = value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
+        const cleaned = value
+          .replace(/\\/g, "\\\\")
+          .replace(/\|/g, "\\|")
+          .replace(/\r?\n/g, " ")
+          .trim();
         if (cleaned) {
           rowCells.set(colIdx, cleaned);
           if (colIdx + 1 > maxCols) maxCols = colIdx + 1;

@@ -64,15 +64,18 @@ DIGEST = re.compile(r"^[^@\s]+@sha256:[a-f0-9]{64}$")
 
 
 @overload
-def load(name: Literal["compose.yml"]) -> PrimaryCompose: ...
+def load(name: Literal["compose.yml"]) -> PrimaryCompose:
+    pass
 
 
 @overload
-def load(name: Literal["compose.firecrawl.yml"]) -> FirecrawlCompose: ...
+def load(name: Literal["compose.firecrawl.yml"]) -> FirecrawlCompose:
+    pass
 
 
 @overload
-def load(name: Literal["firecrawl/images.lock.json"]) -> ImagesLock: ...
+def load(name: Literal["firecrawl/images.lock.json"]) -> ImagesLock:
+    pass
 
 
 def load(name: str) -> PrimaryCompose | FirecrawlCompose | ImagesLock:

@@ -323,9 +323,14 @@ async def test_stage_timer_logs_safe_dimensions(caplog: pytest.LogCaptureFixture
 async def test_stage_timer_logs_error_outcome(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     workspace_key = "b" * 64
-    with pytest.raises(ValueError, match=r"^processing failed$"):
+    failure: ValueError | None = None
+    try:
         async with stage_timer("extract", workspace_key):
             raise ValueError("processing failed")
+    except ValueError as error:
+        failure = error
+    assert failure is not None
+    assert str(failure) == "processing failed"
     assert len(caplog.records) == 1
     assert "outcome=error" in caplog.records[0].getMessage()
     assert workspace_key not in caplog.text

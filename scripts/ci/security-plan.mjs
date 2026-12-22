@@ -26,7 +26,7 @@ if (!base) {
       scans.add("actions");
       scans.add("zizmor");
       scans.add("config");
-    } else if (/Dockerfile|compose.*\.ya?ml$/i.test(file)) {
+    } else if (/(?:Dockerfile(?:\..*)?|compose.*\.ya?ml)$/i.test(file)) {
       scans.add("config");
       scans.add("semgrep");
     } else {

@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { EXPECTED_TOOL_VERSIONS } from "./ci/policy-requirements.mjs";
 
 const strictPath = path.join(import.meta.dirname, "ci", "strict.mjs");
+const lockfile = JSON.parse(
+  readFileSync(path.join(import.meta.dirname, "..", "package-lock.json"), "utf8"),
+);
+const eslintVersion = EXPECTED_TOOL_VERSIONS.eslint;
+const eslintLock = lockfile.packages["node_modules/eslint"];
+const eslintDeprecation = `npm warn deprecated eslint@${eslintVersion}: ${eslintLock.deprecated}`;
 
 function invoke(source) {
   return spawnSync(process.execPath, [strictPath, process.execPath, "-e", source], {
@@ -11,9 +20,78 @@ function invoke(source) {
   });
 }
 
+function invokeNpm(args, output, stream = "stderr") {
+  const directory = mkdtempSync(path.join(tmpdir(), "gemastik-strict-"));
+  const target = stream === "stderr" ? "process.stderr" : "process.stdout";
+  const source = `${target}.write(${JSON.stringify(output)});`;
+  try {
+    const env = { ...process.env };
+    if (process.platform === "win32") {
+      const npmCli = path.join(directory, "npm-cli.js");
+      writeFileSync(npmCli, source);
+      env.npm_execpath = npmCli;
+    } else {
+      const npmCli = path.join(directory, "npm");
+      writeFileSync(npmCli, `#!/usr/bin/env node\n${source}`);
+      chmodSync(npmCli, 0o755);
+      env.PATH = `${directory}${path.delimiter}${env.PATH ?? ""}`;
+    }
+    return spawnSync(process.execPath, [strictPath, "npm", ...args], {
+      encoding: "utf8",
+      env,
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 function writeSource(output, stream) {
   const target = stream === "stderr" ? "process.stderr" : "process.stdout";
   return `${target}.write(${JSON.stringify(output)});`;
+}
+
+for (const stream of ["stdout", "stderr"]) {
+  test(`allows exact pinned ESLint deprecation on ${stream} during npm ci`, () => {
+    assert.equal(eslintLock.version, eslintVersion);
+    const result = invokeNpm(
+      ["ci", "--strict-peer-deps", "--engine-strict", "--foreground-scripts", "--include=optional"],
+      `${eslintDeprecation}\n`,
+      stream,
+    );
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  });
+}
+
+test("rejects pinned ESLint deprecation outside npm ci", () => {
+  const result = invoke(writeSource(`${eslintDeprecation}\n`, "stderr"));
+  assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+});
+
+for (const args of [["install"], ["run", "ci"]]) {
+  test(`rejects pinned ESLint deprecation for npm ${args.join(" ")}`, () => {
+    const result = invokeNpm(args, `${eslintDeprecation}\n`);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  });
+}
+
+const rejectedPinnedCases = [
+  [
+    "another expected tool",
+    `npm warn deprecated prettier@${EXPECTED_TOOL_VERSIONS.prettier}: ${eslintLock.deprecated}\n`,
+  ],
+  [
+    "another tool version",
+    `npm warn deprecated eslint@${EXPECTED_TOOL_VERSIONS.prettier}: ${eslintLock.deprecated}\n`,
+  ],
+  ["a different deprecation message", `npm warn deprecated eslint@${eslintVersion}: old\n`],
+  ["extra trailing text", `${eslintDeprecation} extra\n`],
+];
+
+for (const [name, output] of rejectedPinnedCases) {
+  test(`rejects ESLint deprecation with ${name} during npm ci`, () => {
+    const result = invokeNpm(["ci"], output);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+  });
 }
 
 const warningCases = [

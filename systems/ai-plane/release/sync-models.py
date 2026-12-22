@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 try:
@@ -14,22 +15,16 @@ except ImportError:
     snapshot_download = None
 
 
-def chmod_recursive(path: Path, mode: int = 0o755) -> None:
+def chmod_recursive(path: Path, mode: int = 0o700) -> None:
     for root, dirs, files in os.walk(path):
         for d in dirs:
-            try:
+            with suppress(OSError):
                 os.chmod(os.path.join(root, d), mode)
-            except OSError:
-                pass
         for f in files:
-            try:
-                os.chmod(os.path.join(root, f), 0o644)
-            except OSError:
-                pass
-    try:
+            with suppress(OSError):
+                os.chmod(os.path.join(root, f), 0o600)
+    with suppress(OSError):
         os.chmod(path, mode)
-    except OSError:
-        pass
 
 
 def sync_models(ai_plane_home: Path, lock_file: Path) -> None:

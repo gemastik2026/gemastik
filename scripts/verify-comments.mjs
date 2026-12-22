@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, lstatSync } from "node:fs";
+import { readFileSync, openSync, closeSync, fstatSync, constants, lstatSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import tseslint from "typescript-eslint";
@@ -362,8 +362,21 @@ function scan(path, source, formatPath = path, mapLocation) {
 }
 for (const path of files) {
   try {
-    if (!lstatSync(path).isFile()) throw Error();
-    const bytes = readFileSync(path);
+    const before = lstatSync(path);
+    if (!before.isFile()) throw Error();
+    const fd = openSync(
+      path,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+    let bytes;
+    try {
+      const current = fstatSync(fd);
+      if (!current.isFile() || before.dev !== current.dev || before.ino !== current.ino)
+        throw Error();
+      bytes = readFileSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     const signature = {
       ".png": "89504e470d0a1a0a",
       ".pdf": "255044462d",
