@@ -1,14 +1,21 @@
 import asyncio
+import hashlib
 import io
+import json
 import mimetypes
+import time
 import zipfile
 from pathlib import Path
+from urllib.parse import quote, urljoin
 
 import httpx
 
-FAST_PARSER_VERSION = "mineru-pipeline-fast-v1"
-MAX_RESPONSE_BYTES = 32 * 1024 * 1024
+FAST_PARSER_VERSION = "mineru4-basic-onnx-v1"
+MAX_RESPONSE_BYTES = 128 * 1024 * 1024
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
+MAX_STATUS_BYTES = 64 * 1024
+POLL_INTERVAL_SECONDS = 2.0
+TERMINAL_FAILURE_STATES = frozenset({"failed", "canceled", "submission_unknown", "partial"})
 
 
 class FastMinerUError(RuntimeError):
@@ -29,6 +36,24 @@ class FastMinerUClient:
         self.timeout_seconds = timeout_seconds
         self.transport = transport
 
+    def _task_payload(
+        self,
+        filename: str,
+        source_bytes: bytes,
+    ) -> dict[str, object]:
+        return {
+            "files": [
+                {
+                    "file_name": filename,
+                    "bytes": len(source_bytes),
+                    "sha256sum": hashlib.sha256(source_bytes).hexdigest(),
+                }
+            ],
+            "output_formats": ["default"],
+            "tier": "basic",
+            "ocr_mode": "auto",
+        }
+
     async def download_into(
         self,
         raw_dir: Path,
@@ -39,27 +64,11 @@ class FastMinerUClient:
         source_bytes = await asyncio.to_thread(source_file_path.read_bytes)
         filename = upload_name or source_file_path.name
         content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-        form_data = {
-            "lang_list": "ch",
-            "backend": "pipeline",
-            "parse_method": "auto",
-            "formula_enable": "false",
-            "table_enable": "true",
-            "image_analysis": "false",
-            "return_md": "true",
-            "return_middle_json": "false",
-            "return_model_output": "false",
-            "return_content_list": "false",
-            "return_images": "false",
-            "response_format_zip": "true",
-            "return_original_file": "false",
-            "start_page_id": "0",
-            "end_page_id": "99999",
-        }
         timeout = httpx.Timeout(
             self.timeout_seconds,
             connect=min(30.0, self.timeout_seconds),
         )
+        deadline = time.monotonic() + self.timeout_seconds
         try:
             async with httpx.AsyncClient(
                 timeout=timeout,
@@ -67,29 +76,126 @@ class FastMinerUClient:
             ) as client:
                 async with client.stream(
                     "POST",
-                    f"{self.endpoint}/file_parse",
-                    data=form_data,
-                    files={"files": (filename, source_bytes, content_type)},
+                    f"{self.endpoint}/v1/tasks",
+                    json=self._task_payload(filename, source_bytes),
                 ) as response:
                     response.raise_for_status()
-                    payload = await self._read_bounded(response)
+                    task = await self._read_json_bounded(response, MAX_STATUS_BYTES)
+                task_id, item = self._task_item(task)
+                upload = item.get("upload")
+                if item.get("status") == "waiting-file" and isinstance(upload, dict):
+                    upload_url = upload.get("url")
+                    if not isinstance(upload_url, str) or not upload_url:
+                        raise FastMinerUError("FAST_PARSER_INVALID_RESPONSE")
+                    headers = upload.get("headers")
+                    upload_headers = (
+                        {str(key).lower(): str(value) for key, value in headers.items()}
+                        if isinstance(headers, dict)
+                        else {}
+                    )
+                    upload_headers.setdefault("content-type", content_type)
+                    upload_headers["content-length"] = str(len(source_bytes))
+                    async with client.stream(
+                        "PUT",
+                        urljoin(self.endpoint + "/", upload_url),
+                        headers=upload_headers,
+                        content=source_bytes,
+                    ) as upload_response:
+                        upload_response.raise_for_status()
+                        await upload_response.aread()
+                result_url = await self._wait_for_result(client, task_id, task, deadline)
+                async with client.stream("GET", result_url) as result_response:
+                    result_response.raise_for_status()
+                    payload = await self._read_bounded(result_response)
         except FastMinerUError:
             raise
-        except (httpx.HTTPError, OSError) as error:
+        except (httpx.HTTPError, OSError, ValueError) as error:
             raise FastMinerUError("FAST_PARSER_UNAVAILABLE") from error
 
         await asyncio.to_thread(self._write_markdown, raw_dir, payload)
 
     @staticmethod
-    async def _read_bounded(response: httpx.Response) -> bytes:
+    def _task_item(task: dict[str, object]) -> tuple[str, dict[str, object]]:
+        task_id = task.get("task_id")
+        files = task.get("files")
+        if (
+            not isinstance(task_id, str)
+            or not task_id
+            or not isinstance(files, list)
+            or len(files) != 1
+            or not isinstance(files[0], dict)
+        ):
+            raise FastMinerUError("FAST_PARSER_INVALID_RESPONSE")
+        return task_id, {str(key): value for key, value in files[0].items() if isinstance(key, str)}
+
+    @staticmethod
+    def _task_status(task: dict[str, object], item: dict[str, object]) -> str:
+        return str(item.get("status") or task.get("status") or "").lower()
+
+    async def _wait_for_result(
+        self,
+        client: httpx.AsyncClient,
+        task_id: str,
+        initial_task: dict[str, object],
+        deadline: float,
+    ) -> str:
+        task = initial_task
+        _, item = self._task_item(task)
+        status = self._task_status(task, item)
+        if status == "completed":
+            result_url = item.get("result_url")
+            if isinstance(result_url, str) and result_url:
+                return urljoin(self.endpoint + "/", result_url)
+        elif status in TERMINAL_FAILURE_STATES:
+            raise FastMinerUError("FAST_PARSER_UNAVAILABLE")
+        status_url = f"{self.endpoint}/v1/tasks/{quote(task_id, safe='')}"
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise FastMinerUError("FAST_PARSER_UNAVAILABLE")
+            await asyncio.sleep(min(POLL_INTERVAL_SECONDS, remaining))
+            async with client.stream("GET", status_url) as response:
+                response.raise_for_status()
+                task = await self._read_json_bounded(response, MAX_STATUS_BYTES)
+            _, item = self._task_item(task)
+            status = self._task_status(task, item)
+            if status == "completed":
+                result_url = item.get("result_url")
+                if not isinstance(result_url, str) or not result_url:
+                    raise FastMinerUError("FAST_PARSER_INVALID_RESPONSE")
+                return urljoin(self.endpoint + "/", result_url)
+            if status in TERMINAL_FAILURE_STATES:
+                raise FastMinerUError("FAST_PARSER_UNAVAILABLE")
+
+    @staticmethod
+    async def _read_bounded(
+        response: httpx.Response,
+        limit: int | None = None,
+    ) -> bytes:
+        maximum = MAX_RESPONSE_BYTES if limit is None else limit
         chunks: list[bytes] = []
         total = 0
         async for chunk in response.aiter_bytes():
             total += len(chunk)
-            if total > MAX_RESPONSE_BYTES:
+            if total > maximum:
                 raise FastMinerUError("FAST_PARSER_RESPONSE_TOO_LARGE")
             chunks.append(chunk)
         return b"".join(chunks)
+
+    @classmethod
+    async def _read_json_bounded(
+        cls,
+        response: httpx.Response,
+        limit: int,
+    ) -> dict[str, object]:
+        body = await cls._read_bounded(response, limit)
+        try:
+            payload = json.loads(body)
+        except ValueError as error:
+            raise FastMinerUError("FAST_PARSER_INVALID_RESPONSE") from error
+        if not isinstance(payload, dict):
+            raise FastMinerUError("FAST_PARSER_INVALID_RESPONSE")
+        return {key: value for key, value in payload.items() if isinstance(key, str)}
 
     @staticmethod
     def _write_markdown(raw_dir: Path, payload: bytes) -> None:

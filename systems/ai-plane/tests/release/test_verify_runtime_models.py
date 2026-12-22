@@ -26,7 +26,7 @@ def _write_lock(path: Path, model_name: str) -> None:
                         "size": 123,
                     }
                 },
-                "mineru": {"opendatalab/PDF-Extract-Kit-1.0": "pipeline-revision"},
+                "mineru": {"opendatalab/MinerU-4_models_onnx": "pipeline-revision"},
                 "reranker": {"revision": "reranker-revision"},
             }
         )
@@ -46,9 +46,11 @@ def test_verify_uses_candidate_lock_before_current_release(
     _write_lock(current_release / "models.lock.json", "gemma4:e4b-it-qat")
     _write_lock(candidate_release / "models.lock.json", "gemma4:26b")
 
-    pipeline = root / "data/models/mineru-pipeline/snapshots/pipeline-revision/models"
-    pipeline.mkdir(parents=True)
-    (pipeline / "weights.bin").write_text("model")
+    pipeline = root / "data/models/mineru-pipeline/snapshots/pipeline-revision"
+    for required in VERIFY_RUNTIME_MODELS.MINERU_ONNX_REQUIRED_FILES:
+        path = pipeline / required
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("model")
     reranker = root / "data/models/bge-reranker-v2-m3/snapshots/reranker-revision"
     reranker.mkdir(parents=True)
     (reranker / "model.safetensors").write_text("model")

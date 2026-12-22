@@ -1,23 +1,15 @@
 --- lightrag_hku-1.5.4/lightrag/parser/external/mineru/cache.py
 +++ lightrag_hku-1.5.4/lightrag/parser/external/mineru/cache.py
-@@ -34,6 +34,7 @@
- import json
- import os
- from collections.abc import Mapping
-+from urllib.parse import urlparse
- from dataclasses import asdict, dataclass
- from pathlib import Path
- from typing import Any
-@@ -192,6 +193,8 @@
-     page_ranges: str
-     local_backend: str
-     local_parse_method: str
-+    hybrid_effort: str
-+    local_server_url: str
-     local_image_analysis: bool
-     local_start_page_id: int
-     local_end_page_id: int
-@@ -246,6 +249,29 @@
+@@ -46,7 +46,7 @@
+ DEFAULT_MINERU_OFFICIAL_ENDPOINT = "https://mineru.net"
+ DEFAULT_MINERU_MODEL_VERSION = "vlm"
+ DEFAULT_MINERU_LANGUAGE = "ch"
+-DEFAULT_MINERU_LOCAL_BACKEND = "hybrid-auto-engine"
++DEFAULT_MINERU_LOCAL_BACKEND = "pipeline"
+ DEFAULT_MINERU_LOCAL_PARSE_METHOD = "auto"
+ DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS = False
+ DEFAULT_MINERU_LOCAL_START_PAGE_ID = 0
+@@ -246,6 +246,25 @@
          )
          if mode == "local" and page_ranges:
              local_start, local_end = local_page_bounds(page_ranges)
@@ -25,75 +17,464 @@
 +            os.getenv("MINERU_LOCAL_BACKEND", "").strip()
 +            or DEFAULT_MINERU_LOCAL_BACKEND
 +        )
-+        hybrid_effort = ""
-+        local_server_url = ""
-+        if local_backend not in ("pipeline", "hybrid-http-client"):
++        if local_backend != "pipeline":
 +            raise ValueError("MINERU_LOCAL_BACKEND must be pipeline")
-+        if local_backend == "hybrid-http-client":
-+            hybrid_effort = os.getenv("MINERU_HYBRID_EFFORT", "").strip()
-+            if hybrid_effort != "high":
-+                raise ValueError("MINERU_HYBRID_EFFORT must be high")
-+            local_server_url = (
-+                os.getenv("MINERU_LOCAL_SERVER_URL", "").strip().rstrip("/")
-+            )
-+            parsed_server_url = urlparse(local_server_url)
-+            if (
-+                parsed_server_url.scheme != "http"
-+                or parsed_server_url.hostname != "ai-inference"
-+                or parsed_server_url.port != 30000
-+                or parsed_server_url.path not in ("", "/")
-+            ):
-+                raise ValueError("invalid internal MinerU hybrid server URL")
++        if local_parse_method not in ("auto", "txt", "ocr"):
++            raise ValueError("MINERU_LOCAL_PARSE_METHOD must be auto, txt, or ocr")
++        enable_table = _env_bool("MINERU_ENABLE_TABLE", DEFAULT_MINERU_ENABLE_TABLE)
++        enable_formula = _env_bool(
++            "MINERU_ENABLE_FORMULA", DEFAULT_MINERU_ENABLE_FORMULA
++        )
++        local_image_analysis = _env_bool(
++            "MINERU_LOCAL_IMAGE_ANALYSIS", DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS
++        )
++        if mode == "local" and (not enable_table or not enable_formula):
++            raise ValueError("MINERU_ENABLE_TABLE and MINERU_ENABLE_FORMULA must be true")
++        if mode == "local" and local_image_analysis:
++            raise ValueError("MINERU_LOCAL_IMAGE_ANALYSIS must be false")
          return cls(
              api_mode=mode,
              model_version=(
-@@ -264,6 +283,8 @@
-                 or DEFAULT_MINERU_LOCAL_BACKEND
+@@ -253,20 +272,13 @@
+                 or DEFAULT_MINERU_MODEL_VERSION
              ),
+             language=language,
+-            enable_table=_env_bool("MINERU_ENABLE_TABLE", DEFAULT_MINERU_ENABLE_TABLE),
+-            enable_formula=_env_bool(
+-                "MINERU_ENABLE_FORMULA", DEFAULT_MINERU_ENABLE_FORMULA
+-            ),
++            enable_table=enable_table,
++            enable_formula=enable_formula,
+             is_ocr=_env_bool("MINERU_IS_OCR", DEFAULT_MINERU_IS_OCR),
+             page_ranges=page_ranges,
+-            local_backend=(
+-                os.getenv("MINERU_LOCAL_BACKEND", DEFAULT_MINERU_LOCAL_BACKEND).strip()
+-                or DEFAULT_MINERU_LOCAL_BACKEND
+-            ),
++            local_backend=local_backend,
              local_parse_method=local_parse_method,
-+            hybrid_effort=hybrid_effort,
-+            local_server_url=local_server_url,
-             local_image_analysis=_env_bool(
-                 "MINERU_LOCAL_IMAGE_ANALYSIS", DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS
-             ),
-@@ -289,6 +310,8 @@
-     local_image_analysis: bool = DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS,
-     local_start_page_id: int = DEFAULT_MINERU_LOCAL_START_PAGE_ID,
-     local_end_page_id: int = DEFAULT_MINERU_LOCAL_END_PAGE_ID,
-+    hybrid_effort: str = "",
-+    local_server_url: str = "",
+-            local_image_analysis=_env_bool(
+-                "MINERU_LOCAL_IMAGE_ANALYSIS", DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS
+-            ),
++            local_image_analysis=local_image_analysis,
+             local_start_page_id=local_start,
+             local_end_page_id=local_end,
+         )
+@@ -292,7 +304,7 @@
  ) -> str:
      mode = _normalize_api_mode(api_mode)
      payload: dict[str, Any] = {
-@@ -313,9 +336,11 @@
+-        "signature_version": 1,
++        "signature_version": 2,
+         "api_mode": mode,
+         "language": str(language or "").strip() or DEFAULT_MINERU_LANGUAGE,
+         "enable_table": bool(enable_table),
+@@ -310,6 +322,9 @@
+     else:
+         payload.update(
+             {
++                "mineru_api_version": 4,
++                "local_tier": "basic",
++                "output_formats": ["default"],
                  "local_backend": str(local_backend or "").strip()
                  or DEFAULT_MINERU_LOCAL_BACKEND,
                  "local_parse_method": str(local_parse_method or "").strip()
-                 or DEFAULT_MINERU_LOCAL_PARSE_METHOD,
-+                "hybrid_effort": str(hybrid_effort),
-+                "local_server_url": str(local_server_url),
-                 "local_image_analysis": bool(local_image_analysis),
-                 "local_start_page_id": int(local_start_page_id),
-                 "local_end_page_id": int(local_end_page_id),
-             }
-         )
 --- lightrag_hku-1.5.4/lightrag/parser/external/mineru/client.py
 +++ lightrag_hku-1.5.4/lightrag/parser/external/mineru/client.py
-@@ -176,6 +176,8 @@
-         self.page_ranges = options.page_ranges
-         self.local_backend = options.local_backend
-         self.local_parse_method = options.local_parse_method
-+        self.hybrid_effort = options.hybrid_effort
-+        self.local_server_url = options.local_server_url
-         self.local_image_analysis = options.local_image_analysis
-         self.local_start_page_id = options.local_start_page_id
-         self.local_end_page_id = options.local_end_page_id
-@@ -361,6 +363,8 @@
-             "lang_list": self.language,
-             "backend": self.local_backend,
-             "parse_method": self.local_parse_method,
-+            "effort": self.hybrid_effort,
-+            "server_url": self.local_server_url,
-             "formula_enable": _bool_form(self.enable_formula),
-             "table_enable": _bool_form(self.enable_table),
-             "image_analysis": _bool_form(self.local_image_analysis),
+@@ -19,6 +19,7 @@
+ import asyncio
+ import io
+ import json
++import math
+ import os
+ import shutil
+ import zipfile
+@@ -26,7 +27,7 @@
+ from datetime import datetime, timezone
+ from pathlib import Path
+ from typing import TYPE_CHECKING, Any
+-from urllib.parse import quote, urlparse
++from urllib.parse import quote, urljoin, urlparse
+ 
+ from lightrag.parser.external._common import raise_for_status_with_detail
+ from lightrag.parser.external.mineru.cache import (
+@@ -164,4 +165,4 @@
+-        self.max_polls = int(os.getenv("MINERU_MAX_POLLS", "600"))
++        self.max_polls = int(os.getenv("MINERU_MAX_POLLS", "900"))
+         self.engine_version = os.getenv("MINERU_ENGINE_VERSION", "").strip()
+ 
+         options = MinerUParserOptions.from_env(
+@@ -360,23 +361,36 @@
+             )
+ 
+-    def _local_form_data(self) -> dict[str, str]:
+-        return {
+-            "lang_list": self.language,
+-            "backend": self.local_backend,
+-            "parse_method": self.local_parse_method,
+-            "formula_enable": _bool_form(self.enable_formula),
+-            "table_enable": _bool_form(self.enable_table),
+-            "image_analysis": _bool_form(self.local_image_analysis),
+-            "return_md": "true",
+-            "return_middle_json": "true",
+-            "return_model_output": "true",
+-            "return_content_list": "true",
+-            "return_images": "true",
+-            "response_format_zip": "true",
+-            "return_original_file": "true",
+-            "start_page_id": str(self.local_start_page_id),
+-            "end_page_id": str(self.local_end_page_id),
++    def _local_page_range(self) -> str:
++        start = int(self.local_start_page_id)
++        end = int(self.local_end_page_id)
++        if start == 0 and end >= 99999:
++            return ""
++        if start == end:
++            return str(start + 1)
++        return f"{start + 1}-{end + 1}"
++
++    def _local_task_payload(
++        self,
++        upload_name: str,
++        size: int,
++        sha256sum: str,
++    ) -> dict[str, Any]:
++        payload: dict[str, Any] = {
++            "files": [
++                {
++                    "file_name": upload_name,
++                    "bytes": size,
++                    "sha256sum": sha256sum,
++                }
++            ],
++            "output_formats": ["default"],
++            "tier": "basic",
++            "ocr_mode": self.local_parse_method,
+         }
++        page_range = self._local_page_range()
++        if page_range:
++            payload["files"][0]["page_range"] = page_range
++        return payload
+ 
+     async def _download_local(
+         self,
+@@ -388,1 +402,6 @@
+-        submit_url = f"{self.local_endpoint}/tasks"
++        source_size, source_digest = compute_size_and_hash(source_file_path)
++        payload = self._local_task_payload(
++            upload_name,
++            source_size,
++            source_digest.removeprefix("sha256:"),
++        )
+@@ -391,31 +410,59 @@
+-        with source_file_path.open("rb") as fh:
+-            files = {"files": (upload_name, fh, "application/octet-stream")}
+-            resp = await client.post(
+-                submit_url,
+-                data=self._local_form_data(),
+-                files=files,
+-            )
++        resp = await client.post(
++            f"{self.local_endpoint}/v1/tasks",
++            json=payload,
++        )
+         raise_for_status_with_detail(
+             resp,
+-            f"MinerU local task submission for {upload_name!r}",
+-        )
+-        payload = resp.json() if resp.text else {}
+-        task_id = str(payload.get("task_id") or "")
+-        if not task_id:
++            f"MinerU local task creation for {upload_name!r}",
++        )
++        task = resp.json() if resp.text else {}
++        if not isinstance(task, dict):
++            raise RuntimeError("MinerU local /v1/tasks returned invalid JSON")
++        task_id = str(task.get("task_id") or "")
++        files = task.get("files")
++        if (
++            not task_id
++            or not isinstance(files, list)
++            or len(files) != 1
++            or not isinstance(files[0], dict)
++        ):
+             raise RuntimeError(
+-                f"MinerU local /tasks response missing task_id: {payload}"
+-            )
+-
+-        await self._poll_local_task(client, task_id)
+-        await self._download_zip(
+-            client,
+-            f"{self.local_endpoint}/tasks/{quote(task_id, safe='')}/result",
+-            raw_dir,
+-        )
++                f"MinerU local /v1/tasks response invalid: {task}"
++            )
++        item = files[0]
++        upload = item.get("upload")
++        if item.get("status") == "waiting-file" and isinstance(upload, dict):
++            upload_url = upload.get("url")
++            if not isinstance(upload_url, str) or not upload_url:
++                raise RuntimeError(
++                    f"MinerU local /v1/tasks upload descriptor invalid: {task}"
++                )
++            headers = upload.get("headers")
++            upload_headers = (
++                {str(key).lower(): str(value) for key, value in headers.items()}
++                if isinstance(headers, dict)
++                else {}
++            )
++            upload_headers.setdefault("content-type", "application/octet-stream")
++            upload_headers["content-length"] = str(source_size)
++            upload_resp = await client.put(
++                urljoin(self.local_endpoint + "/", upload_url),
++                content=_iter_file_bytes(source_file_path),
++                headers=upload_headers,
++            )
++            raise_for_status_with_detail(
++                upload_resp,
++                f"MinerU local file upload for {upload_name!r}",
++            )
++
++        result_url = await self._poll_local_task(client, task_id, task)
++        await self._download_zip(client, result_url, raw_dir)
+         return task_id
+ 
+     async def _poll_local_task(
+         self,
+         client: "httpx.AsyncClient",
+         task_id: str,
+-    ) -> None:
++        initial_task: dict[str, Any],
++    ) -> str:
++        task = initial_task
+@@ -425,17 +472,36 @@
+-        poll_url = f"{self.local_endpoint}/tasks/{quote(task_id, safe='')}"
+-        for _ in range(self.max_polls):
++        poll_url = f"{self.local_endpoint}/v1/tasks/{quote(task_id, safe='')}"
++        for attempt in range(self.max_polls + 1):
++            files = task.get("files")
++            item = (
++                files[0]
++                if isinstance(files, list) and len(files) == 1 and isinstance(files[0], dict)
++                else {}
++            )
++            status = str(item.get("status") or task.get("status") or "").lower()
++            if status == "completed":
++                result_url = item.get("result_url")
++                if isinstance(result_url, str) and result_url:
++                    return result_url
++                if attempt == 0:
++                    status = "pending"
++                else:
++                    raise RuntimeError(
++                        f"MinerU local parse completed without result_url: {task}"
++                    )
++            if status in {"failed", "canceled", "submission_unknown", "partial"}:
++                err = item.get("error") or task.get("error") or task.get("message") or task
++                raise RuntimeError(
++                    f"MinerU local parse failed for task {task_id}: {err}"
++                )
++            if attempt >= self.max_polls:
++                break
+             await asyncio.sleep(self.poll_interval)
+             resp = await client.get(poll_url)
+             raise_for_status_with_detail(resp, "MinerU local task poll")
+-            payload = resp.json() if resp.text else {}
+-            status = str(payload.get("status") or "").lower()
+-            if status in LOCAL_DONE_STATES:
+-                return
+-            if status in LOCAL_FAILED_STATES:
+-                err = payload.get("error") or payload.get("message") or payload
+-                raise RuntimeError(
+-                    f"MinerU local parse failed for task {task_id}: {err}"
+-                )
++            current = resp.json() if resp.text else {}
++            if not isinstance(current, dict):
++                raise RuntimeError("MinerU local task poll returned invalid JSON")
++            task = current
+ 
+         raise TimeoutError(f"MinerU local task polling timeout: {task_id}")
+ 
+@@ -493,6 +559,7 @@
+         Sibling artifacts of the parse subdir (``*.md``, ``middle.json`` etc.)
+         are also hoisted to ``raw_dir`` root for easier diagnostics.
+         """
++        _convert_structured_content(raw_dir)
+         if (raw_dir / CONTENT_LIST_FILENAME).is_file():
+             return
+ 
+@@ -628,6 +695,173 @@
+ 
+ def _bool_form(value: bool) -> str:
+     return "true" if value else "false"
++
++
++def _normalized_bbox(value: Any) -> list[int] | None:
++    if not isinstance(value, (list, tuple)) or len(value) != 4:
++        return None
++    try:
++        coords = [float(item) for item in value]
++    except (TypeError, ValueError):
++        return None
++    if any(not math.isfinite(item) or item < 0.0 or item > 1.0 for item in coords):
++        return None
++    if coords[2] <= coords[0] or coords[3] <= coords[1]:
++        return None
++    return [int(round(item * 1000)) for item in coords]
++
++
++def _annotation_texts(value: Any) -> list[str]:
++    if not isinstance(value, list):
++        return []
++    texts: list[str] = []
++    for item in value:
++        if isinstance(item, dict):
++            text = item.get("content")
++        else:
++            text = item
++        if isinstance(text, str) and text.strip():
++            texts.append(text)
++    return texts
++
++
++def _structured_block_to_content_item(
++    block: dict[str, Any], page_idx: int
++) -> dict[str, Any] | None:
++    block_type = str(block.get("type") or "").lower()
++    content = block.get("content")
++    text = content if isinstance(content, str) else ""
++    image_source = block.get("image_source")
++    if not isinstance(image_source, str):
++        image_source = ""
++    captions = _annotation_texts(block.get("captions"))
++    footnotes = _annotation_texts(block.get("footnotes"))
++
++    def base(item_type: str) -> dict[str, Any]:
++        item: dict[str, Any] = {"type": item_type, "page_idx": page_idx}
++        bbox = _normalized_bbox(block.get("bbox"))
++        if bbox is not None:
++            item["bbox"] = bbox
++        anchor = block.get("anchor")
++        if isinstance(anchor, str) and anchor.strip():
++            item["anchor"] = anchor.strip()
++        return item
++
++    if block_type in {"doc_title", "paragraph_title"}:
++        if not text.strip():
++            return None
++        level = block.get("level")
++        if type(level) is not int:
++            level = 1 if block_type == "doc_title" else 2
++        item = base("text")
++        item["text"] = text
++        item["text_level"] = level
++        return item
++    if block_type in {"text", "ref_text"}:
++        if not text.strip():
++            return None
++        item = base("text")
++        item["text"] = text
++        return item
++    if block_type == "page_footnote":
++        if not text.strip():
++            return None
++        item = base("page_footnote")
++        item["text"] = text
++        return item
++    if block_type in {"header", "footer", "page_number", "aside_text"}:
++        if not text.strip():
++            return None
++        item = base(block_type)
++        item["text"] = text
++        return item
++    if block_type == "equation":
++        if not text.strip():
++            return None
++        item = base("equation")
++        item["text"] = text
++        item["text_format"] = "latex"
++        if image_source:
++            item["img_path"] = image_source
++        return item
++    if block_type in {"list", "index"}:
++        lines = [line for line in text.splitlines() if line.strip()]
++        if not lines:
++            return None
++        item = base("list")
++        item["list_items"] = lines
++        item["sub_type"] = "ref_text" if block_type == "index" else "text"
++        return item
++    if block_type == "code":
++        if not text.strip():
++            return None
++        item = base("text")
++        item["text"] = text
++        return item
++    if block_type == "table":
++        if text.strip():
++            item = base("table")
++            item["table_body"] = text
++            item["img_path"] = image_source
++            item["table_caption"] = captions
++            item["table_footnote"] = footnotes
++            return item
++        if image_source:
++            item = base("image")
++            item["img_path"] = image_source
++            item["image_caption"] = captions
++            item["image_footnote"] = footnotes
++            return item
++        return None
++    if block_type in {"image", "chart"}:
++        if not image_source and not text.strip():
++            return None
++        item = base("image")
++        item["img_path"] = image_source
++        item["image_caption"] = captions
++        item["image_footnote"] = footnotes
++        if text.strip():
++            item["content"] = text
++        return item
++    if text.strip():
++        item = base("text")
++        item["text"] = text
++        return item
++    return None
++
++
++def _convert_structured_content(raw_dir: Path) -> None:
++    if (raw_dir / CONTENT_LIST_FILENAME).is_file():
++        return
++    source = raw_dir / "structured_content.json"
++    if not source.is_file():
++        return
++    try:
++        payload = json.loads(source.read_text(encoding="utf-8"))
++    except (OSError, json.JSONDecodeError) as exc:
++        raise RuntimeError(f"MinerU structured_content.json malformed: {exc}") from exc
++    pages = payload.get("pages") if isinstance(payload, dict) else None
++    if not isinstance(pages, list):
++        raise RuntimeError("MinerU structured_content.json missing pages")
++    items: list[dict[str, Any]] = []
++    for page in pages:
++        if not isinstance(page, dict):
++            continue
++        page_idx = page.get("page_idx")
++        if type(page_idx) is not int:
++            page_idx = 0
++        blocks = page.get("blocks")
++        if not isinstance(blocks, list):
++            continue
++        for block in blocks:
++            if not isinstance(block, dict):
++                continue
++            item = _structured_block_to_content_item(block, page_idx)
++            if item is not None:
++                items.append(item)
++    (raw_dir / CONTENT_LIST_FILENAME).write_text(
++        json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
++    )
+ 
+ 
+ def _select_official_extract_result(
