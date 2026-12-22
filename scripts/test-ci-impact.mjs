@@ -151,6 +151,20 @@ test("perubahan metadata tidak mengganti nama status validasi kode atau membatal
   assert.ok(workflow("fast.yml").includes("name: fast-typecheck"));
 });
 
+test("PR menghentikan Fast dan memicu Trusted setelah validasi selesai", () => {
+  const workflow = (file) =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const fast = workflow("fast.yml");
+  assert.ok(fast.includes("types: [opened, reopened]"));
+  assert.ok(fast.includes("github.event.pull_request.head.repo.id || github.repository_id"));
+  assert.ok(fast.includes("github.head_ref || github.ref_name"));
+  assert.ok(fast.includes("cancel-in-progress: true"));
+  assert.ok(fast.includes("if: github.event_name == 'push' && github.event.deleted != true"));
+  const trusted = workflow("trusted-quality.yml");
+  assert.ok(trusted.includes("types: [completed]"));
+  assert.ok(trusted.includes("github.event.workflow_run.conclusion != 'cancelled'"));
+});
+
 function readWorkflowJobs(relativePath) {
   const content = readFileSync(path.join(import.meta.dirname, "..", relativePath), "utf8");
   const jobs = new Map();
