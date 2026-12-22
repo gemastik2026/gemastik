@@ -62,9 +62,9 @@ jobs:
           [[ "$matches" =~ ^[1-9][0-9]*$ ]]
           PR_NUMBER="$matches"
           test "$(git ls-remote --exit-code origin "refs/pull/$PR_NUMBER/head" | cut -f1)" = "$CANDIDATE"
-          git fetch --no-tags origin "$CANDIDATE"
+          bash .github/ci/fetch-candidate.sh "$CANDIDATE" "$RUNNER_TEMP/verification.git"
+          export GIT_DIR="$RUNNER_TEMP/verification.git"
           test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
-          git fetch --force --tags origin
           if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then
             test "$(git rev-parse "refs/tags/quality-approved/$CANDIDATE^{commit}")" = "$CANDIDATE"
           fi
