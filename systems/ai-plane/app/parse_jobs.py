@@ -7,6 +7,7 @@ import re
 import shutil
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Protocol, Required, TypedDict, override
@@ -253,11 +254,13 @@ class MinerUClient(Protocol):
         /,
         *,
         upload_name: str | None = None,
-    ) -> None: ...
+    ) -> None:
+        pass
 
 
 class VisualDescriptionClient(Protocol):
-    async def describe(self, body: bytes, media_type: str) -> str: ...
+    async def describe(self, body: bytes, media_type: str) -> str:
+        pass
 
 
 class ParseState(TypedDict, total=False):
@@ -458,7 +461,7 @@ class ParseJobService:
                 if not job_dir.is_dir():
                     continue
                 state_path = job_dir / "state.json"
-                try:
+                with suppress(FileNotFoundError, ValidationError):
                     state = PARSE_STATE.validate_json(
                         await asyncio.to_thread(state_path.read_bytes), strict=True
                     )
@@ -466,8 +469,6 @@ class ParseJobService:
                     if created < cutoff:
                         await asyncio.to_thread(shutil.rmtree, job_dir, ignore_errors=True)
                         count += 1
-                except (FileNotFoundError, ValidationError):
-                    pass
         return count
 
     def _job_dir(self, workspace: str, parse_job_key: str) -> Path:

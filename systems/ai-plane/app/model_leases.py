@@ -12,12 +12,16 @@ logger = logging.getLogger("uvicorn.error")
 
 
 class LeaseConnection(Protocol):
-    async def fetchval(self, query: str, *args: object) -> bool: ...
-    async def execute(self, query: str, *args: object) -> str: ...
+    async def fetchval(self, query: str, *args: object) -> bool:
+        pass
+
+    async def execute(self, query: str, *args: object) -> str:
+        pass
 
 
 class LeasePool(Protocol):
-    def acquire(self) -> AbstractAsyncContextManager[LeaseConnection]: ...
+    def acquire(self) -> AbstractAsyncContextManager[LeaseConnection]:
+        pass
 
 
 class PostgresModelLeaseCoordinator:

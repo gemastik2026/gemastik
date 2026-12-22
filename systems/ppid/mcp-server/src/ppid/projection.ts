@@ -17,7 +17,6 @@ const FORBIDDEN_FIELDS = new Set([
 ]);
 
 export function assertSafeOutput(obj: unknown, path = "$"): void {
-  if (obj === null || obj === undefined) return;
   if (Array.isArray(obj)) {
     for (let i = 0; i < obj.length; i++) {
       assertSafeOutput(obj[i], `${path}[${String(i)}]`);

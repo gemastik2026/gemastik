@@ -145,7 +145,12 @@ async def test_context_manager_releases_after_model_failure(
     fake_pool: FakePool,
 ) -> None:
     leases = PostgresModelLeaseCoordinator(fake_pool, poll_seconds=0)
-    with pytest.raises(RuntimeError):
+    failure: RuntimeError | None = None
+    try:
         async with leases.acquire("evaluation", UUID(int=4)):
             raise RuntimeError("model failed")
+    except RuntimeError as error:
+        failure = error
+    assert failure is not None
+    assert str(failure) == "model failed"
     assert UUID(int=4) in fake_pool.released

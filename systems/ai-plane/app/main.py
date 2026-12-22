@@ -746,7 +746,8 @@ async def run_idempotent(
     ledger: PostgresSecurityLedger,
     verified: VerifiedRequest,
     operation: Callable[[], Awaitable[DocumentMutationResponse]],
-) -> DocumentMutationResponse: ...
+) -> DocumentMutationResponse:
+    pass
 
 
 @overload
@@ -755,7 +756,8 @@ async def run_idempotent(
     verified: VerifiedRequest,
     operation: Callable[[], Awaitable[ModelT]],
     response_model: type[ModelT],
-) -> ModelT: ...
+) -> ModelT:
+    pass
 
 
 async def run_idempotent(
