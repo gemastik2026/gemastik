@@ -236,7 +236,7 @@ export const readinessSchema = z
   .object({
     status: z.enum(["ready", "not_ready"]),
     apiVersion: z.literal("1"),
-    lightragCommit: z.literal("9a45b64c2ee25b1d806e90db926a8af37480bb16"),
+    lightragCommit: z.literal("22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"),
     schemaVersion: z.number().int().min(1),
     pipelineHash: opaqueKeySchema,
     workspace: z

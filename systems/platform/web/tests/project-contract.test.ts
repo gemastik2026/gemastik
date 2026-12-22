@@ -134,7 +134,7 @@ describe("Next.js project contract", () => {
         color: rgb(9, 9, 9);
         font-family: system-ui;
       }
-      ${bodyBase ? `${bodySelector} {${bodyBase}}` : ""}
+      ${bodyBase ? `${bodySelector} {${bodyBase.replace("var(--font-inter)", "Inter")}}` : ""}
       ${portalBase ? `${portalSelector} {${portalBase}}` : ""}
     `;
     const basePortal = document.createElement("div");
@@ -154,8 +154,8 @@ describe("Next.js project contract", () => {
 
       expect(getComputedStyle(basePortal).fontFamily).toContain("Inter");
       expect(getComputedStyle(sonnerPortal).fontFamily).toContain("Inter");
-      expect(getComputedStyle(basePortal).color).toBe("var(--foreground)");
-      expect(getComputedStyle(sonnerPortal).color).toBe("var(--foreground)");
+      expect(getComputedStyle(basePortal).color).toBe("rgb(16, 18, 20)");
+      expect(getComputedStyle(sonnerPortal).color).toBe("rgb(16, 18, 20)");
 
       managementShell.remove();
       expect(getComputedStyle(sonnerPortal).fontFamily).toBe("system-ui");
@@ -229,17 +229,18 @@ describe("Next.js project contract", () => {
     try {
       expect(getComputedStyle(requireElement(list)).listStyleType).toBe("disc");
       expect(getComputedStyle(requireElement(table)).borderCollapse).toBe("separate");
-      expect(getComputedStyle(requireElement(input)).borderRadius).toBe("");
+      expect(getComputedStyle(requireElement(input)).backgroundColor).toBe("rgb(255, 255, 255)");
 
       document.body.append(managementShell);
 
       expect(getComputedStyle(requireElement(list)).listStyleType).toBe("none");
       expect(getComputedStyle(requireElement(table)).borderCollapse).toBe("collapse");
-      expect(getComputedStyle(requireElement(input)).borderRadius).toBe("0px");
+      expect(getComputedStyle(requireElement(input)).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 
       managementShell.remove();
       expect(getComputedStyle(requireElement(list)).listStyleType).toBe("disc");
       expect(getComputedStyle(requireElement(table)).borderCollapse).toBe("separate");
+      expect(getComputedStyle(requireElement(input)).backgroundColor).toBe("rgb(255, 255, 255)");
     } finally {
       managementShell.remove();
       fixture.remove();

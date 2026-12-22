@@ -68,6 +68,34 @@ resolve_commit() {
   fi
 }
 
+read_env_value() {
+  local key="$1" env_file="$config/ai-plane.env"
+  [[ -f "$env_file" ]] || return 0
+  sed -n "s/^${key}=//p" "$env_file" | tail -1
+}
+
+prepare_runtime_state() {
+  local release_path="$1"
+  local commit slot uid_value gid_value
+  commit="$(resolve_commit "$release_path")"
+  slot="$(read_env_value AI_PLANE_INDEX_SLOT)"
+  slot="${slot:-default}"
+  [[ "$slot" =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid AI_PLANE_INDEX_SLOT: $slot"
+  uid_value="$(read_env_value AI_PLANE_UID)"
+  uid_value="${uid_value:-${AI_PLANE_UID:-1000}}"
+  gid_value="$(read_env_value AI_PLANE_GID)"
+  gid_value="${gid_value:-${AI_PLANE_GID:-1000}}"
+  [[ "$uid_value" =~ ^[0-9]+$ && "$gid_value" =~ ^[0-9]+$ ]] \
+    || die "AI_PLANE_UID and AI_PLANE_GID must be numeric"
+  mkdir -p "$data/index-slots/$slot/lightrag" "$data/index-slots/$slot/postgres" "$data/mineru-api"
+  compose_for "$release_path" run --rm --no-deps --user 0 --entrypoint sh \
+    lightrag-postgres -c 'chown 999:999 /var/lib/postgresql/data && chmod 700 /var/lib/postgresql/data'
+  docker run --rm --user 0 --entrypoint /usr/bin/chown \
+    -v "$data/index-slots/$slot/lightrag:/lightrag" \
+    -v "$data/mineru-api:/mineru" \
+    "gemastik/lightrag-postgres:$commit" -R "$uid_value:$gid_value" /lightrag /mineru
+}
+
 capture_old_current() {
   if [[ -L "$current" ]]; then
     local resolved
@@ -141,6 +169,8 @@ deploy_release() {
 
   echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"after-acquire\"}" > "$logs/$commit/disk-after-acquire.json"
   df -BG "$root" >> "$logs/$commit/disk-after-acquire.json" 2>/dev/null || true
+
+  prepare_runtime_state "$target"
 
   echo "deploy: starting candidate..."
   compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
@@ -252,6 +282,8 @@ retry_release() {
   docker buildx create --name "$builder_name" --driver docker-container --bootstrap 2>/dev/null || true
   docker buildx use "$builder_name"
   compose_for "$target" build --pull 2>&1 || true
+
+  prepare_runtime_state "$target"
 
   compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
     rc=$?

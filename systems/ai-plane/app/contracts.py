@@ -291,8 +291,8 @@ class HealthResponse(StrictModel):
 class ReadinessResponse(StrictModel):
     status: Literal["ready", "not_ready"]
     apiVersion: Literal["1"] = "1"
-    lightragCommit: Literal["9a45b64c2ee25b1d806e90db926a8af37480bb16"] = (
-        "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    lightragCommit: Literal["22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"] = (
+        "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"
     )
     schemaVersion: int = Field(ge=1)
     pipelineHash: OpaqueKey

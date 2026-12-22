@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import os
-import urllib.request
+import tempfile
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
+from urllib.parse import urlsplit
 
-READINESS_MARKER = Path("/tmp/ai-inference-ready")
-PID_FILES = (Path("/tmp/bge-reranker.pid"),)
+READINESS_MARKER = Path(tempfile.gettempdir()) / "ai-inference-ready"
+PID_FILES = (Path(tempfile.gettempdir()) / "bge-reranker.pid",)
 HEALTH_ENDPOINTS = ("http://127.0.0.1:8001/health",)
 
 
@@ -20,6 +22,24 @@ def _pid_is_alive(pid_file: Path) -> bool:
     return True
 
 
+def _http_status(url: str, timeout: float = 2) -> int:
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or parsed.hostname is None:
+        raise ValueError("invalid URL")
+    connection_type = HTTPSConnection if parsed.scheme == "https" else HTTPConnection
+    connection = connection_type(parsed.hostname, parsed.port, timeout=timeout)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        response.read()
+        return response.status
+    finally:
+        connection.close()
+
+
 def healthy() -> bool:
     if not READINESS_MARKER.is_file():
         return False
@@ -27,10 +47,9 @@ def healthy() -> bool:
         return False
     for endpoint in HEALTH_ENDPOINTS:
         try:
-            with urllib.request.urlopen(endpoint, timeout=2) as response:
-                if response.status != 200:
-                    return False
-        except (OSError, ValueError):
+            if _http_status(endpoint, timeout=2) != 200:
+                return False
+        except (OSError, ValueError, HTTPException):
             return False
     return True
 

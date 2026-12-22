@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 from release.docker_artifacts import (
     LockedImage,
@@ -59,7 +60,7 @@ FORBIDDEN_PATTERNS = [
 
 
 def test_source_forbids_dangerous_docker_operations() -> None:
-    source = open(SOURCE_PATH, encoding="utf-8").read()
+    source = Path(SOURCE_PATH).read_text(encoding="utf-8")
     for pattern, hint in FORBIDDEN_PATTERNS:
         matches = re.findall(pattern, source, re.MULTILINE)
         assert not matches, f"{hint}: found {matches!r}"

@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 
 import argparse
+import asyncio
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 GIB = 1024**3
 COMPOSE_PROJECT = "faishal-gemastik-ai-plane"
 BUILDER_NAME = "gemastik-ai-plane-builder"
-EXAMPLE_POSTGRES_PASSWORD = "replace-with-at-least-32-random-characters"
-EXAMPLE_BULL_AUTH_KEY = "replace-with-a-different-32-character-random-secret"
+POSTGRES_PLACEHOLDER_VALUE = "replace-with-at-least-32-random-characters"
+BULL_AUTH_PLACEHOLDER_VALUE = "replace-with-a-different-32-character-random-secret"
 DIGEST_PATTERN = re.compile(r"^.+@sha256:[0-9a-f]{64}$")
 
 
@@ -160,8 +162,71 @@ def _write_json(path: str, data: object) -> None:
         raise
 
 
-def _run(cmd: list[str], *, stdout: int = subprocess.PIPE) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, text=True, check=True, stdout=stdout, stderr=subprocess.PIPE)
+class CommandResult(NamedTuple):
+    args: list[str]
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+async def _run_async(cmd: list[str], *, check: bool, capture_stdout: bool) -> CommandResult:
+    executable = shutil.which("docker")
+    if executable is None or cmd[0] != "docker" or len(cmd) < 2:
+        raise FileNotFoundError(cmd[0] if cmd else "docker")
+    subcommand = cmd[1]
+    stdout_target = asyncio.subprocess.PIPE if capture_stdout else asyncio.subprocess.DEVNULL
+    if subcommand == "pull":
+        process = await asyncio.create_subprocess_exec(
+            executable, "pull", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "manifest":
+        process = await asyncio.create_subprocess_exec(
+            executable, "manifest", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "image":
+        process = await asyncio.create_subprocess_exec(
+            executable, "image", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "ps":
+        process = await asyncio.create_subprocess_exec(
+            executable, "ps", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "inspect":
+        process = await asyncio.create_subprocess_exec(
+            executable, "inspect", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "rm":
+        process = await asyncio.create_subprocess_exec(
+            executable, "rm", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "rmi":
+        process = await asyncio.create_subprocess_exec(
+            executable, "rmi", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    elif subcommand == "builder":
+        process = await asyncio.create_subprocess_exec(
+            executable, "builder", *cmd[2:], stdout=stdout_target, stderr=asyncio.subprocess.PIPE
+        )
+    else:
+        raise ValueError(f"Perintah docker tidak didukung: {subcommand}")
+    stdout, stderr = await process.communicate()
+    result = CommandResult(
+        cmd,
+        process.returncode or 0,
+        (stdout or b"").decode("utf-8", errors="replace"),
+        (stderr or b"").decode("utf-8", errors="replace"),
+    )
+    if check and result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, cmd, result.stdout, result.stderr)
+    return result
+
+
+def _run(cmd: list[str], *, stdout: int = subprocess.PIPE) -> CommandResult:
+    return asyncio.run(_run_async(cmd, check=True, capture_stdout=stdout != subprocess.DEVNULL))
+
+
+def _run_unchecked(cmd: list[str]) -> CommandResult:
+    return asyncio.run(_run_async(cmd, check=False, capture_stdout=True))
 
 
 def cmd_resolve_lock(args: Arguments) -> None:
@@ -222,9 +287,9 @@ def cmd_resolve_lock(args: Arguments) -> None:
 def _secrets_valid() -> bool:
     pg_pass = os.environ.get("FIRECRAWL_POSTGRES_PASSWORD", "")
     bull_key = os.environ.get("FIRECRAWL_BULL_AUTH_KEY", "")
-    if len(pg_pass) < 32 or pg_pass == EXAMPLE_POSTGRES_PASSWORD:
+    if len(pg_pass) < 32 or pg_pass == POSTGRES_PLACEHOLDER_VALUE:
         return False
-    return len(bull_key) >= 32 and bull_key != EXAMPLE_BULL_AUTH_KEY
+    return len(bull_key) >= 32 and bull_key != BULL_AUTH_PLACEHOLDER_VALUE
 
 
 def cmd_preflight(args: Arguments) -> None:
@@ -503,7 +568,7 @@ def cmd_cleanup(args: Arguments) -> None:
     for cid in plan.get("stopped_container_ids", []):
         _recheck()
         print(f"Removing container {cid}...", file=sys.stderr)
-        result = subprocess.run(["docker", "rm", cid], capture_output=True, check=False)
+        result = _run_unchecked(["docker", "rm", cid])
         if result.returncode != 0:
             print(f"Failed to remove container {cid} (exit {result.returncode})", file=sys.stderr)
             failed_codes.append(result.returncode)
@@ -511,7 +576,7 @@ def cmd_cleanup(args: Arguments) -> None:
     for img_id in plan.get("stale_image_ids", []):
         _recheck()
         print(f"Removing image {img_id}...", file=sys.stderr)
-        result = subprocess.run(["docker", "rmi", img_id], capture_output=True, check=False)
+        result = _run_unchecked(["docker", "rmi", img_id])
         if result.returncode != 0:
             print(f"Failed to remove image {img_id} (exit {result.returncode})", file=sys.stderr)
             failed_codes.append(result.returncode)
@@ -519,11 +584,7 @@ def cmd_cleanup(args: Arguments) -> None:
     builder = plan.get("builder_name", BUILDER_NAME)
     _recheck()
     print(f"Pruning builder {builder}...", file=sys.stderr)
-    result = subprocess.run(
-        ["docker", "builder", "prune", "--force", "--builder", builder],
-        capture_output=True,
-        check=False,
-    )
+    result = _run_unchecked(["docker", "builder", "prune", "--force", "--builder", builder])
     if result.returncode != 0:
         print(f"Failed to prune builder {builder} (exit {result.returncode})", file=sys.stderr)
         failed_codes.append(result.returncode)
@@ -540,13 +601,13 @@ def cmd_cleanup(args: Arguments) -> None:
             raise SystemExit("Invalid release directory in cleanup plan")
         if release_path.is_dir():
             print(f"Removing release directory {release_name}...", file=sys.stderr)
-            result = subprocess.run(["rm", "-rf", str(release_path)], check=False)
-            if result.returncode != 0:
+            try:
+                shutil.rmtree(release_path)
+            except OSError as error:
                 print(
-                    f"Failed to remove release directory {release_name} (exit {result.returncode})",
-                    file=sys.stderr,
+                    f"Failed to remove release directory {release_name}: {error}", file=sys.stderr
                 )
-                failed_codes.append(result.returncode)
+                failed_codes.append(1)
 
     if failed_codes:
         raise SystemExit(failed_codes[0])

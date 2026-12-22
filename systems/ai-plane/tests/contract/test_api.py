@@ -118,7 +118,7 @@ async def test_ready_response_shape(test_settings: Settings, fake_runtime: Simpl
     data = response.json()
     assert data["status"] == "ready"
     assert data["apiVersion"] == "1"
-    assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    assert data["lightragCommit"] == "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"
     assert "postgres" in data["dependencies"]
     assert "pipeline_profile" in data["dependencies"]
     assert isinstance(data["queue"]["activeQueries"], int)

@@ -28,6 +28,21 @@ try {
   write("safe.sql", "select '--', $$/* literal */$$;");
   write("safe.env", 'COLOR="#fff"\nUNQUOTED=#123\nURL=https://example.com/#anchor');
   write("safe.yml", 'url: "https://example.com/#heading"\nrun: true');
+  write(
+    ".github/workflows/safe.yml",
+    [
+      "name: Safe",
+      "on: workflow_dispatch",
+      "permissions:",
+      "  contents: read # izin: baca-repo",
+      "jobs:",
+      "  test:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+      "",
+    ].join("\n"),
+  );
   write("safe.html", '<script>const url = "https://example.com";</script>');
   write("AGENTS.md", "<!-- docs -->");
   write("README.md", "# Panduan");
@@ -79,6 +94,19 @@ try {
     ["inline.Dockerfile", 'FROM alpine\nRUN ["node", "-e", "// note"]', 2, 21],
     ["health.Dockerfile", 'FROM alpine\nHEALTHCHECK CMD ["python", "-c", "# note"]', 2, 35],
     ["a.yml", "a: 1 # x", 1, 6],
+    [
+      ".github/workflows/free.yml",
+      "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 extra\n",
+      4,
+      73,
+    ],
+    [
+      ".github/workflows/free-permission.yml",
+      "permissions:\n  contents: read # catatan bebas\n",
+      2,
+      18,
+    ],
+    [".github/workflows/version-elsewhere.yml", "name: Test # v1.2.3\n", 1, 12],
     [".github/workflows/test.yml", "steps:\n  - run: |\n      echo x\n      # x", 4, 7],
     ["any.py", "from typing import Any as Escape", 1, 20, "suppression"],
     ["alias.py", "import typing as t\nvalue: t.Any", 2, 8, "suppression"],

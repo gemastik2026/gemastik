@@ -1,6 +1,6 @@
 import argparse
+import asyncio
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -28,6 +28,18 @@ TARGETS = [
 ]
 
 
+async def run_command(command: list[str]) -> int:
+    executable = shutil.which(command[0])
+    if executable is None:
+        raise RuntimeError(f"Executable tidak tersedia: {command[0]}")
+    process = await asyncio.create_subprocess_exec(
+        executable,
+        "run",
+        *command[2:],
+    )
+    return await process.wait()
+
+
 def regenerate(directory: Path, source: str, image: str, extra: list[str], check: bool) -> None:
     lock = directory / (
         "requirements.lock" if source == "pyproject.toml" else Path(source).with_suffix(".lock")
@@ -38,30 +50,33 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
         if check or lock.exists():
             shutil.copyfile(lock, temporary / lock.name)
         shutil.copyfile(GENERATOR_LOCK, temporary / GENERATOR_LOCK.name)
-        subprocess.run(
-            [
-                "docker",
-                "run",
-                "--rm",
-                "-v",
-                f"{temporary}:/work",
-                "-w",
-                "/work",
-                image,
-                "sh",
-                "-ec",
-                'python -m venv /tmp/lock-env; export PATH=/tmp/lock-env/bin:$PATH; pip install --require-hashes -r requirements-lock-generator.lock; exec pip-compile "$@"',
-                "pip-compile",
-                "--allow-unsafe",
-                "--no-header",
-                "--no-annotate",
-                "--generate-hashes",
-                f"--output-file={lock.name}",
-                *extra,
-                source,
-            ],
-            check=True,
+        status = asyncio.run(
+            run_command(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-v",
+                    f"{temporary}:/work",
+                    "-w",
+                    "/work",
+                    image,
+                    "sh",
+                    "-ec",
+                    'python -m venv /tmp/lock-env; export PATH=/tmp/lock-env/bin:$PATH; pip install --require-hashes -r requirements-lock-generator.lock; exec pip-compile "$@"',
+                    "pip-compile",
+                    "--allow-unsafe",
+                    "--no-header",
+                    "--no-annotate",
+                    "--generate-hashes",
+                    f"--output-file={lock.name}",
+                    *extra,
+                    source,
+                ]
+            )
         )
+        if status:
+            raise RuntimeError(f"Generator lock gagal untuk {source}")
         lines = (temporary / lock.name).read_text(encoding="utf8").splitlines()
         result = (
             "\n".join(

@@ -32,4 +32,7 @@ COPY --from=build /usr/src/app/packages/mcp-apps/package.json ./packages/mcp-app
 COPY --from=build /usr/src/app/packages/mcp-apps/dist ./packages/mcp-apps/dist
 
 USER 1000:1000
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD ["node", "-e", "import('./packages/mcp-apps/dist/index.js').then(()=>process.exit(0)).catch(()=>process.exit(1))"]
+
 CMD ["node", "-e", "console.log('mcp-apps build image ready')"]
