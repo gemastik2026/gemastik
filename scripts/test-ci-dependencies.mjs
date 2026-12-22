@@ -158,3 +158,39 @@ for (const [name, mutate, error] of failures) {
     assert.ok(run.stderr.includes(error), error + "\n" + run.stderr);
   });
 }
+
+test("Pengecualian Pillow berhenti ketika rilis atau advisory berubah", () => {
+  const script = `
+import runpy, sys
+policy = runpy.run_path(sys.argv[1])
+allowed = policy["pillow_exception_allowed"]
+info = {"name": "pillow", "version": "13.0.0"}
+report = {"id": "GHSA-rr9w-vmjp-9cg9", "aliases": ["CVE-2026-137940"], "fixed_in": []}
+def check(package, advisory):
+    return allowed({"info": package, "vulnerabilities": [advisory]})
+assert check(info, report)
+assert not check(dict(info, version="13.0.1"), report)
+assert not check(dict(info, name="other"), report)
+assert not check(info, dict(report, fixed_in=["13.1.0"]))
+assert not check(info, dict(report, id="other"))
+assert not check(info, dict(report, aliases=[]))
+assert not allowed({})
+assert not allowed({"info": info, "vulnerabilities": []})
+`;
+  execFileSync(python, ["-I", "-c", script, verifier], { cwd });
+});
+
+test("Filter metadata MinerU mempertahankan peringatan lain", () => {
+  const generator = read("scripts/regenerate-ai-locks.py");
+  const filter = generator.match(/PYTHONWARNINGS=([^"]+)/)?.[1];
+  assert.ok(filter);
+  const script = `
+from warnings import warn_explicit
+for module, message in [("setuptools.dist", "License classifiers are deprecated."), ("setuptools.dist", "Other warning"), ("other", "License classifiers are deprecated.")]:
+    warn_explicit(message, UserWarning, "dist.py", 765, module=module)
+`;
+  const run = spawnSync(python, ["-I", "-W", filter, "-c", script], { cwd, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, /Other warning/);
+  assert.equal(run.stderr.match(/License classifiers/g)?.length, 1);
+});
