@@ -243,7 +243,7 @@ def test_readiness_healthy(runtime_client: FastAPI, test_settings: Settings) -> 
     status, data = _signed_ready(runtime_client, test_settings)
     assert status == 200
     assert data["status"] == "ready"
-    assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    assert data["lightragCommit"] == "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"
 
 
 def test_readiness_missing_model(runtime_client: FastAPI, test_settings: Settings) -> None:

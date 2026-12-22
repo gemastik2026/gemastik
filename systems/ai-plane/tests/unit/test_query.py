@@ -6,7 +6,13 @@ import pytest
 
 from app.contracts import QueryRequest, RetrieveRequest
 from app.errors import DependencyFailure
-from app.query import QueryService, RetrieveService
+from app.query import (
+    DEFAULT_RESPONSE_INSTRUCTIONS,
+    RETRY_RESPONSE_INSTRUCTIONS,
+    QueryService,
+    RetrieveService,
+    normalize_references,
+)
 
 
 async def tokens() -> AsyncIterator[str]:
@@ -51,6 +57,30 @@ async def test_query_is_fixed_mix_reranked_and_references_precede_tokens() -> No
 
 
 @pytest.mark.asyncio
+async def test_query_uses_default_response_instructions_when_request_omits_them() -> None:
+    rag = AsyncMock()
+    rag.aquery_llm.return_value = {
+        "data": {"references": [{"file_path": f"{'a' * 64}.pdf"}]},
+        "llm_response": {"is_streaming": True, "response_iterator": tokens()},
+    }
+    lines = [
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+    ]
+    assert lines[-1] == {"version": 1, "type": "done", "finishReason": "stop"}
+    params = rag.aquery_llm.await_args.args[1]
+    assert params.user_prompt == DEFAULT_RESPONSE_INSTRUCTIONS
+
+
+@pytest.mark.parametrize(
+    "suffix", ["pdf", "txt", "md", "html", "png", "jpg", "jpeg", "webp", "docx", "pptx", "xlsx"]
+)
+def test_reference_projection_accepts_all_supported_media_extensions(suffix: str) -> None:
+    key = "b" * 64
+    references = normalize_references([{"file_path": f"/data/{key}.{suffix}"}])
+    assert [(item.referenceId, item.documentKey) for item in references] == [("1", key)]
+
+
+@pytest.mark.asyncio
 async def test_empty_or_malformed_references_emit_no_answer_and_no_tokens() -> None:
     for references in [[], [{"reference_id": "1", "file_path": "raw-source-name.pdf"}]]:
         rag = AsyncMock()
@@ -66,6 +96,109 @@ async def test_empty_or_malformed_references_emit_no_answer_and_no_tokens() -> N
             {"version": 1, "type": "references", "references": []},
             {"version": 1, "type": "done", "finishReason": "no_evidence"},
         ]
+
+
+@pytest.mark.asyncio
+async def test_refusal_answer_suppresses_references_and_emits_no_evidence() -> None:
+    async def refusal() -> AsyncIterator[str]:
+        for token in ["Saya ", "tidak ", "memiliki ", "informasi ", "mengenai itu."]:
+            yield token
+
+    rag = AsyncMock()
+    rag.aquery_llm.return_value = {
+        "data": {"references": [{"file_path": f"{'a' * 64}.pdf"}]},
+        "llm_response": {"is_streaming": True, "response_iterator": refusal()},
+    }
+    lines = [
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+    ]
+    assert lines == [
+        {"version": 1, "type": "references", "references": []},
+        {"version": 1, "type": "done", "finishReason": "no_evidence"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_refusal_with_appended_references_section_is_still_no_evidence() -> None:
+    async def refusal() -> AsyncIterator[str]:
+        for token in [
+            "Saya tidak memiliki informasi yang cukup dalam konteks. ",
+            "\n\n### References\n\n- [1] a.pdf",
+        ]:
+            yield token
+
+    rag = AsyncMock()
+    rag.aquery_llm.return_value = {
+        "data": {"references": [{"file_path": f"{'a' * 64}.pdf"}]},
+        "llm_response": {"is_streaming": True, "response_iterator": refusal()},
+    }
+    lines = [
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+    ]
+    assert lines == [
+        {"version": 1, "type": "references", "references": []},
+        {"version": 1, "type": "done", "finishReason": "no_evidence"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_refusal_is_retried_once_with_synthesis_instructions() -> None:
+    async def refusal() -> AsyncIterator[str]:
+        yield "Saya tidak memiliki informasi yang cukup dalam konteks."
+
+    async def retried() -> AsyncIterator[str]:
+        yield "Batas layanan adalah 30 hari."
+
+    rag = AsyncMock()
+    rag.aquery_llm.side_effect = [
+        {
+            "data": {"references": [{"file_path": f"{'a' * 64}.pdf"}]},
+            "llm_response": {"is_streaming": True, "response_iterator": refusal()},
+        },
+        {
+            "data": {"references": [{"file_path": f"{'a' * 64}.pdf"}]},
+            "llm_response": {"is_streaming": True, "response_iterator": retried()},
+        },
+    ]
+    lines = [
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+    ]
+    assert lines[0] == {
+        "version": 1,
+        "type": "references",
+        "references": [{"referenceId": "1", "documentKey": "a" * 64}],
+    }
+    assert lines[1] == {"version": 1, "type": "token", "delta": "Batas layanan adalah 30 hari."}
+    assert lines[2] == {"version": 1, "type": "done", "finishReason": "stop"}
+    retry_params = rag.aquery_llm.await_args_list[1].args[1]
+    assert retry_params.user_prompt == RETRY_RESPONSE_INSTRUCTIONS
+
+
+@pytest.mark.asyncio
+async def test_partial_refusal_prefix_keeps_substantive_answer_and_references() -> None:
+    async def mixed() -> AsyncIterator[str]:
+        for token in [
+            "Tidak ada informasi langsung tentang hubungan tersebut. ",
+            "Tabel Service Limit memuat batas 30 hari dan diagram menunjukkan alur.",
+        ]:
+            yield token
+
+    rag = AsyncMock()
+    rag.aquery_llm.return_value = {
+        "data": {"references": [{"file_path": f"{'a' * 64}.pdf"}]},
+        "llm_response": {"is_streaming": True, "response_iterator": mixed()},
+    }
+    lines = [
+        json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+    ]
+    assert lines[0] == {
+        "version": 1,
+        "type": "references",
+        "references": [{"referenceId": "1", "documentKey": "a" * 64}],
+    }
+    assert lines[-1] == {"version": 1, "type": "done", "finishReason": "stop"}
+    text = "".join(line["delta"] for line in lines if line["type"] == "token")
+    assert "Tabel Service Limit" in text
 
 
 @pytest.mark.asyncio

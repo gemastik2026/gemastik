@@ -409,11 +409,8 @@ def scan(kind: str, source: str) -> None:
                 raise ValueError("unsupported patch target")
             for hunk in file:
                 for before in (True, False):
-                    lines = [
-                        line
-                        for line in hunk
-                        if line.is_context or (line.is_removed if before else line.is_added)
-                    ]
+                    wanted = {" ", "-"} if before else {" ", "+"}
+                    lines = [line for line in hunk if line.line_type in wanted]
                     fragment = "".join(line.value for line in lines)
                     for token in nodes(parser.parse(fragment.encode()).root_node):
                         row, col = token.start_point

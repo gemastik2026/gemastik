@@ -93,7 +93,7 @@ test("baseline real repository verifies", () => {
 const failures = [
   [
     "tampered Python lock",
-    () => replace("systems/ai-plane/requirements.lock", "fastapi==0.140.0", "fastapi==0.140.1"),
+    () => replace("systems/ai-plane/requirements.lock", "fastapi==0.168.4", "fastapi==0.168.5"),
     "lock tidak sesuai ['fastapi']",
   ],
   [
@@ -121,8 +121,8 @@ const failures = [
     () => {
       replace(
         "systems/ai-plane/pyproject.toml",
-        '  "uvicorn==0.35.0",\n]',
-        '  "uvicorn==0.35.0",\n  "unused-demo==1.0.0",\n]',
+        '  "uvicorn==0.58.0",\n]',
+        '  "uvicorn==0.58.0",\n  "unused-demo==1.0.0",\n]',
       );
       appendFileSync(
         join(cwd, "systems/ai-plane/requirements.lock"),

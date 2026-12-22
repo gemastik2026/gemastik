@@ -165,6 +165,26 @@ test("PR menghentikan Fast dan memicu Trusted setelah validasi selesai", () => {
   assert.ok(trusted.includes("github.event.workflow_run.conclusion != 'cancelled'"));
 });
 
+test("Trusted quality policy mempertahankan pemicu otomatis, manual, dan verifier base", () => {
+  const workflow = (file) =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const trusted = workflow("trusted-quality.yml");
+  assert.ok(trusted.includes("  workflow_run:\n"));
+  assert.ok(trusted.includes('    workflows: ["PR validation"]\n'));
+  assert.ok(trusted.includes("  workflow_dispatch:\n"));
+  assert.ok(trusted.includes("      pr_number:\n"));
+  assert.ok(trusted.includes("      head_sha:\n"));
+  assert.ok(trusted.includes("          ref: ${{ github.sha }}\n"));
+  assert.ok(trusted.includes("          persist-credentials: false\n"));
+  assert.ok(trusted.includes('node scripts/verify-trusted-quality.mjs "$BASE" "$CANDIDATE"'));
+  assert.ok(trusted.includes('test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"'));
+  assert.ok(trusted.includes('"refs/tags/quality-approved/$CANDIDATE^{commit}"'));
+  assert.ok(trusted.includes("      statuses: write # izin: status-kualitas-tepercaya\n"));
+  const pr = workflow("pr.yml");
+  assert.ok(pr.includes("    uses: ./.github/workflows/security.yml\n"));
+  assert.ok(pr.includes("node scripts/ci/verify-required-jobs.mjs --require-security"));
+});
+
 function readWorkflowJobs(relativePath) {
   const content = readFileSync(path.join(import.meta.dirname, "..", relativePath), "utf8");
   const jobs = new Map();
@@ -238,13 +258,14 @@ test("Markdown biasa memilih dokumentasi, format, dan kebijakan", () => {
     const prWorkflow = readWorkflowJobs(".github/workflows/pr.yml");
     assert.deepEqual(
       [...gatedWorkflowJobs(prWorkflow, result.jobs.pr)].sort(),
-      [...result.jobs.pr].sort(),
+      [...result.jobs.pr, "security"].sort(),
     );
     const fastWorkflow = readWorkflowJobs(".github/workflows/fast.yml");
     assert.deepEqual([...gatedWorkflowJobs(fastWorkflow, fast.jobs.fast)].sort(), [
       "changes",
       "docs",
       "guard",
+      "secrets",
       "tools",
     ]);
   } finally {
@@ -282,11 +303,11 @@ test("Perubahan global memilih seluruh pekerjaan PR terdaftar", () => {
     const prWorkflow = readWorkflowJobs(".github/workflows/pr.yml");
     assert.deepEqual(
       [...prWorkflow.keys()].filter((name) => name !== "pr-validation").sort(),
-      [...expected, "docs"].sort(),
+      [...expected, "docs", "security"].sort(),
     );
     assert.deepEqual(
       [...gatedWorkflowJobs(prWorkflow, result.jobs.pr)].sort(),
-      [...expected].sort(),
+      [...expected, "security"].sort(),
     );
     for (const file of [".github/workflows/fast.yml", ".github/workflows/pr.yml"]) {
       const content = readFileSync(path.join(import.meta.dirname, "..", file), "utf8");

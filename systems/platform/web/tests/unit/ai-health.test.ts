@@ -11,7 +11,7 @@ vi.mock("@/lib/env", () => ({
 const readyState = readinessSchema.parse({
   status: "ready",
   apiVersion: "1",
-  lightragCommit: "9a45b64c2ee25b1d806e90db926a8af37480bb16",
+  lightragCommit: "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc",
   schemaVersion: 1,
   pipelineHash: "a".repeat(64),
   workspace: { algorithm: "hmac-sha256-v1", cacheLimit: 10, cacheSize: 0 },

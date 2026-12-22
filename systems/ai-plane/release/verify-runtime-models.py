@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import urllib.request
+from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from typing import Never, TypedDict
+from urllib.parse import urlsplit
 
 
 class OllamaModel(TypedDict):
@@ -29,10 +30,34 @@ def fail(message: str) -> Never:
     raise RuntimeError(message)
 
 
+def _get_json(url: str, timeout: int = 10) -> object:
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or parsed.hostname is None:
+        raise ValueError("invalid URL")
+    connection_type = HTTPSConnection if parsed.scheme == "https" else HTTPConnection
+    connection = connection_type(parsed.hostname, parsed.port, timeout=timeout)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        body = response.read()
+        if response.status != 200:
+            fail(f"HTTP {response.status} from {url}")
+    finally:
+        connection.close()
+    return json.loads(body)
+
+
 def ollama_models(url: str) -> dict[str, OllamaModel]:
-    with urllib.request.urlopen(url, timeout=10) as response:
-        payload = json.load(response)
-    return {item["name"]: item for item in payload.get("models", [])}
+    loaded = _get_json(url, timeout=10)
+    if not isinstance(loaded, dict):
+        fail("invalid Ollama response")
+    items = loaded.get("models", [])
+    if not isinstance(items, list):
+        fail("invalid Ollama model list")
+    return {item["name"]: item for item in items if isinstance(item, dict)}
 
 
 def verify_ollama(lock: ModelsLock, ollama_url: str) -> None:

@@ -37,4 +37,7 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER 1001
 EXPOSE 8201
 ENV NODE_ENV=production
+HEALTHCHECK --interval=10s --timeout=5s --retries=12 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8201/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+
 CMD ["node", "dist/main.js"]

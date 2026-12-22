@@ -44,5 +44,7 @@ COPY --from=builder /usr/lib/postgresql/16/lib/age.so /usr/lib/postgresql/16/lib
 COPY --from=builder /usr/share/postgresql/16/extension/vector* /usr/share/postgresql/16/extension/
 COPY --from=builder /usr/share/postgresql/16/extension/age* /usr/share/postgresql/16/extension/
 
+USER 999:999
+
 HEALTHCHECK --interval=10s --timeout=3s --retries=20 \
   CMD ["CMD-SHELL", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DATABASE\""]

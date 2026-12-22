@@ -1,9 +1,9 @@
 import argparse
 import ast
+import asyncio
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -158,6 +158,7 @@ def verify_python(files: list[Path]) -> None:
         ("ollama", "app/models.py", "from lightrag.llm.ollama import"),
         ("pgvector", "app/models.py", 'vector_storage="PGVectorStorage"'),
         ("python-multipart", "app/main.py", "await request.form("),
+        ("langchain-text-splitters", "app/config.py", "legacy-R"),
         ("uvicorn", "adapter.Dockerfile", "import uvicorn"),
     ):
         if marker in read(AI / file):
@@ -230,6 +231,8 @@ def verify_npm(files: list[Path]) -> None:
             continue
         if entry.get("link") and name in links and entry.get("resolved") == links[name]:
             continue
+        if entry.get("inBundle") is True and re.fullmatch(r"[\w.+-]+", entry.get("version", "")):
+            continue
         if (
             entry.get("link")
             or not re.fullmatch(
@@ -242,40 +245,66 @@ def verify_npm(files: list[Path]) -> None:
         raise ValueError("Tautan workspace npm tidak lengkap")
 
 
+def resolve_executable(name: str) -> str:
+    executable = shutil.which(name)
+    if executable is None:
+        raise RuntimeError(f"Executable tidak tersedia: {name}")
+    return executable
+
+
+async def run_npm_audit() -> int:
+    process = await asyncio.create_subprocess_exec(
+        resolve_executable("npm"),
+        "audit",
+        "--package-lock-only",
+        "--include=dev",
+        "--include=optional",
+        "--include=peer",
+        "--audit-level=info",
+    )
+    return await process.wait()
+
+
+async def run_pip_audit(lock: Path) -> int:
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        "-m",
+        "pip_audit",
+        "--strict",
+        "--require-hashes",
+        "--disable-pip",
+        "--progress-spinner",
+        "off",
+        "-r",
+        str(lock),
+    )
+    return await process.wait()
+
+
+async def capture_git_files() -> str:
+    process = await asyncio.create_subprocess_exec(
+        resolve_executable("git"),
+        "ls-files",
+        "-coz",
+        "--exclude-standard",
+        stdout=asyncio.subprocess.PIPE,
+    )
+    stdout, _ = await process.communicate()
+    if process.returncode is not None and process.returncode != 0:
+        raise RuntimeError("Perintah git ls-files gagal")
+    return stdout.decode("utf-8")
+
+
 def audit() -> None:
-    npm = shutil.which("npm")
-    if npm is None:
-        raise RuntimeError("npm tidak tersedia")
     failed = []
-    commands = {
-        "npm": [
-            npm,
-            "audit",
-            "--package-lock-only",
-            "--include=dev",
-            "--include=optional",
-            "--include=peer",
-            "--audit-level=info",
-        ]
-    }
+    print("Audit npm", flush=True)
+    if asyncio.run(run_npm_audit()):
+        failed.append("npm")
     for lock in LOCKS:
-        commands[str(lock)] = [
-            sys.executable,
-            "-I",
-            "-m",
-            "pip_audit",
-            "--strict",
-            "--require-hashes",
-            "--disable-pip",
-            "--progress-spinner",
-            "off",
-            "-r",
-            str(lock),
-        ]
-    for label, command in commands.items():
-        print(f"Audit {label}", flush=True)
-        if subprocess.run(command, check=False).returncode:
-            failed.append(label)
+        print(f"Audit {lock}", flush=True)
+        if asyncio.run(run_pip_audit(lock)):
+            failed.append(str(lock))
     if failed:
         raise SystemExit(f"Audit gagal: {', '.join(failed)}")
 
@@ -284,9 +313,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--audit", action="store_true")
     args = parser.parse_args()
-    paths = subprocess.check_output(["git", "ls-files", "-coz", "--exclude-standard"]).decode(
-        "utf-8"
-    )
+    paths = asyncio.run(capture_git_files())
     files = [Path(path) for path in paths.split("\0") if path]
     verify_npm(files)
     verify_python(files)

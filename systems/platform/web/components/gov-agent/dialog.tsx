@@ -468,7 +468,7 @@ export function GovAgentDialog({
                         alt="Mascot Gov-Agent melambaikan tangan"
                         width={1254}
                         height={1254}
-                        priority
+                        preload
                       />
                     </div>
                   </section>

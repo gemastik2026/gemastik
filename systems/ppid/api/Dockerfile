@@ -51,4 +51,7 @@ USER 10001:10001
 
 EXPOSE 8000
 
+HEALTHCHECK --interval=10s --timeout=5s --retries=12 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+
 CMD ["node", "systems/ppid/api/dist/main.js"]

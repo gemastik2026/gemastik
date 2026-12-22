@@ -46,7 +46,7 @@ export function Hero({
     <section id="beranda" className="official-hero" data-testid="official-hero">
       <SiteHeader />
       <div className="official-hero__identity">
-        <Image src="/images/pemkab-logo.png" alt="" width={403} height={599} priority />
+        <Image src="/images/pemkab-logo.png" alt="" width={403} height={599} preload />
         <p>SELAMAT DATANG DI SITUS RESMI</p>
         <h1>PEMKAB BOJONEGORO</h1>
         <div className="agent-entry" aria-label="Mulai percakapan Gov-Agent">
