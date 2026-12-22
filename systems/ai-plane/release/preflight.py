@@ -10,6 +10,7 @@ import re
 import shutil
 import time
 from collections.abc import Mapping
+from contextlib import suppress
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from typing import Literal, TypedDict
@@ -86,10 +87,8 @@ def check_disk_headroom(
     if old_slot_dir.is_dir():
         for dirpath, _, filenames in os.walk(str(old_slot_dir)):
             for f in filenames:
-                try:
+                with suppress(OSError):
                     old_index_size += (old_slot_dir / dirpath / f).stat().st_size
-                except OSError:
-                    pass
     required = old_index_size + build_allowance
     if free < required:
         return fail("DISK_HEADROOM_INSUFFICIENT", f"need {required} bytes, have {free} free")

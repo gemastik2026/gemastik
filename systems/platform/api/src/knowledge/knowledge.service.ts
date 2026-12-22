@@ -199,11 +199,17 @@ function titleFromFilename(value: string): string {
 }
 
 function sanitizePastedText(value: string): string {
-  return value
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  let current = value;
+  let previous: string;
+  do {
+    previous = current;
+    current = current.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "");
+  } while (current !== previous);
+  do {
+    previous = current;
+    current = current.replace(/<[^>]+>/g, " ");
+  } while (current !== previous);
+  return current.replace(/</g, " ").replace(/\s+/g, " ").trim();
 }
 
 function validateKnowledgeFile(file: UploadedKnowledgeFile): FileValidation {

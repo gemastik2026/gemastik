@@ -25,7 +25,8 @@ OPAQUE_REFERENCE = re.compile(r"^([a-f0-9]{64})(?:\.\[[^\]]+\])?(?:\.[A-Za-z0-9]
 
 
 class LeaseCoordinator(Protocol):
-    def acquire(self, workload: str, owner_id: UUID) -> AbstractAsyncContextManager[None]: ...
+    def acquire(self, workload: str, owner_id: UUID) -> AbstractAsyncContextManager[None]:
+        pass
 
 
 def storage_workspace_name(workspace: str) -> str:
@@ -59,7 +60,8 @@ class OllamaRole(Protocol):
         history_messages: list[dict[str, str]] | None = None,
         enable_cot: bool = False,
         **kwargs: object,
-    ) -> str | AsyncIterator[str]: ...
+    ) -> str | AsyncIterator[str]:
+        pass
 
 
 def ollama_role(

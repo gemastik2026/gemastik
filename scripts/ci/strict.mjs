@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
@@ -9,6 +10,16 @@ if (!command) throw new Error("Perintah CI wajib tersedia");
 const windowsNpm = process.platform === "win32" && command === "npm";
 const npmCli =
   process.env.npm_execpath ?? join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
+const lockfile = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "..", "package-lock.json"), "utf8"),
+);
+const eslintVersion = EXPECTED_TOOL_VERSIONS.eslint;
+const eslintLock = lockfile?.packages?.["node_modules/eslint"];
+const pinnedEslintDeprecation =
+  eslintLock?.version === eslintVersion && typeof eslintLock.deprecated === "string"
+    ? `npm warn deprecated eslint@${eslintVersion}: ${eslintLock.deprecated}`
+    : null;
+const isNpmCi = command === "npm" && args[0] === "ci";
 const child = spawn(
   windowsNpm ? process.execPath : command,
   windowsNpm ? [npmCli, ...args] : args,
@@ -26,15 +37,6 @@ const child = spawn(
 );
 const diagnostic =
   /^(?:npm\s+(?:warn(?:ing)?\b|err!|error\b)|(?:pip\s+)?(?:warn(?:ing)?|error|fatal)(?:\s|:|$)|\[(?:warn(?:ing)?|error)\]|(?:\(node:\d+\)\s*)?(?:\[[\w-]+\]\s*)?\w*warning:|.+:\d+:\s*\w*warning:|\u26a0|\u2718 \[ERROR\]|\u25b2 \[WARNING\])/i;
-const pinnedDeprecated = new RegExp(
-  "^npm warn deprecated (" +
-    Object.keys(EXPECTED_TOOL_VERSIONS)
-      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join("|") +
-    ")@(" +
-    Object.values(EXPECTED_TOOL_VERSIONS).join("|") +
-    "):",
-);
 let failed = false;
 for (const [input, output] of [
   [child.stdout, process.stdout],
@@ -44,7 +46,7 @@ for (const [input, output] of [
   lines.on("line", (line) => {
     output.write(line + "\n");
     const clean = stripVTControlCharacters(line).trimStart();
-    if (diagnostic.test(clean) && !pinnedDeprecated.test(clean)) failed = true;
+    if (diagnostic.test(clean) && !(isNpmCi && clean === pinnedEslintDeprecation)) failed = true;
   });
 }
 child.on("error", (error) => {

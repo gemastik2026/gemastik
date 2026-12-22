@@ -20,7 +20,8 @@ class SecurityError(RuntimeError):
 
 
 class NonceLedger(Protocol):
-    async def claim_nonce(self, fingerprint: str, expires_at: int) -> bool: ...
+    async def claim_nonce(self, fingerprint: str, expires_at: int) -> bool:
+        pass
 
 
 @dataclass(frozen=True)

@@ -61,7 +61,8 @@ jobs:
               | select($number == "" or (.number | tostring) == $number) | .number ] | unique | .[]')"
           [[ "$matches" =~ ^[1-9][0-9]*$ ]]
           PR_NUMBER="$matches"
-          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          test "$(git ls-remote --exit-code origin "refs/pull/$PR_NUMBER/head" | cut -f1)" = "$CANDIDATE"
+          git fetch --no-tags origin "$CANDIDATE"
           test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
           git fetch --force --tags origin
           if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then

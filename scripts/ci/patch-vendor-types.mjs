@@ -33,29 +33,28 @@ function inspectNodeModules(nodeModules) {
 for (const base of bases) inspectNodeModules(path.join(base, "node_modules"));
 let patched = 0;
 for (const file of candidates) {
-  if (!existsSync(file)) continue;
-  const content = readFileSync(file, "utf8");
+  let content;
+  try {
+    content = readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") continue;
+    throw error;
+  }
   const next = content
-    .replaceAll(
-      "agentToolInvocation?: AgentToolInvocation;",
-      "agentToolInvocation?: AgentToolInvocation | undefined;",
-    )
-    .replaceAll(
-      "import('openai/index.mjs')",
-      `import('openai/index.mjs', { with: { "resolution-mode": "import" } })`,
-    )
-    .replaceAll(
+    .split("agentToolInvocation?: AgentToolInvocation;")
+    .join("agentToolInvocation?: AgentToolInvocation | undefined;")
+    .split("import('openai/index.mjs')")
+    .join(`import('openai/index.mjs', { with: { "resolution-mode": "import" } })`)
+    .split(
       "declare global {\n    interface ImportMeta {\n        env?: Record<string, string | undefined>;\n    }\n}\n",
-      "",
     )
-    .replaceAll(
+    .join("")
+    .split(
       "type OverrideThunkApiConfigs<OldConfig, NewConfig> = Id<NewConfig & Omit<OldConfig, keyof NewConfig>>;",
-      "type OverrideThunkApiConfigs<OldConfig, NewConfig> = NewConfig;",
     )
-    .replaceAll(
-      "declare class TaskAbortError implements SerializedError {",
-      "declare class TaskAbortError {",
-    );
+    .join("type OverrideThunkApiConfigs<OldConfig, NewConfig> = NewConfig;")
+    .split("declare class TaskAbortError implements SerializedError {")
+    .join("declare class TaskAbortError {");
   if (next !== content) {
     writeFileSync(file, next);
     patched += 1;
