@@ -44,7 +44,7 @@ for (const file of candidates) {
     .split("agentToolInvocation?: AgentToolInvocation;")
     .join("agentToolInvocation?: AgentToolInvocation | undefined;")
     .split("import('openai/index.mjs')")
-    .join(`import('openai/index.mjs', { with: { "resolution-mode": "import" } })`)
+    .join('import(\'openai/index.mjs\', { with: { "resolution-mode": "import" } })')
     .split(
       "declare global {\n    interface ImportMeta {\n        env?: Record<string, string | undefined>;\n    }\n}\n",
     )

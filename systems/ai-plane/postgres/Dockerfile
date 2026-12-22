@@ -47,4 +47,4 @@ COPY --from=builder /usr/share/postgresql/16/extension/age* /usr/share/postgresq
 USER 999:999
 
 HEALTHCHECK --interval=10s --timeout=3s --retries=20 \
-  CMD pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DATABASE"
+  CMD ["sh", "-c", "exec pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DATABASE\""]
