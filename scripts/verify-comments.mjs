@@ -362,14 +362,14 @@ function scan(path, source, formatPath = path, mapLocation) {
 }
 for (const path of files) {
   try {
-    const before = lstatSync(path);
-    if (!before.isFile()) throw Error();
     const fd = openSync(
       path,
       constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
     );
     let bytes;
     try {
+      const before = lstatSync(path);
+      if (!before.isFile()) throw Error();
       const current = fstatSync(fd);
       if (!current.isFile() || before.dev !== current.dev || before.ino !== current.ino)
         throw Error();

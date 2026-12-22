@@ -33,20 +33,12 @@ function decodeXmlEntities(value: string): string {
       if (decimal !== undefined) {
         return String.fromCodePoint(Number.parseInt(decimal, 10));
       }
-      switch (named) {
-        case "amp":
-          return "&";
-        case "lt":
-          return "<";
-        case "gt":
-          return ">";
-        case "quot":
-          return '"';
-        case "apos":
-          return "'";
-        default:
-          return match;
-      }
+      if (named === "amp") return "&";
+      if (named === "lt") return "<";
+      if (named === "gt") return ">";
+      if (named === "quot") return '"';
+      if (named === "apos") return "'";
+      return match;
     },
   );
 }
