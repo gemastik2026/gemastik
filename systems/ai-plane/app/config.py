@@ -7,7 +7,7 @@ from typing import Literal, TypedDict
 from pydantic import AnyHttpUrl, Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LIGHTRAG_COMMIT = "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+LIGHTRAG_COMMIT = "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"
 MODELS_LOCK_PATH = Path(__file__).resolve().parent.parent / "models.lock.json"
 MODELS_LOCK_SHA256 = hashlib.sha256(MODELS_LOCK_PATH.read_bytes()).hexdigest()
 
@@ -95,13 +95,11 @@ class Settings(BaseSettings):
     reranker_model: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
     query_mode: Literal["mix"] = "mix"
     parser_rules: Literal[
-        "pdf:mineru-iteP,png:mineru-iteP,jpg:mineru-iteP,jpeg:mineru-iteP,"
-        "webp:mineru-iteP,docx:mineru-iteP,pptx:mineru-iteP,xlsx:mineru-iteP,"
-        "*:legacy-R"
+        "pdf:mineru-P,png:mineru-P,jpg:mineru-P,jpeg:mineru-P,"
+        "webp:mineru-P,docx:legacy-R,pptx:legacy-R,xlsx:legacy-R,*:legacy-R"
     ] = (
-        "pdf:mineru-iteP,png:mineru-iteP,jpg:mineru-iteP,jpeg:mineru-iteP,"
-        "webp:mineru-iteP,docx:mineru-iteP,pptx:mineru-iteP,xlsx:mineru-iteP,"
-        "*:legacy-R"
+        "pdf:mineru-P,png:mineru-P,jpg:mineru-P,jpeg:mineru-P,"
+        "webp:mineru-P,docx:legacy-R,pptx:legacy-R,xlsx:legacy-R,*:legacy-R"
     )
     mineru_api_mode: Literal["local"] = Field(default="local", alias="MINERU_API_MODE")
     mineru_local_backend: Literal["pipeline"] = Field(

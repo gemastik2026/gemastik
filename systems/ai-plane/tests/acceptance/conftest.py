@@ -15,6 +15,7 @@ from typing import NotRequired, TypedDict
 
 import httpx
 import pytest
+import pytest_asyncio
 from pydantic import TypeAdapter, ValidationError
 
 from app.config import Settings
@@ -148,6 +149,7 @@ def build_test_settings() -> Settings:
         AI_PLANE_SERVICE_TOKEN=env["AI_PLANE_SERVICE_TOKEN"],
         AI_PLANE_SIGNING_SECRET=env["AI_PLANE_SIGNING_SECRET"],
         POSTGRES_PASSWORD=env["POSTGRES_PASSWORD"],
+        query_timeout_seconds=int(env["QUERY_TIMEOUT_SECONDS"]),
     )
 
 
@@ -175,7 +177,7 @@ def resolve_test_endpoint() -> str:
 
 GOLDEN_CASES = load_golden_cases()
 
-_expected_pipeline_hash = "d853ffdbf46189efcfdd4a3b16463d59bd2a19d2bfda87f44726ba450f03925d"
+_expected_pipeline_hash = "fdf4561b9dfe0a1a4fbd8ed31e6ce6ef123f326522c98a562a8bcfefdd69b139"
 if os.getenv("AI_PLANE_INTEGRATION") == "1":
     try:
         actual = build_test_settings().pipeline_hash
@@ -561,14 +563,22 @@ class LiveAdapter:
         key = str(doc["documentKey"])
         workspace_key = self.workspace_key(workspace)
         path = f"/v1/workspaces/{workspace_key}/documents/{key}"
-        response = await self.request(
-            "DELETE",
-            path,
-            workspace_key,
-            body=b"",
-            idempotency_key=str(uuid.uuid4()),
-            request_timeout=90.0,
-        )
+        deadline = time.monotonic() + 60.0
+        while True:
+            try:
+                response = await self.request(
+                    "DELETE",
+                    path,
+                    workspace_key,
+                    body=b"",
+                    idempotency_key=str(uuid.uuid4()),
+                    request_timeout=90.0,
+                )
+                break
+            except AdapterError as error:
+                if error.code != "OVERLOADED" or time.monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(1.0)
         result = parse_document_mutation(response)
         if result.get("status") == "deleted":
             self.uploaded.get(workspace, set()).discard(key)
@@ -796,7 +806,7 @@ def settings() -> Settings:
     return build_test_settings()
 
 
-@pytest.fixture(scope="module")
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def live_adapter(adapter: LiveAdapter, settings: Settings) -> AsyncIterator[LiveAdapter]:
     try:
         for workspace, docs in FIXTURE_DOCUMENTS.items():

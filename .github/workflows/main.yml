@@ -13,28 +13,31 @@ permissions:
   contents: read
 jobs:
   security:
+    name: security
     permissions:
-      actions: read
+      actions: read # izin: metadata-pr
       contents: read
-      pull-requests: read
+      pull-requests: read # izin: metadata-pr
     uses: ./.github/workflows/security.yml
   changes:
+    name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       selection: ${{ steps.impact.outputs.selection }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
       - name: Hitung dampak perubahan penuh
         id: impact
         run: node scripts/ci/impact.mjs --mode main --head HEAD --github-summary --github-output
   build_plan:
+    name: build_plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -42,14 +45,14 @@ jobs:
       heavy: ${{ steps.plan.outputs.heavy }}
       ai_db: ${{ steps.plan.outputs.ai_db }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -70,25 +73,26 @@ jobs:
           done
           node scripts/ci/build-plan.mjs
   policy:
+    name: policy
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -107,18 +111,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/ci/strict.mjs npm run audit:dependencies
   generated-ui:
+    name: generated-ui
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -128,18 +133,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check generated-ui
   docs:
+    name: docs
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -149,18 +155,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docs
   contract-checks:
+    name: contract-checks
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -170,18 +177,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check contract-checks
   lint:
+    name: lint
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -192,18 +200,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check lint
   typecheck:
+    name: typecheck
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -213,18 +222,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check typecheck
   ts-no-any:
+    name: ts-no-any
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -234,18 +244,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ts-no-any
   ts-coverage:
+    name: ts-coverage
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -255,18 +266,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ts-coverage
   knip:
+    name: knip
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -276,18 +288,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check knip
   format:
+    name: format
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -297,18 +310,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check format
   unit-tests:
+    name: unit-tests
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -319,18 +333,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check unit-tests
   integration-tests:
+    name: integration-tests
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -341,25 +356,26 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check integration-tests
   sql-lint:
+    name: sql-lint
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -370,18 +386,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check sql-lint
   docker-lint:
+    name: docker-lint
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -396,18 +413,19 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docker-lint
   build-definition:
+    name: build-definition
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -417,21 +435,22 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check build-definition
   ai-plane:
+    name: ai-plane
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
@@ -451,21 +470,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
-      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - name: Bangun image produksi
         env:
           BUILD_MATRIX: ${{ toJSON(matrix) }}
-        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
+          IMAGE_TAG: gemastik-ci-${{ matrix.slug }}:${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
       - name: Inspeksi image produksi secara offline
-        run: node scripts/ci/inspect-image.mjs "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}" --require-nonroot
+        env:
+          IMAGE_TAG: gemastik-ci-${{ matrix.slug }}:${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+          IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
+        run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET" --require-nonroot
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0
           image-ref: "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}"
@@ -481,34 +506,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
       - run: sudo apt-get update && sudo apt-get install -y libmagic1
       - working-directory: systems/ai-plane
         run: node ../../scripts/ci/strict.mjs python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
-      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - name: Bangun image PostgreSQL AI
         env:
           BUILD_MATRIX: ${{ toJSON(matrix) }}
-        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}"
+          IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
       - name: Inspeksi image PostgreSQL AI secara offline
-        run: node scripts/ci/inspect-image.mjs "gemastik-ci-ai-db:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}"
+        env:
+          IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+          IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
+        run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0
           image-ref: "gemastik-ci-ai-db:${{ github.sha }}"
@@ -516,7 +547,9 @@ jobs:
           exit-code: "1"
           ignore-unfixed: false
       - name: Jalankan integrasi database AI Plane memakai image hasil build
-        run: node scripts/ci/strict.mjs node scripts/ci/run-ai-plane.mjs --integration-only --postgres-image "gemastik-ci-ai-db:${{ github.sha }}"
+        env:
+          IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
+        run: node scripts/ci/strict.mjs node scripts/ci/run-ai-plane.mjs --integration-only --postgres-image "$IMAGE_TAG"
   build-heavy:
     needs: build_plan
     strategy:
@@ -527,21 +560,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
-      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - name: Bangun image AI berat
         env:
           BUILD_MATRIX: ${{ toJSON(matrix) }}
-        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}"
+          IMAGE_TAG: gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
       - name: Inspeksi image AI berat secara offline
-        run: node scripts/ci/inspect-image.mjs "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}" --sha "${{ github.sha }}" --target "${{ matrix.dockerfile }}#${{ matrix.target }}"
+        env:
+          IMAGE_TAG: gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+          IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
+        run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0
           image-ref: "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}"
@@ -549,6 +588,7 @@ jobs:
           exit-code: "1"
           ignore-unfixed: false
   release-validation:
+    name: release-validation
     needs:
       - security
       - changes

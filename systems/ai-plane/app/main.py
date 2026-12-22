@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from lightrag import LightRAG
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -59,6 +59,7 @@ logger = logging.getLogger("uvicorn.error")
 
 
 class AppState(State):
+    settings: Settings
     pool: asyncpg.Pool
     http: httpx.AsyncClient
     model_digests: dict[str, str]
@@ -77,6 +78,13 @@ class AppState(State):
 
 
 VERIFIED_REQUEST = TypeAdapter(VerifiedRequest)
+
+
+def app_state(request: Request) -> AppState:
+    state = request.app.state
+    if not isinstance(state, AppState):
+        raise RuntimeError("invalid app state")
+    return state
 
 
 def verified_request(request: Request) -> VerifiedRequest:
@@ -118,10 +126,437 @@ async def bounded_body(request: Request, maximum: int) -> bytes:
     return raw
 
 
+router = APIRouter()
+
+
+async def verify(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    state = app_state(request)
+    settings = state.settings
+    if request.url.path == "/health":
+        return await call_next(request)
+    correlation_text = request.headers.get("x-gemastik-correlation-id", "")
+    try:
+        correlation = UUID(correlation_text)
+    except ValueError:
+        correlation = uuid4()
+    response = error_response("DEPENDENCY_UNAVAILABLE", True, correlation, 503)
+    try:
+        requested_operation = knowledge_operation(request.url.path)
+        maximum = 524_288 if requested_operation is not None else settings.max_file_bytes + 65_536
+        raw_body = await bounded_body(request, maximum)
+        headers = {key.lower(): value for key, value in request.headers.items()}
+        if requested_operation is not None:
+            if headers.get("x-gemastik-operation", "") != requested_operation:
+                raise SecurityError("INVALID_REQUEST", 400)
+            workspace = state.security.context_key(requested_operation)
+        else:
+            match = re.fullmatch(
+                r"/v1/workspaces/(?P<workspace>[a-f0-9]{64})(?:/.*)?",
+                request.url.path,
+            )
+            workspace = match.group("workspace") if match else ""
+        context = await state.security.verify(
+            method=request.method,
+            path=request.url.path,
+            workspace=workspace,
+            body=raw_body,
+            headers=headers,
+            mutation=request.method in {"POST", "DELETE"}
+            and ("/documents" in request.url.path or "/parse-jobs" in request.url.path),
+        )
+        request.state.security = context
+        response = await call_next(request)
+    except SecurityError as error:
+        response = error_response(
+            error.code,
+            error.status_code >= 500 or error.code == "OVERLOADED",
+            correlation,
+            error.status_code,
+        )
+    except Exception:
+        logger.exception("request_failed")
+        state.metrics.increment("request", "internal_error")
+    response.headers["x-correlation-id"] = str(correlation)
+    return response
+
+
+async def document_error(request: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, DocumentError):
+        raise error
+    status = {
+        "NOT_FOUND": 404,
+        "DOCUMENT_LIMIT_EXCEEDED": 413,
+        "UNSUPPORTED_MEDIA_TYPE": 415,
+        "PROCESSING_TIMEOUT": 503,
+    }.get(error.code, 400)
+    return error_response(
+        error.code,
+        error.retryable,
+        UUID(verified_request(request).correlation_id),
+        status,
+    )
+
+
+async def knowledge_validation_error(request: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, KnowledgeValidationError):
+        raise error
+    return error_response(
+        error.code,
+        error.status_code >= 500,
+        UUID(verified_request(request).correlation_id),
+        error.status_code,
+    )
+
+
+async def dependency_failure(request: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, DependencyFailure):
+        raise error
+    code = error.code
+    if code not in {
+        "OLLAMA_UNAVAILABLE",
+        "MINERU_UNAVAILABLE",
+        "VLM_UNAVAILABLE",
+        "RERANKER_UNAVAILABLE",
+        "DEPENDENCY_UNAVAILABLE",
+    }:
+        code = "DEPENDENCY_UNAVAILABLE"
+    return error_response(
+        code,
+        error.retryable,
+        UUID(verified_request(request).correlation_id),
+        503,
+    )
+
+
+async def admission_error(request: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, AdmissionRejected):
+        raise error
+    response = error_response(
+        error.code,
+        True,
+        UUID(verified_request(request).correlation_id),
+        429,
+    )
+    response.headers["Retry-After"] = str(error.retry_after)
+    return response
+
+
+@router.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "alive"}
+
+
+@router.get("/ready")
+async def ready(request: Request) -> JSONResponse:
+    state = app_state(request)
+    settings = state.settings
+    deps = await probe_dependencies(
+        settings,
+        state.pool,
+        state.http,
+    )
+    ready_state = all(v == "healthy" for v in deps.values())
+    snapshot = state.cache.snapshot()
+    return JSONResponse(
+        {
+            "status": "ready" if ready_state else "not_ready",
+            "apiVersion": "1",
+            "lightragCommit": LIGHTRAG_COMMIT,
+            "schemaVersion": settings.schema_version,
+            "pipelineHash": settings.pipeline_hash,
+            "workspace": {
+                "algorithm": "hmac-sha256-v1",
+                "cacheLimit": settings.workspace_cache_limit,
+                "cacheSize": snapshot["size"],
+            },
+            "storage": {
+                "kv": "PGKVStorage",
+                "vector": "PGVectorStorage",
+                "graph": "PGGraphStorage",
+                "documentStatus": "PGDocStatusStorage",
+            },
+            "models": {
+                "extract": settings.extract_model,
+                "query": settings.query_model,
+                "keyword": settings.keyword_model,
+                "vlm": settings.vlm_model,
+                "reranker": settings.reranker_model,
+            },
+            "embedding": {
+                "model": settings.embedding_model,
+                "dimensions": 1024,
+                "prefixPolicy": "none",
+                "fingerprint": settings.embedding_fingerprint(
+                    state.model_digests.get("bge-m3", "")
+                ),
+            },
+            "dependencies": dict(deps),
+            "queue": state.admission.snapshot(),
+        },
+        status_code=200 if ready_state else 503,
+    )
+
+
+@router.post("/v1/workspaces/{workspace_key}/documents", status_code=202)
+async def create_document(workspace_key: str, request: Request) -> DocumentMutationResponse:
+    state = app_state(request)
+    settings = state.settings
+    if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
+        raise DocumentError("INVALID_DOCUMENT")
+    form = await request.form()
+    if set(form.keys()) != {"metadata", "file"}:
+        raise DocumentError("INVALID_DOCUMENT")
+    metadata_value = form["metadata"]
+    upload = form["file"]
+    if not isinstance(metadata_value, str) or not isinstance(upload, UploadFile):
+        raise DocumentError("INVALID_DOCUMENT")
+    try:
+        metadata = DocumentMetadata.model_validate_json(metadata_value)
+    except ValidationError as error:
+        raise DocumentError("INVALID_DOCUMENT") from error
+    body = await upload.read()
+    if metadata.pipelineHash != settings.pipeline_hash:
+        raise DocumentError("INVALID_DOCUMENT")
+    cache_lease = state.cache.acquire(workspace_key)
+    rag = await cache_lease.__aenter__()
+    lease_transferred = False
+
+    async def release_cache() -> None:
+        await cache_lease.__aexit__(None, None, None)
+
+    try:
+
+        async def operation() -> DocumentMutationResponse:
+            nonlocal lease_transferred
+            await register_document(state.pool, workspace_key, metadata)
+            result = await state.documents.enqueue(
+                rag,
+                metadata,
+                body,
+                on_complete=release_cache,
+            )
+            lease_transferred = True
+            return result
+
+        result = await run_idempotent(
+            state.ledger,
+            verified_request(request),
+            operation,
+        )
+    finally:
+        if not lease_transferred:
+            await cache_lease.__aexit__(None, None, None)
+    return result
+
+
+@router.get("/v1/workspaces/{workspace_key}/documents/{document_key}")
+async def get_document(
+    workspace_key: str, document_key: str, request: Request
+) -> DocumentStatusResponse:
+    state = app_state(request)
+    metadata, deleted = await document_metadata(state.pool, workspace_key, document_key)
+    if deleted:
+        return DocumentStatusResponse(
+            documentKey=document_key,
+            status="deleted",
+            contentChecksum=metadata.contentChecksum,
+            pipelineHash=metadata.pipelineHash,
+            failure=None,
+        )
+    async with state.cache.acquire(workspace_key) as rag:
+        return await state.documents.status(rag, metadata)
+
+
+@router.delete("/v1/workspaces/{workspace_key}/documents/{document_key}", status_code=202)
+async def delete_document(
+    workspace_key: str, document_key: str, request: Request
+) -> DocumentMutationResponse:
+    state = app_state(request)
+    metadata, deleted = await document_metadata(state.pool, workspace_key, document_key)
+    if deleted:
+        return DocumentMutationResponse(documentKey=document_key, status="deleted", replayed=True)
+    async with state.admission.ingestion():
+        async with state.cache.acquire(workspace_key) as rag:
+
+            async def operation() -> DocumentMutationResponse:
+                result = await state.documents.delete(rag, metadata)
+                await state.pool.execute(
+                    """
+                    update gemastik_documents set deleted_at = now()
+                    where workspace_key = $1 and document_key = $2
+                    """,
+                    workspace_key,
+                    document_key,
+                )
+                return result
+
+            result = await run_idempotent(
+                state.ledger,
+                verified_request(request),
+                operation,
+            )
+    return result
+
+
+@router.post("/v1/workspaces/{workspace_key}/query/stream")
+async def query_stream(workspace_key: str, request: Request) -> StreamingResponse:
+    state = app_state(request)
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise DocumentError("INVALID_REQUEST")
+    try:
+        query = QueryRequest.model_validate_json(await request.body())
+    except ValidationError as error:
+        raise DocumentError("INVALID_REQUEST") from error
+    admission = state.admission.query()
+    lease = state.cache.acquire(workspace_key)
+    await admission.__aenter__()
+    try:
+        rag = await lease.__aenter__()
+    except BaseException:
+        await admission.__aexit__(*sys.exc_info())
+        raise
+
+    async def body() -> AsyncIterator[str]:
+        try:
+            async for line in state.query.stream(rag, query):
+                yield line
+        finally:
+            await lease.__aexit__(None, None, None)
+            await admission.__aexit__(None, None, None)
+
+    return StreamingResponse(body(), media_type="application/x-ndjson")
+
+
+@router.post("/v1/workspaces/{workspace_key}/retrieve")
+async def retrieve_chunks(workspace_key: str, request: Request) -> RetrieveResponse:
+    state = app_state(request)
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise DocumentError("INVALID_REQUEST")
+    try:
+        retrieve_request = RetrieveRequest.model_validate_json(await request.body())
+    except ValidationError as error:
+        raise DocumentError("INVALID_REQUEST") from error
+    async with state.admission.query():
+        async with state.cache.acquire(workspace_key) as rag:
+            result = await state.retrieve.retrieve(rag, retrieve_request)
+    return result
+
+
+@router.post("/v1/knowledge/plan")
+async def knowledge_plan(request: Request) -> PlanResponse:
+    state = app_state(request)
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise DocumentError("INVALID_REQUEST")
+    try:
+        plan_request = PlanRequest.model_validate_json(await request.body())
+    except ValidationError as error:
+        raise DocumentError("INVALID_REQUEST") from error
+    async with state.admission.query():
+        return await state.knowledge.plan(plan_request)
+
+
+@router.post("/v1/knowledge/rerank")
+async def knowledge_rerank(request: Request) -> RerankResponse:
+    state = app_state(request)
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise DocumentError("INVALID_REQUEST")
+    try:
+        rerank_request = RerankRequest.model_validate_json(await request.body())
+    except ValidationError as error:
+        raise DocumentError("INVALID_REQUEST") from error
+    async with state.admission.query():
+        return await state.knowledge.rerank(rerank_request)
+
+
+@router.post("/v1/knowledge/synthesize")
+async def knowledge_synthesize(request: Request) -> SynthesizeResponse:
+    state = app_state(request)
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise DocumentError("INVALID_REQUEST")
+    try:
+        synthesize_request = SynthesizeRequest.model_validate_json(await request.body())
+    except ValidationError as error:
+        raise DocumentError("INVALID_REQUEST") from error
+    async with state.admission.query():
+        return await state.knowledge.synthesize(synthesize_request)
+
+
+@router.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
+async def create_parse_job(workspace_key: str, request: Request) -> ParseJobResponse:
+    state = app_state(request)
+    if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
+        raise DocumentError("INVALID_DOCUMENT")
+    form = await request.form()
+    if set(form.keys()) != {"metadata", "file"}:
+        raise DocumentError("INVALID_DOCUMENT")
+    metadata_value = form["metadata"]
+    upload = form["file"]
+    if not isinstance(metadata_value, str) or not isinstance(upload, UploadFile):
+        raise DocumentError("INVALID_DOCUMENT")
+    try:
+        metadata = ParseJobMetadata.model_validate_json(metadata_value)
+    except ValidationError as e:
+        raise DocumentError("INVALID_DOCUMENT") from e
+    body = await upload.read()
+
+    async def operation() -> ParseJobResponse:
+        return await state.parse_jobs.create(workspace_key, metadata, body)
+
+    return await run_idempotent(
+        state.ledger,
+        verified_request(request),
+        operation,
+        ParseJobResponse,
+    )
+
+
+@router.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
+async def get_parse_job(
+    workspace_key: str, parse_job_key: str, request: Request
+) -> ParseJobResponse:
+    state = app_state(request)
+    return await state.parse_jobs.status(workspace_key, parse_job_key)
+
+
+@router.delete("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}", status_code=202)
+async def delete_parse_job(
+    workspace_key: str, parse_job_key: str, request: Request
+) -> ParseJobResponse:
+    state = app_state(request)
+
+    async def operation() -> ParseJobResponse:
+        return await state.parse_jobs.delete(workspace_key, parse_job_key)
+
+    return await run_idempotent(
+        state.ledger,
+        verified_request(request),
+        operation,
+        ParseJobResponse,
+    )
+
+
+@router.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
+async def get_parse_manifest(
+    workspace_key: str, parse_job_key: str, request: Request
+) -> ParseManifest:
+    state = app_state(request)
+    return await state.parse_jobs.manifest(workspace_key, parse_job_key)
+
+
+@router.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
+async def get_parse_artifact(
+    workspace_key: str, parse_job_key: str, artifact_name: str, request: Request
+) -> FileResponse:
+    state = app_state(request)
+    path, media_type = await state.parse_jobs.artifact(workspace_key, parse_job_key, artifact_name)
+    return FileResponse(path=path, media_type=media_type)
+
+
 def create_app(settings: Settings | None = None, runtime: object | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_safe_logging()
     state = AppState()
+    state.settings = settings
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -219,398 +654,12 @@ def create_app(settings: Settings | None = None, runtime: object | None = None) 
 
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state = state
-
-    @app.middleware("http")
-    async def verify(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        if request.url.path == "/health":
-            return await call_next(request)
-        correlation_text = request.headers.get("x-gemastik-correlation-id", "")
-        try:
-            correlation = UUID(correlation_text)
-        except ValueError:
-            correlation = uuid4()
-        response = error_response("DEPENDENCY_UNAVAILABLE", True, correlation, 503)
-        try:
-            requested_operation = knowledge_operation(request.url.path)
-            maximum = (
-                524_288 if requested_operation is not None else settings.max_file_bytes + 65_536
-            )
-            raw_body = await bounded_body(request, maximum)
-            headers = {key.lower(): value for key, value in request.headers.items()}
-            if requested_operation is not None:
-                if headers.get("x-gemastik-operation", "") != requested_operation:
-                    raise SecurityError("INVALID_REQUEST", 400)
-                workspace = state.security.context_key(requested_operation)
-            else:
-                match = re.fullmatch(
-                    r"/v1/workspaces/(?P<workspace>[a-f0-9]{64})(?:/.*)?",
-                    request.url.path,
-                )
-                workspace = match.group("workspace") if match else ""
-            context = await state.security.verify(
-                method=request.method,
-                path=request.url.path,
-                workspace=workspace,
-                body=raw_body,
-                headers=headers,
-                mutation=request.method in {"POST", "DELETE"}
-                and ("/documents" in request.url.path or "/parse-jobs" in request.url.path),
-            )
-            request.state.security = context
-            response = await call_next(request)
-        except SecurityError as error:
-            response = error_response(
-                error.code,
-                error.status_code >= 500 or error.code == "OVERLOADED",
-                correlation,
-                error.status_code,
-            )
-        except Exception:
-            logger.exception("request_failed")
-            state.metrics.increment("request", "internal_error")
-        response.headers["x-correlation-id"] = str(correlation)
-        return response
-
-    @app.exception_handler(DocumentError)
-    async def document_error(request: Request, error: DocumentError) -> JSONResponse:
-        status = {
-            "NOT_FOUND": 404,
-            "DOCUMENT_LIMIT_EXCEEDED": 413,
-            "UNSUPPORTED_MEDIA_TYPE": 415,
-            "PROCESSING_TIMEOUT": 503,
-        }.get(error.code, 400)
-        return error_response(
-            error.code,
-            error.retryable,
-            UUID(verified_request(request).correlation_id),
-            status,
-        )
-
-    @app.exception_handler(KnowledgeValidationError)
-    async def knowledge_validation_error(
-        request: Request, error: KnowledgeValidationError
-    ) -> JSONResponse:
-        return error_response(
-            error.code,
-            error.status_code >= 500,
-            UUID(verified_request(request).correlation_id),
-            error.status_code,
-        )
-
-    @app.exception_handler(DependencyFailure)
-    async def dependency_failure(request: Request, error: DependencyFailure) -> JSONResponse:
-        code = error.code
-        if code not in {
-            "OLLAMA_UNAVAILABLE",
-            "MINERU_UNAVAILABLE",
-            "VLM_UNAVAILABLE",
-            "RERANKER_UNAVAILABLE",
-            "DEPENDENCY_UNAVAILABLE",
-        }:
-            code = "DEPENDENCY_UNAVAILABLE"
-        return error_response(
-            code,
-            error.retryable,
-            UUID(verified_request(request).correlation_id),
-            503,
-        )
-
-    @app.exception_handler(AdmissionRejected)
-    async def admission_error(request: Request, error: AdmissionRejected) -> JSONResponse:
-        response = error_response(
-            error.code,
-            True,
-            UUID(verified_request(request).correlation_id),
-            429,
-        )
-        response.headers["Retry-After"] = str(error.retry_after)
-        return response
-
-    @app.get("/health")
-    async def health() -> dict[str, str]:
-        return {"status": "alive"}
-
-    @app.get("/ready")
-    async def ready(request: Request) -> JSONResponse:
-        deps = await probe_dependencies(
-            settings,
-            state.pool,
-            state.http,
-        )
-        ready_state = all(v == "healthy" for v in deps.values())
-        snapshot = state.cache.snapshot()
-        return JSONResponse(
-            {
-                "status": "ready" if ready_state else "not_ready",
-                "apiVersion": "1",
-                "lightragCommit": LIGHTRAG_COMMIT,
-                "schemaVersion": settings.schema_version,
-                "pipelineHash": settings.pipeline_hash,
-                "workspace": {
-                    "algorithm": "hmac-sha256-v1",
-                    "cacheLimit": settings.workspace_cache_limit,
-                    "cacheSize": snapshot["size"],
-                },
-                "storage": {
-                    "kv": "PGKVStorage",
-                    "vector": "PGVectorStorage",
-                    "graph": "PGGraphStorage",
-                    "documentStatus": "PGDocStatusStorage",
-                },
-                "models": {
-                    "extract": settings.extract_model,
-                    "query": settings.query_model,
-                    "keyword": settings.keyword_model,
-                    "vlm": settings.vlm_model,
-                    "reranker": settings.reranker_model,
-                },
-                "embedding": {
-                    "model": settings.embedding_model,
-                    "dimensions": 1024,
-                    "prefixPolicy": "none",
-                    "fingerprint": settings.embedding_fingerprint(
-                        state.model_digests.get("bge-m3", "")
-                    ),
-                },
-                "dependencies": dict(deps),
-                "queue": state.admission.snapshot(),
-            },
-            status_code=200 if ready_state else 503,
-        )
-
-    @app.post("/v1/workspaces/{workspace_key}/documents", status_code=202)
-    async def create_document(workspace_key: str, request: Request) -> DocumentMutationResponse:
-        if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
-            raise DocumentError("INVALID_DOCUMENT")
-        form = await request.form()
-        if set(form.keys()) != {"metadata", "file"}:
-            raise DocumentError("INVALID_DOCUMENT")
-        metadata_value = form["metadata"]
-        upload = form["file"]
-        if not isinstance(metadata_value, str) or not isinstance(upload, UploadFile):
-            raise DocumentError("INVALID_DOCUMENT")
-        try:
-            metadata = DocumentMetadata.model_validate_json(metadata_value)
-        except ValidationError as error:
-            raise DocumentError("INVALID_DOCUMENT") from error
-        body = await upload.read()
-        if metadata.pipelineHash != settings.pipeline_hash:
-            raise DocumentError("INVALID_DOCUMENT")
-        cache_lease = state.cache.acquire(workspace_key)
-        rag = await cache_lease.__aenter__()
-        lease_transferred = False
-
-        async def release_cache() -> None:
-            await cache_lease.__aexit__(None, None, None)
-
-        try:
-
-            async def operation() -> DocumentMutationResponse:
-                nonlocal lease_transferred
-                await register_document(state.pool, workspace_key, metadata)
-                result = await state.documents.enqueue(
-                    rag,
-                    metadata,
-                    body,
-                    on_complete=release_cache,
-                )
-                lease_transferred = True
-                return result
-
-            result = await run_idempotent(
-                state.ledger,
-                verified_request(request),
-                operation,
-            )
-        finally:
-            if not lease_transferred:
-                await cache_lease.__aexit__(None, None, None)
-        return result
-
-    @app.get("/v1/workspaces/{workspace_key}/documents/{document_key}")
-    async def get_document(
-        workspace_key: str, document_key: str, request: Request
-    ) -> DocumentStatusResponse:
-        metadata, deleted = await document_metadata(state.pool, workspace_key, document_key)
-        if deleted:
-            return DocumentStatusResponse(
-                documentKey=document_key,
-                status="deleted",
-                contentChecksum=metadata.contentChecksum,
-                pipelineHash=metadata.pipelineHash,
-                failure=None,
-            )
-        async with state.cache.acquire(workspace_key) as rag:
-            return await state.documents.status(rag, metadata)
-
-    @app.delete("/v1/workspaces/{workspace_key}/documents/{document_key}", status_code=202)
-    async def delete_document(
-        workspace_key: str, document_key: str, request: Request
-    ) -> DocumentMutationResponse:
-        metadata, deleted = await document_metadata(state.pool, workspace_key, document_key)
-        if deleted:
-            return DocumentMutationResponse(
-                documentKey=document_key, status="deleted", replayed=True
-            )
-        async with state.admission.ingestion():
-            async with state.cache.acquire(workspace_key) as rag:
-
-                async def operation() -> DocumentMutationResponse:
-                    result = await state.documents.delete(rag, metadata)
-                    await state.pool.execute(
-                        """
-                        update gemastik_documents set deleted_at = now()
-                        where workspace_key = $1 and document_key = $2
-                        """,
-                        workspace_key,
-                        document_key,
-                    )
-                    return result
-
-                result = await run_idempotent(
-                    state.ledger,
-                    verified_request(request),
-                    operation,
-                )
-        return result
-
-    @app.post("/v1/workspaces/{workspace_key}/query/stream")
-    async def query_stream(workspace_key: str, request: Request) -> StreamingResponse:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
-            raise DocumentError("INVALID_REQUEST")
-        try:
-            query = QueryRequest.model_validate_json(await request.body())
-        except ValidationError as error:
-            raise DocumentError("INVALID_REQUEST") from error
-        admission = state.admission.query()
-        lease = state.cache.acquire(workspace_key)
-        await admission.__aenter__()
-        try:
-            rag = await lease.__aenter__()
-        except BaseException:
-            await admission.__aexit__(*sys.exc_info())
-            raise
-
-        async def body() -> AsyncIterator[str]:
-            try:
-                async for line in state.query.stream(rag, query):
-                    yield line
-            finally:
-                await lease.__aexit__(None, None, None)
-                await admission.__aexit__(None, None, None)
-
-        return StreamingResponse(body(), media_type="application/x-ndjson")
-
-    @app.post("/v1/workspaces/{workspace_key}/retrieve")
-    async def retrieve_chunks(workspace_key: str, request: Request) -> RetrieveResponse:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
-            raise DocumentError("INVALID_REQUEST")
-        try:
-            retrieve_request = RetrieveRequest.model_validate_json(await request.body())
-        except ValidationError as error:
-            raise DocumentError("INVALID_REQUEST") from error
-        async with state.admission.query():
-            async with state.cache.acquire(workspace_key) as rag:
-                result = await state.retrieve.retrieve(rag, retrieve_request)
-        return result
-
-    @app.post("/v1/knowledge/plan")
-    async def knowledge_plan(request: Request) -> PlanResponse:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
-            raise DocumentError("INVALID_REQUEST")
-        try:
-            plan_request = PlanRequest.model_validate_json(await request.body())
-        except ValidationError as error:
-            raise DocumentError("INVALID_REQUEST") from error
-        async with state.admission.query():
-            return await state.knowledge.plan(plan_request)
-
-    @app.post("/v1/knowledge/rerank")
-    async def knowledge_rerank(request: Request) -> RerankResponse:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
-            raise DocumentError("INVALID_REQUEST")
-        try:
-            rerank_request = RerankRequest.model_validate_json(await request.body())
-        except ValidationError as error:
-            raise DocumentError("INVALID_REQUEST") from error
-        async with state.admission.query():
-            return await state.knowledge.rerank(rerank_request)
-
-    @app.post("/v1/knowledge/synthesize")
-    async def knowledge_synthesize(request: Request) -> SynthesizeResponse:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
-            raise DocumentError("INVALID_REQUEST")
-        try:
-            synthesize_request = SynthesizeRequest.model_validate_json(await request.body())
-        except ValidationError as error:
-            raise DocumentError("INVALID_REQUEST") from error
-        async with state.admission.query():
-            return await state.knowledge.synthesize(synthesize_request)
-
-    @app.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
-    async def create_parse_job(workspace_key: str, request: Request) -> ParseJobResponse:
-        if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
-            raise DocumentError("INVALID_DOCUMENT")
-        form = await request.form()
-        if set(form.keys()) != {"metadata", "file"}:
-            raise DocumentError("INVALID_DOCUMENT")
-        metadata_value = form["metadata"]
-        upload = form["file"]
-        if not isinstance(metadata_value, str) or not isinstance(upload, UploadFile):
-            raise DocumentError("INVALID_DOCUMENT")
-        try:
-            metadata = ParseJobMetadata.model_validate_json(metadata_value)
-        except ValidationError as e:
-            raise DocumentError("INVALID_DOCUMENT") from e
-        body = await upload.read()
-
-        async def operation() -> ParseJobResponse:
-            return await state.parse_jobs.create(workspace_key, metadata, body)
-
-        return await run_idempotent(
-            state.ledger,
-            verified_request(request),
-            operation,
-            ParseJobResponse,
-        )
-
-    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
-    async def get_parse_job(
-        workspace_key: str, parse_job_key: str, request: Request
-    ) -> ParseJobResponse:
-        return await state.parse_jobs.status(workspace_key, parse_job_key)
-
-    @app.delete("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}", status_code=202)
-    async def delete_parse_job(
-        workspace_key: str, parse_job_key: str, request: Request
-    ) -> ParseJobResponse:
-        async def operation() -> ParseJobResponse:
-            return await state.parse_jobs.delete(workspace_key, parse_job_key)
-
-        return await run_idempotent(
-            state.ledger,
-            verified_request(request),
-            operation,
-            ParseJobResponse,
-        )
-
-    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
-    async def get_parse_manifest(
-        workspace_key: str, parse_job_key: str, request: Request
-    ) -> ParseManifest:
-        return await state.parse_jobs.manifest(workspace_key, parse_job_key)
-
-    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
-    async def get_parse_artifact(
-        workspace_key: str, parse_job_key: str, artifact_name: str, request: Request
-    ) -> FileResponse:
-        path, media_type = await state.parse_jobs.artifact(
-            workspace_key, parse_job_key, artifact_name
-        )
-        return FileResponse(path=path, media_type=media_type)
-
+    app.middleware("http")(verify)
+    app.add_exception_handler(DocumentError, document_error)
+    app.add_exception_handler(KnowledgeValidationError, knowledge_validation_error)
+    app.add_exception_handler(DependencyFailure, dependency_failure)
+    app.add_exception_handler(AdmissionRejected, admission_error)
+    app.include_router(router)
     return app
 
 

@@ -26,11 +26,21 @@ for (const workflow of [".github/workflows/pr.yml", ".github/workflows/main.yml"
     content.replace("node scripts/ci/strict.mjs python -m pip", "python -m pip"),
   ])
     assert.ok(verifyWorkflowSafety({ [workflow]: weakened }).length);
-  assert.ok(
-    verifyWorkflowSafety({ [workflow]: content.replace("npm run audit:dependencies", "true") })
-      .length,
-  );
 }
+const mainWorkflow = ".github/workflows/main.yml";
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace("npm run audit:dependencies", "true"),
+  }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow).replace(
+      "node scripts/ci/strict.mjs npm run audit:dependencies",
+      "npm run audit:dependencies",
+    ),
+  }).length,
+);
 const fastFile = ".github/workflows/fast.yml";
 assert.deepEqual(verifyWorkflowSafety({ [fastFile]: source(fastFile) }), []);
 assert.ok(

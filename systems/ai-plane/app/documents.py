@@ -4,17 +4,32 @@ import io
 import logging
 import shutil
 import time
-import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path, PurePosixPath
 
 import magic
+from defusedxml.ElementTree import ParseError, fromstring
 from lightrag import LightRAG
-from lightrag.api.routers.document_routes import pipeline_enqueue_file
+from lightrag.constants import (
+    FILE_EXTRACTION_SUMMARY_PREFIX,
+    FULL_DOCS_FORMAT_PENDING_PARSE,
+    PROCESS_OPTION_CHUNK_FIXED,
+)
 from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
-from lightrag.utils import compute_mdhash_id
+from lightrag.parser.routing import (
+    FilenameParserHintError,
+    chunk_strategy_key,
+    encode_parse_engine,
+    parse_process_options,
+    resolve_chunk_options,
+    resolve_parser_directives,
+)
+from lightrag.utils import (
+    compute_mdhash_id,
+    generate_track_id,
+)
 from lightrag.utils_pipeline import input_dir_path
 from PIL import Image
 from pypdf import PdfReader
@@ -30,6 +45,146 @@ from app.contracts import (
 )
 
 logger = logging.getLogger("uvicorn.error")
+TEMP_PREFIX = "__tmp__"
+ENQUEUE_ERRORS = (OSError, ValueError, RuntimeError, TypeError, KeyError)
+
+
+def validate_effective_chunk_overlap(
+    chunk_options: dict[str, dict[str, object]], strategy_key: str, strategy_name: str
+) -> None:
+    sub = chunk_options.get(strategy_key)
+    if sub is None:
+        return
+    if (
+        strategy_key == "fixed_token"
+        and sub.get("split_by_character")
+        and sub.get("split_by_character_only")
+    ):
+        return
+    overlap = sub.get("chunk_overlap_token_size")
+    if not isinstance(overlap, (int, float)):
+        return
+    size = sub.get("chunk_token_size")
+    if size is None:
+        size = chunk_options.get("chunk_token_size")
+    if isinstance(size, (int, float)) and overlap >= size:
+        raise ValueError(
+            f"chunking for strategy '{strategy_name}': effective "
+            f"chunk_overlap_token_size ({overlap}) must be < chunk_token_size "
+            f"({size})"
+        )
+
+
+async def enqueue_error_document(
+    rag: LightRAG,
+    file_path: Path,
+    track_id: str,
+    description: str,
+    error: object,
+    file_size: int,
+) -> None:
+    await rag.apipeline_enqueue_error_documents(
+        [
+            {
+                "file_path": str(file_path.name),
+                "error_description": FILE_EXTRACTION_SUMMARY_PREFIX + description,
+                "original_error": str(error),
+                "file_size": file_size,
+            }
+        ],
+        track_id,
+    )
+
+
+async def pipeline_enqueue_file(
+    rag: LightRAG,
+    file_path: Path,
+) -> tuple[bool, str]:
+    track_id = generate_track_id("unknown")
+    file_size = 0
+    try:
+        stat = await asyncio.to_thread(file_path.stat)
+        file_size = stat.st_size
+    except OSError:
+        file_size = 0
+    try:
+        directives = resolve_parser_directives(file_path)
+    except FilenameParserHintError as error:
+        await enqueue_error_document(
+            rag, file_path, track_id, "Filename hint error", error, file_size
+        )
+        logger.warning("[File Extraction]Invalid filename hint in %s: %s", file_path.name, error)
+        return False, track_id
+    except ENQUEUE_ERRORS as error:
+        await enqueue_error_document(
+            rag, file_path, track_id, "Filename directive error", error, file_size
+        )
+        logger.warning("[File Extraction]Invalid directive in %s: %s", file_path.name, error)
+        return False, track_id
+    api_process_options = directives.process_options or PROCESS_OPTION_CHUNK_FIXED
+    hint_chunk_options = None
+    active_strategy = parse_process_options(api_process_options).chunking
+    hint_chunk_params = directives.chunk_params.get(active_strategy)
+    if hint_chunk_params is not None:
+        try:
+            strategy_key = chunk_strategy_key(api_process_options)
+            hint_chunk_options = resolve_chunk_options(
+                rag.addon_params, process_options=api_process_options
+            )
+            hint_chunk_options[strategy_key].update(hint_chunk_params)
+            validate_effective_chunk_overlap(hint_chunk_options, strategy_key, strategy_key)
+        except ValueError as error:
+            await enqueue_error_document(
+                rag, file_path, track_id, "Chunk parameter error", error, file_size
+            )
+            logger.warning(
+                "[File Extraction]Invalid chunk parameters in %s: %s", file_path.name, error
+            )
+            return False, track_id
+    parse_engine_field = encode_parse_engine(directives.engine, directives.engine_params)
+    try:
+        if hint_chunk_options is None:
+            await rag.apipeline_enqueue_documents(
+                "",
+                file_paths=str(file_path),
+                track_id=track_id,
+                docs_format=FULL_DOCS_FORMAT_PENDING_PARSE,
+                parse_engine=parse_engine_field,
+                process_options=api_process_options,
+                from_scan=False,
+            )
+        else:
+            await rag.apipeline_enqueue_documents(
+                "",
+                file_paths=str(file_path),
+                track_id=track_id,
+                docs_format=FULL_DOCS_FORMAT_PENDING_PARSE,
+                parse_engine=parse_engine_field,
+                process_options=api_process_options,
+                chunk_options=hint_chunk_options,
+                from_scan=False,
+            )
+        logger.info("[File Extraction]Deferred %s to %s parser", file_path.name, directives.engine)
+        return True, track_id
+    except ENQUEUE_ERRORS as error:
+        await enqueue_error_document(
+            rag,
+            file_path,
+            track_id,
+            "Parser enqueue error",
+            f"Failed to enqueue file for parser: {error}",
+            file_size,
+        )
+        logger.exception(
+            "[File Extraction]Error enqueuing %s for %s", file_path.name, directives.engine
+        )
+        return False, track_id
+    finally:
+        if file_path.name.startswith(TEMP_PREFIX):
+            try:
+                file_path.unlink()
+            except OSError:
+                logger.warning("Error deleting temporary file %s", file_path)
 
 
 class DocumentError(RuntimeError):
@@ -203,9 +358,9 @@ def inspect_office(
     for rels in rels_files:
         try:
             data = zf.read(rels)
-            root = ET.fromstring(data)
+            root = fromstring(data)
             ns = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
-            candidates: list[ET.Element] = []
+            candidates = []
             raw_tag = root.tag.split("}")[-1] if "}" in root.tag else root.tag
             if raw_tag == "Relationships":
                 candidates = root.findall("r:Relationship", ns) + root.findall("Relationship")
@@ -224,7 +379,7 @@ def inspect_office(
                     and not local_attached_template
                 ):
                     raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
-        except ET.ParseError:
+        except ParseError:
             continue
 
     total_file_size = sum(info.file_size for info in entries)
@@ -444,6 +599,7 @@ class DocumentService:
                 if row is None or not row:
                     await asyncio.to_thread(shutil.rmtree, source_dir, True)
                     raise DocumentError("PROCESSING_FAILED", retryable=True)
+            self.deleted.discard(identity)
             self.processing_failures.pop(identity, None)
             self._start_processing(rag, source, admission_lease, on_complete)
             admission_entered = False

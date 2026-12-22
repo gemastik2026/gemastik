@@ -19,6 +19,8 @@ RUN --mount=type=bind,source=requirements.lock,target=/tmp/requirements.lock \
     done \
  && rm -f /tmp/mineru-requirements.lock
 
+RUN groupadd --system --gid 10001 ai-plane \
+ && useradd --system --uid 10001 --gid ai-plane --home-dir /tmp --shell /usr/sbin/nologin ai-plane
 ENV USER=ai-plane LOGNAME=ai-plane
 ENV PATH="/opt/mineru-packages/bin:${PATH}"
 
@@ -28,3 +30,7 @@ COPY inference_supervisor.py inference_health.py /opt/gemastik/
 ARG AI_PLANE_RELEASE_SHA=unknown
 LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}" \
       org.opencontainers.image.source="https://github.com/faishal/gemastik"
+
+USER 10001:10001
+HEALTHCHECK --interval=20s --timeout=5s --retries=30 \
+  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]

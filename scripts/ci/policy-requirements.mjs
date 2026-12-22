@@ -605,7 +605,7 @@ export function verifyWorkflowSafety(workflows) {
     pr &&
     (!pr.includes("uses: ./.github/workflows/security.yml") ||
       !pr.includes("verify-required-jobs.mjs --require-security") ||
-      !/^      - security\r?$/m.test(pr))
+      !/^ {6}- security\r?$/m.test(pr))
   )
     errors.push("Pemeriksaan keamanan wajib pada PR");
   for (const [file, content] of Object.entries(workflows)) {

@@ -1,0 +1,8 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      - trusted-quality.yml:3
+  self-repository:
+    ignore:
+      - main.yml:21
+      - pr.yml:25

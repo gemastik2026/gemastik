@@ -31,7 +31,7 @@ from app.visual_description import VisualDescriptionError
 logger = logging.getLogger("uvicorn.error")
 
 IMAGE_TOKEN_PATTERN = (
-    rb"(?:!\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)"
+    rb"(?:!\[[^\]\r\n]*\]\([^()\r\n]*\)"
     rb"|!\[[^\]\r\n]*\]\[[^\]\r\n]*\]"
     rb"|<img\b[^>\r\n]*>)"
 )

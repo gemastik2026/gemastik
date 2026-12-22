@@ -26,9 +26,8 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
     assert settings.embedding_dimensions == 1024
     assert settings.query_mode == "mix"
     assert settings.parser_rules == (
-        "pdf:mineru-iteP,png:mineru-iteP,jpg:mineru-iteP,jpeg:mineru-iteP,"
-        "webp:mineru-iteP,docx:mineru-iteP,pptx:mineru-iteP,xlsx:mineru-iteP,"
-        "*:legacy-R"
+        "pdf:mineru-P,png:mineru-P,jpg:mineru-P,jpeg:mineru-P,"
+        "webp:mineru-P,docx:legacy-R,pptx:legacy-R,xlsx:legacy-R,*:legacy-R"
     )
     assert settings.mineru_local_backend == "pipeline"
     assert settings.mineru_local_image_analysis is False
@@ -40,7 +39,7 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
     assert len(MODELS_LOCK_SHA256) == 64
     lightrag = load_models_lock()["lightrag"]
     assert isinstance(lightrag, dict)
-    assert lightrag["version"] == "1.5.4"
+    assert lightrag["version"] == "1.5.5"
 
 
 def test_role_options_and_active_profile_are_exact() -> None:

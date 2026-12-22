@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { stat } from "node:fs/promises";
 import { HttpException, Injectable } from "@nestjs/common";
@@ -105,6 +105,12 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(sortValue(value)).replace(/[^\x00-\x7F]/g, (character) => {
     return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
   });
+}
+
+function sameRequestHash(stored: string, expected: string): boolean {
+  const storedBytes = Buffer.from(stored, "utf8");
+  const expectedBytes = Buffer.from(expected, "utf8");
+  return storedBytes.length === expectedBytes.length && timingSafeEqual(storedBytes, expectedBytes);
 }
 
 function requestHash(serviceCode: string, body: DraftRequestDto): string {
@@ -222,7 +228,7 @@ export class ApplicationsService {
       where: { idempotencyKey: key },
     });
     if (existing) {
-      if (existing.requestHash !== hash) {
+      if (!sameRequestHash(existing.requestHash, hash)) {
         throw new HttpException("Idempotency-Key sudah dipakai untuk payload lain", 409);
       }
       return { status: "duplicate", ticket_number: existing.ticketNumber };

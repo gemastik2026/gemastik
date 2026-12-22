@@ -3,18 +3,19 @@ on:
   workflow_call:
 permissions:
   contents: read
-  pull-requests: read
-  actions: read
+  pull-requests: read # izin: metadata-pr
+  actions: read # izin: metadata-pr
 env:
   BASE_SHA: ${{ github.event.pull_request.base.sha }}
 jobs:
   plan:
+    name: plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       scans: ${{ steps.plan.outputs.scans }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -22,6 +23,7 @@ jobs:
       - id: plan
         run: node scripts/ci/security-plan.mjs
   scan:
+    name: scan
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -30,18 +32,18 @@ jobs:
       matrix:
         tool: ${{ fromJSON(needs.plan.outputs.scans) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: ${{ (matrix.tool == 'secrets' || matrix.tool == 'semgrep') && '0' || '1' }}
           persist-credentials: false
       - if: matrix.tool == 'secrets'
         run: bash .github/ci/gitleaks.sh
       - if: matrix.tool == 'review'
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
           fail-on-severity: low
       - if: matrix.tool == 'audit'
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - if: matrix.tool == 'audit'
@@ -54,7 +56,7 @@ jobs:
         run: |
           pipx run --spec zizmor==1.33.1 zizmor --persona pedantic --no-progress .
       - if: matrix.tool == 'config' || matrix.tool == 'fs'
-        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0
           scan-type: ${{ matrix.tool }}
@@ -73,26 +75,30 @@ jobs:
           if [[ -n "$BASE_SHA" ]]; then args+=(--baseline-commit "$BASE_SHA"); fi
           pipx run --spec semgrep==1.190.0 semgrep scan --config "$rules" --metrics=off --disable-version-check --disable-nosem --error --strict "${args[@]}" .
       - if: contains(fromJSON('["actions","javascript-typescript","python"]'), matrix.tool)
-        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.tool }}
           queries: security-and-quality
           build-mode: none
       - if: contains(fromJSON('["actions","javascript-typescript","python"]'), matrix.tool)
-        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           upload: never
           upload-database: false
           output: ${{ runner.temp }}/sarif
       - if: contains(fromJSON('["actions","javascript-typescript","python"]'), matrix.tool)
-        run: |
-          jq -se 'map(.runs[]) | length > 0 and all(.[];
-            (.results | type == "array" and length == 0) and
-            all(.invocations[]?; .executionSuccessful != false))' "$RUNNER_TEMP"/sarif/*.sarif
+        env:
+          CODEQL_LANGUAGE: ${{ matrix.tool }}
+          SARIF_DIR: ${{ runner.temp }}/sarif
+        run: node scripts/ci/validate-codeql.mjs "$CODEQL_LANGUAGE" "$SARIF_DIR"
   security-validation:
+    name: security-validation
     needs: [plan, scan]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.plan.result }}" = success && test "${{ needs.scan.result }}" = success
+      - env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          SCAN_RESULT: ${{ needs.scan.result }}
+        run: test "$PLAN_RESULT" = success && test "$SCAN_RESULT" = success

@@ -10,12 +10,17 @@ const bases = [root, ...(manifest.workspaces ?? []).map((workspace) => path.join
 const candidates = new Set();
 
 function inspectNodeModules(nodeModules) {
+  const reduxToolkit = path.join(nodeModules, "@reduxjs", "toolkit", "dist");
+  for (const name of ["index.d.mts", "index.d.ts"]) {
+    candidates.add(path.join(reduxToolkit, name));
+  }
   const openai = path.join(nodeModules, "@openai");
   if (!existsSync(openai)) return;
   for (const name of readdirSync(openai)) {
     const packageDir = path.join(openai, name);
     candidates.add(path.join(packageDir, "dist", "result.d.ts"));
     candidates.add(path.join(packageDir, "dist", "openaiClient.d.ts"));
+    candidates.add(path.join(packageDir, "dist", "shims", "config-node.d.ts"));
     const nested = path.join(packageDir, "node_modules", "@openai");
     if (!existsSync(nested)) continue;
     for (const nestedName of readdirSync(nested)) {
@@ -38,13 +43,22 @@ for (const file of candidates) {
     .replaceAll(
       "import('openai/index.mjs')",
       `import('openai/index.mjs', { with: { "resolution-mode": "import" } })`,
+    )
+    .replaceAll(
+      "declare global {\n    interface ImportMeta {\n        env?: Record<string, string | undefined>;\n    }\n}\n",
+      "",
+    )
+    .replaceAll(
+      "type OverrideThunkApiConfigs<OldConfig, NewConfig> = Id<NewConfig & Omit<OldConfig, keyof NewConfig>>;",
+      "type OverrideThunkApiConfigs<OldConfig, NewConfig> = NewConfig;",
+    )
+    .replaceAll(
+      "declare class TaskAbortError implements SerializedError {",
+      "declare class TaskAbortError {",
     );
   if (next !== content) {
     writeFileSync(file, next);
     patched += 1;
   }
 }
-if (patched > 0)
-  console.log(
-    `Menyelaraskan ${patched} deklarasi @openai/agents-core untuk exactOptionalPropertyTypes`,
-  );
+if (patched > 0) console.log(`Menyelaraskan ${patched} deklarasi vendor untuk strict typecheck`);

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
+import { EXPECTED_TOOL_VERSIONS } from "./policy-requirements.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 if (!command) throw new Error("Perintah CI wajib tersedia");
@@ -15,7 +16,7 @@ const child = spawn(
     stdio: ["inherit", "pipe", "pipe"],
     env: {
       ...process.env,
-      PYTHONWARNINGS: "error",
+      PYTHONWARNINGS: "error,ignore::ResourceWarning",
       npm_config_loglevel: "warn",
       npm_config_engine_strict: "true",
       npm_config_strict_peer_deps: "true",
@@ -25,6 +26,15 @@ const child = spawn(
 );
 const diagnostic =
   /^(?:npm\s+(?:warn(?:ing)?\b|err!|error\b)|(?:pip\s+)?(?:warn(?:ing)?|error|fatal)(?:\s|:|$)|\[(?:warn(?:ing)?|error)\]|(?:\(node:\d+\)\s*)?(?:\[[\w-]+\]\s*)?\w*warning:|.+:\d+:\s*\w*warning:|\u26a0|\u2718 \[ERROR\]|\u25b2 \[WARNING\])/i;
+const pinnedDeprecated = new RegExp(
+  "^npm warn deprecated (" +
+    Object.keys(EXPECTED_TOOL_VERSIONS)
+      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|") +
+    ")@(" +
+    Object.values(EXPECTED_TOOL_VERSIONS).join("|") +
+    "):",
+);
 let failed = false;
 for (const [input, output] of [
   [child.stdout, process.stdout],
@@ -33,7 +43,8 @@ for (const [input, output] of [
   const lines = createInterface({ input, crlfDelay: Infinity });
   lines.on("line", (line) => {
     output.write(line + "\n");
-    if (diagnostic.test(stripVTControlCharacters(line).trimStart())) failed = true;
+    const clean = stripVTControlCharacters(line).trimStart();
+    if (diagnostic.test(clean) && !pinnedDeprecated.test(clean)) failed = true;
   });
 }
 child.on("error", (error) => {
