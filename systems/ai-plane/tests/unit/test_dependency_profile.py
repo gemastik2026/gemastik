@@ -1,7 +1,13 @@
+import asyncio
+import importlib.util
 import json
 import re
+import shutil
 import tomllib
 from pathlib import Path
+
+import pytest
+from lightrag.parser.external.mineru import client
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -110,3 +116,46 @@ def test_mineru_runtime_removes_and_guards_against_test_dependencies() -> None:
     assert "lmcache" not in lock
     assert "sys.exit(" in dockerfile
     assert "|| exit 1" in dockerfile
+
+
+async def test_mineru_converts_real_patch_output(tmp_path: Path) -> None:
+    folder = tmp_path / "lightrag/parser/external/mineru"
+    folder.mkdir(parents=True)
+    for name in ("cache.py", "client.py"):
+        shutil.copyfile(Path(client.__file__).with_name(name), folder / name)
+    git = shutil.which("git")
+    assert git is not None
+    patch = ROOT / "patches/lightrag-1.5.5-mineru-http-client.patch"
+    process = await asyncio.create_subprocess_exec(
+        git, "apply", "--unidiff-zero", str(patch), cwd=tmp_path
+    )
+    assert await process.wait() == 0
+    spec = importlib.util.spec_from_file_location("patched_client", folder / "client.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    blocks = [
+        {"type": "text", "content": "Bab", "bbox": [0.1, 0.2, 0.3, 0.4]},
+        {"type": "table", "content": "<table></table>"},
+        {"type": "image", "image_source": "images/a.png", "captions": [{"content": "Foto"}]},
+        {"type": "equation", "content": "a=b"},
+    ]
+    source = tmp_path / "structured_content.json"
+    source.write_text(json.dumps({"pages": [{"page_idx": 2, "blocks": blocks}]}))
+    module._convert_structured_content(tmp_path)
+    items = json.loads((tmp_path / "content_list.json").read_text())
+    assert items[0] == {"type": "text", "text": "Bab", "page_idx": 2, "bbox": [100, 200, 300, 400]}
+    assert items[1]["table_body"] == "<table></table>"
+    assert items[2]["image_caption"] == ["Foto"]
+    assert items[2]["img_path"] == "images/a.png"
+    assert items[3]["text_format"] == "latex"
+    assert items[3]["text"] == "a=b"
+
+    for index, invalid in enumerate(("", "{", "{}")):
+        invalid_dir = tmp_path / str(index)
+        invalid_dir.mkdir()
+        (invalid_dir / source.name).write_text(invalid)
+        with pytest.raises(RuntimeError, match=r"structured_content.json"):
+            module._convert_structured_content(invalid_dir)
+        assert not (invalid_dir / "content_list.json").exists()
