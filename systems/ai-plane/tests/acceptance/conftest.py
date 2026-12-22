@@ -177,7 +177,7 @@ def resolve_test_endpoint() -> str:
 
 GOLDEN_CASES = load_golden_cases()
 
-_expected_pipeline_hash = "fdf4561b9dfe0a1a4fbd8ed31e6ce6ef123f326522c98a562a8bcfefdd69b139"
+_expected_pipeline_hash = "5d54eb97538765c99624e9fbc7d53ffe76429e1e6ea841b6ad9e234413827075"
 if os.getenv("AI_PLANE_INTEGRATION") == "1":
     try:
         actual = build_test_settings().pipeline_hash

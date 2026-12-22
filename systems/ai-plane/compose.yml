@@ -110,26 +110,33 @@ services:
       - 0.0.0.0
       - --port
       - "8000"
-      - --allow-public-http-client
+      - --tier
+      - basic
+      - --concurrency
+      - "1"
+      - --upload-dir
+      - /var/lib/mineru/output
+      - --retention-seconds
+      - "3600"
+      - --task-timeout
+      - "1800"
+      - --disable-image-analysis
     environment:
       HOME: /tmp
       LOGNAME: ai-plane
       USER: ai-plane
       PYTHONPATH: /opt/mineru-packages
+      MINERU_CONFIG: /etc/mineru/mineru-api.json
       MINERU_MODEL_SOURCE: local
-      MINERU_TOOLS_CONFIG_JSON: /etc/mineru/mineru-api.json
-      MINERU_API_OUTPUT_ROOT: /var/lib/mineru/output
-      MINERU_API_TASK_RETENTION_SECONDS: "3600"
-      MINERU_API_TASK_CLEANUP_INTERVAL_SECONDS: "300"
-      MINERU_API_MAX_CONCURRENT_REQUESTS: "1"
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
     volumes:
-      - "${AI_PLANE_HOME}/data/models/mineru-pipeline/snapshots/ed6b654c018d742e65a17671e379c5e6ecc87ec9:/models/mineru-pipeline:ro"
+      - "${AI_PLANE_HOME}/data/models/mineru-pipeline/snapshots/e4fc880d61ed921c967ce796f2f9ec0956f65dce:/models/mineru-pipeline/MinerU-4_models_onnx:ro"
       - "${AI_PLANE_HOME}/data/mineru-api:/var/lib/mineru"
     tmpfs:
       - "/tmp:size=2g,mode=1777,exec"
       - "/var/lib/mineru/output:size=2g,mode=1770,uid=${AI_PLANE_UID},gid=${AI_PLANE_GID},exec"
+      - "/models/mineru-pipeline:size=256m,mode=1770,uid=${AI_PLANE_UID},gid=${AI_PLANE_GID}"
     read_only: true
     pids_limit: 1024
     mem_limit: 8g
@@ -141,7 +148,7 @@ services:
           "CMD",
           "python3",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=2)",
         ]
       interval: 20s
       timeout: 5s

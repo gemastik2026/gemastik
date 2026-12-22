@@ -1,12 +1,8 @@
 {
-  "models-dir": {
-    "pipeline": "/models/mineru-pipeline"
-  },
-  "model-source": "local",
-  "llm-aided-config": {
-    "title_aided": {
-      "enable": false
-    }
-  },
-  "config_version": "1.3.2"
+  "model": {
+    "base_dir": "/models/mineru-pipeline",
+    "source": "local",
+    "small_backend": "onnx",
+    "onnx_device": "cpu"
+  }
 }

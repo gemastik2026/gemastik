@@ -222,7 +222,7 @@ def build_report(
         check_disk_headroom(ai_plane_home, slot),
         check_ollama(ollama_url),
         check_gpu_vram(),
-        check_http_health("http://127.0.0.1:8000/health", "MINERU_API"),
+        check_http_health("http://127.0.0.1:8000/v1/health", "MINERU_API"),
         check_rerank(rerank_url),
         check_compose_ports(compose_file),
         check_model_store(ai_plane_home),
