@@ -20,6 +20,24 @@ class RerankerLock(TypedDict):
     revision: str
 
 
+MINERU_ONNX_REPO = "opendatalab/MinerU-4_models_onnx"
+MINERU_ONNX_REQUIRED_FILES = (
+    "Layout/PP-DocLayoutV2/inference.onnx",
+    "Layout/PP-DocLayoutV2/inference.yml",
+    "OCR/paddleocr/ch_PP-OCRv6_tiny_det_infer.onnx",
+    "OCR/paddleocr/ch_PP-OCRv6_tiny_det_inference.yml",
+    "OCR/paddleocr/ch_PP-OCRv6_small_rec_infer.onnx",
+    "OCR/paddleocr/ch_PP-OCRv6_small_rec_inference.yml",
+    "OCR/paddleocr/seal_PP-OCRv4_det_infer.onnx",
+    "OCR/paddleocr/seal_PP-OCRv4_det_inference.yml",
+    "MFR/pp_formulanet_plus_m/PP-FormulaNet_plus-M.onnx",
+    "MFR/pp_formulanet_plus_m/PP-FormulaNet_plus-M_inference.yml",
+    "Table/slanet-plus.onnx",
+    "Table/unet.onnx",
+    "Table/PP-LCNet_x1_0_table_cls.onnx",
+)
+
+
 class ModelsLock(TypedDict):
     ollama: dict[str, OllamaModel]
     mineru: dict[str, str]
@@ -81,16 +99,10 @@ def verify_mineru_snapshot(snapshot_dir: Path, expected_revision: str, role: str
     revision_dir = snapshots_dir / expected_revision
     if not revision_dir.is_dir():
         fail(f"MinerU {role} revision {expected_revision} not found in {snapshots_dir}")
-    if role == "pipeline":
-        models_subdir = revision_dir / "models"
-        if not models_subdir.is_dir():
-            fail(f"MinerU pipeline models subdirectory missing: {models_subdir}")
-        if not any(models_subdir.iterdir()):
-            fail(f"MinerU pipeline models subdirectory empty: {models_subdir}")
-    else:
-        for f in ["model.safetensors", "config.json"]:
-            if not (revision_dir / f).is_file():
-                fail(f"MinerU {role} missing required file: {f}")
+    for required in MINERU_ONNX_REQUIRED_FILES:
+        candidate = revision_dir / required
+        if not candidate.is_file() or candidate.stat().st_size == 0:
+            fail(f"MinerU {role} missing required file: {required}")
 
 
 def verify_bge_reranker(model_dir: Path, expected_revision: str) -> None:
@@ -120,7 +132,7 @@ def verify(root: Path, ollama_url: str, release_dir: Path | None = None) -> None
         if not isinstance(digest, str) or type(size) is not int:
             fail("invalid Ollama digest or size")
         models[name] = {"digest": digest, "size": size}
-    pipeline = "opendatalab/PDF-Extract-Kit-1.0"
+    pipeline = MINERU_ONNX_REPO
     revision = raw["mineru"][pipeline]
     reranker = raw["reranker"]["revision"]
     if not isinstance(revision, str) or not isinstance(reranker, str):
@@ -136,9 +148,7 @@ def verify(root: Path, ollama_url: str, release_dir: Path | None = None) -> None
     models_dir = root / "data" / "models"
 
     pipeline_dir = models_dir / "mineru-pipeline"
-    verify_mineru_snapshot(
-        pipeline_dir, lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"], "pipeline"
-    )
+    verify_mineru_snapshot(pipeline_dir, lock["mineru"][MINERU_ONNX_REPO], "pipeline")
 
     reranker_dir = models_dir / "bge-reranker-v2-m3"
     verify_bge_reranker(reranker_dir, lock["reranker"]["revision"])
