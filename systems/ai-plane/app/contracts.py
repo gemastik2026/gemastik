@@ -6,6 +6,25 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 OpaqueKey = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
+CanonicalMediaType = Literal[
+    "application/pdf",
+    "text/plain",
+    "text/markdown",
+    "text/x-markdown",
+    "text/html",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+]
+DocumentMediaType = Literal[
+    CanonicalMediaType,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]
+ParseProfile = Literal["knowledge", "chat-fast"]
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -13,19 +32,7 @@ class StrictModel(BaseModel):
 class DocumentMetadata(StrictModel):
     documentKey: OpaqueKey
     filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
-    mediaType: Literal[
-        "application/pdf",
-        "text/plain",
-        "text/markdown",
-        "text/x-markdown",
-        "text/html",
-        "image/png",
-        "image/jpeg",
-        "image/webp",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ]
+    mediaType: DocumentMediaType
     contentChecksum: OpaqueKey
     pipelineHash: OpaqueKey
 
@@ -334,21 +341,9 @@ class QueueInfo(StrictModel):
 class ParseJobMetadata(StrictModel):
     parseJobKey: OpaqueKey
     filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
-    mediaType: Literal[
-        "application/pdf",
-        "text/plain",
-        "text/markdown",
-        "text/x-markdown",
-        "text/html",
-        "image/png",
-        "image/jpeg",
-        "image/webp",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ]
+    mediaType: DocumentMediaType
     inputChecksum: OpaqueKey
-    parseProfile: Literal["knowledge", "chat-fast"] = "knowledge"
+    parseProfile: ParseProfile = "knowledge"
 
 
 ParseJobStatus = Literal["queued", "parsing", "completed", "failed", "deleted"]
@@ -396,16 +391,7 @@ class ParseManifest(StrictModel):
     pipelineVersion: OpaqueKey
     inputChecksum: OpaqueKey
     markdownChecksum: OpaqueKey
-    canonicalMediaType: Literal[
-        "application/pdf",
-        "text/plain",
-        "text/markdown",
-        "text/x-markdown",
-        "text/html",
-        "image/png",
-        "image/jpeg",
-        "image/webp",
-    ]
+    canonicalMediaType: CanonicalMediaType
     sectionCount: int = Field(ge=0)
     statistics: ParseStatistics
     artifacts: ParseArtifacts

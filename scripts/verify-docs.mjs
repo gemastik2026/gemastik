@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path, { posix } from "node:path";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString } from "mdast-util-to-string";
+import { markdownPolicy } from "./ci/markdown.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = (file) => readFileSync(path.join(root, file), "utf8").replace(/^\uFEFF/, "");
@@ -49,7 +50,9 @@ function checkCommands(node, location) {
 }
 
 for (const file of files) {
-  if (!file.endsWith(".md") || posix.basename(file) === "AGENTS.md") continue;
+  const policy = markdownPolicy(file);
+  if (policy === "forbidden") errors.push(`${file}: Markdown dilarang di lokasi ini`);
+  if (policy !== "root" || file === "AGENTS.md") continue;
   const headings = new Set();
   const targets = [];
   function visit(node) {

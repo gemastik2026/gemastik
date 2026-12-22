@@ -9,14 +9,19 @@ import time
 from collections.abc import Callable
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Protocol, Required, TypedDict, override
+
+from pydantic import TypeAdapter, ValidationError
 
 from app.admission import AdmissionController
 from app.contracts import (
+    CanonicalMediaType,
     DocumentMetadata,
     ParseArtifacts,
     ParseFailure,
     ParseJobMetadata,
     ParseJobResponse,
+    ParseJobStatus,
     ParseManifest,
     ParseStatistics,
 )
@@ -182,6 +187,7 @@ class AllowlistHTMLParser(HTMLParser):
         self._parts: list[str] = []
         self._skip = 0
 
+    @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in ("script", "style", "iframe", "object", "embed", "form"):
             self._skip += 1
@@ -190,11 +196,12 @@ class AllowlistHTMLParser(HTMLParser):
             return
         if tag == "img":
             src = dict(attrs).get("src", "")
-            if src.startswith(("http://", "https://")):
+            if src is not None and src.startswith(("http://", "https://")):
                 return
         if tag in self.ALLOWED_TAGS:
             self._parts.append(f"<{tag}>")
 
+    @override
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style", "iframe", "object", "embed", "form"):
             self._skip -= 1
@@ -204,6 +211,7 @@ class AllowlistHTMLParser(HTMLParser):
         if tag in self.ALLOWED_TAGS:
             self._parts.append(f"</{tag}>")
 
+    @override
     def handle_data(self, data: str) -> None:
         if not self._skip:
             self._parts.append(data)
@@ -237,14 +245,44 @@ def html_to_markdown(html: str) -> str:
     return text.strip() + "\n"
 
 
+class MinerUClient(Protocol):
+    async def download_into(
+        self,
+        raw_dir: Path,
+        source_file_path: Path,
+        /,
+        *,
+        upload_name: str | None = None,
+    ) -> None: ...
+
+
+class VisualDescriptionClient(Protocol):
+    async def describe(self, body: bytes, media_type: str) -> str: ...
+
+
+class ParseState(TypedDict, total=False):
+    status: Required[ParseJobStatus]
+    parseJobKey: str
+    filename: str
+    mediaType: str
+    inputChecksum: str
+    createdAt: float
+    failureCode: str
+    retryable: bool
+
+
+PARSE_STATE = TypeAdapter(ParseState)
+CANONICAL_MEDIA = TypeAdapter(CanonicalMediaType)
+
+
 class ParseJobService:
     def __init__(
         self,
         root: Path,
         admission: AdmissionController,
-        mineru_factory: Callable | None = None,
-        fast_mineru_factory: Callable | None = None,
-        visual_description_factory: Callable | None = None,
+        mineru_factory: Callable[[], MinerUClient] | None = None,
+        fast_mineru_factory: Callable[[], MinerUClient] | None = None,
+        visual_description_factory: Callable[[], VisualDescriptionClient] | None = None,
         pipeline_version: str = "",
         ttl_seconds: int = 86400,
         parse_timeout_seconds: float = 600,
@@ -257,7 +295,7 @@ class ParseJobService:
         prefer_fast_pdf: bool = False,
     ) -> None:
         self.root = root
-        self.states: dict[tuple[str, str, str], dict] = {}
+        self.states: dict[tuple[str, str, str], ParseState] = {}
         self.deleted: set[tuple[str, str]] = set()
         self.admission = admission
         self.mineru_factory = mineru_factory
@@ -273,7 +311,7 @@ class ParseJobService:
         self.max_office_entries = max_office_entries
         self.max_office_expanded = max_office_expanded
         self.prefer_fast_pdf = prefer_fast_pdf
-        self.background_tasks: set[asyncio.Task] = set()
+        self.background_tasks: set[asyncio.Task[None]] = set()
 
     async def create(
         self, workspace_key: str, metadata: ParseJobMetadata, body: bytes
@@ -290,7 +328,7 @@ class ParseJobService:
         job_dir = self._job_dir(workspace, metadata.parseJobKey)
         await asyncio.to_thread(job_dir.mkdir, parents=True, exist_ok=True)
 
-        state = {
+        state: ParseState = {
             "status": "queued",
             "parseJobKey": metadata.parseJobKey,
             "filename": metadata.filename,
@@ -332,10 +370,12 @@ class ParseJobService:
 
         state = await self._read_state(job_dir)
         failure = None
-        if state.get("failureCode"):
-            failure = ParseFailure(
-                code=state["failureCode"],
-                retryable=state.get("retryable", False),
+        if state.get("failureCode") is not None:
+            failure = ParseFailure.model_validate(
+                {
+                    "code": state["failureCode"],
+                    "retryable": state.get("retryable", False),
+                }
             )
 
         return ParseJobResponse(
@@ -419,35 +459,43 @@ class ParseJobService:
                     continue
                 state_path = job_dir / "state.json"
                 try:
-                    state = json.loads(await asyncio.to_thread(state_path.read_text))
+                    state = PARSE_STATE.validate_json(
+                        await asyncio.to_thread(state_path.read_bytes), strict=True
+                    )
                     created = state.get("createdAt", 0)
                     if created < cutoff:
                         await asyncio.to_thread(shutil.rmtree, job_dir, ignore_errors=True)
                         count += 1
-                except (FileNotFoundError, json.JSONDecodeError):
+                except (FileNotFoundError, ValidationError):
                     pass
         return count
 
     def _job_dir(self, workspace: str, parse_job_key: str) -> Path:
         return self.root / workspace / parse_job_key
 
-    async def _write_state(self, job_dir: Path, state: dict) -> None:
+    async def _write_state(self, job_dir: Path, state: ParseState) -> None:
         temp = job_dir / "state.tmp"
         final = job_dir / "state.json"
         await asyncio.to_thread(temp.write_text, json.dumps(state))
         await asyncio.to_thread(temp.replace, final)
 
-    async def _read_state(self, job_dir: Path) -> dict:
+    async def _read_state(self, job_dir: Path) -> ParseState:
         state_file = job_dir / "state.json"
         try:
-            return json.loads(await asyncio.to_thread(state_file.read_text))
-        except (FileNotFoundError, json.JSONDecodeError):
+            return PARSE_STATE.validate_json(
+                await asyncio.to_thread(state_file.read_bytes), strict=True
+            )
+        except (FileNotFoundError, ValidationError):
             return {"status": "failed", "failureCode": "PROCESSING_FAILED", "retryable": True}
 
     async def _parse_background(
         self, workspace: str, metadata: ParseJobMetadata, body: bytes, job_dir: Path
     ) -> None:
-        state = {"status": "parsing", "parseJobKey": metadata.parseJobKey, "createdAt": time.time()}
+        state: ParseState = {
+            "status": "parsing",
+            "parseJobKey": metadata.parseJobKey,
+            "createdAt": time.time(),
+        }
         await self._write_state(job_dir, state)
 
         try:
@@ -547,6 +595,8 @@ class ParseJobService:
                     upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
                 )
                 pipeline_version = getattr(mineru, "parser_version", "mineru-pipeline-fast-v1")
+                if not isinstance(pipeline_version, str):
+                    raise ParseJobError("PROCESSING_FAILED", True)
                 return pipeline_version, pipeline_dir
 
             parse_dir = raw_dir
@@ -637,7 +687,7 @@ class ParseJobService:
             pipelineVersion=self.pipeline_version,
             inputChecksum=metadata.inputChecksum,
             markdownChecksum=hashlib.sha256(markdown).hexdigest(),
-            canonicalMediaType=canonical_media_type,
+            canonicalMediaType=CANONICAL_MEDIA.validate_python(canonical_media_type),
             sectionCount=len(re.findall(r"(?m)^#+\s", parsed_text_str)),
             statistics=markdown_statistics(parsed_text_str),
             artifacts=ParseArtifacts(

@@ -85,18 +85,28 @@ function runSuite(label, files, env = {}) {
   const args = [
     "-m",
     "pytest",
+    "-p",
+    "pytest_asyncio.plugin",
+    "--strict-config",
+    "--strict-markers",
     "--color=no",
     "-W",
-    "error::RuntimeWarning",
-    "-W",
-    "error::pytest.PytestUnraisableExceptionWarning",
+    "error",
   ];
+  const testEnv = {
+    ...env,
+    PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1",
+    PYTEST_ADDOPTS: "",
+    PYTEST_PLUGINS: "",
+    PYTHONOPTIMIZE: "0",
+    PYTHONWARNINGS: "error",
+  };
   const collect = run("koleksi " + label, PYTHON, [...args, "--collect-only", "-q", ...files], {
     cwd: aiRoot,
-    env,
+    env: testEnv,
   });
   if (!collect.ok) return;
-  const result = run(label, PYTHON, [...args, "-vv", ...files], { cwd: aiRoot, env });
+  const result = run(label, PYTHON, [...args, "-vv", ...files], { cwd: aiRoot, env: testEnv });
   verifyPytest(label, files, collect, result);
 }
 
@@ -153,12 +163,12 @@ async function main() {
       return;
     }
     if (!integrationOnly) {
-      if (commandAvailable("ruff")) {
-        run("ruff format --check", "ruff", ["format", "--check", "."], { cwd: aiRoot });
-        run("ruff check", "ruff", ["check", ".", "--ignore-noqa"], { cwd: aiRoot });
-      } else {
-        failures.push("Ruff tidak tersedia untuk pemeriksaan AI Plane");
-      }
+      const quality = path.join(root, "scripts/ci/python-quality.mjs");
+      run("ruff format --check", process.execPath, [quality, "ruff", "format", "--check"]);
+      run("ruff check", process.execPath, [quality, "ruff", "check", "--ignore-noqa"]);
+      run("uji aturan Python", process.execPath, ["--test", "scripts/test-ci-python.mjs"]);
+      run("ty check", process.execPath, [quality, "ty", "check"]);
+      run("pip check", PYTHON, ["-m", "pip", "check"]);
       run("verifikasi lock AI Plane", PYTHON, ["scripts/regenerate-ai-locks.py", "--check"]);
       run(
         "bangun fixture knowledge",

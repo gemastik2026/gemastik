@@ -8,6 +8,7 @@ import { DockerfileParser } from "dockerfile-ast";
 import { parse as html } from "parse5";
 import postcss from "postcss";
 import { Parser, parseDocument, visit, isScalar, isSeq } from "yaml";
+import { markdownPolicy } from "./ci/markdown.mjs";
 
 const files = execFileSync(
   "git",
@@ -276,7 +277,7 @@ function scan(path, source, formatPath = path, mapLocation) {
     }
     return;
   }
-  if (ext === "py") return queue("py", source, 0, ["#!/usr/bin/env python3"]);
+  if (["py", "pyi", "pyw"].includes(ext)) return queue("py", source, 0, ["#!/usr/bin/env python3"]);
   if (!ext && source.startsWith("#!/usr/bin/env bash\n"))
     return queue("shell", source, 0, ["#!/usr/bin/env bash"]);
   if (["sh", "bats"].includes(ext))
@@ -343,8 +344,10 @@ for (const path of files) {
         issues.push([path, 1, 1, "invalid binary format"]);
       continue;
     }
+    const markdown = markdownPolicy(path);
+    if (markdown === "forbidden") issues.push([path, 1, 1, "forbidden Markdown"]);
     if (
-      /\.md$/i.test(path) ||
+      markdown ||
       /^systems\/ai-plane\/tests\/fixtures\/[^/]+\.txt$/.test(path) ||
       /^systems\/dpmptsp\/api\/test\/fixtures\/legacy-documents\/legacy-application\/legacy-document-(identity|diploma)$/.test(
         path,

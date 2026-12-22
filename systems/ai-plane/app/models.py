@@ -4,7 +4,7 @@ import logging
 import math
 import os
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
 from functools import partial
 from pathlib import Path
@@ -45,7 +45,21 @@ def normalize_reference(file_path: str) -> str:
     match = OPAQUE_REFERENCE.fullmatch(basename)
     if match is None:
         raise ValueError("INVALID_LIGHTRAG_REFERENCE")
-    return match.group(1)
+    key = match.group(1)
+    if not isinstance(key, str):
+        raise ValueError("INVALID_LIGHTRAG_REFERENCE")
+    return key
+
+
+class OllamaRole(Protocol):
+    async def __call__(
+        self,
+        prompt: str,
+        system_prompt: str | None = None,
+        history_messages: list[dict[str, str]] | None = None,
+        enable_cot: bool = False,
+        **kwargs: object,
+    ) -> str | AsyncIterator[str]: ...
 
 
 def ollama_role(
@@ -58,7 +72,7 @@ def ollama_role(
     max_output: int | None = None,
     lease_coordinator: LeaseCoordinator | None = None,
     workload: str = "query",
-) -> Callable[..., Awaitable[str | AsyncIterator[str]]]:
+) -> OllamaRole:
     async def _call(
         prompt: str,
         system_prompt: str | None,
@@ -67,7 +81,13 @@ def ollama_role(
         **kwargs: object,
     ) -> str | AsyncIterator[str]:
         kwargs.pop("host", None)
-        options = dict(kwargs.pop("options", {}))
+        raw_options = kwargs.pop("options", {})
+        if not isinstance(raw_options, dict):
+            raise TypeError("options must be a dictionary")
+        options = raw_options.copy()
+        image_inputs = kwargs.pop("image_inputs", None)
+        if image_inputs is not None and not isinstance(image_inputs, list):
+            raise TypeError("image_inputs must be a list")
         options.update({"num_ctx": num_ctx, "temperature": 0.1})
         if max_output is not None:
             options["num_predict"] = max_output
@@ -81,6 +101,7 @@ def ollama_role(
             host=host,
             timeout=timeout,
             options=options,
+            image_inputs=image_inputs,
             **kwargs,
         )
 
@@ -110,10 +131,9 @@ def validate_embeddings(values: object, expected_count: int) -> np.ndarray:
     return vectors
 
 
-async def safe_ollama_embed(*args: object, **kwargs: object) -> np.ndarray:
-    texts = args[0] if args else kwargs.get("texts", [])
+async def safe_ollama_embed(texts: list[str], **kwargs: object) -> np.ndarray:
     try:
-        result = await ollama_embed.func(*args, **kwargs)
+        result = await ollama_embed.func(texts, **kwargs)
         return validate_embeddings(result, expected_count=len(texts))
     except DependencyFailure:
         if len(texts) <= 1:
@@ -147,37 +167,27 @@ async def validated_vllm_rerank(
         raise DependencyFailure("RERANKER_UNAVAILABLE") from error
     if not isinstance(results, list) or not all(isinstance(item, dict) for item in results):
         raise DependencyFailure("RERANKER_UNAVAILABLE")
-    indices = [item.get("index") for item in results]
-    scores = [item.get("relevance_score") for item in results]
-    valid_indices = all(
-        type(index) is int and 0 <= index < len(documents) for index in indices
-    ) and len(indices) == len(set(indices))
-    valid_scores = all(type(score) in (int, float) and math.isfinite(score) for score in scores)
-    ordered = valid_scores and all(
-        left >= right for left, right in zip(scores, scores[1:], strict=False)
-    )
-    if not results or not valid_indices or not valid_scores or not ordered:
+    if not results:
         raise DependencyFailure("RERANKER_UNAVAILABLE")
-    return results
-
-
-def enforce_postgres_age_compat() -> None:
-    from lightrag.kg.postgres_impl import PostgreSQLDB
-
-    current = PostgreSQLDB.configure_age
-    if getattr(current, "_gemastik_duplicate_graph_compatible", False):
-        return
-
-    async def configure_age(connection: object, graph_name: str) -> None:
-        try:
-            await current(connection, graph_name)
-        except Exception as error:
-            if getattr(error, "sqlstate", None) == "42P06":
-                return
-            raise
-
-    setattr(configure_age, "_gemastik_duplicate_graph_compatible", True)
-    PostgreSQLDB.configure_age = staticmethod(configure_age)
+    seen: set[int] = set()
+    previous = math.inf
+    validated: list[dict[str, int | float]] = []
+    for item in results:
+        index = item.get("index")
+        score = item.get("relevance_score")
+        if (
+            type(index) is not int
+            or not 0 <= index < len(documents)
+            or index in seen
+            or (type(score) is not int and type(score) is not float)
+            or not math.isfinite(score)
+            or score > previous
+        ):
+            raise DependencyFailure("RERANKER_UNAVAILABLE")
+        seen.add(index)
+        previous = score
+        validated.append({"index": index, "relevance_score": score})
+    return validated
 
 
 def configure_mineru_environment(settings: Settings) -> None:
@@ -202,20 +212,16 @@ def create_lightrag(
     settings = settings or get_settings()
     configure_mineru_environment(settings)
     internal_workspace = storage_workspace_name(workspace)
-    enforce_postgres_age_compat()
     host = str(settings.ollama_url).rstrip("/")
-    profile = model_profile()
     role_configs = {
         role: RoleLLMConfig(
             func=ollama_role(
-                model=str(values["model"]),
+                model=values["model"],
                 host=host,
-                thinking=bool(values["thinking"]),
+                thinking=values["thinking"],
                 timeout=600 if role in {"extract", "vlm"} else settings.query_timeout_seconds,
-                num_ctx=int(values.get("num_ctx", 32768)),
-                max_output=(
-                    int(values["max_output"]) if values.get("max_output") is not None else None
-                ),
+                num_ctx=values["num_ctx"],
+                max_output=values["max_output"],
                 lease_coordinator=lease_coordinator,
                 workload="ingestion" if role in {"extract", "vlm"} else "query",
             ),
@@ -228,8 +234,7 @@ def create_lightrag(
                 "thinking": values["thinking"],
             },
         )
-        for role, values in profile.items()
-        if role in {"extract", "query", "keyword", "vlm"}
+        for role, values in ROLE_PROFILE.items()
     }
     embedding = EmbeddingFunc(
         embedding_dim=1024,
@@ -254,7 +259,7 @@ def create_lightrag(
         llm_model_func=role_configs["extract"].func,
         llm_model_name=settings.extract_model,
         llm_model_kwargs={"host": host, "options": {"num_ctx": 8192}},
-        role_llm_configs=role_configs,
+        role_llm_configs={**role_configs},
         embedding_func=embedding,
         embedding_batch_num=32,
         embedding_func_max_async=4,

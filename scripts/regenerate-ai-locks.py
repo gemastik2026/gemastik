@@ -4,30 +4,39 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "systems" / "ai-plane"
+REPOSITORY = Path(__file__).resolve().parent.parent
+ROOT = REPOSITORY / "systems" / "ai-plane"
 GENERATOR_LOCK = Path(__file__).resolve().with_name("requirements-lock-generator.lock")
+PYTHON_313 = (
+    "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
+)
 TARGETS = [
+    (GENERATOR_LOCK.parent, "requirements-quality.in", PYTHON_313, ["--no-strip-extras"]),
+    (ROOT / "release", "requirements.in", PYTHON_313, ["--no-strip-extras"]),
     (
         ROOT,
         "pyproject.toml",
-        "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7",
+        PYTHON_313,
         ["--extra=test", "--strip-extras"],
     ),
     (
         ROOT / "mineru",
         "requirements.in",
         "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
-        [],
+        ["--no-strip-extras"],
     ),
 ]
 
 
-def regenerate(directory: Path, source: str, image: str, extra: list[str], check: bool):
-    lock = directory / "requirements.lock"
+def regenerate(directory: Path, source: str, image: str, extra: list[str], check: bool) -> None:
+    lock = directory / (
+        "requirements.lock" if source == "pyproject.toml" else Path(source).with_suffix(".lock")
+    )
     with tempfile.TemporaryDirectory(prefix="quality-lock-") as staging:
         temporary = Path(staging)
         shutil.copyfile(directory / source, temporary / source)
-        shutil.copyfile(lock, temporary / lock.name)
+        if check or lock.exists():
+            shutil.copyfile(lock, temporary / lock.name)
         shutil.copyfile(GENERATOR_LOCK, temporary / GENERATOR_LOCK.name)
         subprocess.run(
             [
@@ -41,13 +50,13 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
                 image,
                 "sh",
                 "-ec",
-                'pip install --quiet --require-hashes -r requirements-lock-generator.lock; exec pip-compile "$@"',
+                'python -m venv /tmp/lock-env; export PATH=/tmp/lock-env/bin:$PATH; pip install --require-hashes -r requirements-lock-generator.lock; exec pip-compile "$@"',
                 "pip-compile",
                 "--allow-unsafe",
                 "--no-header",
                 "--no-annotate",
                 "--generate-hashes",
-                "--output-file=requirements.lock",
+                f"--output-file={lock.name}",
                 *extra,
                 source,
             ],
@@ -68,14 +77,14 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
         if check:
             if result != lock.read_text(encoding="utf8"):
                 raise RuntimeError(
-                    f"Lockfile differs from generator: {lock.relative_to(ROOT)}"
+                    f"Lockfile differs from generator: {lock.relative_to(REPOSITORY)}"
                 )
         else:
             lock.write_bytes(result.encode())
-        print(lock.relative_to(ROOT), "verified" if check else "regenerated")
+        print(lock.relative_to(REPOSITORY), "verified" if check else "regenerated", flush=True)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()

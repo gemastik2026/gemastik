@@ -11,7 +11,7 @@ from PIL import Image
 from pypdf import PdfWriter
 
 from app.admission import AdmissionController
-from app.contracts import DocumentMetadata
+from app.contracts import DocumentMediaType, DocumentMetadata
 from app.documents import (
     IMAGE_TYPES,
     OFFICE_TYPES,
@@ -38,7 +38,7 @@ def metadata(checksum: str = CHECKSUM) -> DocumentMetadata:
     )
 
 
-def valid_fixture(media_type: str) -> tuple[DocumentMetadata, bytes]:
+def valid_fixture(media_type: DocumentMediaType) -> tuple[DocumentMetadata, bytes]:
     suffix = {
         "application/pdf": ".pdf",
         "image/png": ".png",
@@ -114,7 +114,7 @@ def test_document_service_has_no_converter_constructor_parameters() -> None:
 )
 @pytest.mark.asyncio
 async def test_supported_binary_is_enqueued_without_conversion(
-    media_type: str,
+    media_type: DocumentMediaType,
     suffix: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -124,7 +124,7 @@ async def test_supported_binary_is_enqueued_without_conversion(
     rag = AsyncMock()
     rag.workspace = "f" * 64
     rag.apipeline_process_enqueue_documents.side_effect = release.wait
-    background: set[asyncio.Task] = set()
+    background: set[asyncio.Task[None]] = set()
     service = DocumentService(
         tmp_path,
         background,
@@ -219,7 +219,7 @@ async def test_enqueue_poll_and_delete_translate_the_lightrag_state(tmp_path: Pa
     rag.full_docs.get_by_id.return_value = {"file_path": f"{KEY}.txt"}
     rag.text_chunks.get_by_ids.return_value = [{"content": "plain text"}]
     rag.chunks_vdb.get_by_ids.return_value = [{"id": "chunk-1"}]
-    background: set = set()
+    background: set[asyncio.Task[None]] = set()
     service = DocumentService(
         tmp_path, background, AdmissionController(), input_root=tmp_path / "inputs"
     )
@@ -249,7 +249,7 @@ async def test_parse_timeout_requests_graceful_cancel_and_releases_admission(
     rag = AsyncMock()
     rag.workspace = "f" * 64
     rag.apipeline_process_enqueue_documents.side_effect = release.wait
-    background: set[asyncio.Task] = set()
+    background: set[asyncio.Task[None]] = set()
     admission = AdmissionController()
     service = DocumentService(
         tmp_path,

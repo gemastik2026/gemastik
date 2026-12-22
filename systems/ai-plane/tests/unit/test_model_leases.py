@@ -1,9 +1,15 @@
 from datetime import UTC, datetime, timedelta
+from typing import TypedDict
 from uuid import UUID
 
 import pytest
 
 from app.model_leases import PostgresModelLeaseCoordinator
+
+
+class Lease(TypedDict):
+    workload: str
+    expires_at: datetime
 
 
 class FakeConn:
@@ -13,15 +19,23 @@ class FakeConn:
     async def fetchval(self, query: str, *args: object) -> bool:
         if "gemastik_try_claim_model_lease" in query:
             owner_id, workload, ttl = args
+            assert isinstance(owner_id, UUID)
+            assert isinstance(workload, str)
+            assert isinstance(ttl, int)
             return self._pool._try_claim(owner_id, workload, ttl)
         if "gemastik_renew_model_lease" in query:
             owner_id, ttl = args
+            assert isinstance(owner_id, UUID)
+            assert isinstance(ttl, int)
             return self._pool._renew(owner_id, ttl)
         return False
 
     async def execute(self, query: str, *args: object) -> str:
         if "insert into gemastik_model_waiters" in query.lower():
             owner_id, workload, ttl_seconds = args
+            assert isinstance(owner_id, UUID)
+            assert isinstance(workload, str)
+            assert isinstance(ttl_seconds, str)
             self._pool.waiter_ttl_argument = ttl_seconds
             self._pool.waiters[owner_id] = {
                 "workload": workload,
@@ -29,14 +43,18 @@ class FakeConn:
             }
         elif "delete from gemastik_model_leases" in query.lower():
             owner_id = args[0]
+            assert isinstance(owner_id, UUID)
             self._pool.leases.pop(owner_id, None)
             self._pool.released.add(owner_id)
         elif "delete from gemastik_model_waiters" in query.lower():
             owner_id = args[0]
+            assert isinstance(owner_id, UUID)
             self._pool.waiters.pop(owner_id, None)
             self._pool.released.add(owner_id)
         elif "update gemastik_model_leases" in query.lower():
             owner_id, ttl_seconds = args
+            assert isinstance(owner_id, UUID)
+            assert isinstance(ttl_seconds, (int, str))
             if owner_id not in self._pool.leases:
                 return "UPDATE 0"
             self._pool.leases[owner_id]["expires_at"] = datetime.now(UTC) + timedelta(
@@ -48,8 +66,8 @@ class FakeConn:
 
 class FakePool:
     def __init__(self) -> None:
-        self.leases: dict[UUID, dict] = {}
-        self.waiters: dict[UUID, dict] = {}
+        self.leases: dict[UUID, Lease] = {}
+        self.waiters: dict[UUID, Lease] = {}
         self.released: set[UUID] = set()
         self.waiter_ttl_argument: object | None = None
 
@@ -67,9 +85,10 @@ class FakePool:
             if any(lease["workload"] in ("query", "evaluation") for lease in self.leases.values()):
                 return False
         elif workload == "query":
-            if any(lease["workload"] == "evaluation" for lease in self.leases.values()):
-                if not (owner_id in self.leases and self.leases[owner_id]["workload"] == "query"):
-                    return False
+            if any(lease["workload"] == "evaluation" for lease in self.leases.values()) and not (
+                owner_id in self.leases and self.leases[owner_id]["workload"] == "query"
+            ):
+                return False
             if sum(1 for lease in self.leases.values() if lease["workload"] == "query") >= 5:
                 return False
 

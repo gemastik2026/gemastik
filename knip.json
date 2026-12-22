@@ -18,7 +18,7 @@
         "scripts/mcp-ownership-fixtures.mjs"
       ],
       "project": ["scripts/**/*.{js,mjs,ts}"],
-      "ignoreBinaries": ["ruff", "sqlfluff"]
+      "ignoreBinaries": ["sqlfluff"]
     },
     "packages/mcp-apps": {
       "entry": ["src/browser/form.ts!", "src/browser/read.tsx!"],

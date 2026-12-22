@@ -51,7 +51,7 @@ class PostgresSecurityLedger:
                     fingerprint,
                     expires_at,
                 )
-                return result == "INSERT 0 1"
+                return isinstance(result, str) and result == "INSERT 0 1"
 
     async def begin_mutation(
         self, idempotency_key: str, request_hash: str
@@ -81,10 +81,26 @@ class PostgresSecurityLedger:
                             uuid.UUID(idempotency_key),
                         )
                         return "new", None, None
-                    response = row["response"]
-                    if isinstance(response, str):
-                        response = json.loads(response)
-                    return row["state"], row["status_code"], response
+                    state = row["state"]
+                    if not isinstance(state, str):
+                        raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
+                    status_code = row["status_code"]
+                    if status_code is not None and type(status_code) is not int:
+                        raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
+                    raw_response: object = row["response"]
+                    if isinstance(raw_response, str):
+                        raw_response = json.loads(raw_response)
+                    if raw_response is None:
+                        response: dict[str, object] | None = None
+                    elif isinstance(raw_response, dict):
+                        response = {}
+                        for key, value in raw_response.items():
+                            if not isinstance(key, str):
+                                raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
+                            response[key] = value
+                    else:
+                        raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
+                    return state, status_code, response
                 await connection.execute(
                     """
                     insert into gemastik_mutation_results

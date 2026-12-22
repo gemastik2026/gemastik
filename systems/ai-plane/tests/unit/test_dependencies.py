@@ -8,6 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
 from app.config import Settings
 from app.dependencies import (
@@ -41,14 +42,12 @@ MODEL_TAGS_RESPONSE = {
 }
 
 
-def _ok_response(*, json_data: object | None = None) -> MagicMock:
-    resp = MagicMock(spec=httpx.Response)
-    resp.raise_for_status = MagicMock()
-    if json_data is not None:
-        resp.json = MagicMock(return_value=json_data)
-    else:
-        resp.json = MagicMock(return_value={})
-    return resp
+def _ok_response(*, json_data: object | None = None) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={} if json_data is None else json_data,
+        request=httpx.Request("GET", "http://localhost"),
+    )
 
 
 @pytest.fixture
@@ -75,7 +74,7 @@ def mock_pool() -> AsyncMock:
     return pool
 
 
-def _signed_ready(app: FastAPI, settings: Settings | None = None) -> httpx.Response:
+def _signed_ready(app: FastAPI, settings: Settings | None = None) -> tuple[int, dict[str, object]]:
     if settings is None:
         from app.config import get_settings
 
@@ -88,7 +87,8 @@ def _signed_ready(app: FastAPI, settings: Settings | None = None) -> httpx.Respo
         settings=settings,
     )
     with TestClient(app) as client:
-        return client.get("/ready", headers=headers)
+        response = client.get("/ready", headers=headers)
+        return response.status_code, TypeAdapter(dict[str, object]).validate_json(response.content)
 
 
 @pytest.fixture
@@ -106,8 +106,7 @@ def runtime_client(test_settings: Settings, fake_runtime: SimpleNamespace) -> Fa
     runtime.http.get = AsyncMock(side_effect=_default_get)
     runtime.http.post = AsyncMock(side_effect=_default_post)
 
-    app = create_app(test_settings, runtime)
-    return app
+    return create_app(test_settings, runtime)
 
 
 @pytest.mark.asyncio
@@ -128,16 +127,16 @@ async def test_probe_ollama_healthy(mock_http: MagicMock, test_settings: Setting
 
 @pytest.mark.asyncio
 async def test_probe_ollama_missing_model(mock_http: MagicMock, test_settings: Settings) -> None:
-    def _missing(*args: object, **kwargs: object) -> MagicMock:
+    def _missing(*args: object, **kwargs: object) -> httpx.Response:
         return _ok_response(json_data={})
 
-    mock_http.get = MagicMock(side_effect=_missing)
+    mock_http.get = AsyncMock(side_effect=_missing)
     assert await probe_ollama(mock_http, test_settings) is False
 
 
 @pytest.mark.asyncio
 async def test_probe_ollama_digest_mismatch(mock_http: MagicMock, test_settings: Settings) -> None:
-    def _bad_digest(*args: object, **kwargs: object) -> MagicMock:
+    def _bad_digest(*args: object, **kwargs: object) -> httpx.Response:
         return _ok_response(
             json_data={
                 "models": [
@@ -150,7 +149,7 @@ async def test_probe_ollama_digest_mismatch(mock_http: MagicMock, test_settings:
             }
         )
 
-    mock_http.get = MagicMock(side_effect=_bad_digest)
+    mock_http.get = AsyncMock(side_effect=_bad_digest)
     assert await probe_ollama(mock_http, test_settings) is False
 
 
@@ -185,8 +184,7 @@ async def test_probe_dependencies_all_healthy(
     mock_pool: AsyncMock,
 ) -> None:
     result = await probe_dependencies(test_settings, mock_pool, mock_http)
-    for key in DependencySnapshot.__annotations__:
-        assert result[key] == "healthy"
+    assert result == dict.fromkeys(DependencySnapshot.__annotations__, "healthy")
 
 
 @pytest.mark.asyncio
@@ -195,7 +193,7 @@ async def test_probe_dependencies_reranker_unhealthy(
     test_settings: Settings,
     mock_pool: AsyncMock,
 ) -> None:
-    def _selective_get(url: str, **kwargs: object) -> MagicMock:
+    def _selective_get(url: str, **kwargs: object) -> httpx.Response:
         if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
             raise httpx.RequestError("reranker down")
         return _ok_response(json_data=MODEL_TAGS_RESPONSE)
@@ -209,7 +207,7 @@ async def test_probe_dependencies_reranker_unhealthy(
     assert result["pipeline_profile"] == "healthy"
 
 
-def _reranker_fail(url: str, **kwargs: object) -> MagicMock:
+def _reranker_fail(url: str, **kwargs: object) -> httpx.Response:
     if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
         raise httpx.RequestError("reranker down")
     if "/api/tags" in str(url):
@@ -229,7 +227,7 @@ def test_readiness_reports_reranker_failure_without_vlm_dependency(
     )
     with TestClient(runtime_client) as client:
         mock_get = AsyncMock(side_effect=_reranker_fail)
-        client.app.state.http.get = mock_get
+        runtime_client.state.http.get = mock_get
         response = client.get("/ready", headers=headers)
     assert response.status_code == 503
     deps = response.json()["dependencies"]
@@ -242,9 +240,8 @@ def test_readiness_reports_reranker_failure_without_vlm_dependency(
 
 
 def test_readiness_healthy(runtime_client: FastAPI, test_settings: Settings) -> None:
-    response = _signed_ready(runtime_client, test_settings)
-    assert response.status_code == 200
-    data = response.json()
+    status, data = _signed_ready(runtime_client, test_settings)
+    assert status == 200
     assert data["status"] == "ready"
     assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
 
@@ -258,11 +255,11 @@ def test_readiness_missing_model(runtime_client: FastAPI, test_settings: Setting
         settings=test_settings,
     )
 
-    def _empty(*args: object, **kwargs: object) -> MagicMock:
+    def _empty(*args: object, **kwargs: object) -> httpx.Response:
         return _ok_response(json_data={})
 
     with TestClient(runtime_client) as client:
-        client.app.state.http.get = AsyncMock(side_effect=_empty)
+        runtime_client.state.http.get = AsyncMock(side_effect=_empty)
         response = client.get("/ready", headers=headers)
     assert response.status_code == 503
     assert response.json()["status"] == "not_ready"
@@ -277,7 +274,7 @@ def test_readiness_digest_mismatch(runtime_client: FastAPI, test_settings: Setti
         settings=test_settings,
     )
 
-    def _bad_digest(*args: object, **kwargs: object) -> MagicMock:
+    def _bad_digest(*args: object, **kwargs: object) -> httpx.Response:
         return _ok_response(
             json_data={
                 "models": [
@@ -291,7 +288,7 @@ def test_readiness_digest_mismatch(runtime_client: FastAPI, test_settings: Setti
         )
 
     with TestClient(runtime_client) as client:
-        client.app.state.http.get = AsyncMock(side_effect=_bad_digest)
+        runtime_client.state.http.get = AsyncMock(side_effect=_bad_digest)
         response = client.get("/ready", headers=headers)
     assert response.status_code == 503
     assert response.json()["status"] == "not_ready"
@@ -326,7 +323,7 @@ async def test_stage_timer_logs_safe_dimensions(caplog: pytest.LogCaptureFixture
 async def test_stage_timer_logs_error_outcome(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     workspace_key = "b" * 64
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"^processing failed$"):
         async with stage_timer("extract", workspace_key):
             raise ValueError("processing failed")
     assert len(caplog.records) == 1

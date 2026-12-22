@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
@@ -10,21 +9,15 @@ if TYPE_CHECKING:
     from app.config import Settings
     from tests.acceptance.conftest import LiveAdapter
 
-pytestmark = pytest.mark.skipif(
-    os.getenv("AI_PLANE_INTEGRATION") != "1",
-    reason="requires live adapter with AI_PLANE_INTEGRATION=1",
-)
+pytestmark = pytest.mark.usefixtures("isolated_ai_plane")
 
 FAULTY_WORKSPACE = "f" * 64
 
 
 async def assert_safe_error(fn: Callable[[], Awaitable[object]], expected_code: str) -> None:
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(RuntimeError, match=rf"^(?:{expected_code})(?:\s|$)") as exc_info:
         await fn()
     error_text = str(exc_info.value)
-    assert expected_code in error_text or expected_code.casefold() in error_text.casefold(), (
-        f"Expected error containing {expected_code!r}, got {error_text!r}"
-    )
     assert "Traceback" not in error_text, "raw exception content leaked"
 
 
@@ -50,7 +43,7 @@ async def test_ollama_unavailable_during_ingestion(
     settings: Settings,
 ) -> None:
     doc = {"documentKey": "o" * 64, "mediaType": "text/plain", "filename": "ollama-down.txt"}
-    with pytest.raises(Exception, match="MODEL_UNAVAILABLE|DEPENDENCY_UNAVAILABLE"):
+    with pytest.raises(RuntimeError, match=r"^(?:MODEL_UNAVAILABLE|DEPENDENCY_UNAVAILABLE)\b"):
         await live_adapter.ingest_document(FAULTY_WORKSPACE, doc)
 
 
@@ -60,7 +53,7 @@ async def test_mineru_unavailable_during_pdf_parse(
     settings: Settings,
 ) -> None:
     doc = {"documentKey": "m" * 64, "mediaType": "application/pdf", "filename": "mineru-down.pdf"}
-    with pytest.raises(Exception, match="PARSER_UNAVAILABLE|DEPENDENCY_UNAVAILABLE"):
+    with pytest.raises(RuntimeError, match=r"^(?:PARSER_UNAVAILABLE|DEPENDENCY_UNAVAILABLE)\b"):
         await live_adapter.ingest_document(FAULTY_WORKSPACE, doc)
 
 

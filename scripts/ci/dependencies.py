@@ -1,0 +1,299 @@
+import argparse
+import ast
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+AI = Path("systems/ai-plane")
+SCRIPTS = Path("scripts")
+GENERATOR = SCRIPTS / "requirements-lock-generator.lock"
+QUALITY = SCRIPTS / "requirements-quality.lock"
+LOCKS = (
+    GENERATOR,
+    QUALITY,
+    AI / "requirements.lock",
+    AI / "mineru/requirements.lock",
+    AI / "release/requirements.lock",
+)
+DISTRIBUTIONS = {
+    "PIL": "pillow",
+    "docx": "python-docx",
+    "gherkin": "gherkin-official",
+    "lightrag": "lightrag-hku",
+    "magic": "python-magic",
+    "pptx": "python-pptx",
+    "pynvml": "nvidia-ml-py",
+    "yaml": "pyyaml",
+}
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def pins(lines: list[str]) -> dict[str, str]:
+    packages: dict[str, str] = {}
+    for line in lines:
+        match = re.fullmatch(r"([\w.-]+)(?:\[[\w.,-]+\])?==([\w.+-]+)", line)
+        if match is None:
+            raise ValueError(f"Dependensi harus dipin tepat: {line}")
+        name = re.sub(r"[-_.]+", "-", match[1]).lower()
+        if name in packages:
+            raise ValueError(f"Dependensi ganda: {name}")
+        packages[name] = match[2]
+    if not packages:
+        raise ValueError("Daftar dependensi kosong")
+    return packages
+
+
+def locked(path: Path) -> dict[str, str]:
+    packages = []
+    for line in read(path).replace("\\\n", "").splitlines():
+        if not line.strip():
+            continue
+        requirement, *hashes = line.split()
+        if not hashes or not all(
+            re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", digest) for digest in hashes
+        ):
+            raise ValueError(f"{path}: hash SHA-256 tidak valid untuk {requirement}")
+        packages.append(requirement)
+    return pins(packages)
+
+
+def imports(files: list[Path]) -> set[str]:
+    modules: set[str] = set()
+    for file in files:
+        for node in ast.walk(ast.parse(read(file), filename=str(file))):
+            if isinstance(node, ast.Import):
+                modules.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None:
+                modules.add(node.module.split(".")[0])
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "import_module"
+            ):
+                if (
+                    not node.args
+                    or not isinstance(node.args[0], ast.Constant)
+                    or not isinstance(node.args[0].value, str)
+                ):
+                    raise ValueError(
+                        f"{file}:{node.lineno}: impor dinamis tidak dapat diverifikasi"
+                    )
+                modules.add(node.args[0].value.split(".")[0])
+    return {
+        DISTRIBUTIONS.get(name, name.replace("_", "-").lower())
+        for name in modules - sys.stdlib_module_names
+    }
+
+
+def compare(scope: str, declared: dict[str, str], resolved: dict[str, str], used: set[str]) -> None:
+    missing = used - declared.keys()
+    unused = declared.keys() - used
+    drift = {name for name, version in declared.items() if resolved.get(name) != version}
+    if missing or unused or drift:
+        raise ValueError(
+            f"{scope}: tidak dideklarasikan {sorted(missing)}, tidak digunakan {sorted(unused)}, lock tidak sesuai {sorted(drift)}"
+        )
+
+
+def verify_python(files: list[Path]) -> None:
+    expected = {
+        *LOCKS,
+        AI / "pyproject.toml",
+        *(path.with_suffix(".in") for path in (QUALITY, LOCKS[3], LOCKS[4])),
+    }
+    manifests = {
+        path
+        for path in files
+        if path.name == "pyproject.toml"
+        or re.fullmatch(
+            r"requirements.*\.(?:in|lock|txt)|Pipfile(?:\.lock)?|(?:uv|poetry|pdm)\.lock",
+            path.name,
+            re.IGNORECASE,
+        )
+    }
+    if expected != manifests:
+        raise ValueError(f"Inventaris dependensi Python berubah: {sorted(expected ^ manifests)}")
+    sources = [path for path in files if path.suffix.lower() in {".py", ".pyi", ".pyw"}]
+    groups = {
+        "app": AI / "app",
+        "tests": AI / "tests",
+        "mineru": AI / "mineru",
+        "release": AI / "release",
+        "scripts": SCRIPTS,
+    }
+    unknown = [
+        path
+        for path in sources
+        if not any(path.is_relative_to(folder) for folder in groups.values())
+    ]
+    if unknown:
+        raise ValueError(f"Berkas Python tanpa pemilik dependensi: {unknown}")
+    used = {
+        key: imports([path for path in sources if path.is_relative_to(folder)])
+        for key, folder in groups.items()
+    }
+    generator, quality, adapter, mineru, release = map(locked, LOCKS)
+    shared: dict[str, str] = {}
+    for lock in (quality, release, adapter):
+        for name, version in lock.items():
+            if shared.setdefault(name, version) != version:
+                raise ValueError(f"Versi paket lintas lock CI berbeda: {name}")
+    manifest = tomllib.loads(read(AI / "pyproject.toml"))
+    project = manifest["project"]
+    runtime = pins(project["dependencies"])
+    if not pins(manifest["build-system"]["requires"]).items() <= generator.items():
+        raise ValueError("Versi build Python tidak sesuai dengan lock generator")
+    if set(project["optional-dependencies"]) != {"test"}:
+        raise ValueError("Grup dependensi Python belum diperiksa")
+    tests = pins(project["optional-dependencies"]["test"])
+    runtime_used = used["app"] - {"app"}
+    for name, file, marker in (
+        ("ollama", "app/models.py", "from lightrag.llm.ollama import"),
+        ("pgvector", "app/models.py", 'vector_storage="PGVectorStorage"'),
+        ("python-multipart", "app/main.py", "await request.form("),
+        ("uvicorn", "adapter.Dockerfile", "import uvicorn"),
+    ):
+        if marker in read(AI / file):
+            runtime_used.add(name)
+    compare("adapter", runtime, adapter, runtime_used)
+    test_used = used["tests"] - {"app", "tests", "mineru", "release"} - runtime.keys()
+    if "asyncio_mode" in manifest["tool"]["pytest"]["ini_options"]:
+        test_used.add("pytest-asyncio")
+    commands = read(SCRIPTS / "ci/python-quality.mjs")
+    if '"ruff"' in commands:
+        test_used.add("ruff")
+    compare("tests", tests, adapter, test_used)
+    tools = used["scripts"]
+    for executable in ("ty", "ruff"):
+        if f'"{executable}"' in commands:
+            tools.add(executable)
+    tools.add("pip-audit")
+    compare("scripts", pins(read(QUALITY.with_suffix(".in")).splitlines()), quality, tools)
+    if 'entrypoint: ["mineru-api"]' in read(AI / "compose.yml"):
+        used["mineru"].add("mineru")
+    for group, lock in (("mineru", mineru), ("release", release)):
+        compare(
+            group, pins(read(groups[group] / "requirements.in").splitlines()), lock, used[group]
+        )
+
+
+def verify_npm(files: list[Path]) -> None:
+    workspaces = json.loads(read(Path("package.json")))["workspaces"]
+    expected = {
+        Path("package.json"),
+        Path("package-lock.json"),
+        *(Path(name) / "package.json" for name in workspaces),
+    }
+    manifests = {
+        path
+        for path in files
+        if path.name
+        in {
+            "package.json",
+            "package-lock.json",
+            "npm-shrinkwrap.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "bun.lock",
+            "bun.lockb",
+        }
+    }
+    if manifests != expected:
+        raise ValueError(f"Inventaris npm berubah: {sorted(manifests ^ expected)}")
+    lock = json.loads(read(Path("package-lock.json")))
+    packages = lock["packages"]
+    if lock["lockfileVersion"] != 3 or not packages:
+        raise ValueError("package-lock.json v3 wajib tersedia")
+    links = {}
+    for folder in ["", *workspaces]:
+        manifest = json.loads(read(Path(folder) / "package.json"))
+        if folder:
+            links["node_modules/" + manifest["name"]] = folder
+        for key in (
+            "dependencies",
+            "optionalDependencies",
+            "devDependencies",
+            "peerDependencies",
+            "workspaces",
+        ):
+            if manifest.get(key) != packages[folder].get(key):
+                raise ValueError(f"{folder}/package.json: {key} tidak sinkron")
+    for name, entry in packages.items():
+        if name in ("", *workspaces):
+            continue
+        if entry.get("link") and name in links and entry.get("resolved") == links[name]:
+            continue
+        if (
+            entry.get("link")
+            or not re.fullmatch(
+                r"https://registry\.npmjs\.org/[^?#\s]+\.tgz", entry.get("resolved", "")
+            )
+            or not re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", entry.get("integrity", ""))
+        ):
+            raise ValueError(f"Resolusi atau integritas npm tidak valid: {name}")
+    if any(packages.get(name, {}).get("resolved") != target for name, target in links.items()):
+        raise ValueError("Tautan workspace npm tidak lengkap")
+
+
+def audit() -> None:
+    npm = shutil.which("npm")
+    if npm is None:
+        raise RuntimeError("npm tidak tersedia")
+    failed = []
+    commands = {
+        "npm": [
+            npm,
+            "audit",
+            "--package-lock-only",
+            "--include=dev",
+            "--include=optional",
+            "--include=peer",
+            "--audit-level=info",
+        ]
+    }
+    for lock in LOCKS:
+        commands[str(lock)] = [
+            sys.executable,
+            "-I",
+            "-m",
+            "pip_audit",
+            "--strict",
+            "--require-hashes",
+            "--disable-pip",
+            "--progress-spinner",
+            "off",
+            "-r",
+            str(lock),
+        ]
+    for label, command in commands.items():
+        print(f"Audit {label}", flush=True)
+        if subprocess.run(command, check=False).returncode:
+            failed.append(label)
+    if failed:
+        raise SystemExit(f"Audit gagal: {', '.join(failed)}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--audit", action="store_true")
+    args = parser.parse_args()
+    paths = subprocess.check_output(["git", "ls-files", "-coz", "--exclude-standard"]).decode(
+        "utf-8"
+    )
+    files = [Path(path) for path in paths.split("\0") if path]
+    verify_npm(files)
+    verify_python(files)
+    print("Integritas dan deklarasi dependensi npm dan Python valid", flush=True)
+    if args.audit:
+        audit()
+
+
+if __name__ == "__main__":
+    main()

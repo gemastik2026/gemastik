@@ -27,8 +27,10 @@ COPY app ./app
 RUN pip install --no-deps --no-build-isolation .
 
 COPY patches/lightrag-1.5.4-mineru-http-client.patch /tmp/lightrag.patch
+COPY patches/lightrag-1.5.4-postgres-age.patch /tmp/postgres-age.patch
 RUN python3 -c "import importlib.metadata as m; assert m.version('lightrag-hku') == '1.5.4'" \
  && patch --batch --forward --fuzz=0 -p1 -d /opt/venv/lib/python3.13/site-packages < /tmp/lightrag.patch \
+ && patch --batch --forward --fuzz=0 -p1 -d /opt/venv/lib/python3.13/site-packages < /tmp/postgres-age.patch \
  && python3 -c "import inspect; from lightrag.parser.external.mineru.client import MinerURawClient; source=inspect.getsource(MinerURawClient._local_form_data); assert 'effort' in source and 'server_url' in source"
 
 FROM python:3.13.5-slim-bookworm@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419 AS runtime

@@ -11,7 +11,7 @@ ACTIVE_SHA = "a" * 40
 
 @pytest.fixture(autouse=True)
 def isolated_docker_inventory(monkeypatch: pytest.MonkeyPatch) -> None:
-    def list_inventory(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+    def list_inventory(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         assert args[0] == "docker"
         assert args[1] in ("ps", "images")
         return subprocess.CompletedProcess(args, 0, "", "")

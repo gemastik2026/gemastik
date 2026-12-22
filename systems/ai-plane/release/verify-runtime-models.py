@@ -7,19 +7,35 @@ import json
 import sys
 import urllib.request
 from pathlib import Path
+from typing import Never, TypedDict
 
 
-def fail(message: str) -> None:
+class OllamaModel(TypedDict):
+    digest: str
+    size: int
+
+
+class RerankerLock(TypedDict):
+    revision: str
+
+
+class ModelsLock(TypedDict):
+    ollama: dict[str, OllamaModel]
+    mineru: dict[str, str]
+    reranker: RerankerLock
+
+
+def fail(message: str) -> Never:
     raise RuntimeError(message)
 
 
-def ollama_models(url: str) -> dict[str, dict[str, object]]:
+def ollama_models(url: str) -> dict[str, OllamaModel]:
     with urllib.request.urlopen(url, timeout=10) as response:
         payload = json.load(response)
     return {item["name"]: item for item in payload.get("models", [])}
 
 
-def verify_ollama(lock: dict, ollama_url: str) -> None:
+def verify_ollama(lock: ModelsLock, ollama_url: str) -> None:
     available = ollama_models(ollama_url)
     for name, expected in lock["ollama"].items():
         actual = available.get(name)
@@ -68,7 +84,27 @@ def verify_bge_reranker(model_dir: Path, expected_revision: str) -> None:
 
 def verify(root: Path, ollama_url: str, release_dir: Path | None = None) -> None:
     release = release_dir or root / "current" / "systems" / "ai-plane"
-    lock = json.loads((release / "models.lock.json").read_text())
+    raw = json.loads((release / "models.lock.json").read_text())
+    if not isinstance(raw, dict) or not isinstance(raw.get("ollama"), dict):
+        fail("invalid models lock")
+    models: dict[str, OllamaModel] = {}
+    for name, model in raw["ollama"].items():
+        if not isinstance(name, str) or not isinstance(model, dict):
+            fail("invalid Ollama model")
+        digest, size = model.get("digest"), model.get("size")
+        if not isinstance(digest, str) or type(size) is not int:
+            fail("invalid Ollama digest or size")
+        models[name] = {"digest": digest, "size": size}
+    pipeline = "opendatalab/PDF-Extract-Kit-1.0"
+    revision = raw["mineru"][pipeline]
+    reranker = raw["reranker"]["revision"]
+    if not isinstance(revision, str) or not isinstance(reranker, str):
+        fail("invalid revision")
+    lock: ModelsLock = {
+        "ollama": models,
+        "mineru": {pipeline: revision},
+        "reranker": {"revision": reranker},
+    }
 
     verify_ollama(lock, ollama_url)
 
