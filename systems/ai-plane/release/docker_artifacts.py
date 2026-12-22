@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import NamedTuple, TypedDict
@@ -155,10 +156,8 @@ def _write_json(path: str, data: object) -> None:
             f.write("\n")
         os.replace(tmp, path)
     except BaseException:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(tmp)
-        except FileNotFoundError:
-            pass
         raise
 
 
@@ -325,11 +324,9 @@ def cmd_preflight(args: Arguments) -> None:
 
     present: set[str] = set()
     for img in images:
-        try:
+        with suppress(subprocess.CalledProcessError):
             _run(["docker", "image", "inspect", img.reference], stdout=subprocess.DEVNULL)
             present.add(img.reference)
-        except subprocess.CalledProcessError:
-            pass
 
     s = os.statvfs(root)
     total = s.f_blocks * s.f_frsize
@@ -421,20 +418,16 @@ def _active_container_ids() -> set[str]:
 
 def _all_container_image_ids() -> set[str]:
     ids: set[str] = set()
-    try:
+    with suppress(subprocess.CalledProcessError):
         result = _run(["docker", "ps", "-a", "-q"])
         containers = list(filter(None, result.stdout.strip().splitlines()))
         for cid in containers:
-            try:
+            with suppress(subprocess.CalledProcessError):
                 img_id = _run(
                     ["docker", "inspect", cid, "--format", "{{.Image}}"],
                 ).stdout.strip()
                 if img_id:
                     ids.add(img_id)
-            except subprocess.CalledProcessError:
-                pass
-    except subprocess.CalledProcessError:
-        pass
     return ids
 
 
@@ -456,20 +449,18 @@ def _stopped_containers_for_project() -> list[str]:
                 "status=dead",
             ],
         )
-        cids = list(filter(None, result.stdout.strip().splitlines()))
-        stopped: list[str] = []
-        for cid in cids:
-            try:
-                cstate = _run(
-                    ["docker", "inspect", cid, "--format", "{{.State.Status}}"],
-                ).stdout.strip()
-                if cstate in ("exited", "created", "dead"):
-                    stopped.append(cid)
-            except subprocess.CalledProcessError:
-                pass
-        return stopped
     except subprocess.CalledProcessError:
         return []
+    cids = list(filter(None, result.stdout.strip().splitlines()))
+    stopped: list[str] = []
+    for cid in cids:
+        with suppress(subprocess.CalledProcessError):
+            cstate = _run(
+                ["docker", "inspect", cid, "--format", "{{.State.Status}}"],
+            ).stdout.strip()
+            if cstate in ("exited", "created", "dead"):
+                stopped.append(cid)
+    return stopped
 
 
 def cmd_cleanup_plan(args: Arguments) -> None:
@@ -502,10 +493,8 @@ def cmd_cleanup_plan(args: Arguments) -> None:
     current_symlink = releases_path.parent / "current"
     active_release = ""
     if current_symlink.is_symlink():
-        try:
+        with suppress(OSError):
             active_release = os.path.basename(os.readlink(str(current_symlink)))
-        except OSError:
-            pass
 
     stale_releases = inactive_release_names(all_releases, active_release)
 
@@ -557,10 +546,8 @@ def cmd_cleanup(args: Arguments) -> None:
         current_symlink = releases_path.parent / "current"
         current_release = ""
         if current_symlink.is_symlink():
-            try:
+            with suppress(OSError):
                 current_release = os.path.basename(os.readlink(str(current_symlink)))
-            except OSError:
-                pass
         if current_release != planned_active_release:
             raise SystemExit("active release changed since planning; aborting cleanup")
 

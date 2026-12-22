@@ -675,9 +675,14 @@ async function runBenchmark() {
     `${results.map((result) => JSON.stringify(result)).join("\n")}\n`,
   );
   const metadataPath = resolve(SESSION_DIR, "quality-run-metadata.json");
-  const metadataPayload = existsSync(metadataPath)
-    ? { ...JSON.parse(readFileSync(metadataPath, "utf8")), run: await metadata() }
-    : await metadata();
+  let previous;
+  try {
+    previous = readFileSync(metadataPath, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const metadataPayload =
+    previous === undefined ? await metadata() : { ...JSON.parse(previous), run: await metadata() };
   await writeFile(metadataPath, JSON.stringify(metadataPayload, null, 2));
   console.log(
     JSON.stringify(
