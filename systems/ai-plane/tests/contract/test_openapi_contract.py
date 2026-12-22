@@ -77,7 +77,7 @@ def test_openapi_derivative_route_is_read_only_pdf() -> None:
 def test_openapi_commit_and_embedding_are_immutable() -> None:
     contract = yaml.safe_load((ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text())
     ready = contract["components"]["schemas"]["ReadinessResponse"]["properties"]
-    assert ready["lightragCommit"]["const"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    assert ready["lightragCommit"]["const"] == "22ea2d0cbfa2b7002aa118bd0bf1780a69d489bc"
     assert ready["embedding"]["properties"]["dimensions"]["const"] == 1024
     assert json.loads((FIXTURES / "document-processed.json").read_text())["apiVersion"] == "1"
 

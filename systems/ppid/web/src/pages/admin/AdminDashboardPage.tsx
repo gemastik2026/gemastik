@@ -5,7 +5,6 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  Cell,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -677,6 +676,7 @@ export default function AdminDashboardPage() {
     name: item.name,
     value: stats ? stats[item.key] : 0,
     color: item.color,
+    fill: item.color,
     badgeClassName: item.badgeClassName,
   }));
 
@@ -820,11 +820,7 @@ export default function AdminDashboardPage() {
                         innerRadius={55}
                         outerRadius={78}
                         paddingAngle={4}
-                      >
-                        {distribution.map((item) => (
-                          <Cell key={item.name} fill={item.color} />
-                        ))}
-                      </Pie>
+                      />
                       <Tooltip />
                     </PieChart>
                   </ResponsiveContainer>

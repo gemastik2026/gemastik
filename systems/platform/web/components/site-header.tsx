@@ -35,7 +35,7 @@ export function SiteHeader() {
             alt="Lambang Kabupaten Bojonegoro"
             width={403}
             height={599}
-            priority
+            preload
           />
           <span>PEMKAB BOJONEGORO</span>
         </a>

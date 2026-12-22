@@ -45,7 +45,8 @@ async def test_supported_format_is_grounded_and_cited(
     fixture_path = FIXTURES_DIR / fixture_name
     assert fixture_path.exists(), f"Fixture not found: {fixture_path}"
     body = fixture_path.read_bytes()
-    workspace = "institution-a-agent-a"
+    workspace = f"multimodal-{fixture_name}"
+    await live_adapter.create_workspace(workspace)
     doc_key = hashlib.sha256(body).hexdigest()
     meta = {
         "documentKey": doc_key,

@@ -16,13 +16,15 @@ permissions:
   contents: read
 jobs:
   security:
+    name: security
     permissions:
-      actions: read
+      actions: read # izin: metadata-pr
       contents: read
-      pull-requests: read
+      pull-requests: read # izin: metadata-pr
     if: github.event.action != 'edited' || github.event.changes.base != null
     uses: ./.github/workflows/security.yml
   changes:
+    name: changes
     if: (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,11 +34,11 @@ jobs:
       jobs: ${{ steps.impact.outputs.jobs }}
       workspaces: ${{ steps.impact.outputs.workspaces }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
       - name: Hitung dampak dengan pemilih yang dipatok
@@ -57,19 +59,20 @@ jobs:
           echo "policy_base=$source_sha" >> "$GITHUB_OUTPUT"
           node "$RUNNER_TEMP/impact.mjs" --mode pr --base "$BASE_SHA" --head "$HEAD_SHA" "${flags[@]}" --github-summary --github-output
   policy-config:
+    name: policy-config
     needs: changes
     if: (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -86,26 +89,27 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/trusted/node_modules"
           node "$RUNNER_TEMP/trusted/scripts/verify-quality-policy.mjs" "$POLICY_BASE" "$HEAD_SHA"
   policy:
+    name: policy
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'policy')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
@@ -121,19 +125,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check policy
   generated-ui:
+    name: generated-ui
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'generated-ui')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -143,19 +148,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check generated-ui
   docs:
+    name: docs
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'docs')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -165,19 +171,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docs
   contract-checks:
+    name: contract-checks
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'contract-checks')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -187,19 +194,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check contract-checks
   lint:
+    name: lint
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -216,14 +224,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -233,19 +241,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check typecheck
   ts-no-any:
+    name: ts-no-any
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'ts-no-any')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -255,19 +264,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ts-no-any
   ts-coverage:
+    name: ts-coverage
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'ts-coverage')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -277,19 +287,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ts-coverage
   knip:
+    name: knip
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'knip')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -299,19 +310,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check knip
   format:
+    name: format
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'format')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -321,19 +333,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check format
   unit-tests:
+    name: unit-tests
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'unit-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -344,19 +357,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check unit-tests
   integration-tests:
+    name: integration-tests
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'integration-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -367,22 +381,23 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check integration-tests
   ai-plane:
+    name: ai-plane
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'ai-plane')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
@@ -393,22 +408,23 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ai-plane
   sql-lint:
+    name: sql-lint
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'sql-lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
@@ -418,16 +434,17 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check sql-lint
   docker-lint:
+    name: docker-lint
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'docker-lint')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
       - name: Siapkan Hadolint
@@ -440,19 +457,20 @@ jobs:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
         run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docker-lint
   build-definition:
+    name: build-definition
     needs: changes
     if: ((github.event.action != 'edited' || github.event.changes.base != null)) && contains(fromJSON(needs.changes.outputs.jobs), 'build-definition')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
@@ -491,12 +509,12 @@ jobs:
         if: github.event.action == 'edited' && github.event.changes.base == null
         run: echo "Metadata PR berubah tanpa pergantian base." >> "$GITHUB_STEP_SUMMARY"
       - if: github.event.action != 'edited' || github.event.changes.base != null
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
           persist-credentials: false
       - if: github.event.action != 'edited' || github.event.changes.base != null
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.24.0"
       - name: Cocokkan hasil pekerjaan wajib

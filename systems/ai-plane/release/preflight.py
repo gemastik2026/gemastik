@@ -9,10 +9,11 @@ import os
 import re
 import shutil
 import time
-import urllib.error
-import urllib.request
+from collections.abc import Mapping
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from typing import Literal, TypedDict
+from urllib.parse import urlsplit
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 log = logging.getLogger("preflight")
@@ -39,6 +40,30 @@ def fail(code: str, message: str) -> CheckRecord:
 
 def pass_check(code: str, message: str) -> CheckRecord:
     return {"status": "PASS", "code": code, "message": message}
+
+
+def _http_request(
+    url: str,
+    *,
+    method: str = "GET",
+    data: bytes | None = None,
+    headers: Mapping[str, str] | None = None,
+    timeout: int = 10,
+) -> tuple[int, bytes]:
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or parsed.hostname is None:
+        raise ValueError("invalid URL")
+    connection_type = HTTPSConnection if parsed.scheme == "https" else HTTPConnection
+    connection = connection_type(parsed.hostname, parsed.port, timeout=timeout)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    try:
+        connection.request(method, path, body=data, headers=dict(headers or {}))
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
 
 
 def evaluate_headroom(free_bytes: int, required_bytes: int) -> str | None:
@@ -74,11 +99,12 @@ def check_disk_headroom(
 def check_ollama(ollama_url: str = "http://127.0.0.1:11434") -> CheckRecord:
     url = f"{ollama_url}/api/tags"
     try:
-        req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read())
-    except Exception as e:
-        return fail("OLLAMA_UNREACHABLE", str(e))
+        status, raw = _http_request(url, timeout=10)
+        if status != 200:
+            return fail("OLLAMA_UNREACHABLE", f"HTTP {status}")
+        data = json.loads(raw)
+    except (OSError, ValueError, HTTPException) as error:
+        return fail("OLLAMA_UNREACHABLE", str(error))
     models = data.get("models", [])
     if not models:
         return fail("OLLAMA_NO_MODELS", "no models in ollama")
@@ -104,18 +130,18 @@ def check_gpu_vram(device_id: int = 1) -> CheckRecord:
         )
     except ImportError:
         return fail("GPU_VRAM_WARN", "nvidia-ml-py not available, VRAM check skipped")
-    except Exception as e:
-        return fail("GPU_VRAM_ERROR", f"VRAM check failed: {e}")
+    except Exception as error:
+        return fail("GPU_VRAM_ERROR", f"VRAM check failed: {error}")
 
 
 def check_http_health(url: str, label: str, timeout: int = 10) -> CheckRecord:
     try:
-        req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            resp.read().decode()
-        return pass_check(f"{label}_HEALTH", f"{url} responded: {resp.status}")
-    except Exception as e:
-        return fail(f"{label}_UNHEALTHY", str(e))
+        status, _ = _http_request(url, timeout=timeout)
+        if status >= 400:
+            return fail(f"{label}_UNHEALTHY", f"HTTP {status}")
+        return pass_check(f"{label}_HEALTH", f"{url} responded: {status}")
+    except (OSError, ValueError, HTTPException) as error:
+        return fail(f"{label}_UNHEALTHY", str(error))
 
 
 def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> CheckRecord:
@@ -126,17 +152,19 @@ def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> CheckRecord:
             "documents": ["Paris is the capital of France.", "Berlin is the capital of Germany."],
         }
     ).encode()
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            result = json.loads(resp.read())
-    except Exception as e:
-        return fail("RERANK_UNHEALTHY", str(e))
+        status, raw = _http_request(
+            url,
+            method="POST",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=15,
+        )
+        if status != 200:
+            return fail("RERANK_UNHEALTHY", f"HTTP {status}")
+        result = json.loads(raw)
+    except (OSError, ValueError, HTTPException) as error:
+        return fail("RERANK_UNHEALTHY", str(error))
     results = result.get("results", [])
     if len(results) < 2:
         return fail("RERANK_INSUFFICIENT_RESULTS", f"expected >=2 results, got {len(results)}")

@@ -10,7 +10,7 @@ def test_adapter_uses_exact_lightrag_release() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     dependencies = project["project"]["dependencies"]
 
-    assert "lightrag-hku[api]==1.5.4" in dependencies
+    assert "lightrag-hku==1.5.5" in dependencies
     assert all("offline-llm" not in item and "offline-storage" not in item for item in dependencies)
 
 
@@ -23,7 +23,7 @@ def test_every_build_input_is_immutable() -> None:
 
 
 def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
-    patch = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text()
+    patch = (ROOT / "patches/lightrag-1.5.5-mineru-http-client.patch").read_text()
 
     assert '"effort": self.hybrid_effort' in patch
     assert '"server_url": self.local_server_url' in patch
@@ -41,7 +41,7 @@ def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
 
 def test_lightrag_patch_hunk_counts_are_valid() -> None:
     patch_lines = (
-        (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text().splitlines()
+        (ROOT / "patches/lightrag-1.5.5-mineru-http-client.patch").read_text().splitlines()
     )
     hunk_pattern = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 

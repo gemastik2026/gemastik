@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NamedTuple, TypedDict
 
 CONTAINER_LABEL = "com.docker.compose.project=faishal-gemastik-ai-plane"
 IMAGE_LABEL = "com.gemastik.project=ai-plane"
@@ -60,8 +62,66 @@ class RemovedImage(TypedDict):
     action: Literal["container_removed", "image_removed"]
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, capture_output=True, text=True, check=True)
+class CommandResult(NamedTuple):
+    args: list[str]
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+async def _run_async(args: list[str]) -> CommandResult:
+    executable = shutil.which("docker")
+    if executable is None or args[0] != "docker" or len(args) < 2:
+        raise FileNotFoundError(args[0] if args else "docker")
+    subcommand = args[1]
+    if subcommand == "ps":
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            "ps",
+            *args[2:],
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    elif subcommand == "images":
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            "images",
+            *args[2:],
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    elif subcommand == "rm":
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            "rm",
+            *args[2:],
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    elif subcommand == "rmi":
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            "rmi",
+            *args[2:],
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    else:
+        raise ValueError(f"Perintah docker tidak didukung: {subcommand}")
+    stdout, stderr = await process.communicate()
+    result = CommandResult(
+        args,
+        process.returncode or 0,
+        (stdout or b"").decode("utf-8", errors="replace"),
+        (stderr or b"").decode("utf-8", errors="replace"),
+    )
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, args, result.stdout, result.stderr)
+    return result
+
+
+def _run(args: list[str]) -> CommandResult:
+    return asyncio.run(_run_async(args))
 
 
 def _sha256(obj: object) -> str:
@@ -178,7 +238,7 @@ def apply_inventory(inventory_path: Path, confirm_digest: str) -> list[RemovedPa
     for entry in report.get("directories", []):
         p = Path(entry["path"])
         if p.is_dir():
-            _run(["rm", "-rf", str(p)])
+            shutil.rmtree(p)
             removed.append({"path": str(p), "action": "deleted"})
     for entry in report.get("containers", []):
         _run(["docker", "rm", "-f", entry["id"]])
