@@ -22,7 +22,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@nestjs/common": "11.1.12",
     "@nestjs/config": "4.0.2",
-    "@nestjs/core": "11.1.12",
+    "@nestjs/core": "11.1.18",
     "@nestjs/platform-express": "11.1.12",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
