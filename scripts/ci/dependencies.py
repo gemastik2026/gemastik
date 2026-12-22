@@ -1,7 +1,6 @@
 import argparse
 import ast
 import asyncio
-import http.client
 import json
 import re
 import shutil
@@ -289,19 +288,30 @@ def pillow_exception_allowed(metadata: dict[str, object]) -> bool:
     )
 
 
+async def pillow_metadata() -> bytes:
+    process = await asyncio.create_subprocess_exec(
+        resolve_executable("curl"),
+        "--disable",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--compressed",
+        "--max-time",
+        "30",
+        "https://pypi.org/pypi/pillow/json",
+        stdout=asyncio.subprocess.PIPE,
+    )
+    stdout, _ = await process.communicate()
+    if process.returncode != 0:
+        raise RuntimeError("Metadata Pillow tidak tersedia")
+    return stdout
+
+
 def pillow_exceptions() -> set[Path]:
     eligible = {path for path in PILLOW_LOCKS if locked(path).get("pillow") == "13.0.0"}
     if not eligible:
         return set()
-    connection = http.client.HTTPSConnection("pypi.org", timeout=20)
-    try:
-        connection.request("GET", "/pypi/pillow/json")
-        response = connection.getresponse()
-        if response.status != 200:
-            raise RuntimeError(f"Metadata Pillow tidak tersedia (HTTP {response.status})")
-        metadata = json.load(response)
-    finally:
-        connection.close()
+    metadata = json.loads(asyncio.run(pillow_metadata()))
     if not pillow_exception_allowed(metadata):
         print(
             "Pengecualian Pillow tidak aktif. Periksa rilis dan perbarui kedua lock.",

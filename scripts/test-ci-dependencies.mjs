@@ -164,18 +164,18 @@ test("Pengecualian Pillow berhenti ketika rilis atau advisory berubah", () => {
 import runpy, sys
 policy = runpy.run_path(sys.argv[1])
 allowed = policy["pillow_exception_allowed"]
-info = {"name": "pillow", "version": "13.0.0"}
-report = {"id": "GHSA-rr9w-vmjp-9cg9", "aliases": ["CVE-2026-137940"], "fixed_in": []}
+info = dict(name="pillow", version="13.0.0")
+report = dict(id="GHSA-rr9w-vmjp-9cg9", aliases=["CVE-2026-137940"], fixed_in=[])
 def check(package, advisory):
-    return allowed({"info": package, "vulnerabilities": [advisory]})
+    return allowed(dict(info=package, vulnerabilities=[advisory]))
 assert check(info, report)
 assert not check(dict(info, version="13.0.1"), report)
 assert not check(dict(info, name="other"), report)
 assert not check(info, dict(report, fixed_in=["13.1.0"]))
 assert not check(info, dict(report, id="other"))
 assert not check(info, dict(report, aliases=[]))
-assert not allowed({})
-assert not allowed({"info": info, "vulnerabilities": []})
+assert not allowed(dict())
+assert not allowed(dict(info=info, vulnerabilities=[]))
 `;
   execFileSync(python, ["-I", "-c", script, verifier], { cwd });
 });
