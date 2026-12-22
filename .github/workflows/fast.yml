@@ -3,14 +3,18 @@ on:
   push:
     branches-ignore:
       - main
+  # Saat PR dibuka setelah guard selesai, batalkan Fast yang masih berjalan.
+  pull_request:
+    branches: [main]
+    types: [opened, reopened]
 concurrency:
-  group: fast-${{ github.ref }}
+  group: fast-${{ github.event.pull_request.head.repo.id || github.repository_id }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   guard:
-    if: github.event.deleted != true
+    if: github.event_name == 'push' && github.event.deleted != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

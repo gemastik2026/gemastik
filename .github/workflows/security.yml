@@ -59,7 +59,7 @@ jobs:
           version: v0.77.0
           scan-type: ${{ matrix.tool }}
           scan-ref: .
-          scanners: ${{ matrix.tool == 'config' && 'misconfig' || 'vuln,misconfig' }}
+          scanners: ${{ matrix.tool == 'config' && 'misconfig' || 'vuln' }}
           exit-code: "1"
           ignore-unfixed: false
       - if: matrix.tool == 'semgrep'
