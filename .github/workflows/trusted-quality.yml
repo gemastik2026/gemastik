@@ -2,7 +2,7 @@ name: Trusted quality policy
 on:
   workflow_run:
     workflows: ["PR validation"]
-    types: [in_progress]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -26,6 +26,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
       !startsWith(github.event.workflow_run.display_title, 'Metadata PR ') &&
       github.event.workflow_run.path == '.github/workflows/pr.yml'))
     runs-on: ubuntu-latest
