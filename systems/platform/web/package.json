@@ -59,7 +59,7 @@
     "openai": "^7.0.0",
     "postcss": "8.5.19",
     "typescript": "6.0.3",
-    "undici": "8.7.0",
+    "undici": "8.12.2",
     "vitest": "^4.1.10",
     "yaml": "^2.9.0",
     "yazl": "^3.3.1"
