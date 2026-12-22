@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -20,7 +20,7 @@ class MemoryLedger:
     def __init__(self) -> None:
         self.nonces: set[str] = set()
 
-    async def claim_nonce(self, fingerprint: str, _expires_at: int) -> bool:
+    async def claim_nonce(self, fingerprint: str, expires_at: int) -> bool:
         if fingerprint in self.nonces:
             return False
         self.nonces.add(fingerprint)
@@ -106,7 +106,7 @@ def fake_runtime(test_settings: Settings) -> SimpleNamespace:
             self.calls = 0
 
         @asynccontextmanager
-        async def __call__(self, workspace: str) -> AsyncIterator[AsyncMock]:
+        async def __call__(self, workspace: str) -> AsyncGenerator[AsyncMock]:
             self.calls += 1
             async with self.impl(workspace) as result:
                 yield result
@@ -118,7 +118,7 @@ def fake_runtime(test_settings: Settings) -> SimpleNamespace:
 
         def _make_acquire(self) -> Callable[[str], AbstractAsyncContextManager[AsyncMock]]:
             @asynccontextmanager
-            async def _impl(_workspace: str) -> AsyncIterator[AsyncMock]:
+            async def _impl(_workspace: str) -> AsyncGenerator[AsyncMock]:
                 yield rag
 
             return _impl

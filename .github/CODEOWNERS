@@ -11,6 +11,12 @@
 /scripts/test-platform-database.mjs @mfaishalif
 /scripts/regenerate-ai-locks.py @mfaishalif
 /scripts/requirements-quality.in @mfaishalif
+/scripts/requirements-quality.lock @mfaishalif
+/.gitignore @mfaishalif
+**/conftest.py @mfaishalif
+/systems/ai-plane/patches/ @mfaishalif
+/systems/ai-plane/release/requirements.* @mfaishalif
+/systems/ai-plane/mineru/requirements.in @mfaishalif
 /scripts/requirements-lock-generator.lock @mfaishalif
 /package.json @mfaishalif
 /package-lock.json @mfaishalif

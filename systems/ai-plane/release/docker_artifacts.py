@@ -9,6 +9,7 @@ import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import TypedDict
 
 GIB = 1024**3
 COMPOSE_PROJECT = "faishal-gemastik-ai-plane"
@@ -34,6 +35,35 @@ class PreflightReport:
     reserve_bytes: int
     projected_free_bytes: int
     allowed: bool
+
+
+class Arguments(argparse.Namespace):
+    command: str
+    lock: str
+    root: str
+    report: str
+    compose_json: str
+    state_dir: str
+    releases_dir: str
+    image_ids: list[str]
+
+
+class ActiveImagesPayload(TypedDict):
+    release_sha: str
+    images: dict[str, str]
+
+
+class ManagedImages(TypedDict):
+    image_ids: list[str]
+
+
+class CleanupPlan(TypedDict):
+    active_container_ids: list[str]
+    stopped_container_ids: list[str]
+    stale_image_ids: list[str]
+    builder_name: str
+    stale_release_dirs: list[str]
+    active_release: str
 
 
 def safety_reserve(total_bytes: int) -> int:
@@ -82,9 +112,37 @@ def inactive_release_names(
     return {name for name in release_names if name != active}
 
 
-def _read_json(path: str) -> dict:
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+def _record(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError("Expected a JSON object")
+    return {key: item for key, item in value.items() if isinstance(key, str)}
+
+
+def _read_json(path: str) -> dict[str, object]:
+    with open(path, encoding="utf-8") as stream:
+        return _record(json.load(stream))
+
+
+def _strings(value: object) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError("Expected a JSON array")
+    return [_string(item) for item in value]
+
+
+def _string(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Expected a string")
+    return value
+
+
+def _size(value: object) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError("Expected an image size in bytes")
+    return value
+
+
+def _image_entries(lock: dict[str, object]) -> dict[str, dict[str, object]]:
+    return {name: _record(value) for name, value in _record(lock.get("images", {})).items()}
 
 
 def _write_json(path: str, data: object) -> None:
@@ -102,25 +160,23 @@ def _write_json(path: str, data: object) -> None:
         raise
 
 
-def _run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
-    use_capture = "stdout" not in kwargs and "stderr" not in kwargs
-    if use_capture:
-        kwargs.setdefault("capture_output", True)
-    return subprocess.run(cmd, text=True, check=True, **kwargs)
+def _run(cmd: list[str], *, stdout: int = subprocess.PIPE) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, text=True, check=True, stdout=stdout, stderr=subprocess.PIPE)
 
 
-def cmd_resolve_lock(args: argparse.Namespace) -> None:
+def cmd_resolve_lock(args: Arguments) -> None:
     lock_path: str = args.lock
     lock = _read_json(lock_path)
-    images: dict[str, dict] = lock.setdefault("images", {})
+    images = _image_entries(lock)
+    lock["images"] = images
 
     for name, info in images.items():
-        ref = info["reference"]
+        ref = _string(info["reference"])
         if not DIGEST_PATTERN.match(ref):
             raise SystemExit(f"{name}: reference {ref!r} is not a valid digest reference")
 
     for name, info in images.items():
-        ref = info["reference"]
+        ref = _string(info["reference"])
         print(f"Pulling {name} ({ref})...", file=sys.stderr)
         _run(["docker", "pull", ref])
 
@@ -168,12 +224,10 @@ def _secrets_valid() -> bool:
     bull_key = os.environ.get("FIRECRAWL_BULL_AUTH_KEY", "")
     if len(pg_pass) < 32 or pg_pass == EXAMPLE_POSTGRES_PASSWORD:
         return False
-    if len(bull_key) < 32 or bull_key == EXAMPLE_BULL_AUTH_KEY:
-        return False
-    return True
+    return len(bull_key) >= 32 and bull_key != EXAMPLE_BULL_AUTH_KEY
 
 
-def cmd_preflight(args: argparse.Namespace) -> None:
+def cmd_preflight(args: Arguments) -> None:
     lock_path: str = args.lock
     root: str = args.root
     report_path: str = args.report
@@ -197,11 +251,11 @@ def cmd_preflight(args: argparse.Namespace) -> None:
     lock = _read_json(lock_path)
     images = [
         LockedImage(
-            reference=info["reference"],
-            compressed_bytes=info.get("compressedBytes", 0),
-            unpacked_bytes=info.get("unpackedBytes", 0),
+            reference=_string(info["reference"]),
+            compressed_bytes=_size(info.get("compressedBytes", 0)),
+            unpacked_bytes=_size(info.get("unpackedBytes", 0)),
         )
-        for info in lock.get("images", {}).values()
+        for info in _image_entries(lock).values()
     ]
 
     present: set[str] = set()
@@ -231,16 +285,15 @@ def cmd_preflight(args: argparse.Namespace) -> None:
         sys.exit(65)
 
 
-def cmd_record_active(args: argparse.Namespace) -> None:
+def cmd_record_active(args: Arguments) -> None:
     compose_json: str = args.compose_json
     state_dir: str = args.state_dir
 
-    compose = _read_json(compose_json)
-    services = compose.get("services", {})
+    services = _record(_read_json(compose_json)["services"])
 
     active_images: dict[str, str] = {}
     for svc_name, svc_config in services.items():
-        image_ref = svc_config.get("image", "")
+        image_ref = _string(_record(svc_config).get("image", ""))
         if not image_ref:
             continue
         try:
@@ -254,7 +307,7 @@ def cmd_record_active(args: argparse.Namespace) -> None:
 
     release_sha = os.environ.get("AI_PLANE_RELEASE_SHA", "unknown")
 
-    payload = {
+    payload: ActiveImagesPayload = {
         "release_sha": release_sha,
         "images": active_images,
     }
@@ -264,13 +317,14 @@ def cmd_record_active(args: argparse.Namespace) -> None:
     print(f"Recorded {len(active_images)} active images for release {release_sha}", file=sys.stderr)
 
 
-def cmd_record_managed(args: argparse.Namespace) -> None:
+def cmd_record_managed(args: Arguments) -> None:
     state_dir: str = args.state_dir
     image_ids: list[str] = args.image_ids
 
     path = os.path.join(state_dir, "managed-images.json")
+    managed: ManagedImages
     try:
-        managed = _read_json(path)
+        managed = {"image_ids": _strings(_read_json(path)["image_ids"])}
     except (FileNotFoundError, json.JSONDecodeError):
         managed = {"image_ids": []}
 
@@ -353,7 +407,7 @@ def _stopped_containers_for_project() -> list[str]:
         return []
 
 
-def cmd_cleanup_plan(args: argparse.Namespace) -> None:
+def cmd_cleanup_plan(args: Arguments) -> None:
     state_dir: str = args.state_dir
     releases_dir: str = args.releases_dir
 
@@ -362,15 +416,13 @@ def cmd_cleanup_plan(args: argparse.Namespace) -> None:
 
     path = os.path.join(state_dir, "managed-images.json")
     try:
-        managed_data = _read_json(path)
-        managed_ids = set(managed_data.get("image_ids", []))
+        managed_ids = set(_strings(_read_json(path)["image_ids"]))
     except (FileNotFoundError, json.JSONDecodeError):
         managed_ids = set()
 
     path = os.path.join(state_dir, "active-images.json")
     try:
-        active_data = _read_json(path)
-        active_ids = set(active_data.get("images", {}).values())
+        active_ids = {_string(value) for value in _record(_read_json(path)["images"]).values()}
     except (FileNotFoundError, json.JSONDecodeError):
         active_ids = set()
 
@@ -392,7 +444,7 @@ def cmd_cleanup_plan(args: argparse.Namespace) -> None:
 
     stale_releases = inactive_release_names(all_releases, active_release)
 
-    plan = {
+    plan: CleanupPlan = {
         "active_container_ids": sorted(active_containers),
         "stopped_container_ids": _stopped_containers_for_project(),
         "stale_image_ids": sorted(stale_image_ids),
@@ -410,13 +462,21 @@ def cmd_cleanup_plan(args: argparse.Namespace) -> None:
     print(f"  releases to remove: {len(stale_releases)}", file=sys.stderr)
 
 
-def cmd_cleanup(args: argparse.Namespace) -> None:
+def cmd_cleanup(args: Arguments) -> None:
     state_dir: str = args.state_dir
     releases_dir: str = args.releases_dir
 
     plan_path = os.path.join(state_dir, "cleanup-plan.json")
     try:
-        plan = _read_json(plan_path)
+        data = _read_json(plan_path)
+        plan: CleanupPlan = {
+            "active_container_ids": _strings(data["active_container_ids"]),
+            "stopped_container_ids": _strings(data["stopped_container_ids"]),
+            "stale_image_ids": _strings(data["stale_image_ids"]),
+            "builder_name": _string(data["builder_name"]),
+            "stale_release_dirs": _strings(data["stale_release_dirs"]),
+            "active_release": _string(data["active_release"]),
+        }
     except FileNotFoundError as error:
         raise SystemExit("cleanup-plan.json not found; run cleanup-plan first") from error
 
@@ -439,32 +499,57 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
         if current_release != planned_active_release:
             raise SystemExit("active release changed since planning; aborting cleanup")
 
+    failed_codes: list[int] = []
     for cid in plan.get("stopped_container_ids", []):
         _recheck()
         print(f"Removing container {cid}...", file=sys.stderr)
-        subprocess.run(["docker", "rm", cid], capture_output=True, check=False)
+        result = subprocess.run(["docker", "rm", cid], capture_output=True, check=False)
+        if result.returncode != 0:
+            print(f"Failed to remove container {cid} (exit {result.returncode})", file=sys.stderr)
+            failed_codes.append(result.returncode)
 
     for img_id in plan.get("stale_image_ids", []):
         _recheck()
         print(f"Removing image {img_id}...", file=sys.stderr)
-        subprocess.run(["docker", "rmi", img_id], capture_output=True, check=False)
+        result = subprocess.run(["docker", "rmi", img_id], capture_output=True, check=False)
+        if result.returncode != 0:
+            print(f"Failed to remove image {img_id} (exit {result.returncode})", file=sys.stderr)
+            failed_codes.append(result.returncode)
 
     builder = plan.get("builder_name", BUILDER_NAME)
     _recheck()
     print(f"Pruning builder {builder}...", file=sys.stderr)
-    subprocess.run(
+    result = subprocess.run(
         ["docker", "builder", "prune", "--force", "--builder", builder],
         capture_output=True,
         check=False,
     )
+    if result.returncode != 0:
+        print(f"Failed to prune builder {builder} (exit {result.returncode})", file=sys.stderr)
+        failed_codes.append(result.returncode)
 
     for release_name in plan.get("stale_release_dirs", []):
         _recheck()
         release_path = releases_path / release_name
+        if (
+            not release_name
+            or release_name in {".", "..", planned_active_release}
+            or release_path.is_symlink()
+            or release_path.resolve().parent != releases_path.resolve()
+        ):
+            raise SystemExit("Invalid release directory in cleanup plan")
         if release_path.is_dir():
             print(f"Removing release directory {release_name}...", file=sys.stderr)
-            subprocess.run(["rm", "-rf", str(release_path)], check=False)
+            result = subprocess.run(["rm", "-rf", str(release_path)], check=False)
+            if result.returncode != 0:
+                print(
+                    f"Failed to remove release directory {release_name} (exit {result.returncode})",
+                    file=sys.stderr,
+                )
+                failed_codes.append(result.returncode)
 
+    if failed_codes:
+        raise SystemExit(failed_codes[0])
     print("Cleanup complete", file=sys.stderr)
 
 
@@ -496,7 +581,7 @@ def main() -> None:
     p_cleanup.add_argument("--state-dir", default="state")
     p_cleanup.add_argument("--releases-dir", required=True)
 
-    ns = parser.parse_args()
+    ns = parser.parse_args(namespace=Arguments())
 
     match ns.command:
         case "resolve-lock":

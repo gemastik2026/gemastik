@@ -29,6 +29,12 @@ def ndjson(event: BaseModel) -> str:
     return event.model_dump_json(by_alias=True) + "\n"
 
 
+def _json_field(value: object, key: str) -> object:
+    if not isinstance(value, dict):
+        return None
+    return value.get(key)
+
+
 def normalize_references(raw: object) -> list[Reference]:
     if not isinstance(raw, list):
         return []
@@ -54,7 +60,10 @@ DOCUMENT_KEY_FILE = re.compile(r"^(?P<key>[a-f0-9]{64})(?:$|[.\[])")
 def document_key_from_path(raw: object) -> str | None:
     name = Path(str(raw or "")).name
     match = DOCUMENT_KEY_FILE.fullmatch(name) or DOCUMENT_KEY_FILE.match(name)
-    return match.group("key") if match else None
+    if match is None:
+        return None
+    key = match.group("key")
+    return key if isinstance(key, str) else None
 
 
 class RetrieveService:
@@ -90,7 +99,7 @@ class RetrieveService:
             raise DependencyFailure("DEPENDENCY_UNAVAILABLE")
         if len(raw_chunks) < 2:
             try:
-                naive = await rag.aquery_data(
+                naive: object = await rag.aquery_data(
                     request.query,
                     QueryParam(
                         mode="naive",
@@ -101,8 +110,8 @@ class RetrieveService:
                         top_k=max(10, request.limit),
                     ),
                 )
-                naive_data = naive.get("data") if isinstance(naive, dict) else None
-                naive_chunks = naive_data.get("chunks") if isinstance(naive_data, dict) else None
+                naive_data = _json_field(naive, "data")
+                naive_chunks = _json_field(naive_data, "chunks")
                 if isinstance(naive_chunks, list):
                     raw_chunks = list(raw_chunks) + naive_chunks
             except Exception as error:

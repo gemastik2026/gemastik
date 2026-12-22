@@ -8,8 +8,8 @@ import pytest
 from pypdf import PdfWriter
 
 from app.admission import AdmissionController
-from app.contracts import ParseJobMetadata
-from app.parse_jobs import ParseJobService, canonical_markdown, markdown_statistics
+from app.contracts import DocumentMediaType, ParseJobMetadata, ParseProfile
+from app.parse_jobs import MinerUClient, ParseJobService, canonical_markdown, markdown_statistics
 
 KEY = "f" * 64
 BODY = b"Beberapa paragraph panjang tentang kebijakan privasi dan perlindungan data pribadi sesuai dengan peraturan yang berlaku."
@@ -21,8 +21,8 @@ def parse_metadata(
     checksum: str = CHECKSUM,
     *,
     filename: str = "policy.txt",
-    media_type: str = "text/plain",
-    parse_profile: str = "knowledge",
+    media_type: DocumentMediaType = "text/plain",
+    parse_profile: ParseProfile = "knowledge",
 ) -> ParseJobMetadata:
     return ParseJobMetadata(
         parseJobKey=KEY,
@@ -33,7 +33,7 @@ def parse_metadata(
     )
 
 
-def fake_mineru(markdown_text: str) -> object:
+def fake_mineru(markdown_text: str) -> MinerUClient:
     class FakeMinerU:
         async def download_into(
             self,
@@ -264,13 +264,13 @@ async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
 
-    def full_mineru() -> object:
+    def full_mineru() -> MinerUClient:
         calls.append("knowledge")
         return fake_mineru(
             "# Full parser\n\nThis is the knowledge pipeline output with enough text."
         )
 
-    def fast_mineru() -> object:
+    def fast_mineru() -> MinerUClient:
         calls.append("chat-fast")
         return fake_mineru("# Fast parser\n\nThis is the chat pipeline output with enough text.")
 
@@ -315,7 +315,7 @@ async def test_knowledge_image_appends_visual_description_to_ocr_markdown(
     image_checksum = hashlib.sha256(image_body).hexdigest()
     calls: list[str] = []
 
-    def ocr_mineru() -> object:
+    def ocr_mineru() -> MinerUClient:
         calls.append("ocr")
         return fake_mineru("# OCR\n\nTeks yang terbaca dari gambar.")
 

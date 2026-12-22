@@ -83,10 +83,16 @@ function main() {
     if (args[index] === "--needs") needsFile = args[++index];
     else if (args[index] === "--selection") selectionFile = args[++index];
     else if (args[index] === "--results") resultsFile = args[++index];
+    else if (args[index] === "--require-security") continue;
     else throw new Error(`Argumen tidak dikenal: ${args[index]}`);
   }
   const selection = readJson(process.env.CI_SELECTION, selectionFile, null);
   const needs = readJson(process.env.NEEDS_JSON, needsFile, null);
+  if (args.includes("--require-security")) {
+    if (needs?.security?.result !== "success")
+      throw new Error("Pemeriksaan keamanan PR belum lolos");
+    delete needs.security;
+  }
   const jobResults = readJson(process.env.JOB_RESULTS_JSON, resultsFile, null);
   const result = verifyRequiredJobs({
     selection: selection ?? readJson(process.env.SELECTION_JSON, null, null),

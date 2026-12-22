@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal, TypedDict
 
 CONTAINER_LABEL = "com.docker.compose.project=faishal-gemastik-ai-plane"
 IMAGE_LABEL = "com.gemastik.project=ai-plane"
@@ -19,17 +20,57 @@ class CleanupRefused(RuntimeError):
     pass
 
 
-def _run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess:
-    return subprocess.run(args, capture_output=True, text=True, **kwargs)
+class ContainerRecord(TypedDict):
+    id: str
+    image: str
+    status: str
+
+
+class ImageRecord(TypedDict):
+    id: str
+    repository: str
+    tag: str
+    size: str
+
+
+class DirectoryRecord(TypedDict):
+    path: str
+    size: int
+
+
+class InventoryBase(TypedDict):
+    containers: list[ContainerRecord]
+    images: list[ImageRecord]
+    directories: list[DirectoryRecord]
+    total_bytes: int
+    active_release: str
+
+
+class InventoryReport(InventoryBase):
+    inventory_sha256: str
+
+
+class RemovedPath(TypedDict):
+    path: str
+    action: Literal["deleted"]
+
+
+class RemovedImage(TypedDict):
+    id: str
+    action: Literal["container_removed", "image_removed"]
+
+
+def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, capture_output=True, text=True, check=True)
 
 
 def _sha256(obj: object) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 
-def inventory(root: Path, active_sha: str) -> dict:
+def inventory(root: Path, active_sha: str) -> InventoryReport:
     root = root.resolve()
-    report: dict = {
+    report: InventoryBase = {
         "containers": [],
         "images": [],
         "directories": [],
@@ -114,18 +155,26 @@ def inventory(root: Path, active_sha: str) -> dict:
                     }
                 )
 
-    report["inventory_sha256"] = _sha256(report)
-    return report
+    return {
+        "containers": report["containers"],
+        "images": report["images"],
+        "directories": report["directories"],
+        "total_bytes": report["total_bytes"],
+        "active_release": report["active_release"],
+        "inventory_sha256": _sha256(report),
+    }
 
 
-def apply_inventory(inventory_path: Path, confirm_digest: str) -> list[dict]:
+def apply_inventory(inventory_path: Path, confirm_digest: str) -> list[RemovedPath | RemovedImage]:
     report = json.loads(inventory_path.read_text())
+    if not isinstance(report, dict):
+        raise CleanupRefused("invalid inventory")
     current_digest = _sha256(report)
     if current_digest != confirm_digest:
         raise CleanupRefused(
             f"confirmation digest mismatch: {current_digest[:16]}... != {confirm_digest[:16]}..."
         )
-    removed: list[dict] = []
+    removed: list[RemovedPath | RemovedImage] = []
     for entry in report.get("directories", []):
         p = Path(entry["path"])
         if p.is_dir():
@@ -154,14 +203,18 @@ def main() -> int:
 
     args = parser.parse_args()
 
-    if args.command == "inventory":
-        report = inventory(args.root, args.active_sha)
-        json.dump(report, sys.stdout, indent=2)
-        print()
-    elif args.command == "apply":
-        result = apply_inventory(args.inventory, args.confirm_sha256)
-        json.dump(result, sys.stdout, indent=2)
-        print()
+    try:
+        if args.command == "inventory":
+            report = inventory(args.root, args.active_sha)
+            json.dump(report, sys.stdout, indent=2)
+            print()
+        elif args.command == "apply":
+            result = apply_inventory(args.inventory, args.confirm_sha256)
+            json.dump(result, sys.stdout, indent=2)
+            print()
+    except subprocess.CalledProcessError as error:
+        print(f"cleanup command failed with exit code {error.returncode}", file=sys.stderr)
+        return error.returncode
 
     return 0
 

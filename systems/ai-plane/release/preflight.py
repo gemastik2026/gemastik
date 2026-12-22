@@ -12,16 +12,32 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Literal, TypedDict
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 log = logging.getLogger("preflight")
 
 
-def fail(code: str, message: str) -> dict:
+class CheckRecord(TypedDict):
+    status: Literal["FAIL", "PASS"]
+    code: str
+    message: str
+
+
+class PreflightReportBase(TypedDict):
+    timestamp: float
+    checks: list[CheckRecord]
+
+
+class PreflightReport(PreflightReportBase):
+    all_passed: bool
+
+
+def fail(code: str, message: str) -> CheckRecord:
     return {"status": "FAIL", "code": code, "message": message}
 
 
-def pass_check(code: str, message: str) -> dict:
+def pass_check(code: str, message: str) -> CheckRecord:
     return {"status": "PASS", "code": code, "message": message}
 
 
@@ -31,7 +47,9 @@ def evaluate_headroom(free_bytes: int, required_bytes: int) -> str | None:
     return None
 
 
-def check_disk_headroom(ai_plane_home: Path, slot: str, build_allowance: int = 5 * 1024**3) -> dict:
+def check_disk_headroom(
+    ai_plane_home: Path, slot: str, build_allowance: int = 5 * 1024**3
+) -> CheckRecord:
     try:
         usage = shutil.disk_usage(str(ai_plane_home))
     except OSError as e:
@@ -53,7 +71,7 @@ def check_disk_headroom(ai_plane_home: Path, slot: str, build_allowance: int = 5
     return pass_check("DISK_HEADROOM", f"{free} free, need {required}")
 
 
-def check_ollama(ollama_url: str = "http://127.0.0.1:11434") -> dict:
+def check_ollama(ollama_url: str = "http://127.0.0.1:11434") -> CheckRecord:
     url = f"{ollama_url}/api/tags"
     try:
         req = urllib.request.Request(url, method="GET")
@@ -70,7 +88,7 @@ def check_ollama(ollama_url: str = "http://127.0.0.1:11434") -> dict:
     )
 
 
-def check_gpu_vram(device_id: int = 1) -> dict:
+def check_gpu_vram(device_id: int = 1) -> CheckRecord:
     try:
         import pynvml
 
@@ -85,12 +103,12 @@ def check_gpu_vram(device_id: int = 1) -> dict:
             f"GPU {device_id}: {free_gb:.1f}GiB free / {total_gb:.1f}GiB total ({pct:.0f}% used)",
         )
     except ImportError:
-        return pass_check("GPU_VRAM_WARN", "nvidia-ml-py not available, VRAM check skipped")
+        return fail("GPU_VRAM_WARN", "nvidia-ml-py not available, VRAM check skipped")
     except Exception as e:
-        return pass_check("GPU_VRAM_WARN", f"VRAM check non-fatal: {e}")
+        return fail("GPU_VRAM_ERROR", f"VRAM check failed: {e}")
 
 
-def check_http_health(url: str, label: str, timeout: int = 10) -> dict:
+def check_http_health(url: str, label: str, timeout: int = 10) -> CheckRecord:
     try:
         req = urllib.request.Request(url, method="GET")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -100,7 +118,7 @@ def check_http_health(url: str, label: str, timeout: int = 10) -> dict:
         return fail(f"{label}_UNHEALTHY", str(e))
 
 
-def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> dict:
+def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> CheckRecord:
     payload = json.dumps(
         {
             "model": "BAAI/bge-reranker-v2-m3",
@@ -130,7 +148,7 @@ def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> dict:
     return pass_check("RERANK", f"correct order: [{r0}, {r1}]")
 
 
-def check_compose_ports(compose_file: Path) -> dict:
+def check_compose_ports(compose_file: Path) -> CheckRecord:
     text = compose_file.read_text()
     published = re.findall(r'ports:\s*\["([^"]+)"\]', text)
     for entry in published:
@@ -144,7 +162,7 @@ def check_compose_ports(compose_file: Path) -> dict:
     return pass_check("COMPOSE_PORTS", f"{len(actual)} host ports restricted to 127.0.0.1")
 
 
-def check_model_store(ai_plane_home: Path) -> dict:
+def check_model_store(ai_plane_home: Path) -> CheckRecord:
     models_dir = ai_plane_home / "data" / "models"
     required = ["mineru-pipeline", "bge-reranker-v2-m3"]
     missing = []
@@ -157,7 +175,7 @@ def check_model_store(ai_plane_home: Path) -> dict:
     return pass_check("MODEL_STORE", f"all {len(required)} model directories present")
 
 
-def check_no_ollama_mutation(report: dict) -> dict:
+def check_no_ollama_mutation(report: PreflightReportBase) -> CheckRecord:
     serialized = json.dumps(report)
     forbidden = ["ollama pull", "ollama rm", "systemctl", "/api/pull", "/api/delete"]
     for pattern in forbidden:
@@ -172,7 +190,7 @@ def build_report(
     compose_file: Path,
     ollama_url: str = "http://127.0.0.1:11434",
     rerank_url: str = "http://127.0.0.1:8001/v1/rerank",
-) -> dict:
+) -> PreflightReport:
     checks = [
         check_disk_headroom(ai_plane_home, slot),
         check_ollama(ollama_url),
@@ -182,11 +200,15 @@ def build_report(
         check_compose_ports(compose_file),
         check_model_store(ai_plane_home),
     ]
-    report = {"timestamp": time.time(), "checks": checks}
+    report: PreflightReportBase = {"timestamp": time.time(), "checks": checks}
     mutation_check = check_no_ollama_mutation(report)
     report["checks"].append(mutation_check)
-    report["all_passed"] = all(c["status"] == "PASS" for c in report["checks"])
-    return report
+    all_passed = all(c["status"] == "PASS" for c in report["checks"])
+    return {
+        "timestamp": report["timestamp"],
+        "checks": report["checks"],
+        "all_passed": all_passed,
+    }
 
 
 def main() -> int:

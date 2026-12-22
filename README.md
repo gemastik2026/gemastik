@@ -113,9 +113,10 @@ Untuk pengujian di host, siapkan Python 3.13 dan compiler C++ untuk modul native
 Pasang dependensi dari lockfile, lalu bangun MCP Apps.
 
 ```sh
-npm ci --legacy-peer-deps --include=optional
+node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional
 npm run build --workspace @gemastik/mcp-apps
-python -m pip install -r scripts/requirements-quality.in
+node scripts/ci/strict.mjs python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
+python -m pip check
 ```
 
 | Tujuan                                  | Perintah                                                                |
@@ -124,8 +125,27 @@ python -m pip install -r scripts/requirements-quality.in
 | Uji alur MCP sampai ke API dan database | `npm run test:ppid-cross-plane` dan `npm run test:instansi-cross-plane` |
 | Jalankan pemeriksaan lengkap repositori | `npm run verify`                                                        |
 
-Gunakan database dan indeks terisolasi untuk pengujian. Pusatkan dokumentasi
-di README ini dan periksa tautan serta nama skrip dengan `npm run verify:docs`.
+Gunakan database dan indeks terisolasi untuk pengujian. CI memeriksa semua berkas
+Python yang terdaftar di Git serta berkas baru yang belum diabaikan. Jalankan
+`npm run lint:python`, `npm run format:check:python`, dan `npm run typecheck:python`.
+Ruff dan ty memeriksa kode aplikasi, skrip rilis, alat CI, dan tes. Komentar,
+docstring, penonaktifan pemeriksaan, dan tes yang dilewati ditolak.
+`npm run ci:ai-plane` memerlukan Linux, Docker, Bats, dan libmagic.
+
+`npm run verify:dependencies` memeriksa deklarasi dan integritas lockfile.
+`npm run knip` dan `npm run knip:strict` memeriksa penggunaan dependensi npm.
+`npm run audit:dependencies` menjalankan audit npm dan pip-audit untuk setiap
+lockfile Python. Temuan kerentanan atau kegagalan audit memblokir PR dan validasi
+main. Untuk memperbarui lockfile Python dari deklarasi yang dipin, jalankan
+`python scripts/regenerate-ai-locks.py` lalu `npm run verify:ai-locks`.
+
+Jalur cepat juga menjalankan pemeriksaan tipe Python untuk perubahan Python. Jalankan `npm run test:ci-python` untuk memastikan Ruff dan ty menolak kode tanpa anotasi, nilai dinamis yang tidak divalidasi, tipe generik tanpa parameter, dan coroutine yang tidak ditunggu. Pytest hanya memuat plugin eksternal yang dipilih secara eksplisit dan menolak konfigurasi atau penanda yang tidak dikenal.
+
+CI menolak peringatan npm, Node.js, pip, dan Python meskipun proses keluar dengan kode nol. Pytest memperlakukan semua kategori peringatan sebagai galat. Konflik peer dependency dan versi engine npm juga memblokir instalasi.
+
+Markdown hanya diizinkan di `README.md` dan `AGENTS.md` pada akar repositori
+serta di `plans/` dan `evidence/`. Kedua folder lokal diabaikan Git dan Docker.
+Periksa tautan serta nama skrip dengan `npm run verify:docs`.
 Gunakan Conventional Commits dalam bahasa Indonesia untuk commit dan PR.
 
 ## Produksi

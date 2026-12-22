@@ -5,20 +5,19 @@ import hmac
 import json
 import os
 import re
-import sys
 import time
 import urllib.parse
 import uuid
 from collections import Counter
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 import httpx
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
 from app.config import Settings
-
-sys.argv = ["lightrag", "--key", "test-key"]
 
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 GOLDEN_PATH = FIXTURES_DIR / "lightrag-golden-evaluation.jsonl"
@@ -40,19 +39,84 @@ EXPECTED_CATEGORIES = set(EXPECTED_DISTRIBUTION.keys())
 EXPECTED_TOTAL = sum(EXPECTED_DISTRIBUTION.values())
 
 
-def load_golden_cases() -> list[dict[str, object]]:
+class GoldenCase(TypedDict):
+    id: str
+    category: str
+    workspaceFixture: str
+    query: str
+    requiredFacts: NotRequired[list[str]]
+    requiredDocumentKeys: NotRequired[list[str]]
+    forbiddenFacts: NotRequired[list[str]]
+
+
+class DocumentUploadMetadata(TypedDict):
+    documentKey: str
+    filename: str
+    mediaType: str
+    contentChecksum: str
+    pipelineHash: str
+
+
+class FailurePayload(TypedDict):
+    code: str
+    retryable: bool
+
+
+class DerivativeInfoPayload(TypedDict):
+    mediaType: str
+    contentChecksum: str
+    byteSize: int
+
+
+class DocumentMutation(TypedDict):
+    apiVersion: str
+    documentKey: str
+    status: str
+    replayed: bool
+
+
+class DocumentStatus(TypedDict):
+    apiVersion: str
+    documentKey: str
+    status: str
+    contentChecksum: str
+    pipelineHash: str
+    failure: FailurePayload | None
+    derivative: NotRequired[DerivativeInfoPayload | None]
+
+
+class ReferencePayload(TypedDict):
+    documentKey: str
+    referenceId: str
+
+
+class StreamEvent(TypedDict):
+    type: str
+    references: NotRequired[list[ReferencePayload]]
+    delta: NotRequired[str]
+    finishReason: NotRequired[str]
+
+
+class ErrorPayload(TypedDict, total=False):
+    code: str
+    retryable: bool
+    correlationId: str
+
+
+def load_golden_cases() -> list[GoldenCase]:
     records = []
     seen_ids = set()
-    category_counts: Counter = Counter()
+    category_counts: Counter[str] = Counter()
+    adapter = TypeAdapter(GoldenCase)
     for line in GOLDEN_PATH.read_text(encoding="utf-8").strip().splitlines():
         if not line.strip():
             continue
-        record = json.loads(line)
-        rid = record.get("id")
+        record = adapter.validate_json(line, strict=True)
+        rid = record["id"]
         if rid in seen_ids:
             raise ValueError(f"Duplicate golden case id: {rid}")
         seen_ids.add(rid)
-        cat = record.get("category")
+        cat = record["category"]
         if cat not in EXPECTED_CATEGORIES:
             raise ValueError(f"Unknown category {cat!r} in {rid}")
         category_counts[cat] += 1
@@ -91,13 +155,18 @@ def resolve_test_endpoint() -> str:
     configured = os.getenv("AI_PLANE_TEST_ADAPTER_URL") or os.getenv("AI_PLANE_TEST_URL")
     raw = configured or DEFAULT_TEST_ENDPOINT
     parsed = urllib.parse.urlsplit(raw)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    if parsed.scheme not in {"http", "https"} or parsed.hostname is None or parsed.hostname == "":
         raise RuntimeError(f"Invalid isolated test endpoint: {raw!r}")
     if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
         raise RuntimeError("Isolated test endpoint must use a loopback host")
     if parsed.port in PRODUCTION_PORTS:
         raise RuntimeError("Refusing to use the production AI Plane adapter port")
-    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
         raise RuntimeError("Isolated test endpoint must not include credentials or query data")
     if parsed.path not in {"", "/"}:
         raise RuntimeError("Isolated test endpoint must not include a path prefix")
@@ -120,7 +189,7 @@ if os.getenv("AI_PLANE_INTEGRATION") == "1":
             f"got {actual}. Re-run with current hash or update conftest."
         )
 
-FIXTURE_DOCUMENTS: dict[str, list[dict]] = {
+FIXTURE_DOCUMENTS: dict[str, list[Mapping[str, str]]] = {
     "institution-a-agent-a": [
         {
             "documentKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -190,6 +259,50 @@ class AdapterError(RuntimeError):
         self.status_code = status_code
         self.retryable = retryable
         self.correlation_id = correlation_id
+
+
+DOCUMENT_MUTATION_ADAPTER = TypeAdapter(DocumentMutation)
+DOCUMENT_STATUS_ADAPTER = TypeAdapter(DocumentStatus)
+
+
+def parse_document_mutation(response: httpx.Response) -> DocumentMutation:
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise AdapterError("INVALID_RESPONSE", response.status_code)
+    try:
+        return DOCUMENT_MUTATION_ADAPTER.validate_python(payload)
+    except ValidationError as exc:
+        raise AdapterError("INVALID_RESPONSE", response.status_code) from exc
+
+
+def parse_document_status(response: httpx.Response) -> DocumentStatus:
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise AdapterError("INVALID_RESPONSE", response.status_code)
+    try:
+        return DOCUMENT_STATUS_ADAPTER.validate_python(payload)
+    except ValidationError as exc:
+        raise AdapterError("INVALID_RESPONSE", response.status_code) from exc
+
+
+def parse_error_payload(response: httpx.Response) -> ErrorPayload:
+    try:
+        raw = response.json()
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    payload: ErrorPayload = {}
+    code = raw.get("code")
+    if isinstance(code, str) and code:
+        payload["code"] = code
+    retryable = raw.get("retryable")
+    if retryable is not None:
+        payload["retryable"] = bool(retryable)
+    correlation = raw.get("correlationId")
+    if correlation:
+        payload["correlationId"] = str(correlation)
+    return payload
 
 
 def signed_adapter_headers(
@@ -274,7 +387,9 @@ class LiveAdapter:
     async def create_workspace(self, workspace: str) -> None:
         self.workspaces[workspace] = self.workspace_key(workspace)
 
-    def resolve_document(self, doc: dict) -> tuple[dict, bytes]:
+    def resolve_document(
+        self, doc: Mapping[str, str | bytes]
+    ) -> tuple[DocumentUploadMetadata, bytes]:
         key = str(doc["documentKey"])
         if "content" in doc:
             raw = doc["content"]
@@ -293,7 +408,7 @@ class LiveAdapter:
         if provided_checksum is not None and provided_checksum != checksum:
             raise ValueError(f"Content checksum mismatch for {filename}")
         pipeline_hash = str(doc.get("pipelineHash") or self.settings.pipeline_hash)
-        metadata = {
+        metadata: DocumentUploadMetadata = {
             "documentKey": key,
             "filename": filename,
             "mediaType": media_type,
@@ -303,16 +418,15 @@ class LiveAdapter:
         return metadata, body
 
     @staticmethod
-    def error_from_payload(status_code: int, payload: object) -> AdapterError:
-        data = payload if isinstance(payload, dict) else {}
-        raw_code = data.get("code")
+    def error_from_payload(status_code: int, payload: ErrorPayload) -> AdapterError:
+        raw_code = payload.get("code")
         code = raw_code if isinstance(raw_code, str) and raw_code else f"HTTP_{status_code}"
-        correlation = data.get("correlationId")
+        correlation = payload.get("correlationId")
         return AdapterError(
             code,
             status_code,
-            retryable=bool(data.get("retryable", False)),
-            correlation_id=str(correlation) if correlation else "",
+            retryable=bool(payload.get("retryable", False)),
+            correlation_id=correlation if correlation is not None else "",
         )
 
     async def request(
@@ -329,7 +443,7 @@ class LiveAdapter:
         timestamp: str | None = None,
         signed_workspace_key: str | None = None,
         forge_signature: bool = False,
-        timeout: float | None = None,
+        request_timeout: float | None = None,
     ) -> httpx.Response:
         headers = signed_adapter_headers(
             method=method,
@@ -344,11 +458,11 @@ class LiveAdapter:
             timestamp=timestamp,
             signed_workspace_key=signed_workspace_key,
         )
-        if content_type:
+        if content_type is not None and content_type != "":
             headers["content-type"] = content_type
         if forge_signature:
             headers["x-gemastik-signature"] = f"v1={'0' * 64}"
-        timeout_seconds = timeout or float(self.settings.query_timeout_seconds + 30)
+        timeout_seconds = request_timeout or float(self.settings.query_timeout_seconds + 30)
         client_timeout = httpx.Timeout(timeout_seconds, connect=5.0)
         async with httpx.AsyncClient(timeout=client_timeout, trust_env=False) as client:
             response = await client.request(
@@ -358,20 +472,16 @@ class LiveAdapter:
                 content=body if body else None,
             )
         if response.status_code >= 400:
-            try:
-                payload = response.json()
-            except ValueError:
-                payload = {}
-            raise self.error_from_payload(response.status_code, payload)
+            raise self.error_from_payload(response.status_code, parse_error_payload(response))
         return response
 
     async def ingest_document(
         self,
         workspace: str,
-        doc: dict,
+        doc: Mapping[str, str | bytes],
         *,
         idempotency_key: str | None = None,
-    ) -> dict:
+    ) -> DocumentMutation:
         metadata, body = self.resolve_document(doc)
         key = metadata["documentKey"]
         workspace_key = self.workspace_key(workspace)
@@ -403,28 +513,23 @@ class LiveAdapter:
             content_type=f"multipart/form-data; boundary={boundary}",
             idempotency_key=idempotency_key or str(uuid.uuid4()),
         )
-        result = response.json()
-        if not isinstance(result, dict):
-            raise AdapterError("INVALID_RESPONSE", response.status_code)
+        result = parse_document_mutation(response)
         self.workspaces[workspace] = workspace_key
         self.uploaded.setdefault(workspace, set()).add(key)
         return result
 
-    async def get_document(self, workspace: str, document_key: str) -> dict:
+    async def get_document(self, workspace: str, document_key: str) -> DocumentStatus:
         workspace_key = self.workspace_key(workspace)
         path = f"/v1/workspaces/{workspace_key}/documents/{document_key}"
-        response = await self.request("GET", path, workspace_key, timeout=30.0)
-        result = response.json()
-        if not isinstance(result, dict):
-            raise AdapterError("INVALID_RESPONSE", response.status_code)
-        return result
+        response = await self.request("GET", path, workspace_key, request_timeout=30.0)
+        return parse_document_status(response)
 
     async def wait_processed(
         self,
         workspace: str,
-        doc: dict,
+        doc: Mapping[str, str | bytes],
         settings: Settings | None = None,
-    ) -> dict:
+    ) -> DocumentStatus:
         active_settings = settings or self.settings
         key = str(doc["documentKey"])
         deadline = time.monotonic() + active_settings.parse_timeout_seconds
@@ -450,7 +555,9 @@ class LiveAdapter:
             await asyncio.sleep(min(delay, remaining))
             delay = min(delay * 2, 5.0)
 
-    async def delete_document(self, workspace: str, doc: dict) -> dict:
+    async def delete_document(
+        self, workspace: str, doc: Mapping[str, str | bytes]
+    ) -> DocumentMutation:
         key = str(doc["documentKey"])
         workspace_key = self.workspace_key(workspace)
         path = f"/v1/workspaces/{workspace_key}/documents/{key}"
@@ -460,11 +567,9 @@ class LiveAdapter:
             workspace_key,
             body=b"",
             idempotency_key=str(uuid.uuid4()),
-            timeout=90.0,
+            request_timeout=90.0,
         )
-        result = response.json()
-        if not isinstance(result, dict):
-            raise AdapterError("INVALID_RESPONSE", response.status_code)
+        result = parse_document_mutation(response)
         if result.get("status") == "deleted":
             self.uploaded.get(workspace, set()).discard(key)
             return result
@@ -490,16 +595,18 @@ class LiveAdapter:
         correlation_id: str | None = None,
         signed_workspace: str | None = None,
         forge_signature: bool = False,
-        extra_payload: dict | None = None,
-    ) -> list[dict]:
+        extra_payload: Mapping[str, str | Sequence[Mapping[str, str]]] | None = None,
+    ) -> list[StreamEvent]:
         workspace_key = self.workspace_key(workspace)
-        payload: dict[str, object] = {"query": query_text}
-        if extra_payload:
+        payload: dict[str, str | Sequence[Mapping[str, str]]] = {"query": query_text}
+        if extra_payload is not None:
             payload.update(extra_payload)
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         path = f"/v1/workspaces/{workspace_key}/query/stream"
         header_workspace = (
-            self.workspace_key(signed_workspace) if signed_workspace else workspace_key
+            self.workspace_key(signed_workspace)
+            if signed_workspace is not None and signed_workspace != ""
+            else workspace_key
         )
         headers = signed_adapter_headers(
             method="POST",
@@ -517,7 +624,7 @@ class LiveAdapter:
         headers["content-type"] = "application/json"
         timeout_seconds = float(self.settings.query_timeout_seconds + 30)
         client_timeout = httpx.Timeout(timeout_seconds, connect=5.0)
-        events: list[dict] = []
+        events: list[StreamEvent] = []
         async with httpx.AsyncClient(timeout=client_timeout, trust_env=False) as client:
             async with client.stream(
                 "POST",
@@ -528,11 +635,9 @@ class LiveAdapter:
                 correlation = response.headers.get("x-correlation-id", "")
                 if response.status_code >= 400:
                     await response.aread()
-                    try:
-                        error_payload = response.json()
-                    except ValueError:
-                        error_payload = {}
-                    raise self.error_from_payload(response.status_code, error_payload)
+                    raise self.error_from_payload(
+                        response.status_code, parse_error_payload(response)
+                    )
                 content_type = response.headers.get("content-type", "").split(";", 1)[0].strip()
                 if content_type.lower() != "application/x-ndjson":
                     raise AdapterError(
@@ -543,27 +648,7 @@ class LiveAdapter:
                 async for line in response.aiter_lines():
                     if not line:
                         continue
-                    try:
-                        event = json.loads(line)
-                    except json.JSONDecodeError as exc:
-                        raise AdapterError(
-                            "INVALID_STREAM_EVENT",
-                            response.status_code,
-                            correlation_id=correlation,
-                        ) from exc
-                    if not isinstance(event, dict):
-                        raise AdapterError(
-                            "INVALID_STREAM_EVENT",
-                            response.status_code,
-                            correlation_id=correlation,
-                        )
-                    if event.get("type") == "error":
-                        raise AdapterError(
-                            str(event.get("code") or "INTERNAL_ERROR"),
-                            response.status_code,
-                            retryable=bool(event.get("retryable", False)),
-                            correlation_id=correlation,
-                        )
+                    event = self.parse_event(line, response.status_code, correlation)
                     self.validate_event(event, correlation)
                     events.append(event)
         if not events:
@@ -571,7 +656,57 @@ class LiveAdapter:
         return events
 
     @staticmethod
-    def validate_event(event: dict, correlation: str) -> None:
+    def parse_event(line: str, status_code: int, correlation: str) -> StreamEvent:
+        try:
+            raw = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise AdapterError(
+                "INVALID_STREAM_EVENT",
+                status_code,
+                correlation_id=correlation,
+            ) from exc
+        if not isinstance(raw, dict):
+            raise AdapterError(
+                "INVALID_STREAM_EVENT",
+                status_code,
+                correlation_id=correlation,
+            )
+        event_type = raw.get("type")
+        if event_type == "error":
+            raise AdapterError(
+                str(raw.get("code") or "INTERNAL_ERROR"),
+                status_code,
+                retryable=bool(raw.get("retryable", False)),
+                correlation_id=correlation,
+            )
+        if event_type == "references":
+            raw_references = raw.get("references")
+            if not isinstance(raw_references, list):
+                raise AdapterError("INVALID_REFERENCE", 502, correlation_id=correlation)
+            references: list[ReferencePayload] = []
+            for reference in raw_references:
+                if not isinstance(reference, dict):
+                    raise AdapterError("INVALID_REFERENCE", 502, correlation_id=correlation)
+                document_key = reference.get("documentKey")
+                reference_id = reference.get("referenceId")
+                if not isinstance(document_key, str) or not isinstance(reference_id, str):
+                    raise AdapterError("INVALID_REFERENCE", 502, correlation_id=correlation)
+                references.append({"documentKey": document_key, "referenceId": reference_id})
+            return {"type": "references", "references": references}
+        if event_type == "token":
+            delta = raw.get("delta")
+            if not isinstance(delta, str):
+                raise AdapterError("INVALID_STREAM_EVENT", 502, correlation_id=correlation)
+            return {"type": "token", "delta": delta}
+        if event_type == "done":
+            finish_reason = raw.get("finishReason")
+            if not isinstance(finish_reason, str):
+                raise AdapterError("INVALID_STREAM_EVENT", 502, correlation_id=correlation)
+            return {"type": "done", "finishReason": finish_reason}
+        raise AdapterError("INVALID_STREAM_EVENT", 502, correlation_id=correlation)
+
+    @staticmethod
+    def validate_event(event: StreamEvent, correlation: str) -> None:
         event_type = event.get("type")
         if event_type == "references":
             references = event.get("references")
@@ -620,7 +755,9 @@ class LiveAdapter:
 def build_adapter(scope: str | None = None) -> LiveAdapter:
     env = load_test_env()
     settings = build_test_settings()
-    namespace = f"{scope}:{uuid.uuid4().hex}" if scope else uuid.uuid4().hex
+    namespace = (
+        f"{scope}:{uuid.uuid4().hex}" if scope is not None and scope != "" else uuid.uuid4().hex
+    )
     return LiveAdapter(
         endpoint=resolve_test_endpoint(),
         service_token=env["AI_PLANE_SERVICE_TOKEN"],
@@ -632,7 +769,7 @@ def build_adapter(scope: str | None = None) -> LiveAdapter:
 
 
 @pytest.fixture(scope="session")
-def golden_cases() -> list[dict[str, object]]:
+def golden_cases() -> list[GoldenCase]:
     return GOLDEN_CASES
 
 
@@ -642,7 +779,7 @@ def golden_path() -> Path:
 
 
 @pytest.fixture(scope="session")
-def adapter_factory() -> Callable[[str | None], LiveAdapter]:
+def adapter_factory(isolated_ai_plane: None) -> Callable[[str | None], LiveAdapter]:
     def factory(scope: str | None = None) -> LiveAdapter:
         return build_adapter(scope)
 

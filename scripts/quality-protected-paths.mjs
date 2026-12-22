@@ -23,13 +23,15 @@ const QUALITY_TOOL_PACKAGES = [
 const QUALITY_TOOL_SET = new Set(QUALITY_TOOL_PACKAGES);
 const CONTROL_SCRIPT_PATTERNS = [
   /^scripts\/ci\//,
+  /^scripts\/quality-protected-paths\.mjs$/,
+  /^systems\/ai-plane\/patches\//,
   /^scripts\/verify-/,
   /^scripts\/test-(?:quality-policy|strict-lint|comments|ci-[^/]+|platform-database|ppid-cross-plane|instansi-cross-plane)\.mjs$/,
   /^scripts\/verify_comments\.py$/,
   /^scripts\/lint-dockerfiles\.mjs$/,
   /^scripts\/compose-build\.mjs$/,
   /^scripts\/regenerate-ai-locks\.py$/,
-  /^scripts\/requirements-(?:quality\.in|lock-generator\.lock)$/,
+  /^scripts\/requirements-(?:quality\.(?:in|lock)|lock-generator\.lock)$/,
   /^scripts\/lib\/ci-/,
 ];
 const BROAD_CONFIG_PATTERNS = [
@@ -48,7 +50,8 @@ const CI_CONFIG_PATTERNS = [
   /(?:^|\/)\.prettierignore$/,
   /(?:^|\/)\.sqlfluff(?:ignore)?$/,
   /(?:^|\/)\.hadolint\.yaml$/,
-  /(?:^|\/)ruff\.toml$/,
+  /(?:^|\/)(?:\.?ruff|ty|pyproject)\.toml$/,
+  /(?:^|\/)(?:conftest\.py|pytest\.ini|\.pytest\.ini|\.gitignore)$/,
   /(?:^|\/)vitest\.config\.[cm]?[jt]s$/,
   /(?:^|\/)vite\.config\.test\.[cm]?[jt]s$/,
 ];

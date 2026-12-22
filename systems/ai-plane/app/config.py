@@ -2,7 +2,7 @@ import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 from pydantic import AnyHttpUrl, Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,7 +10,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 LIGHTRAG_COMMIT = "9a45b64c2ee25b1d806e90db926a8af37480bb16"
 MODELS_LOCK_PATH = Path(__file__).resolve().parent.parent / "models.lock.json"
 MODELS_LOCK_SHA256 = hashlib.sha256(MODELS_LOCK_PATH.read_bytes()).hexdigest()
-ROLE_PROFILE = {
+
+
+class RoleProfile(TypedDict):
+    model: str
+    thinking: bool
+    num_ctx: int
+    max_output: int
+
+
+ROLE_PROFILE: dict[str, RoleProfile] = {
     "extract": {
         "model": "gemma4:26b",
         "thinking": False,
@@ -39,7 +48,15 @@ ROLE_PROFILE = {
 
 
 def load_models_lock() -> dict[str, object]:
-    return json.loads(MODELS_LOCK_PATH.read_text())
+    value: object = json.loads(MODELS_LOCK_PATH.read_text())
+    if not isinstance(value, dict):
+        raise ValueError("models lock must be a JSON object")
+    result: dict[str, object] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise ValueError("models lock keys must be strings")
+        result[key] = item
+    return result
 
 
 class Settings(BaseSettings):
@@ -51,11 +68,13 @@ class Settings(BaseSettings):
     signing_secret: SecretStr = Field(alias="AI_PLANE_SIGNING_SECRET")
 
     ollama_url: AnyHttpUrl = Field(
-        default="http://host.docker.internal:11434", alias="AI_PLANE_OLLAMA_URL"
+        default=AnyHttpUrl("http://host.docker.internal:11434"), alias="AI_PLANE_OLLAMA_URL"
     )
-    mineru_url: AnyHttpUrl = Field(default="http://mineru-api:8000", alias="MINERU_LOCAL_ENDPOINT")
+    mineru_url: AnyHttpUrl = Field(
+        default=AnyHttpUrl("http://mineru-api:8000"), alias="MINERU_LOCAL_ENDPOINT"
+    )
     rerank_url: AnyHttpUrl = Field(
-        default="http://ai-inference:8001/v1/rerank", alias="AI_PLANE_RERANK_URL"
+        default=AnyHttpUrl("http://ai-inference:8001/v1/rerank"), alias="AI_PLANE_RERANK_URL"
     )
     working_dir: Path = Field(default=Path("/var/lib/lightrag"), alias="AI_PLANE_WORKING_DIR")
 
@@ -151,7 +170,7 @@ class Settings(BaseSettings):
             "mineru_url": loopback | {"mineru-api"},
             "rerank_url": loopback | {"ai-inference"},
         }
-        if value.host not in allowed_by_field[info.field_name]:
+        if info.field_name is None or value.host not in allowed_by_field[info.field_name]:
             raise ValueError("model endpoints must be local or internal")
         return value
 

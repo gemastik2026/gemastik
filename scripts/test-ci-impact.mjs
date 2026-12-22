@@ -211,6 +211,7 @@ test("Markdown biasa memilih dokumentasi, format, dan kebijakan", () => {
       "changes",
       "docs",
       "format",
+      "knip",
       "policy",
       "policy-config",
     ]);
@@ -302,6 +303,7 @@ test("Perubahan AI Plane saja tidak memilih job tes Node", () => {
     assert.equal(fast.jobs.fast.includes("lint"), false);
     assert.equal(fast.jobs.fast.includes("python-lint"), true);
     assert.equal(fast.jobs.fast.includes("python-format"), true);
+    assert.equal(fast.jobs.fast.includes("python-typecheck"), true);
     assert.equal(fast.jobs.fast.includes("policy"), true);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -363,7 +365,14 @@ test("CLI impact menulis array pekerjaan aktif ke GITHUB_OUTPUT", () => {
     assert.ok(jobsLine);
     const jobs = JSON.parse(jobsLine.slice("jobs=".length));
     assert.equal(Array.isArray(jobs), true);
-    assert.deepEqual([...jobs].sort(), ["changes", "docs", "format", "policy", "policy-config"]);
+    assert.deepEqual([...jobs].sort(), [
+      "changes",
+      "docs",
+      "format",
+      "knip",
+      "policy",
+      "policy-config",
+    ]);
     const selectionLine = lines.find((line) => line.startsWith("selection_json="));
     assert.ok(selectionLine);
     const selection = JSON.parse(selectionLine.slice("selection_json=".length));
