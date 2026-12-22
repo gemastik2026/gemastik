@@ -31,7 +31,7 @@ export function evaluateApproval({ root = process.cwd(), base, candidate, truste
   if (!/^[a-f0-9]{40}$/.test(base) || !/^[a-f0-9]{40}$/.test(candidate)) {
     throw new Error("Base dan kandidat harus berupa SHA commit lengkap");
   }
-  let mergeBase = base;
+  let mergeBase;
   try {
     mergeBase = git(root, ["merge-base", base, candidate]).trim() || base;
   } catch {

@@ -9,8 +9,11 @@ from typing import Protocol
 
 
 class Storage(Protocol):
-    async def initialize_storages(self) -> None: ...
-    async def finalize_storages(self) -> None: ...
+    async def initialize_storages(self) -> None:
+        pass
+
+    async def finalize_storages(self) -> None:
+        pass
 
 
 @dataclass

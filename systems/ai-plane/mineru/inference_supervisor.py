@@ -261,7 +261,7 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
     def readiness_worker() -> None:
         try:
             warm_up(float(os.getenv("AI_INFERENCE_STARTUP_TIMEOUT_SECONDS", "600")))
-        except BaseException as error:
+        except (Exception, KeyboardInterrupt, SystemExit, GeneratorExit) as error:
             warmup_error.append(error)
 
     previous_handlers = {

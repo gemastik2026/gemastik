@@ -2891,7 +2891,7 @@ export class AgentRuntimeService {
     const agent = await this.loadAgent(conversation.agent_id);
     const { gate: savedGate } = await this.loadGate(input.conversationId);
     let gate: GateState = savedGate;
-    let publicState: PublicWorkflowState = "active";
+    let publicState: PublicWorkflowState;
     let assistantText = "";
     let rawUuidCount = 0;
     let rawBracketUuidCount = 0;
@@ -3168,7 +3168,6 @@ export class AgentRuntimeService {
         if (result.outcome === "accepted" && result.state.active) {
           const previousSkillId = activeService?.skillId ?? null;
           activeService = result.state.active;
-          activationVersion = result.state.activationVersion;
           if (
             previousSkillId &&
             previousSkillId !== activeService.skillId &&
@@ -3179,7 +3178,7 @@ export class AgentRuntimeService {
               skillId: previousSkillId,
               status: "completed",
             });
-            plan = await this.services.loadPlan(input.conversationId);
+            await this.services.loadPlan(input.conversationId);
           }
           activeEntry = await this.skills.loadEntry({
             agentId: agent.id,
@@ -3232,14 +3231,14 @@ export class AgentRuntimeService {
       } else if (currentTurn.type === "end_service") {
         const endedName = activeService?.name ?? null;
         const endedSkillId = activeService?.skillId ?? null;
-        activationVersion = await this.services.end(input.conversationId);
+        await this.services.end(input.conversationId);
         if (endedSkillId && plan.some((item) => item.skillId === endedSkillId)) {
           await this.services.setPlanStatus({
             conversationId: input.conversationId,
             skillId: endedSkillId,
             status: "completed",
           });
-          plan = await this.services.loadPlan(input.conversationId);
+          await this.services.loadPlan(input.conversationId);
         }
         activeService = null;
         activeEntry = null;
@@ -3391,7 +3390,7 @@ export class AgentRuntimeService {
                   operationId: confirmed.id,
                   operationKind: "evidence",
                 });
-                plan = await this.services.loadPlan(input.conversationId);
+                await this.services.loadPlan(input.conversationId);
               }
               sink.emit({ version: 1, type: "state", state: publicState });
             } else {
@@ -3466,7 +3465,7 @@ export class AgentRuntimeService {
                   operationId: confirmed.id,
                   operationKind: "evidence",
                 });
-                plan = await this.services.loadPlan(input.conversationId);
+                await this.services.loadPlan(input.conversationId);
               }
               sink.emit({ version: 1, type: "state", state: publicState });
             } else {
