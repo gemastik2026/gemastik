@@ -169,13 +169,19 @@ export function sanitizeParseFilename(filename: string, mediaType: string): stri
     const extension =
       mediaType === "application/pdf"
         ? ".pdf"
-        : mediaType === "text/plain"
-          ? ".txt"
-          : mediaType === "text/markdown" || mediaType === "text/x-markdown"
-            ? ".md"
-            : mediaType === "text/html"
-              ? ".html"
-              : "";
+        : mediaType === "image/png"
+          ? ".png"
+          : mediaType === "image/jpeg"
+            ? ".jpg"
+            : mediaType === "image/webp"
+              ? ".webp"
+              : mediaType === "text/plain"
+                ? ".txt"
+                : mediaType === "text/markdown" || mediaType === "text/x-markdown"
+                  ? ".md"
+                  : mediaType === "text/html"
+                    ? ".html"
+                    : "";
     return `document${extension}`;
   }
   return cleaned;
@@ -560,6 +566,9 @@ function validateManifest(
     throw new AiPlaneParseError("FAST_PARSER_INVALID_RESPONSE", false);
   }
   if (input.mediaType === "application/pdf" && manifest.canonicalMediaType !== "application/pdf") {
+    throw new AiPlaneParseError("FAST_PARSER_INVALID_RESPONSE", false);
+  }
+  if (input.mediaType.startsWith("image/") && manifest.canonicalMediaType !== input.mediaType) {
     throw new AiPlaneParseError("FAST_PARSER_INVALID_RESPONSE", false);
   }
   return manifest;
