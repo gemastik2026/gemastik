@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -544,11 +545,11 @@ const { rows: ppidOperationRows } = await db.query(
   "select state, result, review_version, institution_name from public.agent_operations where id = $1",
   [ppidSeed.operationId],
 );
+const ppidOperation = ppidOperationRows.at(0);
 check(
   "Operasi PPID tersimpan submitted dengan hasil instansi",
-  ppidOperationRows[0]?.state === "submitted" &&
-    ppidOperationRows[0]?.result?.ticketNumber === ppidTicket,
-  JSON.stringify(ppidOperationRows[0]?.result),
+  ppidOperation?.state === "submitted" && ppidOperation?.result?.ticketNumber === ppidTicket,
+  JSON.stringify(ppidOperation?.result),
 );
 const storedPpidDocuments = execFileSync("docker", [
   "exec",
@@ -562,7 +563,7 @@ const storedPpidDocuments = execFileSync("docker", [
   `select count(*) || '|' || coalesce(string_agg(b.nama_file_asli, ';'), '')
      from ppid.berkas_dokumen b
      join ppid.permohonan_informasi p on p.id = b.permohonan_id
-    where p.ticket_number = '${String(ppidTicket).replaceAll("'", "''")}'`,
+    where p.ticket_number = '${String(ppidTicket).replace(/'/g, "''")}'`,
 ])
   .toString()
   .trim();
@@ -880,11 +881,11 @@ evidence.summary = {
 mkdirSync(`${ROOT}test-results`, { recursive: true });
 writeFileSync(
   `${ROOT}test-results/acceptance-mcp-instansi.json`,
-  `${JSON.stringify(evidence, null, 2)}\n`,
+  sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`),
 );
 writeFileSync(
   `${ROOT}test-results/acceptance-mcp-instansi.visual.json`,
-  `${JSON.stringify(evidence.visual, null, 2)}\n`,
+  sanitizeEvidence(`${JSON.stringify(evidence.visual, null, 2)}\n`),
 );
 console.log(
   `\nSUMMARY ${evidence.summary.passed} passed, ${evidence.summary.failed} failed. Evidence written to test-results/acceptance-mcp-instansi.json`,

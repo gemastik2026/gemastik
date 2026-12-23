@@ -20,7 +20,7 @@ export function hasValidApprovalTag(root, candidate) {
     return { present: false, valid: false };
   }
   try {
-    const resolved = git(root, ["rev-parse", `${ref}^{commit}`]).trim();
+    const resolved = git(root, ["rev-parse", ref + "^{commit}"]).trim();
     return { present: true, valid: resolved === candidate, resolved };
   } catch {
     return { present: true, valid: false };
@@ -132,7 +132,7 @@ async function main() {
     trusted: options.trusted,
   });
   const text = options.json
-    ? `${JSON.stringify(result, null, 2)}\n`
+    ? JSON.stringify(result, null, 2) + "\n"
     : formatApprovalSummary(result);
   process.stdout.write(text);
   if (options.summary && process.env.GITHUB_STEP_SUMMARY) {

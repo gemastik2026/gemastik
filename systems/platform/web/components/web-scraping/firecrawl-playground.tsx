@@ -27,6 +27,7 @@ import {
   type PlatformOwnerOption,
 } from "@/components/admin/platform-owner-select";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
+import { t } from "@/lib/i18n";
 
 export type { SafeApiError } from "./playground-response";
 
@@ -314,9 +315,9 @@ function OperationRequestPanel({
         }}
       >
         <TabsList>
-          <TabsTrigger value="scrape">Scrape</TabsTrigger>
-          <TabsTrigger value="crawl">Crawl</TabsTrigger>
-          <TabsTrigger value="map">Map</TabsTrigger>
+          <TabsTrigger value="scrape">{t("ui.scrape.f5440146")}</TabsTrigger>
+          <TabsTrigger value="crawl">{t("ui.crawl.04a99fa9")}</TabsTrigger>
+          <TabsTrigger value="map">{t("ui.map.ab478f3e")}</TabsTrigger>
         </TabsList>
         <TabsContent value="scrape">
           <ScrapeRequestForm
@@ -345,7 +346,7 @@ function OperationRequestPanel({
       </Tabs>
       <div>
         <Button type="button" onClick={onSubmit} disabled={disabled}>
-          Start job
+          {t("ui.start-job.5b2bbf53")}
         </Button>
       </div>
     </div>
@@ -486,8 +487,8 @@ export function FirecrawlPlayground({
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
       <Card className="min-w-0">
         <CardHeader>
-          <CardTitle>Start a Scrape Job</CardTitle>
-          <CardDescription>Choose Scrape, Crawl, or Map for a public URL.</CardDescription>
+          <CardTitle>{t("ui.start-a-scrape-job.0e308ac3")}</CardTitle>
+          <CardDescription>{t("ui.choose-scrape-crawl-or-map-for-a.37a628c4")}</CardDescription>
         </CardHeader>
         <CardContent>
           {ownerOptions.length ? (

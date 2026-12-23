@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkspaceOverviewViewModel } from "@/lib/workspace/overview";
+import { t } from "@/lib/i18n";
 
 function Metric({
   label,
@@ -39,11 +40,10 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
       <section aria-labelledby="workspace-summary-title" className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">{view.institutionName}</p>
         <h2 id="workspace-summary-title" className="text-2xl">
-          Ringkasan pekerjaan
+          {t("ui.ringkasan-pekerjaan.cf9ebf57")}
         </h2>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Tinjau koneksi MCP yang bermasalah dan dokumen yang menunggu tinjauan dari satu tempat.
-          Setiap status membuka daftar yang sudah difilter.
+          {t("ui.tinjau-koneksi-mcp-yang-bermasal.ef77f555")}
         </p>
       </section>
 
@@ -62,20 +62,21 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
               Integrasi MCP
             </CardTitle>
             <CardDescription>
-              Koneksi milik {view.institutionName} beserta status pemeriksaannya.
+              {t("ui.koneksi-milik.68411bbb")}
+              {view.institutionName} beserta status pemeriksaannya.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {!hasConnections ? (
               <>
                 <p className="text-sm text-muted-foreground">
-                  Belum ada koneksi MCP. Daftarkan endpoint untuk mulai menemukan tool dan Skill.
+                  {t("ui.belum-ada-koneksi-mcp-daftarkan-.498e2b64")}
                 </p>
                 <Link
                   className={buttonVariants({ className: "self-start" })}
                   href={view.links.addConnection}
                 >
-                  Tambah koneksi
+                  {t("ui.tambah-koneksi.d3eb99d9")}
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </>
@@ -83,7 +84,9 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
               <>
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs text-muted-foreground">Perlu tindakan</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("ui.perlu-tindakan.43a30470")}
+                    </p>
                     <p className="text-3xl font-semibold tracking-tight">
                       {view.connectionCounts.degraded.toLocaleString("id-ID")}
                     </p>
@@ -120,7 +123,7 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
                     className="text-sm text-primary underline-offset-4 hover:underline"
                     href={view.links.connections}
                   >
-                    Kelola koneksi
+                    {t("ui.kelola-koneksi.e95037a9")}
                   </Link>
                 </div>
               </>
@@ -138,21 +141,19 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
               <Database aria-hidden="true" className="size-5" />
               Basis Pengetahuan
             </CardTitle>
-            <CardDescription>
-              Pemrosesan sumber, antrean tinjauan, dan hasil pengambilan sumber web.
-            </CardDescription>
+            <CardDescription>{t("ui.pemrosesan-sumber-antrean-tinjau.4c0521cf")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {!hasKnowledge ? (
               <>
                 <p className="text-sm text-muted-foreground">
-                  Belum ada sumber. Tambahkan dokumen, teks, atau sumber web untuk mulai memproses.
+                  {t("ui.belum-ada-sumber-tambahkan-dokum.32946ca2")}
                 </p>
                 <Link
                   className={buttonVariants({ variant: "outline", className: "self-start" })}
                   href={view.links.addSource}
                 >
-                  Tambah sumber
+                  {t("ui.tambah-sumber.9d5e7997")}
                   <ArrowRight aria-hidden="true" />
                 </Link>
               </>
@@ -160,7 +161,9 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
               <>
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs text-muted-foreground">Perlu tindakan</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("ui.perlu-tindakan.43a30470")}
+                    </p>
                     <p className="text-3xl font-semibold tracking-tight">
                       {view.knowledgeCounts.awaitingReview.toLocaleString("id-ID")}
                     </p>
@@ -199,7 +202,7 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
                     className="text-sm text-primary underline-offset-4 hover:underline"
                     href={view.links.knowledge}
                   >
-                    Kelola sumber
+                    {t("ui.kelola-sumber.c9146d4a")}
                   </Link>
                 </div>
               </>

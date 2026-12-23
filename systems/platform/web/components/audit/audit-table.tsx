@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import type { AuditListItem } from "@/lib/audit/service";
 import { AuditMetadataSheet } from "@/components/audit/audit-metadata-sheet";
+import { t } from "@/lib/i18n";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -40,13 +41,13 @@ export function AuditTable({
         <Table aria-label="Audit aktivitas">
           <TableHeader>
             <TableRow>
-              <TableHead scope="col">Waktu</TableHead>
-              <TableHead scope="col">Aktor</TableHead>
-              {showOwner ? <TableHead scope="col">Pemilik</TableHead> : null}
-              <TableHead scope="col">Aksi</TableHead>
-              <TableHead scope="col">Objek</TableHead>
-              <TableHead scope="col">Hasil</TableHead>
-              <TableHead scope="col">Detail</TableHead>
+              <TableHead scope="col">{t("ui.waktu.d546c40c")}</TableHead>
+              <TableHead scope="col">{t("ui.aktor.3edd93be")}</TableHead>
+              {showOwner ? <TableHead scope="col">{t("ui.pemilik.be44a1e5")}</TableHead> : null}
+              <TableHead scope="col">{t("ui.aksi.60ad46d8")}</TableHead>
+              <TableHead scope="col">{t("ui.objek.457d196a")}</TableHead>
+              <TableHead scope="col">{t("ui.hasil.c123e27c")}</TableHead>
+              <TableHead scope="col">{t("ui.detail.7c9a7c06")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -88,7 +89,9 @@ export function AuditTable({
               <p>{event.actorName ?? event.actorEmail}</p>
               {showOwner ? (
                 <p>
-                  <span className="block text-sm text-muted-foreground">Pemilik</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {t("ui.pemilik.be44a1e5")}
+                  </span>
                   <span>{event.ownerLabel ?? "Instansi tidak tersedia"}</span>
                 </p>
               ) : null}

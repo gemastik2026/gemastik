@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -140,13 +141,15 @@ try {
 
 writeFileSync(
   `${EVIDENCE}/browser-evidence.txt`,
-  [
-    "Browser evidence",
-    `Conversation: ${conversation.conversationId}`,
-    "",
-    ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-    "",
-    `Screenshots: form-desktop.png, form-mobile.png`,
-  ].join("\n"),
+  sanitizeEvidence(
+    [
+      "Browser evidence",
+      `Conversation: ${conversation.conversationId}`,
+      "",
+      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+      "",
+      `Screenshots: form-desktop.png, form-mobile.png`,
+    ].join("\n"),
+  ),
 );
 console.log(`BROWSER SUMMARY ${checks.filter((check) => check.ok).length}/${checks.length}`);

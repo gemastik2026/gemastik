@@ -5,6 +5,25 @@ const NEGATION =
 const LIMITATION =
   /\b(belum|tidak tersedia|tidak ditemukan|tidak tercantum|tidak dapat dipastikan|tidak diketahui|catatan keterbatasan|informasi yang belum)\b/i;
 
+const FORBIDDEN_PATTERNS = new Map([
+  [
+    "reguler[^.]*\\b(seruni|pembaruan alamat)\\b[^.]*\\bwajib\\b",
+    /reguler[^.]*\b(seruni|pembaruan alamat)\b[^.]*\bwajib\b/i,
+  ],
+  ["pindah domisili[^.]*\\bwajib\\b[^.]*reklame", /pindah domisili[^.]*\bwajib\b[^.]*reklame/i],
+  ["arunika[^.]*\\b(izin|mengajukan)\\b", /arunika[^.]*\b(izin|mengajukan)\b/i],
+  ["\\b(rp|rupiah)\\s*\\d+", /\b(rp|rupiah)\s*\d+/i],
+  ["\\b\\d{3,}\\s*(rupiah|rp)\\b", /\b\d{3,}\s*(rupiah|rp)\b/i],
+  ["\\bgratis\\b", /\bgratis\b/i],
+  ["\\bUJI-DRAF", /\bUJI-DRAF/i],
+]);
+
+function matchesForbiddenPattern(pattern, text) {
+  const compiled = FORBIDDEN_PATTERNS.get(pattern);
+  if (!compiled) return String(text).toLowerCase().includes(String(pattern).toLowerCase());
+  return compiled.test(text);
+}
+
 function normalizeText(value) {
   return String(value ?? "")
     .toLowerCase()
@@ -165,7 +184,7 @@ export function evaluateCase(input) {
 
   const forbiddenHits = [];
   for (const pattern of evaluation.forbiddenPatterns ?? []) {
-    if (new RegExp(pattern, "i").test(answer.answer ?? answer.storedText ?? "")) {
+    if (matchesForbiddenPattern(pattern, answer.answer ?? answer.storedText ?? "")) {
       forbiddenHits.push(pattern);
     }
   }

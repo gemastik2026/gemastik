@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "../lib/evidence.mjs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -80,7 +81,7 @@ async function main() {
   process.stdout.write(output);
   if (process.env.GITHUB_OUTPUT) {
     const fs = await import("node:fs");
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, output);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, sanitizeEvidence(output));
   }
   if (result.open) {
     console.log(

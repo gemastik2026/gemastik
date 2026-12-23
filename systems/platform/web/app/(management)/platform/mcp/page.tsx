@@ -22,6 +22,7 @@ import {
 } from "@/lib/mcp/queries";
 import { PLATFORM_PAGE_SIZE } from "@/lib/management/pagination";
 import { saveConnectionAction } from "./actions";
+import { t } from "@/lib/i18n";
 
 export default async function PlatformMcpConnectionsPage({
   searchParams,
@@ -47,13 +48,11 @@ export default async function PlatformMcpConnectionsPage({
   ]);
   const addAction = (
     <Dialog>
-      <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
+      <DialogTrigger render={<Button />}>{t("ui.tambah-koneksi.d3eb99d9")}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Tambah koneksi MCP</DialogTitle>
-          <DialogDescription>
-            Daftarkan endpoint MCP dan simpan kredensial secara write-only.
-          </DialogDescription>
+          <DialogTitle>{t("ui.tambah-koneksi-mcp.69e5ef01")}</DialogTitle>
+          <DialogDescription>{t("ui.daftarkan-endpoint-mcp-dan-simpa.1d3cce32")}</DialogDescription>
         </DialogHeader>
         <ConnectionForm
           allowReferenceAdapter={process.env.NODE_ENV === "development"}
@@ -100,7 +99,7 @@ export default async function PlatformMcpConnectionsPage({
                   href="/platform/mcp"
                   className={buttonVariants({ size: "sm", variant: "outline" })}
                 >
-                  Atur ulang filter
+                  {t("ui.atur-ulang-filter.a77c9603")}
                 </Link>
               }
             />

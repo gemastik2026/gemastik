@@ -6,6 +6,7 @@ import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detai
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import { getKnowledgeItemDetail, KnowledgeSourceNotFoundError } from "@/lib/knowledge/service";
+import { t } from "@/lib/i18n";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,7 +36,7 @@ export default async function KnowledgeDetailPage({
             className={buttonVariants({ variant: "outline" })}
             href={`/workspace/${institutionSlug}/knowledge`}
           >
-            Kembali ke Basis Pengetahuan
+            {t("ui.kembali-ke-basis-pengetahuan.9c93a9db")}
           </Link>
         }
       />

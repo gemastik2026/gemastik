@@ -549,9 +549,11 @@ function changedCollectionFiles(root, base, candidate) {
           ),
         );
         if (
-          [...testKeys].some(
-            (key) => JSON.stringify(beforeScripts[key]) !== JSON.stringify(afterScripts[key]),
-          )
+          [...testKeys].some((key) => {
+            const beforeValue = beforeScripts[key];
+            const afterValue = afterScripts[key];
+            return JSON.stringify(beforeValue) !== JSON.stringify(afterValue);
+          })
         ) {
           changed.push({ file, reason: "perintah tes berubah" });
         }
@@ -698,68 +700,20 @@ export function formatTestChanges(report) {
   return lines.join("\n");
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function compileGlob(pattern) {
-  let source = "";
-  let index = 0;
-  while (index < pattern.length) {
-    const char = pattern[index];
-    if (char === "{") {
-      let depth = 0;
-      let close = -1;
-      for (let cursor = index; cursor < pattern.length; cursor += 1) {
-        if (pattern[cursor] === "{") depth += 1;
-        else if (pattern[cursor] === "}") {
-          depth -= 1;
-          if (depth === 0) {
-            close = cursor;
-            break;
-          }
-        }
-      }
-      if (close > index) {
-        const alternatives = pattern.slice(index + 1, close).split(",");
-        source += `(?:${alternatives.map(compileGlob).join("|")})`;
-        index = close + 1;
-        continue;
-      }
-    }
-    if (char === "*") {
-      if (pattern[index + 1] === "*") {
-        if (pattern[index + 2] === "/") {
-          source += "(?:.*/)?";
-          index += 3;
-        } else {
-          source += ".*";
-          index += 2;
-        }
-      } else {
-        source += "[^/]*";
-        index += 1;
-      }
-      continue;
-    }
-    if (char === "?") {
-      source += "[^/]";
-      index += 1;
-      continue;
-    }
-    source += escapeRegExp(char);
-    index += 1;
-  }
-  return source;
-}
-
 function globRegExp(pattern) {
   const normalized = pattern.replace(/^\.\//, "");
-  return new RegExp(`^${compileGlob(normalized)}$`);
+  return {
+    test: (value) => path.matchesGlob(value, normalized),
+  };
 }
 
 function stringArrayFromConfig(content, key) {
-  const match = new RegExp(`${key}\\s*:\\s*\\[([\\s\\S]*?)\\]`).exec(content);
+  const keyPatterns = {
+    include: /include\s*:\s*\[([\s\S]*?)\]/,
+    exclude: /exclude\s*:\s*\[([\s\S]*?)\]/,
+  };
+  const matcher = key === "include" ? keyPatterns.include : keyPatterns.exclude;
+  const match = matcher.exec(content);
   if (!match) return null;
   const values = [];
   for (const item of match[1].matchAll(/(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g)) {
@@ -958,31 +912,50 @@ export function parseVitestReport(input, root = process.cwd()) {
   };
 }
 
-function dynamicTitleRegExp(value) {
-  let source = "";
+function dynamicTitleParts(value) {
+  const parts = [];
+  let literal = "";
   let index = 0;
   while (index < value.length) {
     const char = value[index];
     if (char === "\u0000") {
-      source += ".*?";
+      parts.push(literal);
+      literal = "";
       index += 1;
       continue;
     }
     if (char === "%" && /[sdifjo#]/.test(value[index + 1] ?? "")) {
-      source += ".*?";
+      parts.push(literal);
+      literal = "";
       index += 2;
       continue;
     }
     if (char === "$" && /[A-Za-z]/.test(value[index + 1] ?? "")) {
-      source += ".*?";
+      parts.push(literal);
+      literal = "";
       index += 1;
       while (index < value.length && /[A-Za-z0-9_.]/.test(value[index])) index += 1;
       continue;
     }
-    source += escapeRegExp(char);
+    literal += char;
     index += 1;
   }
-  return new RegExp(`^${source}$`);
+  parts.push(literal);
+  return parts;
+}
+
+function matchesDynamicTitle(patternValue, title) {
+  const parts = dynamicTitleParts(patternValue);
+  if (parts.length === 1) return title === parts[0];
+  if (!title.startsWith(parts[0])) return false;
+  let position = parts[0].length;
+  for (const part of parts.slice(1, -1)) {
+    const foundAt = title.indexOf(part, position);
+    if (foundAt < 0) return false;
+    position = foundAt + part.length;
+  }
+  const tail = parts.at(-1) ?? "";
+  return title.length >= position + tail.length && title.endsWith(tail);
 }
 
 function matchesExpected(entry, test) {
@@ -994,8 +967,7 @@ function matchesExpected(entry, test) {
     }
     return false;
   }
-  const pattern = dynamicTitleRegExp(entry.title);
-  if (!pattern.test(test.title)) return false;
+  if (!matchesDynamicTitle(entry.title, test.title)) return false;
   if (!Array.isArray(entry.path) || entry.path.length === 0) return true;
   if (entry.path.length !== test.path.length) return false;
   return entry.path.every((item, index) => item === test.path[index]);

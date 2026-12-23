@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export function durationSeconds(
   start: string | null | undefined,
@@ -31,34 +31,29 @@ export function formatDuration(totalSeconds: number | null | undefined): string 
 }
 
 function useMinuteTick(): number {
-  const [tick, setTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setTick((value) => value + 1);
+      setNow(Date.now());
     }, 60_000);
     return () => {
       window.clearInterval(timer);
     };
   }, []);
 
-  return tick;
+  return now;
 }
 
 export function useServerNow(serverNow: string | null | undefined): number {
-  useMinuteTick();
-  const [anchor, setAnchor] = useState(() => ({
-    serverMs: serverNow ? new Date(serverNow).getTime() : Date.now(),
-    localMs: Date.now(),
-  }));
-
-  useEffect(() => {
+  const now = useMinuteTick();
+  const anchor = useMemo(() => {
     const parsed = serverNow ? new Date(serverNow).getTime() : Number.NaN;
-    setAnchor({
-      serverMs: Number.isNaN(parsed) ? Date.now() : parsed,
-      localMs: Date.now(),
-    });
+    const localMs = Date.now();
+    return {
+      serverMs: Number.isNaN(parsed) ? localMs : parsed,
+      localMs,
+    };
   }, [serverNow]);
-
-  return anchor.serverMs + (Date.now() - anchor.localMs);
+  return anchor.serverMs + Math.max(0, now - anchor.localMs);
 }

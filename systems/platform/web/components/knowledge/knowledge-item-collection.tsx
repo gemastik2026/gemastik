@@ -21,6 +21,7 @@ import {
   knowledgeSourceHref,
   type KnowledgeRouteContext,
 } from "./knowledge-route-context";
+import { t } from "@/lib/i18n";
 
 const kindLabels: Record<KnowledgeSourceKind, string> = {
   file: "File",
@@ -60,11 +61,11 @@ export function KnowledgeItemCollection({
     <Table aria-label="Knowledge Items">
       <TableHeader>
         <TableRow>
-          <TableHead>Judul</TableHead>
-          {showOwner ? <TableHead>Pemilik</TableHead> : null}
-          <TableHead>Tipe</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Diperbarui</TableHead>
+          <TableHead>{t("ui.judul.89fa19d7")}</TableHead>
+          {showOwner ? <TableHead>{t("ui.pemilik.be44a1e5")}</TableHead> : null}
+          <TableHead>{t("ui.tipe.d809b151")}</TableHead>
+          <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+          <TableHead>{t("ui.diperbarui.9d77dbd7")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -108,19 +109,19 @@ export function KnowledgeItemCollection({
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
             {item.owner ? (
               <>
-                <span>Pemilik</span>
+                <span>{t("ui.pemilik.be44a1e5")}</span>
                 <span>
                   <ResourceOwnerLabel owner={item.owner} />
                 </span>
               </>
             ) : null}
-            <span>Tipe</span>
+            <span>{t("ui.tipe.d809b151")}</span>
             <span>{kindLabels[item.kind]}</span>
-            <span>Status</span>
+            <span>{t("ui.status.bae7d5be")}</span>
             <span>
               <StatusBadge status={item.status} />
             </span>
-            <span>Diperbarui</span>
+            <span>{t("ui.diperbarui.9d77dbd7")}</span>
             <span>{dateFormatter.format(new Date(item.updatedAt))}</span>
           </CardContent>
         </Card>

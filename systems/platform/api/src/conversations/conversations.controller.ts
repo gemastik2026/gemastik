@@ -106,15 +106,16 @@ export class ConversationsController {
   @Get(":conversationId/services")
   async services(
     @Param("conversationId") conversationId: string,
-    @Query("query") query: string | undefined,
+    @Query("query") query: unknown,
     @Req() request: Request,
   ) {
     const binding = this.binding(request);
     if (!binding) throw new AppError(401, "UNAUTHORIZED");
+    const queryText = typeof query === "string" ? query.slice(0, 200) : "";
     return this.conversations.searchServices({
       conversationId,
       bindingHash: binding,
-      query: (query ?? "").slice(0, 200),
+      query: queryText,
     });
   }
 

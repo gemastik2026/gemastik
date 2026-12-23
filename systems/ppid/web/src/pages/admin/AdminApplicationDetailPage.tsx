@@ -25,6 +25,7 @@ import { applicationDetailSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ApplicationDetail, ApplicationFile } from "@/types/api";
 import { toast } from "sonner";
+import { t } from "@/lib/i18n";
 
 const RESULT_TYPES = [
   "application/pdf",
@@ -297,7 +298,7 @@ export default function AdminApplicationDetailPage() {
     return (
       <div className="flex min-h-80 items-center justify-center py-4 md:py-6 lg:py-8">
         <Spinner className="size-8 text-primary" />
-        <span className="sr-only">Memuat permohonan</span>
+        <span className="sr-only">{t("ui.memuat-permohonan.8d9b8397")}</span>
       </div>
     );
   }
@@ -306,7 +307,7 @@ export default function AdminApplicationDetailPage() {
     return (
       <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
         <Alert variant="destructive">
-          <AlertTitle>Permohonan gagal dimuat</AlertTitle>
+          <AlertTitle>{t("ui.permohonan-gagal-dimuat.f3aea55d")}</AlertTitle>
           <AlertDescription>
             <p>{error ?? "Permohonan tidak ditemukan."}</p>
             <Button
@@ -316,7 +317,7 @@ export default function AdminApplicationDetailPage() {
                 setRefreshKey((value) => value + 1);
               }}
             >
-              Coba lagi
+              {t("ui.coba-lagi.3a4d28a1")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -354,7 +355,7 @@ export default function AdminApplicationDetailPage() {
 
       {!approveOpen && !rejectOpen && actionError ? (
         <Alert variant="destructive">
-          <AlertTitle>Tindakan gagal diproses</AlertTitle>
+          <AlertTitle>{t("ui.tindakan-gagal-diproses.4d64c4b5")}</AlertTitle>
           <AlertDescription>{actionError}</AlertDescription>
         </Alert>
       ) : null}
@@ -405,7 +406,7 @@ export default function AdminApplicationDetailPage() {
 
                 {application.rejection_reason ? (
                   <Alert variant="destructive">
-                    <AlertTitle>Alasan penolakan</AlertTitle>
+                    <AlertTitle>{t("ui.alasan-penolakan.1a3a88c3")}</AlertTitle>
                     <AlertDescription>{application.rejection_reason}</AlertDescription>
                   </Alert>
                 ) : null}
@@ -443,7 +444,7 @@ export default function AdminApplicationDetailPage() {
                   {starting ? "Memulai..." : "Mulai Proses"}
                 </Button>
                 <p className="text-sm text-muted-foreground">
-                  Setujui atau tolak tersedia setelah proses dimulai.
+                  {t("ui.setujui-atau-tolak-tersedia-sete.691a6e62")}
                 </p>
               </div>
             ) : application.status === "in_progress" ? (
@@ -456,7 +457,7 @@ export default function AdminApplicationDetailPage() {
                   }}
                   disabled={starting || submitting}
                 >
-                  Setujui
+                  {t("ui.setujui.1f9ce438")}
                 </Button>
                 <Button
                   variant="destructive"
@@ -467,12 +468,12 @@ export default function AdminApplicationDetailPage() {
                   }}
                   disabled={starting || submitting}
                 >
-                  Tolak
+                  {t("ui.tolak.e2f73daf")}
                 </Button>
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Permohonan ini sudah selesai diproses.
+                {t("ui.permohonan-ini-sudah-selesai-dip.12dd3ef7")}
               </p>
             )}
           </MetadataCard>
@@ -548,7 +549,7 @@ export default function AdminApplicationDetailPage() {
 
           <MetadataCard title="Dokumen Pemohon">
             {inputFiles.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Tidak ada dokumen.</p>
+              <p className="text-sm text-muted-foreground">{t("ui.tidak-ada-dokumen.718871fa")}</p>
             ) : (
               <div className="flex flex-col gap-3">
                 {inputFiles.map((file) => (
@@ -594,15 +595,17 @@ export default function AdminApplicationDetailPage() {
             className="flex flex-col gap-5"
           >
             <DialogHeader>
-              <DialogTitle>Setujui permohonan</DialogTitle>
+              <DialogTitle>{t("ui.setujui-permohonan.9ae03192")}</DialogTitle>
               <DialogDescription>
-                Berikan jawaban tertulis, unggah satu berkas hasil, atau lengkapi keduanya.
+                {t("ui.berikan-jawaban-tertulis-unggah-.f736da37")}
               </DialogDescription>
             </DialogHeader>
 
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="admin-response">Jawaban admin (opsional)</FieldLabel>
+                <FieldLabel htmlFor="admin-response">
+                  {t("ui.jawaban-admin-opsional.4e07c317")}
+                </FieldLabel>
                 <Textarea
                   id="admin-response"
                   value={adminResponse}
@@ -615,7 +618,9 @@ export default function AdminApplicationDetailPage() {
               </Field>
 
               <Field data-invalid={Boolean(resultFileError)}>
-                <FieldLabel htmlFor="result-file">Berkas hasil (opsional)</FieldLabel>
+                <FieldLabel htmlFor="result-file">
+                  {t("ui.berkas-hasil-opsional.bdafaf50")}
+                </FieldLabel>
                 <Input
                   id="result-file"
                   type="file"
@@ -625,14 +630,16 @@ export default function AdminApplicationDetailPage() {
                   }}
                   aria-invalid={Boolean(resultFileError)}
                 />
-                <FieldDescription>PDF, DOC, DOCX, XLS, atau XLSX; maksimal 20 MB.</FieldDescription>
+                <FieldDescription>
+                  {t("ui.pdf-doc-docx-xls-atau-xlsx-maksi.40f81c77")}
+                </FieldDescription>
                 <FieldError>{resultFileError}</FieldError>
               </Field>
             </FieldGroup>
 
             {approveValidationError || actionError ? (
               <Alert variant="destructive">
-                <AlertTitle>Persetujuan gagal diproses</AlertTitle>
+                <AlertTitle>{t("ui.persetujuan-gagal-diproses.5f1c827b")}</AlertTitle>
                 <AlertDescription>{approveValidationError ?? actionError}</AlertDescription>
               </Alert>
             ) : null}
@@ -646,7 +653,7 @@ export default function AdminApplicationDetailPage() {
                 }}
                 disabled={submitting}
               >
-                Batal
+                {t("ui.batal.1433539c")}
               </Button>
               <Button type="submit" disabled={submitting}>
                 {submitting ? <Spinner data-icon="inline-start" /> : null}
@@ -677,15 +684,17 @@ export default function AdminApplicationDetailPage() {
             className="flex flex-col gap-5"
           >
             <DialogHeader>
-              <DialogTitle>Tolak permohonan</DialogTitle>
+              <DialogTitle>{t("ui.tolak-permohonan.fa29d3e6")}</DialogTitle>
               <DialogDescription>
-                Alasan penolakan akan ditampilkan kepada pemohon saat mengecek status.
+                {t("ui.alasan-penolakan-akan-ditampilka.7710dbc2")}
               </DialogDescription>
             </DialogHeader>
 
             <FieldGroup>
               <Field data-invalid={Boolean(rejectionReasonError)}>
-                <FieldLabel htmlFor="rejection-reason">Alasan penolakan *</FieldLabel>
+                <FieldLabel htmlFor="rejection-reason">
+                  {t("ui.alasan-penolakan.e9197f56")}
+                </FieldLabel>
                 <Textarea
                   id="rejection-reason"
                   value={rejectionReason}
@@ -703,7 +712,7 @@ export default function AdminApplicationDetailPage() {
 
             {actionError ? (
               <Alert variant="destructive">
-                <AlertTitle>Penolakan gagal diproses</AlertTitle>
+                <AlertTitle>{t("ui.penolakan-gagal-diproses.b6388ba3")}</AlertTitle>
                 <AlertDescription>{actionError}</AlertDescription>
               </Alert>
             ) : null}
@@ -717,7 +726,7 @@ export default function AdminApplicationDetailPage() {
                 }}
                 disabled={submitting}
               >
-                Batal
+                {t("ui.batal.1433539c")}
               </Button>
               <Button type="submit" variant="destructive" disabled={submitting}>
                 {submitting ? <Spinner data-icon="inline-start" /> : null}

@@ -163,7 +163,7 @@ export class SkillsService {
   private async loadRows(
     scope: SkillScope,
     filters: {
-      search?: string | undefined;
+      search?: unknown;
       status?: string | undefined;
       ownerInstitutionId?: string | null | undefined;
     },
@@ -207,8 +207,9 @@ export class SkillsService {
     } else if (filters.ownerInstitutionId === null) {
       conditions.push(`s.owner_scope = 'platform'`);
     }
-    if (filters.search) {
-      params.push(`%${filters.search.slice(0, 120).replace(/[\\%_]/g, "\\$&")}%`);
+    if (typeof filters.search === "string" && filters.search.length > 0) {
+      const search = filters.search.slice(0, 120).replace(/[\\%_]/g, "\\$&");
+      params.push(`%${search}%`);
       conditions.push(
         `(s.name ilike $${String(params.length)} or s.description ilike $${String(params.length)})`,
       );
@@ -644,12 +645,13 @@ export class SkillsService {
       );
       const receipt = rows.at(0)?.result;
       if (!receipt) throw new Error("SKILL_REVISION_RECEIPT_MISSING");
+      const { skill_id, package_id, package_revision_id, lock_version } = receipt;
       return {
         status: "success",
-        skillId: String(receipt["skill_id"]),
-        packageId: String(receipt["package_id"]),
-        revisionId: String(receipt["package_revision_id"]),
-        lockVersion: Number(receipt["lock_version"]),
+        skillId: String(skill_id),
+        packageId: String(package_id),
+        revisionId: String(package_revision_id),
+        lockVersion: Number(lock_version),
         rootChecksum: validated.package.rootChecksum,
       };
     } catch (error) {

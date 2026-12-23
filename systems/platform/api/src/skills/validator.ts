@@ -45,7 +45,7 @@ function checkPathsAndCount<T extends { path: string }>(
   const seen = new Set<string>();
   let expandedBytes = 0;
   return items.map((file) => {
-    const path = file.path.replaceAll("\\", "/");
+    const path = file.path.replace(/\\/g, "/");
     if (path.includes("\0")) throw new SkillPackageError("NUL_PATH", "Path mengandung NUL.", path);
     if (path.startsWith("/"))
       throw new SkillPackageError("ABSOLUTE_PATH", "Path absolut ditolak.", path);

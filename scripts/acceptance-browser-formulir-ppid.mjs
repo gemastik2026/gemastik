@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomInt, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -310,19 +311,24 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${checks.filter((check) => check.ok).length}/${checks.length}`;
-  writeFileSync(`${EVIDENCE}/browser-acceptance.json`, JSON.stringify(artifacts, null, 2));
+  writeFileSync(
+    `${EVIDENCE}/browser-acceptance.json`,
+    sanitizeEvidence(JSON.stringify(artifacts, null, 2)),
+  );
   writeFileSync(
     `${EVIDENCE}/browser-acceptance.txt`,
-    [
-      "PPID form browser acceptance",
-      `Conversation: ${artifacts.conversationId ?? "-"}`,
-      `Draft: ${artifacts.initialDraftId ?? "-"}`,
-      `Ticket: ${artifacts.ticket ?? "-"}`,
-      "",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      `SUMMARY ${artifacts.summary}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "PPID form browser acceptance",
+        `Conversation: ${artifacts.conversationId ?? "-"}`,
+        `Draft: ${artifacts.initialDraftId ?? "-"}`,
+        `Ticket: ${artifacts.ticket ?? "-"}`,
+        "",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        `SUMMARY ${artifacts.summary}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {

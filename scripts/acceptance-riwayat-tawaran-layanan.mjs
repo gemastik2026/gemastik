@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
@@ -1081,24 +1082,28 @@ try {
   artifacts.pageErrors = artifacts.pageErrors ?? [];
   writeFileSync(
     `${EVIDENCE}/browser-acceptance.json`,
-    `${JSON.stringify(JSON.parse(sanitize(JSON.stringify(artifacts))), null, 2)}\n`,
+    sanitizeEvidence(
+      `${JSON.stringify(JSON.parse(sanitize(JSON.stringify(artifacts))), null, 2)}\n`,
+    ),
   );
   writeFileSync(
     `${EVIDENCE}/browser-acceptance.txt`,
-    [
-      "Riwayat kartu tawaran layanan Gov-Agent",
-      `Started: ${startedAt}`,
-      `Finished: ${artifacts.finishedAt}`,
-      "",
-      ...checks.map(
-        (entry) =>
-          `[${entry.ok ? "PASS" : "FAIL"}] ${entry.name}${
-            entry.detail ? ` :: ${sanitize(JSON.stringify(entry.detail))}` : ""
-          }`,
-      ),
-      "",
-      `SUMMARY ${checks.filter((entry) => entry.ok).length}/${checks.length}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "Riwayat kartu tawaran layanan Gov-Agent",
+        `Started: ${startedAt}`,
+        `Finished: ${artifacts.finishedAt}`,
+        "",
+        ...checks.map(
+          (entry) =>
+            `[${entry.ok ? "PASS" : "FAIL"}] ${entry.name}${
+              entry.detail ? ` :: ${sanitize(JSON.stringify(entry.detail))}` : ""
+            }`,
+        ),
+        "",
+        `SUMMARY ${checks.filter((entry) => entry.ok).length}/${checks.length}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${checks.filter((entry) => entry.ok).length}/${checks.length}`);
 } catch (error) {
@@ -1109,7 +1114,9 @@ try {
   );
   writeFileSync(
     `${EVIDENCE}/browser-acceptance-failure.json`,
-    `${JSON.stringify(JSON.parse(sanitize(JSON.stringify(artifacts))), null, 2)}\n`,
+    sanitizeEvidence(
+      `${JSON.stringify(JSON.parse(sanitize(JSON.stringify(artifacts))), null, 2)}\n`,
+    ),
   );
   console.error(error);
   process.exitCode = 1;

@@ -122,7 +122,7 @@ export function tryGit(root, args, options = {}) {
 
 export function resolveCommit(root, revision) {
   if (!revision) return null;
-  const result = tryGit(root, ["rev-parse", "--verify", `${revision}^{commit}`]);
+  const result = tryGit(root, ["rev-parse", "--verify", revision + "^{commit}"]);
   return result ? result.trim() : null;
 }
 
@@ -805,7 +805,7 @@ export function analyzeImpact({
           compareHeadTree = headCommit;
         } else {
           compareHeadTree = mergeTree.split(/\s/)[0].trim();
-          const check = tryGit(root, ["rev-parse", "--verify", `${compareHeadTree}^{tree}`]);
+          const check = tryGit(root, ["rev-parse", "--verify", compareHeadTree + "^{tree}"]);
           if (!check) {
             fallbackReasons.push("tree hasil merge tidak valid");
             compareHeadTree = headCommit;
@@ -1142,7 +1142,7 @@ async function main() {
     fs.writeFileSync(options.selector, JSON.stringify(selection));
   }
   if (options.json) {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     return;
   }
   const summary = formatSummary(result);

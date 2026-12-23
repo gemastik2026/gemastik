@@ -11,6 +11,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import type { ClientAttachment } from "./types";
+import { t } from "@/lib/i18n";
 
 type AttachmentCardProps = {
   attachment: ClientAttachment;
@@ -107,7 +108,7 @@ export function AttachmentCard({ attachment, onCancel, onDelete, onRetry }: Atta
         )}
         {!isProcessing && uploadStatus === "ready" && !isContextFailure && (
           <span className="attachment-card__status-text attachment-card__status-text--ready">
-            Siap
+            {t("ui.siap.791fdbfc")}
           </span>
         )}
         {!isProcessing && (uploadStatus === "failed" || isContextFailure) && (
@@ -166,7 +167,7 @@ export function AttachmentCard({ attachment, onCancel, onDelete, onRetry }: Atta
           </>
         )}
         {uploadStatus === "deleting" && (
-          <span className="attachment-card__status-text">Menghapus…</span>
+          <span className="attachment-card__status-text">{t("ui.menghapus.99906e15")}</span>
         )}
       </div>
     </div>

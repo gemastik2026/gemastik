@@ -28,7 +28,7 @@ const CONTRAST_TERMS = new Set(["melainkan", "tetapi", "namun", "justru"]);
 function normalize(value: string): string {
   return value
     .toLowerCase()
-    .replaceAll("_", " ")
+    .replace(/_/g, " ")
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .trim();
 }

@@ -23,6 +23,7 @@ import {
   createWorkspaceKnowledgeRouteContext,
   type KnowledgeRouteContext,
 } from "./knowledge-route-context";
+import { t } from "@/lib/i18n";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
 
@@ -111,55 +112,55 @@ export function KnowledgeItemDetail({
   return (
     <div className="flex flex-col gap-5">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
-        <dt className="text-muted-foreground">Tipe</dt>
+        <dt className="text-muted-foreground">{t("ui.tipe.d809b151")}</dt>
         <dd>{kindLabels[item.kind]}</dd>
-        <dt className="text-muted-foreground">Status pemrosesan</dt>
+        <dt className="text-muted-foreground">{t("ui.status-pemrosesan.12b937c9")}</dt>
         <dd>{statusLabels[item.status]}</dd>
-        <dt className="text-muted-foreground">Publikasi</dt>
+        <dt className="text-muted-foreground">{t("ui.publikasi.3d581086")}</dt>
         <dd>
           <Badge variant={item.publicationState === "published" ? "default" : "outline"}>
             {item.publicationState === "published" ? "Published" : "Unpublished"}
           </Badge>
         </dd>
-        <dt className="text-muted-foreground">Revisi terindeks</dt>
+        <dt className="text-muted-foreground">{t("ui.revisi-terindeks.a2fc552a")}</dt>
         <dd className="break-all">{item.indexedRevisionId ?? "Belum terindeks"}</dd>
-        <dt className="text-muted-foreground">Revisi aktif</dt>
+        <dt className="text-muted-foreground">{t("ui.revisi-aktif.c9298b0a")}</dt>
         <dd className="break-all">{item.activeRevisionId ?? "—"}</dd>
         {item.checksum ? (
           <>
-            <dt className="text-muted-foreground">Checksum</dt>
+            <dt className="text-muted-foreground">{t("ui.checksum.d8fcd1cd")}</dt>
             <dd className="break-all">{item.checksum}</dd>
           </>
         ) : null}
         {item.indexedAt ? (
           <>
-            <dt className="text-muted-foreground">Diindeks</dt>
+            <dt className="text-muted-foreground">{t("ui.diindeks.3111fe4f")}</dt>
             <dd>{dateTimeFormatter.format(new Date(item.indexedAt))}</dd>
           </>
         ) : null}
-        <dt className="text-muted-foreground">Diperbarui</dt>
+        <dt className="text-muted-foreground">{t("ui.diperbarui.9d77dbd7")}</dt>
         <dd>{dateTimeFormatter.format(new Date(item.updatedAt))}</dd>
         {item.sourceUrl ? (
           <>
-            <dt className="text-muted-foreground">URL sumber</dt>
+            <dt className="text-muted-foreground">{t("ui.url-sumber.221df044")}</dt>
             <dd className="break-all">{item.sourceUrl}</dd>
           </>
         ) : null}
         {item.canonicalUrl ? (
           <>
-            <dt className="text-muted-foreground">URL kanonikal</dt>
+            <dt className="text-muted-foreground">{t("ui.url-kanonikal.b26e0f04")}</dt>
             <dd className="break-all">{item.canonicalUrl}</dd>
           </>
         ) : null}
         {item.finalUrl ? (
           <>
-            <dt className="text-muted-foreground">URL final</dt>
+            <dt className="text-muted-foreground">{t("ui.url-final.7e73871e")}</dt>
             <dd className="break-all">{item.finalUrl}</dd>
           </>
         ) : null}
         {item.sourceJob ? (
           <>
-            <dt className="text-muted-foreground">Pekerjaan Scrape</dt>
+            <dt className="text-muted-foreground">{t("ui.pekerjaan-scrape.0ba341b5")}</dt>
             <dd>
               <Link
                 className="text-primary underline underline-offset-4"
@@ -172,7 +173,7 @@ export function KnowledgeItemDetail({
         ) : null}
         {item.sourceResultId ? (
           <>
-            <dt className="text-muted-foreground">ID hasil</dt>
+            <dt className="text-muted-foreground">{t("ui.id-hasil.cdc8d5d9")}</dt>
             <dd className="break-all">{item.sourceResultId}</dd>
           </>
         ) : null}
@@ -184,7 +185,7 @@ export function KnowledgeItemDetail({
             className="text-primary underline underline-offset-4"
             href={`${resolvedContext.basePath}/${item.id}/original`}
           >
-            Lihat file asli
+            {t("ui.lihat-file-asli.09fe4ae4")}
           </Link>
         </p>
       ) : null}
@@ -195,7 +196,7 @@ export function KnowledgeItemDetail({
             className="text-primary underline underline-offset-4"
             href={`${resolvedContext.basePath}/${item.id}/review`}
           >
-            Tinjau hasil parser
+            {t("ui.tinjau-hasil-parser.d11084d3")}
           </Link>
           {item.reviewError ? (
             <span className="ml-2 text-muted-foreground">
@@ -208,12 +209,14 @@ export function KnowledgeItemDetail({
       {item.preview.text ? (
         <Card>
           <CardHeader>
-            <CardTitle>Hasil parser &amp; deskripsi visual</CardTitle>
+            <CardTitle>{t("ui.hasil-parser-deskripsi-visual.1a2b3c4d")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <MarkdownPreview markdown={item.preview.text} />
             <details className="rounded-lg border border-border bg-muted/40 p-3">
-              <summary className="cursor-pointer text-sm font-medium">Markdown mentah</summary>
+              <summary className="cursor-pointer text-sm font-medium">
+                {t("ui.markdown-mentah.cfa3a003")}
+              </summary>
               <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap text-xs">
                 {item.preview.text}
               </pre>
@@ -223,19 +226,17 @@ export function KnowledgeItemDetail({
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>Hasil parser &amp; deskripsi visual</CardTitle>
+            <CardTitle>{t("ui.hasil-parser-deskripsi-visual.1a2b3c4d")}</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Pratinjau belum tersedia untuk item ini. Hasil parser atau artefak indeks belum
-            tersedia.
+            {t("ui.pratinjau-belum-tersedia-untuk-i.ce5f2977")}
           </CardContent>
         </Card>
       )}
 
       {needsRepublish ? (
         <p className="text-sm text-muted-foreground">
-          Revisi terindeks lebih baru daripada revisi yang dilayani. Unpublish lalu Publish akan
-          melayani revisi terindeks terbaru.
+          {t("ui.revisi-terindeks-lebih-baru-dari.7c033ca5")}
         </p>
       ) : null}
 
@@ -286,12 +287,12 @@ export function KnowledgeItemDetail({
           </Button>
         ) : (
           <span className="text-sm text-muted-foreground">
-            Publish tersedia setelah sumber memiliki artefak indeks.
+            {t("ui.publish-tersedia-setelah-sumber-.2fdeefdf")}
           </span>
         )}
         {item.pendingAction !== null ? (
           <span className="text-sm text-muted-foreground">
-            Tombol dinonaktifkan sampai pekerjaan selesai.
+            {t("ui.tombol-dinonaktifkan-sampai-peke.fc11d062")}
           </span>
         ) : null}
       </div>

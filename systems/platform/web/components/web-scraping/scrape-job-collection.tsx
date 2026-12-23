@@ -38,6 +38,7 @@ import type {
 import { scrapeJobSummaryPageSchema } from "@/lib/web-scraping/job-schemas";
 import { throwSafeApiError } from "./playground-response";
 import type { KnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
+import { t } from "@/lib/i18n";
 
 export type ScrapeJobCollectionQuery = {
   operation: string | null;
@@ -202,16 +203,16 @@ export function ScrapeJobCollection({
     <Table aria-label="Scrape jobs">
       <TableHeader>
         <TableRow>
-          <TableHead>Operation</TableHead>
-          <TableHead>Source</TableHead>
-          {showOwner ? <TableHead>Pemilik</TableHead> : null}
-          <TableHead>State</TableHead>
-          <TableHead>Counts</TableHead>
-          <TableHead>Attempts</TableHead>
-          <TableHead>Created</TableHead>
-          <TableHead>Updated</TableHead>
+          <TableHead>{t("ui.operation.430d3207")}</TableHead>
+          <TableHead>{t("ui.source.6da13add")}</TableHead>
+          {showOwner ? <TableHead>{t("ui.pemilik.be44a1e5")}</TableHead> : null}
+          <TableHead>{t("ui.state.a7250206")}</TableHead>
+          <TableHead>{t("ui.counts.35ecb603")}</TableHead>
+          <TableHead>{t("ui.attempts.5a29585e")}</TableHead>
+          <TableHead>{t("ui.created.accf40c8")}</TableHead>
+          <TableHead>{t("ui.updated.f2f8570d")}</TableHead>
           <TableHead>
-            <span className="sr-only">Detail</span>
+            <span className="sr-only">{t("ui.detail.7c9a7c06")}</span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -241,7 +242,7 @@ export function ScrapeJobCollection({
                 className={buttonVariants({ size: "sm", variant: "outline" })}
                 href={detailHref(item.id)}
               >
-                Detail
+                {t("ui.detail.7c9a7c06")}
               </Link>
             </TableCell>
           </TableRow>
@@ -265,25 +266,25 @@ export function ScrapeJobCollection({
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
-            <span>Operation</span>
+            <span>{t("ui.operation.430d3207")}</span>
             <span>{OPERATION_LABELS[item.operation]}</span>
             {showOwner ? (
               <>
-                <span>Pemilik</span>
+                <span>{t("ui.pemilik.be44a1e5")}</span>
                 <span>
                   <ResourceOwnerLabel owner={item.owner} />
                 </span>
               </>
             ) : null}
-            <span>State</span>
+            <span>{t("ui.state.a7250206")}</span>
             <span>{STATE_LABELS[item.state]}</span>
-            <span>Counts</span>
+            <span>{t("ui.counts.35ecb603")}</span>
             <span>{countSummary(item.counts)}</span>
-            <span>Attempts</span>
+            <span>{t("ui.attempts.5a29585e")}</span>
             <span>{item.attemptCount}</span>
-            <span>Created</span>
+            <span>{t("ui.created.accf40c8")}</span>
             <span>{dateTimeFormatter.format(new Date(item.createdAt))}</span>
-            <span>Updated</span>
+            <span>{t("ui.updated.f2f8570d")}</span>
             <span>{dateTimeFormatter.format(new Date(item.updatedAt))}</span>
           </CardContent>
         </Card>
@@ -302,26 +303,26 @@ export function ScrapeJobCollection({
               <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
             ) : null}
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Operation
+              {t("ui.operation.430d3207")}
               <select
                 name="operation"
                 defaultValue={query?.operation ?? ""}
                 className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
               >
-                <option value="">All operations</option>
-                <option value="scrape">Scrape</option>
-                <option value="crawl">Crawl</option>
-                <option value="map">Map</option>
+                <option value="">{t("ui.all-operations.4dd3a4e6")}</option>
+                <option value="scrape">{t("ui.scrape.f5440146")}</option>
+                <option value="crawl">{t("ui.crawl.04a99fa9")}</option>
+                <option value="map">{t("ui.map.ab478f3e")}</option>
               </select>
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              State
+              {t("ui.state.a7250206")}
               <select
                 name="state"
                 defaultValue={query?.state ?? ""}
                 className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
               >
-                <option value="">All states</option>
+                <option value="">{t("ui.all-states.1740d808")}</option>
                 {STATE_ORDER.map((state) => (
                   <option key={state} value={state}>
                     {STATE_LABELS[state]}

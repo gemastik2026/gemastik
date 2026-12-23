@@ -29,15 +29,15 @@ export function encodeCursor(cursor: StableCursor) {
   const parsed = cursorSchema.parse(cursor);
   const bytes = new TextEncoder().encode(JSON.stringify(parsed));
   const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export function parseCursor(value: string | undefined): StableCursor | null {
   if (!value) return null;
   try {
     const padded = value
-      .replaceAll("-", "+")
-      .replaceAll("_", "/")
+      .replace(/-/g, "+")
+      .replace(/_/g, "/")
       .padEnd(Math.ceil(value.length / 4) * 4, "=");
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -59,12 +59,12 @@ export function validateCursor(
 }
 
 export function quotePostgrestValue(value: string) {
-  const escaped = value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+  const escaped = value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return `"${escaped}"`;
 }
 
 export function escapePostgrestLike(value: string) {
-  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
 
 export function cursorPage<T>({

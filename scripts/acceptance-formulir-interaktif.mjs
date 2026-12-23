@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import http from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -657,22 +658,24 @@ try {
   };
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.json`,
-    JSON.stringify({ summary, artifacts }, null, 2),
+    sanitizeEvidence(JSON.stringify({ summary, artifacts }, null, 2)),
   );
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.txt`,
-    [
-      "Interactive form acceptance",
-      `API: ${API}`,
-      `Connection: ${connection.name} (${connection.id})`,
-      `Conversation: ${conversation.conversationId}`,
-      `Draft: ${draft.draftId}`,
-      `Ticket: ${ticket}`,
-      "",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      `SUMMARY ${summary.passed}/${checks.length} checks passed`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "Interactive form acceptance",
+        `API: ${API}`,
+        `Connection: ${connection.name} (${connection.id})`,
+        `Conversation: ${conversation.conversationId}`,
+        `Draft: ${draft.draftId}`,
+        `Ticket: ${ticket}`,
+        "",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        `SUMMARY ${summary.passed}/${checks.length} checks passed`,
+      ].join("\n"),
+    ),
   );
   console.log(`EVIDENCE ${EVIDENCE_DIR}`);
   console.log(`SUMMARY ${summary.passed}/${checks.length} checks passed`);
@@ -688,18 +691,24 @@ try {
   mkdirSync(EVIDENCE_DIR, { recursive: true });
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.json`,
-    JSON.stringify({ summary, artifacts }, null, 2),
+    sanitizeEvidence(JSON.stringify({ summary, artifacts }, null, 2)),
   );
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.txt`,
-    [
-      "Interactive form acceptance (FAILED)",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      error instanceof Error ? error.stack : String(error),
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "Interactive form acceptance (FAILED)",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        error instanceof Error ? error.stack : String(error),
+      ].join("\n"),
+    ),
   );
-  console.error(error);
+  console.error(
+    sanitizeEvidence(
+      error instanceof Error ? (error.stack ?? error.message) : String(error),
+    ).replace(/\r?\n/g, " "),
+  );
   console.error(`EVIDENCE ${EVIDENCE_DIR}`);
   process.exitCode = 1;
 } finally {

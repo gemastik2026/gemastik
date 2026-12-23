@@ -146,7 +146,7 @@ describe("callMcpTool", () => {
       "create_test_application",
       {},
       true,
-      "00000000-0000-4000-8000-000000000094",
+      "00000000-0000-4000-8000-000000000017",
     );
 
     expect(result).toEqual({
@@ -174,7 +174,7 @@ describe("callMcpTool", () => {
       "create_test_application",
       { cara_memperoleh: "membaca" },
       true,
-      "00000000-0000-4000-8000-000000000094",
+      "00000000-0000-4000-8000-000000000017",
     );
 
     expect(result).toMatchObject({
@@ -214,7 +214,7 @@ describe("callMcpTool", () => {
       "ppid.create_test_application",
       { email: "bukan-email" },
       true,
-      "00000000-0000-4000-8000-000000000094",
+      "00000000-0000-4000-8000-000000000017",
     );
 
     expect(result).toMatchObject({

@@ -8,6 +8,7 @@ import { readSearchParam } from "@/lib/management/query";
 import { parsePageParam } from "@/lib/management/pagination";
 import { getScrapeJobDetail } from "@/lib/web-scraping/queries";
 import type { ScrapeJobDetailQuery } from "@/lib/web-scraping/job-schema";
+import { t } from "@/lib/i18n";
 
 type PageProps = {
   params: Promise<{ jobId: string }>;
@@ -47,21 +48,21 @@ export default async function PlatformScrapeJobPage({ params, searchParams }: Pa
       <div className="rounded-lg border p-4">
         <dl className="grid gap-3 sm:grid-cols-2">
           <div>
-            <dt className="text-sm text-muted-foreground">Pemilik</dt>
+            <dt className="text-sm text-muted-foreground">{t("ui.pemilik.be44a1e5")}</dt>
             <dd>
               <ResourceOwnerLabel owner={job.owner} />
             </dd>
           </div>
           <div>
-            <dt className="text-sm text-muted-foreground">State</dt>
+            <dt className="text-sm text-muted-foreground">{t("ui.state.a7250206")}</dt>
             <dd>{job.state}</dd>
           </div>
           <div>
-            <dt className="text-sm text-muted-foreground">Results</dt>
+            <dt className="text-sm text-muted-foreground">{t("ui.results.612e12d2")}</dt>
             <dd>{job.results.totalItems ?? job.results.items.length}</dd>
           </div>
           <div>
-            <dt className="text-sm text-muted-foreground">Attempts</dt>
+            <dt className="text-sm text-muted-foreground">{t("ui.attempts.5a29585e")}</dt>
             <dd>{job.attemptCount}</dd>
           </div>
         </dl>

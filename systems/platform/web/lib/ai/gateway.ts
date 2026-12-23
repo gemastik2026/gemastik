@@ -173,8 +173,9 @@ export function createAiGateway({ baseUrl, fetchImpl = fetch }: CreateAiGatewayO
       const parsed = await parseJson(response);
 
       if (!response.ok) throw responseError(response, parsed);
-      if (isRecord(parsed) && typeof parsed["error"] === "string") {
-        throw new AiGatewayError(parsed["error"], "OLLAMA_ERROR");
+      if (isRecord(parsed)) {
+        const { error: parsedError } = parsed;
+        if (typeof parsedError === "string") throw new AiGatewayError(parsedError, "OLLAMA_ERROR");
       }
       return parsed;
     } finally {

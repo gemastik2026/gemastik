@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB } from "./lib/acceptance-env.mjs";
@@ -210,7 +211,10 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(`${EVIDENCE}/11-status-handoff.json`, `${JSON.stringify(evidence, null, 2)}\n`);
+  writeFileSync(
+    `${EVIDENCE}/11-status-handoff.json`,
+    sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`),
+  );
   console.log(`SUMMARY ${evidence.summary.passed} passed, ${evidence.summary.failed} failed`);
 } finally {
   await db.end();

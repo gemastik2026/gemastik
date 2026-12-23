@@ -68,7 +68,7 @@ describe("sanitizeTrace", () => {
   );
 
   it("redacts bearer, JWT, and secret assignments inside generic string values", () => {
-    const jwt = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+    const jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ1c2VyLTEyMyJ9", "signaturebytes"].join(".");
     const trace = sanitizeTrace({
       message: `request failed; Bearer generic-bearer-value; jwt ${jwt}; token=generic-token-value; upstream remains useful`,
     });

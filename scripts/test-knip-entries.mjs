@@ -35,6 +35,6 @@ test("entry internal web Platform harus memiliki pemanggil dari suite tes", () =
     assert.ok(!pattern.endsWith("!"), pattern);
     const paths = globSync(pattern, { cwd: dir });
     assert.ok(paths.length > 0, pattern);
-    for (const path of paths) assert.ok(reachable.has(path.replaceAll("\\", "/")), path);
+    for (const path of paths) assert.ok(reachable.has(path.replace(/\\/g, "/")), path);
   }
 });

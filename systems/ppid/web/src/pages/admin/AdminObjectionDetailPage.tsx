@@ -24,6 +24,7 @@ import { objectionDetailSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionDetail, ObjectionFile } from "@/types/api";
 import { toast } from "sonner";
+import { t } from "@/lib/i18n";
 
 function attachmentLabel(kind: ObjectionFile["jenis_berkas"]): string {
   if (kind === "ktp") return "KTP";
@@ -188,7 +189,7 @@ export default function AdminObjectionDetailPage() {
     return (
       <div className="flex min-h-80 items-center justify-center py-4 md:py-6 lg:py-8">
         <Spinner className="size-8 text-primary" />
-        <span className="sr-only">Memuat keberatan</span>
+        <span className="sr-only">{t("ui.memuat-keberatan.0ae467c3")}</span>
       </div>
     );
   }
@@ -197,7 +198,7 @@ export default function AdminObjectionDetailPage() {
     return (
       <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
         <Alert variant="destructive">
-          <AlertTitle>Keberatan gagal dimuat</AlertTitle>
+          <AlertTitle>{t("ui.keberatan-gagal-dimuat.a29aa32c")}</AlertTitle>
           <AlertDescription>
             <p>{error ?? "Keberatan tidak ditemukan."}</p>
             <Button
@@ -207,7 +208,7 @@ export default function AdminObjectionDetailPage() {
                 setRefreshKey((value) => value + 1);
               }}
             >
-              Coba lagi
+              {t("ui.coba-lagi.3a4d28a1")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -245,7 +246,7 @@ export default function AdminObjectionDetailPage() {
 
       {!dialogOpen && actionError ? (
         <Alert variant="destructive">
-          <AlertTitle>Tindakan gagal diproses</AlertTitle>
+          <AlertTitle>{t("ui.tindakan-gagal-diproses.4d64c4b5")}</AlertTitle>
           <AlertDescription>{actionError}</AlertDescription>
         </Alert>
       ) : null}
@@ -296,7 +297,7 @@ export default function AdminObjectionDetailPage() {
                   {starting ? "Memulai..." : "Mulai Proses"}
                 </Button>
                 <p className="text-sm text-muted-foreground">
-                  Tanggapan tersedia setelah proses dimulai.
+                  {t("ui.tanggapan-tersedia-setelah-prose.60a8f2a2")}
                 </p>
               </div>
             ) : objection.status === "in_progress" ? (
@@ -309,11 +310,11 @@ export default function AdminObjectionDetailPage() {
                 }}
                 disabled={starting || submitting}
               >
-                Berikan Tanggapan
+                {t("ui.berikan-tanggapan.42f3b996")}
               </Button>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Keberatan ini sudah selesai ditanggapi.
+                {t("ui.keberatan-ini-sudah-selesai-dita.27878eaf")}
               </p>
             )}
           </MetadataCard>
@@ -381,7 +382,7 @@ export default function AdminObjectionDetailPage() {
 
           <MetadataCard title="Lampiran Keberatan">
             {files.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Tidak ada lampiran.</p>
+              <p className="text-sm text-muted-foreground">{t("ui.tidak-ada-lampiran.9c317c63")}</p>
             ) : (
               <div className="flex flex-col gap-3">
                 {files.map((file) => (
@@ -449,16 +450,17 @@ export default function AdminObjectionDetailPage() {
             className="flex flex-col gap-5"
           >
             <DialogHeader>
-              <DialogTitle>Berikan tanggapan keberatan</DialogTitle>
+              <DialogTitle>{t("ui.berikan-tanggapan-keberatan.ddb997e5")}</DialogTitle>
               <DialogDescription>
-                Tanggapan tertulis akan menjadi putusan Atasan PPID. Setelah disimpan, keberatan
-                tidak dapat diubah melalui UI biasa.
+                {t("ui.tanggapan-tertulis-akan-menjadi-.ef19bfbc")}
               </DialogDescription>
             </DialogHeader>
 
             <FieldGroup>
               <Field data-invalid={Boolean(responseError)}>
-                <FieldLabel htmlFor="objection-response">Tanggapan tertulis *</FieldLabel>
+                <FieldLabel htmlFor="objection-response">
+                  {t("ui.tanggapan-tertulis.f5e61d2a")}
+                </FieldLabel>
                 <Textarea
                   id="objection-response"
                   value={adminResponse}
@@ -476,7 +478,7 @@ export default function AdminObjectionDetailPage() {
 
             {actionError ? (
               <Alert variant="destructive">
-                <AlertTitle>Tanggapan gagal diproses</AlertTitle>
+                <AlertTitle>{t("ui.tanggapan-gagal-diproses.0c5f60f4")}</AlertTitle>
                 <AlertDescription>{actionError}</AlertDescription>
               </Alert>
             ) : null}
@@ -490,7 +492,7 @@ export default function AdminObjectionDetailPage() {
                 }}
                 disabled={submitting}
               >
-                Batal
+                {t("ui.batal.1433539c")}
               </Button>
               <Button type="submit" disabled={submitting}>
                 {submitting ? <Spinner data-icon="inline-start" /> : null}

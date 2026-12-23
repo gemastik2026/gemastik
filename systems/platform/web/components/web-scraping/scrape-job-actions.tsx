@@ -23,6 +23,7 @@ import {
 import type { ScrapeJobAction, ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
 import { scrapeJobDetailViewSchema } from "@/lib/web-scraping/job-schemas";
 import { throwSafeApiError } from "./playground-response";
+import { t } from "@/lib/i18n";
 
 const ACTION_LABELS: Record<ScrapeJobAction, string> = {
   cancel: "Cancel",
@@ -195,7 +196,7 @@ export function ScrapeJobActions({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogCancel>{t("ui.batal.1433539c")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -211,9 +212,9 @@ export function ScrapeJobActions({
       <Dialog open={knowledgeDialogOpen} onOpenChange={setKnowledgeDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Knowledge Items</DialogTitle>
+            <DialogTitle>{t("ui.knowledge-items.38851c0d")}</DialogTitle>
             <DialogDescription>
-              Hasil terindeks dari pekerjaan ini tersedia sebagai Knowledge Items.
+              {t("ui.hasil-terindeks-dari-pekerjaan-i.97f6dddc")}
             </DialogDescription>
           </DialogHeader>
           <ul className="flex flex-col gap-2">

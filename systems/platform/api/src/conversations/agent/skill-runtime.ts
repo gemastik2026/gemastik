@@ -174,8 +174,14 @@ export function messageNamesService(message: string | undefined, serviceName: st
   const text = message?.trim().toLowerCase() ?? "";
   const name = serviceName.trim().toLowerCase();
   if (!text || !name) return false;
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
+  const isBoundary = (character: string | undefined) =>
+    character === undefined || !/[a-z0-9]/.test(character);
+  let index = text.indexOf(name);
+  while (index >= 0) {
+    if (isBoundary(text[index - 1]) && isBoundary(text[index + name.length])) return true;
+    index = text.indexOf(name, index + 1);
+  }
+  return false;
 }
 
 export function mergeNamedServices(

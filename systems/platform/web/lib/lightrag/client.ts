@@ -372,6 +372,22 @@ async function readBoundedBytes(response: Response, maximum: number, signal?: Ab
   }
 }
 
+class AdapterClientError extends Error {
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly retryAfter: number;
+  readonly correlationId: string | undefined;
+
+  constructor(code: string, retryable: boolean, retryAfter: number, correlationId?: string) {
+    super(code);
+    this.name = "AdapterClientError";
+    this.code = code;
+    this.retryable = retryable;
+    this.retryAfter = retryAfter;
+    this.correlationId = correlationId;
+  }
+}
+
 async function adapterError(response: Response) {
   const parsedRetryAfter = Number.parseInt(response.headers.get("retry-after") ?? "0", 10);
   const retryAfter = Number.isFinite(parsedRetryAfter)
@@ -382,18 +398,13 @@ async function adapterError(response: Response) {
     const body = await readBoundedText(response, 65_536);
     parsed = adapterErrorResponseSchema.parse(JSON.parse(body));
   } catch {
-    return Object.assign(new Error("ADAPTER_REQUEST_FAILED"), {
-      code: "ADAPTER_REQUEST_FAILED",
-      retryable: response.status === 429 || response.status === 503,
+    return new AdapterClientError(
+      "ADAPTER_REQUEST_FAILED",
+      response.status === 429 || response.status === 503,
       retryAfter,
-    });
+    );
   }
-  return Object.assign(new Error(parsed.code), {
-    code: parsed.code,
-    retryable: parsed.retryable,
-    retryAfter,
-    correlationId: parsed.correlationId,
-  });
+  return new AdapterClientError(parsed.code, parsed.retryable, retryAfter, parsed.correlationId);
 }
 
 function buildHeaders(input: Record<string, string | undefined>): Record<string, string> {

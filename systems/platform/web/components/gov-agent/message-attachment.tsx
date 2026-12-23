@@ -2,6 +2,7 @@
 
 import { FileImage, FileSpreadsheet, FileText, File as FileIcon } from "lucide-react";
 import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
+import { t } from "@/lib/i18n";
 
 type MessageAttachmentProps = {
   attachment: ConversationAttachmentSummary;
@@ -33,7 +34,8 @@ export function MessageAttachment({ attachment }: MessageAttachmentProps) {
           {attachment.displayName}
         </span>
         <span className="message-attachment__meta">
-          Document · {formatSize(attachment.byteSize)}
+          {t("ui.document.11c1dfd6")}
+          {formatSize(attachment.byteSize)}
         </span>
       </span>
     </div>

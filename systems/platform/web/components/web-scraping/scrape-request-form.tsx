@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { ScrapeJobRequest, ScrapeOptions } from "@/lib/web-scraping/job-schema";
 import { MultiValueField } from "./multi-value-field";
+import { t } from "@/lib/i18n";
 
 export type ScrapeRequestDraft = Extract<ScrapeJobRequest, { operation: "scrape" }>;
 
@@ -71,11 +72,13 @@ function AttributeRows({
 
   return (
     <FieldSet data-invalid={Boolean(fieldErrors.length)}>
-      <FieldLegend>Attributes</FieldLegend>
+      <FieldLegend>{t("ui.attributes.a6652617")}</FieldLegend>
       <FieldGroup className="gap-3">
         <div className="grid gap-2 sm:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor={`${idPrefix}-attribute-selector`}>Attribute selector</FieldLabel>
+            <FieldLabel htmlFor={`${idPrefix}-attribute-selector`}>
+              {t("ui.attribute-selector.cc9ede2f")}
+            </FieldLabel>
             <Input
               id={`${idPrefix}-attribute-selector`}
               value={selector}
@@ -86,7 +89,9 @@ function AttributeRows({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor={`${idPrefix}-attribute-name`}>Attribute name</FieldLabel>
+            <FieldLabel htmlFor={`${idPrefix}-attribute-name`}>
+              {t("ui.attribute-name.fd11efd3")}
+            </FieldLabel>
             <Input
               id={`${idPrefix}-attribute-name`}
               value={attribute}
@@ -99,7 +104,7 @@ function AttributeRows({
         </div>
         <div>
           <Button type="button" variant="outline" disabled={disabled} onClick={add}>
-            Add attribute
+            {t("ui.add-attribute.c0c18193")}
           </Button>
         </div>
         {value.length ? (
@@ -122,7 +127,7 @@ function AttributeRows({
                     onChange(value.filter((_, i) => i !== index));
                   }}
                 >
-                  Remove
+                  {t("ui.remove.e963907d")}
                 </Button>
               </li>
             ))}
@@ -164,7 +169,7 @@ export function ScrapeOptionsFields({
   return (
     <FieldGroup className="gap-4">
       <FieldSet data-invalid={Boolean(fieldErrors("additionalFormats").length)}>
-        <FieldLegend>Additional formats</FieldLegend>
+        <FieldLegend>{t("ui.additional-formats.52ce16d3")}</FieldLegend>
         <FieldGroup className="gap-3">
           {FORMAT_OPTIONS.map((option) => (
             <Field key={option.value} orientation="horizontal" className="gap-2">
@@ -190,7 +195,9 @@ export function ScrapeOptionsFields({
             onChange({ ...value, onlyMainContent: checked });
           }}
         />
-        <FieldLabel htmlFor={`${idPrefix}-only-main-content`}>Only main content</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-only-main-content`}>
+          {t("ui.only-main-content.0cef556d")}
+        </FieldLabel>
       </Field>
 
       <MultiValueField
@@ -222,7 +229,7 @@ export function ScrapeOptionsFields({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={Boolean(fieldErrors("waitMs").length)}>
-          <FieldLabel htmlFor={`${idPrefix}-wait`}>Wait (ms)</FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}-wait`}>{t("ui.wait-ms.3c4fcf99")}</FieldLabel>
           <Input
             id={`${idPrefix}-wait`}
             type="number"
@@ -233,11 +240,11 @@ export function ScrapeOptionsFields({
               onChange({ ...value, waitMs: Number(event.currentTarget.value) });
             }}
           />
-          <FieldDescription>Delay before capture, from 0 to 10,000 ms.</FieldDescription>
+          <FieldDescription>{t("ui.delay-before-capture-from-0-to-1.a85c7f61")}</FieldDescription>
           <FieldError errors={fieldErrors("waitMs").map((message) => ({ message }))} />
         </Field>
         <Field data-invalid={Boolean(fieldErrors("timeoutMs").length)}>
-          <FieldLabel htmlFor={`${idPrefix}-timeout`}>Timeout (ms)</FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}-timeout`}>{t("ui.timeout-ms.d49fd46c")}</FieldLabel>
           <Input
             id={`${idPrefix}-timeout`}
             type="number"
@@ -248,7 +255,7 @@ export function ScrapeOptionsFields({
               onChange({ ...value, timeoutMs: Number(event.currentTarget.value) });
             }}
           />
-          <FieldDescription>Capture timeout, from 1,000 to 30,000 ms.</FieldDescription>
+          <FieldDescription>{t("ui.capture-timeout-from-1-000-to-30.dbecb5ff")}</FieldDescription>
           <FieldError errors={fieldErrors("timeoutMs").map((message) => ({ message }))} />
         </Field>
       </div>
@@ -261,7 +268,7 @@ export function ScrapeOptionsFields({
             onChange({ ...value, mobile: checked });
           }}
         />
-        <FieldLabel htmlFor={`${idPrefix}-mobile`}>Mobile emulation</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-mobile`}>{t("ui.mobile-emulation.263c8d8a")}</FieldLabel>
       </Field>
       <Field orientation="horizontal">
         <Switch
@@ -271,7 +278,7 @@ export function ScrapeOptionsFields({
             onChange({ ...value, blockAds: checked });
           }}
         />
-        <FieldLabel htmlFor={`${idPrefix}-block-ads`}>Block ads</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-block-ads`}>{t("ui.block-ads.fcfb8aeb")}</FieldLabel>
       </Field>
       <AttributeRows
         idPrefix={idPrefix}
@@ -293,7 +300,7 @@ export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeR
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
         <Field data-invalid={Boolean(sourceUrlErrors.length)}>
-          <FieldLabel htmlFor="scrape-source-url">Public URL</FieldLabel>
+          <FieldLabel htmlFor="scrape-source-url">{t("ui.public-url.07dc5c14")}</FieldLabel>
           <Input
             id="scrape-source-url"
             value={value.sourceUrl}
@@ -303,7 +310,7 @@ export function ScrapeRequestForm({ value, errors, disabled, onChange }: ScrapeR
             aria-describedby="scrape-source-url-description"
           />
           <FieldDescription id="scrape-source-url-description">
-            Markdown is always included in the stored result.
+            {t("ui.markdown-is-always-included-in-t.7a8de538")}
           </FieldDescription>
           <FieldError errors={sourceUrlErrors.map((message) => ({ message }))} />
         </Field>

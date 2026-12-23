@@ -15,6 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { CrawlOptions, ScrapeJobRequest } from "@/lib/web-scraping/job-schema";
 import { MultiValueField } from "./multi-value-field";
 import { ScrapeOptionsFields } from "./scrape-request-form";
+import { t } from "@/lib/i18n";
 
 export type CrawlRequestDraft = Extract<ScrapeJobRequest, { operation: "crawl" }>;
 
@@ -42,7 +43,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
         <Field data-invalid={Boolean(sourceUrlErrors.length)}>
-          <FieldLabel htmlFor="crawl-source-url">Base URL</FieldLabel>
+          <FieldLabel htmlFor="crawl-source-url">{t("ui.base-url.1dbd61f5")}</FieldLabel>
           <Input
             id="crawl-source-url"
             value={value.sourceUrl}
@@ -52,11 +53,9 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             aria-describedby="crawl-source-url-description"
           />
           <FieldDescription id="crawl-source-url-description">
-            Public site to crawl within its own domain.
+            {t("ui.public-site-to-crawl-within-its-.85a61d00")}
           </FieldDescription>
-          <FieldDescription>
-            Successful Crawl documents are indexed and published automatically.
-          </FieldDescription>
+          <FieldDescription>{t("ui.successful-crawl-documents-are-i.caa2d8c3")}</FieldDescription>
           <FieldError errors={sourceUrlErrors.map((message) => ({ message }))} />
         </Field>
 
@@ -89,7 +88,9 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={Boolean(fieldErrors("maxPathDepth").length)}>
-            <FieldLabel htmlFor="crawl-path-depth">Maximum path depth</FieldLabel>
+            <FieldLabel htmlFor="crawl-path-depth">
+              {t("ui.maximum-path-depth.203d5bbd")}
+            </FieldLabel>
             <Input
               id="crawl-path-depth"
               type="number"
@@ -106,7 +107,9 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
             <FieldError errors={fieldErrors("maxPathDepth").map((message) => ({ message }))} />
           </Field>
           <Field data-invalid={Boolean(fieldErrors("maxDiscoveryDepth").length)}>
-            <FieldLabel htmlFor="crawl-discovery-depth">Maximum discovery depth</FieldLabel>
+            <FieldLabel htmlFor="crawl-discovery-depth">
+              {t("ui.maximum-discovery-depth.091f928f")}
+            </FieldLabel>
             <Input
               id="crawl-discovery-depth"
               type="number"
@@ -125,7 +128,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
         </div>
 
         <Field data-invalid={Boolean(fieldErrors("limit").length)}>
-          <FieldLabel htmlFor="crawl-limit">Page limit</FieldLabel>
+          <FieldLabel htmlFor="crawl-limit">{t("ui.page-limit.2b5ea7f9")}</FieldLabel>
           <Input
             id="crawl-limit"
             type="number"
@@ -136,12 +139,12 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
               update({ ...requiredValue(value.options), limit: Number(event.currentTarget.value) });
             }}
           />
-          <FieldDescription>Maximum pages to crawl, from 1 to 1,000.</FieldDescription>
+          <FieldDescription>{t("ui.maximum-pages-to-crawl-from-1-to.0c3d377b")}</FieldDescription>
           <FieldError errors={fieldErrors("limit").map((message) => ({ message }))} />
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("sitemap").length)}>
-          <FieldLabel>Sitemap</FieldLabel>
+          <FieldLabel>{t("ui.sitemap.84ec3e71")}</FieldLabel>
           <ToggleGroup
             role="radio"
             value={[value.options.sitemap]}
@@ -170,7 +173,9 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
               update({ ...requiredValue(value.options), ignoreQueryParameters: checked });
             }}
           />
-          <FieldLabel htmlFor="crawl-ignore-query">Ignore query parameters</FieldLabel>
+          <FieldLabel htmlFor="crawl-ignore-query">
+            {t("ui.ignore-query-parameters.a5dc99b1")}
+          </FieldLabel>
         </Field>
 
         <MultiValueField
@@ -188,7 +193,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
         />
 
         <FieldSet>
-          <FieldLegend>Scrape options</FieldLegend>
+          <FieldLegend>{t("ui.scrape-options.bd08d24a")}</FieldLegend>
           <ScrapeOptionsFields
             idPrefix="crawl-scrape"
             errorsPrefix="options.scrape."

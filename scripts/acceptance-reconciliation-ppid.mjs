@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
@@ -212,19 +213,24 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${checks.filter((check) => check.ok).length}/${checks.length}`;
-  writeFileSync(`${EVIDENCE}/reconciliation-acceptance.json`, JSON.stringify(artifacts, null, 2));
+  writeFileSync(
+    `${EVIDENCE}/reconciliation-acceptance.json`,
+    sanitizeEvidence(JSON.stringify(artifacts, null, 2)),
+  );
   writeFileSync(
     `${EVIDENCE}/reconciliation-acceptance.txt`,
-    [
-      "PPID reconciliation acceptance",
-      `Conversation: ${conversationId}`,
-      `Draft: ${draft.draftId}`,
-      `Ticket: ${ticketNumber}`,
-      "",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      `SUMMARY ${artifacts.summary}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "PPID reconciliation acceptance",
+        `Conversation: ${conversationId}`,
+        `Draft: ${draft.draftId}`,
+        `Ticket: ${ticketNumber}`,
+        "",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        `SUMMARY ${artifacts.summary}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {

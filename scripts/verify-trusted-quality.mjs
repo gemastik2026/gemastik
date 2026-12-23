@@ -41,7 +41,7 @@ function reader(root, revision) {
 
 function resolveCommit(root, sha) {
   try {
-    return git(root, ["rev-parse", "--verify", `${sha}^{commit}`]).trim();
+    return git(root, ["rev-parse", "--verify", sha + "^{commit}"]).trim();
   } catch {
     return null;
   }

@@ -43,9 +43,11 @@ export class AdminController {
     response.setHeader("Content-Type", document.mimeType);
     response.setHeader(
       "Content-Disposition",
-      `attachment; filename="${document.filename.replaceAll('"', "")}"`,
+      `attachment; filename="${document.filename.replace(/"/g, "")}"`,
     );
-    response.sendFile(document.path);
+    response.download(document.path, (error) => {
+      if (error && !response.headersSent) response.status(404).end();
+    });
   }
 
   @Get("applications/:ticket_number")

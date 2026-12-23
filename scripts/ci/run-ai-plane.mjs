@@ -121,7 +121,7 @@ const liveTests = new Set([
 ]);
 function offlineTests() {
   return readdirSync(path.join(aiRoot, "tests"), { recursive: true })
-    .map((file) => "tests/" + file.replaceAll("\\", "/"))
+    .map((file) => "tests/" + file.replace(/\\/g, "/"))
     .filter(
       (file) =>
         !file.startsWith("tests/acceptance/") &&

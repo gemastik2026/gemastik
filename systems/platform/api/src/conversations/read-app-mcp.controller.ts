@@ -55,11 +55,12 @@ export function createReadAppMcpServer(input: {
       _meta: APP_VISIBILITY_META,
     },
     async (args) => {
+      const parsedArgs = stateInputSchema.parse(args);
       const state: ReadAppState = await input.app.state({
         conversationId: input.conversationId,
         bindingHash: input.bindingHash,
         openerTool: input.openerTool,
-        args,
+        args: parsedArgs,
       });
       return {
         structuredContent: { state },

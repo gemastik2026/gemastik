@@ -71,6 +71,6 @@ describe("PPID design audit contracts", () => {
     expect(objectionDetail).toContain('toast.success("Tanggapan keberatan tersimpan.")');
     expect(table).toContain("bg-muted/50");
     expect(table).toContain("text-xs leading-4 font-semibold");
-    expect(sonner).toContain('theme="light"');
+    expect(sonner).toContain('theme: "light"');
   });
 });

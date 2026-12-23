@@ -7,6 +7,7 @@ import { updateInstitutionLogo } from "@/app/(management)/platform/actions";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { t } from "@/lib/i18n";
 
 type InstitutionLogoFormProps = {
   institutionId: string;
@@ -56,7 +57,7 @@ export function InstitutionLogoForm({
           />
         </div>
         <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="institution-logo">Ganti logo</FieldLabel>
+          <FieldLabel htmlFor="institution-logo">{t("ui.ganti-logo.e82f38ca")}</FieldLabel>
           <Input
             accept="image/png,image/jpeg,image/webp"
             aria-describedby="institution-logo-help"
@@ -67,7 +68,7 @@ export function InstitutionLogoForm({
             type="file"
           />
           <FieldDescription id="institution-logo-help">
-            PNG, JPEG, atau WebP hingga 2 MiB.
+            {t("ui.png-jpeg-atau-webp-hingga-2-mib.c4847169")}
           </FieldDescription>
         </Field>
         {error ? <FieldError>{error}</FieldError> : null}

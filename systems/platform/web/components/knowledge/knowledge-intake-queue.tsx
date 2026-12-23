@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import type { KnowledgeIntakeListItem } from "@/lib/knowledge/types";
+import { t } from "@/lib/i18n";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL" } as const;
 
@@ -50,11 +51,11 @@ export function KnowledgeIntakeQueue({
     <Table aria-label="Pending intake">
       <TableHeader>
         <TableRow>
-          <TableHead>Judul</TableHead>
-          <TableHead>Tipe</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Diperbarui</TableHead>
-          {hasReviewLinks ? <TableHead>Aksi</TableHead> : null}
+          <TableHead>{t("ui.judul.89fa19d7")}</TableHead>
+          <TableHead>{t("ui.tipe.d809b151")}</TableHead>
+          <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+          <TableHead>{t("ui.diperbarui.9d77dbd7")}</TableHead>
+          {hasReviewLinks ? <TableHead>{t("ui.aksi.60ad46d8")}</TableHead> : null}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -75,7 +76,7 @@ export function KnowledgeIntakeQueue({
                     className="text-primary underline underline-offset-4"
                     href={item.reviewHref}
                   >
-                    Review
+                    {t("ui.review.e29a79fe")}
                   </Link>
                 ) : (
                   "—"
@@ -99,21 +100,21 @@ export function KnowledgeIntakeQueue({
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
-            <span>Tipe</span>
+            <span>{t("ui.tipe.d809b151")}</span>
             <span>{kindLabels[item.kind]}</span>
-            <span>Status</span>
+            <span>{t("ui.status.bae7d5be")}</span>
             <span>{item.processingState}</span>
-            <span>Diperbarui</span>
+            <span>{t("ui.diperbarui.9d77dbd7")}</span>
             <span>{dateFormatter.format(new Date(item.updatedAt))}</span>
             {item.reviewHref ? (
               <>
-                <span>Aksi</span>
+                <span>{t("ui.aksi.60ad46d8")}</span>
                 <span>
                   <Link
                     className="text-primary underline underline-offset-4"
                     href={item.reviewHref}
                   >
-                    Review
+                    {t("ui.review.e29a79fe")}
                   </Link>
                 </span>
               </>
@@ -126,10 +127,9 @@ export function KnowledgeIntakeQueue({
 
   return (
     <section aria-label="Pending intake" className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">Pending intake</h2>
+      <h2 className="text-lg font-semibold">{t("ui.pending-intake.ffa7e1fc")}</h2>
       <p className="text-sm text-muted-foreground">
-        Dokumen yang belum menjadi Knowledge Items. Selesaikan unggah, parsing, atau review untuk
-        mengindeksnya.
+        {t("ui.dokumen-yang-belum-menjadi-knowl.a3d7434b")}
       </p>
       <ResponsiveCollection label="Pending intake" table={table} cards={cards} />
       {pagination && pathname ? (

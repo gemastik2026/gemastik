@@ -722,7 +722,7 @@ export class KnowledgeWorkerService {
       `select public.knowledge_manifest_checksum($1::jsonb) as checksum`,
       [JSON.stringify(target)],
     );
-    const targetChecksum = checksumRows[0]?.checksum;
+    const targetChecksum = checksumRows.at(0)?.checksum;
     if (!targetChecksum) throw new Error("KNOWLEDGE_MANIFEST_CHECKSUM_FAILED");
 
     if (

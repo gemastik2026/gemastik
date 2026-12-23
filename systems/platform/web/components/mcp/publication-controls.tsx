@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { t } from "@/lib/i18n";
 
 export type PublicationResult = { ok: true } | { ok: false; message: string };
 
@@ -68,14 +69,14 @@ export function PublicationControls({
             }}
           >
             <Button type="submit" variant="outline" disabled={pending}>
-              Tarik publikasi
+              {t("ui.tarik-publikasi.6474186f")}
             </Button>
           </form>
         ) : null}
       </div>
       {error ? (
         <Alert role="alert" variant="destructive">
-          <AlertTitle>Publikasi tidak berubah</AlertTitle>
+          <AlertTitle>{t("ui.publikasi-tidak-berubah.0c66ee53")}</AlertTitle>
           <AlertDescription>
             {error}{" "}
             <Button
@@ -87,7 +88,7 @@ export function PublicationControls({
                 router.refresh();
               }}
             >
-              Muat ulang data
+              {t("ui.muat-ulang-data.514cf052")}
             </Button>
           </AlertDescription>
         </Alert>

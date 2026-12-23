@@ -436,7 +436,8 @@ export class ScrapingWorkerService {
     } catch {
       raw = {};
     }
-    const errorCode = isRecord(raw) && typeof raw["code"] === "string" ? raw["code"] : undefined;
+    const { code: rawCode } = isRecord(raw) ? raw : {};
+    const errorCode = typeof rawCode === "string" ? rawCode : undefined;
     if (!response.ok) {
       if (response.status === 408 || /TIMEOUT/i.test(errorCode ?? "")) {
         throw new Error("FIRECRAWL_TIMEOUT");

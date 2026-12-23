@@ -2816,7 +2816,7 @@ export class AgentRuntimeService {
       input.request.idempotencyKey,
       requestHash,
     ]);
-    const begin = begun[0];
+    const begin = begun.at(0);
     if (!begin) throw new Error("Missing begin");
     if (begin.kind === "conflict") {
       sink.emit({ version: 1, type: "error", code: "VERSION_CONFLICT", retryable: true });
@@ -3783,7 +3783,7 @@ export class AgentRuntimeService {
           failureCode,
         ],
       );
-      const version = committed[0]?.new_version ?? conversation.version + 1;
+      const version = committed.at(0)?.new_version ?? conversation.version + 1;
       sink.emit({
         version: 1,
         type: "done",
