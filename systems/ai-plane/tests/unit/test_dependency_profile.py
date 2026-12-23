@@ -93,6 +93,31 @@ def test_lightrag_patch_hunk_counts_are_valid() -> None:
         assert new_seen == new_count
 
 
+def test_mineru_lock_keeps_patched_transformers_compatible() -> None:
+    requirements = (ROOT / "mineru/requirements.in").read_text().splitlines()
+    lock = (ROOT / "mineru/requirements.lock").read_text()
+    versions = dict(
+        re.findall(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?==([^\s\\]+)", lock, re.MULTILINE)
+    )
+
+    def version(name: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in versions[name].split("."))
+
+    assert requirements == ["mineru[torch]==4.4.6", "transformers==5.25.0"]
+    assert versions["mineru"] == "4.4.6"
+    assert versions["transformers"] == "5.25.0"
+    assert version("transformers") >= (5, 25, 0)
+    assert (2, 4, 0) <= version("huggingface-hub") < (3, 0, 0)
+    assert (0, 23, 1) <= version("tokenizers") < (0, 24, 0)
+    assert (0, 19, 1) <= version("kernels") < (0, 20, 0)
+    assert version("safetensors") >= (0, 8, 0)
+    assert version("numpy") >= (1, 17)
+    assert version("packaging") >= (20, 0)
+    assert version("pyyaml") >= (5, 1)
+    assert version("regex") >= (2025, 10, 22)
+    assert version("tqdm") >= (4, 60)
+
+
 def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:
     dockerfile = (ROOT / "mineru/Dockerfile").read_text()
 
