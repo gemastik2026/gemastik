@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="${AI_PLANE_TEST_ROOT:-$HOME/gemastik-ai-plane}"
+root="$HOME/gemastik-ai-plane"
 releases="$root/releases"
 config="$root/config"
 data="$root/data"
@@ -50,6 +50,32 @@ docker_artifacts() {
   [[ -f "$config/ai-plane.env" ]] && source "$config/ai-plane.env"
   set +a
   python3 "$release_path/systems/ai-plane/release/docker_artifacts.py" "$@"
+}
+
+sync_candidate_models() {
+  local release_path="$1"
+  echo "deploy: syncing locked models..."
+  python3 "$release_path/systems/ai-plane/release/sync-models.py" \
+    --root "$root" \
+    --lock "$release_path/systems/ai-plane/models.lock.json" \
+    || die "model sync failed for $release_path"
+  echo "deploy: verifying runtime models against candidate lock..."
+  python3 "$release_path/systems/ai-plane/release/verify-runtime-models.py" \
+    --root "$root" \
+    --release-dir "$release_path/systems/ai-plane" \
+    || die "runtime model verification failed for $release_path"
+}
+
+restore_previous_release() {
+  local previous="$1"
+  if [[ -n "$previous" && -d "$previous" ]]; then
+    local previous_commit
+    previous_commit="$(basename "$previous")"
+    echo "deploy: restoring previous release $previous_commit"
+    compose_for "$previous" up -d --remove-orphans --wait 2>&1 || true
+    return 0
+  fi
+  return 0
 }
 
 ensure_state_dirs() {
@@ -141,6 +167,8 @@ deploy_release() {
   echo "deploy: validating compose config..."
   compose_for "$target" config >/dev/null 2>&1 || die "compose config validation failed"
 
+  sync_candidate_models "$target"
+
   echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"before\"}" > "$logs/$commit/disk-before.json"
   df -BG "$root" >> "$logs/$commit/disk-before.json" 2>/dev/null || true
 
@@ -165,7 +193,11 @@ deploy_release() {
   echo "deploy: building project images..."
   docker buildx create --name "$builder_name" --driver docker-container --bootstrap 2>/dev/null || true
   docker buildx use "$builder_name"
-  compose_for "$target" build --pull 2>&1 || true
+  if ! compose_for "$target" build --pull 2>&1; then
+    echo "deploy: image build failed"
+    exit 1
+  fi
+  echo "deploy: images built"
 
   echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"after-acquire\"}" > "$logs/$commit/disk-after-acquire.json"
   df -BG "$root" >> "$logs/$commit/disk-after-acquire.json" 2>/dev/null || true
@@ -173,38 +205,24 @@ deploy_release() {
   prepare_runtime_state "$target"
 
   echo "deploy: starting candidate..."
-  compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
+  if compose_for "$target" up -d --remove-orphans --wait 2>&1; then
+    echo "deploy: candidate started"
+  else
     rc=$?
     echo "deploy: candidate startup failed"
+    restore_previous_release "$old_current"
     exit $rc
-  }
-  echo "deploy: candidate started"
+  fi
 
   echo "deploy: running verification..."
   export AI_PLANE_HOME="$root"
   export AI_PLANE_RELEASE_SHA="$commit"
 
-  if [[ -n "${AI_PLANE_TEST_VERIFY_EXIT:-}" ]]; then
-    if [[ "$AI_PLANE_TEST_VERIFY_EXIT" != "0" ]]; then
-      echo "deploy: verification FAILED (test hook)"
-      compose_for "$target" down 2>/dev/null || true
-      if [[ -n "$old_current" && -d "$old_current" ]]; then
-        echo "deploy: restoring old release $old_commit"
-        compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
-      fi
-      exit 66
-    fi
-    echo "deploy: verification passed (test hook)"
-  else
-    if ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
-      echo "deploy: verification FAILED"
-      compose_for "$target" down 2>/dev/null || true
-      if [[ -n "$old_current" && -d "$old_current" ]]; then
-        echo "deploy: restoring old release $old_commit"
-        compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
-      fi
-      exit 66
-    fi
+  if ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
+    echo "deploy: verification FAILED"
+    compose_for "$target" down 2>/dev/null || true
+    restore_previous_release "$old_current"
+    exit 66
   fi
   echo "deploy: verification passed"
 
@@ -265,6 +283,7 @@ retry_release() {
   [[ -n "$old_current" ]] && old_commit="$(basename "$old_current")"
 
   echo "retry: running preflight..."
+  sync_candidate_models "$target"
   docker_artifacts "$target" preflight \
     --lock "$target/systems/ai-plane/models.lock.json" \
     --root "$root" \
@@ -281,37 +300,29 @@ retry_release() {
 
   docker buildx create --name "$builder_name" --driver docker-container --bootstrap 2>/dev/null || true
   docker buildx use "$builder_name"
-  compose_for "$target" build --pull 2>&1 || true
+  if ! compose_for "$target" build --pull 2>&1; then
+    echo "retry: image build failed"
+    exit 1
+  fi
 
   prepare_runtime_state "$target"
 
-  compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
+  if compose_for "$target" up -d --remove-orphans --wait 2>&1; then
+    echo "retry: candidate started"
+  else
     rc=$?
     echo "retry: candidate startup failed"
+    restore_previous_release "$old_current"
     exit $rc
-  }
+  fi
 
   export AI_PLANE_HOME="$root"
   export AI_PLANE_RELEASE_SHA="$commit"
 
-  if [[ -n "${AI_PLANE_TEST_VERIFY_EXIT:-}" ]]; then
-    if [[ "$AI_PLANE_TEST_VERIFY_EXIT" != "0" ]]; then
-      echo "retry: verification FAILED (test hook)"
-      compose_for "$target" down 2>/dev/null || true
-      if [[ -n "$old_current" && -d "$old_current" ]]; then
-        echo "retry: restoring old release $old_commit"
-        compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
-      fi
-      exit 66
-    fi
-    echo "retry: verification passed (test hook)"
-  elif ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
+  if ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
     echo "retry: verification FAILED"
     compose_for "$target" down 2>/dev/null || true
-    if [[ -n "$old_current" && -d "$old_current" ]]; then
-      echo "retry: restoring old release $old_commit"
-      compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
-    fi
+    restore_previous_release "$old_current"
     exit 66
   fi
   echo "retry: verification passed"

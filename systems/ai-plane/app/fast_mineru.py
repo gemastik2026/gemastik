@@ -3,17 +3,19 @@ import hashlib
 import io
 import json
 import mimetypes
+import time
 import zipfile
 from pathlib import Path
 from urllib.parse import quote, urljoin
 
 import httpx
 
-FAST_PARSER_VERSION = "mineru4-basic-onnx-v1"
+FAST_PARSER_VERSION = "mineru4-basic-torch-cuda-v1"
 MAX_RESPONSE_BYTES = 128 * 1024 * 1024
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
 MAX_STATUS_BYTES = 64 * 1024
-POLL_INTERVAL_SECONDS = 2.0
+POLL_INTERVAL_SECONDS: float | None = None
+POLL_INTERVALS_SECONDS = (0.25, 0.5, 1.0, 2.0)
 TERMINAL_FAILURE_STATES = frozenset({"failed", "canceled", "submission_unknown", "partial"})
 
 
@@ -67,8 +69,9 @@ class FastMinerUClient:
             self.timeout_seconds,
             connect=min(30.0, self.timeout_seconds),
         )
+        deadline = time.monotonic() + self.timeout_seconds
         try:
-            async with asyncio.timeout(self.timeout_seconds):
+            async with asyncio.timeout_at(deadline):
                 async with httpx.AsyncClient(
                     timeout=timeout,
                     transport=self.transport,
@@ -102,7 +105,7 @@ class FastMinerUClient:
                         ) as upload_response:
                             upload_response.raise_for_status()
                             await upload_response.aread()
-                    result_url = await self._wait_for_result(client, task_id, task)
+                    result_url = await self._wait_for_result(client, task_id, task, deadline)
                     async with client.stream("GET", result_url) as result_response:
                         result_response.raise_for_status()
                         payload = await self._read_bounded(result_response)
@@ -133,11 +136,18 @@ class FastMinerUClient:
     def _task_status(task: dict[str, object], item: dict[str, object]) -> str:
         return str(item.get("status") or task.get("status") or "").lower()
 
+    @staticmethod
+    def _poll_delay(attempt: int) -> float:
+        if POLL_INTERVAL_SECONDS is not None:
+            return max(0.0, float(POLL_INTERVAL_SECONDS))
+        return POLL_INTERVALS_SECONDS[min(attempt, len(POLL_INTERVALS_SECONDS) - 1)]
+
     async def _wait_for_result(
         self,
         client: httpx.AsyncClient,
         task_id: str,
         initial_task: dict[str, object],
+        deadline: float,
     ) -> str:
         task = initial_task
         _, item = self._task_item(task)
@@ -149,8 +159,15 @@ class FastMinerUClient:
         elif status in TERMINAL_FAILURE_STATES:
             raise FastMinerUError("FAST_PARSER_UNAVAILABLE")
         status_url = f"{self.endpoint}/v1/tasks/{quote(task_id, safe='')}"
+        attempt = 0
         while True:
-            await asyncio.sleep(POLL_INTERVAL_SECONDS)
+            delay = self._poll_delay(attempt)
+            attempt += 1
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise FastMinerUError("FAST_PARSER_UNAVAILABLE")
+            if delay > 0:
+                await asyncio.sleep(min(delay, remaining))
             async with client.stream("GET", status_url) as response:
                 response.raise_for_status()
                 task = await self._read_json_bounded(response, MAX_STATUS_BYTES)

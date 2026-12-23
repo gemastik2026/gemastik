@@ -27,6 +27,7 @@ from app.contracts import (
     ParseStatistics,
 )
 from app.documents import MEDIA_EXTENSIONS, OFFICE_TYPES, DocumentError, inspect_document
+from app.fast_mineru import FastMinerUError
 from app.visual_description import VisualDescriptionError
 
 logger = logging.getLogger("uvicorn.error")
@@ -509,6 +510,22 @@ class ParseJobService:
                 "parseJobKey": metadata.parseJobKey,
                 "failureCode": e.code,
                 "retryable": e.retryable,
+            }
+            await self._write_state(job_dir, state)
+        except FastMinerUError as e:
+            code = str(e)
+            failure_code = {
+                "FAST_PARSER_EMPTY_OUTPUT": "QUALITY_FLOOR_NOT_MET",
+                "FAST_PARSER_INVALID_RESPONSE": "PROCESSING_FAILED",
+                "FAST_PARSER_RESPONSE_TOO_LARGE": "PROCESSING_FAILED",
+                "FAST_PARSER_MARKDOWN_TOO_LARGE": "PROCESSING_FAILED",
+                "FAST_PARSER_UNAVAILABLE": "PARSER_UNAVAILABLE",
+            }.get(code, "PROCESSING_FAILED")
+            state = {
+                "status": "failed",
+                "parseJobKey": metadata.parseJobKey,
+                "failureCode": failure_code,
+                "retryable": failure_code == "PARSER_UNAVAILABLE",
             }
             await self._write_state(job_dir, state)
         except Exception:

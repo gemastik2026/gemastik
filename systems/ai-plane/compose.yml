@@ -98,13 +98,14 @@ services:
 
   mineru-api:
     <<: *runtime
+    runtime: nvidia
     user: "${AI_PLANE_UID:?AI_PLANE_UID required}:${AI_PLANE_GID:?AI_PLANE_GID required}"
     image: "gemastik/mineru:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
     build:
       context: mineru
       args:
         AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
-    entrypoint: ["mineru-api"]
+    entrypoint: ["python3", "/opt/gemastik/mineru_gpu_check.py"]
     command:
       - --host
       - 0.0.0.0
@@ -128,10 +129,16 @@ services:
       PYTHONPATH: /opt/mineru-packages
       MINERU_CONFIG: /etc/mineru/mineru-api.json
       MINERU_MODEL_SOURCE: local
+      MINERU_DEVICE_MODE: cuda
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
+      CUDA_VISIBLE_DEVICES: "0"
+    gpus:
+      - driver: nvidia
+        device_ids: ["1"]
+        capabilities: ["gpu"]
     volumes:
-      - "${AI_PLANE_HOME}/data/models/mineru-pipeline/snapshots/e4fc880d61ed921c967ce796f2f9ec0956f65dce:/models/mineru-pipeline/MinerU-4_models_onnx:ro"
+      - "${AI_PLANE_HOME}/data/models/mineru-pipeline/snapshots/27bffb795f8e3f15c320c6fc6e52f3f48f91a526:/models/mineru-pipeline/MinerU-4_models_torch:ro"
       - "${AI_PLANE_HOME}/data/mineru-api:/var/lib/mineru"
     tmpfs:
       - "/tmp:size=2g,mode=1777,exec"
