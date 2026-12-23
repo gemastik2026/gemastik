@@ -42,7 +42,7 @@ if [[ "$full" == *"ps --format json"* ]]; then
 J
   exit 0
 fi
-if [[ "$full" == *"port firecrawl-api 3002"* ]]; then echo "127.0.0.1:3002"; exit 0; fi
+if [[ "$full" == *"port firecrawl-api 3002"* ]]; then echo "127.0.0.1:${FIRECRAWL_HOST_PORT:-3002}"; exit 0; fi
 if [[ "$full" == *"config --format json"* ]]; then
   cat <<'J'
 {"services":{"firecrawl-api":{"image":"ghcr.io/firecrawl/firecrawl@sha256:4749476b5def369906546e4dbe2c8e767559173635cac5d4a6b26e1ea42dbc46"},"firecrawl-playwright":{"image":"ghcr.io/firecrawl/playwright-service@sha256:bd504f4f1068bbba36599bea38f4971d4d2e6b09a030a8b19baf0021ddbaedbc"},"firecrawl-redis":{"image":"redis@sha256:0302cccee2b2043e61b497c8f4075467c5f7ba27a9f38be7e092634f2734baed"},"firecrawl-rabbitmq":{"image":"rabbitmq@sha256:85908ad0de1dc0668114e9549c4a0ade7af92351c7b0e5608bdcc1e016fe1d26"},"firecrawl-postgres":{"image":"postgres@sha256:589f3b24f30e60a2b33f79543ed51c8f897589bcde5c59f4dc0e814551eeeb0f"},"lightrag-adapter":{"image":"gemastik/lightrag-adapter:testcommit"},"lightrag-postgres":{"image":"gemastik/lightrag-postgres:testcommit"},"mineru-api":{"image":"gemastik/mineru:testcommit"},"ai-inference":{"image":"gemastik/mineru:testcommit"}}}
@@ -59,9 +59,21 @@ if [[ "$full" == *"inspect"* ]]; then
   if [[ "$full" == *"State.Health.Status"* ]]; then echo "healthy"; exit 0; fi
   if [[ "$full" == *"Config.Image"* ]]; then echo "ghcr.io/firecrawl/firecrawl@sha256:4749476b5def369906546e4dbe2c8e767559173635cac5d4a6b26e1ea42dbc46"; exit 0; fi
   if [[ "$full" == *"Config.Cmd"* ]]; then echo '["node","dist/src/harness.js","--start-docker"]'; exit 0; fi
+  if [[ "$full" == *"MINERU_DEVICE_MODE=cuda"* ]]; then echo "cuda"; exit 0; fi
   if [[ "$full" == *"Config.Env"* ]]; then echo '["HOST=0.0.0.0","PORT=3002"]'; exit 0; fi
-  if [[ "$full" == *"NetworkSettings.Ports"* ]]; then echo "map[3002/tcp:[{127.0.0.1 3002}]]"; exit 0; fi
-  if [[ "$full" == *"Mounts"* ]]; then echo '[{"Destination":"/var/lib/postgresql/data","Source":"'"${AI_PLANE_HOME}"'/data/firecrawl-postgres"}]'; exit 0; fi
+  if [[ "$full" == *"NetworkSettings.Ports"* ]]; then
+    if [[ "$full" == *"container-firecrawl-api"* ]]; then echo "map[3002/tcp:[{127.0.0.1 3002}]]"; fi
+    exit 0
+  fi
+  if [[ "$full" == *"DeviceRequests"* ]]; then echo '[{"Driver":"nvidia","DeviceIDs":["1"],"Capabilities":[["gpu"]]}]'; exit 0; fi
+  if [[ "$full" == *"Mounts"* ]]; then
+    if [[ "$full" == *"json"* ]]; then
+      echo '[{"Destination":"/var/lib/postgresql/data","Source":"'"${AI_PLANE_HOME}"'/data/firecrawl-postgres"}]'
+    else
+      echo "${AI_PLANE_HOME}/data/firecrawl-postgres"
+    fi
+    exit 0
+  fi
   if [[ "$full" == *"org.opencontainers.image.revision"* ]]; then echo "${AI_PLANE_RELEASE_SHA:-testcommit}"; exit 0; fi
   exit 0
 fi
@@ -379,4 +391,39 @@ skip_unless_git() {
 @test "start-candidate rejects short slot" {
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" start-candidate "abc123"
   [ "$status" -ne 0 ]
+}
+
+@test "12: deploy honors AI_PLANE_COMPOSE_PROJECT override" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export AI_PLANE_COMPOSE_PROJECT="isolated-project"
+  export BATS_VERIFY_EXIT=0
+  root="$HOME/gemastik-ai-plane"
+  setup_models
+  make_archive "$BATS_TEST_TMPDIR/release.tar" "1313131313131313131313131313131313131313"
+  > "$BATS_DOCKER_LOG"
+  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+  [ "$status" -eq 0 ]
+  grep -q -- " -p isolated-project " "$BATS_DOCKER_LOG"
+  grep -q -- "label=com.docker.compose.project=isolated-project" "$BATS_DOCKER_LOG"
+  ! grep -q -- "-p faishal-gemastik-ai-plane" "$BATS_DOCKER_LOG"
+  ! grep -q -- "label=com.docker.compose.project=faishal-gemastik-ai-plane" "$BATS_DOCKER_LOG"
+}
+
+@test "13: verify-release honors project and port overrides" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export AI_PLANE_HOME="$BATS_TEST_TMPDIR/ai-plane-home"
+  export AI_PLANE_COMPOSE_PROJECT="isolated-proof"
+  export AI_PLANE_ADAPTER_PORT="59621"
+  export FIRECRAWL_HOST_PORT="53002"
+  unset AI_PLANE_RELEASE_SHA
+  unset AI_PLANE_ENV_FILE
+  > "$BATS_DOCKER_LOG"
+  run "$BATS_TEST_DIRNAME/../../release/verify-release.sh"
+  [ "$status" -eq 0 ]
+  grep -q -- " -p isolated-proof " "$BATS_DOCKER_LOG"
+  grep -q -- "curl .*http://127.0.0.1:59621/health" "$BATS_DOCKER_LOG"
+  grep -q -- "curl .*http://127.0.0.1:53002/" "$BATS_DOCKER_LOG"
+  ! grep -q -- "127.0.0.1:9621" "$BATS_DOCKER_LOG"
+  ! grep -q -- "127.0.0.1:3002" "$BATS_DOCKER_LOG"
+  ! grep -q -- "-p faishal-gemastik-ai-plane" "$BATS_DOCKER_LOG"
 }

@@ -209,9 +209,7 @@ def check_mineru_gpu_profile(compose_file: Path, lock_file: Path) -> CheckRecord
     try:
         compose_text = compose_file.read_text()
         lock = json.loads(lock_file.read_text())
-        mineru_config = json.loads(
-            (compose_file.parent / "mineru" / "mineru-api.json").read_text()
-        )
+        mineru_config = json.loads((compose_file.parent / "mineru" / "mineru-api.json").read_text())
     except (OSError, ValueError) as error:
         return fail("MINERU_PROFILE_UNREADABLE", f"cannot inspect MinerU profile: {error}")
     mineru = lock.get("mineru") if isinstance(lock, dict) else None
@@ -253,9 +251,7 @@ def check_mineru_model_files(ai_plane_home: Path, lock_file: Path) -> CheckRecor
         mineru = lock["mineru"]
         revision = mineru["opendatalab/MinerU-4_models_torch"]
         files = mineru["files"]
-        snapshot = (
-            ai_plane_home / "data" / "models" / "mineru-pipeline" / "snapshots" / revision
-        )
+        snapshot = ai_plane_home / "data" / "models" / "mineru-pipeline" / "snapshots" / revision
         if not snapshot.is_dir():
             return fail("MINERU_SNAPSHOT_MISSING", f"snapshot directory missing: {snapshot}")
         for relative, expected in files.items():

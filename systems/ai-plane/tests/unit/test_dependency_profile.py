@@ -102,7 +102,10 @@ def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:
     assert 'sub(/\\[.*$/, "", name)' in dockerfile
     assert 'sub(/==.*$/, "", name)' in dockerfile
     assert "nvidia-[[:alnum:]-]+|cuda-[[:alnum:]-]+" in dockerfile
-    assert "onnxruntime" not in dockerfile.split("awk", 1)[1].split("> /tmp/mineru-requirements.lock", 1)[0]
+    assert (
+        "onnxruntime"
+        not in dockerfile.split("awk", 1)[1].split("> /tmp/mineru-requirements.lock", 1)[0]
+    )
 
 
 def test_mineru_runtime_has_a_vllm_compatible_dependency_view() -> None:

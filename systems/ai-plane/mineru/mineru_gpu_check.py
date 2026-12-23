@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
-
 from __future__ import annotations
 
+import importlib
 import os
 import shutil
 import signal
@@ -26,12 +25,16 @@ def _safe_text(value: object, limit: int = 500) -> str:
 
 def probe() -> str:
     try:
-        import torch
-        from mineru.config import get_config
-        from mineru.model.download import verify_model_repo
-        from mineru.model.registry import small_model_repo
-        from mineru.model.runtime.device import resolve_small_model_backend
-        from mineru.model.runtime.device_state import resolve_runtime_device
+        torch = importlib.import_module("torch")
+        get_config = importlib.import_module("mineru.config").get_config
+        verify_model_repo = importlib.import_module("mineru.model.download").verify_model_repo
+        small_model_repo = importlib.import_module("mineru.model.registry").small_model_repo
+        resolve_small_model_backend = importlib.import_module(
+            "mineru.model.runtime.device"
+        ).resolve_small_model_backend
+        resolve_runtime_device = importlib.import_module(
+            "mineru.model.runtime.device_state"
+        ).resolve_runtime_device
     except Exception as error:
         raise CheckFailure("IMPORT_FAILED", type(error).__name__) from error
 
