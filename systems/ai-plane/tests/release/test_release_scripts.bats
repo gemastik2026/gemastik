@@ -9,6 +9,14 @@ setup() {
 #!/usr/bin/env bash
 full="$*"
 echo "$(date -Iseconds) docker $full" >> "${BATS_DOCKER_LOG}"
+if [[ "$full" == *" up -d"* && -n "${BATS_FAIL_UP_COMMIT:-}" && "$full" == *"$BATS_FAIL_UP_COMMIT"* ]]; then
+  echo "simulated startup failure" >&2
+  exit 17
+fi
+if [[ "$full" == *" build "* && "${BATS_FAIL_BUILD:-}" == "1" ]]; then
+  echo "simulated build failure" >&2
+  exit 19
+fi
 
 
 if [[ "$full" == *"ps -q"* ]]; then
@@ -73,6 +81,18 @@ STUB
   export FIRECRAWL_BULL_AUTH_KEY="this-is-another-long-secret-that-is-at-least-32!!"
 }
 
+setup_models() {
+  local root="$HOME/gemastik-ai-plane"
+  local lock="$BATS_TEST_DIRNAME/../models.lock.json"
+  local snapshot="$root/data/models/mineru-pipeline/snapshots/27bffb795f8e3f15c320c6fc6e52f3f48f91a526"
+  mkdir -p "$snapshot" "$root/data/models/bge-reranker-v2-m3"
+  python3 -c 'import json,sys; lock=json.load(open(sys.argv[1])); [print(info["bytes"], name) for name,info in lock["mineru"]["files"].items()]' "$lock" |
+    while read -r size relative; do
+      mkdir -p "$snapshot/$(dirname "$relative")"
+      truncate -s "$size" "$snapshot/$relative"
+    done
+}
+
 make_archive() {
   local output="$1"
   local commit="${2:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
@@ -84,11 +104,24 @@ make_archive() {
   cp "$release_base/compose.firecrawl.yml" "$stage/systems/ai-plane/"
   cp "$release_base/models.lock.json" "$stage/systems/ai-plane/"
   cp "$release_base/release/docker_artifacts.py" "$stage/systems/ai-plane/release/"
-  cp "$release_base/release/verify-release.sh" "$stage/systems/ai-plane/release/"
-  cp "$release_base/release/verify-runtime-models.py" "$stage/systems/ai-plane/release/"
+  cp "$release_base/release/preflight.py" "$stage/systems/ai-plane/release/"
+  cat > "$stage/systems/ai-plane/release/sync-models.py" <<'STUB'
+#!/usr/bin/env python3
+import sys
+sys.exit(int(__import__("os").environ.get("BATS_SYNC_EXIT", "0")))
+STUB
+  cat > "$stage/systems/ai-plane/release/verify-runtime-models.py" <<'STUB'
+#!/usr/bin/env python3
+import sys
+sys.exit(int(__import__("os").environ.get("BATS_MODELS_VERIFY_EXIT", "0")))
+STUB
+  cat > "$stage/systems/ai-plane/release/verify-release.sh" <<'STUB'
+#!/usr/bin/env bash
+exit "${BATS_VERIFY_EXIT:-0}"
+STUB
+  chmod +x "$stage/systems/ai-plane/release/"*.py "$stage/systems/ai-plane/release/verify-release.sh"
   echo "$commit" > "$stage/RELEASE_COMMIT"
   ( cd "$stage" && find systems/ai-plane -type f -print0 | sort -z | xargs -0 sha256sum > RELEASE_MANIFEST.sha256 )
-  echo "$(sha256sum "$stage/RELEASE_COMMIT" | cut -d' ' -f1)  RELEASE_COMMIT" >> "$stage/RELEASE_MANIFEST.sha256"
   tar -cf "$output" -C "$stage" .
   rm -rf "$stage"
 }
@@ -104,9 +137,8 @@ make_prior_release() {
 
 @test "1: archive contains firecrawl compose and lock files" {
   skip_unless_git
-  AI_PLANE_RELEASE_TEST=1 run \
-    "$BATS_TEST_DIRNAME/../../../../scripts/ai-plane-release" package \
-    --output "$BATS_TEST_TMPDIR/release.tar"
+  run "$BATS_TEST_DIRNAME/../../../../scripts/ai-plane-release" package \
+    "--output" "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
   run tar -tf "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
@@ -115,11 +147,14 @@ make_prior_release() {
   [[ "$output" == *"systems/ai-plane/models.lock.json"* ]]
   [[ "$output" == *"contracts/lightrag-adapter-v1.openapi.yaml"* ]]
   [[ "$output" != *"systems/platform/web/"* ]]
-  ! grep -Eq '(^|/)\.env$' <<<"$output"
+  [[ "$output" != *".env" ]]
+  [[ "$output" != *"systems/ai-plane/tests/"* ]]
+  [[ "$output" != *"compose.test.yml"* ]]
+  [[ "$output" != *"mineru_gpu_check.py"* ]] || [[ "$output" == *"mineru/mineru_gpu_check.py"* ]]
 }
 
 @test "2: preflight rejection never pulls, builds, starts, or switches current" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
+  export HOME="$BATS_TEST_TMPDIR/home"
   export FIRECRAWL_POSTGRES_PASSWORD="replace-with-at-least-32-random-characters"
   export FIRECRAWL_BULL_AUTH_KEY="replace-with-a-different-32-character-random-secret"
   make_archive "$BATS_TEST_TMPDIR/release.tar"
@@ -127,7 +162,7 @@ make_prior_release() {
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy \
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -ne 0 ]
-  [ ! -L "$AI_PLANE_TEST_ROOT/current" ]
+  [ ! -L "$HOME/gemastik-ai-plane/current" ]
 
   if [[ -f "$BATS_DOCKER_LOG" ]]; then
     log_content="$(cat "$BATS_DOCKER_LOG")"
@@ -138,13 +173,15 @@ make_prior_release() {
 }
 
 @test "3: failed verification restores prior runtime, retains candidate" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
-  export AI_PLANE_TEST_VERIFY_EXIT=1
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export BATS_VERIFY_EXIT=1
+  root="$HOME/gemastik-ai-plane"
+  setup_models
 
   prior="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-  mkdir -p "$AI_PLANE_TEST_ROOT/releases/$prior/systems/ai-plane/release"
-  echo "$prior" > "$AI_PLANE_TEST_ROOT/releases/$prior/RELEASE_COMMIT"
-  ln -sf "releases/$prior" "$AI_PLANE_TEST_ROOT/current"
+  mkdir -p "$root/releases/$prior/systems/ai-plane/release"
+  echo "$prior" > "$root/releases/$prior/RELEASE_COMMIT"
+  ln -sf "releases/$prior" "$root/current"
 
   > "$BATS_DOCKER_LOG"
   make_archive "$BATS_TEST_TMPDIR/release.tar" \
@@ -153,16 +190,18 @@ make_prior_release() {
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 66 ]
 
-  [[ "$(readlink "$AI_PLANE_TEST_ROOT/current")" == "releases/$prior" ]]
+  [[ "$(readlink "$root/current")" == "releases/$prior" ]]
 
-  [ -d "$AI_PLANE_TEST_ROOT/releases/cccccccccccccccccccccccccccccccccccccccc" ]
+  [ -d "$root/releases/cccccccccccccccccccccccccccccccccccccccc" ]
 
   [[ "$(cat "$BATS_DOCKER_LOG")" == *"compose"*"up"* ]]
 }
 
 @test "4: successful verification records images before switching current" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
-  export AI_PLANE_TEST_VERIFY_EXIT=0
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export BATS_VERIFY_EXIT=0
+  root="$HOME/gemastik-ai-plane"
+  setup_models
 
   > "$BATS_DOCKER_LOG"
   make_archive "$BATS_TEST_TMPDIR/release.tar" \
@@ -171,81 +210,99 @@ make_prior_release() {
     "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
 
-  [[ "$(readlink "$AI_PLANE_TEST_ROOT/current")" == \
+  [[ "$(readlink "$root/current")" == \
     "releases/dddddddddddddddddddddddddddddddddddddddd" ]]
 
-  [ -f "$AI_PLANE_TEST_ROOT/state/active-images.json" ]
+  [ -f "$root/state/active-images.json" ]
 
-  ls "$AI_PLANE_TEST_ROOT/logs/dddddddddddddddddddddddddddddddddddddddd/compose-config.json"
+  ls "$root/logs/dddddddddddddddddddddddddddddddddddddddd/compose-config.json"
 
   [[ "$(cat "$BATS_DOCKER_LOG")" == *"builder"*"prune"* ]]
 }
 
 @test "5: retry <commit> reuses retained failed candidate" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
-  export AI_PLANE_TEST_VERIFY_EXIT=0
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export BATS_VERIFY_EXIT=0
+  root="$HOME/gemastik-ai-plane"
+  setup_models
 
   commit="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-  retry_dir="$AI_PLANE_TEST_ROOT/releases/$commit"
+  retry_dir="$root/releases/$commit"
   mkdir -p "$retry_dir/systems/ai-plane/release"
   release_base="$BATS_TEST_DIRNAME/../.."
   cp "$release_base/compose.yml" "$retry_dir/systems/ai-plane/"
   cp "$release_base/compose.firecrawl.yml" "$retry_dir/systems/ai-plane/"
   cp "$release_base/models.lock.json" "$retry_dir/systems/ai-plane/"
   cp "$release_base/release/docker_artifacts.py" "$retry_dir/systems/ai-plane/release/"
-  cp "$release_base/release/verify-release.sh" "$retry_dir/systems/ai-plane/release/"
-  cp "$release_base/release/verify-runtime-models.py" "$retry_dir/systems/ai-plane/release/"
+  cp "$release_base/release/preflight.py" "$retry_dir/systems/ai-plane/release/"
+  cat > "$retry_dir/systems/ai-plane/release/sync-models.py" <<'STUB'
+#!/usr/bin/env python3
+import sys
+sys.exit(0)
+STUB
+  cat > "$retry_dir/systems/ai-plane/release/verify-runtime-models.py" <<'STUB'
+#!/usr/bin/env python3
+import sys
+sys.exit(0)
+STUB
+  cat > "$retry_dir/systems/ai-plane/release/verify-release.sh" <<'STUB'
+#!/usr/bin/env bash
+exit 0
+STUB
+  chmod +x "$retry_dir/systems/ai-plane/release/"*.py "$retry_dir/systems/ai-plane/release/verify-release.sh"
   echo "$commit" > "$retry_dir/RELEASE_COMMIT"
   ( cd "$retry_dir" && find systems/ai-plane -type f -print0 | sort -z | xargs -0 sha256sum > RELEASE_MANIFEST.sha256 )
-  echo "$(sha256sum "$retry_dir/RELEASE_COMMIT" | cut -d' ' -f1)  RELEASE_COMMIT" >> "$retry_dir/RELEASE_MANIFEST.sha256"
 
   > "$BATS_DOCKER_LOG"
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" retry "$commit"
   [ "$status" -eq 0 ]
 
-  [[ "$(readlink "$AI_PLANE_TEST_ROOT/current")" == "releases/$commit" ]]
+  [[ "$(readlink "$root/current")" == "releases/$commit" ]]
 }
 
 @test "6: cleanup removes stale releases but keeps active" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  root="$HOME/gemastik-ai-plane"
 
   active="ffffffffffffffffffffffffffffffffffffffff"
   stale1="1111111111111111111111111111111111111111"
   stale2="2222222222222222222222222222222222222222"
 
-  mkdir -p "$AI_PLANE_TEST_ROOT/releases/$active/systems/ai-plane/release"
+  mkdir -p "$root/releases/$active/systems/ai-plane/release"
   release_base="$BATS_TEST_DIRNAME/../.."
   cp "$release_base/release/docker_artifacts.py" \
-    "$AI_PLANE_TEST_ROOT/releases/$active/systems/ai-plane/release/"
-  mkdir -p "$AI_PLANE_TEST_ROOT/releases/$stale1"
-  mkdir -p "$AI_PLANE_TEST_ROOT/releases/$stale2"
-  ln -sf "releases/$active" "$AI_PLANE_TEST_ROOT/current"
+    "$root/releases/$active/systems/ai-plane/release/"
+  mkdir -p "$root/releases/$stale1"
+  mkdir -p "$root/releases/$stale2"
+  ln -sf "releases/$active" "$root/current"
 
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" cleanup
   [ "$status" -eq 0 ]
 
-  [ -d "$AI_PLANE_TEST_ROOT/releases/$active" ]
-  [ ! -d "$AI_PLANE_TEST_ROOT/releases/$stale1" ]
-  [ ! -d "$AI_PLANE_TEST_ROOT/releases/$stale2" ]
+  [ -d "$root/releases/$active" ]
+  [ ! -d "$root/releases/$stale1" ]
+  [ ! -d "$root/releases/$stale2" ]
 }
 
 @test "7: abandon <commit> removes only that failed candidate" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
-  mkdir -p "$AI_PLANE_TEST_ROOT/releases"/{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
-  ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$AI_PLANE_TEST_ROOT/current"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  root="$HOME/gemastik-ai-plane"
+  mkdir -p "$root/releases"/{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+  ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$root/current"
 
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   [ "$status" -eq 0 ]
 
-  [ -d "$AI_PLANE_TEST_ROOT/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" ]
-  [ ! -d "$AI_PLANE_TEST_ROOT/releases/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ]
+  [ -d "$root/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" ]
+  [ ! -d "$root/releases/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ]
 }
 
 @test "8: abandon rejects active, non-hex, or missing commits" {
-  export AI_PLANE_TEST_ROOT="$BATS_TEST_TMPDIR/home/gemastik-ai-plane"
-  mkdir -p "$AI_PLANE_TEST_ROOT/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$AI_PLANE_TEST_ROOT/current"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  root="$HOME/gemastik-ai-plane"
+  mkdir -p "$root/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ln -sf "releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$root/current"
 
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -257,6 +314,52 @@ make_prior_release() {
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" abandon \
     "cccccccccccccccccccccccccccccccccccccccc"
   [ "$status" -ne 0 ]
+}
+
+@test "9: startup failure restores previous release and keeps current" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export BATS_VERIFY_EXIT=1
+  root="$HOME/gemastik-ai-plane"
+  setup_models
+  prior="abababababababababababababababababababab"
+  candidate="cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  mkdir -p "$root/releases/$prior/systems/ai-plane/release"
+  echo "$prior" > "$root/releases/$prior/RELEASE_COMMIT"
+  ln -sf "releases/$prior" "$root/current"
+  make_archive "$BATS_TEST_TMPDIR/release.tar" "$candidate"
+  > "$BATS_DOCKER_LOG"
+  BATS_FAIL_UP_COMMIT="$candidate" run \
+    "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+  [ "$status" -eq 17 ]
+  [[ "$(readlink "$root/current")" == "releases/$prior" ]]
+  [[ "$(cat "$BATS_DOCKER_LOG")" == *"$prior/systems/ai-plane/compose.yml"*"up -d"* ]]
+}
+
+@test "10: build failure does not switch current" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  export BATS_VERIFY_EXIT=0
+  root="$HOME/gemastik-ai-plane"
+  setup_models
+  make_archive "$BATS_TEST_TMPDIR/release.tar" "efefefefefefefefefefefefefefefefefefefef"
+  > "$BATS_DOCKER_LOG"
+  BATS_FAIL_BUILD=1 run \
+    "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+  [ "$status" -ne 0 ]
+  [ ! -L "$root/current" ]
+  ! grep -qE "compose.*( up | start )" "$BATS_DOCKER_LOG"
+}
+
+@test "11: concurrent release operation is refused" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  root="$HOME/gemastik-ai-plane"
+  mkdir -p "$root/state" "$root/releases"
+  make_archive "$BATS_TEST_TMPDIR/release.tar" "1212121212121212121212121212121212121212"
+  exec 9>"$root/state/release.lock"
+  flock 9
+  run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" deploy "$BATS_TEST_TMPDIR/release.tar"
+  exec 9>&-
+  [ "$status" -ne 0 ]
+  [ ! -L "$root/current" ]
 }
 
 skip_unless_git() {
