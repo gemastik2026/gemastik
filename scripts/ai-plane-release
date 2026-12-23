@@ -22,7 +22,7 @@ case "${1:-help}" in
     package_commit="${AI_PLANE_RELEASE_REF:-HEAD}"
     commit="$(git rev-parse --verify "$package_commit^{commit}")"
 
-    if [[ -z "${AI_PLANE_RELEASE_TEST:-}" && ( "$package_commit" == "HEAD" || "$package_commit" == "$(git rev-parse HEAD)" ) ]]; then
+    if [[ "$package_commit" == "HEAD" || "$package_commit" == "$(git rev-parse HEAD)" ]]; then
       test -z "$(git status --porcelain)" \
         || die "worktree must be clean, including untracked files, for HEAD packaging"
     fi
