@@ -118,12 +118,10 @@ make_archive() {
   cp "$release_base/release/docker_artifacts.py" "$stage/systems/ai-plane/release/"
   cp "$release_base/release/preflight.py" "$stage/systems/ai-plane/release/"
   cat > "$stage/systems/ai-plane/release/sync-models.py" <<'STUB'
-#!/usr/bin/env python3
 import sys
 sys.exit(int(__import__("os").environ.get("BATS_SYNC_EXIT", "0")))
 STUB
   cat > "$stage/systems/ai-plane/release/verify-runtime-models.py" <<'STUB'
-#!/usr/bin/env python3
 import sys
 sys.exit(int(__import__("os").environ.get("BATS_MODELS_VERIFY_EXIT", "0")))
 STUB
@@ -250,12 +248,10 @@ make_prior_release() {
   cp "$release_base/release/docker_artifacts.py" "$retry_dir/systems/ai-plane/release/"
   cp "$release_base/release/preflight.py" "$retry_dir/systems/ai-plane/release/"
   cat > "$retry_dir/systems/ai-plane/release/sync-models.py" <<'STUB'
-#!/usr/bin/env python3
 import sys
 sys.exit(0)
 STUB
   cat > "$retry_dir/systems/ai-plane/release/verify-runtime-models.py" <<'STUB'
-#!/usr/bin/env python3
 import sys
 sys.exit(0)
 STUB
