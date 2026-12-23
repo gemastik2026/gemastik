@@ -58,6 +58,7 @@ type PreparedAttachment = {
   authenticationTag: Buffer;
   locationSummary: string;
   parserVersion: string;
+  expiresAt: Date;
 };
 
 @Injectable()
@@ -176,11 +177,6 @@ export class AttachmentWorkerService {
   ): Promise<void> {
     heartbeat.ensureOwned();
     await this.dataSource.transaction(async (manager) => {
-      const attachments = await manager.query<AttachmentRow[]>(
-        `select expires_at from public.agent_attachments where id = $1`,
-        [job.attachment_id],
-      );
-      const expiresAt = attachments.at(0)?.expires_at ?? null;
       await manager.query(
         `insert into public.agent_attachment_artifacts
            (attachment_id, parser_version, encrypted_artifact_ref, artifact_iv,
@@ -201,7 +197,7 @@ export class AttachmentWorkerService {
           prepared.iv.toString("hex"),
           prepared.authenticationTag.toString("hex"),
           prepared.locationSummary,
-          expiresAt,
+          prepared.expiresAt,
         ],
       );
       const rows = await manager.query(`select public.complete_attachment_job($1, $2) as done`, [
@@ -360,6 +356,7 @@ export class AttachmentWorkerService {
       authenticationTag: Buffer.from(artifact.authenticationTag),
       locationSummary,
       parserVersion: "govagent-multimodal-v1",
+      expiresAt: attachment.expires_at,
     };
   }
 }
