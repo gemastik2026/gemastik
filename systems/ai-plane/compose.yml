@@ -189,7 +189,7 @@ services:
     depends_on:
       lightrag-postgres: { condition: service_healthy }
       mineru-api: { condition: service_healthy }
-    ports: ["127.0.0.1:9621:9621"]
+    ports: ["127.0.0.1:${AI_PLANE_ADAPTER_PORT:-9621}:9621"]
     volumes:
       - "${AI_PLANE_HOME}/data/index-slots/${AI_PLANE_INDEX_SLOT:?required}/lightrag:/var/lib/lightrag"
     read_only: true

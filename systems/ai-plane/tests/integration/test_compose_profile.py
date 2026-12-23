@@ -25,7 +25,7 @@ def test_only_loopback_ports_are_exposed() -> None:
         if service.get("ports")
     }
     assert ports == {
-        "lightrag-adapter": ["127.0.0.1:9621:9621"],
+        "lightrag-adapter": ["127.0.0.1:${AI_PLANE_ADAPTER_PORT:-9621}:9621"],
     }
     assert compose["services"]["lightrag-adapter"]["extra_hosts"] == [
         "host.docker.internal:host-gateway"
