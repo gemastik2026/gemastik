@@ -9,7 +9,7 @@ backups="$root/backups"
 logs="$root/logs"
 state="$root/state"
 current="$root/current"
-compose_project="faishal-gemastik-ai-plane"
+compose_project="${AI_PLANE_COMPOSE_PROJECT:-faishal-gemastik-ai-plane}"
 builder_name="gemastik-ai-plane-builder"
 
 die() { printf '%s\n' "$*" >&2; exit 64; }

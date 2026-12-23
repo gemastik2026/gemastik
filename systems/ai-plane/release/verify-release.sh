@@ -4,7 +4,9 @@ set -euo pipefail
 die() { printf '%s\n' "$*" >&2; exit 64; }
 pass() { printf '  ✓ %s\n' "$*"; }
 
-compose_project="faishal-gemastik-ai-plane"
+compose_project="${AI_PLANE_COMPOSE_PROJECT:-faishal-gemastik-ai-plane}"
+adapter_port="${AI_PLANE_ADAPTER_PORT:-9621}"
+firecrawl_port="${FIRECRAWL_HOST_PORT:-3002}"
 
 release_dir="${1:-}"
 env_file="${AI_PLANE_ENV_FILE:-}"
@@ -69,9 +71,9 @@ done
 
 echo ""
 echo "2) API endpoint"
-curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3002/ >/dev/null \
-  || die "firecrawl API not responding at 127.0.0.1:3002"
-pass "API responds at 127.0.0.1:3002"
+curl --fail --silent --show-error --max-time 5 "http://127.0.0.1:${firecrawl_port}/" >/dev/null \
+  || die "firecrawl API not responding at 127.0.0.1:${firecrawl_port}"
+pass "API responds at 127.0.0.1:${firecrawl_port}"
 
 echo ""
 echo "3) API command"
@@ -93,8 +95,8 @@ done
 echo ""
 echo "5) Port binding"
 published="$(compose port firecrawl-api 3002 2>/dev/null || true)"
-[[ "$published" == "127.0.0.1:3002" ]] || die "API published port mismatch: $published"
-pass "API published as 127.0.0.1:3002"
+[[ "$published" == "127.0.0.1:${firecrawl_port}" ]] || die "API published port mismatch: $published"
+pass "API published as 127.0.0.1:${firecrawl_port}"
 
 for svc in "${firecrawl_services[@]}"; do
   [[ "$svc" == "firecrawl-api" ]] && continue
@@ -151,9 +153,9 @@ fi
 
 echo ""
 echo "9) AI-plane Endpoint HTTP Health Probes"
-curl --fail --silent --show-error --max-time 10 http://127.0.0.1:9621/health >/dev/null \
-  || die "Endpoint probe failed for: http://127.0.0.1:9621/health"
-pass "Endpoint probe succeeded: http://127.0.0.1:9621/health"
+curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:${adapter_port}/health" >/dev/null \
+  || die "Endpoint probe failed for: http://127.0.0.1:${adapter_port}/health"
+pass "Endpoint probe succeeded: http://127.0.0.1:${adapter_port}/health"
 
 for probe in "mineru-api|http://127.0.0.1:8000/v1/health" "ai-inference|http://127.0.0.1:8001/health"; do
   service="${probe%%|*}"
