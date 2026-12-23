@@ -1,4 +1,5 @@
 import json
+import runpy
 import subprocess
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 from release.cleanup import CleanupRefused, apply_inventory, inventory
 
 ACTIVE_SHA = "a" * 40
+CLEANUP_PATH = Path(__file__).resolve().parents[2] / "release" / "cleanup.py"
 
 
 @pytest.fixture(autouse=True)
@@ -52,3 +54,23 @@ def test_inventory_finds_no_directories_in_empty_root(tmp_path: Path) -> None:
     report = inventory(root=tmp_path, active_sha=ACTIVE_SHA)
     assert report["total_bytes"] == 0
     assert len(report["directories"]) == 0
+
+
+def test_inventory_honors_compose_project_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AI_PLANE_COMPOSE_PROJECT", "isolated-project")
+    namespace = runpy.run_path(str(CLEANUP_PATH))
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    namespace["inventory"].__globals__["_run"] = fake_run
+    namespace["inventory"](root=tmp_path, active_sha=ACTIVE_SHA)
+    assert calls
+    assert any("label=com.docker.compose.project=isolated-project" in call for call in calls)
+    assert not any(
+        "label=com.docker.compose.project=faishal-gemastik-ai-plane" in call for call in calls
+    )

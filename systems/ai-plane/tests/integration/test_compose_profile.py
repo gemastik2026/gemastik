@@ -38,9 +38,7 @@ def test_mineru_api_uses_gpu_1_only() -> None:
     environment = service["environment"]
 
     assert service["runtime"] == "nvidia"
-    assert service["gpus"] == [
-        {"driver": "nvidia", "device_ids": ["1"], "capabilities": ["gpu"]}
-    ]
+    assert service["gpus"] == [{"driver": "nvidia", "device_ids": ["1"], "capabilities": ["gpu"]}]
     assert environment["CUDA_VISIBLE_DEVICES"] == "0"
     assert environment["MINERU_DEVICE_MODE"] == "cuda"
 
@@ -104,7 +102,9 @@ def test_mineru_api_mounts_locked_torch_pipeline_snapshot() -> None:
     lock = json.loads((ROOT / "models.lock.json").read_text())
     volumes = compose["services"]["mineru-api"].get("volumes", [])
     pipeline_volume = next(
-        volume for volume in volumes if ":/models/mineru-pipeline/MinerU-4_models_torch:ro" in volume
+        volume
+        for volume in volumes
+        if ":/models/mineru-pipeline/MinerU-4_models_torch:ro" in volume
     )
     revision = lock["mineru"]["opendatalab/MinerU-4_models_torch"]
 

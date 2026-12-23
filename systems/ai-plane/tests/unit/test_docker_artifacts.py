@@ -1,5 +1,9 @@
 import re
+import runpy
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from release.docker_artifacts import (
     LockedImage,
@@ -10,6 +14,7 @@ from release.docker_artifacts import (
 )
 
 GIB = 1024**3
+ARTIFACTS_PATH = Path(__file__).resolve().parents[2] / "release" / "docker_artifacts.py"
 
 
 def test_reserve_is_greater_of_twenty_gib_or_ten_percent() -> None:
@@ -40,6 +45,30 @@ def test_cleanup_never_selects_active_in_use_or_unmanaged_images() -> None:
         active={"sha256:active"},
         in_use={"sha256:active", "sha256:shared"},
     ) == {"sha256:old"}
+
+
+def test_active_container_filter_honors_compose_project_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PLANE_COMPOSE_PROJECT", "isolated-project")
+    namespace = runpy.run_path(str(ARTIFACTS_PATH))
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    namespace["_active_container_ids"].__globals__["_run"] = fake_run
+    assert namespace["_active_container_ids"]() == set()
+    assert calls == [
+        [
+            "docker",
+            "ps",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=isolated-project",
+        ]
+    ]
 
 
 def test_release_cleanup_keeps_only_the_active_directory() -> None:
