@@ -4,11 +4,12 @@ import importlib
 import os
 import shutil
 import signal
+import subprocess
 import sys
-import time
 from pathlib import Path
 
 PROBE_TIMEOUT_SECONDS = 120.0
+WRAPPER_COMMAND = "mineru-api"
 
 
 class CheckFailure(RuntimeError):
@@ -117,26 +118,68 @@ def run_probe_only() -> int:
         return 1
 
 
-def _spawn(executable: str, argv: list[str]) -> int:
-    return os.posix_spawn(executable, argv, dict(os.environ))
+def _validated_argv(argv: list[str]) -> list[str]:
+    if not argv:
+        raise ValueError("missing argv")
+    validated: list[str] = []
+    for value in argv:
+        if not isinstance(value, str) or not value or "\x00" in value:
+            raise ValueError("invalid argv")
+        validated.append(value)
+    return validated
 
 
-def _wait_child(pid: int, deadline: float | None) -> int | None:
-    while True:
-        try:
-            finished_pid, status = os.waitpid(pid, os.WNOHANG)
-        except ChildProcessError:
-            return -1
-        if finished_pid == pid:
-            return os.waitstatus_to_exitcode(status)
-        if deadline is not None and time.monotonic() >= deadline:
-            return None
-        time.sleep(0.05)
+def _spawn(executable: str, argv: list[str]) -> subprocess.Popen[bytes]:
+    if (
+        not isinstance(executable, str)
+        or not executable
+        or "\x00" in executable
+        or not Path(executable).is_absolute()
+    ):
+        raise ValueError("invalid executable")
+    validated = _validated_argv(argv)
+    return subprocess.Popen(
+        args=validated,
+        executable=executable,
+        shell=False,
+        env=dict(os.environ),
+    )
+
+
+def _signal_process(pid: int, signum: int) -> None:
+    if pid <= 0:
+        return
+    try:
+        os.kill(pid, signum)
+    except (OSError, ValueError):
+        return
+
+
+def _kill_process(process: subprocess.Popen[bytes]) -> None:
+    try:
+        process.kill()
+    except OSError:
+        return
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        return
 
 
 def _wrapper_configuration(command: list[str]) -> tuple[int, float]:
     if not command:
         print("MINERU_GPU_CHECK_FAILED code=NO_COMMAND reason=missing command", file=sys.stderr)
+        return 64, 0.0
+    try:
+        validated = _validated_argv(command)
+    except ValueError:
+        print("MINERU_GPU_CHECK_FAILED code=INVALID_COMMAND reason=bad argv", file=sys.stderr)
+        return 64, 0.0
+    if validated[0] != WRAPPER_COMMAND:
+        print(
+            "MINERU_GPU_CHECK_FAILED code=INVALID_COMMAND reason=command not allowed",
+            file=sys.stderr,
+        )
         return 64, 0.0
     timeout_value = os.environ.get("MINERU_GPU_CHECK_TIMEOUT_SECONDS", "")
     try:
@@ -154,15 +197,19 @@ def _run_probe_child(
     timeout: float,
     forwarded: dict[str, int],
 ) -> int:
-    probe_pid = _spawn(sys.executable, [sys.executable, probe_script, "--probe"])
-    forwarded["pid"] = probe_pid
-    probe_code = _wait_child(probe_pid, time.monotonic() + timeout)
-    if probe_code is None:
-        try:
-            os.kill(probe_pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        _wait_child(probe_pid, time.monotonic() + 5)
+    try:
+        process = _spawn(sys.executable, [sys.executable, probe_script, "--probe"])
+    except (OSError, ValueError):
+        print(
+            "MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=probe spawn failed",
+            file=sys.stderr,
+        )
+        return 127
+    forwarded["pid"] = process.pid
+    try:
+        probe_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process(process)
         print(
             f"MINERU_GPU_CHECK_FAILED code=STARTUP_TIMEOUT limit_seconds={int(timeout)}",
             file=sys.stderr,
@@ -175,6 +222,15 @@ def _run_probe_child(
     return 0
 
 
+def _forwarded_signals() -> tuple[int, ...]:
+    signals: list[int] = []
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        value = getattr(signal, name, None)
+        if isinstance(value, int):
+            signals.append(value)
+    return tuple(signals)
+
+
 def run_wrapper(command: list[str]) -> int:
     configuration_error, timeout = _wrapper_configuration(command)
     if configuration_error:
@@ -183,29 +239,33 @@ def run_wrapper(command: list[str]) -> int:
 
     def forward(signum: int, _frame: object) -> None:
         forwarded["signal"] = signum
-        pid = forwarded["pid"]
-        if pid > 0:
-            try:
-                os.kill(pid, signum)
-            except ProcessLookupError:
-                pass
+        _signal_process(forwarded["pid"], signum)
 
-    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    previous_handlers = {signum: signal.getsignal(signum) for signum in _forwarded_signals()}
+    for signum in previous_handlers:
         signal.signal(signum, forward)
-    probe_script = str(Path(__file__).resolve())
-    probe_result = _run_probe_child(probe_script, timeout, forwarded)
-    if probe_result:
-        return probe_result
-    executable = shutil.which(command[0])
-    if executable is None:
-        print("MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=not_found", file=sys.stderr)
-        return 127
-    server_pid = _spawn(executable, [executable, *command[1:]])
-    forwarded["pid"] = server_pid
-    code = _wait_child(server_pid, None)
-    if forwarded["signal"] and code in (0, None, -1):
-        return 128 + forwarded["signal"]
-    return code if code is not None else 1
+    try:
+        probe_script = str(Path(__file__).resolve())
+        probe_result = _run_probe_child(probe_script, timeout, forwarded)
+        if probe_result:
+            return probe_result
+        executable = shutil.which(WRAPPER_COMMAND)
+        if executable is None:
+            print("MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=not_found", file=sys.stderr)
+            return 127
+        try:
+            server = _spawn(executable, [executable, *command[1:]])
+        except (OSError, ValueError):
+            print("MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=spawn failed", file=sys.stderr)
+            return 127
+        forwarded["pid"] = server.pid
+        code = server.wait()
+        if forwarded["signal"] and code <= 0:
+            return 128 + forwarded["signal"]
+        return code
+    finally:
+        for signum, previous in previous_handlers.items():
+            signal.signal(signum, previous)
 
 
 def main(argv: list[str]) -> int:

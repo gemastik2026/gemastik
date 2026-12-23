@@ -149,9 +149,11 @@ make_prior_release() {
 
 @test "1: archive contains firecrawl compose and lock files" {
   skip_unless_git
-  run "$BATS_TEST_DIRNAME/../../../../scripts/ai-plane-release" package \
+  git clone --quiet --no-local --depth=1 "$(git rev-parse --show-toplevel)" "$BATS_TEST_TMPDIR/repo"
+  cd "$BATS_TEST_TMPDIR/repo"
+  run scripts/ai-plane-release package \
     "--output" "$BATS_TEST_TMPDIR/release.tar"
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   run tar -tf "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
   [[ "$output" == *"systems/ai-plane/"* ]]
