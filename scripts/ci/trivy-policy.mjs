@@ -147,7 +147,12 @@ export function loadExceptions(filePath) {
 function resultLocation(result, entry) {
   const target = normalizedString(result?.Target);
   const packagePath = normalizedString(entry?.PkgPath);
-  return packagePath && packagePath !== target ? `${target}:${packagePath}` : target;
+  if (packagePath && packagePath !== target) return `${target}:${packagePath}`;
+  if (result?.Class === "os-pkgs") {
+    const osTarget = /^.*\s+\(([^()]+)\)$/.exec(target);
+    if (osTarget) return osTarget[1];
+  }
+  return target;
 }
 
 function compareException(finding, exception) {
