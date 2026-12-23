@@ -492,30 +492,44 @@ async function waitForCompletion(
     attempt += 1;
     const remaining = context.deadline - Date.now();
     if (remaining <= 0) throw new AiPlaneParseError("PROCESSING_TIMEOUT", true);
+    let response: Response;
     try {
       await sleep(Math.min(delay, remaining), context.signal);
-      const response = await signedFetch(context, "GET", jobPath, new Uint8Array());
-      if (!response.ok) throw await errorFromResponse(response);
-      const payload = await readJsonBounded(response, MAX_JSON_BYTES, context.signal);
-      const status = parseStatus(payload, context.parseJobKey);
-      if (status.status === "completed") return "completed";
-      if (status.status === "failed" || status.status === "deleted") {
-        return responseForTerminalStatus(status);
-      }
+      response = await signedFetch(context, "GET", jobPath, new Uint8Array());
     } catch (error) {
       if (context.signal?.aborted) throw new Error("PARSE_ABORTED");
-      if (error instanceof AiPlaneParseError) {
-        if (!error.retryable) throw error;
-        if (Date.now() >= context.deadline) {
-          throw new AiPlaneParseError("PROCESSING_TIMEOUT", true);
-        }
-        continue;
-      }
+      if (error instanceof Error && error.message === "PARSE_ABORTED") throw error;
       if (Date.now() >= context.deadline) {
         throw new AiPlaneParseError("PROCESSING_TIMEOUT", true);
       }
-      if (error instanceof Error && error.message === "PARSE_ABORTED") throw error;
+      if (error instanceof AiPlaneParseError && !error.retryable) throw error;
       continue;
+    }
+    if (!response.ok) {
+      const error = await errorFromResponse(response);
+      if (!error.retryable || Date.now() >= context.deadline) {
+        throw Date.now() >= context.deadline && error.retryable
+          ? new AiPlaneParseError("PROCESSING_TIMEOUT", true)
+          : error;
+      }
+      continue;
+    }
+    let payload: unknown;
+    try {
+      payload = await readJsonBounded(response, MAX_JSON_BYTES, context.signal);
+    } catch (error) {
+      if (context.signal?.aborted) throw new Error("PARSE_ABORTED");
+      if (error instanceof Error && error.message === "PARSE_ABORTED") throw error;
+      if (Date.now() >= context.deadline) {
+        throw new AiPlaneParseError("PROCESSING_TIMEOUT", true);
+      }
+      if (error instanceof AiPlaneParseError && !error.retryable) throw error;
+      continue;
+    }
+    const status = parseStatus(payload, context.parseJobKey);
+    if (status.status === "completed") return "completed";
+    if (status.status === "failed" || status.status === "deleted") {
+      return responseForTerminalStatus(status);
     }
   }
 }
