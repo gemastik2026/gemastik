@@ -171,7 +171,7 @@ describe("PPID readiness skills", () => {
           jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
           alasan_keberatan: "Permohonan tidak ditanggapi dalam batas waktu.",
           kasus_posisi: "Permohonan diajukan dan tidak ada tanggapan sampai sekarang.",
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
       });
       expect(result.isError).not.toBe(true);

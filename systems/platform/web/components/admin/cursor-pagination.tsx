@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 
 export function CursorPagination({
   previousHref,
@@ -22,7 +23,7 @@ export function CursorPagination({
       )}
       {nextHref ? (
         <Button variant="outline" render={<Link href={nextHref} />}>
-          Halaman berikutnya
+          {t("ui.halaman-berikutnya.648e401e")}
           <ChevronRight aria-hidden="true" />
         </Button>
       ) : (

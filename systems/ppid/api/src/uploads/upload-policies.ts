@@ -77,7 +77,7 @@ export const OBJECTION_POLICY: UploadPolicy = {
 
 function safeBasename(filename: string): string {
   const basename = posix
-    .basename(filename.replaceAll("\\", "/"))
+    .basename(filename.replace(/\\/g, "/"))
     .trim()
     .replace(/[^A-Za-z0-9._-]+/g, "_")
     .replace(/^\.+/, "")

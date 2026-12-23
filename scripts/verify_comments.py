@@ -75,7 +75,7 @@ def sql_comments(source: str) -> Iterator[tuple[int, str]]:
     words = []
     for token in tokens:
         value = token.raw
-        if token.is_comment:
+        if getattr(token, "is_comment", False):
             yield position, value
         elif token.is_type("unlexable"):
             raise ValueError("SQL lexer failure")
@@ -319,7 +319,7 @@ def shell(source: str, base: int = 0, column_offset: int = 0) -> None:
     tree = bash.parse(source.encode())
     for node in nodes(tree.root_node):
         row, col = node.start_point
-        if node.is_error or node.is_missing:
+        if getattr(node, "is_error", False) or getattr(node, "is_missing", False):
             report(
                 base + row + 1,
                 col + 1 + (column_offset if row == 0 else 0),
@@ -405,7 +405,7 @@ def scan(kind: str, source: str) -> None:
         for file in patches:
             extension = file.path.rsplit(".", 1)[-1]
             parser = parsers.get(extension)
-            if parser is None or file.is_binary_file:
+            if parser is None or getattr(file, "is_binary_file", False):
                 raise ValueError("unsupported patch target")
             for hunk in file:
                 for before in (True, False):

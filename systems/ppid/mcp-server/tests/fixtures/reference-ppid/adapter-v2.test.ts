@@ -192,7 +192,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000094";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000017";
       const result = await client.callTool({
         name: "ppid.create_information_request",
         arguments: { ...validDraft, idempotency_key: idempotencyKey },
@@ -215,7 +215,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000104";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000019";
       const first = requireOk(
         createEnvelopeSchema.parse(
           envelopeFromResult(
@@ -253,7 +253,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000105";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000021";
       await client.callTool({
         name: "ppid.create_information_request",
         arguments: { ...validDraft, idempotency_key: idempotencyKey },
@@ -284,7 +284,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000083";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000023";
       const createResult = requireOk(
         createEnvelopeSchema.parse(
           envelopeFromResult(
@@ -342,7 +342,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000106";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000024";
       const createResult = requireOk(
         createEnvelopeSchema.parse(
           envelopeFromResult(
@@ -389,7 +389,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000093";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000025";
       const createEnv = createEnvelopeSchema.parse(
         envelopeFromResult(
           await client.callTool({
@@ -451,7 +451,7 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
     try {
       await client.connect(transport);
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000101";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000018";
       await client.callTool({
         name: "ppid.create_information_request",
         arguments: { ...validDraft, idempotency_key: idempotencyKey },

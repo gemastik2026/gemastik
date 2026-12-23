@@ -749,7 +749,7 @@ try {
     await db.query(
       `update public.web_scrape_jobs
           set state = 'completed',
-              counts = '{"discovered":0,"acquired":1,"failed":0,"needsReview":0,"indexing":0,"indexed":1,"rejected":0}'::jsonb,
+              counts = jsonb_build_object('discovered', 0, 'acquired', 1, 'failed', 0, 'needsReview', 0, 'indexing', 0, 'indexed', 1, 'rejected', 0),
               request_options = null,
               options_purged_at = now(),
               terminal_at = now(),

@@ -8,6 +8,7 @@ import { MemberTable } from "@/components/institutions/member-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPlatformInstitutionDetail } from "@/lib/institutions/service";
 import { paginationHref, parsePageParam } from "@/lib/management/pagination";
+import { t } from "@/lib/i18n";
 
 export default async function InstitutionDetailPage({
   params,
@@ -29,22 +30,24 @@ export default async function InstitutionDetailPage({
       />
       <Card>
         <CardHeader>
-          <CardTitle>Metadata instansi</CardTitle>
-          <CardDescription>Informasi non-sensitif untuk pengelolaan platform.</CardDescription>
+          <CardTitle>{t("ui.metadata-instansi.ff12bddd")}</CardTitle>
+          <CardDescription>{t("ui.informasi-non-sensitif-untuk-pen.7776783e")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <p>
-            Status: <StatusBadge status={detail.institution.status} />
+            {t("ui.status.f8c824ee")}
+            <StatusBadge status={detail.institution.status} />
           </p>
-          <p>ID instansi: {detail.institution.id}</p>
+          <p>
+            {t("ui.id-instansi.d35c4f39")}
+            {detail.institution.id}
+          </p>
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Logo instansi</CardTitle>
-          <CardDescription>
-            Logo akan tampil pada sidebar seluruh workspace instansi ini.
-          </CardDescription>
+          <CardTitle>{t("ui.logo-instansi.7cd91d9f")}</CardTitle>
+          <CardDescription>{t("ui.logo-akan-tampil-pada-sidebar-se.c0a1781f")}</CardDescription>
         </CardHeader>
         <CardContent>
           <InstitutionLogoForm
@@ -56,10 +59,8 @@ export default async function InstitutionDetailPage({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Admin instansi</CardTitle>
-          <CardDescription>
-            Menonaktifkan admin tidak menghapus akun atau data tenant.
-          </CardDescription>
+          <CardTitle>{t("ui.admin-instansi.fd940694")}</CardTitle>
+          <CardDescription>{t("ui.menonaktifkan-admin-tidak-mengha.1d62c8bc")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex justify-end">

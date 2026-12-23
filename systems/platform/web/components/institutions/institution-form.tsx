@@ -6,6 +6,7 @@ import { createInstitution } from "@/app/(management)/platform/actions";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { t } from "@/lib/i18n";
 
 export function InstitutionForm() {
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,17 @@ export function InstitutionForm() {
       setError("Nama instansi wajib diisi");
       return;
     }
-    if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    let validSlug =
+      slug.length > 0 && !slug.startsWith("-") && !slug.endsWith("-") && !slug.includes("--");
+    if (validSlug) {
+      for (const character of slug) {
+        if (!/[a-z0-9-]/.test(character)) {
+          validSlug = false;
+          break;
+        }
+      }
+    }
+    if (!validSlug) {
       setError("Slug harus menggunakan huruf kecil, angka, dan tanda hubung.");
       return;
     }
@@ -49,7 +60,7 @@ export function InstitutionForm() {
     >
       <FieldGroup>
         <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="institution-name">Nama instansi</FieldLabel>
+          <FieldLabel htmlFor="institution-name">{t("ui.nama-instansi.d7e81c93")}</FieldLabel>
           <Input
             aria-invalid={Boolean(error)}
             autoComplete="organization"
@@ -59,7 +70,7 @@ export function InstitutionForm() {
           />
         </Field>
         <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="institution-slug">Slug</FieldLabel>
+          <FieldLabel htmlFor="institution-slug">{t("ui.slug.094da9b9")}</FieldLabel>
           <Input
             aria-invalid={Boolean(error)}
             id="institution-slug"
@@ -70,7 +81,7 @@ export function InstitutionForm() {
         </Field>
         {error ? <FieldError>{error}</FieldError> : null}
         <Button disabled={isPending} type="submit">
-          Buat instansi
+          {t("ui.buat-instansi.a7dd8526")}
         </Button>
       </FieldGroup>
     </form>

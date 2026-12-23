@@ -42,6 +42,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { t } from "@/lib/i18n";
 
 type WorkspaceOption = { slug: string; name: string; logoUrl?: string | undefined };
 type NavigationItem = {
@@ -137,7 +138,7 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
       }
     >
       <a className="management-skip-link" href="#management-content">
-        Lewati ke konten utama
+        {t("ui.lewati-ke-konten-utama.71ec44cb")}
       </a>
       <SidebarProvider>
         <Sidebar collapsible="offcanvas">
@@ -173,7 +174,7 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
           </SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
-              <SidebarGroupLabel>Manajemen</SidebarGroupLabel>
+              <SidebarGroupLabel>{t("ui.manajemen.1edebd1f")}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <nav aria-label={scope === "platform" ? "Navigasi platform" : "Navigasi workspace"}>
                   <SidebarMenu>
@@ -188,7 +189,7 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
           {secondaryItems.length ? (
             <SidebarFooter>
               <SidebarGroup>
-                <SidebarGroupLabel>Riwayat</SidebarGroupLabel>
+                <SidebarGroupLabel>{t("ui.riwayat.bdeacd17")}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <nav aria-label="Navigasi sekunder workspace">
                     <SidebarMenu>
@@ -233,15 +234,13 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
             <Dialog>
               <DialogTrigger render={<Button variant="ghost" aria-label="Bantuan" />}>
                 <CircleHelp aria-hidden="true" />
-                <span className="hidden md:inline">Bantuan</span>
+                <span className="hidden md:inline">{t("ui.bantuan.a19b1c96")}</span>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Bantuan manajemen</DialogTitle>
+                  <DialogTitle>{t("ui.bantuan-manajemen.21b8ca9f")}</DialogTitle>
                   <DialogDescription>
-                    Gunakan navigasi kontekstual untuk berpindah area. Status gagal dan tidak pasti
-                    selalu menyertakan tindakan recovery; hubungi Platform Admin jika akses
-                    workspace terblokir.
+                    {t("ui.gunakan-navigasi-kontekstual-unt.cc6eb97a")}
                   </DialogDescription>
                 </DialogHeader>
               </DialogContent>

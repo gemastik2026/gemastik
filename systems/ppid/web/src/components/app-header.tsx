@@ -13,6 +13,7 @@ import {
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
+import { t } from "@/lib/i18n";
 
 type AppHeaderProps = {
   variant?: "admin" | "login" | undefined;
@@ -60,7 +61,7 @@ function AccountMenu() {
               {user?.username ?? "Admin"}
             </span>
             <span className="block truncate text-xs font-normal text-muted-foreground">
-              Administrator PPID
+              {t("ui.administrator-ppid.3bc23675")}
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />

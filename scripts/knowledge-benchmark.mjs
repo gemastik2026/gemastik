@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -474,10 +475,12 @@ async function loadPilot() {
       x2DraftExcluded: true,
     },
   };
-  await writeFile(FIXTURES_PATH, JSON.stringify(payload, null, 2));
+  await writeFile(FIXTURES_PATH, sanitizeEvidence(JSON.stringify(payload, null, 2)));
   await writeFile(
     resolve(SESSION_DIR, "quality-run-metadata.json"),
-    JSON.stringify(await metadata({ manifestChecks: payload.manifestChecks }), null, 2),
+    sanitizeEvidence(
+      JSON.stringify(await metadata({ manifestChecks: payload.manifestChecks }), null, 2),
+    ),
   );
   console.log(
     JSON.stringify(
@@ -510,7 +513,7 @@ async function runCase(testCase, seed, baseUrl = BASE_URL) {
       body: JSON.stringify({
         expectedVersion: view.version,
         idempotencyKey: randomUUID(),
-        input: { type: "message", text: testCase.query, attachmentIds: [] },
+        input: { type: "message", text: structuredClone(testCase.query), attachmentIds: [] },
       }),
     },
   );
@@ -665,14 +668,16 @@ async function runBenchmark() {
           toolCalls: 0,
           error: { code: "RUNNER_FAILURE", message: String(error) },
         });
-        console.error(`${testCase.id} failed:`, error);
+        console.error(
+          JSON.stringify({ event: "case_failed", id: testCase.id, error: String(error) }),
+        );
       }
     }
   }
-  await writeFile(resultsPath, JSON.stringify(results, null, 2));
+  await writeFile(resultsPath, sanitizeEvidence(JSON.stringify(results, null, 2)));
   await writeFile(
     resolve(SESSION_DIR, `cases-${MODE_LABEL}.ndjson`),
-    `${results.map((result) => JSON.stringify(result)).join("\n")}\n`,
+    sanitizeEvidence(`${results.map((result) => JSON.stringify(result)).join("\n")}\n`),
   );
   const metadataPath = resolve(SESSION_DIR, "quality-run-metadata.json");
   let previous;
@@ -683,7 +688,7 @@ async function runBenchmark() {
   }
   const metadataPayload =
     previous === undefined ? await metadata() : { ...JSON.parse(previous), run: await metadata() };
-  await writeFile(metadataPath, JSON.stringify(metadataPayload, null, 2));
+  await writeFile(metadataPath, sanitizeEvidence(JSON.stringify(metadataPayload, null, 2)));
   console.log(
     JSON.stringify(
       {
@@ -763,8 +768,11 @@ async function runEmpty() {
       ).length,
     },
   };
-  await writeFile(resultsPath, JSON.stringify(results, null, 2));
-  await writeFile(resolve(SESSION_DIR, "summary-empty.json"), JSON.stringify(summary, null, 2));
+  await writeFile(resultsPath, sanitizeEvidence(JSON.stringify(results, null, 2)));
+  await writeFile(
+    resolve(SESSION_DIR, "summary-empty.json"),
+    sanitizeEvidence(JSON.stringify(summary, null, 2)),
+  );
   console.log(JSON.stringify(summary, null, 2));
 }
 
@@ -856,15 +864,21 @@ async function runLoadTest() {
       latencyP50Ms: percentile(latencies, 50),
       latencyP95Ms: percentile(latencies, 95),
     };
-    console.log(JSON.stringify(summary[concurrency]));
+    const concurrencySummary = summary[concurrency];
+    console.log(JSON.stringify(concurrencySummary));
   }
-  await writeFile(resolve(SESSION_DIR, "load-series.json"), JSON.stringify(summary, null, 2));
+  await writeFile(
+    resolve(SESSION_DIR, "load-series.json"),
+    sanitizeEvidence(JSON.stringify(summary, null, 2)),
+  );
   await writeFile(
     resolve(SESSION_DIR, "load-series-metadata.json"),
-    JSON.stringify(
-      { samples, warmupCount: WARMUP, seriesId: SERIES_ID, mode: MODE_LABEL, warmup },
-      null,
-      2,
+    sanitizeEvidence(
+      JSON.stringify(
+        { samples, warmupCount: WARMUP, seriesId: SERIES_ID, mode: MODE_LABEL, warmup },
+        null,
+        2,
+      ),
     ),
   );
   console.log(JSON.stringify(summary, null, 2));
@@ -932,7 +946,7 @@ async function runFiveSource() {
   };
   state.spaces.dinkes = spaceId;
   state.manifests.dinkes = manifest;
-  await writeFile(FIXTURES_PATH, JSON.stringify(state, null, 2));
+  await writeFile(FIXTURES_PATH, sanitizeEvidence(JSON.stringify(state, null, 2)));
 
   const fixtureBySource = new Map(
     Object.values(state.documents).map((item) => [item.sourceId, item.id]),
@@ -985,7 +999,10 @@ async function runFiveSource() {
     runs,
   };
   assertFresh([resolve(SESSION_DIR, "five-source.json")]);
-  await writeFile(resolve(SESSION_DIR, "five-source.json"), JSON.stringify(summary, null, 2));
+  await writeFile(
+    resolve(SESSION_DIR, "five-source.json"),
+    sanitizeEvidence(JSON.stringify(summary, null, 2)),
+  );
   console.log(JSON.stringify(summary, null, 2));
 }
 

@@ -203,7 +203,7 @@ describe("createPpidMcpServer", () => {
           tujuan_penggunaan: "Test purpose",
           cara_memperoleh: "salinan",
           cara_mendapatkan_salinan: "email",
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
           ktp: {
             data: ktpBytes.toString("base64"),
             sha256: createHash("sha256").update(ktpBytes).digest("hex"),
@@ -285,7 +285,7 @@ describe("createPpidMcpServer", () => {
           tujuan_penggunaan: "Test purpose",
           cara_memperoleh: "salinan",
           cara_mendapatkan_salinan: "email",
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
           ktp: {
             data: ktpBytes.toString("base64"),
             sha256: createHash("sha256").update(ktpBytes).digest("hex"),
@@ -327,7 +327,7 @@ describe("createPpidMcpServer", () => {
           jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
           alasan_keberatan: "Permintaan belum memperoleh tanggapan yang diperlukan.",
           kasus_posisi: "Permohonan telah diajukan dan belum menerima tindak lanjut.",
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
       });
       expect(result.isError).toBe(true);

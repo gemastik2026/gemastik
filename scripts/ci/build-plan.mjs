@@ -19,7 +19,7 @@ function resolveIncludes(root, composeFile, seen = new Set()) {
     if (!entry) continue;
     const relative = path
       .relative(root, path.resolve(path.dirname(absolute), entry))
-      .replaceAll("\\", "/");
+      .replace(/\\/g, "/");
     files.push(...resolveIncludes(root, relative, seen));
   }
   return [...new Set(files)];
@@ -30,10 +30,10 @@ function normalizeBuild(root, composeFile, serviceName, service, platform) {
   const composeDir = path.dirname(path.resolve(root, composeFile));
   const build = typeof service.build === "string" ? { context: service.build } : service.build;
   const contextAbsolute = path.resolve(composeDir, build.context ?? ".");
-  const context = path.relative(root, contextAbsolute).replaceAll("\\", "/") || ".";
+  const context = path.relative(root, contextAbsolute).replace(/\\/g, "/") || ".";
   const dockerfileRelative = build.dockerfile ?? "Dockerfile";
   const dockerfileAbsolute = path.resolve(contextAbsolute, dockerfileRelative);
-  const dockerfile = path.relative(root, dockerfileAbsolute).replaceAll("\\", "/");
+  const dockerfile = path.relative(root, dockerfileAbsolute).replace(/\\/g, "/");
   const target = build.target ?? "";
   const args = {};
   const rawArgs = build.args ?? {};
@@ -192,7 +192,7 @@ export function dockerBuildCommand(target, imageTag, extraArgs = []) {
   args.push("--file", target.dockerfile);
   if (target.target) args.push("--target", target.target);
   for (const entry of buildArgs(target)) args.push(entry);
-  const scope = `gemastik-${slug(target)}-${target.platform.replaceAll("/", "-")}`;
+  const scope = `gemastik-${slug(target)}-${target.platform.replace(/\//g, "-")}`;
   args.push("--cache-from", `type=gha,scope=${scope}`);
   args.push("--cache-to", `type=gha,scope=${scope},mode=max`);
   args.push(...extraArgs);
@@ -210,9 +210,9 @@ async function main() {
   const plan = deriveBuildPlan({ root: process.cwd(), platform });
   if (args.includes("--matrix")) {
     const filtered = { ...plan, targets: filterPlan(plan, group) };
-    process.stdout.write(`${JSON.stringify({ include: toMatrix(filtered) })}\n`);
+    process.stdout.write(JSON.stringify({ include: toMatrix(filtered) }) + "\n");
   } else if (args.includes("--json")) {
-    process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+    process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
   } else {
     console.log(`Rencana build: ${plan.targets.length} target unik untuk ${plan.platform}`);
     for (const target of plan.targets) {

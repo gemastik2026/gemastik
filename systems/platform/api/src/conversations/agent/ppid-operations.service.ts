@@ -354,7 +354,8 @@ export class AgentOperationsService {
           returning ${operationSelect()}`,
         [existing.id, input.turnId, !existing.consent_accepted_at || input.resetConsent, ...params],
       );
-      const updated = result[0]?.[0];
+      const [updatedRows] = result;
+      const updated = updatedRows?.at(0);
       if (!updated) throw new Error("AGENT_OPERATION_UPDATE_FAILED");
       return updated;
     }
@@ -393,8 +394,9 @@ export class AgentOperationsService {
         input.activationVersion ?? 0,
       ],
     );
-    if (!rows[0]) throw new Error("AGENT_OPERATION_CREATE_FAILED");
-    return rows[0];
+    const createdRow = rows.at(0);
+    if (!createdRow) throw new Error("AGENT_OPERATION_CREATE_FAILED");
+    return createdRow;
   }
 
   async consent(operationId: string, accepted: boolean, state: string): Promise<void> {

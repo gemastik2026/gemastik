@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
 import type { Citation, ConversationTextMessage } from "@/lib/gov-agent/contracts";
 import { citizenError } from "@/lib/gov-agent/errors";
+import { t } from "@/lib/i18n";
 
 type MessageProps = {
   message: ConversationTextMessage;
@@ -101,7 +102,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
               aria-label="Coba lagi"
               onClick={onRetry}
             >
-              Coba lagi
+              {t("ui.coba-lagi.3a4d28a1")}
             </button>
           )}
         </div>
@@ -118,7 +119,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
               data-testid="message-citations"
               aria-label="Sumber jawaban"
             >
-              <p className="message__citations-title">Sumber</p>
+              <p className="message__citations-title">{t("ui.sumber.ff648afc")}</p>
               <ul className="message__citation-list">
                 {citedCitations.map(({ citation, index }) => {
                   const referenceId = citationReferenceId(citation, index);
@@ -140,7 +141,7 @@ export function Message({ message, error, onRetry }: MessageProps) {
                       {links.length > 0 && (
                         <div className="message__citation-group">
                           <span className="message__citation-group-label">
-                            Dokumen/tautan terkait:
+                            {t("ui.dokumen-tautan-terkait.6ff8b645")}
                           </span>
                           <div className="message__citation-url-list" data-testid="citation-links">
                             {links.map((href) => (
@@ -153,7 +154,9 @@ export function Message({ message, error, onRetry }: MessageProps) {
                       )}
                       {images.length > 0 && (
                         <div className="message__citation-group">
-                          <span className="message__citation-group-label">Gambar:</span>
+                          <span className="message__citation-group-label">
+                            {t("ui.gambar.b5e37ed2")}
+                          </span>
                           <div className="message__citation-url-list" data-testid="citation-images">
                             {images.map((href) => (
                               <CitationLink key={href} href={href}>

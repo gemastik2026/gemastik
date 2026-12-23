@@ -64,7 +64,8 @@ export class OllamaService {
       });
       if (response.ok) {
         const raw: unknown = await response.json();
-        const info = isRecord(raw) && isRecord(raw["model_info"]) ? raw["model_info"] : {};
+        const { model_info: rawInfo } = isRecord(raw) ? raw : {};
+        const info = isRecord(rawInfo) ? rawInfo : {};
         for (const [key, value] of Object.entries(info)) {
           if (key.endsWith(".context_length") && typeof value === "number" && value > 0) {
             this.cachedContextLength = value;
@@ -142,13 +143,11 @@ export class OllamaService {
           try {
             const parsed: unknown = JSON.parse(line);
             if (!isRecord(parsed)) continue;
-            const message = parsed["message"];
-            const delta =
-              isRecord(message) && typeof message["content"] === "string"
-                ? message["content"]
-                : undefined;
+            const { message, done } = parsed;
+            const { content } = isRecord(message) ? message : {};
+            const delta = typeof content === "string" ? content : undefined;
             if (delta) yield delta;
-            if (parsed["done"] === true) return;
+            if (done === true) return;
           } catch {}
         }
         newline = buffer.indexOf("\n");

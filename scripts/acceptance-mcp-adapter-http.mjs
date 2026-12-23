@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
 import { Client } from "@modelcontextprotocol/client";
@@ -159,18 +160,23 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${checks.filter((check) => check.ok).length}/${checks.length}`;
-  writeFileSync(`${EVIDENCE}/adapter-http-acceptance.json`, JSON.stringify(artifacts, null, 2));
+  writeFileSync(
+    `${EVIDENCE}/adapter-http-acceptance.json`,
+    sanitizeEvidence(JSON.stringify(artifacts, null, 2)),
+  );
   writeFileSync(
     `${EVIDENCE}/adapter-http-acceptance.txt`,
-    [
-      "Gov-Agent MCP adapter HTTP acceptance",
-      `Conversation: ${artifacts.conversationId}`,
-      `Draft: ${artifacts.draftId}`,
-      "",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      `SUMMARY ${artifacts.summary}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "Gov-Agent MCP adapter HTTP acceptance",
+        `Conversation: ${artifacts.conversationId}`,
+        `Draft: ${artifacts.draftId}`,
+        "",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        `SUMMARY ${artifacts.summary}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {

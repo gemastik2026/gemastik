@@ -1,5 +1,4 @@
 "use client";
-
 import {
   AlertTriangle,
   Ban,
@@ -19,14 +18,15 @@ import type {
   ServiceOfferMessage,
   ServiceOfferState,
 } from "@/lib/gov-agent/contracts";
-
+import { t } from "@/lib/i18n";
+import { renderElement } from "@/lib/render-element";
 type ReviewPrompt = Extract<
   PromptDescriptor,
-  { kind: "review" | "review_consent" | "confirmation" | "service_offer" }
+  {
+    kind: "review" | "review_consent" | "confirmation" | "service_offer";
+  }
 >;
-
 type ServiceOfferActivity = "processing" | "checking" | "check_failed";
-
 type ReviewCardProps = {
   prompt: ReviewPrompt;
   disabled?: boolean | undefined;
@@ -34,25 +34,29 @@ type ReviewCardProps = {
   onCancel: () => void;
   onEdit?: (() => void) | undefined;
 };
-
 type ServiceOfferCardProps = {
   offer: ServiceOfferMessage;
-  prompt?: Extract<PromptDescriptor, { kind: "service_offer" }> | null | undefined;
+  prompt?:
+    | Extract<
+        PromptDescriptor,
+        {
+          kind: "service_offer";
+        }
+      >
+    | null
+    | undefined;
   activity?: ServiceOfferActivity | null | undefined;
   disabled?: boolean | undefined;
   onDecision: (accepted: boolean) => void;
   onCheckAgain?: (() => void) | undefined;
   onReload?: (() => void) | undefined;
 };
-
 const JAKARTA_TZ = "Asia/Jakarta";
-
 function validDate(value: string | null | undefined): Date | null {
   if (!value) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
-
 type ResolvedOfferVisual = {
   state: ServiceOfferState | "processing" | "checking" | "check_failed";
   text: string;
@@ -66,7 +70,6 @@ type ResolvedOfferVisual = {
     | "warning"
     | "danger";
 };
-
 function resolveOfferVisual(
   offer: ServiceOfferMessage,
   activity: ServiceOfferActivity | null,
@@ -138,7 +141,6 @@ function resolveOfferVisual(
       };
   }
 }
-
 function OfferIcon({ visual }: { visual: ResolvedOfferVisual }) {
   if (visual.state === "accepted") return <CheckCircle2 size={20} />;
   if (visual.state === "rejected") return <XCircle size={20} />;
@@ -148,7 +150,6 @@ function OfferIcon({ visual }: { visual: ResolvedOfferVisual }) {
   if (visual.state === "processing") return <Clock3 size={20} />;
   return <FileCheck2 size={20} />;
 }
-
 export function ServiceOfferCard({
   offer,
   prompt = null,
@@ -164,7 +165,6 @@ export function ServiceOfferCard({
   const cardRef = useRef<HTMLElement>(null);
   const actionFocusRef = useRef(false);
   const previousActionableRef = useRef(true);
-
   const expiry = validDate(offer.expiresAt);
   const expiredNow = offer.state === "pending" && expiry !== null && expiry.getTime() <= now;
   const visual = resolveOfferVisual(offer, activity, expiredNow);
@@ -181,11 +181,10 @@ export function ServiceOfferCard({
     offer.state === "pending" && !expiredNow && !activity && promptMatches && Boolean(prompt)
       ? true
       : processing && offer.state === "pending";
-
   useEffect(() => {
     if (offer.state !== "pending" || !expiry) return;
     const remaining = expiry.getTime() - Date.now();
-    if (remaining <= 0 || remaining > 2_147_483_647) return;
+    if (remaining <= 0 || remaining > 2147483647) return;
     const timer = window.setTimeout(() => {
       setNow(Date.now());
     }, remaining + 25);
@@ -193,7 +192,6 @@ export function ServiceOfferCard({
       window.clearTimeout(timer);
     };
   }, [offer.state, expiry]);
-
   useEffect(() => {
     const wasActionable = previousActionableRef.current;
     const isActionableNow = showButtons;
@@ -206,17 +204,14 @@ export function ServiceOfferCard({
     }
     previousActionableRef.current = isActionableNow;
   }, [showButtons]);
-
   const primaryLabel = offer.switchingFrom
     ? `Beralih ke ${offer.serviceName}`
     : `Aktifkan ${offer.serviceName}`;
-
   const detailAvailable =
     Boolean(offer.summary) ||
     Boolean(offer.connectionName) ||
     Boolean(offer.switchingFrom) ||
     Boolean(offer.institution);
-
   return (
     <section
       ref={cardRef}
@@ -266,7 +261,7 @@ export function ServiceOfferCard({
             className="review-card__secondary"
             onClick={onCheckAgain ?? onReload}
           >
-            Periksa lagi
+            {t("ui.periksa-lagi.46640015")}
           </button>
         </div>
       ) : null}
@@ -275,19 +270,19 @@ export function ServiceOfferCard({
         <div className="service-offer-card__pending-copy">
           {offer.connectionName ? (
             <p className="review-card__connection text-xs text-muted-foreground">
-              Koneksi: {offer.connectionName}
+              {t("ui.koneksi.e05d28e5")}
+              {offer.connectionName}
             </p>
           ) : null}
           {offer.summary ? <p className="review-card__note">{offer.summary}</p> : null}
           {offer.switchingFrom ? (
             <dl className="review-card__facts">
-              <dt>Layanan saat ini</dt>
+              <dt>{t("ui.layanan-saat-ini.18216ac0")}</dt>
               <dd>{offer.switchingFrom}</dd>
             </dl>
           ) : null}
           <p className="service-offer-card__notice">
-            Aktivasi layanan hanya membuka akses layanan. Persetujuan berbagi dokumen dan pengiriman
-            pengajuan tetap terpisah.
+            {t("ui.aktivasi-layanan-hanya-membuka-a.69d8845c")}
           </p>
         </div>
       ) : null}
@@ -303,7 +298,7 @@ export function ServiceOfferCard({
               setDetailOpen((open) => !open);
             }}
           >
-            Lihat detail
+            {t("ui.lihat-detail.2557d2ec")}
             {detailOpen ? (
               <ChevronUp size={16} aria-hidden="true" />
             ) : (
@@ -313,25 +308,25 @@ export function ServiceOfferCard({
           {detailOpen ? (
             <div id={detailId} className="service-offer-card__detail-body">
               <dl className="review-card__facts">
-                <dt>Layanan</dt>
+                <dt>{t("ui.layanan.64aceffd")}</dt>
                 <dd>{offer.serviceName}</dd>
-                <dt>Instansi</dt>
+                <dt>{t("ui.instansi.5bc3fcaa")}</dt>
                 <dd>{offer.institution}</dd>
                 {offer.connectionName ? (
                   <>
-                    <dt>Koneksi</dt>
+                    <dt>{t("ui.koneksi.96759a2f")}</dt>
                     <dd>{offer.connectionName}</dd>
                   </>
                 ) : null}
                 {offer.switchingFrom ? (
                   <>
-                    <dt>Menggantikan</dt>
+                    <dt>{t("ui.menggantikan.b165729c")}</dt>
                     <dd>{offer.switchingFrom}</dd>
                   </>
                 ) : null}
                 {offer.summary ? (
                   <>
-                    <dt>Ringkasan</dt>
+                    <dt>{t("ui.ringkasan.d28feba1")}</dt>
                     <dd>{offer.summary}</dd>
                   </>
                 ) : null}
@@ -366,15 +361,17 @@ export function ServiceOfferCard({
               if (canDecide) onDecision(false);
             }}
           >
-            Tolak
+            {t("ui.tolak.e2f73daf")}
           </button>
         </footer>
       ) : null}
     </section>
   );
 }
-
-function kindCopy(kind: ReviewPrompt["kind"]): { title: string; note: string } {
+function kindCopy(kind: ReviewPrompt["kind"]): {
+  title: string;
+  note: string;
+} {
   if (kind === "review_consent") {
     return {
       title: "Izin berbagi dokumen",
@@ -392,7 +389,6 @@ function kindCopy(kind: ReviewPrompt["kind"]): { title: string; note: string } {
     note: "Pastikan isian dan dokumen sudah benar sebelum dikirim ke instansi.",
   };
 }
-
 function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: ReviewCardProps) {
   if (prompt.kind === "service_offer") {
     const offer: ServiceOfferMessage = {
@@ -432,7 +428,6 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
   const action = "action" in prompt ? prompt.action : undefined;
   const consequence = "consequence" in prompt ? prompt.consequence : undefined;
   const summary = prompt.kind === "confirmation" ? prompt.summary : undefined;
-
   return (
     <section
       className="review-card"
@@ -469,13 +464,13 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
         <dl className="review-card__facts">
           {action ? (
             <>
-              <dt>Tindakan</dt>
+              <dt>{t("ui.tindakan.4c20e744")}</dt>
               <dd>{action}</dd>
             </>
           ) : null}
           {consequence ? (
             <>
-              <dt>Akibat</dt>
+              <dt>{t("ui.akibat.4646e89f")}</dt>
               <dd>{consequence}</dd>
             </>
           ) : null}
@@ -495,7 +490,7 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
 
       {attachments.length > 0 || documents.length > 0 ? (
         <div className="review-card__documents">
-          <h4>Dokumen</h4>
+          <h4>{t("ui.dokumen.a809e950")}</h4>
           {attachments.length > 0 ? (
             <ul>
               {attachments.map((attachment) => (
@@ -558,7 +553,7 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
             onDecision(false);
           }}
         >
-          Tolak
+          {t("ui.tolak.e2f73daf")}
         </button>
         <button type="button" className="review-card__close" disabled={disabled} onClick={onCancel}>
           <span aria-hidden="true">×</span> Tutup
@@ -567,7 +562,6 @@ function ReviewCardImpl({ prompt, disabled, onDecision, onCancel, onEdit }: Revi
     </section>
   );
 }
-
 function formatExpiry(value: string | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -580,7 +574,6 @@ function formatExpiry(value: string | undefined): string | null {
     timeZone: JAKARTA_TZ,
   }).format(date);
 }
-
 export function ReviewCard(props: ReviewCardProps) {
-  return <ReviewCardImpl {...props} />;
+  return renderElement(ReviewCardImpl, { ...props });
 }

@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -341,7 +342,7 @@ async function openStatusApp(page, label, ticket) {
     await frame.locator("#status-query").waitFor({ timeout: 240_000 });
   } catch (error) {
     await page.screenshot({
-      path: `${EVIDENCE}/status-open-${label.replaceAll(" ", "-")}-failed.png`,
+      path: `${EVIDENCE}/status-open-${label.replace(/ /g, "-")}-failed.png`,
       fullPage: true,
     });
     console.error(
@@ -581,18 +582,23 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${checks.filter((check) => check.ok).length}/${checks.length}`;
-  writeFileSync(`${EVIDENCE}/timing-acceptance.json`, `${JSON.stringify(artifacts, null, 2)}\n`);
+  writeFileSync(
+    `${EVIDENCE}/timing-acceptance.json`,
+    sanitizeEvidence(`${JSON.stringify(artifacts, null, 2)}\n`),
+  );
   writeFileSync(
     `${EVIDENCE}/timing-acceptance.txt`,
-    [
-      "PPID response/resolution timing browser acceptance",
-      `Tickets: ${JSON.stringify(seeded)}`,
-      `Conversation: ${artifacts.conversationId ?? "-"}`,
-      "",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      `SUMMARY ${artifacts.summary}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "PPID response/resolution timing browser acceptance",
+        `Tickets: ${JSON.stringify(seeded)}`,
+        `Conversation: ${artifacts.conversationId ?? "-"}`,
+        "",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        `SUMMARY ${artifacts.summary}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {

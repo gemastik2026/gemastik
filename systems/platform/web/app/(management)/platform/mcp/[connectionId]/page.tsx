@@ -35,6 +35,7 @@ import {
   deleteConnectionAction,
   testToolAction,
 } from "../actions";
+import { t } from "@/lib/i18n";
 
 export default async function PlatformMcpConnectionPage({
   params,
@@ -69,7 +70,7 @@ export default async function PlatformMcpConnectionPage({
           }}
         >
           <Button type="submit" variant="outline">
-            Periksa kesehatan
+            {t("ui.periksa-kesehatan.f23d8478")}
           </Button>
         </form>
         <form
@@ -78,7 +79,7 @@ export default async function PlatformMcpConnectionPage({
             await discoverToolsAction(connection.id);
           }}
         >
-          <Button type="submit">Jalankan discovery</Button>
+          <Button type="submit">{t("ui.jalankan-discovery.62902b67")}</Button>
         </form>
         <PublicationControls
           isPublished={Boolean(connection.publication?.isPublished)}
@@ -101,18 +102,22 @@ export default async function PlatformMcpConnectionPage({
         />
         <AlertDialog>
           <AlertDialogTrigger render={<Button variant="destructive" />}>
-            Hapus koneksi
+            {t("ui.hapus-koneksi.1e66bd44")}
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Hapus koneksi {connection.name}?</AlertDialogTitle>
+              <AlertDialogTitle>
+                {t("ui.hapus-koneksi.6d1ec618")}
+                {connection.name}?
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                Koneksi dan {toolsPage.totalItems} tool terkait akan dihapus permanen. Tindakan ini
-                tidak dapat dibatalkan.
+                {t("ui.koneksi-dan.9a330d60")}
+                {toolsPage.totalItems} tool terkait akan dihapus permanen. Tindakan ini tidak dapat
+                dibatalkan.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Batal</AlertDialogCancel>
+              <AlertDialogCancel>{t("ui.batal.1433539c")}</AlertDialogCancel>
               <form
                 action={async () => {
                   "use server";
@@ -120,7 +125,7 @@ export default async function PlatformMcpConnectionPage({
                 }}
               >
                 <AlertDialogAction type="submit" variant="destructive">
-                  Hapus koneksi
+                  {t("ui.hapus-koneksi.1e66bd44")}
                 </AlertDialogAction>
               </form>
             </AlertDialogFooter>

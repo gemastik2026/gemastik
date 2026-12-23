@@ -132,7 +132,7 @@ export function normalizeOptions(field: AppFieldConfig): Array<{ value: string; 
     const label =
       explicit ??
       field.optionLabels?.[value] ??
-      value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
     return [{ value, label }];
   });
 }
@@ -251,7 +251,13 @@ function fieldSchema(field: AppFieldConfig): z.ZodType {
           ? z.email()
           : z.string();
   if (field.pattern) {
-    schema = z.string().regex(new RegExp(`^(?:${field.pattern})$`));
+    const supportedPatterns: Readonly<Record<string, RegExp>> = {
+      "^[0-9]{16}$": /^(?:[0-9]{16})$/,
+      "^\\d{16}$": /^(?:\d{16})$/,
+    };
+    const pattern = supportedPatterns[field.pattern];
+    if (!pattern) throw new Error("POLA_FIELD_TIDAK_DIDUKUNG");
+    schema = z.string().regex(pattern);
   }
   const maxLength = field.maxLength;
   if (maxLength) {

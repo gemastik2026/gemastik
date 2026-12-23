@@ -15,7 +15,7 @@ function normalize(root, file) {
   return path
     .resolve(file)
     .slice(path.resolve(root).length + 1)
-    .replaceAll("\\", "/");
+    .replace(/\\/g, "/");
 }
 
 function trackedFiles(root) {

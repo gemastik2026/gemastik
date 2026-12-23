@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
@@ -255,13 +256,21 @@ async function requestOffer(page, prompt, serviceName, followUp) {
 
 async function acceptOffer(page, serviceName) {
   const card = await waitForOfferCard(page, serviceName);
-  const activateButton = card.getByRole("button", {
-    name: new RegExp(
-      `^(Aktifkan|Beralih ke) ${serviceName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-    ),
-  });
-  await activateButton.waitFor({ timeout: 10_000 });
-  return waitForTurn(page, () => activateButton.click());
+  const expectedLabels = [`Aktifkan ${serviceName}`, `Beralih ke ${serviceName}`];
+  const activateButton = card.locator("button").filter({ hasText: serviceName }).first();
+  const buttons = await card.locator("button").all();
+  let matched = null;
+  for (const button of buttons) {
+    const text = (await button.textContent())?.trim() ?? "";
+    if (expectedLabels.includes(text)) {
+      matched = button;
+      break;
+    }
+  }
+  if (!matched) throw new Error(`Tombol aktifkan untuk ${serviceName} tidak ditemukan`);
+  void activateButton;
+  await matched.waitFor({ timeout: 10_000 });
+  return waitForTurn(page, () => matched.click());
 }
 
 async function badgeText(page) {
@@ -847,24 +856,29 @@ async function main() {
   artifacts.finishedAt = new Date().toISOString();
   artifacts.summary = `${checks.filter((check) => check.ok).length}/${checks.length}`;
   artifacts.passed = true;
-  writeFileSync(`${EVIDENCE}/browser-acceptance.json`, `${JSON.stringify(artifacts, null, 2)}\n`);
+  writeFileSync(
+    `${EVIDENCE}/browser-acceptance.json`,
+    sanitizeEvidence(`${JSON.stringify(sanitizeEvidence(artifacts), null, 2)}\n`),
+  );
   writeFileSync(
     `${EVIDENCE}/browser-acceptance.txt`,
-    [
-      "Badge layanan terpilih dan pengakhiran melalui chat",
-      `Started: ${startedAt}`,
-      `Conversation: ${artifacts.conversationId}`,
-      `Layout conversation: ${artifacts.layoutConversationId}`,
-      "",
-      ...checks.map(
-        (check) =>
-          `[${check.ok ? "PASS" : "FAIL"}] ${check.name}${
-            check.detail ? ` :: ${JSON.stringify(check.detail)}` : ""
-          }`,
-      ),
-      "",
-      `SUMMARY ${artifacts.summary}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "Badge layanan terpilih dan pengakhiran melalui chat",
+        `Started: ${startedAt}`,
+        `Conversation: ${artifacts.conversationId}`,
+        `Layout conversation: ${artifacts.layoutConversationId}`,
+        "",
+        ...checks.map(
+          (check) =>
+            `[${check.ok ? "PASS" : "FAIL"}] ${check.name}${
+              check.detail ? ` :: ${JSON.stringify(check.detail)}` : ""
+            }`,
+        ),
+        "",
+        `SUMMARY ${artifacts.summary}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${artifacts.summary}`);
 }
@@ -879,7 +893,7 @@ try {
   try {
     writeFileSync(
       `${EVIDENCE}/browser-acceptance-failure.json`,
-      `${JSON.stringify(artifacts, null, 2)}\n`,
+      sanitizeEvidence(`${JSON.stringify(artifacts, null, 2)}\n`),
     );
   } catch {
     void 0;

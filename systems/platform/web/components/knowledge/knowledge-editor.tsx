@@ -10,6 +10,7 @@ import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import { isKnowledgeEditorDirty, type KnowledgeEditorState } from "@/lib/knowledge/editor-state";
 import { MAX_KNOWLEDGE_MARKDOWN_BYTES, normalizeKnowledgeMarkdown } from "@/lib/knowledge/schema";
 import type { KnowledgeJobSummary, KnowledgeRevisionSummary } from "@/lib/knowledge/types";
+import { t } from "@/lib/i18n";
 
 export type KnowledgeEditorProps = {
   state: KnowledgeEditorState;
@@ -84,7 +85,7 @@ export function KnowledgeEditor({
   return (
     <div className="flex flex-col gap-4">
       <div className="space-y-1.5">
-        <Label htmlFor="knowledge-title">Judul Knowledge</Label>
+        <Label htmlFor="knowledge-title">{t("ui.judul-knowledge.7e383e9b")}</Label>
         <Input
           id="knowledge-title"
           value={state.draftTitle}
@@ -103,11 +104,11 @@ export function KnowledgeEditor({
 
       <Tabs defaultValue="editor" className="flex flex-col gap-2">
         <TabsList>
-          <TabsTrigger value="editor">Editor Markdown</TabsTrigger>
-          <TabsTrigger value="preview">Pratinjau</TabsTrigger>
+          <TabsTrigger value="editor">{t("ui.editor-markdown.dd93d00b")}</TabsTrigger>
+          <TabsTrigger value="preview">{t("ui.pratinjau.b062be87")}</TabsTrigger>
         </TabsList>
         <TabsContent value="editor" className="space-y-1.5">
-          <Label htmlFor="knowledge-markdown">Markdown Knowledge</Label>
+          <Label htmlFor="knowledge-markdown">{t("ui.markdown-knowledge.c38804fa")}</Label>
           <Textarea
             id="knowledge-markdown"
             value={state.draftMarkdown}
@@ -131,7 +132,7 @@ export function KnowledgeEditor({
 
       <div className="flex flex-wrap items-center gap-2">
         {dirty && state.saveState !== "saving" && (
-          <span className="text-sm text-muted-foreground">Belum disimpan</span>
+          <span className="text-sm text-muted-foreground">{t("ui.belum-disimpan.6bdf6651")}</span>
         )}
         {statusText !== null && (
           <span role="status" className="text-sm text-muted-foreground">
@@ -145,7 +146,7 @@ export function KnowledgeEditor({
         )}
         <div className="ml-auto flex items-center gap-2">
           <Button type="button" variant="outline" onClick={onReset} disabled={!dirty}>
-            Batalkan perubahan
+            {t("ui.batalkan-perubahan.4500040a")}
           </Button>
           <Button type="button" onClick={onSave} disabled={saveDisabled}>
             {state.saveState === "saving" ? "Menyimpan..." : "Simpan & indeks ulang"}
@@ -161,10 +162,10 @@ export function KnowledgeEditor({
           <span className="text-destructive">{state.message ?? "Konten berubah di sesi lain"}</span>
           <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="outline" onClick={onLoadLatest}>
-              Muat versi terbaru
+              {t("ui.muat-versi-terbaru.f52a8e96")}
             </Button>
             <Button type="button" onClick={onOverwrite}>
-              Timpa dengan perubahan saya
+              {t("ui.timpa-dengan-perubahan-saya.55b7694f")}
             </Button>
           </div>
         </div>

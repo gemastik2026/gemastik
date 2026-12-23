@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { useState } from "react";
+import { t } from "@/lib/i18n";
 
 type NavItem = {
   label: string;
@@ -37,7 +38,7 @@ export function SiteHeader() {
             height={599}
             preload
           />
-          <span>PEMKAB BOJONEGORO</span>
+          <span>{t("ui.pemkab-bojonegoro.0eacdaff")}</span>
         </a>
 
         <nav

@@ -20,6 +20,7 @@ import type {
 } from "@/lib/web-scraping/job-types";
 import { ScrapeJobActions } from "./scrape-job-actions";
 import { JobResultReview } from "./job-result-review";
+import { t } from "@/lib/i18n";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -75,7 +76,7 @@ function JobProgress({ state, counts }: { state: ScrapeJobState; counts: ScrapeJ
   return (
     <Card aria-label="Job progress">
       <CardHeader>
-        <CardTitle>Progress</CardTitle>
+        <CardTitle>{t("ui.progress.1b90271d")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <Badge>{state}</Badge>
@@ -103,7 +104,7 @@ function AttemptHistory({ attempts }: { attempts: ScrapeJobAttemptSummary[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Attempts</CardTitle>
+        <CardTitle>{t("ui.attempts.5a29585e")}</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="flex flex-col gap-2">
@@ -112,7 +113,10 @@ function AttemptHistory({ attempts }: { attempts: ScrapeJobAttemptSummary[] }) {
               key={attempt.id}
               className="flex flex-wrap items-center gap-3 rounded-lg border border-input px-3 py-2 text-sm"
             >
-              <span className="font-medium">Attempt {attempt.attempt}</span>
+              <span className="font-medium">
+                {t("ui.attempt.b859b531")}
+                {attempt.attempt}
+              </span>
               <Badge variant="outline">{attempt.state}</Badge>
               {attempt.failure ? (
                 <span className="text-xs text-destructive">{attempt.failure.code}</span>
@@ -135,12 +139,14 @@ function KnowledgeItemLinks({ links }: { links: KnowledgeItemLink[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Knowledge Items</CardTitle>
-        <CardDescription>Hasil terindeks tersedia sebagai Knowledge Items.</CardDescription>
+        <CardTitle>{t("ui.knowledge-items.38851c0d")}</CardTitle>
+        <CardDescription>{t("ui.hasil-terindeks-tersedia-sebagai.9c66db53")}</CardDescription>
       </CardHeader>
       <CardContent>
         {links.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Belum ada Knowledge Items.</p>
+          <p className="text-sm text-muted-foreground">
+            {t("ui.belum-ada-knowledge-items.e9faa007")}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {links.map((link) => (
@@ -193,20 +199,22 @@ export function ScrapeJobDetail({
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>Scrape job</CardTitle>
+          <CardTitle>{t("ui.scrape-job.f0087081")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-1 text-sm">
           <p className="min-w-0 truncate">{current.sourceUrl}</p>
           <p>
-            Created <span>{dateTimeFormatter.format(new Date(current.createdAt))}</span>
+            {t("ui.created.05e8fd69")}
+            <span>{dateTimeFormatter.format(new Date(current.createdAt))}</span>
           </p>
           <p>
-            Updated <span>{dateTimeFormatter.format(new Date(current.updatedAt))}</span>
+            {t("ui.updated.c95815a0")}
+            <span>{dateTimeFormatter.format(new Date(current.updatedAt))}</span>
           </p>
           <p>{current.attemptCount} attempts</p>
           {current.optionsPurgedAt ? (
             <p>
-              Options purged{" "}
+              {t("ui.options-purged.0028bb5c")}{" "}
               <span>{dateTimeFormatter.format(new Date(current.optionsPurgedAt))}</span>
             </p>
           ) : null}

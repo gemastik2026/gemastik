@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { MapOptions, ScrapeJobRequest } from "@/lib/web-scraping/job-schema";
+import { t } from "@/lib/i18n";
 
 export type MapRequestDraft = Extract<ScrapeJobRequest, { operation: "map" }>;
 
@@ -39,7 +40,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
         <Field data-invalid={Boolean(sourceUrlErrors.length)}>
-          <FieldLabel htmlFor="map-source-url">Base URL</FieldLabel>
+          <FieldLabel htmlFor="map-source-url">{t("ui.base-url.1dbd61f5")}</FieldLabel>
           <Input
             id="map-source-url"
             value={value.sourceUrl}
@@ -49,13 +50,13 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
             aria-describedby="map-source-url-description"
           />
           <FieldDescription id="map-source-url-description">
-            Public site whose links should be discovered.
+            {t("ui.public-site-whose-links-should-b.44deb617")}
           </FieldDescription>
           <FieldError errors={sourceUrlErrors.map((message) => ({ message }))} />
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("search").length)}>
-          <FieldLabel htmlFor="map-search">Search terms</FieldLabel>
+          <FieldLabel htmlFor="map-search">{t("ui.search-terms.7857baef")}</FieldLabel>
           <Input
             id="map-search"
             value={value.options.search}
@@ -63,12 +64,12 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
               update({ ...requiredValue(value.options), search: event.currentTarget.value });
             }}
           />
-          <FieldDescription>Optional terms to scope discovery.</FieldDescription>
+          <FieldDescription>{t("ui.optional-terms-to-scope-discover.2a647f52")}</FieldDescription>
           <FieldError errors={fieldErrors("search").map((message) => ({ message }))} />
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("sitemap").length)}>
-          <FieldLabel>Sitemap</FieldLabel>
+          <FieldLabel>{t("ui.sitemap.84ec3e71")}</FieldLabel>
           <ToggleGroup
             role="radio"
             value={[value.options.sitemap]}
@@ -97,11 +98,13 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
               update({ ...requiredValue(value.options), includeSubdomains: checked });
             }}
           />
-          <FieldLabel htmlFor="map-include-subdomains">Include subdomains</FieldLabel>
+          <FieldLabel htmlFor="map-include-subdomains">
+            {t("ui.include-subdomains.c4f9e696")}
+          </FieldLabel>
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("limit").length)}>
-          <FieldLabel htmlFor="map-limit">Page limit</FieldLabel>
+          <FieldLabel htmlFor="map-limit">{t("ui.page-limit.2b5ea7f9")}</FieldLabel>
           <Input
             id="map-limit"
             type="number"
@@ -112,12 +115,12 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
               update({ ...requiredValue(value.options), limit: Number(event.currentTarget.value) });
             }}
           />
-          <FieldDescription>Maximum discovered URLs, from 1 to 5,000.</FieldDescription>
+          <FieldDescription>{t("ui.maximum-discovered-urls-from-1-t.38a75058")}</FieldDescription>
           <FieldError errors={fieldErrors("limit").map((message) => ({ message }))} />
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("timeoutMs").length)}>
-          <FieldLabel htmlFor="map-timeout">Timeout (ms)</FieldLabel>
+          <FieldLabel htmlFor="map-timeout">{t("ui.timeout-ms.d49fd46c")}</FieldLabel>
           <Input
             id="map-timeout"
             type="number"

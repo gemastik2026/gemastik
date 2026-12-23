@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { SummaryMetricCard } from "@/components/admin/summary-metric-card";
 import { paginationHref } from "@/lib/management/pagination";
 import type { PlatformDashboardData } from "@/lib/platform/dashboard";
+import { t } from "@/lib/i18n";
 
 export function PlatformDashboard({ data }: { data: PlatformDashboardData }) {
   return (
@@ -14,7 +15,8 @@ export function PlatformDashboard({ data }: { data: PlatformDashboardData }) {
         description="Pantau seluruh resource lintas instansi dan buka area pengelolaan superadmin dari satu tempat."
         status={
           <span className="text-sm text-muted-foreground">
-            Diperbarui {new Date(data.generatedAt).toLocaleString("id-ID")}
+            {t("ui.diperbarui.b53ed688")}
+            {new Date(data.generatedAt).toLocaleString("id-ID")}
           </span>
         }
       />

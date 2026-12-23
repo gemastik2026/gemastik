@@ -498,6 +498,7 @@ export class FormDraftsService {
       settings,
     });
     if (!definition?.uiResource) throw new AppError(404, "FORM_NOT_AVAILABLE");
+    const formMetadata = context.transaction.tool.capabilityMetadata[FORM_META] ?? {};
     const rows = await this.dataSource
       .query<DraftRow[]>(
         `select * from public.open_agent_form_draft(
@@ -507,7 +508,7 @@ export class FormDraftsService {
           input.conversationId,
           input.bindingHash,
           JSON.stringify(definition),
-          JSON.stringify(context.transaction.tool.capabilityMetadata[FORM_META] ?? {}),
+          JSON.stringify(formMetadata),
           context.transaction.tool.name,
           DRAFT_TTL_SECONDS,
         ],
@@ -656,18 +657,14 @@ export class FormDraftsService {
       };
     }
 
+    const formMetadata = context.transaction.tool.capabilityMetadata[FORM_META] ?? {};
     await this.dataSource.query(
       `update public.agent_form_drafts
           set definition = $3::jsonb,
               form_metadata = $4::jsonb,
               updated_at = now()
         where id = $1 and binding_hash = $2 and status = 'active'`,
-      [
-        draft.id,
-        input.bindingHash,
-        JSON.stringify(definition),
-        JSON.stringify(context.transaction.tool.capabilityMetadata[FORM_META] ?? {}),
-      ],
+      [draft.id, input.bindingHash, JSON.stringify(definition), JSON.stringify(formMetadata)],
     );
 
     const valid: Array<{ fieldKey: string; value: unknown }> = [];

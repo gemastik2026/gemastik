@@ -25,7 +25,7 @@ function main() {
   const target = matrix.target === "final" ? "" : matrix.target;
   const args = JSON.parse(matrix.args || "{}");
   const platform = matrix.platform || "linux/amd64";
-  const scope = `gemastik-${matrix.slug}-${platform.replaceAll("/", "-")}`;
+  const scope = `gemastik-${matrix.slug}-${platform.replace(/\//g, "-")}`;
   const dockerArgs = [
     "buildx",
     "build",

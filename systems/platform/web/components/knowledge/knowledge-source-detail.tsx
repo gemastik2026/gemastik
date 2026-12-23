@@ -40,6 +40,7 @@ import type {
   KnowledgeSaveResult,
   KnowledgeSourceDetail,
 } from "@/lib/knowledge/types";
+import { t } from "@/lib/i18n";
 
 export type KnowledgeSourceDetailProps = {
   institutionSlug: string;
@@ -239,29 +240,26 @@ export function KnowledgeSourceDetail({
     content = detail.reviewAvailable ? (
       <Card>
         <CardHeader>
-          <CardTitle>Menunggu hasil parser</CardTitle>
-          <CardDescription>Hasil parser untuk item ini belum disetujui.</CardDescription>
+          <CardTitle>{t("ui.menunggu-hasil-parser.8d82dd65")}</CardTitle>
+          <CardDescription>{t("ui.hasil-parser-untuk-item-ini-belu.62f5a426")}</CardDescription>
         </CardHeader>
         <CardContent>
           <a
             className="text-primary underline underline-offset-4"
             href={`/workspace/${institutionSlug}/knowledge/${detail.id}/review`}
           >
-            Tinjau hasil parser
+            {t("ui.tinjau-hasil-parser.d11084d3")}
           </a>
         </CardContent>
       </Card>
     ) : (
       <Card>
         <CardHeader>
-          <CardTitle>Markdown tidak tersedia</CardTitle>
-          <CardDescription>
-            Markdown tersimpan untuk item ini tidak tersedia, sehingga tidak dapat ditampilkan atau
-            disunting.
-          </CardDescription>
+          <CardTitle>{t("ui.markdown-tidak-tersedia.433ae142")}</CardTitle>
+          <CardDescription>{t("ui.markdown-tersimpan-untuk-item-in.7043de14")}</CardDescription>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
-          Hapus item ini dan buat sumber baru untuk memulainya kembali.
+          {t("ui.hapus-item-ini-dan-buat-sumber-b.d9d2612a")}
         </CardContent>
       </Card>
     );
@@ -269,10 +267,8 @@ export function KnowledgeSourceDetail({
     content = (
       <Card>
         <CardHeader>
-          <CardTitle>Pratinjau tersimpan</CardTitle>
-          <CardDescription>
-            Item URL lama ditampilkan hanya-baca dan tidak dapat disunting.
-          </CardDescription>
+          <CardTitle>{t("ui.pratinjau-tersimpan.68874063")}</CardTitle>
+          <CardDescription>{t("ui.item-url-lama-ditampilkan-hanya-.e2dc9b2f")}</CardDescription>
         </CardHeader>
         <CardContent>
           <MarkdownPreview markdown={detail.markdown} />
@@ -328,22 +324,21 @@ export function KnowledgeSourceDetail({
       <AlertDialog open={overwriteOpen} onOpenChange={setOverwriteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Timpa dengan perubahan saya?</AlertDialogTitle>
+            <AlertDialogTitle>{t("ui.timpa-dengan-perubahan-saya.b8b93419")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Perubahan di editor akan dikirim sebagai versi baru dan menggantikan versi terbaru
-              yang tersimpan.
+              {t("ui.perubahan-di-editor-akan-dikirim.cf9e7377")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={editorState.saveState === "saving"}>
-              Batal
+              {t("ui.batal.1433539c")}
             </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={editorState.saveState === "saving"}
               onClick={handleOverwrite}
             >
-              Timpa sekarang
+              {t("ui.timpa-sekarang.6c0ce5c1")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -39,12 +39,15 @@ function repoBinary(name) {
 }
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
+  const optionsLocal = {
     cwd: options.cwd ?? root,
     env: { ...process.env, ...(options.env ?? {}) },
     stdio: "inherit",
-    shell: process.platform === "win32",
-  });
+  };
+  const isWindowsScript = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(command);
+  const result = isWindowsScript
+    ? spawnSync("cmd.exe", ["/d", "/s", "/c", command, ...args], optionsLocal)
+    : spawnSync(command, args, optionsLocal);
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(" ")} failed with exit code ${String(result.status)}`);
   }

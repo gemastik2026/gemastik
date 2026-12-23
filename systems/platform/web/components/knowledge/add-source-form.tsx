@@ -32,6 +32,7 @@ import {
   PlatformOwnerSelect,
   type PlatformOwnerOption,
 } from "@/components/admin/platform-owner-select";
+import { t } from "@/lib/i18n";
 
 export type AddSourceInput =
   | { kind: "file"; title: string; files: File[]; owner?: PlatformOwnerRequest | undefined }
@@ -132,7 +133,8 @@ export function AddSourceForm({
       <div className="flex flex-col gap-4">
         {status && (
           <p className="text-sm">
-            Status: <StatusBadge status={status} />
+            {t("ui.status.f8c824ee")}
+            <StatusBadge status={status} />
           </p>
         )}
         <p className="text-sm text-muted-foreground">
@@ -141,7 +143,7 @@ export function AddSourceForm({
         </p>
         {result.batchId && (
           <p className="text-sm">
-            ID batch:{" "}
+            {t("ui.id-batch.96f33f1e")}{" "}
             {batchBasePath ? (
               <Link
                 className="text-primary underline underline-offset-4"
@@ -167,7 +169,7 @@ export function AddSourceForm({
             setResult(null);
           }}
         >
-          Unggah lagi
+          {t("ui.unggah-lagi.c478a39b")}
         </Button>
       </div>
     );
@@ -183,15 +185,16 @@ export function AddSourceForm({
     >
       {status && (
         <p className="text-sm">
-          Status: <StatusBadge status={status} />
+          {t("ui.status.f8c824ee")}
+          <StatusBadge status={status} />
         </p>
       )}
       {institutionName ? (
         <div className="rounded-lg border border-border bg-muted/40 p-3">
-          <p className="text-xs text-muted-foreground">Instansi</p>
+          <p className="text-xs text-muted-foreground">{t("ui.instansi.5bc3fcaa")}</p>
           <p className="text-sm font-medium">{institutionName}</p>
           <p className="text-xs text-muted-foreground">
-            Sumber baru dicatat sebagai milik instansi ini secara otomatis.
+            {t("ui.sumber-baru-dicatat-sebagai-mili.80621890")}
           </p>
         </div>
       ) : null}
@@ -203,16 +206,16 @@ export function AddSourceForm({
         }}
       >
         <TabsList>
-          <TabsTrigger value="file">File</TabsTrigger>
-          <TabsTrigger value="text">Teks</TabsTrigger>
+          <TabsTrigger value="file">{t("ui.file.2c3cafa4")}</TabsTrigger>
+          <TabsTrigger value="text">{t("ui.teks.90b12586")}</TabsTrigger>
         </TabsList>
         <div className="space-y-3">
           <div className="space-y-2">
-            <Label htmlFor="knowledge-title">Judul sumber</Label>
+            <Label htmlFor="knowledge-title">{t("ui.judul-sumber.3a2dd349")}</Label>
             <Input id="knowledge-title" ref={title} />
           </div>
           <TabsContent value="file" className="space-y-2">
-            <Label htmlFor="knowledge-file">File sumber</Label>
+            <Label htmlFor="knowledge-file">{t("ui.file-sumber.374e8b38")}</Label>
             <Input
               id="knowledge-file"
               ref={file}
@@ -223,13 +226,11 @@ export function AddSourceForm({
               disabled={pending}
             />
             <p className="text-sm text-muted-foreground">
-              Maksimal 20 file, masing-masing maksimal 100 MiB, total maksimal 100 MB. File diproses
-              dan disimpan dalam bentuk asli. Untuk beberapa file, judul otomatis mengikuti nama
-              file. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.
+              {t("ui.maksimal-20-file-masing-masing-m.4c3e80e5")}
             </p>
           </TabsContent>
           <TabsContent value="text" className="space-y-2">
-            <Label htmlFor="knowledge-text">Isi sumber</Label>
+            <Label htmlFor="knowledge-text">{t("ui.isi-sumber.62977604")}</Label>
             <Textarea id="knowledge-text" ref={text} rows={8} />
           </TabsContent>
         </div>
@@ -256,20 +257,19 @@ export function AddSourceForm({
             <AlertDialogTrigger
               render={<Button type="button" variant="destructive" disabled={pending} />}
             >
-              Hapus sumber
+              {t("ui.hapus-sumber.b7c8af3e")}
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Hapus sumber?</AlertDialogTitle>
+                <AlertDialogTitle>{t("ui.hapus-sumber.8f8c22ed")}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Sumber langsung tidak lagi dipakai untuk pencarian dan pekerjaan yang belum
-                  selesai akan dihentikan.
+                  {t("ui.sumber-langsung-tidak-lagi-dipak.decd4b5b")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Batal</AlertDialogCancel>
+                <AlertDialogCancel>{t("ui.batal.1433539c")}</AlertDialogCancel>
                 <AlertDialogAction variant="destructive" onClick={() => onDelete?.()}>
-                  Hapus sumber
+                  {t("ui.hapus-sumber.b7c8af3e")}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

@@ -407,7 +407,7 @@ for (const path of files) {
       )
     )
       continue;
-    scan(path, decoder.decode(bytes).replaceAll("\r\n", "\n"));
+    scan(path, decoder.decode(bytes).replace(/\r\n/g, "\n"));
   } catch (error) {
     issues.push([
       path,

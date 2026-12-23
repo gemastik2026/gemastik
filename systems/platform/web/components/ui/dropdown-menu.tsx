@@ -1,16 +1,14 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-
 import { cn } from "@/lib/utils";
+import { renderElement } from "@/lib/render-element";
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  return renderElement(MenuPrimitive.Root, { "data-slot": "dropdown-menu", ...props });
 }
-
 function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+  return renderElement(MenuPrimitive.Trigger, { "data-slot": "dropdown-menu-trigger", ...props });
 }
-
 function DropdownMenuContent({
   align = "start",
   alignOffset = 0,
@@ -29,23 +27,21 @@ function DropdownMenuContent({
         side={side}
         sideOffset={sideOffset}
       >
-        <MenuPrimitive.Popup
-          data-slot="dropdown-menu-content"
-          className={cn(
+        {renderElement(MenuPrimitive.Popup, {
+          "data-slot": "dropdown-menu-content",
+          className: cn(
             "z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95",
             className,
-          )}
-          {...props}
-        />
+          ),
+          ...props,
+        })}
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );
 }
-
 function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props) {
-  return <MenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />;
+  return renderElement(MenuPrimitive.Group, { "data-slot": "dropdown-menu-group", ...props });
 }
-
 function DropdownMenuLabel({
   className,
   inset,
@@ -53,29 +49,23 @@ function DropdownMenuLabel({
 }: MenuPrimitive.GroupLabel.Props & {
   inset?: boolean | undefined;
 }) {
-  return (
-    <MenuPrimitive.GroupLabel
-      data-slot="dropdown-menu-label"
-      data-inset={inset}
-      className={cn(
-        "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return renderElement(MenuPrimitive.GroupLabel, {
+    "data-slot": "dropdown-menu-label",
+    "data-inset": inset,
+    className: cn(
+      "px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7",
+      className,
+    ),
+    ...props,
+  });
 }
-
 function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.Props) {
-  return (
-    <MenuPrimitive.Separator
-      data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
-      {...props}
-    />
-  );
+  return renderElement(MenuPrimitive.Separator, {
+    "data-slot": "dropdown-menu-separator",
+    className: cn("-mx-1 my-1 h-px bg-border", className),
+    ...props,
+  });
 }
-
 export {
   DropdownMenu,
   DropdownMenuTrigger,

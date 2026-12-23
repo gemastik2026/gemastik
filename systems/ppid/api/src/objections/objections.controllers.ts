@@ -161,6 +161,6 @@ export class AdminObjectionsController {
     const file = objection.berkas_items.find((item) => item.jenis_berkas === jenisBerkas);
     if (!file) throw new PpidHttpError(404, "Berkas tidak ditemukan");
     const physical = await this.uploads.openStoredFile(file.storage_path);
-    this.uploads.sendFile(response, physical, file.nama_file_asli, file.tipe_mime);
+    this.uploads.streamDownload(response, physical, file.nama_file_asli, file.tipe_mime);
   }
 }

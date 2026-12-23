@@ -1,10 +1,8 @@
 "use client";
-
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
-
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cssVariables } from "@/lib/css-variables";
 import { cn } from "@/lib/utils";
@@ -22,14 +20,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-
+import { t } from "@/lib/i18n";
+import { renderElement } from "@/lib/render-element";
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
-
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -55,7 +53,6 @@ function SidebarProvider({
       return next;
     });
   }, []);
-
   const [_open, _setOpen] = React.useState(() => {
     if (typeof document !== "undefined") {
       const match = document.cookie.match(new RegExp(`(^| )${SIDEBAR_COOKIE_NAME}=([^;]+)`));
@@ -74,12 +71,10 @@ function SidebarProvider({
       } else {
         _setOpen(openState);
       }
-
       document.cookie = `${SIDEBAR_COOKIE_NAME}=${String(openState)}; path=/; max-age=${String(SIDEBAR_COOKIE_MAX_AGE)}`;
     },
     [setOpenProp, open],
   );
-
   const toggleSidebar = React.useCallback(() => {
     if (isMobile) {
       setOpenMobile(!openMobile);
@@ -87,7 +82,6 @@ function SidebarProvider({
       setOpen((open) => !open);
     }
   }, [isMobile, openMobile, setOpen, setOpenMobile]);
-
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
@@ -95,13 +89,11 @@ function SidebarProvider({
         toggleSidebar();
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [toggleSidebar]);
-
   const wasMobile = React.useRef(isMobile);
   React.useEffect(() => {
     if (wasMobile.current !== isMobile) {
@@ -109,9 +101,7 @@ function SidebarProvider({
       setOpenMobile(false);
     }
   }, [isMobile, setOpenMobile]);
-
   const state = open ? "expanded" : "collapsed";
-
   const contextValue = React.useMemo<SidebarContextProps>(
     () => ({
       state,
@@ -124,32 +114,30 @@ function SidebarProvider({
     }),
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
   );
-
   return (
     <SidebarContext.Provider value={contextValue}>
       <TooltipProvider delayDuration={0}>
-        <div
-          data-slot="sidebar-wrapper"
-          style={
-            {
+        {renderElement(
+          "div",
+          {
+            "data-slot": "sidebar-wrapper",
+            style: {
               "--sidebar-width": SIDEBAR_WIDTH,
               "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
               ...style,
-            } as React.CSSProperties
-          }
-          className={cn(
-            "group/sidebar-wrapper has-data-[variant=inset]:bg-sidebar flex min-h-svh w-full",
-            className,
-          )}
-          {...props}
-        >
-          {children}
-        </div>
+            },
+            className: cn(
+              "group/sidebar-wrapper has-data-[variant=inset]:bg-sidebar flex min-h-svh w-full",
+              className,
+            ),
+            ...props,
+          },
+          children,
+        )}
       </TooltipProvider>
     </SidebarContext.Provider>
   );
 }
-
 function Sidebar({
   side = "left",
   variant = "sidebar",
@@ -163,43 +151,40 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none" | undefined;
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
-
   if (collapsible === "none") {
-    return (
-      <div
-        data-slot="sidebar"
-        className={cn(
+    return renderElement(
+      "div",
+      {
+        "data-slot": "sidebar",
+        className: cn(
           "bg-sidebar text-sidebar-foreground flex h-full w-(--sidebar-width) flex-col",
           className,
-        )}
-        {...props}
-      >
-        {children}
-      </div>
+        ),
+        ...props,
+      },
+      children,
     );
   }
-
   if (isMobile) {
-    return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-        <SheetContent
-          data-sidebar="sidebar"
-          data-slot="sidebar"
-          data-mobile="true"
-          className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
-          style={cssVariables({ "--sidebar-width": SIDEBAR_WIDTH_MOBILE })}
-          side={side}
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Menu navigasi</SheetTitle>
-            <SheetDescription>Tautan navigasi utama PPID.</SheetDescription>
-          </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
-        </SheetContent>
-      </Sheet>
+    return renderElement(
+      Sheet,
+      { open: openMobile, onOpenChange: setOpenMobile, ...props },
+      <SheetContent
+        data-sidebar="sidebar"
+        data-slot="sidebar"
+        data-mobile="true"
+        className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
+        style={cssVariables({ "--sidebar-width": SIDEBAR_WIDTH_MOBILE })}
+        side={side}
+      >
+        <SheetHeader className="sr-only">
+          <SheetTitle>{t("ui.menu-navigasi.a6d8328e")}</SheetTitle>
+          <SheetDescription>{t("ui.tautan-navigasi-utama-ppid.352600ab")}</SheetDescription>
+        </SheetHeader>
+        <div className="flex h-full w-full flex-col">{children}</div>
+      </SheetContent>,
     );
   }
-
   return (
     <div
       className="group peer text-sidebar-foreground hidden md:block"
@@ -220,163 +205,138 @@ function Sidebar({
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
         )}
       />
-      <div
-        data-slot="sidebar-container"
-        className={cn(
-          "fixed top-[var(--ppid-header-height,0px)] z-10 hidden h-[calc(100svh-var(--ppid-header-height,0px))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
-          side === "left"
-            ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
-            : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
-
-          variant === "floating" || variant === "inset"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
-          className,
-        )}
-        {...props}
-      >
+      {renderElement(
+        "div",
+        {
+          "data-slot": "sidebar-container",
+          className: cn(
+            "fixed top-[var(--ppid-header-height,0px)] z-10 hidden h-[calc(100svh-var(--ppid-header-height,0px))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
+            side === "left"
+              ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
+              : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
+            variant === "floating" || variant === "inset"
+              ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+              : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            className,
+          ),
+          ...props,
+        },
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
           className="bg-sidebar group-data-[variant=floating]:border-sidebar-border flex h-full w-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow-sm"
         >
           {children}
-        </div>
-      </div>
+        </div>,
+      )}
     </div>
   );
 }
-
 function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
   const { toggleSidebar, isMobile, openMobile, state } = useSidebar();
   const expanded = isMobile ? openMobile : state === "expanded";
   const label = expanded ? "Ciutkan sidebar" : "Perluas sidebar";
-
-  return (
-    <Button
-      data-sidebar="trigger"
-      data-slot="sidebar-trigger"
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      aria-expanded={expanded}
-      className={cn("size-7", className)}
-      onClick={(event) => {
+  return renderElement(
+    Button,
+    {
+      "data-sidebar": "trigger",
+      "data-slot": "sidebar-trigger",
+      variant: "ghost",
+      size: "icon",
+      "aria-label": label,
+      "aria-expanded": expanded,
+      className: cn("size-7", className),
+      onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
         onClick?.(event);
         toggleSidebar();
-      }}
-      {...props}
-    >
-      <PanelLeftIcon aria-hidden="true" />
-      <span className="sr-only">{label}</span>
-    </Button>
+      },
+      ...props,
+    },
+    <PanelLeftIcon aria-hidden="true" />,
+    <span className="sr-only">{label}</span>,
   );
 }
-
 function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
-  return (
-    <main
-      data-slot="sidebar-inset"
-      className={cn(
-        "bg-background relative flex w-full flex-1 flex-col",
-        "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return renderElement("main", {
+    "data-slot": "sidebar-inset",
+    className: cn(
+      "bg-background relative flex w-full flex-1 flex-col",
+      "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+      className,
+    ),
+    ...props,
+  });
 }
-
 function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-header"
-      data-sidebar="header"
-      className={cn("flex flex-col gap-2 p-2", className)}
-      {...props}
-    />
-  );
+  return renderElement("div", {
+    "data-slot": "sidebar-header",
+    "data-sidebar": "header",
+    className: cn("flex flex-col gap-2 p-2", className),
+    ...props,
+  });
 }
-
 function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-content"
-      data-sidebar="content"
-      className={cn(
-        "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden group-data-[collapsible=icon]:overflow-hidden",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return renderElement("div", {
+    "data-slot": "sidebar-content",
+    "data-sidebar": "content",
+    className: cn(
+      "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden group-data-[collapsible=icon]:overflow-hidden",
+      className,
+    ),
+    ...props,
+  });
 }
-
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-group"
-      data-sidebar="group"
-      className={cn("relative flex w-full min-w-0 flex-col p-2", className)}
-      {...props}
-    />
-  );
+  return renderElement("div", {
+    "data-slot": "sidebar-group",
+    "data-sidebar": "group",
+    className: cn("relative flex w-full min-w-0 flex-col p-2", className),
+    ...props,
+  });
 }
-
 function SidebarGroupLabel({
   className,
   asChild = false,
   ...props
-}: React.ComponentProps<"div"> & { asChild?: boolean | undefined }) {
+}: React.ComponentProps<"div"> & {
+  asChild?: boolean | undefined;
+}) {
   const Comp = asChild ? Slot : "div";
-
-  return (
-    <Comp
-      data-slot="sidebar-group-label"
-      data-sidebar="group-label"
-      className={cn(
-        "text-sidebar-foreground/70 ring-sidebar-ring flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium outline-hidden transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
-        "group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return renderElement(Comp, {
+    "data-slot": "sidebar-group-label",
+    "data-sidebar": "group-label",
+    className: cn(
+      "text-sidebar-foreground/70 ring-sidebar-ring flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium outline-hidden transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+      "group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0",
+      className,
+    ),
+    ...props,
+  });
 }
-
 function SidebarGroupContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-group-content"
-      data-sidebar="group-content"
-      className={cn("w-full text-sm", className)}
-      {...props}
-    />
-  );
+  return renderElement("div", {
+    "data-slot": "sidebar-group-content",
+    "data-sidebar": "group-content",
+    className: cn("w-full text-sm", className),
+    ...props,
+  });
 }
-
 function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="sidebar-menu"
-      data-sidebar="menu"
-      className={cn("flex w-full min-w-0 flex-col gap-1", className)}
-      {...props}
-    />
-  );
+  return renderElement("ul", {
+    "data-slot": "sidebar-menu",
+    "data-sidebar": "menu",
+    className: cn("flex w-full min-w-0 flex-col gap-1", className),
+    ...props,
+  });
 }
-
 function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
-  return (
-    <li
-      data-slot="sidebar-menu-item"
-      data-sidebar="menu-item"
-      className={cn("group/menu-item relative", className)}
-      {...props}
-    />
-  );
+  return renderElement("li", {
+    "data-slot": "sidebar-menu-item",
+    "data-sidebar": "menu-item",
+    className: cn("group/menu-item relative", className),
+    ...props,
+  });
 }
-
 const sidebarMenuButtonVariants = cva(
   "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
   {
@@ -398,7 +358,6 @@ const sidebarMenuButtonVariants = cva(
     },
   },
 );
-
 function SidebarMenuButton({
   asChild = false,
   isActive = false,
@@ -414,60 +373,50 @@ function SidebarMenuButton({
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot : "button";
   const { isMobile, state } = useSidebar();
-
-  const button = (
-    <Comp
-      data-slot="sidebar-menu-button"
-      data-sidebar="menu-button"
-      data-size={size}
-      data-active={isActive}
-      className={cn(sidebarMenuButtonVariants({ variant, size }), className)}
-      {...props}
-    />
-  );
-
+  const button = renderElement(Comp, {
+    "data-slot": "sidebar-menu-button",
+    "data-sidebar": "menu-button",
+    "data-size": size,
+    "data-active": isActive,
+    className: cn(sidebarMenuButtonVariants({ variant, size }), className),
+    ...props,
+  });
   if (!tooltip) {
     return button;
   }
-
   if (typeof tooltip === "string") {
     tooltip = {
       children: tooltip,
     };
   }
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent
-        side="right"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
+      {renderElement(TooltipContent, {
+        side: "right",
+        align: "center",
+        hidden: state !== "collapsed" || isMobile,
+        ...tooltip,
+      })}
     </Tooltip>
   );
 }
-
 function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-menu-badge"
-      data-sidebar="menu-badge"
-      className={cn(
-        "text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none",
-        "peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground",
-        "peer-data-[size=sm]/menu-button:top-1",
-        "peer-data-[size=default]/menu-button:top-1.5",
-        "peer-data-[size=lg]/menu-button:top-2.5",
-        "group-data-[collapsible=icon]:hidden",
-        className,
-      )}
-      {...props}
-    />
-  );
+  return renderElement("div", {
+    "data-slot": "sidebar-menu-badge",
+    "data-sidebar": "menu-badge",
+    className: cn(
+      "text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none",
+      "peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground",
+      "peer-data-[size=sm]/menu-button:top-1",
+      "peer-data-[size=default]/menu-button:top-1.5",
+      "peer-data-[size=lg]/menu-button:top-2.5",
+      "group-data-[collapsible=icon]:hidden",
+      className,
+    ),
+    ...props,
+  });
 }
-
 export {
   Sidebar,
   SidebarContent,

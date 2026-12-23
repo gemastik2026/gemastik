@@ -85,7 +85,11 @@ function showJson(root, revision, file) {
 function changedKeys(before, after) {
   const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
   return [...keys]
-    .filter((key) => JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]))
+    .filter((key) => {
+      const beforeValue = before?.[key];
+      const afterValue = after?.[key];
+      return JSON.stringify(beforeValue) !== JSON.stringify(afterValue);
+    })
     .sort();
 }
 
