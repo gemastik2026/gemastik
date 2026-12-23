@@ -276,6 +276,43 @@ describe("AI Plane parse transport", () => {
     expect(deleted).toBe(true);
   });
 
+  it("propagates retryable terminal failure immediately without polling again", async () => {
+    let parseJobKey = "";
+    let polls = 0;
+    let deleted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (method === "POST") {
+          parseJobKey =
+            metadataFrom(new Uint8Array(init?.body as ArrayBuffer))["parseJobKey"] ?? "";
+          return statusResponse(parseJobKey, "queued");
+        }
+        if (method === "DELETE") {
+          deleted = true;
+          return statusResponse(parseJobKey, "deleted");
+        }
+        polls += 1;
+        return statusResponse(parseJobKey, "failed", {
+          code: "PARSER_UNAVAILABLE",
+          retryable: true,
+        });
+      }),
+    );
+    await expect(
+      parseDocumentWithAiPlane(baseConfig([1]), {
+        workspaceKey: WORKSPACE,
+        profile: "chat-fast",
+        filename: "chat.pdf",
+        mediaType: "application/pdf",
+        bytes: PDF,
+      }),
+    ).rejects.toMatchObject({ code: "PARSER_UNAVAILABLE", retryable: true });
+    expect(polls).toBe(1);
+    expect(deleted).toBe(true);
+  });
+
   it("fails as unavailable when credentials are missing without touching the network", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
