@@ -55,7 +55,11 @@ export type KnowledgeSourceDetailProps = {
   deleteAction: (sourceId: string) => Promise<void>;
 };
 
-const POLL_INTERVAL_MS = 2_000;
+const POLL_DELAYS_MS = [500, 1_000, 2_000] as const;
+
+function pollDelay(attempt: number): number {
+  return POLL_DELAYS_MS[Math.min(attempt, POLL_DELAYS_MS.length - 1)] ?? 2_000;
+}
 
 function isActiveStatus(
   latestJob: KnowledgeJobSummary | null,
@@ -189,6 +193,13 @@ export function KnowledgeSourceDetail({
     const cancelState = { cancelled: false };
     const isCancelled = () => cancelState.cancelled;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    const schedule = () => {
+      if (isCancelled()) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void loop(), pollDelay(attempt));
+      attempt += 1;
+    };
     async function loop() {
       if (isCancelled()) return;
       const current = statusRef.current;
@@ -197,7 +208,7 @@ export function KnowledgeSourceDetail({
       try {
         snapshot = await statusAction(detail.id);
       } catch {
-        if (!isCancelled()) timer = setTimeout(() => void loop(), POLL_INTERVAL_MS);
+        if (!isCancelled()) schedule();
         return;
       }
       if (isCancelled()) return;
@@ -207,10 +218,10 @@ export function KnowledgeSourceDetail({
         setSourceStatus(snapshot.sourceStatus);
       });
       if (isActiveStatus(snapshot.latestJob, snapshot.latestRevision, snapshot.sourceStatus)) {
-        if (!isCancelled()) timer = setTimeout(() => void loop(), POLL_INTERVAL_MS);
+        schedule();
       }
     }
-    timer = setTimeout(() => void loop(), POLL_INTERVAL_MS);
+    schedule();
     return () => {
       cancelState.cancelled = true;
       if (timer) clearTimeout(timer);

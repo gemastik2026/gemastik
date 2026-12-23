@@ -434,6 +434,18 @@ export class McpEndpointConsolidation1700000000025 implements MigrationInterface
   }
 }
 
+export class ParseLeaseFinalization1700000000026 implements MigrationInterface {
+  name = "ParseLeaseFinalization1700000000026";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0026-parse-lease-finalization.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(new Error("Parse lease finalization cannot be safely reverted."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
@@ -460,4 +472,5 @@ export const migrations = [
   McpPublicationRevisionValidation1700000000023,
   ServiceOfferHistory1700000000024,
   McpEndpointConsolidation1700000000025,
+  ParseLeaseFinalization1700000000026,
 ];

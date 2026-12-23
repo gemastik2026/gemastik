@@ -12,6 +12,12 @@ import {
   deriveKnowledgeGenerationWorkspaceKey,
   deriveKnowledgeIndexWorkspaceKey,
 } from "../lightrag/lightrag.keys";
+import {
+  AiPlaneParseError,
+  deriveKnowledgeParseWorkspaceKey,
+  parseDocumentWithAiPlane,
+} from "./ai-plane-parse";
+import { LeaseHeartbeat, LeaseLostError, leaseRenewed } from "./lease-heartbeat";
 import { extractText } from "./text-extraction";
 
 type ClaimedJob = {
@@ -22,6 +28,7 @@ type ClaimedJob = {
   draft_id: string | null;
   operation: "parse_document" | "index_revision" | "delete_document";
   mapping_id: string | null;
+  attempt: number;
 };
 
 type SourceRow = {
@@ -146,8 +153,7 @@ export class KnowledgeWorkerService {
   private readonly logger = new Logger(KnowledgeWorkerService.name);
   private readonly config: AppConfig;
   private readonly workerId: string;
-  private pipelineHash: string | null = null;
-  private readonly lastLeaseRenewal = new Map<string, number>();
+  private readonly lastLeaseRenewal = new Map<string, number>(); // retained for publication jobs
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -174,42 +180,64 @@ export class KnowledgeWorkerService {
   private async claimKnowledgeJob(): Promise<boolean> {
     const rows = await this.dataSource.query<ClaimedJob[]>(
       `select id, knowledge_space_id, source_id, revision_id, draft_id,
-              operation::text as operation, mapping_id
+              operation::text as operation, mapping_id, attempt
          from public.claim_knowledge_job($1, $2)`,
       [this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
     const job = rows.at(0);
     if (!job) return false;
 
+    const heartbeat = new LeaseHeartbeat(
+      () => this.renewKnowledgeJobLease(job.id),
+      this.config.WORKER_LEASE_SECONDS,
+    );
+    heartbeat.start();
     try {
       switch (job.operation) {
         case "index_revision":
-          await this.indexRevision(job);
+          await this.indexRevision(job, heartbeat);
           break;
         case "parse_document":
-          await this.parseDocument(job);
+          await this.parseDocument(job, heartbeat);
           break;
         case "delete_document":
-          await this.deleteDocument(job);
+          await this.deleteDocument(job, heartbeat);
           break;
       }
     } catch (error) {
+      await heartbeat.stop();
+      if (error instanceof LeaseLostError || heartbeat.lost) {
+        this.logger.warn(`Knowledge job ${job.id} lease lost; skipping finalization`);
+        return true;
+      }
       const code = errorCode(error, "KNOWLEDGE_PROCESSING_FAILED");
       this.logger.warn(`Knowledge job ${job.id} failed: ${code}`);
-      await this.dataSource.query(`select public.fail_knowledge_job($1, $2, $3::jsonb, $4)`, [
-        job.id,
-        this.workerId,
-        JSON.stringify({
-          code,
-          message:
-            error instanceof Error
-              ? error.message.replace(/[\r\n]+/g, " ").slice(0, 500)
-              : "Pemrosesan sumber pengetahuan gagal.",
-        }),
-        isRetryable(error),
-      ]);
+      await this.dataSource
+        .query(`select public.fail_knowledge_job($1, $2, $3::jsonb, $4)`, [
+          job.id,
+          this.workerId,
+          JSON.stringify({
+            code,
+            message:
+              error instanceof Error
+                ? error.message.replace(/[\r\n]+/g, " ").slice(0, 500)
+                : "Pemrosesan sumber pengetahuan gagal.",
+          }),
+          isRetryable(error),
+        ])
+        .catch(() => undefined);
+    } finally {
+      await heartbeat.stop();
     }
     return true;
+  }
+
+  private async renewKnowledgeJobLease(jobId: string): Promise<boolean> {
+    const rows = await this.dataSource.query(
+      `select public.renew_knowledge_job_lease($1::uuid, $2::text, $3::int) as renewed`,
+      [jobId, this.workerId, this.config.WORKER_LEASE_SECONDS],
+    );
+    return leaseRenewed(rows);
   }
 
   private async loadSource(job: ClaimedJob): Promise<SourceRow> {
@@ -282,7 +310,6 @@ export class KnowledgeWorkerService {
   }
 
   private async pipeline(): Promise<string> {
-    if (this.pipelineHash) return this.pipelineHash;
     const readiness = await this.lightrag.getReadiness(
       deriveKnowledgeIndexWorkspaceKey({
         secret: this.workspaceSecret(),
@@ -292,16 +319,16 @@ export class KnowledgeWorkerService {
     if (readiness.status !== "ready") {
       throw Object.assign(new Error("LIGHTRAG_NOT_READY"), { retryable: true });
     }
-    this.pipelineHash = readiness.pipelineHash;
-    return this.pipelineHash;
+    return readiness.pipelineHash;
   }
 
-  private async indexRevision(job: ClaimedJob): Promise<void> {
+  private async indexRevision(job: ClaimedJob, heartbeat: LeaseHeartbeat): Promise<void> {
     if (!job.revision_id) throw new Error("KNOWLEDGE_REVISION_MISSING");
     const source = await this.loadSource(job);
     const space = await this.loadSpace(job);
     const artifact = await this.readRevisionArtifact(job);
     const pipelineHash = await this.pipeline();
+    heartbeat.ensureOwned();
 
     const immutableKey = `indexed/${this.ownerPrefix(space)}/${source.id}/${job.revision_id}/${artifact.checksum}.md`;
     await this.storage.putObject({
@@ -310,6 +337,7 @@ export class KnowledgeWorkerService {
       body: Buffer.from(artifact.bytes),
       contentType: "text/markdown",
     });
+    heartbeat.ensureOwned();
 
     const documentKey = deriveKnowledgeDocumentKey({
       secret: this.workspaceSecret(),
@@ -343,7 +371,7 @@ export class KnowledgeWorkerService {
     );
   }
 
-  private async parseDocument(job: ClaimedJob): Promise<void> {
+  private async parseDocument(job: ClaimedJob, heartbeat: LeaseHeartbeat): Promise<void> {
     if (!job.draft_id) throw new Error("KNOWLEDGE_DRAFT_MISSING");
     const drafts = await this.dataSource.query<DraftRow[]>(
       `select id, revision_id, original_checksum, review_status::text as review_status
@@ -380,40 +408,119 @@ export class KnowledgeWorkerService {
         retryable: false,
       });
     }
-    const text = extractText(bytes, mime);
-    if (text === null) {
-      throw Object.assign(new Error("PARSER_UNAVAILABLE"), { retryable: false });
+    heartbeat.ensureOwned();
+
+    let markdown: Buffer;
+    let parserVersion = "govagent-text-v1";
+    let pipelineVersion = "govagent-text-v1";
+    let parseMetadata: Record<string, unknown> = { canonicalMediaType: "text/markdown" };
+    let parseStatistics: Record<string, unknown> = { characters: 0, chunks: 0 };
+    let warnings: string[] = [];
+
+    if (mime === "application/pdf") {
+      const baseUrl = this.config.LIGHTRAG_ADAPTER_URL?.trim();
+      const token = this.config.LIGHTRAG_SERVICE_TOKEN?.trim();
+      const signingSecret = this.config.LIGHTRAG_SIGNING_SECRET?.trim();
+      if (!baseUrl || !token || !signingSecret) {
+        throw Object.assign(new Error("PARSER_UNAVAILABLE"), { retryable: false });
+      }
+      const expectedPipelineVersion = await this.pipeline();
+      heartbeat.ensureOwned();
+      let workspaceKey: string;
+      try {
+        workspaceKey = deriveKnowledgeParseWorkspaceKey({
+          secret: this.workspaceSecret(),
+          knowledgeSpaceId: job.knowledge_space_id,
+        });
+      } catch {
+        throw Object.assign(new Error("PARSER_UNAVAILABLE"), { retryable: false });
+      }
+      let parsed;
+      try {
+        parsed = await parseDocumentWithAiPlane(
+          { baseUrl, token, signingSecret },
+          {
+            workspaceKey,
+            profile: "knowledge",
+            filename: source.title,
+            mediaType: "application/pdf",
+            bytes,
+            expectedPipelineVersion,
+            timeoutMs: 1_800_000,
+            signal: heartbeat.signal,
+          },
+        );
+      } catch (error) {
+        if (error instanceof Error && error.message === "PARSE_ABORTED") {
+          heartbeat.ensureOwned();
+          throw new LeaseLostError();
+        }
+        if (heartbeat.lost) throw new LeaseLostError();
+        if (error instanceof AiPlaneParseError) {
+          throw Object.assign(new Error(error.code), { retryable: error.retryable });
+        }
+        throw error;
+      }
+      heartbeat.ensureOwned();
+      if (parsed.status !== "completed") {
+        throw Object.assign(new Error("QUALITY_FLOOR_NOT_MET"), { retryable: false });
+      }
+      markdown = Buffer.from(parsed.markdown, "utf8");
+      parserVersion = parsed.manifest.parserVersion;
+      pipelineVersion = parsed.manifest.pipelineVersion;
+      warnings = parsed.manifest.warnings;
+      parseMetadata = {
+        canonicalMediaType: parsed.manifest.canonicalMediaType,
+        parseProfile: "knowledge",
+        parserVersion,
+        statistics: parsed.manifest.statistics,
+      };
+      parseStatistics = {
+        characters: markdown.byteLength,
+        chunks: 0,
+        ...parsed.manifest.statistics,
+      };
+    } else {
+      const text = extractText(bytes, mime);
+      if (text === null) {
+        throw Object.assign(new Error("PARSER_UNAVAILABLE"), { retryable: false });
+      }
+      markdown = Buffer.from(new TextEncoder().encode(text));
+      parseStatistics = { characters: text.length, chunks: 0 };
     }
 
-    const markdown = new TextEncoder().encode(text);
-    const path = `${this.ownerPrefix(space)}/${source.id}/${draft.id}/parser-markdown.md`;
+    heartbeat.ensureOwned();
+    const path = `${this.ownerPrefix(space)}/${source.id}/${draft.id}/parser-markdown-${job.id}-${job.attempt ?? 0}-${randomUUID()}.md`;
     await this.storage.putObject({
       bucket: this.storage.buckets.knowledge,
       key: path,
-      body: Buffer.from(markdown),
+      body: markdown,
       contentType: "text/markdown",
     });
+    heartbeat.ensureOwned();
 
     await this.dataSource.query(
       `select public.complete_knowledge_parse(
          $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::text,
-         $7::jsonb, $8::jsonb, $9::jsonb
+         $7::jsonb, $8::jsonb, $9::jsonb, $10::text
        )`,
       [
         job.id,
         draft.id,
-        "govagent-text-v1",
-        "govagent-text-v1",
+        parserVersion,
+        pipelineVersion,
         path,
         "",
-        JSON.stringify({ canonicalMediaType: "text/markdown" }),
-        JSON.stringify({ characters: text.length, chunks: 0 }),
-        JSON.stringify([]),
+        JSON.stringify(parseMetadata),
+        JSON.stringify(parseStatistics),
+        JSON.stringify(warnings),
+        this.workerId,
       ],
     );
   }
 
-  private async deleteDocument(job: ClaimedJob): Promise<void> {
+  private async deleteDocument(job: ClaimedJob, heartbeat: LeaseHeartbeat): Promise<void> {
+    heartbeat.ensureOwned();
     await this.dataSource.transaction(async (manager) => {
       if (job.revision_id) {
         await manager.query(
