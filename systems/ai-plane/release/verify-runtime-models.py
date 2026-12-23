@@ -157,11 +157,7 @@ def verify_mineru_snapshot(snapshot_dir: Path, manifest: dict[str, ManifestFile]
         except (OSError, ValueError) as error:
             fail(f"MinerU manifest marker is unreadable: {error}")
         expected = {relative: expected["bytes"] for relative, expected in manifest.items()}
-        if (
-            not isinstance(data, dict)
-            or data.get("version") != 1
-            or data.get("files") != expected
-        ):
+        if not isinstance(data, dict) or data.get("version") != 1 or data.get("files") != expected:
             fail("MinerU manifest marker does not match locked files")
 
 
@@ -198,9 +194,17 @@ def verify(root: Path, ollama_url: str, release_dir: Path | None = None) -> None
         fail("invalid MinerU or reranker lock")
     revision = raw_mineru.get(MINERU_TORCH_REPO)
     reranker = raw_reranker.get("revision")
-    if not isinstance(revision, str) or len(revision) != 40:
+    if (
+        not isinstance(revision, str)
+        or any(c not in "0123456789abcdef" for c in revision)
+        or len(revision) != 40
+    ):
         fail("invalid MinerU revision")
-    if not isinstance(reranker, str) or len(reranker) != 40:
+    if (
+        not isinstance(reranker, str)
+        or any(c not in "0123456789abcdef" for c in reranker)
+        or len(reranker) != 40
+    ):
         fail("invalid reranker revision")
     manifest = manifest_files(raw_mineru)
     lock: ModelsLock = {
