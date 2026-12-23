@@ -12,6 +12,8 @@ const SIGNING_SECRET = Buffer.alloc(32, 3).toString("base64");
 const TOKEN = "t".repeat(40);
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.7\nkonten uji\n");
 const PDF_CHECKSUM = createHash("sha256").update(PDF_BYTES).digest("hex");
+const IMAGE_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const IMAGE_CHECKSUM = createHash("sha256").update(IMAGE_BYTES).digest("hex");
 const PIPELINE_HASH = "d".repeat(64);
 const MARKDOWN = "# Kebijakan\n\nHasil parsing MinerU GPU yang tervalidasi.\n";
 const MARKDOWN_BYTES = new TextEncoder().encode(MARKDOWN);
@@ -28,8 +30,16 @@ function parseJobKeyFrom(body: Uint8Array): string {
   return match[1];
 }
 
-function installFetchMock(options?: { readonly quality?: boolean }): ReturnType<typeof vi.fn> {
+function installFetchMock(options?: {
+  readonly quality?: boolean;
+  readonly inputChecksum?: string;
+  readonly canonicalMediaType?: string;
+  readonly parserVersion?: string;
+}): ReturnType<typeof vi.fn> {
   let activeParseJobKey = "";
+  const inputChecksum = options?.inputChecksum ?? PDF_CHECKSUM;
+  const canonicalMediaType = options?.canonicalMediaType ?? "application/pdf";
+  const parserVersion = options?.parserVersion ?? "mineru4-basic-torch-cuda-v1";
   const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -53,11 +63,11 @@ function installFetchMock(options?: { readonly quality?: boolean }): ReturnType<
         JSON.stringify({
           apiVersion: "1",
           parseJobKey,
-          parserVersion: "mineru4-basic-torch-cuda-v1",
+          parserVersion,
           pipelineVersion: PIPELINE_HASH,
-          inputChecksum: PDF_CHECKSUM,
+          inputChecksum,
           markdownChecksum: MARKDOWN_CHECKSUM,
-          canonicalMediaType: "application/pdf",
+          canonicalMediaType,
           sectionCount: 1,
           statistics: {
             textLength: MARKDOWN.length,
@@ -109,7 +119,16 @@ function installFetchMock(options?: { readonly quality?: boolean }): ReturnType<
   return mock;
 }
 
-function service(configPatch: Record<string, unknown> = {}) {
+function service(
+  configPatch: Record<string, unknown> = {},
+  input?: {
+    readonly mimeType: string;
+    readonly bytes: Uint8Array;
+    readonly checksum: string;
+  },
+) {
+  const sourceBytes = input?.bytes ?? PDF_BYTES;
+  const sourceChecksum = input?.checksum ?? PDF_CHECKSUM;
   const query = vi.fn((sql: string, _params?: unknown[]) =>
     Promise.resolve().then(() => {
       if (sql.includes("claim_knowledge_job")) {
@@ -131,7 +150,7 @@ function service(configPatch: Record<string, unknown> = {}) {
           {
             id: DRAFT_ID,
             revision_id: null,
-            original_checksum: PDF_CHECKSUM,
+            original_checksum: sourceChecksum,
             review_status: "parsing",
           },
         ];
@@ -142,11 +161,11 @@ function service(configPatch: Record<string, unknown> = {}) {
             id: SOURCE_ID,
             knowledge_space_id: SPACE_ID,
             kind: "file",
-            title: "Laporan Tahunan.pdf",
-            storage_path: "platform/source/laporan.pdf",
+            title: input?.mimeType === "image/png" ? "Panduan OCR.png" : "Laporan Tahunan.pdf",
+            storage_path: "platform/source/source-file",
             content_text: null,
             source_url: null,
-            mime_type: "application/pdf",
+            mime_type: input?.mimeType ?? "application/pdf",
             is_active: true,
           },
         ];
@@ -161,7 +180,7 @@ function service(configPatch: Record<string, unknown> = {}) {
     }),
   );
   const putObject = vi.fn((_input: Record<string, unknown>) => Promise.resolve(undefined));
-  const getObjectBytes = vi.fn(() => Promise.resolve(PDF_BYTES));
+  const getObjectBytes = vi.fn(() => Promise.resolve(sourceBytes));
   const getReadiness = vi.fn(() =>
     Promise.resolve({ status: "ready", pipelineHash: PIPELINE_HASH }),
   );
@@ -219,6 +238,49 @@ describe("KnowledgeWorkerService PDF parsing through AI Plane", () => {
     const statistics = recordOf(JSON.parse(String(params[7])) as unknown);
     expect(statistics["headingCount"]).toBe(1);
     expect(JSON.parse(String(params[8])) as unknown).toEqual(["peringatan uji"]);
+  });
+
+  it("sends Knowledge images through AI Plane knowledge profile and validates canonical image media type", async () => {
+    installFetchMock({
+      inputChecksum: IMAGE_CHECKSUM,
+      canonicalMediaType: "image/png",
+      parserVersion: "mineru4-basic-torch-cuda-v1+visual-ollama-v1",
+    });
+    const { worker, query, putObject } = service(
+      {},
+      { mimeType: "image/png", bytes: IMAGE_BYTES, checksum: IMAGE_CHECKSUM },
+    );
+
+    await expect(worker.tick()).resolves.toBe(true);
+
+    expect(putObject).toHaveBeenCalledTimes(1);
+    const completion = query.mock.calls.find(([sql]) => sql.includes("complete_knowledge_parse"));
+    const params = requiredValue(completion?.[1]);
+    if (!isUnknownArray(params)) throw new Error("Parameter bukan array");
+    expect(params[2]).toBe("mineru4-basic-torch-cuda-v1+visual-ollama-v1");
+    const metadata = recordOf(JSON.parse(String(params[6])) as unknown);
+    expect(metadata["canonicalMediaType"]).toBe("image/png");
+    expect(metadata["parseProfile"]).toBe("knowledge");
+  });
+
+  it("rejects image manifest whose canonical media type differs from the input", async () => {
+    installFetchMock({
+      inputChecksum: IMAGE_CHECKSUM,
+      canonicalMediaType: "application/pdf",
+    });
+    const { worker, query, putObject } = service(
+      {},
+      { mimeType: "image/png", bytes: IMAGE_BYTES, checksum: IMAGE_CHECKSUM },
+    );
+
+    await expect(worker.tick()).resolves.toBe(true);
+
+    expect(putObject).not.toHaveBeenCalled();
+    const failed = query.mock.calls.find(([sql]) => sql.includes("fail_knowledge_job"));
+    const params = requiredValue(failed?.[1]);
+    if (!isUnknownArray(params)) throw new Error("Parameter bukan array");
+    expect(parseJson(params[2])).toMatchObject({ code: "FAST_PARSER_INVALID_RESPONSE" });
+    expect(params[3]).toBe(false);
   });
 
   it("marks PDF parser unavailable without credentials and never falls back locally", async () => {

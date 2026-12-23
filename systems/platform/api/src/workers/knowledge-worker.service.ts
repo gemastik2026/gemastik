@@ -417,7 +417,14 @@ export class KnowledgeWorkerService {
     let parseStatistics: Record<string, unknown> = { characters: 0, chunks: 0 };
     let warnings: string[] = [];
 
-    if (mime === "application/pdf") {
+    const aiPlaneMediaType =
+      mime === "application/pdf" ||
+      mime === "image/png" ||
+      mime === "image/jpeg" ||
+      mime === "image/webp"
+        ? mime
+        : null;
+    if (aiPlaneMediaType !== null) {
       const baseUrl = this.config.LIGHTRAG_ADAPTER_URL?.trim();
       const token = this.config.LIGHTRAG_SERVICE_TOKEN?.trim();
       const signingSecret = this.config.LIGHTRAG_SIGNING_SECRET?.trim();
@@ -443,7 +450,7 @@ export class KnowledgeWorkerService {
             workspaceKey,
             profile: "knowledge",
             filename: source.title,
-            mediaType: "application/pdf",
+            mediaType: aiPlaneMediaType,
             bytes,
             expectedPipelineVersion,
             timeoutMs: 1_800_000,
