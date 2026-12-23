@@ -1733,6 +1733,8 @@ begin
   where jobs.id = job_id
     and jobs.status = 'processing'
     and jobs.lease_owner = worker_id
+    and jobs.lease_expires_at is not null
+    and jobs.lease_expires_at > statement_timestamp()
   returning jobs.attachment_id into completed_attachment_id;
 
   if completed_attachment_id is null then
@@ -1869,18 +1871,37 @@ $$;
 
 
 
-CREATE FUNCTION public.complete_knowledge_parse(p_job_id uuid, p_draft_id uuid, p_parser_version text, p_pipeline_version text, p_parser_markdown_path text, p_derivative_path text, p_parse_metadata jsonb, p_parse_statistics jsonb, p_warnings jsonb) RETURNS void
+CREATE FUNCTION public.complete_knowledge_parse(p_job_id uuid, p_draft_id uuid, p_parser_version text, p_pipeline_version text, p_parser_markdown_path text, p_derivative_path text, p_parse_metadata jsonb, p_parse_statistics jsonb, p_warnings jsonb, p_worker_id text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 declare
+  job_row public.knowledge_jobs%rowtype;
   draft_row public.knowledge_parse_drafts%rowtype;
   space_row public.knowledge_spaces%rowtype;
 begin
+  select * into job_row
+  from public.knowledge_jobs
+  where id = p_job_id
+  for update;
+  if job_row.id is null
+     or job_row.status <> 'processing'
+     or job_row.lease_owner is distinct from p_worker_id
+     or job_row.lease_expires_at is null
+     or job_row.lease_expires_at <= statement_timestamp()
+     or job_row.operation <> 'parse_document'
+     or job_row.draft_id is distinct from p_draft_id
+  then
+    raise exception 'KNOWLEDGE_JOB_LEASE_INVALID';
+  end if;
   select * into draft_row
   from public.knowledge_parse_drafts
-  where id = p_draft_id for update;
+  where id = p_draft_id and knowledge_space_id = job_row.knowledge_space_id
+  for update;
   if draft_row.id is null then raise exception 'DRAFT_NOT_FOUND'; end if;
+  if draft_row.review_status <> 'parsing' then
+    raise exception 'DRAFT_NOT_PARSING';
+  end if;
   select * into space_row
   from public.knowledge_spaces
   where id = draft_row.knowledge_space_id;
@@ -1903,7 +1924,8 @@ begin
   update public.knowledge_jobs
   set status = 'ready', progress = 100, completed_at = coalesce(completed_at, now()),
       lease_owner = null, lease_expires_at = null
-  where id = p_job_id and draft_id = p_draft_id and knowledge_space_id = draft_row.knowledge_space_id;
+  where id = p_job_id and draft_id = p_draft_id
+    and knowledge_space_id = draft_row.knowledge_space_id;
   if not found then raise exception 'KNOWLEDGE_JOB_NOT_FOUND'; end if;
 
   update public.knowledge_sources

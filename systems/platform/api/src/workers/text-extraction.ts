@@ -1,5 +1,4 @@
 import { unzipSync } from "fflate";
-import { inflateSync } from "node:zlib";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -8,9 +7,6 @@ const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.
 export function extractText(bytes: Uint8Array, mime: string): string | null {
   if (mime.startsWith("text/") || mime === "application/json") {
     return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-  }
-  if (mime === "application/pdf") {
-    return extractPdfText(bytes);
   }
   if (mime === DOCX_MIME || mime === PPTX_MIME || mime === XLSX_MIME) {
     return extractOfficeText(bytes, mime);
@@ -57,53 +53,6 @@ function stripXmlText(xml: string): string {
   return decodeXmlEntities(stripXmlTags(xml))
     .replace(/[ \t]+/g, " ")
     .trim();
-}
-
-function decodePdfString(value: string): string {
-  return value
-    .replace(/\\([nrtbf()\\])/g, (_match, char: string) => {
-      switch (char) {
-        case "n":
-          return "\n";
-        case "r":
-          return "\r";
-        case "t":
-          return "\t";
-        case "b":
-          return "\b";
-        case "f":
-          return "\f";
-        default:
-          return char;
-      }
-    })
-    .replace(/\\([0-7]{1,3})/g, (_match, octal: string) =>
-      String.fromCharCode(Number.parseInt(octal, 8)),
-    );
-}
-
-function extractPdfText(bytes: Uint8Array): string {
-  const latin = Buffer.from(bytes).toString("latin1");
-  const parts: string[] = [];
-  const streamRe = /stream\r?\n([\s\S]*?)endstream/g;
-  let match: RegExpExecArray | null;
-  while ((match = streamRe.exec(latin))) {
-    let content = match[1];
-    try {
-      content = inflateSync(Buffer.from(requiredValue_(content), "latin1")).toString("latin1");
-    } catch {}
-    const textRe = /\((?:\\.|[^\\()])*\)\s*Tj|\[(?:[^\]]*)\]\s*TJ/g;
-    let textMatch: RegExpExecArray | null;
-    while ((textMatch = textRe.exec(requiredValue_(content)))) {
-      const token = textMatch[0];
-      const stringRe = /\((?:\\.|[^\\()])*\)/g;
-      let stringMatch: RegExpExecArray | null;
-      while ((stringMatch = stringRe.exec(token))) {
-        parts.push(decodePdfString(stringMatch[0].slice(1, -1)));
-      }
-    }
-  }
-  return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
 function extractParagraphs(xml: string, paragraphTag: string): string[] {

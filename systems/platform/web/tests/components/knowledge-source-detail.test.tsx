@@ -274,7 +274,7 @@ describe("KnowledgeSourceDetail", () => {
       expect(screen.getByText("Progres indeks: 10%")).toBeVisible();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(500);
       });
       expect(statusAction).toHaveBeenCalledWith("source-1");
       expect(screen.getByText("Progres indeks: 45%")).toBeVisible();
@@ -285,9 +285,13 @@ describe("KnowledgeSourceDetail", () => {
       expect(screen.getByText("Belum disimpan")).toBeVisible();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(1_000);
       });
       expect(statusAction).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(statusAction).toHaveBeenCalledTimes(3);
       expect(screen.getByRole("textbox", { name: "Markdown Knowledge" })).toHaveValue(
         "# Draft lokal",
       );
@@ -329,7 +333,7 @@ describe("KnowledgeSourceDetail", () => {
         });
 
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(2_000);
+          await vi.advanceTimersByTimeAsync(500);
         });
         expect(statusAction).toHaveBeenCalledTimes(1);
 
