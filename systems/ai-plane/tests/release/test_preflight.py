@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from release.preflight import build_report, evaluate_headroom
+from release.preflight import build_report, check_compose_ports, evaluate_headroom
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -62,3 +62,18 @@ def test_preflight_compose_ports_check_expected() -> None:
         )
     compose_check = next(c for c in report["checks"] if c["code"] == "COMPOSE_PORTS")
     assert compose_check["status"] == "PASS"
+
+
+def test_preflight_accepts_adapter_port_override_placeholder(tmp_path: Path) -> None:
+    compose = tmp_path / "compose.yml"
+    compose.write_text(
+        'services:\n  lightrag-adapter:\n    ports: ["127.0.0.1:${AI_PLANE_ADAPTER_PORT:-9621}:9621"]\n'
+    )
+    record = check_compose_ports(compose)
+    assert record["status"] == "PASS"
+    assert record["code"] == "COMPOSE_PORTS"
+
+    compose.write_text('services:\n  lightrag-adapter:\n    ports: ["127.0.0.1:59621:9621"]\n')
+    record = check_compose_ports(compose)
+    assert record["status"] == "FAIL"
+    assert record["code"] == "UNEXPECTED_PUBLISHED_PORT"

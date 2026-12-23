@@ -14,6 +14,7 @@ import tempfile
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
+from typing import TypedDict
 
 try:
     from huggingface_hub import snapshot_download
@@ -34,13 +35,18 @@ class ModelSyncError(RuntimeError):
     pass
 
 
+class ManifestEntry(TypedDict):
+    bytes: int
+    sha256: str
+
+
 def validate_revision(value: object, label: str = "revision") -> str:
     if not isinstance(value, str) or not REVISION_PATTERN.fullmatch(value):
         raise ModelSyncError(f"invalid {label}: {value!r}")
     return value
 
 
-def mineru_manifest(lock: Mapping[str, object]) -> dict[str, dict[str, object]]:
+def mineru_manifest(lock: Mapping[str, object]) -> dict[str, ManifestEntry]:
     mineru = lock.get("mineru")
     if not isinstance(mineru, dict):
         raise ModelSyncError("models lock is missing mineru")
@@ -50,7 +56,7 @@ def mineru_manifest(lock: Mapping[str, object]) -> dict[str, dict[str, object]]:
         raise ModelSyncError("models lock is missing mineru files")
     if len(raw_files) > MAX_MANIFEST_FILES:
         raise ModelSyncError("too many MinerU manifest files")
-    manifest: dict[str, dict[str, object]] = {}
+    manifest: dict[str, ManifestEntry] = {}
     for raw_path, raw_entry in raw_files.items():
         if not isinstance(raw_path, str):
             raise ModelSyncError("invalid MinerU manifest path")
@@ -156,19 +162,19 @@ SNAPSHOT_DIR_MODE = stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | 
 SNAPSHOT_FILE_MODE = stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH
 
 
-def write_mineru_marker(root: Path, manifest: Mapping[str, Mapping[str, object]]) -> None:
+def write_mineru_marker(root: Path, manifest: Mapping[str, ManifestEntry]) -> None:
     marker = root / MINERU_FILE_MANIFEST
     if marker.is_symlink():
         raise ModelSyncError("MinerU manifest marker must not be a symlink")
     payload = {
         "version": 1,
-        "files": {name: int(entry["bytes"]) for name, entry in manifest.items()},
+        "files": {name: entry["bytes"] for name, entry in manifest.items()},
     }
     marker.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n")
     os.chmod(marker, SNAPSHOT_FILE_MODE)
 
 
-def verify_mineru_marker(root: Path, manifest: Mapping[str, Mapping[str, object]]) -> None:
+def verify_mineru_marker(root: Path, manifest: Mapping[str, ManifestEntry]) -> None:
     marker = root / MINERU_FILE_MANIFEST
     if not marker.exists() and not marker.is_symlink():
         return
@@ -178,12 +184,8 @@ def verify_mineru_marker(root: Path, manifest: Mapping[str, Mapping[str, object]
         value = json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ModelSyncError("MinerU manifest marker is unreadable") from error
-    expected = {name: int(entry["bytes"]) for name, entry in manifest.items()}
-    if (
-        not isinstance(value, dict)
-        or value.get("version") != 1
-        or value.get("files") != expected
-    ):
+    expected = {name: entry["bytes"] for name, entry in manifest.items()}
+    if not isinstance(value, dict) or value.get("version") != 1 or value.get("files") != expected:
         raise ModelSyncError("MinerU manifest marker does not match locked files")
 
 
@@ -230,7 +232,7 @@ def sync_snapshot(
     repo_id: str,
     directory: str,
     revision: str,
-    files: Mapping[str, object] | None,
+    files: Mapping[str, ManifestEntry] | None,
     verifier: Callable[[Path], None],
 ) -> Path:
     if snapshot_download is None:
