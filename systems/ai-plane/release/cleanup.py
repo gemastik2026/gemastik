@@ -14,9 +14,8 @@ import sys
 from pathlib import Path
 from typing import Literal, NamedTuple, TypedDict
 
-CONTAINER_LABEL = (
-    "com.docker.compose.project="
-    + os.environ.get("AI_PLANE_COMPOSE_PROJECT", "faishal-gemastik-ai-plane")
+CONTAINER_LABEL = "com.docker.compose.project=" + os.environ.get(
+    "AI_PLANE_COMPOSE_PROJECT", "faishal-gemastik-ai-plane"
 )
 IMAGE_LABEL = "com.gemastik.project=ai-plane"
 SLOT_PATTERN = re.compile(r"^[a-f0-9]{40}$")
