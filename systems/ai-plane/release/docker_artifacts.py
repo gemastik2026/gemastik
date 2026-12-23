@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple, TypedDict
 
 GIB = 1024**3
-COMPOSE_PROJECT = "faishal-gemastik-ai-plane"
+COMPOSE_PROJECT = os.environ.get("AI_PLANE_COMPOSE_PROJECT", "faishal-gemastik-ai-plane")
 BUILDER_NAME = "gemastik-ai-plane-builder"
 POSTGRES_PLACEHOLDER_VALUE = "replace-with-at-least-32-random-characters"
 BULL_AUTH_PLACEHOLDER_VALUE = "replace-with-a-different-32-character-random-secret"
