@@ -153,7 +153,7 @@ export class KnowledgeWorkerService {
   private readonly logger = new Logger(KnowledgeWorkerService.name);
   private readonly config: AppConfig;
   private readonly workerId: string;
-  private readonly lastLeaseRenewal = new Map<string, number>(); // retained for publication jobs
+  private readonly lastLeaseRenewal = new Map<string, number>();
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -233,7 +233,7 @@ export class KnowledgeWorkerService {
   }
 
   private async renewKnowledgeJobLease(jobId: string): Promise<boolean> {
-    const rows = await this.dataSource.query(
+    const rows: unknown = await this.dataSource.query(
       `select public.renew_knowledge_job_lease($1::uuid, $2::text, $3::int) as renewed`,
       [jobId, this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
@@ -414,7 +414,7 @@ export class KnowledgeWorkerService {
     let parserVersion = "govagent-text-v1";
     let pipelineVersion = "govagent-text-v1";
     let parseMetadata: Record<string, unknown> = { canonicalMediaType: "text/markdown" };
-    let parseStatistics: Record<string, unknown> = { characters: 0, chunks: 0 };
+    let parseStatistics: Record<string, unknown>;
     let warnings: string[] = [];
 
     const aiPlaneMediaType =
@@ -442,7 +442,7 @@ export class KnowledgeWorkerService {
       } catch {
         throw Object.assign(new Error("PARSER_UNAVAILABLE"), { retryable: false });
       }
-      let parsed;
+      let parsed: Awaited<ReturnType<typeof parseDocumentWithAiPlane>>;
       try {
         parsed = await parseDocumentWithAiPlane(
           { baseUrl, token, signingSecret },
@@ -497,7 +497,7 @@ export class KnowledgeWorkerService {
     }
 
     heartbeat.ensureOwned();
-    const path = `${this.ownerPrefix(space)}/${source.id}/${draft.id}/parser-markdown-${job.id}-${job.attempt ?? 0}-${randomUUID()}.md`;
+    const path = `${this.ownerPrefix(space)}/${source.id}/${draft.id}/parser-markdown-${job.id}-${String(job.attempt)}-${randomUUID()}.md`;
     await this.storage.putObject({
       bucket: this.storage.buckets.knowledge,
       key: path,

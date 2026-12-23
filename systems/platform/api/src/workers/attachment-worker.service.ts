@@ -90,7 +90,7 @@ export class AttachmentWorkerService {
   }
 
   private async renewLease(jobId: string): Promise<boolean> {
-    const rows = await this.dataSource.query(
+    const rows: unknown = await this.dataSource.query(
       `select public.renew_attachment_job_lease($1::uuid, $2::text, $3::int) as renewed`,
       [jobId, this.workerId, this.config.WORKER_LEASE_SECONDS],
     );
@@ -145,10 +145,10 @@ export class AttachmentWorkerService {
   private async completeJobOnly(job: AttachmentJob, heartbeat: LeaseHeartbeat): Promise<void> {
     heartbeat.ensureOwned();
     await this.dataSource.transaction(async (manager) => {
-      const rows = await manager.query(`select public.complete_attachment_job($1, $2) as done`, [
-        job.id,
-        this.workerId,
-      ]);
+      const rows: unknown = await manager.query(
+        `select public.complete_attachment_job($1, $2) as done`,
+        [job.id, this.workerId],
+      );
       if (!leaseRenewed(rows)) throw new LeaseLostError();
     });
   }
@@ -156,10 +156,10 @@ export class AttachmentWorkerService {
   private async completeVirusScan(job: AttachmentJob, heartbeat: LeaseHeartbeat): Promise<void> {
     heartbeat.ensureOwned();
     await this.dataSource.transaction(async (manager) => {
-      const rows = await manager.query(`select public.complete_attachment_job($1, $2) as done`, [
-        job.id,
-        this.workerId,
-      ]);
+      const rows: unknown = await manager.query(
+        `select public.complete_attachment_job($1, $2) as done`,
+        [job.id, this.workerId],
+      );
       if (!leaseRenewed(rows)) throw new LeaseLostError();
       await manager.query(
         `update public.agent_attachments
@@ -200,10 +200,10 @@ export class AttachmentWorkerService {
           prepared.expiresAt,
         ],
       );
-      const rows = await manager.query(`select public.complete_attachment_job($1, $2) as done`, [
-        job.id,
-        this.workerId,
-      ]);
+      const rows: unknown = await manager.query(
+        `select public.complete_attachment_job($1, $2) as done`,
+        [job.id, this.workerId],
+      );
       if (!leaseRenewed(rows)) throw new LeaseLostError();
     });
   }

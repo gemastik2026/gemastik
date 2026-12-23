@@ -13,8 +13,9 @@ export function leaseRenewed(result: unknown): boolean {
   const first: unknown = result[0];
   if (first === true) return true;
   if (typeof first === "object" && first !== null) {
-    const values = Object.values(first as Record<string, unknown>);
-    return values.length > 0 && values[0] === true;
+    return (
+      ("renewed" in first && first.renewed === true) || ("done" in first && first.done === true)
+    );
   }
   return false;
 }
@@ -51,7 +52,7 @@ export class LeaseHeartbeat {
       this.timer = null;
       void this.beat();
     }, this.intervalMs);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   private markLost(): void {

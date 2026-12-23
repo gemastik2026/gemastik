@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION public.complete_attachment_job(job_id uuid, worker_id text) RETURNS boolean
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
 declare
   completed_attachment_id uuid;
 begin
@@ -38,10 +38,21 @@ $$;
 
 DROP FUNCTION IF EXISTS public.complete_knowledge_parse(uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb);
 
-CREATE OR REPLACE FUNCTION public.complete_knowledge_parse(p_job_id uuid, p_draft_id uuid, p_parser_version text, p_pipeline_version text, p_parser_markdown_path text, p_derivative_path text, p_parse_metadata jsonb, p_parse_statistics jsonb, p_warnings jsonb, p_worker_id text) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
+CREATE OR REPLACE FUNCTION public.complete_knowledge_parse(
+    p_job_id uuid,
+    p_draft_id uuid,
+    p_parser_version text,
+    p_pipeline_version text,
+    p_parser_markdown_path text,
+    p_derivative_path text,
+    p_parse_metadata jsonb,
+    p_parse_statistics jsonb,
+    p_warnings jsonb,
+    p_worker_id text
+) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path TO ''
+AS $$
 declare
   job_row public.knowledge_jobs%rowtype;
   draft_row public.knowledge_parse_drafts%rowtype;
