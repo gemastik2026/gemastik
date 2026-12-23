@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import importlib
 import os
-import shutil
 import signal
 import subprocess
 import sys
-from pathlib import Path
 
 PROBE_TIMEOUT_SECONDS = 120.0
 WRAPPER_COMMAND = "mineru-api"
@@ -27,6 +25,7 @@ def _safe_text(value: object, limit: int = 500) -> str:
 def probe() -> str:
     try:
         torch = importlib.import_module("torch")
+        transformers = importlib.import_module("transformers")
         get_config = importlib.import_module("mineru.config").get_config
         verify_model_repo = importlib.import_module("mineru.model.download").verify_model_repo
         small_model_repo = importlib.import_module("mineru.model.registry").small_model_repo
@@ -97,7 +96,8 @@ def probe() -> str:
         return (
             f"MINERU_GPU_CHECK_OK backend=torch device={runtime.model_device} "
             f"gpu_uuid={_safe_text(uuid)} gpu_name={_safe_text(name)} "
-            f"torch={_safe_text(torch.__version__)}"
+            f"torch={_safe_text(torch.__version__)} "
+            f"transformers={_safe_text(getattr(transformers, '__version__', 'unknown'))}"
         )
     except CheckFailure:
         raise
@@ -129,20 +129,9 @@ def _validated_argv(argv: list[str]) -> list[str]:
     return validated
 
 
-def _spawn(executable: str, argv: list[str]) -> subprocess.Popen[bytes]:
-    if (
-        not isinstance(executable, str)
-        or not executable
-        or "\x00" in executable
-        or not Path(executable).is_absolute()
-    ):
-        raise ValueError("invalid executable")
-    validated = _validated_argv(argv)
+def _spawn_probe() -> subprocess.Popen[bytes]:
     return subprocess.Popen(
-        args=validated,
-        executable=executable,
-        shell=False,
-        env=dict(os.environ),
+        ["/usr/bin/python3", "/opt/gemastik/mineru_gpu_check.py", "--probe"], shell=False
     )
 
 
@@ -193,12 +182,11 @@ def _wrapper_configuration(command: list[str]) -> tuple[int, float]:
 
 
 def _run_probe_child(
-    probe_script: str,
     timeout: float,
     forwarded: dict[str, int],
 ) -> int:
     try:
-        process = _spawn(sys.executable, [sys.executable, probe_script, "--probe"])
+        process = _spawn_probe()
     except (OSError, ValueError):
         print(
             "MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=probe spawn failed",
@@ -245,27 +233,18 @@ def run_wrapper(command: list[str]) -> int:
     for signum in previous_handlers:
         signal.signal(signum, forward)
     try:
-        probe_script = str(Path(__file__).resolve())
-        probe_result = _run_probe_child(probe_script, timeout, forwarded)
-        if probe_result:
-            return probe_result
-        executable = shutil.which(WRAPPER_COMMAND)
-        if executable is None:
-            print("MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=not_found", file=sys.stderr)
-            return 127
-        try:
-            server = _spawn(executable, [executable, *command[1:]])
-        except (OSError, ValueError):
-            print("MINERU_GPU_CHECK_FAILED code=EXEC_FAILED reason=spawn failed", file=sys.stderr)
-            return 127
-        forwarded["pid"] = server.pid
-        code = server.wait()
-        if forwarded["signal"] and code <= 0:
-            return 128 + forwarded["signal"]
-        return code
+        probe_result = _run_probe_child(timeout, forwarded)
     finally:
         for signum, previous in previous_handlers.items():
             signal.signal(signum, previous)
+    if probe_result:
+        return probe_result
+    if forwarded["signal"]:
+        return 128 + forwarded["signal"]
+    server = importlib.import_module("mineru.kit.commands.api_server")
+    sys.argv = command
+    result = server.main()
+    return 0 if result is None else int(result)
 
 
 def main(argv: list[str]) -> int:
