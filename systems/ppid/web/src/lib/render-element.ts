@@ -10,11 +10,7 @@ export function renderElement<P>(
   ...children: React.ReactNode[]
 ): React.ReactElement {
   const input: Props = props ?? {};
-  const keyValue = input["key"];
-  const rest: Props = {};
-  for (const [name, value] of Object.entries(input)) {
-    if (name !== "key") rest[name] = value;
-  }
+  const { key: keyValue, ...rest } = input;
   const key = typeof keyValue === "string" || typeof keyValue === "number" ? keyValue : undefined;
   const finalProps =
     children.length === 0
