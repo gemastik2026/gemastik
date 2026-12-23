@@ -36,6 +36,13 @@ export function deriveKnowledgeDocumentKey(input: {
   ]);
 }
 
+export function deriveKnowledgeParseWorkspaceKey(input: {
+  secret: string;
+  knowledgeSpaceId: string;
+}): string {
+  return digest(input.secret, "knowledge-parse-workspace:v1", [input.knowledgeSpaceId]);
+}
+
 export function deriveKnowledgeIndexWorkspaceKey(input: {
   secret: string;
   knowledgeSpaceId: string;
