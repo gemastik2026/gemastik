@@ -208,7 +208,9 @@ def run_wrapper(command: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[1] in ("--probe", "--verify"):
         return run_probe_only()
-    return run_wrapper(argv[1:])
+    args = argv[1:]
+    command = args if args and args[0] == "mineru-api" else ["mineru-api", *args]
+    return run_wrapper(command)
 
 
 if __name__ == "__main__":
