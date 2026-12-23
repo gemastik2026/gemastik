@@ -114,6 +114,19 @@ test("pengecualian ditolak jika versi, lokasi, target, platform, atau severity b
   assert.equal(evaluateTrivyReport(report, options()).ok, false);
 });
 
+test("lokasi paket OS tidak bergantung pada tag image", () => {
+  for (const prefix of ["image-lama:abc", "gemastik-ci-heavy-systems-mineru:def456"]) {
+    const report = reportWith();
+    report.Results[0].Target = `${prefix} (debian 12.8)`;
+    const result = evaluateTrivyReport(report, options());
+    assert.equal(result.ok, true);
+    assert.equal(result.summary.validExceptions, 1);
+  }
+  const changedOs = reportWith();
+  changedOs.Results[0].Target = "image-lama:abc (debian 13)";
+  assert.equal(evaluateTrivyReport(changedOs, options()).ok, false);
+});
+
 test("pengecualian kedaluwarsa dan perbaikan yang tersedia tetap memblokir", () => {
   const expired = evaluateTrivyReport(
     reportWith(),
