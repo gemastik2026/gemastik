@@ -135,7 +135,6 @@ services:
       platform-api:
         condition: service_healthy
     command: ["node", "systems/platform/api/dist/workers/knowledge-worker.js"]
-    # Workers consume PostgreSQL jobs and have no HTTP listener.
     healthcheck: &worker-healthcheck
       test:
         - CMD
