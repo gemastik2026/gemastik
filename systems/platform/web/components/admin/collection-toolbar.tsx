@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { t } from "@/lib/i18n";
 
 export function CollectionToolbar({
   search,
@@ -35,7 +36,7 @@ export function CollectionToolbar({
       </label>
       {filters}
       <Button type="submit" variant="outline">
-        Terapkan
+        {t("ui.terapkan.9ff8760b")}
       </Button>
     </form>
   );

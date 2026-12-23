@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { pageNumbers, pageCount } from "@/lib/management/pagination";
+import { t } from "@/lib/i18n";
 
 export function NumberedPagination({
   page,
@@ -87,12 +88,12 @@ export function NumberedPagination({
             aria-label="Halaman berikutnya"
             className={buttonVariants({ variant: "outline" })}
           >
-            Berikutnya
+            {t("ui.berikutnya.1b4ac3d4")}
             <ChevronRight aria-hidden="true" />
           </Link>
         ) : (
           <Button variant="outline" disabled aria-label="Halaman berikutnya">
-            Berikutnya
+            {t("ui.berikutnya.1b4ac3d4")}
             <ChevronRight aria-hidden="true" />
           </Button>
         )}

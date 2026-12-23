@@ -34,6 +34,7 @@ import type { ClientAttachment } from "./types";
 import { FormPanel } from "./form-panel";
 import { ReadAppFrame } from "./read-app-frame";
 import type { FormRuntime } from "./use-form-draft";
+import { t } from "@/lib/i18n";
 
 type GovAgentDialogProps = {
   state: GovAgentClientState;
@@ -78,7 +79,7 @@ function isReviewPrompt(
 }
 
 function toolStatusLabel(tool: string, status: string) {
-  const readableTool = tool.split(".").at(-1)?.replaceAll("_", " ") ?? tool;
+  const readableTool = tool.split(".").at(-1)?.replace(/_/g, " ") ?? tool;
   const action =
     status === "started"
       ? "Menghubungi"
@@ -91,7 +92,7 @@ function toolStatusLabel(tool: string, status: string) {
 }
 
 function readableFieldKey(fieldKey: string): string {
-  return fieldKey.replaceAll("_", " ").replace(/^[a-z]/, (character) => character.toUpperCase());
+  return fieldKey.replace(/_/g, " ").replace(/^[a-z]/, (character) => character.toUpperCase());
 }
 
 function promptToChatMessage(prompt: PromptDescriptor): string {
@@ -333,7 +334,7 @@ export function GovAgentDialog({
             <span className="gov-agent-brand__icon">
               <MessageSquareText aria-hidden="true" size={22} />
             </span>
-            <h2 id="gov-agent-title">Gov-Agent</h2>
+            <h2 id="gov-agent-title">{t("ui.gov-agent.c438b37b")}</h2>
           </div>
           {conversation?.activeService ? (
             <span className="gov-agent-brand__service" data-testid="active-service">
@@ -375,16 +376,15 @@ export function GovAgentDialog({
           <AlertDialogContent className="gov-agent-confirmation z-[110] w-[calc(100vw-32px)] max-w-[440px] gap-0 rounded-[20px] p-0 ring-0">
             <AlertDialogHeader className="gov-agent-confirmation__header">
               <AlertDialogTitle className="gov-agent-confirmation__title">
-                Percakapan baru
+                {t("ui.percakapan-baru.1b28f489")}
               </AlertDialogTitle>
               <AlertDialogDescription className="gov-agent-confirmation__description">
-                Anda akan menghapus pesan yang sudah terkirim dan memulai percakapan baru.
-                Lanjutkan?
+                {t("ui.anda-akan-menghapus-pesan-yang-s.f9f21930")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="gov-agent-confirmation__footer">
               <AlertDialogCancel className="gov-agent-confirmation__cancel">
-                Batal
+                {t("ui.batal.1433539c")}
               </AlertDialogCancel>
               <AlertDialogAction
                 className="gov-agent-confirmation__action"
@@ -393,7 +393,7 @@ export function GovAgentDialog({
                   onNewConversation?.();
                 }}
               >
-                Hapus dan mulai baru
+                {t("ui.hapus-dan-mulai-baru.6dad22fd")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -450,16 +450,15 @@ export function GovAgentDialog({
                   <section className="gov-agent-welcome" aria-labelledby="welcome-title">
                     <div className="gov-agent-welcome__copy">
                       <h3 id="welcome-title">
-                        Halo! <Hand className="wave-icon" aria-hidden="true" />
+                        {t("ui.halo.9a5d49f9")}
+                        <Hand className="wave-icon" aria-hidden="true" />
                       </h3>
                       <p>
-                        Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten
-                        Bojonegoro.
+                        {t("ui.saya.9381256e")}
+                        <strong>{t("ui.gov-agent.c438b37b")}</strong>, asisten layanan publik
+                        Kabupaten Bojonegoro.
                       </p>
-                      <p>
-                        Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi terbaik
-                        dengan cepat dan mudah.
-                      </p>
+                      <p>{t("ui.saya-siap-membantu-anda-mendapat.18c834b8")}</p>
                     </div>
                     <div className="gov-agent-welcome__mascot-viewport">
                       <Image
@@ -474,7 +473,7 @@ export function GovAgentDialog({
                   </section>
 
                   <section className="gov-agent-topics" aria-labelledby="topic-title">
-                    <h3 id="topic-title">Coba tanyakan tentang:</h3>
+                    <h3 id="topic-title">{t("ui.coba-tanyakan-tentang.0dbceb27")}</h3>
                     <div className="gov-agent-topics__grid">
                       {SERVICE_TOPICS.map((topic) => (
                         <button
@@ -603,7 +602,7 @@ export function GovAgentDialog({
                     )}
                     {isStreaming && !draftAssistant?.content && (
                       <p className="message message--typing" data-testid="typing-indicator">
-                        Gov-Agent sedang menyiapkan jawaban…
+                        {t("ui.gov-agent-sedang-menyiapkan-jawa.fdf3eec8")}
                       </p>
                     )}
                     {error && (
@@ -627,7 +626,7 @@ export function GovAgentDialog({
                             aria-label="Muat ulang"
                             onClick={onReload}
                           >
-                            <span>Muat Ulang</span>
+                            <span>{t("ui.muat-ulang.bdd3880c")}</span>
                           </button>
                         )}
                       </div>
@@ -640,7 +639,7 @@ export function GovAgentDialog({
 
             {appFailed ? (
               <p className="form-panel__muted" role="status">
-                Formulir sedang tidak tersedia. Anda bisa melanjutkan lewat chat.{" "}
+                {t("ui.formulir-sedang-tidak-tersedia-a.461d1a29")}{" "}
                 <button
                   type="button"
                   onClick={() => {
@@ -648,7 +647,7 @@ export function GovAgentDialog({
                     setFailedDraftId(null);
                   }}
                 >
-                  Coba lagi
+                  {t("ui.coba-lagi.3a4d28a1")}
                 </button>
               </p>
             ) : null}
@@ -764,7 +763,7 @@ export function GovAgentDialog({
                       setView("chat");
                     }}
                   >
-                    Kembali ke chat
+                    {t("ui.kembali-ke-chat.2bb62b89")}
                   </button>
                 </section>
               )}

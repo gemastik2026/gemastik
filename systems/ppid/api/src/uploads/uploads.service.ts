@@ -39,7 +39,7 @@ export class UploadsService {
     }
     await mkdir(targetDirectory, { recursive: true });
 
-    const storedName = `${jenis}_${randomUUID().replaceAll("-", "").slice(0, 8)}_${upload.originalName}`;
+    const storedName = `${jenis}_${randomUUID().replace(/-/g, "").slice(0, 8)}_${upload.originalName}`;
     const physicalPath = resolve(targetDirectory, storedName);
     if (!this.isInsideRoot(physicalPath)) {
       throw new PpidHttpError(500, "Path upload tidak aman");
@@ -84,7 +84,12 @@ export class UploadsService {
     await Promise.all(paths.map((path) => unlink(path).catch(() => undefined)));
   }
 
-  sendFile(response: Response, physicalPath: string, originalName: string, mimeType: string): void {
+  streamDownload(
+    response: Response,
+    physicalPath: string,
+    originalName: string,
+    mimeType: string,
+  ): void {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Content-Type", mimeType);

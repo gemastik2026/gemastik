@@ -155,14 +155,14 @@ function repositorySqlFiles() {
   return output
     .split("\0")
     .filter((file) => file && SQL_PATTERN.test(file))
-    .map((file) => file.replaceAll("\\", "/"))
+    .map((file) => file.replace(/\\/g, "/"))
     .sort((left, right) => left.localeCompare(right));
 }
 
 function relativeToRoot(absolute) {
   const relative = path.relative(root, absolute);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return null;
-  return relative.replaceAll("\\", "/");
+  return relative.replace(/\\/g, "/");
 }
 
 function addFile(selected, absolute) {

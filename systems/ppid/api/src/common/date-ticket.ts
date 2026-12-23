@@ -64,5 +64,5 @@ export function hasInvalidUsernameCharacter(value: string): boolean {
 }
 
 export function escapeLike(value: string): string {
-  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }

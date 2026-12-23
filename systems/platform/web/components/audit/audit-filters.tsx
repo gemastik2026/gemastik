@@ -3,6 +3,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 import type { AuditOwnerOption } from "@/lib/audit/service";
+import { t } from "@/lib/i18n";
 
 type Values = Partial<
   Record<"actor" | "action" | "object" | "result" | "start" | "end" | "owner", string>
@@ -41,7 +42,7 @@ export function AuditFilters({
           </Field>
         ))}
         <Field>
-          <FieldLabel htmlFor="audit-start">Mulai (ISO 8601)</FieldLabel>
+          <FieldLabel htmlFor="audit-start">{t("ui.mulai-iso-8601.65cdf320")}</FieldLabel>
           <Input
             id="audit-start"
             name="start"
@@ -50,7 +51,7 @@ export function AuditFilters({
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="audit-end">Selesai (ISO 8601)</FieldLabel>
+          <FieldLabel htmlFor="audit-end">{t("ui.selesai-iso-8601.dc2c4362")}</FieldLabel>
           <Input
             id="audit-end"
             name="end"
@@ -59,7 +60,7 @@ export function AuditFilters({
           />
         </Field>
         <Field>
-          <Button type="submit">Terapkan filter</Button>
+          <Button type="submit">{t("ui.terapkan-filter.90df737f")}</Button>
         </Field>
       </FieldGroup>
     </form>

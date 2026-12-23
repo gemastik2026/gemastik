@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import Image from "next/image";
+import { t } from "@/lib/i18n";
 
 type FloatingAgentProps = {
   onOpen: (trigger: HTMLButtonElement) => void;
@@ -13,8 +14,8 @@ export function FloatingAgent({ onOpen, showTooltip, onDismissTooltip }: Floatin
       {showTooltip ? (
         <div className="floating-agent__tooltip">
           <div aria-hidden="true">
-            <strong>Butuh bantuan layanan?</strong>
-            <span>Chat dengan Gov-Agent</span>
+            <strong>{t("ui.butuh-bantuan-layanan.d7da7918")}</strong>
+            <span>{t("ui.chat-dengan-gov-agent.9db3e605")}</span>
           </div>
           <button
             className="floating-agent__tooltip-close"

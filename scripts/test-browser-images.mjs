@@ -11,17 +11,19 @@ const bundle = await build({
   stdin: {
     resolveDir: root,
     loader: "tsx",
-    contents: `
- import {createRoot} from "react-dom/client"
- import {InstitutionLogoForm} from "./components/institutions/institution-logo-form"
- import {PlaygroundResponse} from "./components/web-scraping/playground-response"
- const result={id:"result",title:"QA",state:"acquired",availableArtifacts:["screenshot"]}
- const job={id:"job",operation:"scrape",state:"completed",counts:{},results:{items:[result]}}
- createRoot(document.getElementById("root")).render(<>
- <InstitutionLogoForm institutionId="qa" institutionName="QA" logoUrl={new URLSearchParams(location.search).get("logo")}/>
- <PlaygroundResponse state={{kind:"job",job}} institutionSlug="qa"/>
- </>)
- `,
+    contents: [
+      "",
+      'import {createRoot} from "react-dom/client"',
+      'import {InstitutionLogoForm} from "./components/institutions/institution-logo-form"',
+      'import {PlaygroundResponse} from "./components/web-scraping/playground-response"',
+      'const result={id:"result",title:"QA",state:"acquired",availableArtifacts:["screenshot"]}',
+      'const job={id:"job",operation:"scrape",state:"completed",counts:{},results:{items:[result]}}',
+      'createRoot(document.getElementById("root")).render(<>',
+      ' <InstitutionLogoForm institutionId="qa" institutionName="QA" logoUrl={new URLSearchParams(location.search).get("logo")}/>',
+      ' <PlaygroundResponse state={{kind:"job",job}} institutionSlug="qa"/>',
+      " </>)",
+      "",
+    ].join("\n"),
   },
   bundle: true,
   write: false,

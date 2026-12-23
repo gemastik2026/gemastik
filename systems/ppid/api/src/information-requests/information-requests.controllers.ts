@@ -115,7 +115,7 @@ export class PublicInformationRequestsController {
     }
 
     const physical = await this.uploads.openStoredFile(file.storage_path);
-    this.uploads.sendFile(response, physical, file.nama_file_asli, file.tipe_mime);
+    this.uploads.streamDownload(response, physical, file.nama_file_asli, file.tipe_mime);
   }
 
   @Get("data-permohonan")
@@ -229,7 +229,7 @@ export class AdminInformationRequestsController {
     const file = await this.requests.getDocument(fileId);
     if (!file) throw new PpidHttpError(404, "Berkas tidak ditemukan");
     const physical = await this.uploads.openStoredFile(file.storage_path);
-    this.uploads.sendFile(response, physical, file.nama_file_asli, file.tipe_mime);
+    this.uploads.streamDownload(response, physical, file.nama_file_asli, file.tipe_mime);
   }
 }
 

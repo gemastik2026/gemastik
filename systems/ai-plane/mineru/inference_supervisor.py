@@ -122,7 +122,7 @@ def wait_for_health(timeout: float) -> None:
                 healthy = False
         if healthy:
             return
-        time.sleep(1)
+        threading.Event().wait(1)
     raise RuntimeError("INFERENCE_STARTUP_TIMEOUT")
 
 
@@ -284,7 +284,7 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
                     name="inference-readiness",
                     daemon=True,
                 ).start()
-            time.sleep(0.1)
+            threading.Event().wait(0.1)
     finally:
         READINESS_MARKER.unlink(missing_ok=True)
         _terminate_children(processes)

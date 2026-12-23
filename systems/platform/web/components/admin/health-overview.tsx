@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PlatformHealthSummary, SubsystemHealth } from "@/lib/health/types";
+import { t } from "@/lib/i18n";
 
 function OverallBadge({ overall }: { overall: PlatformHealthSummary["overall"] }) {
   const colors = {
@@ -37,7 +38,7 @@ function SubsystemCard({ subsystem }: { subsystem: SubsystemHealth }) {
       </CardHeader>
       <CardContent>
         <span className="text-sm font-medium">
-          Status:{" "}
+          {t("ui.status.11dc9e19")}{" "}
           {subsystem.status === "healthy"
             ? "Sehat"
             : subsystem.status === "degraded"
@@ -54,7 +55,7 @@ export function HealthOverview({ summary }: { summary: PlatformHealthSummary }) 
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-lg font-semibold">Status platform:</span>
+          <span className="text-lg font-semibold">{t("ui.status-platform.28501a99")}</span>
           <OverallBadge overall={summary.overall} />
         </div>
         <form action="/platform/health" method="get">
@@ -70,7 +71,8 @@ export function HealthOverview({ summary }: { summary: PlatformHealthSummary }) 
         ))}
       </div>
       <p className="text-sm text-muted-foreground">
-        Terakhir diperiksa: {new Date(summary.checkedAt).toLocaleString("id-ID")}
+        {t("ui.terakhir-diperiksa.5d172dc8")}
+        {new Date(summary.checkedAt).toLocaleString("id-ID")}
       </p>
     </div>
   );

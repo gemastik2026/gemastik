@@ -31,7 +31,7 @@ function normalized(root, file) {
   return path
     .resolve(file)
     .slice(root.length + 1)
-    .replaceAll("\\", "/");
+    .replace(/\\/g, "/");
 }
 
 export function collectCompilerCoverage(root, files, configs) {
@@ -200,7 +200,7 @@ async function main() {
   const root = path.resolve(import.meta.dirname, "../..");
   const report = await verifyStaticCoverage(root);
   process.stdout.write(
-    `${JSON.stringify(
+    JSON.stringify(
       {
         files: report.files,
         tsFiles: report.tsFiles,
@@ -216,7 +216,7 @@ async function main() {
       },
       null,
       2,
-    )}\n`,
+    ) + "\n",
   );
   if (!report.ok) {
     for (const error of report.errors) console.error(error);

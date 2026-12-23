@@ -2,6 +2,7 @@ import { App } from "@modelcontextprotocol/ext-apps";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { createRoot, type Root } from "react-dom/client";
+import { t } from "./i18n";
 
 type StatusItem = {
   record_type?: string | undefined;
@@ -116,14 +117,15 @@ function formatDateTime(value?: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return `${date.toLocaleString("id-ID", {
+  const dateOptions: Intl.DateTimeFormatOptions = {
     timeZone: "Asia/Jakarta",
     day: "numeric",
     month: "long",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  })} WIB`;
+  };
+  return `${date.toLocaleString("id-ID", dateOptions)} WIB`;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -136,7 +138,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 function statusLabel(value?: string | null): string {
   if (!value) return "—";
-  return STATUS_LABELS[value] ?? value.replaceAll("_", " ");
+  return STATUS_LABELS[value] ?? value.replace(/_/g, " ");
 }
 
 function durationSeconds(start?: string | null, end?: string | null): number | null {
@@ -190,16 +192,17 @@ function Notice({ state, onRetry }: { state: ReadState; onRetry: () => void }) {
   if (state.status === "denied") {
     return (
       <div className="notice notice--denied" role="alert">
-        <strong>Akses ditolak.</strong> Data ini bukan milik sesi warga Anda.
+        <strong>{t("ui.akses-ditolak.e7bf45ff")}</strong> Data ini bukan milik sesi warga Anda.
       </div>
     );
   }
   if (state.status === "unavailable") {
     return (
       <div className="notice notice--failed" role="alert">
-        <strong>Layanan instansi tidak tersedia.</strong> {state.message ?? "Coba lagi nanti."}
+        <strong>{t("ui.layanan-instansi-tidak-tersedia.6857067f")}</strong>{" "}
+        {state.message ?? "Coba lagi nanti."}
         <button type="button" onClick={onRetry}>
-          Coba lagi
+          {t("ui.coba-lagi.3a4d28a1")}
         </button>
       </div>
     );
@@ -207,7 +210,8 @@ function Notice({ state, onRetry }: { state: ReadState; onRetry: () => void }) {
   if (state.status === "empty" || (state.items?.length ?? 0) === 0) {
     return (
       <div className="notice notice--empty" role="status">
-        <strong>Tidak ada hasil.</strong> Periksa kembali nomor tiket atau NIK yang Anda masukkan.
+        <strong>{t("ui.tidak-ada-hasil.9727002b")}</strong> Periksa kembali nomor tiket atau NIK
+        yang Anda masukkan.
       </div>
     );
   }
@@ -270,7 +274,7 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
         subtitle="Lacak tiket induk dan keberatan. Setiap tahap berasal dari instansi."
       />
       <div className="toolbar">
-        <label htmlFor="status-query">Nomor tiket atau NIK</label>
+        <label htmlFor="status-query">{t("ui.nomor-tiket-atau-nik.f5e84600")}</label>
         <input
           id="status-query"
           value={query}
@@ -308,27 +312,27 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
             <p>{item.rincian_informasi ?? item.objection_reason ?? "—"}</p>
             <dl>
               <div>
-                <dt>Jenis</dt>
+                <dt>{t("ui.jenis.fabb2b5c")}</dt>
                 <dd>{item.record_type === "objection" ? "Keberatan" : "Permohonan"}</dd>
               </div>
               {item.parent_ticket_number ? (
                 <div>
-                  <dt>Tiket induk</dt>
+                  <dt>{t("ui.tiket-induk.949835e7")}</dt>
                   <dd>{item.parent_ticket_number}</dd>
                 </div>
               ) : null}
               {item.objection_type ? (
                 <div>
-                  <dt>Jenis keberatan</dt>
+                  <dt>{t("ui.jenis-keberatan.03918eb5")}</dt>
                   <dd>{item.objection_type}</dd>
                 </div>
               ) : null}
               <div>
-                <dt>Diajukan</dt>
+                <dt>{t("ui.diajukan.2c509d53")}</dt>
                 <dd>{formatDateTime(item.created_at)}</dd>
               </div>
               <div>
-                <dt>Mulai diproses</dt>
+                <dt>{t("ui.mulai-diproses.7333e644")}</dt>
                 <dd>
                   {item.first_responded_at
                     ? formatDateTime(item.first_responded_at)
@@ -338,7 +342,7 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
                 </dd>
               </div>
               <div>
-                <dt>Selesai</dt>
+                <dt>{t("ui.selesai.94388531")}</dt>
                 <dd>
                   {item.processed_at
                     ? formatDateTime(item.processed_at)
@@ -348,7 +352,7 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
                 </dd>
               </div>
               <div>
-                <dt>Waktu respons pertama</dt>
+                <dt>{t("ui.waktu-respons-pertama.82ae6591")}</dt>
                 <dd>
                   {item.first_responded_at
                     ? formatDuration(durationSeconds(item.created_at, item.first_responded_at))
@@ -358,7 +362,7 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
                 </dd>
               </div>
               <div>
-                <dt>Waktu penyelesaian</dt>
+                <dt>{t("ui.waktu-penyelesaian.13060188")}</dt>
                 <dd>
                   {item.processed_at
                     ? formatDuration(durationSeconds(item.created_at, item.processed_at))
@@ -368,18 +372,18 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
             </dl>
             {item.status === "in_progress" && item.first_responded_at ? (
               <p className="response">
-                <strong>Sedang Diproses.</strong> Petugas PPID mulai memproses pengajuan Anda pada{" "}
-                {formatDateTime(item.first_responded_at)}.
+                <strong>{t("ui.sedang-diproses.b8c5d75f")}</strong> Petugas PPID mulai memproses
+                pengajuan Anda pada {formatDateTime(item.first_responded_at)}.
               </p>
             ) : null}
             {item.admin_response ? (
               <p className="response">
-                <strong>Respons resmi:</strong> {item.admin_response}
+                <strong>{t("ui.respons-resmi.97f68813")}</strong> {item.admin_response}
               </p>
             ) : null}
             {item.rejection_reason ? (
               <p className="response response--rejected">
-                <strong>Alasan penolakan:</strong> {item.rejection_reason}
+                <strong>{t("ui.alasan-penolakan.a46ff933")}</strong> {item.rejection_reason}
               </p>
             ) : null}
           </li>
@@ -392,17 +396,18 @@ function StatusApp({ initial }: { initial: ReadState | null }) {
             disabled={page <= 1 || loading}
             onClick={() => void load(queryRef.current, page - 1)}
           >
-            Sebelumnya
+            {t("ui.sebelumnya.c9caf74c")}
           </button>
           <span>
-            Halaman {page} dari {totalPages}
+            {t("ui.halaman.33006587")}
+            {page} dari {totalPages}
           </span>
           <button
             type="button"
             disabled={page >= totalPages || loading}
             onClick={() => void load(queryRef.current, page + 1)}
           >
-            Berikutnya
+            {t("ui.berikutnya.1b4ac3d4")}
           </button>
         </nav>
       ) : null}

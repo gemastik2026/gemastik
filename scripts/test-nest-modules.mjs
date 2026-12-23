@@ -29,7 +29,7 @@ test("tujuh workspace NestJS memakai deklarasi modul standar yang dapat dianalis
     const files = moduleFiles(path.join(root, workspace, "src"));
     assert.ok(files.length > 0, workspace);
     for (const file of files) {
-      const relative = path.relative(root, file).replaceAll("\\", "/");
+      const relative = path.relative(root, file).replace(/\\/g, "/");
       const sourceText = readFileSync(file, "utf8");
       assert.equal(sourceText.includes("defineModule"), false, relative);
       const source = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true);

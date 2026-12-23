@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -207,7 +208,10 @@ try {
 
   writeFileSync(
     `${EVIDENCE}/browser-read-app.json`,
-    `${JSON.stringify({ ticket, conversationId: conversation.conversationId, checks }, null, 2)}\n`,
+    sanitizeEvidence(
+      JSON.stringify({ ticket, conversationId: conversation.conversationId, checks }, null, 2) +
+        "\n",
+    ),
   );
 } finally {
   await db.end();

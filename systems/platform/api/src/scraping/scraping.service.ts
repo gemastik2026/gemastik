@@ -597,32 +597,54 @@ export class ScrapingService {
     if (!result) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
 
     if (input.artifact === "json") {
+      const {
+        id,
+        result_kind,
+        state,
+        canonical_url,
+        final_url,
+        title,
+        description,
+        media_type,
+        byte_size,
+        normalized_checksum,
+        available_artifacts,
+        retryable,
+        failure_code,
+        failed_phase,
+        markdown_excerpt,
+        links,
+        images,
+        attributes,
+        metadata,
+        created_at,
+        updated_at,
+      } = result;
+      const payload = {
+        id,
+        kind: result_kind,
+        state,
+        canonicalUrl: canonical_url,
+        finalUrl: final_url,
+        title,
+        description,
+        mediaType: media_type,
+        byteSize: byte_size,
+        normalizedChecksum: normalized_checksum ?? null,
+        availableArtifacts: available_artifacts,
+        retryable,
+        failure: failure_code ? { code: failure_code, summary: failed_phase ?? "" } : null,
+        markdownExcerpt: markdown_excerpt,
+        links: links ?? [],
+        images: images ?? [],
+        attributes: attributes ?? [],
+        metadata: metadata ?? {},
+        createdAt: created_at,
+        updatedAt: updated_at,
+      };
       return {
         contentType: "application/json",
-        body: JSON.stringify({
-          id: result["id"],
-          kind: result["result_kind"],
-          state: result["state"],
-          canonicalUrl: result["canonical_url"],
-          finalUrl: result["final_url"],
-          title: result["title"],
-          description: result["description"],
-          mediaType: result["media_type"],
-          byteSize: result["byte_size"],
-          normalizedChecksum: result["normalized_checksum"] ?? null,
-          availableArtifacts: result["available_artifacts"],
-          retryable: result["retryable"],
-          failure: result["failure_code"]
-            ? { code: result["failure_code"], summary: result["failed_phase"] ?? "" }
-            : null,
-          markdownExcerpt: result["markdown_excerpt"],
-          links: result["links"] ?? [],
-          images: result["images"] ?? [],
-          attributes: result["attributes"] ?? [],
-          metadata: result["metadata"] ?? {},
-          createdAt: result["created_at"],
-          updatedAt: result["updated_at"],
-        }),
+        body: JSON.stringify(payload),
       };
     }
 
@@ -792,7 +814,7 @@ export class ScrapingService {
           checksum(request),
         ],
       );
-      return await this.get(target, requiredValue(rows[0]).create_web_scrape_job);
+      return await this.get(target, requiredValue(rows.at(0)).create_web_scrape_job);
     } catch (error) {
       throw this.mapError(error);
     }

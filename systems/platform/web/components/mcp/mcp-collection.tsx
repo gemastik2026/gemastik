@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { McpCollectionPage } from "@/lib/mcp/queries";
+import { t } from "@/lib/i18n";
 
 const dateFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -48,15 +49,15 @@ export function McpCollection({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Nama</TableHead>
-          <TableHead>Pemilik</TableHead>
-          <TableHead>Endpoint</TableHead>
-          <TableHead>Tool / Skill</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Publikasi</TableHead>
-          <TableHead>Terakhir diperiksa</TableHead>
+          <TableHead>{t("ui.nama.79d12c10")}</TableHead>
+          <TableHead>{t("ui.pemilik.be44a1e5")}</TableHead>
+          <TableHead>{t("ui.endpoint.92ec6350")}</TableHead>
+          <TableHead>{t("ui.tool-skill.4aa22999")}</TableHead>
+          <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+          <TableHead>{t("ui.publikasi.3d581086")}</TableHead>
+          <TableHead>{t("ui.terakhir-diperiksa.08fb0cba")}</TableHead>
           <TableHead>
-            <span className="sr-only">Aksi</span>
+            <span className="sr-only">{t("ui.aksi.60ad46d8")}</span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -79,11 +80,12 @@ export function McpCollection({
             <TableCell className="text-xs">
               {connection.publication?.isPublished ? (
                 <span className="text-emerald-700">
-                  Terbit r{connection.publication.publishedRevision}
+                  {t("ui.terbit-r.2ea12dd7")}
+                  {connection.publication.publishedRevision}
                   {connection.publication.pendingRevision ? " · draf baru" : ""}
                 </span>
               ) : (
-                <span className="text-muted-foreground">Draf</span>
+                <span className="text-muted-foreground">{t("ui.draf.73021dea")}</span>
               )}
             </TableCell>
             <TableCell>
@@ -96,7 +98,7 @@ export function McpCollection({
                 className={buttonVariants({ size: "sm", variant: "outline" })}
                 href={`${basePath}/${connection.id}`}
               >
-                Kelola
+                {t("ui.kelola.59b6f1d1")}
               </Link>
             </TableCell>
           </TableRow>
@@ -125,11 +127,12 @@ export function McpCollection({
           <p className="mb-1 text-xs">
             {connection.publication?.isPublished ? (
               <span className="text-emerald-700">
-                Terbit r{connection.publication.publishedRevision}
+                {t("ui.terbit-r.2ea12dd7")}
+                {connection.publication.publishedRevision}
                 {connection.publication.pendingRevision ? " · draf baru" : ""}
               </span>
             ) : (
-              <span className="text-muted-foreground">Draf</span>
+              <span className="text-muted-foreground">{t("ui.draf.73021dea")}</span>
             )}
           </p>
           <p className="mb-3 text-xs text-muted-foreground">
@@ -141,7 +144,7 @@ export function McpCollection({
             className={buttonVariants({ size: "sm", variant: "outline" })}
             href={`${basePath}/${connection.id}`}
           >
-            Kelola
+            {t("ui.kelola.59b6f1d1")}
           </Link>
         </div>
       ))}
@@ -160,23 +163,24 @@ export function McpCollection({
               <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
             ) : null}
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Status
+              {t("ui.status.bae7d5be")}
               <select
                 name="health"
                 defaultValue={health ?? ""}
                 className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
               >
-                <option value="">Semua</option>
-                <option value="healthy">Sehat</option>
-                <option value="unhealthy">Bermasalah</option>
-                <option value="unknown">Tidak pasti</option>
+                <option value="">{t("ui.semua.42c76592")}</option>
+                <option value="healthy">{t("ui.sehat.fbdef746")}</option>
+                <option value="unhealthy">{t("ui.bermasalah.42e3efc5")}</option>
+                <option value="unknown">{t("ui.tidak-pasti.3705d721")}</option>
               </select>
             </label>
           </>
         }
       />
       <p className="text-sm text-muted-foreground">
-        Menampilkan {page.items.length} dari {page.totalCount} koneksi.
+        {t("ui.menampilkan.b2bbe711")}
+        {page.items.length} dari {page.totalCount} koneksi.
       </p>
       {page.items.length ? (
         <>

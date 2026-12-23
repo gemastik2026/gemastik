@@ -298,8 +298,8 @@ function formatReviewValue(value: unknown): string {
 
 export function humanizeFieldKey(value: string): string {
   return value
-    .replaceAll(".", " · ")
-    .replaceAll("_", " ")
+    .replace(/\./g, " · ")
+    .replace(/_/g, " ")
     .replace(/^[a-z]/, (character) => character.toUpperCase());
 }
 

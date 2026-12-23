@@ -10,18 +10,21 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { AuditListItem } from "@/lib/audit/service";
+import { t } from "@/lib/i18n";
 
 export function AuditMetadataSheet({ event }: { event: AuditListItem }) {
   return (
     <Sheet>
       <SheetTrigger render={<Button variant="outline" size="sm" />}>
-        Lihat metadata {event.action}
+        {t("ui.lihat-metadata.46d7ff4c")}
+        {event.action}
       </SheetTrigger>
       <SheetContent>
         <SheetHeader>
-          <SheetTitle>Metadata audit</SheetTitle>
+          <SheetTitle>{t("ui.metadata-audit.20b4a0d4")}</SheetTitle>
           <SheetDescription>
-            Detail metadata yang telah disanitasi untuk aktivitas {event.action}.
+            {t("ui.detail-metadata-yang-telah-disan.fbb11d7c")}
+            {event.action}.
           </SheetDescription>
         </SheetHeader>
         <pre

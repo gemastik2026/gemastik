@@ -22,6 +22,7 @@ import { apiFetch, formatDate } from "@/lib/api";
 import { objectionPageSchema } from "@/lib/schemas";
 import { durationSeconds, formatDuration, useServerNow } from "@/lib/duration";
 import type { ObjectionSummary, PaginatedResponse } from "@/types/api";
+import { t } from "@/lib/i18n";
 
 const PAGE_SIZE = 10;
 
@@ -62,13 +63,13 @@ function ObjectionTable({
           <TableRow>
             <TableHead>No. Registrasi</TableHead>
             <TableHead>No. Permohonan</TableHead>
-            <TableHead>Nama Pemohon</TableHead>
-            <TableHead>Jenis Keberatan</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Tanggal Masuk</TableHead>
-            <TableHead>Waktu Respons</TableHead>
-            <TableHead>Penyelesaian</TableHead>
-            <TableHead className="text-right">Aksi</TableHead>
+            <TableHead>{t("ui.nama-pemohon.b8a33052")}</TableHead>
+            <TableHead>{t("ui.jenis-keberatan.b48286ce")}</TableHead>
+            <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+            <TableHead>{t("ui.tanggal-masuk.9e528278")}</TableHead>
+            <TableHead>{t("ui.waktu-respons.f28e1338")}</TableHead>
+            <TableHead>{t("ui.penyelesaian.d7fc0ffb")}</TableHead>
+            <TableHead className="text-right">{t("ui.aksi.60ad46d8")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -153,17 +154,21 @@ function ObjectionMobileCards({
             <div className="flex flex-col gap-1">
               <p className="font-medium text-foreground">{item.nama_lengkap}</p>
               <p className="text-sm text-muted-foreground">
-                No. Permohonan: {item.nomor_permohonan}
+                {t("ui.no-permohonan.7cd6d04c")}
+                {item.nomor_permohonan}
               </p>
               <p className="line-clamp-3 text-sm text-muted-foreground">{item.jenis_keberatan}</p>
               <p className="text-sm text-muted-foreground">
-                Tanggal masuk: {formatDate(item.created_at)}
+                {t("ui.tanggal-masuk.2b7472fd")}
+                {formatDate(item.created_at)}
               </p>
               <p className="text-sm text-muted-foreground">
-                Waktu respons: {responseDurationText(item, nowMs)}
+                {t("ui.waktu-respons.d183348a")}
+                {responseDurationText(item, nowMs)}
               </p>
               <p className="text-sm text-muted-foreground">
-                Penyelesaian: {resolutionDurationText(item, nowMs)}
+                {t("ui.penyelesaian.7292aeb2")}
+                {resolutionDurationText(item, nowMs)}
               </p>
             </div>
 
@@ -342,7 +347,7 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
               <form onSubmit={submitSearch} className="flex w-full gap-2 lg:max-w-md" role="search">
                 <div className="relative flex-1">
                   <label htmlFor="objection-search" className="sr-only">
-                    Cari keberatan
+                    {t("ui.cari-keberatan.e4f6f1aa")}
                   </label>
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -354,7 +359,7 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                     placeholder="Cari registrasi, pemohon, atau no. permohonan"
                   />
                 </div>
-                <Button type="submit">Cari</Button>
+                <Button type="submit">{t("ui.cari.3f2275d7")}</Button>
               </form>
             </div>
 
@@ -378,7 +383,7 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                   ]}
                 />
                 <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <span>Urutan</span>
+                  <span>{t("ui.urutan.a465a033")}</span>
                   <select
                     aria-label="Urutan antrean keberatan"
                     className="h-9 rounded-md border border-input bg-background px-2 text-sm"
@@ -387,8 +392,8 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                       changeSort(event.target.value);
                     }}
                   >
-                    <option value="oldest">Menunggu terlama</option>
-                    <option value="newest">Terbaru</option>
+                    <option value="oldest">{t("ui.menunggu-terlama.50612fae")}</option>
+                    <option value="newest">{t("ui.terbaru.2ab4c8ac")}</option>
                   </select>
                 </label>
               </div>
@@ -408,7 +413,7 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                     setRefreshKey((value) => value + 1);
                   }}
                 >
-                  Coba lagi
+                  {t("ui.coba-lagi.3a4d28a1")}
                 </Button>
               </div>
             </div>
@@ -430,7 +435,7 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                     changePage(page - 1);
                   }}
                 >
-                  Sebelumnya
+                  {t("ui.sebelumnya.c9caf74c")}
                 </Button>
                 <span className="px-1 text-sm text-muted-foreground">
                   {page} / {totalPages}
@@ -443,7 +448,7 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
                     changePage(page + 1);
                   }}
                 >
-                  Berikutnya
+                  {t("ui.berikutnya.1b4ac3d4")}
                 </Button>
               </div>
             </div>

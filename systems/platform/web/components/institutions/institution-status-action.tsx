@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import type { CursorPageItem } from "@/lib/institutions/queries";
+import { t } from "@/lib/i18n";
 
 export function InstitutionStatusAction({ institution }: { institution: CursorPageItem }) {
   const [isPending, startTransition] = useTransition();
@@ -51,7 +52,7 @@ export function InstitutionStatusAction({ institution }: { institution: CursorPa
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogCancel>{t("ui.batal.1433539c")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={isPending}
             onClick={update}

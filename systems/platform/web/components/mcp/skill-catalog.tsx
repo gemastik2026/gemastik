@@ -16,6 +16,7 @@ import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { hrefWithQuery } from "@/lib/management/query";
 import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import type { McpCatalogItem } from "@/lib/mcp/catalog";
+import { t } from "@/lib/i18n";
 
 export function SkillCatalog({
   items,
@@ -56,7 +57,7 @@ export function SkillCatalog({
           {ownerFilter ? <input type="hidden" name="owner" value={ownerFilter} /> : null}
           {statusValue === "all" ? <input type="hidden" name="status" value="all" /> : null}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Cari Skill
+            {t("ui.cari-skill.34658d0d")}
             <Input
               name="search"
               defaultValue={searchValue}
@@ -66,7 +67,7 @@ export function SkillCatalog({
             />
           </label>
           <Button type="submit" variant="outline">
-            Terapkan
+            {t("ui.terapkan.9ff8760b")}
           </Button>
         </form>
         <div className="flex items-center gap-2 text-sm">
@@ -74,14 +75,14 @@ export function SkillCatalog({
             href={statusHref("active")}
             className={statusValue === "active" ? "font-semibold" : "text-muted-foreground"}
           >
-            Aktif
+            {t("ui.aktif.89f29d42")}
           </Link>
           <span className="text-muted-foreground">·</span>
           <Link
             href={statusHref("all")}
             className={statusValue === "all" ? "font-semibold" : "text-muted-foreground"}
           >
-            Semua
+            {t("ui.semua.42c76592")}
           </Link>
         </div>
       </div>
@@ -92,7 +93,7 @@ export function SkillCatalog({
           {statusValue === "all" ? <input type="hidden" name="status" value="all" /> : null}
           <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
           <Button type="submit" variant="outline">
-            Terapkan
+            {t("ui.terapkan.9ff8760b")}
           </Button>
         </form>
       ) : null}
@@ -101,13 +102,13 @@ export function SkillCatalog({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nama</TableHead>
-              <TableHead>Ringkasan</TableHead>
-              <TableHead>Instansi / pemilik</TableHead>
-              <TableHead>Koneksi asal</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t("ui.nama.79d12c10")}</TableHead>
+              <TableHead>{t("ui.ringkasan.d28feba1")}</TableHead>
+              <TableHead>{t("ui.instansi-pemilik.a0125767")}</TableHead>
+              <TableHead>{t("ui.koneksi-asal.d4143c1c")}</TableHead>
+              <TableHead>{t("ui.status.bae7d5be")}</TableHead>
               <TableHead>
-                <span className="sr-only">Tindakan</span>
+                <span className="sr-only">{t("ui.tindakan.4c20e744")}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -159,7 +160,7 @@ export function SkillCatalog({
                     size="sm"
                     render={<Link href={`${catalogBasePath}/${item.id}`} />}
                   >
-                    Lihat detail
+                    {t("ui.lihat-detail.2557d2ec")}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -167,7 +168,7 @@ export function SkillCatalog({
             {items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                  Tidak ada Skill MCP yang ditemukan.
+                  {t("ui.tidak-ada-skill-mcp-yang-ditemuk.a5e790d4")}
                 </TableCell>
               </TableRow>
             ) : null}

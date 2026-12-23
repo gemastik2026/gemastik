@@ -16,6 +16,7 @@ import {
 import { requireInstitutionAdmin, requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getMcpConnectionPage, parseMcpCollectionQuery } from "@/lib/mcp/queries";
 import { saveConnectionAction } from "./actions";
+import { t } from "@/lib/i18n";
 
 export default async function McpConnectionsPage({
   params,
@@ -36,13 +37,11 @@ export default async function McpConnectionsPage({
   });
   const addAction = (
     <Dialog defaultOpen={raw["add"] === "1"}>
-      <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
+      <DialogTrigger render={<Button />}>{t("ui.tambah-koneksi.d3eb99d9")}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Tambah koneksi MCP</DialogTitle>
-          <DialogDescription>
-            Daftarkan endpoint MCP dan simpan kredensial secara write-only.
-          </DialogDescription>
+          <DialogTitle>{t("ui.tambah-koneksi-mcp.69e5ef01")}</DialogTitle>
+          <DialogDescription>{t("ui.daftarkan-endpoint-mcp-dan-simpa.1d3cce32")}</DialogDescription>
         </DialogHeader>
         <ConnectionForm
           allowReferenceAdapter={process.env.NODE_ENV === "development"}
@@ -76,7 +75,7 @@ export default async function McpConnectionsPage({
                   href={`/workspace/${institutionSlug}/mcp`}
                   className={buttonVariants({ size: "sm", variant: "outline" })}
                 >
-                  Atur ulang filter
+                  {t("ui.atur-ulang-filter.a77c9603")}
                 </Link>
               }
             />

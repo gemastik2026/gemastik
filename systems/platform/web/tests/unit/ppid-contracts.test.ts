@@ -372,7 +372,7 @@ describe("validateEnvelopeSchema", () => {
 
 describe("createInformationRequestInputSchema", () => {
   it("parses valid input with idempotency key", () => {
-    const input = { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000093" };
+    const input = { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000025" };
     expect(() => createInformationRequestInputSchema.parse(input)).not.toThrow();
   });
 

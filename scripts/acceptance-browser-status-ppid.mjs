@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
@@ -197,17 +198,22 @@ try {
 
   artifacts.checks = checks;
   artifacts.summary = `${checks.filter((check) => check.ok).length}/${checks.length}`;
-  writeFileSync(`${EVIDENCE}/status-acceptance.json`, JSON.stringify(artifacts, null, 2));
+  writeFileSync(
+    `${EVIDENCE}/status-acceptance.json`,
+    sanitizeEvidence(JSON.stringify(artifacts, null, 2)),
+  );
   writeFileSync(
     `${EVIDENCE}/status-acceptance.txt`,
-    [
-      "PPID ticket to Status PPID acceptance",
-      `Conversation: ${artifacts.conversationId ?? "-"}`,
-      "",
-      ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
-      "",
-      `SUMMARY ${artifacts.summary}`,
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "PPID ticket to Status PPID acceptance",
+        `Conversation: ${artifacts.conversationId ?? "-"}`,
+        "",
+        ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),
+        "",
+        `SUMMARY ${artifacts.summary}`,
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${artifacts.summary}`);
 } finally {

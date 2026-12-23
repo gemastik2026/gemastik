@@ -77,7 +77,7 @@ describe("PPID repository", () => {
 
   it("rejects a reused idempotency key with different normalized input", async () => {
     const { repository } = await createRepository();
-    const key = "00000000-0000-4000-8000-000000000088";
+    const key = "00000000-0000-4000-8000-000000000013";
 
     await repository.create(draft, key);
 
@@ -109,7 +109,7 @@ describe("PPID repository", () => {
 
   it("does not retain a failed write in memory before a later retry persists it", async () => {
     const { dataFile, repository } = await createRepository();
-    const key = "00000000-0000-4000-8000-000000000097";
+    const key = "00000000-0000-4000-8000-000000000015";
     await repository.get("PPID-TEST-000000000000");
     await mkdir(dataFile);
 

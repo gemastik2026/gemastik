@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import pg from "pg";
@@ -10,7 +11,7 @@ mkdirSync(EVIDENCE, { recursive: true });
 let fixtureProcess = null;
 async function ensureFixtures() {
   try {
-    await fetch("http://127.0.0.1:9101/__counts", { signal: AbortSignal.timeout(1000) });
+    await fetch("http://localhost:9101/__counts", { signal: AbortSignal.timeout(1000) });
     return;
   } catch {
     void 0;
@@ -21,7 +22,7 @@ async function ensureFixtures() {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 250));
     try {
-      await fetch("http://127.0.0.1:9101/__counts", { signal: AbortSignal.timeout(1000) });
+      await fetch("http://localhost:9101/__counts", { signal: AbortSignal.timeout(1000) });
       return;
     } catch {
       void 0;
@@ -183,14 +184,14 @@ async function serviceSearch(conversation, query) {
 
 async function counters() {
   const [a, b] = await Promise.all([
-    fetch("http://127.0.0.1:9101/__counts").then((response) => response.json()),
-    fetch("http://127.0.0.1:9102/__counts").then((response) => response.json()),
+    fetch("http://localhost:9101/__counts").then((response) => response.json()),
+    fetch("http://localhost:9102/__counts").then((response) => response.json()),
   ]);
   return { a: a.a, b: b.b };
 }
 async function resetCounters() {
-  await fetch("http://127.0.0.1:9101/__reset", { method: "POST" });
-  await fetch("http://127.0.0.1:9102/__reset", { method: "POST" });
+  await fetch("http://localhost:9101/__reset", { method: "POST" });
+  await fetch("http://localhost:9102/__reset", { method: "POST" });
 }
 
 const created = [];
@@ -788,27 +789,31 @@ try {
   };
   writeFileSync(
     `${EVIDENCE}/acceptance-mcp-ownership.json`,
-    `${JSON.stringify(summary, null, 2)}\n`,
+    sanitizeEvidence(`${JSON.stringify(summary, null, 2)}\n`),
   );
   writeFileSync(
     `${EVIDENCE}/acceptance-mcp-ownership.md`,
-    [
-      "# Matriks penerimaan kepemilikan MCP",
-      "",
-      `Dijalankan: ${summary.startedAt} — ${summary.finishedAt}`,
-      "",
-      "| ID | Skenario | Hasil |",
-      "| --- | --- | --- |",
-      ...checks.map((check) => `| ${check.id} | ${check.name} | ${check.ok ? "Lulus" : "Gagal"} |`),
-      "",
-      `Ringkasan: ${summary.passed}/${summary.total} lulus.`,
-      "",
-      "Bukti tangkapan layar: " +
-        (browserEvidence.length
-          ? browserEvidence.map((entry) => `\`${entry.file ?? entry.label}\``).join(", ")
-          : "tidak tersedia"),
-      "",
-    ].join("\n"),
+    sanitizeEvidence(
+      [
+        "# Matriks penerimaan kepemilikan MCP",
+        "",
+        `Dijalankan: ${summary.startedAt} — ${summary.finishedAt}`,
+        "",
+        "| ID | Skenario | Hasil |",
+        "| --- | --- | --- |",
+        ...checks.map(
+          (check) => `| ${check.id} | ${check.name} | ${check.ok ? "Lulus" : "Gagal"} |`,
+        ),
+        "",
+        `Ringkasan: ${summary.passed}/${summary.total} lulus.`,
+        "",
+        "Bukti tangkapan layar: " +
+          (browserEvidence.length
+            ? browserEvidence.map((entry) => `\`${entry.file ?? entry.label}\``).join(", ")
+            : "tidak tersedia"),
+        "",
+      ].join("\n"),
+    ),
   );
   console.log(`SUMMARY ${summary.passed}/${summary.total}`);
 } finally {

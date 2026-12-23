@@ -13,6 +13,7 @@ import { getKnowledgeIntakeQueue } from "@/lib/knowledge/service";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import type { KnowledgeProcessingStatus } from "@/lib/knowledge/types";
+import { t } from "@/lib/i18n";
 
 const typeOptions = [
   { value: "", label: "Semua jenis" },
@@ -101,7 +102,7 @@ export default async function KnowledgePage({
         filters={
           <>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Jenis
+              {t("ui.jenis.fabb2b5c")}
               <select
                 name="type"
                 defaultValue={query.type ?? ""}
@@ -115,13 +116,13 @@ export default async function KnowledgePage({
               </select>
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Status
+              {t("ui.status.bae7d5be")}
               <select
                 name="status"
                 defaultValue={query.status ?? ""}
                 className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
               >
-                <option value="">Semua status</option>
+                <option value="">{t("ui.semua-status.baa2adda")}</option>
                 {statusOrder.map((status) => (
                   <option key={status} value={status}>
                     {statusLabels[status]}

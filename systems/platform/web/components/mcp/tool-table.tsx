@@ -17,6 +17,7 @@ import {
   type ToolTestOutcome,
 } from "@/components/mcp/test-tool-dialog";
 import type { McpConnectionDetail } from "@/lib/mcp/types";
+import { t } from "@/lib/i18n";
 
 export function ToolTable({
   tools,
@@ -32,22 +33,19 @@ export function ToolTable({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tool discovery</CardTitle>
-        <CardDescription>
-          Tool dari revisi discovery terbaru. Schema ditampilkan sebagai JSON terformat dan selalu
-          di-escape.
-        </CardDescription>
+        <CardTitle>{t("ui.tool-discovery.cc6c48ff")}</CardTitle>
+        <CardDescription>{t("ui.tool-dari-revisi-discovery-terba.15f0ca9f")}</CardDescription>
       </CardHeader>
       <CardContent>
         {tools.length ? (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Tool</TableHead>
-                <TableHead>Nama kualifikasi</TableHead>
-                <TableHead>Schema input</TableHead>
-                <TableHead>Aktif</TableHead>
-                <TableHead>Pengujian</TableHead>
+                <TableHead>{t("ui.tool.9a830c71")}</TableHead>
+                <TableHead>{t("ui.nama-kualifikasi.4dcc1bdf")}</TableHead>
+                <TableHead>{t("ui.schema-input.7eaf2708")}</TableHead>
+                <TableHead>{t("ui.aktif.89f29d42")}</TableHead>
+                <TableHead>{t("ui.pengujian.69d09ba8")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -96,7 +94,7 @@ export function ToolTable({
             </TableBody>
           </Table>
         ) : (
-          <p className="text-muted-foreground">Belum ada tool aktif.</p>
+          <p className="text-muted-foreground">{t("ui.belum-ada-tool-aktif.119c2b95")}</p>
         )}
       </CardContent>
     </Card>

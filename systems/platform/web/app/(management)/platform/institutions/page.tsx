@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { PLATFORM_PAGE_SIZE, parsePageParam } from "@/lib/management/pagination";
 import { queryInstitutions, type InstitutionQuery } from "@/lib/institutions/queries";
+import { t } from "@/lib/i18n";
 
 export default async function PlatformInstitutionsPage({
   searchParams,
@@ -37,12 +38,12 @@ export default async function PlatformInstitutionsPage({
         description="Kelola instansi pemerintah dan akses adminnya."
         action={
           <Dialog>
-            <DialogTrigger render={<Button />}>Buat instansi</DialogTrigger>
+            <DialogTrigger render={<Button />}>{t("ui.buat-instansi.a7dd8526")}</DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Buat instansi</DialogTitle>
+                <DialogTitle>{t("ui.buat-instansi.a7dd8526")}</DialogTitle>
                 <DialogDescription>
-                  Tambahkan instansi sebelum mengundang adminnya.
+                  {t("ui.tambahkan-instansi-sebelum-mengu.c2da15cc")}
                 </DialogDescription>
               </DialogHeader>
               <InstitutionForm />

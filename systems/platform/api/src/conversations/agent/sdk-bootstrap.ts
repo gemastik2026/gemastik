@@ -257,13 +257,15 @@ function createBoundedOllamaFetch(
     if (!url.endsWith("/v1/chat/completions") || !body) {
       return fetchImpl(input, init);
     }
-    if (hasImageInput(body["messages"])) {
-      if (!hasNullableMessageContent(body["messages"])) return fetchImpl(input, init);
+    const messageBody = body["messages"];
+    if (hasImageInput(messageBody)) {
+      if (!hasNullableMessageContent(messageBody)) return fetchImpl(input, init);
+      const normalizedMessages = normalizeNullableMessageContent(messageBody);
       return fetchImpl(input, {
         ...requiredValue(init),
         body: JSON.stringify({
           ...body,
-          messages: normalizeNullableMessageContent(body["messages"]),
+          messages: normalizedMessages,
         }),
       });
     }
@@ -311,11 +313,12 @@ function createBoundedOllamaFetch(
       };
     }
     if (!nativeResponse.ok) {
+      const { error: nativeError } = nativeBodyResponse;
       return new Response(
         JSON.stringify({
           error:
-            typeof nativeBodyResponse["error"] === "string"
-              ? nativeBodyResponse["error"]
+            typeof nativeError === "string"
+              ? nativeError
               : `Ollama returned HTTP ${String(nativeResponse.status)}`,
         }),
         {

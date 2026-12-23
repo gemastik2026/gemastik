@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import type { KnowledgeBatchDetail } from "@/lib/knowledge/types";
+import { t } from "@/lib/i18n";
 
 export function BatchDetail({
   detail,
@@ -32,7 +33,9 @@ export function BatchDetail({
         <span className="text-sm text-muted-foreground">
           {detail.fileCount} file ({formatBytes(detail.totalBytes)})
         </span>
-        {hasActiveJobs && <span className="text-sm text-muted-foreground">Memperbarui…</span>}
+        {hasActiveJobs && (
+          <span className="text-sm text-muted-foreground">{t("ui.memperbarui.e359ed74")}</span>
+        )}
       </div>
       <div className="divide-y rounded-lg border">
         {detail.files.map((f) => (
@@ -40,7 +43,8 @@ export function BatchDetail({
             <div className="flex flex-col gap-1">
               <span className="font-medium">{f.title}</span>
               <span className="text-sm text-muted-foreground">
-                Status: <StatusBadge status={f.sourceStatus} />
+                {t("ui.status.f8c824ee")}
+                <StatusBadge status={f.sourceStatus} />
                 {f.reviewStatus && (
                   <>
                     {" "}
@@ -59,7 +63,7 @@ export function BatchDetail({
               {f.error && <span className="text-sm text-destructive">{f.error}</span>}
             </div>
             <a href={`../${f.sourceId}`} className="text-sm text-primary hover:underline">
-              Lihat
+              {t("ui.lihat.f78db130")}
             </a>
           </div>
         ))}

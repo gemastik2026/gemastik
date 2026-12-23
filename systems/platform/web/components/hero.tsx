@@ -5,6 +5,7 @@ import { ArrowRight, MessageSquareText, Paperclip } from "lucide-react";
 import { type RefObject, useCallback, useRef, useState } from "react";
 import { ATTACHMENT_ACCEPT } from "./gov-agent/attachment-accept";
 import { SiteHeader } from "./site-header";
+import { t } from "@/lib/i18n";
 
 type HeroProps = {
   submitHeroMessage: (text: string, trigger?: HTMLElement | null) => void;
@@ -47,8 +48,8 @@ export function Hero({
       <SiteHeader />
       <div className="official-hero__identity">
         <Image src="/images/pemkab-logo.png" alt="" width={403} height={599} preload />
-        <p>SELAMAT DATANG DI SITUS RESMI</p>
-        <h1>PEMKAB BOJONEGORO</h1>
+        <p>{t("ui.selamat-datang-di-situs-resmi.6fb749df")}</p>
+        <h1>{t("ui.pemkab-bojonegoro.0eacdaff")}</h1>
         <div className="agent-entry" aria-label="Mulai percakapan Gov-Agent">
           <form
             ref={heroEntryRef}

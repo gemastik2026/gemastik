@@ -238,7 +238,7 @@ Jangan memakai bukti permohonan induk sebagai bukti keberatan.
 ## Riwayat dan durasi
 - Menunggu: pengajuan tercatat dan belum mulai diproses.
 - Sedang Diproses: tampilkan "Petugas PPID mulai memproses pengajuan Anda pada
-  {tanggal dan jam} WIB." dari first_responded_at.
+  [tanggal dan jam] WIB." dari first_responded_at.
 - Selesai: tampilkan hasil akhir, waktu respons pertama, dan waktu penyelesaian.
 - Durasi memakai kalender 24 jam, dihitung dalam detik, dan dibulatkan hanya saat
   ditampilkan. Durasi positif di bawah satu menit ditulis "<1 menit".

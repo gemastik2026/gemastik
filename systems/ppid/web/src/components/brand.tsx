@@ -1,5 +1,6 @@
 import emblem from "@/assets/Logo-Bojonegoro.png";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type PpIdIdentityProps = {
   className?: string | undefined;
@@ -18,11 +19,13 @@ export function PpIdIdentity({ className, showCaption = true }: PpIdIdentityProp
       />
       <div className="min-w-0 leading-tight">
         <span className="block truncate text-sm font-bold text-foreground">
-          <span className="sm:hidden">PPID Bojonegoro</span>
-          <span className="hidden sm:block">PPID Kabupaten Bojonegoro</span>
+          <span className="sm:hidden">{t("ui.ppid-bojonegoro.f2ae072c")}</span>
+          <span className="hidden sm:block">{t("ui.ppid-kabupaten-bojonegoro.df48a852")}</span>
         </span>
         {showCaption ? (
-          <span className="block truncate text-xs text-muted-foreground">Sistem internal</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {t("ui.sistem-internal.78b9b5aa")}
+          </span>
         ) : null}
       </div>
     </div>

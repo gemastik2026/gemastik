@@ -56,7 +56,9 @@ function stripXmlText(xml: string): string {
 }
 
 function extractParagraphs(xml: string, paragraphTag: string): string[] {
-  const re = new RegExp(`<${paragraphTag}\\b[^>]*>([\\s\\S]*?)<\\/${paragraphTag}>`, "g");
+  if (paragraphTag !== "w:p" && paragraphTag !== "a:p") return [];
+  const re =
+    paragraphTag === "w:p" ? /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g : /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g;
   const lines: string[] = [];
   let match: RegExpExecArray | null;
   while ((match = re.exec(xml))) {
@@ -156,9 +158,25 @@ function parseSharedStrings(xml: string): string[] {
 }
 
 function parseAttribute(attrs: string, name: string): string | null {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const m = new RegExp(`(?:^|\\s)${escaped}="([^"]*)"`).exec(attrs);
-  return m ? decodeXmlEntities(requiredValue_(m[1])) : null;
+  let index = 0;
+  while (index < attrs.length) {
+    const equals = attrs.indexOf("=", index);
+    if (equals < 0) return null;
+    let nameEnd = equals;
+    let nameStart = nameEnd;
+    while (nameStart > 0 && !/[\s/<>]/.test(attrs[nameStart - 1] ?? "")) nameStart -= 1;
+    while (nameEnd > nameStart && /\s/.test(attrs[nameEnd - 1] ?? "")) nameEnd -= 1;
+    const attrName = attrs.slice(nameStart, nameEnd);
+    if (attrs[equals + 1] === '"') {
+      const endQuote = attrs.indexOf('"', equals + 2);
+      if (endQuote < 0) return null;
+      if (attrName === name) return decodeXmlEntities(attrs.slice(equals + 2, endQuote));
+      index = endQuote + 1;
+    } else {
+      index = equals + 1;
+    }
+  }
+  return null;
 }
 
 function resolveWorkbookSheets(
@@ -298,7 +316,8 @@ function extractXlsxText(entries: Record<string, Uint8Array>): string | null {
       return `| ${padded.join(" | ")} |`;
     });
     if (lines.length >= 1) {
-      const sep = `| ${Array.from({ length: maxCols }, () => "---").join(" | ")} |`;
+      const columnSeparators = Array.from({ length: maxCols }, () => "---").join(" | ");
+      const sep = `| ${columnSeparators} |`;
       lines.splice(1, 0, sep);
     }
     sections.push(`## Sheet: ${sheet.name}\n${lines.join("\n")}`);

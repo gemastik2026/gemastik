@@ -28,7 +28,7 @@ export function encryptCredential(plaintext: string, key: Buffer): EncryptedCred
 export function decryptCredential(encrypted: EncryptedCredential, key: Buffer): string {
   assertKey(key);
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key, encrypted.iv);
+    const decipher = createDecipheriv("aes-256-gcm", key, encrypted.iv, { authTagLength: 16 });
     decipher.setAuthTag(encrypted.tag);
     return Buffer.concat([decipher.update(encrypted.ciphertext), decipher.final()]).toString(
       "utf8",
