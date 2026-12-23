@@ -177,12 +177,25 @@ def verify_python(files: list[Path]) -> None:
             tools.add(executable)
     tools.add("pip-audit")
     compare("scripts", pins(read(QUALITY.with_suffix(".in")).splitlines()), quality, tools)
-    if 'entrypoint: ["mineru-api"]' in read(AI / "compose.yml"):
-        used["mineru"].add("mineru")
-    for group, lock in (("mineru", mineru), ("release", release)):
-        compare(
-            group, pins(read(groups[group] / "requirements.in").splitlines()), lock, used[group]
-        )
+    mineru_requirements = read(groups["mineru"] / "requirements.in").splitlines()
+    for requirement in mineru_requirements:
+        if requirement.startswith("mineru[torch]=="):
+            break
+    else:
+        raise ValueError("MinerU wajib memakai extra torch")
+    base_image_modules = {"torch", "torchvision", "triton"}
+    declared_mineru = pins(mineru_requirements)
+    for module in used["mineru"] & base_image_modules:
+        if module not in mineru:
+            raise ValueError(f"Modul base image tanpa pin di lock MinerU: {module}")
+        declared_mineru[module] = mineru[module]
+    compare("mineru", declared_mineru, mineru, used["mineru"])
+    compare(
+        "release",
+        pins(read(groups["release"] / "requirements.in").splitlines()),
+        release,
+        used["release"],
+    )
 
 
 def verify_npm(files: list[Path]) -> None:

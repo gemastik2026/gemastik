@@ -168,4 +168,26 @@ for probe in "mineru-api|http://127.0.0.1:8000/v1/health" "ai-inference|http://1
 done
 
 echo ""
+echo "10) MinerU GPU device and locked Torch model mount"
+mineru_container="$(compose ps -q mineru-api 2>/dev/null || true)"
+[[ -n "$mineru_container" ]] || die "mineru-api container missing"
+mineru_gpu="$(docker inspect --format '{{ range .Config.Env }}{{ if eq . "MINERU_DEVICE_MODE=cuda" }}cuda{{ end }}{{ end }}' "$mineru_container" 2>/dev/null || true)"
+[[ "$mineru_gpu" == "cuda" ]] || die "mineru-api container is missing MINERU_DEVICE_MODE=cuda"
+device_requests="$(docker inspect --format '{{ json .HostConfig.DeviceRequests }}' "$mineru_container" 2>/dev/null || true)"
+[[ "$device_requests" == *'"DeviceIDs":["1"]'* || "$device_requests" == *'"DeviceIDs": ["1"]'* ]] \
+  || die "mineru-api container is not restricted to GPU 1: $device_requests"
+lock_path="${release_dir:+$release_dir/systems/ai-plane/models.lock.json}"
+if [[ -n "$lock_path" && -f "$lock_path" ]]; then
+  expected_revision="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["mineru"]["opendatalab/MinerU-4_models_torch"])' "$lock_path")"
+  mount_info="$(docker inspect --format '{{ range .Mounts }}{{ if eq .Destination "/models/mineru-pipeline/MinerU-4_models_torch" }}{{ .Source }}|{{ .RW }}{{ end }}{{ end }}' "$mineru_container" 2>/dev/null || true)"
+  expected_mount="${AI_PLANE_HOME:-}/data/models/mineru-pipeline/snapshots/${expected_revision}|false"
+  [[ "$mount_info" == "$expected_mount" ]] \
+    || die "mineru-api Torch snapshot mount mismatch: $mount_info"
+  pass "mineru-api mounts locked read-only Torch snapshot"
+fi
+docker exec "$mineru_container" python3 /opt/gemastik/mineru_gpu_check.py --verify >/dev/null \
+  || die "mineru-api effective CUDA/Torch startup check failed"
+pass "mineru-api effective CUDA Torch check passed"
+
+echo ""
 echo "verify-release: all checks passed"
