@@ -105,15 +105,13 @@ const manifestSchema = z
       })
       .strict(),
     warnings: z.array(z.string().min(1).max(300)).max(50),
-    expiresAt: z.string().datetime({ offset: true }),
+    expiresAt: z.iso.datetime({ offset: true }),
   })
   .strict();
-const errorResponseSchema = z
-  .object({
-    code: z.string().min(1).max(100).optional(),
-    retryable: z.boolean().optional(),
-  })
-  .passthrough();
+const errorResponseSchema = z.looseObject({
+  code: z.string().min(1).max(100).optional(),
+  retryable: z.boolean().optional(),
+});
 
 const MAX_JSON_BYTES = 256 * 1024;
 const MAX_MARKDOWN_BYTES = 16 * 1024 * 1024;
@@ -326,7 +324,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   }
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
-      reject(signal.reason ?? new Error("ABORTED"));
+      reject(signal.reason instanceof Error ? signal.reason : new Error("ABORTED"));
       return;
     }
     const timer = setTimeout(() => {
@@ -335,7 +333,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
-      reject(signal?.reason ?? new Error("ABORTED"));
+      reject(signal?.reason instanceof Error ? signal.reason : new Error("ABORTED"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -554,8 +552,7 @@ function validateManifest(
   const manifest = parsed.data;
   if (
     manifest.parseJobKey !== input.parseJobKey ||
-    manifest.inputChecksum !== input.inputChecksum ||
-    manifest.artifacts.markdown !== "markdown"
+    manifest.inputChecksum !== input.inputChecksum
   ) {
     throw new AiPlaneParseError("FAST_PARSER_INVALID_RESPONSE", false);
   }
@@ -617,7 +614,7 @@ export async function parseDocumentWithAiPlane(
     input.parseJobKey && opaqueKeySchema.safeParse(input.parseJobKey).success
       ? input.parseJobKey
       : sha256Hex(
-          `${input.profile}:${input.workspaceKey}:${inputChecksum}:${randomUUID()}:${Date.now()}`,
+          `${input.profile}:${input.workspaceKey}:${inputChecksum}:${randomUUID()}:${String(Date.now())}`,
         );
   const correlationId = randomUUID();
   const context: OperationContext = {
