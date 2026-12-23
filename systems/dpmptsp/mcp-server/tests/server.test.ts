@@ -181,7 +181,7 @@ describe("DPMPTSP MCP contract", () => {
         arguments: {
           payload: { applicant_name: "Budi" },
           documents: [],
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
       });
       expect(result.isError).toBe(true);
@@ -225,7 +225,7 @@ describe("DPMPTSP MCP contract", () => {
               sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222",
             },
           ],
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
       });
       expect(result.isError).not.toBe(true);
@@ -249,7 +249,7 @@ describe("DPMPTSP MCP contract", () => {
           .map(recordOf)
           .some((item) => item["data"] === "AQI=" && typeof item["sha256"] === "string"),
       ).toBe(true);
-      expect(submitCall[2]).toBe("00000000-0000-4000-8000-000000000096");
+      expect(submitCall[2]).toBe("00000000-0000-4000-8000-000000000002");
       expect(submitCall[3]).toBeInstanceOf(AbortSignal);
       const structured = z
         .object({ data: z.object({ ticket_number: z.string() }) })
@@ -292,7 +292,7 @@ describe("DPMPTSP MCP contract", () => {
               size_bytes: 3,
             },
           ],
-          idempotency_key: "00000000-0000-4000-8000-000000000084",
+          idempotency_key: "00000000-0000-4000-8000-000000000004",
         },
       });
       expect(result.isError).toBe(true);

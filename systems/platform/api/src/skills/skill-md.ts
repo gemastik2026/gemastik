@@ -29,11 +29,14 @@ export function normalizeSkillName(value: string) {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64)
-    .replace(/-+$/g, "");
-  return normalized || "skill";
+    .replace(/[^a-z0-9]+/g, "-");
+  let start = 0;
+  while (start < normalized.length && normalized[start] === "-") start += 1;
+  let end = normalized.length;
+  while (end > start && normalized[end - 1] === "-") end -= 1;
+  let truncated = normalized.slice(start, end).slice(0, 64);
+  while (truncated.endsWith("-")) truncated = truncated.slice(0, -1);
+  return truncated || "skill";
 }
 
 export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
@@ -152,7 +155,7 @@ export function parseCompatibleSkillMarkdown(
     );
   }
   if (parentDirectory) {
-    const directory = parentDirectory.replaceAll("\\", "/").split("/").filter(Boolean).at(-1);
+    const directory = parentDirectory.replace(/\\/g, "/").split("/").filter(Boolean).at(-1);
     if (directory && directory !== rawName) {
       warnings.push(
         compatibilityWarning(
@@ -187,7 +190,8 @@ function serializeSkillMarkdown(document: SkillMarkdownDocument) {
     description: skillDescriptionSchema.parse(description),
     ...Object.fromEntries(Object.entries(unknown).sort(([a], [b]) => a.localeCompare(b))),
   };
-  return `---\n${stringify(ordered, { lineWidth: 0 }).trimEnd()}\n---\n${document.body.replace(/^\n+/, "").replace(/\s+$/, "")}\n`;
+  const yamlOptions = { lineWidth: 0 };
+  return `---\n${stringify(ordered, yamlOptions).trimEnd()}\n---\n${document.body.replace(/^\n+/, "").replace(/\s+$/, "")}\n`;
 }
 
 export function projectSkillMarkdown(markdown: string): SkillProjection {

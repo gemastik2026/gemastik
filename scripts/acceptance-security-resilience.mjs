@@ -1,3 +1,4 @@
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -334,7 +335,10 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(`${EVIDENCE}/10-resilience.json`, `${JSON.stringify(evidence, null, 2)}\n`);
+  writeFileSync(
+    `${EVIDENCE}/10-resilience.json`,
+    sanitizeEvidence(`${JSON.stringify(evidence, null, 2)}\n`),
+  );
   console.log(`SUMMARY ${evidence.summary.passed} passed, ${evidence.summary.failed} failed`);
 } finally {
   await db.end();

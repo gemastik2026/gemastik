@@ -1,5 +1,6 @@
 import { StatusBadge } from "@/components/admin/status-badge";
 import type { SummaryActivityState } from "@/lib/management/summary";
+import { t } from "@/lib/i18n";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -17,21 +18,21 @@ export function RecentActivity({
   return (
     <section aria-labelledby="recent-activity-title">
       <h2 id="recent-activity-title" className="text-xl">
-        Aktivitas terbaru
+        {t("ui.aktivitas-terbaru.89296114")}
       </h2>
       {activity.status === "unavailable" ? (
         <div
           role="status"
           className="mt-4 rounded-[20px] border border-border p-4 text-muted-foreground"
         >
-          Aktivitas terbaru tidak dapat dimuat.
+          {t("ui.aktivitas-terbaru-tidak-dapat-di.dc9f74cc")}
         </div>
       ) : activity.items.length === 0 ? (
         <div
           role="status"
           className="mt-4 rounded-[20px] border border-border p-4 text-muted-foreground"
         >
-          Belum ada aktivitas terbaru.
+          {t("ui.belum-ada-aktivitas-terbaru.1d520a9c")}
         </div>
       ) : (
         <ol className="mt-4 grid gap-3">
@@ -46,7 +47,11 @@ export function RecentActivity({
                 {showOwner && event.ownerLabel ? (
                   <>
                     {" "}
-                    · <span data-owner-label>Pemilik: {event.ownerLabel}</span>
+                    ·{" "}
+                    <span data-owner-label>
+                      {t("ui.pemilik.fd6a14a1")}
+                      {event.ownerLabel}
+                    </span>
                   </>
                 ) : null}
                 {" · "}

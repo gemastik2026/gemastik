@@ -129,8 +129,9 @@ export async function getDetail(
     page: String(parsePageParam(options.page ?? 1)),
     pageSize: String(options.pageSize ?? DEFAULT_PAGE_SIZE),
   });
+  const connectionPathValue = connectionPath({ management }, connectionId);
   const response = await apiServerRequestData(
-    `${connectionPath({ management }, connectionId)}?${params.toString()}`,
+    `${connectionPathValue}?${params.toString()}`,
     mcpConnectionDetailSchema,
   );
   if (response.status === 404) return null;

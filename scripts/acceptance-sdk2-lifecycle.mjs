@@ -256,13 +256,13 @@ try {
       failed: checks.filter((check) => !check.ok).length,
     },
   };
-  writeFileSync(`${EVIDENCE}/07-sdk2-lifecycle.json`, `${JSON.stringify(evidence, null, 2)}\n`);
+  writeFileSync(`${EVIDENCE}/07-sdk2-lifecycle.json`, JSON.stringify(evidence, null, 2) + "\n");
   console.log(`SUMMARY ${evidence.summary.passed} passed, ${evidence.summary.failed} failed`);
 } catch (error) {
   mkdirSync(EVIDENCE, { recursive: true });
   writeFileSync(
     `${EVIDENCE}/07-sdk2-lifecycle.json`,
-    `${JSON.stringify({ startedAt, checks, error: String(error) }, null, 2)}\n`,
+    JSON.stringify({ startedAt, checks, error: String(error) }, null, 2) + "\n",
   );
   throw error;
 }

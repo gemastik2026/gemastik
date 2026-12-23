@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Clock3, Copy, FileText, Loader2, Trash2, UploadCloud, X } from "lucide-react";
 import type { FormRuntime } from "./use-form-draft";
 import { MCPAppFrame } from "./mcp-app-frame";
+import { t } from "@/lib/i18n";
 
 type FormPanelProps = {
   form: FormRuntime;
@@ -85,9 +86,9 @@ function SubmissionReceipt({
       >
         <div className="form-receipt__heading">
           <Check size={20} aria-hidden="true" />
-          <h3 id="form-receipt-title">Pengiriman berhasil</h3>
+          <h3 id="form-receipt-title">{t("ui.pengiriman-berhasil.5578e2bd")}</h3>
         </div>
-        <p id="form-receipt-description">Permohonan Anda sudah diterima dengan nomor tiket:</p>
+        <p id="form-receipt-description">{t("ui.permohonan-anda-sudah-diterima-d.ccdbd929")}</p>
         <p className="form-receipt__ticket">
           <span ref={ticketRef} className="form-receipt__number" tabIndex={0}>
             {ticketNumber}
@@ -108,7 +109,7 @@ function SubmissionReceipt({
             <Copy size={15} aria-hidden="true" /> Salin nomor tiket
           </button>
           <button type="button" className="form-panel__primary" autoFocus onClick={onClose}>
-            OK
+            {t("ui.ok.9ce3bd42")}
           </button>
         </div>
         <button type="button" className="form-receipt__close" aria-label="Tutup" onClick={onClose}>
@@ -170,16 +171,16 @@ export function FormPanel({
     return (
       <section className="form-panel form-panel--state" aria-busy="true" aria-label="Formulir">
         <Loader2 className="form-panel__spinner" size={22} aria-hidden="true" />
-        <p>Menyiapkan formulir…</p>
+        <p>{t("ui.menyiapkan-formulir.93da7020")}</p>
       </section>
     );
   }
   if (!view) {
     return (
       <section className="form-panel form-panel--state" aria-label="Formulir">
-        <p>Formulir belum tersedia untuk layanan ini.</p>
+        <p>{t("ui.formulir-belum-tersedia-untuk-la.f86418f8")}</p>
         <button type="button" className="form-panel__link" onClick={onShowChat}>
-          Kembali ke chat
+          {t("ui.kembali-ke-chat.2bb62b89")}
         </button>
       </section>
     );
@@ -206,7 +207,7 @@ export function FormPanel({
         <div className="form-panel__alert" role="alert">
           <p>{form.saveError}</p>
           <button type="button" className="form-panel__link" onClick={() => void form.retrySave()}>
-            Coba lagi
+            {t("ui.coba-lagi.3a4d28a1")}
           </button>
         </div>
       ) : null}
@@ -217,21 +218,24 @@ export function FormPanel({
             <strong>{fieldLabel(form.conflict.fieldKey)}</strong> juga diubah di tab lain. Pilih
             nilai yang ingin dipakai.
           </p>
-          <p className="form-panel__muted">Tab lain: {form.conflict.serverValue || "kosong"}</p>
+          <p className="form-panel__muted">
+            {t("ui.tab-lain.026d7873")}
+            {form.conflict.serverValue || "kosong"}
+          </p>
           <div className="form-panel__row">
             <button
               type="button"
               className="form-panel__primary"
               onClick={() => void form.resolveConflict("local")}
             >
-              Simpan versi saya
+              {t("ui.simpan-versi-saya.267e91ae")}
             </button>
             <button
               type="button"
               className="form-panel__secondary"
               onClick={() => void form.resolveConflict("server")}
             >
-              Gunakan versi tab lain
+              {t("ui.gunakan-versi-tab-lain.da088ce0")}
             </button>
           </div>
         </div>
@@ -361,7 +365,7 @@ export function FormPanel({
                           className="form-panel__link"
                           onClick={() => void form.retryUpload(upload.clientId)}
                         >
-                          Coba lagi
+                          {t("ui.coba-lagi.3a4d28a1")}
                         </button>
                       ) : (
                         <button
@@ -371,7 +375,7 @@ export function FormPanel({
                             form.cancelUpload(upload.clientId);
                           }}
                         >
-                          Batal
+                          {t("ui.batal.1433539c")}
                         </button>
                       )}
                     </div>
@@ -389,9 +393,7 @@ export function FormPanel({
       })}
 
       <section className="form-panel__review" aria-label="Kirim pengajuan">
-        <p className="form-panel__muted">
-          Dengan menekan Kirim, Anda mengirim data dan berkas ini ke instansi untuk didaftarkan.
-        </p>
+        <p className="form-panel__muted">{t("ui.dengan-menekan-kirim-anda-mengir.9b16c76b")}</p>
         {form.submitMessage ? (
           <p className="form-panel__alert" role="alert">
             {form.submitMessage}

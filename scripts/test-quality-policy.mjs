@@ -162,33 +162,39 @@ const rulesLiteral = JSON.stringify(mandatoryRules, null, 2)
   .join("\n");
 
 function appEslintConfig() {
-  return `import tseslint from "typescript-eslint";
-export default [
-  {
-    files: ["**/*.{js,mjs,ts,tsx}"],
-    plugins: { "@typescript-eslint": tseslint.plugin },
-    linterOptions: { noInlineConfig: true },
-    rules: ${rulesLiteral},
-  },
-  {
-    files: ["**/*.{ts,tsx}"],
-    languageOptions: {
-      parser: tseslint.parser,
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
-    },
-  },
-];\n`;
+  return [
+    'import tseslint from "typescript-eslint";',
+    "export default [",
+    "  {",
+    '    files: ["**/*.{js,mjs,ts,tsx}"],',
+    '    plugins: { "@typescript-eslint": tseslint.plugin },',
+    "    linterOptions: { noInlineConfig: true },",
+    `    rules: ${rulesLiteral},`,
+    "  },",
+    "  {",
+    '    files: ["**/*.{ts,tsx}"],',
+    "    languageOptions: {",
+    "      parser: tseslint.parser,",
+    "      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },",
+    "    },",
+    "  },",
+    "];",
+    "",
+  ].join("\n");
 }
 
-const rootEslintConfig = `import tseslint from "typescript-eslint";
-export default [
-  {
-    files: ["**/*.{js,mjs}"],
-    plugins: { "@typescript-eslint": tseslint.plugin },
-    linterOptions: { noInlineConfig: true },
-    rules: ${rulesLiteral},
-  },
-];\n`;
+const rootEslintConfig = [
+  'import tseslint from "typescript-eslint";',
+  "export default [",
+  "  {",
+  '    files: ["**/*.{js,mjs}"],',
+  '    plugins: { "@typescript-eslint": tseslint.plugin },',
+  "    linterOptions: { noInlineConfig: true },",
+  `    rules: ${rulesLiteral},`,
+  "  },",
+  "];",
+  "",
+].join("\n");
 
 const lockPackages = Object.fromEntries(
   Object.entries(toolVersions).map(([name, version]) => [`node_modules/${name}`, { version }]),
@@ -228,16 +234,24 @@ try {
   git("config", "user.name", "QA");
   git("config", "user.email", "qa@example.test");
   write(".gitignore", "node_modules/\n");
-  write("package.json", `${JSON.stringify(baseManifest, null, 2)}\n`);
+  write("package.json", JSON.stringify(baseManifest, null, 2) + "\n");
   write(
     "package-lock.json",
-    `${JSON.stringify({ name: "quality-fixture", lockfileVersion: 3, packages: { "": { name: "quality-fixture" }, ...lockPackages } }, null, 2)}\n`,
+    JSON.stringify(
+      {
+        name: "quality-fixture",
+        lockfileVersion: 3,
+        packages: { "": { name: "quality-fixture" }, ...lockPackages },
+      },
+      null,
+      2,
+    ) + "\n",
   );
   write("eslint.config.mjs", rootEslintConfig);
-  write("knip.json", `${JSON.stringify({ workspaces: { ".": {}, app: {} } }, null, 2)}\n`);
+  write("knip.json", JSON.stringify({ workspaces: { ".": {}, app: {} } }, null, 2) + "\n");
   write(
     "tsconfig.json",
-    `${JSON.stringify({ compilerOptions: requiredCompilerOptions, files: [] }, null, 2)}\n`,
+    JSON.stringify({ compilerOptions: requiredCompilerOptions, files: [] }, null, 2) + "\n",
   );
   write(".hadolint.yaml", "failure-threshold: style\n");
   write(".sqlfluff", "[sqlfluff]\ndialect = postgres\ntemplater = raw\nrules = all\n");
@@ -251,10 +265,18 @@ try {
   );
   write("scripts/verify-comments.mjs", "process.exit(0);\n");
   write("scripts/fixtures/knowledge/base.json", '{"ok":true}\n');
-  write("app/package.json", `${JSON.stringify(baseAppManifest, null, 2)}\n`);
+  write("app/package.json", JSON.stringify(baseAppManifest, null, 2) + "\n");
   write(
     "app/tsconfig.json",
-    `${JSON.stringify({ extends: "../tsconfig.json", compilerOptions: { noEmit: true }, include: ["src", "tests", "vitest.config.ts"] }, null, 2)}\n`,
+    JSON.stringify(
+      {
+        extends: "../tsconfig.json",
+        compilerOptions: { noEmit: true },
+        include: ["src", "tests", "vitest.config.ts"],
+      },
+      null,
+      2,
+    ) + "\n",
   );
   write("app/eslint.config.mjs", appEslintConfig());
   write("app/vitest.config.ts", 'export default { test: { include: ["tests/**/*.test.ts"] } };\n');
@@ -263,7 +285,7 @@ try {
   write("app/tests/removed.test.ts", 'it("hapus", () => { expect(1).toBe(1); });\n');
   write("app/src/main.module.ts", "export const notAClass = 1;\n");
   write("systems/ai-plane/tests/unit/test_app.py", "def test_app():\n    assert True\n");
-  write("app/package.json", `${JSON.stringify(baseAppManifest, null, 2)}\n`);
+  write("app/package.json", JSON.stringify(baseAppManifest, null, 2) + "\n");
   symlinkSync(join(actualRoot, "node_modules"), join(cwd, "node_modules"), "junction");
   const base = commit("base");
 
@@ -297,7 +319,7 @@ try {
   reset(base);
   write(
     "app/package.json",
-    `${JSON.stringify({ ...baseAppManifest, dependencies: { "left-pad": "1.3.0" } }, null, 2)}\n`,
+    JSON.stringify({ ...baseAppManifest, dependencies: { "left-pad": "1.3.0" } }, null, 2) + "\n",
   );
   const dependency = commit("tambah dependensi");
   const dependencyRun = checkTrusted(base, dependency, 0);
@@ -306,7 +328,19 @@ try {
   reset(base);
   write(
     "package-lock.json",
-    `${JSON.stringify({ name: "quality-fixture", lockfileVersion: 3, packages: { "": { name: "quality-fixture" }, ...lockPackages, "node_modules/left-pad": { version: "1.3.0" } } }, null, 2)}\n`,
+    JSON.stringify(
+      {
+        name: "quality-fixture",
+        lockfileVersion: 3,
+        packages: {
+          "": { name: "quality-fixture" },
+          ...lockPackages,
+          "node_modules/left-pad": { version: "1.3.0" },
+        },
+      },
+      null,
+      2,
+    ) + "\n",
   );
   const ordinaryLock = commit("lock library biasa");
   const ordinaryLockRun = checkTrusted(base, ordinaryLock, 0);
@@ -336,7 +370,7 @@ try {
   reset(base);
   write(
     "tsconfig.json",
-    `${JSON.stringify({ ...requiredCompilerOptions, strict: false }, null, 2)}\n`,
+    JSON.stringify({ ...requiredCompilerOptions, strict: false }, null, 2) + "\n",
   );
   const weakTs = commit("lemahkan tsconfig");
   checkTrusted(base, weakTs, 1);
@@ -346,7 +380,11 @@ try {
   reset(base);
   write(
     "app/package.json",
-    `${JSON.stringify({ ...baseAppManifest, scripts: { ...baseAppManifest.scripts, lint: "eslint ." } }, null, 2)}\n`,
+    JSON.stringify(
+      { ...baseAppManifest, scripts: { ...baseAppManifest.scripts, lint: "eslint ." } },
+      null,
+      2,
+    ) + "\n",
   );
   const weakLint = commit("lemahkan skrip lint");
   checkTrusted(base, weakLint, 1);
@@ -356,7 +394,11 @@ try {
   reset(base);
   write(
     "package.json",
-    `${JSON.stringify({ ...baseManifest, scripts: { ...baseManifest.scripts, knip: "knip" } }, null, 2)}\n`,
+    JSON.stringify(
+      { ...baseManifest, scripts: { ...baseManifest.scripts, knip: "knip" } },
+      null,
+      2,
+    ) + "\n",
   );
   const weakKnip = commit("lemahkan knip");
   checkTrusted(base, weakKnip, 1);
@@ -409,7 +451,19 @@ try {
   reset(base);
   write(
     "package-lock.json",
-    `${JSON.stringify({ name: "quality-fixture", lockfileVersion: 3, packages: { "": { name: "quality-fixture" }, ...lockPackages, "node_modules/eslint": { version: "9.0.0" } } }, null, 2)}\n`,
+    JSON.stringify(
+      {
+        name: "quality-fixture",
+        lockfileVersion: 3,
+        packages: {
+          "": { name: "quality-fixture" },
+          ...lockPackages,
+          "node_modules/eslint": { version: "9.0.0" },
+        },
+      },
+      null,
+      2,
+    ) + "\n",
   );
   const weakToolLock = commit("lemahkan resolusi alat");
   checkTrusted(base, weakToolLock, 1);

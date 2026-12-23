@@ -13,6 +13,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AddSourceForm, type AddSourceInput } from "@/components/knowledge/add-source-form";
 import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import { t } from "@/lib/i18n";
 
 export function AddSourceSurface({
   onSubmit,
@@ -41,7 +42,7 @@ export function AddSourceSurface({
         />
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Tambahkan sumber</DialogTitle>
+            <DialogTitle>{t("ui.tambahkan-sumber.97d6f173")}</DialogTitle>
           </DialogHeader>
           <AddSourceForm
             onSubmit={onSubmit}
@@ -65,7 +66,7 @@ export function AddSourceSurface({
       />
       <SheetContent side="bottom">
         <SheetHeader>
-          <SheetTitle>Tambahkan sumber</SheetTitle>
+          <SheetTitle>{t("ui.tambahkan-sumber.97d6f173")}</SheetTitle>
         </SheetHeader>
         <AddSourceForm
           onSubmit={onSubmit}

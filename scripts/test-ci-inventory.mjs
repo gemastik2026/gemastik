@@ -50,18 +50,20 @@ function reportPayload(root, files) {
 }
 
 test("ekstraksi ID tes memahami describe bersarang, each, template, dan mengabaikan komentar atau method lain", () => {
-  const source = `
-import { describe, it, test } from "vitest";
-const helper = { test(value: string) { return value; } };
-describe("outer", () => {
-  it("first", () => {});
-  describe("inner", () => {
-    it.each([1, 2])("case %s", () => {});
-  });
-  helper.test("not a test");
-});
-test(\`top \${name}\`, () => {});
-`;
+  const source = [
+    "",
+    'import { describe, it, test } from "vitest";',
+    "const helper = { test(value: string) { return value; } };",
+    'describe("outer", () => {',
+    '  it("first", () => {});',
+    '  describe("inner", () => {',
+    '    it.each([1, 2])("case %s", () => {});',
+    "  });",
+    '  helper.test("not a test");',
+    "});",
+    "test(`top ${name}`, () => {});",
+    "",
+  ].join("\n");
   const entries = extractTestEntries(source, "sample.test.ts");
   assert.deepEqual(
     entries.map((entry) => ({ id: entry.id, dynamic: entry.dynamic })),
@@ -104,12 +106,12 @@ test("cakupan suite mengikuti skrip workspace, config include/exclude, dan argum
     write(
       root,
       `${workspace}/vitest.config.ts`,
-      `export default { test: { include: ["test/unit/**/*.test.ts"], exclude: ["test/unit/skip/**"] } };\n`,
+      'export default { test: { include: ["test/unit/**/*.test.ts"], exclude: ["test/unit/skip/**"] } };\n',
     );
     write(
       root,
       `${workspace}/vitest.integration.config.ts`,
-      `export default { test: { include: ["test/integration/**/*.test.ts"] } };\n`,
+      'export default { test: { include: ["test/integration/**/*.test.ts"] } };\n',
     );
     write(
       root,

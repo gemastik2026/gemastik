@@ -89,7 +89,7 @@ export class DocumentsService {
         await fs.mkdir(dirname(destination), { recursive: true });
         const temporary = join(
           dirname(destination),
-          `.${documentId}.${randomUUID().replaceAll("-", "")}.tmp`,
+          `.${documentId}.${randomUUID().replace(/-/g, "")}.tmp`,
         );
         const handle = await fs.open(temporary, "wx");
         try {

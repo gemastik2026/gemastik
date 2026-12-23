@@ -324,8 +324,15 @@ function scoreText(need: string, space: KnowledgeSpaceDescriptor): number {
   if (space.ownerScope === "platform") {
     if (/\b(?:portal|platform|aplikasi)\b/i.test(need)) score += 9;
     if (/\b(?:lacak|melacak|pelacakan|riwayat)\b/i.test(need)) score += 3;
-  } else if (new RegExp(`\\b${space.alias}\\b`, "i").test(need)) {
-    score += 6;
+  } else {
+    const lowerNeed = need.toLowerCase();
+    const alias = space.alias.toLowerCase();
+    const index = lowerNeed.indexOf(alias);
+    const boundary = (character: string | undefined) =>
+      character === undefined || !/[a-z0-9]/.test(character);
+    if (index >= 0 && boundary(lowerNeed[index - 1]) && boundary(lowerNeed[index + alias.length])) {
+      score += 6;
+    }
   }
   if (
     space.institution !== "Platform" &&

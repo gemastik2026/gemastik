@@ -34,7 +34,7 @@ function collect(directory, result) {
     if (entry.isDirectory()) {
       if (!skipped.has(entry.name)) collect(full, result);
     } else if (entry.isFile() && dockerfileName.test(entry.name)) {
-      result.push(path.relative(root, full).replaceAll("\\", "/"));
+      result.push(path.relative(root, full).replace(/\\/g, "/"));
     }
   }
 }
@@ -81,7 +81,7 @@ for (const dockerfile of dockerfiles) {
         continue;
       }
       const found = contexts.some((context) => {
-        const cleaned = context === root ? source : path.isAbsolute(source) ? source : source;
+        const cleaned = source;
         const target = context === root ? path.join(root, cleaned) : path.join(context, cleaned);
         return fs.existsSync(target);
       });

@@ -138,7 +138,7 @@ describe("MCP server actions", () => {
   });
 
   it("reuses an explicit schema-valid UUID for reference-adapter replay testing", async () => {
-    const idempotencyKey = "00000000-0000-4000-8000-000000000094";
+    const idempotencyKey = "00000000-0000-4000-8000-000000000017";
     mocks.testTool.mockResolvedValue({ status: "success", retryable: false });
     await testToolAction("ppid", { connectionId, toolId, input: { idempotencyKey } });
 

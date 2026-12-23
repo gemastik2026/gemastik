@@ -53,7 +53,7 @@ function createRepo() {
       `${workspace}/package.json`,
       JSON.stringify(
         {
-          name: `@fixture/${workspace.replaceAll("/", "-")}`,
+          name: `@fixture/${workspace.replace(/\//g, "-")}`,
           private: true,
           scripts: { test: "vitest run" },
         },

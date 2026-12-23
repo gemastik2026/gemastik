@@ -9,8 +9,9 @@ import path from "node:path";
 import process from "node:process";
 
 const root = path.resolve(import.meta.dirname, "..");
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "ppid-compose-test-"));
 const project = `ppid-compose-test-${String(Date.now())}`;
-const envFile = path.join(os.tmpdir(), `${project}.env`);
+const envFile = path.join(tempDir, "environment.env");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -94,7 +95,7 @@ async function main() {
       "COOKIE_SAMESITE=lax",
       "",
     ].join("\n"),
-    "utf8",
+    { encoding: "utf8", mode: 0o600 },
   );
 
   try {
@@ -153,7 +154,7 @@ async function main() {
     process.stdout.write("PPID isolated Compose stack smoke test passed.\n");
   } finally {
     compose("down", "-v");
-    fs.rmSync(envFile, { force: true });
+    fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 

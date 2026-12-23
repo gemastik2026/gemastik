@@ -87,7 +87,7 @@ try {
 const failed = checks.filter((check) => !check.ok).length;
 writeFileSync(
   output,
-  `${JSON.stringify(
+  JSON.stringify(
     {
       appOrigin: APP_ORIGIN,
       apiBase: API_BASE,
@@ -98,7 +98,7 @@ writeFileSync(
     },
     null,
     2,
-  )}\n`,
+  ) + "\n",
 );
 console.log(`BROWSER ROUTING ${checks.length - failed}/${checks.length} passed -> ${output}`);
 if (failed > 0) process.exitCode = 1;

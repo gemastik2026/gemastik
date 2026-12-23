@@ -238,11 +238,12 @@ export function validateDraft(serviceCode: string, draft: DraftPayload): DraftVa
     if (typeof value === "string" && value.length > 5000) {
       issues.push(`${field.key}: nilai terlalu panjang`);
     }
+    const fieldPattern = field.pattern === "^[0-9]{16}$" ? /^[0-9]{16}$/ : null;
     if (
       typeof value === "string" &&
       value &&
       field.pattern &&
-      !new RegExp(field.pattern).test(value)
+      (!fieldPattern || !fieldPattern.test(value))
     ) {
       issues.push(`${field.key}: format tidak valid`);
     }

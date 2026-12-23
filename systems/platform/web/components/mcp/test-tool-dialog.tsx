@@ -17,6 +17,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import type { McpCallResult } from "@/lib/mcp/types";
 import { recordOf } from "@/lib/validation";
+import { t } from "@/lib/i18n";
 
 export type TestToolInput = {
   connectionId: string;
@@ -113,20 +114,22 @@ export function TestToolDialog({
           />
         }
       >
-        Uji {tool.name}
+        {t("ui.uji.11eaf13d")}
+        {tool.name}
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Uji tool {tool.name}</DialogTitle>
-          <DialogDescription>
-            Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim.
-          </DialogDescription>
+          <DialogTitle>
+            {t("ui.uji-tool.97459ba3")}
+            {tool.name}
+          </DialogTitle>
+          <DialogDescription>{t("ui.jalankan-tool-dengan-json-yang-a.7f46c5fb")}</DialogDescription>
         </DialogHeader>
         <Badge variant={active ? "secondary" : "outline"}>
           {active ? "Diizinkan" : "Nonaktif"}
         </Badge>
         <Field data-invalid={Boolean(error) || undefined}>
-          <FieldLabel htmlFor={`tool-input-${tool.id}`}>Input JSON</FieldLabel>
+          <FieldLabel htmlFor={`tool-input-${tool.id}`}>{t("ui.input-json.cd877d83")}</FieldLabel>
           <Textarea
             id={`tool-input-${tool.id}`}
             rows={8}
@@ -140,10 +143,16 @@ export function TestToolDialog({
         </Field>
         {result ? (
           <div className="flex flex-col gap-3" aria-live="polite">
-            <strong>Status: {visibleStatus}</strong>
-            <span>Latensi: {Number(result.latencyMs.toFixed(2))} ms</span>
+            <strong>
+              {t("ui.status.f8c824ee")}
+              {visibleStatus}
+            </strong>
+            <span>
+              {t("ui.latensi.7c4ae657")}
+              {Number(result.latencyMs.toFixed(2))} ms
+            </span>
             <section>
-              <h3>Input tersanitasi</h3>
+              <h3>{t("ui.input-tersanitasi.73711744")}</h3>
               <pre
                 aria-label="Input tersanitasi"
                 className="overflow-x-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -154,7 +163,7 @@ export function TestToolDialog({
             </section>
             {result.call.result !== undefined ? (
               <section>
-                <h3>Output tersanitasi</h3>
+                <h3>{t("ui.output-tersanitasi.bfcaeb68")}</h3>
                 <pre
                   aria-label="Output tersanitasi"
                   className="overflow-x-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

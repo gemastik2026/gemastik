@@ -380,10 +380,11 @@ export class KnowledgeService {
   }
 
   async upload(scope: KnowledgeScope, input: KnowledgeUploadInput) {
-    const hasFiles = input.files.length > 0;
+    const files = Array.isArray(input.files) ? input.files : [];
+    const hasFiles = files.length > 0;
     const hasText = typeof input.text === "string" && input.text.trim().length > 0;
     if (hasFiles && hasText) throw new AppError(400, "KNOWLEDGE_UPLOAD_AMBIGUOUS");
-    if (hasFiles) return this.uploadFiles(scope, input);
+    if (hasFiles) return this.uploadFiles(scope, { ...input, files });
     if (hasText) return this.uploadText(scope, input);
     throw new AppError(400, "KNOWLEDGE_UPLOAD_EMPTY");
   }
@@ -401,10 +402,11 @@ export class KnowledgeService {
   }
 
   private async uploadFiles(scope: KnowledgeScope, input: KnowledgeUploadInput) {
-    if (input.files.length > MAX_KNOWLEDGE_FILES) {
+    const files = Array.isArray(input.files) ? input.files : [];
+    if (files.length > MAX_KNOWLEDGE_FILES) {
       throw new AppError(400, "KNOWLEDGE_BATCH_FILE_COUNT_INVALID");
     }
-    const selectedBytes = input.files.reduce((sum, file) => sum + file.size, 0);
+    const selectedBytes = files.reduce((sum, file) => sum + file.size, 0);
     if (selectedBytes > MAX_KNOWLEDGE_BATCH_BYTES) {
       throw new AppError(400, "KNOWLEDGE_BATCH_BYTES_INVALID");
     }
@@ -415,7 +417,7 @@ export class KnowledgeService {
       error?: string | undefined;
     }> = [];
     const valid: Array<Extract<FileValidation, { ok: true }>> = [];
-    for (const file of input.files) {
+    for (const file of files) {
       const inspection = validateKnowledgeFile(file);
       if (inspection.ok) valid.push(inspection);
       else results.push({ name: inspection.name, error: inspection.error });
@@ -457,7 +459,7 @@ export class KnowledgeService {
           }
         : { institutionId: null, institutionSlug: null, portal: scope.portal };
 
-    if (input.files.length === 1 && uploaded.length === 1) {
+    if (files.length === 1 && uploaded.length === 1) {
       const item = uploaded[0];
       if (!item) throw new Error("Missing item");
       try {

@@ -2,18 +2,20 @@ import { scopeBasePath, type ResourceOwnerScope, type ResourceScope } from "./sc
 
 export type ResourcePortalDomain = "skills" | "mcp" | "knowledge" | "scraping";
 
-const domainPaths: Record<ResourcePortalDomain, (institutionSlug: string | null) => string> = {
-  skills: (institutionSlug) =>
-    institutionSlug ? `/workspace/${institutionSlug}/skills` : "/platform/skills",
-  mcp: (institutionSlug) =>
-    institutionSlug ? `/workspace/${institutionSlug}/mcp` : "/platform/mcp",
-  knowledge: (institutionSlug) =>
-    institutionSlug ? `/workspace/${institutionSlug}/knowledge` : "/platform/knowledge",
-  scraping: (institutionSlug) =>
-    institutionSlug
-      ? `/workspace/${institutionSlug}/knowledge/web-scraping`
-      : "/platform/knowledge/web-scraping",
-};
+function domainBasePath(domain: ResourcePortalDomain, institutionSlug: string | null): string {
+  switch (domain) {
+    case "skills":
+      return institutionSlug ? `/workspace/${institutionSlug}/skills` : "/platform/skills";
+    case "mcp":
+      return institutionSlug ? `/workspace/${institutionSlug}/mcp` : "/platform/mcp";
+    case "knowledge":
+      return institutionSlug ? `/workspace/${institutionSlug}/knowledge` : "/platform/knowledge";
+    case "scraping":
+      return institutionSlug
+        ? `/workspace/${institutionSlug}/knowledge/web-scraping`
+        : "/platform/knowledge/web-scraping";
+  }
+}
 
 export function resourceCacheTags(input: {
   domain: ResourcePortalDomain;
@@ -50,7 +52,7 @@ export function resourcePortalBasePath(
   domain: ResourcePortalDomain,
   institutionSlug: string | null,
 ): string {
-  return domainPaths[domain](institutionSlug);
+  return domainBasePath(domain, institutionSlug);
 }
 
 export function resourceDetailPath(

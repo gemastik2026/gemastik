@@ -79,7 +79,8 @@ function fixtureServer(label, key) {
         "gov.gemastik/operationRole": "read",
       },
     },
-    async ({ query }) => {
+    async (args) => {
+      const parsedArgs = z.object({ query: z.string().max(80).optional() }).parse(args);
       counters[key] += 1;
       return {
         content: [
@@ -88,7 +89,7 @@ function fixtureServer(label, key) {
             text: JSON.stringify({
               server: label,
               status: "contoh",
-              query: query ?? null,
+              query: parsedArgs.query ?? null,
             }),
           },
         ],

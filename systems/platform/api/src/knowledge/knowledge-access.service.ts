@@ -47,7 +47,7 @@ export class KnowledgeAccessService {
               coalesce(
                 array_agg(distinct source.title order by source.title)
                   filter (where source.id is not null),
-                '{}'::text[]
+                array[]::text[]
               ) as titles
          from public.knowledge_authorized_spaces($1::uuid) space
          left join public.institutions i on i.id = space.institution_id

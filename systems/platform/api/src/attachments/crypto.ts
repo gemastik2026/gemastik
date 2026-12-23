@@ -40,7 +40,9 @@ export function decryptAttachmentObject(
   key: Uint8Array,
   aad: AttachmentAad,
 ): Uint8Array {
-  const decipher = createDecipheriv(ALGORITHM, key, Buffer.from(encrypted.iv));
+  const decipher = createDecipheriv(ALGORITHM, key, Buffer.from(encrypted.iv), {
+    authTagLength: 16,
+  });
   decipher.setAAD(buildAad(aad));
   decipher.setAuthTag(Buffer.from(encrypted.authenticationTag));
   try {

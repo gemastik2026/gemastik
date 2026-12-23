@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { t } from "@/lib/i18n";
 
 type InstitutionAdminFormProps = {
   institutionId: string;
@@ -79,13 +80,11 @@ export function InstitutionAdminForm({
         if (nextOpen) setError(null);
       }}
     >
-      <DialogTrigger render={<Button />}>Tambah admin instansi</DialogTrigger>
+      <DialogTrigger render={<Button />}>{t("ui.tambah-admin-instansi.4bc75576")}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Tambah admin instansi</DialogTitle>
-          <DialogDescription>
-            Buat akun baru agar pemiliknya dapat langsung masuk ke workspace instansi.
-          </DialogDescription>
+          <DialogTitle>{t("ui.tambah-admin-instansi.4bc75576")}</DialogTitle>
+          <DialogDescription>{t("ui.buat-akun-baru-agar-pemiliknya-d.9ab62557")}</DialogDescription>
         </DialogHeader>
         <form
           noValidate
@@ -96,7 +95,9 @@ export function InstitutionAdminForm({
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="institution-admin-target">Instansi</FieldLabel>
+              <FieldLabel htmlFor="institution-admin-target">
+                {t("ui.instansi.5bc3fcaa")}
+              </FieldLabel>
               <p
                 className="rounded-lg border bg-muted/50 px-2.5 py-1.5 font-medium"
                 id="institution-admin-target"
@@ -104,11 +105,11 @@ export function InstitutionAdminForm({
                 {institutionName}
               </p>
               <FieldDescription>
-                Akun akan memperoleh akses admin hanya untuk instansi ini.
+                {t("ui.akun-akan-memperoleh-akses-admin.d9f0112d")}
               </FieldDescription>
             </Field>
             <Field data-invalid={Boolean(error)}>
-              <FieldLabel htmlFor="institution-admin-name">Nama</FieldLabel>
+              <FieldLabel htmlFor="institution-admin-name">{t("ui.nama.79d12c10")}</FieldLabel>
               <Input
                 aria-invalid={Boolean(error)}
                 autoComplete="name"
@@ -119,7 +120,7 @@ export function InstitutionAdminForm({
               />
             </Field>
             <Field data-invalid={Boolean(error)}>
-              <FieldLabel htmlFor="institution-admin-email">Email</FieldLabel>
+              <FieldLabel htmlFor="institution-admin-email">{t("ui.email.84add5b2")}</FieldLabel>
               <Input
                 aria-invalid={Boolean(error)}
                 autoComplete="email"
@@ -131,7 +132,9 @@ export function InstitutionAdminForm({
               />
             </Field>
             <Field data-invalid={Boolean(error)}>
-              <FieldLabel htmlFor="institution-admin-password">Kata sandi</FieldLabel>
+              <FieldLabel htmlFor="institution-admin-password">
+                {t("ui.kata-sandi.cd868133")}
+              </FieldLabel>
               <Input
                 aria-describedby="institution-admin-password-help"
                 aria-invalid={Boolean(error)}
@@ -149,7 +152,9 @@ export function InstitutionAdminForm({
             </Field>
             {error ? <FieldError>{error}</FieldError> : null}
             <DialogFooter>
-              <DialogClose render={<Button type="button" variant="outline" />}>Batal</DialogClose>
+              <DialogClose render={<Button type="button" variant="outline" />}>
+                {t("ui.batal.1433539c")}
+              </DialogClose>
               <Button disabled={isPending} type="submit">
                 {isPending ? "Menyimpan..." : "Tambah admin"}
               </Button>

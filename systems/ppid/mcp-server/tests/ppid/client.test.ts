@@ -160,7 +160,7 @@ describe("PpidClient", () => {
       );
 
       await client.create(
-        { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000096" },
+        { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000002" },
         signal,
       );
       expect(capturedUrl).toContain("/integration/v1/information-requests");
@@ -181,7 +181,7 @@ describe("PpidClient", () => {
       await client.createObjection(
         {
           ...validObjection,
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
         signal,
       );
@@ -235,7 +235,7 @@ describe("PpidClient", () => {
         }),
       );
 
-      await client.reconcile({ idempotency_key: "00000000-0000-4000-8000-000000000096" }, signal);
+      await client.reconcile({ idempotency_key: "00000000-0000-4000-8000-000000000002" }, signal);
       expect(capturedUrl).toContain("/integration/v1/information-requests/reconcile");
     });
   });
@@ -254,7 +254,7 @@ describe("PpidClient", () => {
       vi.stubGlobal("fetch", mockFetch(429, { error: "too many requests" }));
       await expect(
         client.create(
-          { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000096" },
+          { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000002" },
           signal,
         ),
       ).rejects.toMatchObject({
@@ -283,7 +283,7 @@ describe("PpidClient", () => {
       vi.stubGlobal("fetch", mockFetch(409, { error: "conflict" }));
       await expect(
         client.create(
-          { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000096" },
+          { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000002" },
           signal,
         ),
       ).rejects.toMatchObject({
@@ -338,7 +338,7 @@ describe("PpidClient", () => {
           tujuan_penggunaan: "Test purpose",
           cara_memperoleh: "salinan",
           cara_mendapatkan_salinan: "email",
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
           ktp: {
             data: pdfContent.toString("base64"),
             sha256,
@@ -374,7 +374,7 @@ describe("PpidClient", () => {
             tujuan_penggunaan: "Test purpose",
             cara_memperoleh: "salinan",
             cara_mendapatkan_salinan: "email",
-            idempotency_key: "00000000-0000-4000-8000-000000000096",
+            idempotency_key: "00000000-0000-4000-8000-000000000002",
             ktp: {
               data: pdfContent.toString("base64"),
               sha256: wrongSha256,
@@ -412,7 +412,7 @@ describe("PpidClient", () => {
       await client.createObjectionWithDocuments(
         {
           ...validObjection,
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
           ktp: { ...attachment, filename: "ktp.pdf" },
           dokumen_pendukung: { ...attachment, filename: "pendukung.pdf" },
         },
@@ -437,7 +437,7 @@ describe("PpidClient", () => {
     it("create returns creation output", async () => {
       vi.stubGlobal("fetch", mockFetch(200, { status: "submitted", ticket_number: "PPID-ABC123" }));
       const result = await client.create(
-        { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000096" },
+        { ...validDraft, idempotency_key: "00000000-0000-4000-8000-000000000002" },
         signal,
       );
       expect(result.status).toBe("submitted");
@@ -455,7 +455,7 @@ describe("PpidClient", () => {
       const result = await client.createObjection(
         {
           ...validObjection,
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
         signal,
       );
@@ -486,7 +486,7 @@ describe("PpidClient", () => {
       vi.stubGlobal("fetch", mockFetch(200, informationStatus));
       const result = await client.reconcile(
         {
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
         signal,
       );
@@ -517,7 +517,7 @@ describe("PpidClient", () => {
         client.create(
           {
             ...validDraft,
-            idempotency_key: "00000000-0000-4000-8000-000000000096",
+            idempotency_key: "00000000-0000-4000-8000-000000000002",
           },
           signal,
         ),
@@ -534,7 +534,7 @@ describe("PpidClient", () => {
       );
       const result = await client.reconcile(
         {
-          idempotency_key: "00000000-0000-4000-8000-000000000096",
+          idempotency_key: "00000000-0000-4000-8000-000000000002",
         },
         signal,
       );
@@ -549,7 +549,7 @@ describe("PpidClient", () => {
       await expect(
         client.reconcile(
           {
-            idempotency_key: "00000000-0000-4000-8000-000000000096",
+            idempotency_key: "00000000-0000-4000-8000-000000000002",
           },
           signal,
         ),

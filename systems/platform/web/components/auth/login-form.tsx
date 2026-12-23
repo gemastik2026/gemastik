@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { login } from "@/lib/auth/actions";
+import { t } from "@/lib/i18n";
 
 export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
@@ -40,12 +41,12 @@ export function LoginForm() {
       <FieldGroup>
         {error ? (
           <Alert variant="destructive">
-            <AlertTitle>Login gagal</AlertTitle>
+            <AlertTitle>{t("ui.login-gagal.5efd2a09")}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
         <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <FieldLabel htmlFor="email">{t("ui.email.84add5b2")}</FieldLabel>
           <Input
             aria-invalid={Boolean(error)}
             autoComplete="email"
@@ -55,7 +56,7 @@ export function LoginForm() {
           />
         </Field>
         <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <FieldLabel htmlFor="password">{t("ui.password.8be3c943")}</FieldLabel>
           <Input
             aria-invalid={Boolean(error)}
             autoComplete="current-password"
@@ -65,7 +66,7 @@ export function LoginForm() {
           />
         </Field>
         <Button disabled={isPending} type="submit">
-          Masuk
+          {t("ui.masuk.f2dd3073")}
         </Button>
       </FieldGroup>
     </form>

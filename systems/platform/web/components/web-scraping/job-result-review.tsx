@@ -19,6 +19,7 @@ import type {
 import { throwSafeApiError, toSafeClientError, type SafeApiError } from "./playground-response";
 import { scrapeJobDetailViewSchema } from "@/lib/web-scraping/job-schemas";
 import { z } from "zod";
+import { t } from "@/lib/i18n";
 
 const REVIEW_LIMIT = 100;
 
@@ -62,11 +63,11 @@ function CopyButton({ text }: { text: string }) {
           void copyText(text).then(setCopied);
         }}
       >
-        Copy
+        {t("ui.copy.af74f7c5")}
       </Button>
       {copied ? (
         <span role="status" className="text-xs text-muted-foreground">
-          Copied
+          {t("ui.copied.8e3df45a")}
         </span>
       ) : null}
     </div>
@@ -139,14 +140,14 @@ function ResultPreview({
   if (failed && override === null) {
     return (
       <p role="alert" className="text-sm text-destructive">
-        Pratinjau tidak dapat dimuat.
+        {t("ui.pratinjau-tidak-dapat-dimuat.d34159e5")}
       </p>
     );
   }
   if (visible === null) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Memuat pratinjau…
+        {t("ui.memuat-pratinjau.730d77fd")}
       </p>
     );
   }
@@ -437,9 +438,9 @@ export function JobResultReview({
         <CardContent>
           <Empty>
             <EmptyHeader>
-              <EmptyTitle>Belum ada hasil</EmptyTitle>
+              <EmptyTitle>{t("ui.belum-ada-hasil.b900c246")}</EmptyTitle>
               <EmptyDescription>
-                Tidak ada hasil yang tersedia untuk pekerjaan ini.
+                {t("ui.tidak-ada-hasil-yang-tersedia-un.837c8836")}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -460,10 +461,8 @@ export function JobResultReview({
       {contentResults.length > 0 ? (
         <Card id="job-result-review">
           <CardHeader>
-            <CardTitle>Review results</CardTitle>
-            <CardDescription>
-              Pilih hasil untuk menyetujui atau menolak pengindeksannya.
-            </CardDescription>
+            <CardTitle>{t("ui.review-results.0a1f1c16")}</CardTitle>
+            <CardDescription>{t("ui.pilih-hasil-untuk-menyetujui-ata.822513ee")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <ul className="flex flex-col gap-2">
@@ -518,7 +517,7 @@ export function JobResultReview({
                         selectPreview(result.id);
                       }}
                     >
-                      Preview
+                      {t("ui.preview.f1fbb2b4")}
                     </Button>
                   </li>
                 );
@@ -549,9 +548,13 @@ export function JobResultReview({
                 <p className="truncate text-sm text-muted-foreground">{preview.canonicalUrl}</p>
                 <p className="text-sm">{preview.description}</p>
                 <p className="text-sm">
-                  Media type: <span>{preview.mediaType}</span>
+                  {t("ui.media-type.7fe21a63")}
+                  <span>{preview.mediaType}</span>
                 </p>
-                <p className="text-sm">Size: {preview.byteSize ?? 0} bytes</p>
+                <p className="text-sm">
+                  {t("ui.size.3b9cf7a6")}
+                  {preview.byteSize ?? 0} bytes
+                </p>
                 {editingId === preview.id ? (
                   <div className="flex flex-col gap-2">
                     <Textarea
@@ -575,7 +578,7 @@ export function JobResultReview({
                         onClick={() => void saveDraft()}
                         disabled={savingDraft || draftText.trim().length === 0}
                       >
-                        Simpan draf
+                        {t("ui.simpan-draf.5f474a35")}
                       </Button>
                       <Button
                         type="button"
@@ -584,7 +587,7 @@ export function JobResultReview({
                         onClick={cancelEditing}
                         disabled={savingDraft}
                       >
-                        Batal
+                        {t("ui.batal.1433539c")}
                       </Button>
                     </div>
                   </div>
@@ -611,7 +614,7 @@ export function JobResultReview({
                           onClick={startEditing}
                           disabled={visiblePreviewContent === null}
                         >
-                          Edit Markdown
+                          {t("ui.edit-markdown.2cda3d2a")}
                         </Button>
                       </div>
                     ) : null}
@@ -625,7 +628,7 @@ export function JobResultReview({
                 onClick={() => void submitDecision("approve")}
                 disabled={submitting || selectedIds.length === 0 || editingId !== null}
               >
-                Approve
+                {t("ui.approve.7b2c7f14")}
               </Button>
               <Button
                 type="button"
@@ -633,7 +636,7 @@ export function JobResultReview({
                 onClick={() => void submitDecision("reject")}
                 disabled={submitting || selectedIds.length === 0}
               >
-                Reject
+                {t("ui.reject.2b03b592")}
               </Button>
             </div>
           </CardContent>
@@ -643,10 +646,8 @@ export function JobResultReview({
       {discoveries.length > 0 ? (
         <Card aria-label="Map discoveries">
           <CardHeader>
-            <CardTitle>Map discoveries</CardTitle>
-            <CardDescription>
-              Salin atau unduh penemuan, lalu pilih untuk membuat pekerjaan Scrape.
-            </CardDescription>
+            <CardTitle>{t("ui.map-discoveries.4290caec")}</CardTitle>
+            <CardDescription>{t("ui.salin-atau-unduh-penemuan-lalu-p.54e97cbd")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -657,17 +658,17 @@ export function JobResultReview({
                   void copyText(exportDiscoveries.map((result) => result.canonicalUrl).join("\n"));
                 }}
               >
-                Copy All
+                {t("ui.copy-all.24e66b06")}
               </Button>
               <Button type="button" variant="outline" onClick={downloadJson}>
-                Download JSON
+                {t("ui.download-json.d296a30a")}
               </Button>
               <Button
                 type="button"
                 onClick={() => void submitSelection()}
                 disabled={submitting || discoverySelected.length === 0}
               >
-                Scrape selected
+                {t("ui.scrape-selected.884ba6ac")}
               </Button>
             </div>
             <ul className="flex flex-col gap-2">
@@ -700,7 +701,7 @@ export function JobResultReview({
                       rel="noopener noreferrer"
                       className="mt-0.5 shrink-0 text-sm text-primary underline underline-offset-4"
                     >
-                      Open
+                      {t("ui.open.cf9b7706")}
                     </a>
                   </li>
                 );
@@ -726,7 +727,7 @@ export function JobResultReview({
             ) : null}
             {createdJobs.length > 0 ? (
               <div aria-label="Created jobs" className="flex flex-col gap-1">
-                <p className="text-sm font-medium">Pekerjaan yang dibuat</p>
+                <p className="text-sm font-medium">{t("ui.pekerjaan-yang-dibuat.e27704bf")}</p>
                 {createdJobs.map((job) => (
                   <Link
                     key={job.id}

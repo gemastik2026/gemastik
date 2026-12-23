@@ -65,6 +65,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import StatusBadge from "@/components/StatusBadge";
+import { t } from "@/lib/i18n";
 
 const emptyStats: DashboardStats = {
   total: 0,
@@ -262,7 +263,7 @@ function DashboardMetricGrid({ loading, stats }: { loading: boolean; stats: Dash
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={loading}>
       {loading ? (
         <span className="sr-only" role="status" aria-live="polite">
-          Memuat statistik dashboard
+          {t("ui.memuat-statistik-dashboard.59e9c991")}
         </span>
       ) : null}
       {metricCards.map(({ key, title, description, icon: Icon, iconClassName }) => (
@@ -305,7 +306,7 @@ function DashboardMetricGrid({ loading, stats }: { loading: boolean; stats: Dash
 function DashboardChartSkeleton() {
   return (
     <div className="flex h-72 flex-col gap-3 pt-2" role="status" aria-live="polite">
-      <span className="sr-only">Memuat grafik aktivitas</span>
+      <span className="sr-only">{t("ui.memuat-grafik-aktivitas.18b1381b")}</span>
       <div className="grid flex-1 grid-cols-6 items-end gap-3">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-28 w-full" />
@@ -326,12 +327,12 @@ function ActivityAccessibleTable({ activity }: { activity: DashboardActivityPoin
   return (
     <div className="sr-only">
       <table>
-        <caption>Data aktivitas permohonan dan keberatan 30 hari terakhir</caption>
+        <caption>{t("ui.data-aktivitas-permohonan-dan-ke.4c66f867")}</caption>
         <thead>
           <tr>
-            <th scope="col">Tanggal</th>
-            <th scope="col">Permohonan</th>
-            <th scope="col">Keberatan</th>
+            <th scope="col">{t("ui.tanggal.807151f2")}</th>
+            <th scope="col">{t("ui.permohonan.2adeb904")}</th>
+            <th scope="col">{t("ui.keberatan.f5d6602b")}</th>
           </tr>
         </thead>
         <tbody>
@@ -358,7 +359,7 @@ function DashboardRecentRequests({
   if (loading) {
     return (
       <div className="flex flex-col gap-3 p-6" role="status" aria-live="polite">
-        <span className="sr-only">Memuat permohonan terbaru</span>
+        <span className="sr-only">{t("ui.memuat-permohonan-terbaru.d145a416")}</span>
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-12 w-full" />
@@ -373,10 +374,8 @@ function DashboardRecentRequests({
           <EmptyMedia variant="icon">
             <FileText />
           </EmptyMedia>
-          <EmptyTitle>Belum ada permohonan.</EmptyTitle>
-          <EmptyDescription>
-            Permohonan terbaru akan muncul di sini setelah ada data masuk ke sistem.
-          </EmptyDescription>
+          <EmptyTitle>{t("ui.belum-ada-permohonan.8b0d52e1")}</EmptyTitle>
+          <EmptyDescription>{t("ui.permohonan-terbaru-akan-muncul-d.e3d696b0")}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent />
       </Empty>
@@ -388,11 +387,11 @@ function DashboardRecentRequests({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Nomor Tiket</TableHead>
-            <TableHead>Nama Pemohon</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Tanggal Masuk</TableHead>
-            <TableHead className="text-right">Aksi</TableHead>
+            <TableHead>{t("ui.nomor-tiket.e90840c1")}</TableHead>
+            <TableHead>{t("ui.nama-pemohon.b8a33052")}</TableHead>
+            <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+            <TableHead>{t("ui.tanggal-masuk.9e528278")}</TableHead>
+            <TableHead className="text-right">{t("ui.aksi.60ad46d8")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -450,7 +449,7 @@ function ServicePerformanceCard({
       <dl className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-            Rata-rata respons pertama
+            {t("ui.rata-rata-respons-pertama.6163d1e3")}
           </dt>
           <dd className="mt-1 text-lg font-semibold text-foreground">
             {metricText(performance.first_response)}
@@ -458,7 +457,7 @@ function ServicePerformanceCard({
         </div>
         <div>
           <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-            Rata-rata penyelesaian
+            {t("ui.rata-rata-penyelesaian.0bfb3738")}
           </dt>
           <dd className="mt-1 text-lg font-semibold text-foreground">
             {metricText(performance.resolution)}
@@ -489,10 +488,8 @@ function PerformanceSection({
       <CardHeader className="gap-4 border-b">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 flex-col gap-2">
-            <CardTitle>Kinerja Pelayanan</CardTitle>
-            <CardDescription>
-              Berdasarkan tanggal respons pertama atau penyelesaian.
-            </CardDescription>
+            <CardTitle>{t("ui.kinerja-pelayanan.17307412")}</CardTitle>
+            <CardDescription>{t("ui.berdasarkan-tanggal-respons-pert.87ab8188")}</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Periode kinerja">
             {([7, 30, 90] as const).map((option) => (
@@ -516,7 +513,7 @@ function PerformanceSection({
         {error ? (
           <Alert variant="destructive">
             <AlertCircle />
-            <AlertTitle>Statistik kinerja gagal dimuat</AlertTitle>
+            <AlertTitle>{t("ui.statistik-kinerja-gagal-dimuat.ac3ab921")}</AlertTitle>
             <AlertDescription>
               <p>{error}</p>
               <div className="mt-3">
@@ -529,7 +526,7 @@ function PerformanceSection({
           </Alert>
         ) : isLoading || !data ? (
           <div className="grid gap-4 lg:grid-cols-2" role="status" aria-live="polite">
-            <span className="sr-only">Memuat statistik kinerja</span>
+            <span className="sr-only">{t("ui.memuat-statistik-kinerja.6b6873ea")}</span>
             <Skeleton className="h-36 w-full" />
             <Skeleton className="h-36 w-full" />
           </div>
@@ -690,7 +687,7 @@ export default function AdminDashboardPage() {
       {error ? (
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>Dashboard gagal dimuat.</AlertTitle>
+          <AlertTitle>{t("ui.dashboard-gagal-dimuat.fb095885")}</AlertTitle>
           <AlertDescription>
             <p>{error}</p>
             <div className="mt-3">
@@ -725,10 +722,8 @@ export default function AdminDashboardPage() {
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Card className="shadow-none">
           <CardHeader>
-            <CardTitle>Aktivitas 30 Hari Terakhir</CardTitle>
-            <CardDescription>
-              Tren jumlah permohonan dan keberatan yang masuk setiap hari.
-            </CardDescription>
+            <CardTitle>{t("ui.aktivitas-30-hari-terakhir.62ea33a2")}</CardTitle>
+            <CardDescription>{t("ui.tren-jumlah-permohonan-dan-keber.1a9fdc6c")}</CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -793,13 +788,13 @@ export default function AdminDashboardPage() {
 
         <Card className="shadow-none">
           <CardHeader>
-            <CardTitle>Distribusi Status Permohonan</CardTitle>
-            <CardDescription>Komposisi status permohonan saat ini.</CardDescription>
+            <CardTitle>{t("ui.distribusi-status-permohonan.6c84fbab")}</CardTitle>
+            <CardDescription>{t("ui.komposisi-status-permohonan-saat.551c74c8")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
             {loading ? (
               <div role="status" aria-live="polite">
-                <span className="sr-only">Memuat distribusi status</span>
+                <span className="sr-only">{t("ui.memuat-distribusi-status.62e24e19")}</span>
                 <Skeleton className="h-52 w-full" />
                 <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
                   <Skeleton className="h-12 w-full" />
@@ -848,13 +843,13 @@ export default function AdminDashboardPage() {
       <Card className="shadow-none">
         <CardHeader className="gap-4 border-b sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-col gap-2">
-            <CardTitle>Permohonan Terbaru</CardTitle>
-            <CardDescription>Lima permohonan terakhir yang masuk ke dalam sistem.</CardDescription>
+            <CardTitle>{t("ui.permohonan-terbaru.9fe112c3")}</CardTitle>
+            <CardDescription>{t("ui.lima-permohonan-terakhir-yang-ma.e347c71b")}</CardDescription>
           </div>
 
           <Button asChild variant="outline" size="sm">
             <Link to="/admin/permohonan/antrian">
-              Lihat semua antrian
+              {t("ui.lihat-semua-antrian.4cd92b35")}
               <ArrowRight data-icon="inline-end" />
             </Link>
           </Button>

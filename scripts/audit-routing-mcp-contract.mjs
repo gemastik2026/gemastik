@@ -186,7 +186,7 @@ const stored = await db.query(`
 const storedSummary = stored.rows;
 writeFileSync(
   output,
-  `${JSON.stringify(
+  JSON.stringify(
     {
       auditedAt: new Date().toISOString(),
       model: env.OLLAMA_MODEL,
@@ -197,7 +197,7 @@ writeFileSync(
     },
     null,
     2,
-  )}\n`,
+  ) + "\n",
 );
 console.log(`AUDIT -> ${output}`);
 await db.end();

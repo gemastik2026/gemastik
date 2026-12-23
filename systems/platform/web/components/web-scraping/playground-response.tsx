@@ -17,6 +17,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { FieldError } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { t } from "@/lib/i18n";
 
 export type SafeApiError = {
   status: number;
@@ -168,11 +169,11 @@ function CopyButton({ text }: { text: string }) {
           void copyText(text).then(setCopied);
         }}
       >
-        Copy
+        {t("ui.copy.af74f7c5")}
       </Button>
       {copied ? (
         <span role="status" className="text-sm text-muted-foreground">
-          Copied
+          {t("ui.copied.8e3df45a")}
         </span>
       ) : null}
     </div>
@@ -244,11 +245,11 @@ function useJsonDetail(href: string | null) {
 
 function ArtifactText({ href }: { href: string }) {
   const { content, failed } = useArtifactText(href);
-  if (failed) return <p role="alert">Could not load this result data.</p>;
+  if (failed) return <p role="alert">{t("ui.could-not-load-this-result-data.b7013f6c")}</p>;
   if (content === null)
     return (
       <p role="status" aria-label="Loading result">
-        Loading…
+        {t("ui.loading.33ce4174")}
       </p>
     );
   return (
@@ -259,16 +260,17 @@ function ArtifactText({ href }: { href: string }) {
 }
 
 function JsonPlaceholder({ failed }: { failed: boolean }) {
-  if (failed) return <p role="alert">Could not load this result data.</p>;
+  if (failed) return <p role="alert">{t("ui.could-not-load-this-result-data.b7013f6c")}</p>;
   return (
     <p role="status" aria-label="Loading result">
-      Loading…
+      {t("ui.loading.33ce4174")}
     </p>
   );
 }
 
 function LinksList({ links }: { links: string[] }) {
-  if (links.length === 0) return <p className="text-sm text-muted-foreground">No links found.</p>;
+  if (links.length === 0)
+    return <p className="text-sm text-muted-foreground">{t("ui.no-links-found.0f246b8e")}</p>;
   return (
     <ul className="flex flex-col gap-2">
       {links.map((url) => (
@@ -288,7 +290,8 @@ function LinksList({ links }: { links: string[] }) {
 }
 
 function ImagesList({ images }: { images: string[] }) {
-  if (images.length === 0) return <p className="text-sm text-muted-foreground">No images found.</p>;
+  if (images.length === 0)
+    return <p className="text-sm text-muted-foreground">{t("ui.no-images-found.20724e30")}</p>;
   return (
     <ul className="flex flex-col gap-2">
       {images.map((url) => (
@@ -301,7 +304,7 @@ function ImagesList({ images }: { images: string[] }) {
             rel="noopener noreferrer"
             className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground"
           >
-            Open
+            {t("ui.open.cf9b7706")}
           </a>
         </li>
       ))}
@@ -312,7 +315,7 @@ function ImagesList({ images }: { images: string[] }) {
 function MetadataList({ metadata }: { metadata: ScrapeResultDetail["metadata"] }) {
   const entries = Object.entries(metadata);
   if (entries.length === 0)
-    return <p className="text-sm text-muted-foreground">No metadata found.</p>;
+    return <p className="text-sm text-muted-foreground">{t("ui.no-metadata-found.d41e6e65")}</p>;
   return (
     <dl className="flex flex-col gap-1.5">
       {entries.map(([key, value]) => (
@@ -471,7 +474,9 @@ function JobView({
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{job.operation}</Badge>
         <Badge>{job.state}</Badge>
-        {job.state === "completed" ? <Badge variant="outline">Purged</Badge> : null}
+        {job.state === "completed" ? (
+          <Badge variant="outline">{t("ui.purged.2fc37410")}</Badge>
+        ) : null}
       </div>
       <p className="min-w-0 truncate text-sm text-muted-foreground">{job.sourceUrl}</p>
       <CountsGrid job={job} />
@@ -525,8 +530,8 @@ function ResponseCard({ children }: { children: React.ReactNode }) {
   return (
     <Card className="min-w-0">
       <CardHeader>
-        <CardTitle>Response</CardTitle>
-        <CardDescription>Live output from the Scrape, Crawl, or Map job.</CardDescription>
+        <CardTitle>{t("ui.response.6e617e4f")}</CardTitle>
+        <CardDescription>{t("ui.live-output-from-the-scrape-craw.873e2930")}</CardDescription>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -549,8 +554,8 @@ export function PlaygroundResponse({
       <ResponseCard>
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>No job yet</EmptyTitle>
-            <EmptyDescription>Submit a request to see progress and results here.</EmptyDescription>
+            <EmptyTitle>{t("ui.no-job-yet.4bfaf119")}</EmptyTitle>
+            <EmptyDescription>{t("ui.submit-a-request-to-see-progress.1e8f5930")}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       </ResponseCard>
@@ -561,7 +566,7 @@ export function PlaygroundResponse({
       <ResponseCard>
         <div className="flex items-center gap-2 text-sm">
           <Spinner role="status" aria-label="Creating job" />
-          <span>Creating job…</span>
+          <span>{t("ui.creating-job.938be09c")}</span>
         </div>
       </ResponseCard>
     );

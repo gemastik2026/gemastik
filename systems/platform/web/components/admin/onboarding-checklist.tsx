@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { t } from "@/lib/i18n";
 
 export type OnboardingItem = { label: string; complete: boolean; href: string };
 
@@ -15,8 +16,8 @@ export function OnboardingChecklist({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Kesiapan workspace</CardTitle>
-        <CardDescription>Lengkapi seluruh bagian sebelum operasi dipublikasikan.</CardDescription>
+        <CardTitle>{t("ui.kesiapan-workspace.075c7b68")}</CardTitle>
+        <CardDescription>{t("ui.lengkapi-seluruh-bagian-sebelum-.04b2f8bc")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p role="status">

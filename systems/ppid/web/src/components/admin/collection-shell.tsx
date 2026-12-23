@@ -4,6 +4,7 @@ import { Empty, EmptyContent } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 type CollectionShellProps = {
   toolbar?: React.ReactNode | undefined;
@@ -23,7 +24,7 @@ function CollectionLoadingState() {
       aria-label="Memuat data"
       className="px-4 py-4 md:px-6 md:py-6"
     >
-      <span className="sr-only">Memuat data</span>
+      <span className="sr-only">{t("ui.memuat-data.e246f20a")}</span>
 
       <div data-loading-view="desktop" className="hidden flex-col gap-3 @min-[900px]:flex">
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_140px_140px_96px] gap-3">
@@ -74,7 +75,7 @@ export function CollectionShell({
     <CollectionLoadingState />
   ) : error ? (
     <Alert variant="destructive" className="m-4 md:m-6">
-      <AlertTitle>Data gagal dimuat</AlertTitle>
+      <AlertTitle>{t("ui.data-gagal-dimuat.d2bda1d5")}</AlertTitle>
       <AlertDescription>{error}</AlertDescription>
     </Alert>
   ) : empty ? (

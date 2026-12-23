@@ -92,8 +92,9 @@ async function openPanelTab(page, label) {
     try {
       await page.waitForFunction(
         (text) => {
+          const needle = String(text).toLowerCase();
           const element = [...document.querySelectorAll('[role="tab"]')].find((candidate) =>
-            new RegExp(text, "i").test(candidate.textContent ?? ""),
+            (candidate.textContent ?? "").toLowerCase().includes(needle),
           );
           return Boolean(element) && !element.disabled;
         },
@@ -366,7 +367,8 @@ try {
 
   writeFileSync(
     `${EVIDENCE}/matrix.json`,
-    `${JSON.stringify({ startedAt: new Date().toISOString(), rows: rows.length, checks }, null, 2)}\n`,
+    JSON.stringify({ startedAt: new Date().toISOString(), rows: rows.length, checks }, null, 2) +
+      "\n",
   );
   console.log(`MATRIX ${checks.filter((check) => check.ok).length}/${checks.length} rows captured`);
 } finally {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 const retired = [
   "platform-mcp-runtime",
@@ -62,13 +63,13 @@ export function verifyPpidMcpCutover(root) {
   const ppidComposePath = path.join(root, "systems", "ppid", "compose.yml");
   if (fs.existsSync(ppidComposePath)) {
     const content = fs.readFileSync(ppidComposePath, "utf8");
-    const mcpSection = content.match(
-      /^\s{2}ppid-mcp-server:\s*\n(?:.*(?:\n|$))*?(?=^\s{2}[a-z]|^volumes:|\s*$)/m,
-    );
+    const compose = parseYaml(content);
+    const mcpSection = compose?.services?.["ppid-mcp-server"];
     if (!mcpSection) failures.push("ppid-mcp-server section not found in ppid compose");
     else {
+      const serialized = JSON.stringify(mcpSection);
       for (const key of databaseKeyPrefixes) {
-        if (mcpSection[0].includes(key)) {
+        if (serialized.includes(key)) {
           failures.push("PPID MCP service receives database credential");
           break;
         }

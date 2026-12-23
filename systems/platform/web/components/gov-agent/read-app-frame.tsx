@@ -24,10 +24,10 @@ function toolError(text: string) {
 function withSandboxCsp(html: string): string {
   const policy =
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}" />`;
+  const meta = '<meta http-equiv="Content-Security-Policy" content="' + policy + '" />';
   return /<head[^>]*>/i.test(html)
-    ? html.replace(/<head[^>]*>/i, (head) => `${head}${meta}`)
-    : `${meta}${html}`;
+    ? html.replace(/<head[^>]*>/i, (head) => head + meta)
+    : meta + html;
 }
 
 export function ReadAppFrame({

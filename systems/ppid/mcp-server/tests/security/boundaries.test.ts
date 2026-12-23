@@ -190,7 +190,7 @@ describe("PPID MCP security boundary", () => {
             tujuan_penggunaan: "Test purpose",
             cara_memperoleh: "salinan",
             cara_mendapatkan_salinan: "email",
-            idempotency_key: "00000000-0000-4000-8000-000000000096",
+            idempotency_key: "00000000-0000-4000-8000-000000000002",
           },
           signal,
         ),

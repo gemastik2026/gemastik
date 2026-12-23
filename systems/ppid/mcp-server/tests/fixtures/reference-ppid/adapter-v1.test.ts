@@ -90,7 +90,7 @@ describe("PPID reference MCP adapter", () => {
         },
       });
 
-      const idempotencyKey = "00000000-0000-4000-8000-000000000094";
+      const idempotencyKey = "00000000-0000-4000-8000-000000000017";
       const first = structuredContent(
         await client.callTool({
           name: "create_test_application",
@@ -158,7 +158,7 @@ describe("PPID reference MCP adapter", () => {
             email: "",
             informationRequested: "",
             purpose: "",
-            idempotencyKey: "00000000-0000-4000-8000-000000000085",
+            idempotencyKey: "00000000-0000-4000-8000-000000000009",
           },
         }),
       );

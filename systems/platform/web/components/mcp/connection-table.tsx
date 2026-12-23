@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { McpConnectionListItem } from "@/lib/mcp/types";
+import { t } from "@/lib/i18n";
 
 const dateFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -28,21 +29,19 @@ export function ConnectionTable({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Koneksi terdaftar</CardTitle>
-        <CardDescription>
-          Status dan waktu pemeriksaan terakhir setiap endpoint MCP.
-        </CardDescription>
+        <CardTitle>{t("ui.koneksi-terdaftar.28532cc1")}</CardTitle>
+        <CardDescription>{t("ui.status-dan-waktu-pemeriksaan-ter.c5f4f1b2")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nama</TableHead>
-              <TableHead>Endpoint</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Terakhir diperiksa</TableHead>
+              <TableHead>{t("ui.nama.79d12c10")}</TableHead>
+              <TableHead>{t("ui.endpoint.92ec6350")}</TableHead>
+              <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+              <TableHead>{t("ui.terakhir-diperiksa.08fb0cba")}</TableHead>
               <TableHead>
-                <span className="sr-only">Aksi</span>
+                <span className="sr-only">{t("ui.aksi.60ad46d8")}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -64,7 +63,7 @@ export function ConnectionTable({
                     className={buttonVariants({ size: "sm", variant: "outline" })}
                     href={`${basePath}/${connection.id}`}
                   >
-                    Kelola
+                    {t("ui.kelola.59b6f1d1")}
                   </Link>
                 </TableCell>
               </TableRow>

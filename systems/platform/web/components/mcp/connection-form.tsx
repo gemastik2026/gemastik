@@ -21,6 +21,7 @@ import {
 } from "@/components/admin/platform-owner-select";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 import { isRecord } from "@/lib/validation";
+import { t } from "@/lib/i18n";
 
 export type ConnectionFormInput = {
   id?: string | undefined;
@@ -128,20 +129,16 @@ export function ConnectionForm({
       <FieldGroup>
         {institutionName ? (
           <div className="rounded-lg border border-border bg-muted/40 p-3">
-            <p className="text-xs text-muted-foreground">Instansi</p>
+            <p className="text-xs text-muted-foreground">{t("ui.instansi.5bc3fcaa")}</p>
             <p className="text-sm font-medium">{institutionName}</p>
-            <FieldDescription>
-              Pemilik koneksi dicatat otomatis dari keanggotaan aktif Anda pada instansi ini.
-            </FieldDescription>
+            <FieldDescription>{t("ui.pemilik-koneksi-dicatat-otomatis.d8bb897b")}</FieldDescription>
           </div>
         ) : null}
         {connection && ownerName ? (
           <div className="rounded-lg border border-border bg-muted/40 p-3">
-            <p className="text-xs text-muted-foreground">Pemilik</p>
+            <p className="text-xs text-muted-foreground">{t("ui.pemilik.be44a1e5")}</p>
             <p className="text-sm font-medium">{ownerName}</p>
-            <FieldDescription>
-              Pemilik terkunci. Pemindahan pemilik hanya dilakukan melalui migrasi data resmi.
-            </FieldDescription>
+            <FieldDescription>{t("ui.pemilik-terkunci-pemindahan-pemi.847c7409")}</FieldDescription>
           </div>
         ) : null}
         {!connection && ownerOptions.length ? (
@@ -154,7 +151,7 @@ export function ConnectionForm({
           />
         ) : null}
         <Field>
-          <FieldLabel htmlFor="mcp-name">Nama koneksi</FieldLabel>
+          <FieldLabel htmlFor="mcp-name">{t("ui.nama-koneksi.d3cfe2b4")}</FieldLabel>
           <Input
             id="mcp-name"
             ref={nameRef}
@@ -166,7 +163,7 @@ export function ConnectionForm({
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="mcp-endpoint">Endpoint</FieldLabel>
+          <FieldLabel htmlFor="mcp-endpoint">{t("ui.endpoint.92ec6350")}</FieldLabel>
           <Input
             id="mcp-endpoint"
             ref={endpointRef}
@@ -180,7 +177,7 @@ export function ConnectionForm({
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="mcp-auth">Autentikasi</FieldLabel>
+          <FieldLabel htmlFor="mcp-auth">{t("ui.autentikasi.e01ccc02")}</FieldLabel>
           <Select
             value={authType}
             onValueChange={(value) => {
@@ -204,10 +201,12 @@ export function ConnectionForm({
         </Field>
         {authType === "bearer_token" ? (
           <Field>
-            <FieldLabel htmlFor="mcp-bearer">Bearer token</FieldLabel>
+            <FieldLabel htmlFor="mcp-bearer">{t("ui.bearer-token.ffa64bcf")}</FieldLabel>
             <Input id="mcp-bearer" ref={bearerRef} type="password" autoComplete="new-password" />
             {connection?.credentialStored ? (
-              <FieldDescription>Token tersimpan. Isi hanya untuk mengganti.</FieldDescription>
+              <FieldDescription>
+                {t("ui.token-tersimpan-isi-hanya-untuk-.96edc42b")}
+              </FieldDescription>
             ) : null}
           </Field>
         ) : null}
@@ -218,7 +217,9 @@ export function ConnectionForm({
               checked={referenceAdapter}
               onCheckedChange={setReferenceAdapter}
             />
-            <FieldLabel htmlFor="mcp-reference">Mode adapter referensi loopback</FieldLabel>
+            <FieldLabel htmlFor="mcp-reference">
+              {t("ui.mode-adapter-referensi-loopback.cb63f9b6")}
+            </FieldLabel>
           </Field>
         ) : null}
         {error ? <FieldError>{error}</FieldError> : null}

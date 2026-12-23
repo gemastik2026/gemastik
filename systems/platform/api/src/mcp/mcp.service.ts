@@ -934,7 +934,7 @@ export class McpService {
         input.connectionId,
       ]);
       return {
-        revision: revision[0]?.replace_mcp_discovery_v2,
+        revision: revision.at(0)?.replace_mcp_discovery_v2,
         tools: result.tools,
         skills: result.skills,
         protocolRevision: result.protocolRevision,

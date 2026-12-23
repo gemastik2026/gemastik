@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/lib/i18n";
 
 const filterLabels: Record<string, string> = {
   actor: "Aktor",
@@ -40,7 +41,7 @@ export function AuditActiveFilters({
   if (entries.length === 0) return null;
   return (
     <section aria-label="Filter aktif" className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">Filter aktif:</span>
+      <span className="text-sm text-muted-foreground">{t("ui.filter-aktif.6a14035e")}</span>
       {entries.map(([key, value]) => (
         <Badge key={key} variant="secondary" className="gap-1">
           {filterLabels[key] ?? key}: {valueLabels[`${key}:${value}`] ?? value}

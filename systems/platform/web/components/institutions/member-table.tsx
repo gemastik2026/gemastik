@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { PlatformInstitutionDetail } from "@/lib/institutions/service";
+import { t } from "@/lib/i18n";
 
 function MemberStatusAction({
   institutionId,
@@ -62,11 +63,11 @@ function MemberStatusAction({
         <AlertDialogHeader>
           <AlertDialogTitle>{verb} admin instansi?</AlertDialogTitle>
           <AlertDialogDescription>
-            Akun dan data tenant tetap tersimpan. Hanya akses admin instansi yang diubah.
+            {t("ui.akun-dan-data-tenant-tetap-tersi.4dfb8d7b")}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogCancel>{t("ui.batal.1433539c")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={isPending}
             onClick={update}
@@ -91,10 +92,10 @@ export function MemberTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Admin</TableHead>
-          <TableHead>Email</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Aksi</TableHead>
+          <TableHead>{t("ui.admin.4e7afebc")}</TableHead>
+          <TableHead>{t("ui.email.84add5b2")}</TableHead>
+          <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+          <TableHead>{t("ui.aksi.60ad46d8")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

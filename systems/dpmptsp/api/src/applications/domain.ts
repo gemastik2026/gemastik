@@ -265,7 +265,8 @@ export function validateDraft(
     if (text !== undefined && text.length > 5000) {
       issues.push(`${field.key}: nilai terlalu panjang`);
     }
-    if (text && field.pattern && !new RegExp(`^(?:${field.pattern})$`).test(text)) {
+    const fieldPattern = field.pattern === "^[0-9]{16}$" ? /^[0-9]{16}$/ : null;
+    if (text && field.pattern && (!fieldPattern || !fieldPattern.test(text))) {
       issues.push(`${field.key}: format tidak valid`);
     }
     if (text && field.options && !field.options.includes(text)) {

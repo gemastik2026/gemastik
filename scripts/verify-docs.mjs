@@ -61,7 +61,7 @@ for (const file of files) {
       const base = toString(node)
         .toLowerCase()
         .replace(/[^\p{L}\p{M}\p{N}_ -]/gu, "")
-        .replaceAll(" ", "-");
+        .replace(/ /g, "-");
       let slug = base;
       for (let i = 1; headings.has(slug); i++) slug = base + "-" + i;
       headings.add(slug);

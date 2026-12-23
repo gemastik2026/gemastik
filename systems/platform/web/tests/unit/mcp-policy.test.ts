@@ -40,7 +40,7 @@ describe("MCP tool authorization", () => {
         schemaValid: true,
         mutation: true,
         confirmed: true,
-        idempotencyKey: "00000000-0000-4000-8000-000000000098",
+        idempotencyKey: "00000000-0000-4000-8000-000000000026",
       });
     }).not.toThrow();
   });
@@ -70,7 +70,7 @@ describe("MCP tool authorization", () => {
 
     expect(validateToolSchema(schema)).toBe(true);
     expect(
-      validateToolArguments(schema, { idempotencyKey: "00000000-0000-4000-8000-000000000098" }),
+      validateToolArguments(schema, { idempotencyKey: "00000000-0000-4000-8000-000000000026" }),
     ).toEqual({ valid: true });
     expect(validateToolArguments(schema, { idempotencyKey: "not-a-uuid" })).toMatchObject({
       valid: false,

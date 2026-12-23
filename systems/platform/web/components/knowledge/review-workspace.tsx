@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
+import { t } from "@/lib/i18n";
 
 type Props = {
   detail: KnowledgeReviewDetail;
@@ -121,7 +122,7 @@ export function ReviewWorkspace({
       <div className="flex flex-wrap items-center gap-3 p-3 border-b">
         {backHref ? (
           <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={backHref}>
-            Kembali ke Basis Pengetahuan
+            {t("ui.kembali-ke-basis-pengetahuan.9c93a9db")}
           </Link>
         ) : null}
         <h1 className="text-lg font-semibold truncate">{detail.title}</h1>
@@ -129,7 +130,8 @@ export function ReviewWorkspace({
           {STATUS_LABELS[detail.reviewStatus] ?? detail.reviewStatus}
         </Badge>
         <span className="text-sm text-muted-foreground ml-auto">
-          Versi {version}
+          {t("ui.versi.0563482f")}
+          {version}
           {saveStatus === "saving" && " • Menyimpan..."}
           {saveStatus === "saved" && " • Tersimpan"}
           {saveStatus === "error" && " • Gagal menyimpan"}
@@ -151,8 +153,8 @@ export function ReviewWorkspace({
         <ResizablePanel defaultSize={50} minSize={30}>
           <Tabs defaultValue="editor" className="h-full flex flex-col">
             <TabsList className="mx-3 mt-2">
-              <TabsTrigger value="editor">Editor</TabsTrigger>
-              <TabsTrigger value="preview">Pratinjau</TabsTrigger>
+              <TabsTrigger value="editor">{t("ui.editor.c7e9fb2e")}</TabsTrigger>
+              <TabsTrigger value="preview">{t("ui.pratinjau.b062be87")}</TabsTrigger>
             </TabsList>
             <TabsContent value="editor" className="flex-1 p-3 pt-2">
               <Textarea
@@ -176,7 +178,7 @@ export function ReviewWorkspace({
         {isEditable && (
           <>
             <Button variant="outline" onClick={handleSave} disabled={isPending}>
-              Simpan
+              {t("ui.simpan.87dd92d7")}
             </Button>
             <Button
               variant="outline"
@@ -185,7 +187,7 @@ export function ReviewWorkspace({
               }}
               disabled={isPending}
             >
-              Reset ke hasil parser
+              {t("ui.reset-ke-hasil-parser.c2739a0c")}
             </Button>
             <Button
               variant="outline"
@@ -194,7 +196,7 @@ export function ReviewWorkspace({
               }}
               disabled={isPending}
             >
-              Tolak
+              {t("ui.tolak.e2f73daf")}
             </Button>
             <Button
               onClick={() => {
@@ -203,7 +205,8 @@ export function ReviewWorkspace({
               disabled={isPending}
               className="ml-auto"
             >
-              Setujui versi {version} lalu indeks
+              {t("ui.setujui-versi.9d949d1f")}
+              {version} lalu indeks
             </Button>
           </>
         )}
@@ -215,17 +218,18 @@ export function ReviewWorkspace({
             }}
             disabled={isPending}
           >
-            Parsing Ulang
+            {t("ui.parsing-ulang.a71cb975")}
           </Button>
         )}
         {detail.reviewStatus === "rejected" && (
           <span className="text-sm text-muted-foreground">
-            Draft ditolak. Edit dan simpan untuk mengirim ulang review.
+            {t("ui.draft-ditolak-edit-dan-simpan-un.05cc9067")}
           </span>
         )}
         {isApproved && detail.finalChecksum && (
           <span className="text-sm text-muted-foreground ml-auto">
-            Disetujui • Checksum: {detail.finalChecksum.slice(0, 16)}...
+            {t("ui.disetujui-checksum.118cbbad")}
+            {detail.finalChecksum.slice(0, 16)}...
           </span>
         )}
       </div>

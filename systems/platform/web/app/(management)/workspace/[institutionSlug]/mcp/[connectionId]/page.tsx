@@ -35,6 +35,7 @@ import {
   deleteConnectionAction,
   testToolAction,
 } from "../actions";
+import { t } from "@/lib/i18n";
 
 export default async function McpConnectionPage({
   params,
@@ -60,7 +61,7 @@ export default async function McpConnectionPage({
           className={buttonVariants({ variant: "ghost" })}
           href={`/workspace/${institutionSlug}/mcp`}
         >
-          Kembali ke daftar koneksi
+          {t("ui.kembali-ke-daftar-koneksi.a595a4c5")}
         </Link>
         <form
           action={async () => {
@@ -69,7 +70,7 @@ export default async function McpConnectionPage({
           }}
         >
           <Button type="submit" variant="outline">
-            Periksa kesehatan
+            {t("ui.periksa-kesehatan.f23d8478")}
           </Button>
         </form>
         <form
@@ -78,7 +79,7 @@ export default async function McpConnectionPage({
             await discoverToolsAction(institutionSlug, connection.id);
           }}
         >
-          <Button type="submit">Jalankan discovery</Button>
+          <Button type="submit">{t("ui.jalankan-discovery.62902b67")}</Button>
         </form>
         {
           <PublicationControls
@@ -109,18 +110,22 @@ export default async function McpConnectionPage({
         }
         <AlertDialog>
           <AlertDialogTrigger render={<Button variant="destructive" />}>
-            Hapus koneksi
+            {t("ui.hapus-koneksi.1e66bd44")}
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Hapus koneksi {connection.name}?</AlertDialogTitle>
+              <AlertDialogTitle>
+                {t("ui.hapus-koneksi.6d1ec618")}
+                {connection.name}?
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                Koneksi dan {tools.length} tool terkait akan dihapus permanen. Tindakan ini tidak
-                dapat dibatalkan.
+                {t("ui.koneksi-dan.9a330d60")}
+                {tools.length} tool terkait akan dihapus permanen. Tindakan ini tidak dapat
+                dibatalkan.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Batal</AlertDialogCancel>
+              <AlertDialogCancel>{t("ui.batal.1433539c")}</AlertDialogCancel>
               <form
                 action={async () => {
                   "use server";
@@ -128,7 +133,7 @@ export default async function McpConnectionPage({
                 }}
               >
                 <AlertDialogAction type="submit" variant="destructive">
-                  Hapus koneksi
+                  {t("ui.hapus-koneksi.1e66bd44")}
                 </AlertDialogAction>
               </form>
             </AlertDialogFooter>

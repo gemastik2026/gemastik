@@ -18,6 +18,7 @@ import { SheetClose } from "@/components/ui/sheet";
 import { useQueueSummaryOptional } from "@/contexts/queue-summary-context";
 import { isSidebarLinkActive, sidebarLinks, type SidebarLinkIcon } from "@/lib/sidebarData";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const icons: Record<SidebarLinkIcon, React.ComponentType<React.ComponentProps<"svg">>> = {
   home: Home,
@@ -34,7 +35,9 @@ export function AppSidebar() {
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
       {isMobile ? (
         <SidebarHeader className="flex-row items-center justify-between gap-2 p-3">
-          <span className="text-sm font-semibold text-sidebar-foreground">Menu utama</span>
+          <span className="text-sm font-semibold text-sidebar-foreground">
+            {t("ui.menu-utama.b0ea4622")}
+          </span>
           <SheetClose asChild>
             <Button
               type="button"
@@ -52,7 +55,7 @@ export function AppSidebar() {
       <SidebarContent className="gap-1 p-2">
         <SidebarGroup className="p-0">
           <SidebarGroupLabel className="px-3 text-[11px] font-bold tracking-wider text-sidebar-foreground/60 uppercase">
-            Navigasi utama
+            {t("ui.navigasi-utama.869d117f")}
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">

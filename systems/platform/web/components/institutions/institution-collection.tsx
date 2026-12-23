@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import type { CursorPageItem, InstitutionQuery } from "@/lib/institutions/queries";
 import { InstitutionStatusAction } from "./institution-status-action";
+import { t } from "@/lib/i18n";
 
 function InstitutionCards({ items }: { items: CursorPageItem[] }) {
   return (
@@ -64,15 +65,15 @@ export function InstitutionCollection({
 
   const statusFilter = (
     <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-      Status
+      {t("ui.status.bae7d5be")}
       <select
         name="status"
         defaultValue={query.status || ""}
         className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors"
       >
-        <option value="">Semua</option>
-        <option value="active">Aktif</option>
-        <option value="inactive">Nonaktif</option>
+        <option value="">{t("ui.semua.42c76592")}</option>
+        <option value="active">{t("ui.aktif.89f29d42")}</option>
+        <option value="inactive">{t("ui.nonaktif.609449ca")}</option>
       </select>
     </label>
   );
@@ -111,10 +112,10 @@ export function InstitutionCollection({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Instansi</TableHead>
-                <TableHead>Slug</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Aksi</TableHead>
+                <TableHead>{t("ui.instansi.5bc3fcaa")}</TableHead>
+                <TableHead>{t("ui.slug.094da9b9")}</TableHead>
+                <TableHead>{t("ui.status.bae7d5be")}</TableHead>
+                <TableHead>{t("ui.aksi.60ad46d8")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
