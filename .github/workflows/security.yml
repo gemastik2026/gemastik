@@ -20,6 +20,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: node scripts/test-security-ci.mjs
+      - run: node --test scripts/test-trivy-policy.mjs
       - id: plan
         run: node scripts/ci/security-plan.mjs
   scan:
