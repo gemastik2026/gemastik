@@ -490,13 +490,19 @@ jobs:
         run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET" --require-nonroot
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: v0.77.0
-          image-ref: "gemastik-ci-${{ matrix.slug }}:${{ github.sha }}"
-          scanners: vuln,secret,misconfig
-          exit-code: "1"
-          ignore-unfixed: false
+        env:
+          IMAGE_TAG: gemastik-ci-${{ matrix.slug }}:${{ github.sha }}
+          IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
+          IMAGE_PLATFORM: ${{ matrix.platform }}
+          SUMMARY_PATH: ${{ runner.temp }}/trivy-${{ matrix.slug }}-summary.json
+        run: |
+          image_id="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
+          node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs \
+            --image "$IMAGE_TAG" \
+            --image-id "$image_id" \
+            --target "$IMAGE_TARGET" \
+            --platform "$IMAGE_PLATFORM" \
+            --summary "$SUMMARY_PATH"
   build-ai-db:
     needs: build_plan
     strategy:
@@ -539,13 +545,19 @@ jobs:
         run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: v0.77.0
-          image-ref: "gemastik-ci-ai-db:${{ github.sha }}"
-          scanners: vuln,secret,misconfig
-          exit-code: "1"
-          ignore-unfixed: false
+        env:
+          IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
+          IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
+          IMAGE_PLATFORM: ${{ matrix.platform }}
+          SUMMARY_PATH: ${{ runner.temp }}/trivy-ai-db-summary.json
+        run: |
+          image_id="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
+          node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs \
+            --image "$IMAGE_TAG" \
+            --image-id "$image_id" \
+            --target "$IMAGE_TARGET" \
+            --platform "$IMAGE_PLATFORM" \
+            --summary "$SUMMARY_PATH"
       - name: Jalankan integrasi database AI Plane memakai image hasil build
         env:
           IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
@@ -580,13 +592,19 @@ jobs:
         run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: v0.77.0
-          image-ref: "gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}"
-          scanners: vuln,secret,misconfig
-          exit-code: "1"
-          ignore-unfixed: false
+        env:
+          IMAGE_TAG: gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}
+          IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
+          IMAGE_PLATFORM: ${{ matrix.platform }}
+          SUMMARY_PATH: ${{ runner.temp }}/trivy-heavy-${{ matrix.slug }}-summary.json
+        run: |
+          image_id="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
+          node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs \
+            --image "$IMAGE_TAG" \
+            --image-id "$image_id" \
+            --target "$IMAGE_TARGET" \
+            --platform "$IMAGE_PLATFORM" \
+            --summary "$SUMMARY_PATH"
   release-validation:
     name: release-validation
     needs:
