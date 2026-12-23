@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordOf, textOf } from "../../src/common/value";
 import {
   AiPlaneParseError,
   deriveChatParseWorkspaceKey,
@@ -7,6 +8,7 @@ import {
   parseDocumentWithAiPlane,
   sanitizeParseFilename,
 } from "../../src/workers/ai-plane-parse";
+import { parseJson } from "../helpers/runtime";
 
 const SIGNING_SECRET = Buffer.alloc(32, 7).toString("base64");
 const TOKEN = "t".repeat(40);
@@ -32,7 +34,21 @@ function metadataFrom(body: Uint8Array): Record<string, string> {
   const text = new TextDecoder().decode(body);
   const match = /\{"parseJobKey":.*?\}\r\n/.exec(text);
   if (!match) throw new Error("metadata missing");
-  return JSON.parse(match[0]) as Record<string, string>;
+  const metadata = recordOf(parseJson(match[0]));
+  return { parseJobKey: textOf(metadata["parseJobKey"]) };
+}
+
+function requestUrl(input: string | URL | Request): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function requestBodyBytes(init?: RequestInit): Uint8Array {
+  const body = init?.body;
+  if (body instanceof Uint8Array) return body;
+  if (body instanceof ArrayBuffer) return new Uint8Array(body);
+  throw new Error("request body must be binary");
 }
 
 function statusResponse(parseJobKey: string, status: string, failure?: unknown) {
@@ -90,9 +106,8 @@ describe("AI Plane parse transport", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      vi.fn((input: string | URL | Request, init?: RequestInit) => {
+        const url = requestUrl(input);
         const method = init?.method ?? "GET";
         const headers = new Headers(init?.headers);
         calls.push({
@@ -102,7 +117,7 @@ describe("AI Plane parse transport", () => {
           idempotency: headers.get("idempotency-key") ?? "",
         });
         if (method === "POST") {
-          const body = new Uint8Array(init?.body as ArrayBuffer);
+          const body = requestBodyBytes(init);
           parseJobKey = metadataFrom(body)["parseJobKey"] ?? "";
           expect(headers.get("x-gemastik-workspace-key")).toBe(WORKSPACE);
           expect(headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
@@ -184,12 +199,11 @@ describe("AI Plane parse transport", () => {
     let parseJobKey = "";
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url = String(input);
+      vi.fn((input: string | URL | Request, init?: RequestInit) => {
+        const url = requestUrl(input);
         const method = init?.method ?? "GET";
         if (method === "POST") {
-          parseJobKey =
-            metadataFrom(new Uint8Array(init?.body as ArrayBuffer))["parseJobKey"] ?? "";
+          parseJobKey = metadataFrom(requestBodyBytes(init))["parseJobKey"] ?? "";
           return statusResponse(parseJobKey, "queued");
         }
         if (method === "GET") {
@@ -221,14 +235,13 @@ describe("AI Plane parse transport", () => {
     let deleted = false;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      vi.fn((_input: string | URL | Request, init?: RequestInit) => {
         const method = init?.method ?? "GET";
         if (method === "POST") {
-          parseJobKey =
-            metadataFrom(new Uint8Array(init?.body as ArrayBuffer))["parseJobKey"] ?? "";
+          parseJobKey = metadataFrom(requestBodyBytes(init))["parseJobKey"] ?? "";
           return statusResponse(parseJobKey, "completed");
         }
-        const url = String(_input);
+        const url = requestUrl(_input);
         if (url.endsWith("/manifest")) {
           return jsonResponse({
             apiVersion: "1",
@@ -282,11 +295,10 @@ describe("AI Plane parse transport", () => {
     let deleted = false;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      vi.fn((_input: string | URL | Request, init?: RequestInit) => {
         const method = init?.method ?? "GET";
         if (method === "POST") {
-          parseJobKey =
-            metadataFrom(new Uint8Array(init?.body as ArrayBuffer))["parseJobKey"] ?? "";
+          parseJobKey = metadataFrom(requestBodyBytes(init))["parseJobKey"] ?? "";
           return statusResponse(parseJobKey, "queued");
         }
         if (method === "DELETE") {
@@ -336,11 +348,10 @@ describe("AI Plane parse transport", () => {
     let deleted = false;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      vi.fn((_input: string | URL | Request, init?: RequestInit) => {
         const method = init?.method ?? "GET";
         if (method === "POST") {
-          parseJobKey =
-            metadataFrom(new Uint8Array(init?.body as ArrayBuffer))["parseJobKey"] ?? "";
+          parseJobKey = metadataFrom(requestBodyBytes(init))["parseJobKey"] ?? "";
           return statusResponse(parseJobKey, "parsing");
         }
         if (method === "DELETE") {

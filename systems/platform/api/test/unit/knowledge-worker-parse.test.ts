@@ -30,6 +30,19 @@ function parseJobKeyFrom(body: Uint8Array): string {
   return match[1];
 }
 
+function requestUrl(input: string | URL | Request): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function requestBodyBytes(init?: RequestInit): Uint8Array {
+  const body = init?.body;
+  if (body instanceof Uint8Array) return body;
+  if (body instanceof ArrayBuffer) return new Uint8Array(body);
+  throw new Error("request body must be binary");
+}
+
 function installFetchMock(options?: {
   readonly quality?: boolean;
   readonly inputChecksum?: string;
@@ -40,12 +53,12 @@ function installFetchMock(options?: {
   const inputChecksum = options?.inputChecksum ?? PDF_CHECKSUM;
   const canonicalMediaType = options?.canonicalMediaType ?? "application/pdf";
   const parserVersion = options?.parserVersion ?? "mineru4-basic-torch-cuda-v1";
-  const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const url = String(input);
+  const mock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+    const url = requestUrl(input);
     const method = init?.method ?? "GET";
     const parseJobKey = activeParseJobKey;
     if (method === "POST") {
-      activeParseJobKey = parseJobKeyFrom(new Uint8Array(init?.body as ArrayBuffer));
+      activeParseJobKey = parseJobKeyFrom(requestBodyBytes(init));
       const createdKey = activeParseJobKey;
       return new Response(
         JSON.stringify({
@@ -223,7 +236,9 @@ describe("KnowledgeWorkerService PDF parsing through AI Plane", () => {
     expect(put["bucket"]).toBe("knowledge-files");
     expect(textOf(put["key"])).toContain(`platform/${SOURCE_ID}/${DRAFT_ID}/parser-markdown-`);
     expect(textOf(put["key"])).toContain(JOB_ID);
-    expect(Buffer.from(put["body"] as Uint8Array).toString("utf8")).toBe(MARKDOWN);
+    const body = put["body"];
+    if (!(body instanceof Uint8Array)) throw new Error("body bukan Uint8Array");
+    expect(Buffer.from(body).toString("utf8")).toBe(MARKDOWN);
     const completion = query.mock.calls.find(([sql]) => sql.includes("complete_knowledge_parse"));
     expect(completion).toBeDefined();
     const params = requiredValue(completion?.[1]);
