@@ -202,6 +202,72 @@ def check_model_store(ai_plane_home: Path) -> CheckRecord:
     return pass_check("MODEL_STORE", f"all {len(required)} model directories present")
 
 
+def check_mineru_gpu_profile(compose_file: Path, lock_file: Path) -> CheckRecord:
+    try:
+        compose_text = compose_file.read_text()
+        lock = json.loads(lock_file.read_text())
+        mineru_config = json.loads(
+            (compose_file.parent / "mineru" / "mineru-api.json").read_text()
+        )
+    except (OSError, ValueError) as error:
+        return fail("MINERU_PROFILE_UNREADABLE", f"cannot inspect MinerU profile: {error}")
+    mineru = lock.get("mineru") if isinstance(lock, dict) else None
+    if not isinstance(mineru, dict):
+        return fail("MINERU_PROFILE_INVALID", "models lock has no mineru section")
+    revision = mineru.get("opendatalab/MinerU-4_models_torch")
+    files = mineru.get("files")
+    if (
+        not isinstance(revision, str)
+        or len(revision) != 40
+        or not isinstance(files, dict)
+        or len(files) != 12
+    ):
+        return fail("MINERU_PROFILE_INVALID", "torch model lock manifest is invalid")
+    model = mineru_config.get("model") if isinstance(mineru_config, dict) else None
+    if (
+        not isinstance(model, dict)
+        or model.get("small_backend") != "torch"
+        or model.get("source") != "local"
+        or model.get("base_dir") != "/models/mineru-pipeline"
+    ):
+        return fail("MINERU_PROFILE_INVALID", "mineru-api.json does not select local torch")
+    required_fragments = (
+        "runtime: nvidia",
+        'device_ids: ["1"]',
+        "MINERU_DEVICE_MODE: cuda",
+        f"/snapshots/{revision}:/models/mineru-pipeline/MinerU-4_models_torch:ro",
+        "mineru_gpu_check.py",
+    )
+    for fragment in required_fragments:
+        if fragment not in compose_text:
+            return fail("MINERU_PROFILE_INVALID", f"compose missing required setting: {fragment}")
+    return pass_check("MINERU_PROFILE", "MinerU Torch CUDA profile and locked mount configured")
+
+
+def check_mineru_model_files(ai_plane_home: Path, lock_file: Path) -> CheckRecord:
+    try:
+        lock = json.loads(lock_file.read_text())
+        mineru = lock["mineru"]
+        revision = mineru["opendatalab/MinerU-4_models_torch"]
+        files = mineru["files"]
+        snapshot = (
+            ai_plane_home / "data" / "models" / "mineru-pipeline" / "snapshots" / revision
+        )
+        if not snapshot.is_dir():
+            return fail("MINERU_SNAPSHOT_MISSING", f"snapshot directory missing: {snapshot}")
+        for relative, expected in files.items():
+            candidate = snapshot / relative
+            if (
+                not isinstance(expected, dict)
+                or not candidate.is_file()
+                or candidate.stat().st_size != expected.get("bytes")
+            ):
+                return fail("MINERU_SNAPSHOT_INCOMPLETE", f"snapshot file missing: {relative}")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return fail("MINERU_SNAPSHOT_INVALID", f"cannot verify MinerU snapshot: {error}")
+    return pass_check("MINERU_SNAPSHOT", f"12 locked files present for revision {revision}")
+
+
 def check_no_ollama_mutation(report: PreflightReportBase) -> CheckRecord:
     serialized = json.dumps(report)
     forbidden = ["ollama pull", "ollama rm", "systemctl", "/api/pull", "/api/delete"]
@@ -226,6 +292,8 @@ def build_report(
         check_rerank(rerank_url),
         check_compose_ports(compose_file),
         check_model_store(ai_plane_home),
+        check_mineru_gpu_profile(compose_file, compose_file.parent / "models.lock.json"),
+        check_mineru_model_files(ai_plane_home, compose_file.parent / "models.lock.json"),
     ]
     report: PreflightReportBase = {"timestamp": time.time(), "checks": checks}
     mutation_check = check_no_ollama_mutation(report)

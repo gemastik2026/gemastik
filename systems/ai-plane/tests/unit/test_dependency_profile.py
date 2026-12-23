@@ -28,7 +28,18 @@ def test_every_build_input_is_immutable() -> None:
     assert len(lock["sourceRevisions"]["pgvector/pgvector"]) == 40
     assert lock["pythonPackages"]["mineru"]["version"] == "4.4.6"
     assert lock["mineru"]["version"] == "4.4.6"
-    assert len(lock["mineru"]["opendatalab/MinerU-4_models_onnx"]) == 40
+    assert len(lock["mineru"]["opendatalab/MinerU-4_models_torch"]) == 40
+    assert len(lock["mineru"]["files"]) == 12
+    profile = lock["runtimeProfile"]["mineru"]
+    assert profile == {
+        "backend": "pipeline",
+        "tier": "basic",
+        "smallBackend": "torch",
+        "device": "cuda",
+        "imageAnalysis": False,
+        "table": True,
+        "formula": True,
+    }
 
 
 def test_lightrag_patch_uses_mineru_v1_tasks_contract() -> None:
@@ -88,6 +99,10 @@ def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:
     assert "rm -rf /opt/mineru-packages/transformers*" not in dockerfile
     assert "rm -rf /opt/mineru-packages/huggingface_hub*" not in dockerfile
     assert "rm -rf /opt/mineru-packages/tokenizers*" not in dockerfile
+    assert 'sub(/\\[.*$/, "", name)' in dockerfile
+    assert 'sub(/==.*$/, "", name)' in dockerfile
+    assert "nvidia-[[:alnum:]-]+|cuda-[[:alnum:]-]+" in dockerfile
+    assert "onnxruntime" not in dockerfile.split("awk", 1)[1].split("> /tmp/mineru-requirements.lock", 1)[0]
 
 
 def test_mineru_runtime_has_a_vllm_compatible_dependency_view() -> None:

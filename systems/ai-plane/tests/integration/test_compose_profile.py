@@ -32,9 +32,17 @@ def test_only_loopback_ports_are_exposed() -> None:
     ]
 
 
-def test_mineru_api_has_no_gpu() -> None:
+def test_mineru_api_uses_gpu_1_only() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
-    assert "gpus" not in compose["services"]["mineru-api"]
+    service = compose["services"]["mineru-api"]
+    environment = service["environment"]
+
+    assert service["runtime"] == "nvidia"
+    assert service["gpus"] == [
+        {"driver": "nvidia", "device_ids": ["1"], "capabilities": ["gpu"]}
+    ]
+    assert environment["CUDA_VISIBLE_DEVICES"] == "0"
+    assert environment["MINERU_DEVICE_MODE"] == "cuda"
 
 
 def test_ai_inference_uses_gpu_1() -> None:
@@ -91,28 +99,29 @@ def test_mineru_api_output_is_writable_for_service_uid() -> None:
     assert "gid=${AI_PLANE_GID}" in output_mounts[0]
 
 
-def test_mineru_api_mounts_locked_pipeline_snapshot() -> None:
+def test_mineru_api_mounts_locked_torch_pipeline_snapshot() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     lock = json.loads((ROOT / "models.lock.json").read_text())
     volumes = compose["services"]["mineru-api"].get("volumes", [])
     pipeline_volume = next(
-        volume for volume in volumes if ":/models/mineru-pipeline/MinerU-4_models_onnx:ro" in volume
+        volume for volume in volumes if ":/models/mineru-pipeline/MinerU-4_models_torch:ro" in volume
     )
-    revision = lock["mineru"]["opendatalab/MinerU-4_models_onnx"]
+    revision = lock["mineru"]["opendatalab/MinerU-4_models_torch"]
 
     assert (
-        f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline/MinerU-4_models_onnx:ro"
+        f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline/MinerU-4_models_torch:ro"
         in pipeline_volume
     )
 
 
-def test_mineru_api_runs_basic_onnx_cpu_profile() -> None:
+def test_mineru_api_runs_basic_torch_gpu_profile() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     service = compose["services"]["mineru-api"]
     command = service["command"]
     environment = service["environment"]
     tmpfs = service["tmpfs"]
 
+    assert service["entrypoint"] == ["python3", "/opt/gemastik/mineru_gpu_check.py"]
     assert command[command.index("--tier") + 1] == "basic"
     assert command[command.index("--concurrency") + 1] == "1"
     assert command[command.index("--upload-dir") + 1] == "/var/lib/mineru/output"
@@ -120,21 +129,25 @@ def test_mineru_api_runs_basic_onnx_cpu_profile() -> None:
     assert "--allow-public-http-client" not in command
     assert environment["MINERU_CONFIG"] == "/etc/mineru/mineru-api.json"
     assert environment["MINERU_MODEL_SOURCE"] == "local"
+    assert environment["MINERU_DEVICE_MODE"] == "cuda"
+    assert environment["CUDA_VISIBLE_DEVICES"] == "0"
     assert "MINERU_TOOLS_CONFIG_JSON" not in environment
     assert "MINERU_API_OUTPUT_ROOT" not in environment
     assert "8000/v1/health" in " ".join(service["healthcheck"]["test"])
     model_tmpfs = next(mount for mount in tmpfs if mount.startswith("/models/mineru-pipeline:"))
     assert "uid=${AI_PLANE_UID}" in model_tmpfs
     assert "gid=${AI_PLANE_GID}" in model_tmpfs
+    assert service["mem_limit"] == "8g"
+    assert service["pids_limit"] == 1024
 
 
-def test_mineru_api_config_selects_locked_onnx_cpu_models() -> None:
+def test_mineru_api_config_selects_locked_torch_cuda_models() -> None:
     config = json.loads((ROOT / "mineru/mineru-api.json").read_text())
 
     assert config["model"]["base_dir"] == "/models/mineru-pipeline"
     assert config["model"]["source"] == "local"
-    assert config["model"]["small_backend"] == "onnx"
-    assert config["model"]["onnx_device"] == "cpu"
+    assert config["model"]["small_backend"] == "torch"
+    assert "onnx_device" not in config["model"]
 
 
 def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:

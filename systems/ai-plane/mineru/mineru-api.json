@@ -2,7 +2,6 @@
   "model": {
     "base_dir": "/models/mineru-pipeline",
     "source": "local",
-    "small_backend": "onnx",
-    "onnx_device": "cpu"
+    "small_backend": "torch"
   }
 }
