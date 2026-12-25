@@ -459,7 +459,7 @@ export function runTrivyScan(options) {
     "--severity",
     "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL",
     "--image-src",
-    "docker",
+    options.imageSrc ?? "docker",
     "--timeout",
     "20m",
     options.image,
@@ -616,7 +616,7 @@ function main() {
     if (reportPath) report = parseReport(reportPath, "Laporan");
     if (baseReportPath) baseReport = parseReport(baseReportPath, "Laporan base");
     if (options.scope === "image" && !baseReportPath) {
-      const baseScan = runTrivyScan({ image: baseImage });
+      const baseScan = runTrivyScan({ image: baseImage, imageSrc: "docker,remote" });
       baseReportPath = baseScan.reportPath;
       cleanups.push(baseScan.cleanup);
       baseReport = parseReport(baseReportPath, "Laporan base");
