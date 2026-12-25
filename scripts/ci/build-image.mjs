@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { resolveBaseImageReference, validateBaseImageReference } from "./trivy-policy.mjs";
 
 function parseArgs(argv) {
   const options = {};
@@ -23,6 +24,10 @@ function main() {
   const options = parseArgs(process.argv.slice(2));
   const matrix = JSON.parse(options.matrixJson);
   const target = matrix.target === "final" ? "" : matrix.target;
+  const baseImage = resolveBaseImageReference(readFileSync(matrix.dockerfile, "utf8"), target);
+  const baseErrors = validateBaseImageReference(baseImage);
+  if (baseErrors.length > 0) throw new Error(`Base image tidak valid: ${baseErrors.join("; ")}`);
+  console.log(`Base image terverifikasi (tag versi spesifik + digest): ${baseImage}`);
   const args = JSON.parse(matrix.args || "{}");
   const platform = matrix.platform || "linux/amd64";
   const scope = `gemastik-${matrix.slug}-${platform.replace(/\//g, "-")}`;
