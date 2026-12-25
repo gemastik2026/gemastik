@@ -61,3 +61,18 @@ for (const file of candidates) {
   }
 }
 if (patched > 0) console.log(`Menyelaraskan ${patched} deklarasi vendor untuk strict typecheck`);
+
+const jsxA11yAlias = path.join(root, "node_modules", "eslint-plugin-jsx-a11y");
+const jsxA11yEntry = path.join(jsxA11yAlias, "lib", "index.js");
+const jsxA11yManifestPath = path.join(jsxA11yAlias, "package.json");
+if (existsSync(jsxA11yEntry) && existsSync(jsxA11yManifestPath)) {
+  writeFileSync(
+    path.join(jsxA11yAlias, "index.cjs"),
+    'module.exports = require("./lib/index.js").default;\n',
+  );
+  const manifest = JSON.parse(readFileSync(jsxA11yManifestPath, "utf8"));
+  if (manifest.main !== "index.cjs") {
+    manifest.main = "index.cjs";
+    writeFileSync(jsxA11yManifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  }
+}
