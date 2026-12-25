@@ -29,7 +29,7 @@ interface FixtureData {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return Object.prototype.toString.call(value) === "[object Object]";
 }
 
 function parseRecord(value: unknown, label: string): Record<string, unknown> {
