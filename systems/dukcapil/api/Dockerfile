@@ -1,4 +1,4 @@
-FROM node:22-bookworm AS dependencies
+FROM node:22.24.0-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63 AS dependencies
 
 WORKDIR /usr/src/app
 
@@ -27,7 +27,7 @@ CMD ["npm", "run", "dev", "--workspace", "@gemastik/dukcapil-api"]
 FROM base AS builder
 RUN npm run build --workspace @gemastik/dukcapil-api
 
-FROM node:22-bookworm-slim AS production
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 
 WORKDIR /usr/src/app
 

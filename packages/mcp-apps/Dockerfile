@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS dependencies
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS dependencies
 
 WORKDIR /usr/src/app
 
@@ -21,7 +21,7 @@ COPY packages/mcp-apps packages/mcp-apps
 RUN npm run build:ui --workspace @gemastik/mcp-apps \
  && npm run build --workspace @gemastik/mcp-apps
 
-FROM node:22-bookworm-slim AS production
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 
 WORKDIR /usr/src/app
 ENV NODE_ENV=production

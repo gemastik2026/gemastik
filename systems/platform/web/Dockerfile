@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS base
 
 WORKDIR /usr/src/app
 
@@ -34,7 +34,7 @@ ENV API_INTERNAL_URL=http://platform-api:4000
 RUN --mount=type=cache,target=/usr/src/app/systems/platform/web/.next/cache \
     npm run build --workspace @gemastik/platform-web
 
-FROM node:22-alpine AS production
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 
 WORKDIR /usr/src/app
 
@@ -42,7 +42,8 @@ COPY --from=builder /usr/src/app/systems/platform/web/.next/standalone ./
 COPY --from=builder /usr/src/app/systems/platform/web/.next/static ./systems/platform/web/.next/static
 COPY --from=builder /usr/src/app/systems/platform/web/public ./systems/platform/web/public
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN groupadd --system appgroup \
+ && useradd --system --uid 1001 --gid appgroup --create-home appuser
 
 USER 1001
 
