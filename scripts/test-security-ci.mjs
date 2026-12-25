@@ -77,3 +77,13 @@ test("Review PR memakai hasil audit dari langkah sebelumnya", () => {
   assert.ok(workflow.includes("allow-ghsas: ${{ steps.audit.outputs.unfixed }}"));
   assert.ok(workflow.includes('--scope fs --report "$RUNNER_TEMP/trivy-fs.json"'));
 });
+
+test("Pemindaian image memverifikasi base image dari target Dockerfile", () => {
+  const workflow = readFileSync(".github/workflows/main.yml", "utf8");
+  const build = readFileSync("scripts/ci/build-image.mjs", "utf8");
+  const policy = readFileSync("scripts/ci/trivy-policy.mjs", "utf8");
+  assert.ok(workflow.includes('--target "$IMAGE_TARGET"'));
+  assert.ok(build.includes("resolveBaseImageReference"));
+  assert.ok(policy.includes("baseImageFromTarget"));
+  assert.ok(policy.includes("baseInherited"));
+});
