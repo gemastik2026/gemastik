@@ -1,4 +1,4 @@
-FROM node:22.24.0-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63 AS dependencies
+FROM node:26.15.0-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 AS dependencies
 
 WORKDIR /usr/src/app
 
@@ -30,7 +30,7 @@ FROM development AS builder
 WORKDIR /usr/src/app
 RUN npm run build --workspace @gemastik/dpmptsp-api
 
-FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS production
 
 WORKDIR /usr/src/app
 
