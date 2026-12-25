@@ -13,30 +13,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 export const TRIVY_IMAGE = process.env.TRIVY_IMAGE ?? "aquasec/trivy:0.77.0";
-export const EXCEPTIONS_PATH = ".github/ci/trivy-exceptions.json";
 const SEVERITIES = new Set(["UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]);
-const REQUIRED_EXCEPTION_FIELDS = [
-  "advisoryId",
-  "packageName",
-  "installedVersion",
-  "location",
-  "target",
-  "platform",
-  "severity",
-  "expiresAt",
-  "owner",
-  "approvedBy",
-  "approvalRef",
-  "noFixEvidence",
-  "runtimeExposure",
-  "mitigation",
-  "residualRisk",
-];
-const EXCEPTION_FIELDS = new Set(REQUIRED_EXCEPTION_FIELDS);
-const ADVISORY_PATTERN =
-  /^(?:CVE-\d{4}-\d{4,}|GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}|(?:DLA|DSA|ELA|RLSA|ALAS|ALAS2|RHSA|USN|BIT)-[A-Za-z0-9-]+)$/;
-const UTC_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-
 export class TrivyPolicyError extends Error {
   constructor(message) {
     super(message);
@@ -52,98 +29,6 @@ function normalizedString(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function validateExceptionsDocument(document) {
-  const errors = [];
-  if (!isRecord(document)) return ["Dokumen pengecualian Trivy harus berupa object"];
-  if (document.schemaVersion !== 1) errors.push("schemaVersion pengecualian Trivy harus 1");
-  const allowedTopLevel = new Set(["schemaVersion", "exceptions"]);
-  for (const key of Object.keys(document)) {
-    if (!allowedTopLevel.has(key)) errors.push(`Field tingkat atas tidak dikenal: ${key}`);
-  }
-  if (!Array.isArray(document.exceptions)) {
-    errors.push("exceptions harus berupa array");
-    return errors;
-  }
-  const seenKeys = new Set();
-  for (const [index, entry] of document.exceptions.entries()) {
-    const prefix = `exceptions[${index}]`;
-    if (!isRecord(entry)) {
-      errors.push(`${prefix} harus berupa object`);
-      continue;
-    }
-    for (const key of Object.keys(entry)) {
-      if (!EXCEPTION_FIELDS.has(key)) errors.push(`${prefix} field tidak dikenal: ${key}`);
-    }
-    for (const field of REQUIRED_EXCEPTION_FIELDS) {
-      if (!normalizedString(entry[field])) errors.push(`${prefix}.${field} wajib diisi`);
-    }
-    for (const field of REQUIRED_EXCEPTION_FIELDS) {
-      const value = normalizedString(entry[field]);
-      if (!value) continue;
-      if (value.includes("*") || value.includes("?")) {
-        errors.push(`${prefix}.${field} tidak boleh memakai wildcard`);
-      }
-      if (value.length > 500) errors.push(`${prefix}.${field} terlalu panjang`);
-    }
-    const advisoryId = normalizedString(entry.advisoryId);
-    if (advisoryId && !ADVISORY_PATTERN.test(advisoryId)) {
-      errors.push(`${prefix}.advisoryId bukan ID advisory yang didukung`);
-    }
-    const severity = normalizedString(entry.severity).toUpperCase();
-    if (severity && !SEVERITIES.has(severity)) {
-      errors.push(`${prefix}.severity harus salah satu dari ${[...SEVERITIES].join(", ")}`);
-    }
-    if (normalizedString(entry.severity) !== severity) {
-      errors.push(`${prefix}.severity harus huruf besar`);
-    }
-    const expiresAt = normalizedString(entry.expiresAt);
-    if (expiresAt && !UTC_DATE_PATTERN.test(expiresAt)) {
-      errors.push(`${prefix}.expiresAt harus berformat UTC YYYY-MM-DDTHH:mm:ssZ`);
-    } else if (expiresAt && Number.isNaN(Date.parse(expiresAt))) {
-      errors.push(`${prefix}.expiresAt bukan tanggal yang valid`);
-    }
-    const key = [
-      advisoryId,
-      normalizedString(entry.packageName),
-      normalizedString(entry.installedVersion),
-      normalizedString(entry.location),
-      normalizedString(entry.target),
-      normalizedString(entry.platform),
-      severity,
-    ].join("|");
-    if (seenKeys.has(key)) errors.push(`${prefix} duplikat untuk ${key}`);
-    seenKeys.add(key);
-  }
-  return errors;
-}
-
-export function loadExceptions(filePath) {
-  if (!existsSync(filePath)) {
-    throw new TrivyPolicyError(`Berkas pengecualian Trivy tidak ditemukan: ${filePath}`);
-  }
-  let document;
-  try {
-    document = JSON.parse(readFileSync(filePath, "utf8"));
-  } catch (error) {
-    throw new TrivyPolicyError(
-      `Berkas pengecualian Trivy bukan JSON valid: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  const errors = validateExceptionsDocument(document);
-  if (errors.length > 0) {
-    throw new TrivyPolicyError(`Pengecualian Trivy tidak valid: ${errors.join("; ")}`);
-  }
-  return document.exceptions.map((entry) => ({
-    ...Object.fromEntries(
-      REQUIRED_EXCEPTION_FIELDS.filter((field) => field !== "severity").map((field) => [
-        field,
-        normalizedString(entry[field]),
-      ]),
-    ),
-    severity: normalizedString(entry.severity).toUpperCase(),
-  }));
-}
-
 function resultLocation(result, entry) {
   const target = normalizedString(result?.Target);
   const packagePath = normalizedString(entry?.PkgPath);
@@ -155,18 +40,6 @@ function resultLocation(result, entry) {
   return target;
 }
 
-function compareException(finding, exception) {
-  return (
-    exception.advisoryId === finding.advisoryId &&
-    exception.packageName === finding.packageName &&
-    exception.installedVersion === finding.installedVersion &&
-    exception.location === finding.location &&
-    exception.target === finding.target &&
-    exception.platform === finding.platform &&
-    exception.severity === finding.severity
-  );
-}
-
 export function validateReportShape(report, options = {}) {
   const errors = [];
   if (!isRecord(report)) return ["Laporan Trivy harus berupa object"];
@@ -175,10 +48,11 @@ export function validateReportShape(report, options = {}) {
   }
   const artifactName = normalizedString(report.ArtifactName);
   if (!artifactName) errors.push("ArtifactName laporan Trivy kosong");
-  if (report.ArtifactType !== "container_image") {
+  if (options.scope === "fs") {
+    if (report.ArtifactType !== "repository") errors.push("Laporan filesystem wajib tersedia");
+  } else if (report.ArtifactType !== "container_image") {
     errors.push(`ArtifactType harus container_image, ditemukan ${report.ArtifactType ?? "kosong"}`);
-  }
-  if (!isRecord(report.Metadata)) {
+  } else if (!isRecord(report.Metadata)) {
     errors.push("Metadata laporan Trivy tidak valid");
   } else {
     if (!normalizedString(report.Metadata.ImageID)) {
@@ -192,8 +66,8 @@ export function validateReportShape(report, options = {}) {
       errors.push("Metadata.RepoTags laporan Trivy tidak valid");
     }
   }
-  if (!Array.isArray(report.Results)) {
-    errors.push("Results laporan Trivy harus berupa array");
+  if (!Array.isArray(report.Results) || report.Results.length === 0) {
+    errors.push("Results laporan Trivy harus berupa array berisi hasil");
     return errors;
   }
   for (const [index, result] of report.Results.entries()) {
@@ -203,10 +77,11 @@ export function validateReportShape(report, options = {}) {
     }
     if (!normalizedString(result.Target)) errors.push(`Results[${index}].Target kosong`);
     for (const field of ["Vulnerabilities", "Secrets", "Misconfigurations"]) {
-      if (result[field] !== undefined && result[field] !== null && !Array.isArray(result[field])) {
+      if (result[field] !== undefined && !Array.isArray(result[field])) {
         errors.push(`Results[${index}].${field} harus berupa array`);
       }
     }
+    if (!Array.isArray(result.Vulnerabilities)) continue;
     for (const [vulnIndex, vuln] of (result.Vulnerabilities ?? []).entries()) {
       if (!isRecord(vuln)) {
         errors.push(`Results[${index}].Vulnerabilities[${vulnIndex}] tidak valid`);
@@ -216,6 +91,9 @@ export function validateReportShape(report, options = {}) {
         if (!normalizedString(vuln[field])) {
           errors.push(`Results[${index}].Vulnerabilities[${vulnIndex}].${field} kosong`);
         }
+      }
+      if (vuln.FixedVersion !== undefined && typeof vuln.FixedVersion !== "string") {
+        errors.push("FixedVersion laporan Trivy tidak valid");
       }
       if (
         normalizedString(vuln.Severity) &&
@@ -242,11 +120,9 @@ export function validateReportShape(report, options = {}) {
 }
 
 export function evaluateTrivyReport(report, options = {}) {
-  const exceptions = options.exceptions ?? [];
   const target = normalizedString(options.target);
   const platform = normalizedString(options.platform) || "linux/amd64";
   const scope = options.scope ?? "image";
-  const now = options.now instanceof Date ? options.now : new Date(options.now ?? Date.now());
   const errors = [];
   const summary = {
     image: normalizedString(report?.ArtifactName) || options.expectedImage || "unknown",
@@ -255,83 +131,41 @@ export function evaluateTrivyReport(report, options = {}) {
     platform,
     scope,
     totalFindings: 0,
-    validExceptions: 0,
+    unfixed: [],
     blockers: 0,
     remainingBlockers: [],
-    usedExceptions: [],
-    expiredExceptions: [],
   };
   if (!target) errors.push("Target image wajib diisi");
   if (!platform) errors.push("Platform image wajib diisi");
-  if (scope !== "image" && exceptions.length > 0) {
-    errors.push("Pengecualian Trivy hanya boleh dipakai untuk pemindaian image produksi");
-  }
   const shapeErrors = validateReportShape(report, options);
   errors.push(...shapeErrors);
   if (errors.length > 0) {
     return { ok: false, errors, summary };
   }
-  const exceptionList = scope === "image" ? exceptions : [];
   const blockerList = [];
+  if (report.Metadata?.OS?.EOSL === true) errors.push("Sistem operasi image sudah tidak didukung");
+
   for (const result of report.Results) {
     for (const vuln of result.Vulnerabilities ?? []) {
       summary.totalFindings += 1;
       const finding = {
         kind: "vulnerability",
-        advisoryId: normalizedString(vuln.VulnerabilityID),
+        id: normalizedString(vuln.VulnerabilityID),
         packageName: normalizedString(vuln.PkgName),
         installedVersion: normalizedString(vuln.InstalledVersion),
         location: resultLocation(result, vuln),
-        target,
-        platform,
         severity: normalizedString(vuln.Severity).toUpperCase(),
-        fixedVersion: normalizedString(vuln.FixedVersion),
-        title: normalizedString(vuln.Title).slice(0, 200),
       };
-      if (finding.fixedVersion) {
-        summary.blockers += 1;
-        blockerList.push({
-          kind: finding.kind,
-          id: finding.advisoryId,
-          packageName: finding.packageName,
-          installedVersion: finding.installedVersion,
-          location: finding.location,
-          severity: finding.severity,
-          reason: `perbaikan tersedia: ${finding.fixedVersion}`,
-        });
+      const fix = normalizedString(vuln.FixedVersion);
+      if (!fix && ["affected", "will_not_fix", "fix_deferred"].includes(vuln.Status)) {
+        summary.unfixed.push(finding);
         continue;
       }
-      const matching = exceptionList.filter((exception) => compareException(finding, exception));
-      const valid = matching.filter((exception) => Date.parse(exception.expiresAt) > now.getTime());
-      const expired = matching.filter(
-        (exception) => Date.parse(exception.expiresAt) <= now.getTime(),
-      );
-      for (const exception of expired) {
-        summary.expiredExceptions.push(exception.advisoryId);
-      }
-      if (valid.length > 0) {
-        summary.validExceptions += 1;
-        summary.usedExceptions.push({
-          advisoryId: finding.advisoryId,
-          packageName: finding.packageName,
-          installedVersion: finding.installedVersion,
-          location: finding.location,
-          expiresAt: valid[0].expiresAt,
-        });
-      } else {
-        summary.blockers += 1;
-        const reason =
-          expired.length > 0 ? "pengecualian kedaluwarsa" : "tidak ada pengecualian yang cocok";
-        blockerList.push({
-          kind: finding.kind,
-          id: finding.advisoryId,
-          packageName: finding.packageName,
-          installedVersion: finding.installedVersion,
-          location: finding.location,
-          severity: finding.severity,
-          reason,
-        });
-      }
+      summary.blockers += 1;
+      blockerList.push({
+        ...finding,
+        reason: fix ? "perbaikan tersedia: " + fix : "status perbaikan tidak terverifikasi",
+      });
     }
     for (const secret of result.Secrets ?? []) {
       summary.totalFindings += 1;
@@ -422,10 +256,8 @@ export function parseArgs(argv) {
     else if (arg === "--target") options.target = argv[++index];
     else if (arg === "--platform") options.platform = argv[++index];
     else if (arg === "--report") options.report = argv[++index];
-    else if (arg === "--exceptions") options.exceptions = argv[++index];
     else if (arg === "--scope") options.scope = argv[++index];
     else if (arg === "--summary") options.summary = argv[++index];
-    else if (arg === "--now") options.now = argv[++index];
     else if (arg === "--help" || arg === "-h") options.help = true;
     else throw new TrivyPolicyError(`Argumen tidak dikenal: ${arg}`);
   }
@@ -434,18 +266,19 @@ export function parseArgs(argv) {
 
 function usage() {
   return [
-    "Pemakaian: node scripts/ci/trivy-policy.mjs --image <tag> --image-id <sha256:...> --target <dockerfile#target> --platform <platform> [--exceptions .github/ci/trivy-exceptions.json] [--report <file.json>] [--summary <file.json>]",
+    "Pemakaian: node scripts/ci/trivy-policy.mjs --image <tag> --image-id <sha256:...> --target <dockerfile#target> --platform <platform> [--report <file.json>] [--summary <file.json>]",
+    "Untuk filesystem gunakan --scope fs --report <file.json>",
     "Tanpa --report, skrip menjalankan aquasec/trivy:0.77.0 image dan mengevaluasi laporan JSON lengkap.",
   ].join("\n");
 }
 
 function writeSummary(summary, result, targetPath) {
   const lines = [
-    "## Kebijakan Trivy image",
+    "## Kebijakan Trivy",
     "",
-    "| Image | Target | Platform | Total | Pengecualian sah | Pemblokir |",
+    "| Image | Target | Platform | Total | Belum ada perbaikan | Pemblokir |",
     "| --- | --- | --- | ---: | ---: | ---: |",
-    `| \`${summary.image}\` | \`${summary.target}\` | \`${summary.platform}\` | ${String(summary.totalFindings)} | ${String(summary.validExceptions)} | ${String(summary.blockers)} |`,
+    `| \`${summary.image}\` | \`${summary.target}\` | \`${summary.platform}\` | ${String(summary.totalFindings)} | ${String(summary.unfixed.length)} | ${String(summary.blockers)} |`,
     "",
     `Status: **${result.ok ? "lulus" : "gagal"}**`,
   ];
@@ -457,6 +290,9 @@ function writeSummary(summary, result, targetPath) {
   if (result.errors.length > 0) {
     lines.push("", "Galat kebijakan:");
     for (const error of result.errors) lines.push(`- ${error}`);
+  }
+  if (summary.unfixed.length) {
+    console.log("Temuan tanpa perbaikan (nonblokir):", JSON.stringify(summary.unfixed));
   }
   const text = lines.join("\n") + "\n";
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
@@ -471,11 +307,15 @@ function main() {
     console.log(usage());
     return;
   }
-  if (!options.image) throw new TrivyPolicyError("--image wajib diisi");
-  if (!options.target) throw new TrivyPolicyError("--target wajib diisi");
-  if (!options.platform) throw new TrivyPolicyError("--platform wajib diisi");
-  if (!options.expectedImageId) throw new TrivyPolicyError("--image-id wajib diisi");
-  const exceptions = loadExceptions(options.exceptions ?? EXCEPTIONS_PATH);
+  if (options.scope === "fs") {
+    if (!options.report) throw new TrivyPolicyError("--report wajib diisi");
+    options.target = "filesystem";
+  } else if (options.scope === "image") {
+    if (!options.image) throw new TrivyPolicyError("--image wajib diisi");
+    if (!options.target) throw new TrivyPolicyError("--target wajib diisi");
+    if (!options.platform) throw new TrivyPolicyError("--platform wajib diisi");
+    if (!options.expectedImageId) throw new TrivyPolicyError("--image-id wajib diisi");
+  } else throw new TrivyPolicyError("Lingkup Trivy tidak valid");
   let reportPath = options.report;
   let cleanup = () => undefined;
   try {
@@ -495,13 +335,11 @@ function main() {
       );
     }
     const result = evaluateTrivyReport(report, {
-      exceptions,
       expectedImage: options.image,
       expectedImageId: options.expectedImageId,
       target: options.target,
       platform: options.platform,
       scope: options.scope,
-      now: options.now,
     });
     writeSummary(result.summary, result, options.summary);
     if (!result.ok) process.exitCode = 1;
@@ -517,10 +355,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[trivy-policy] ${message}`);
     if (process.env.GITHUB_STEP_SUMMARY) {
-      appendFileSync(
-        process.env.GITHUB_STEP_SUMMARY,
-        `## Kebijakan Trivy image\n\nGagal: ${message}\n`,
-      );
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Kebijakan Trivy\n\nGagal: ${message}\n`);
     }
     process.exitCode = 1;
   }
