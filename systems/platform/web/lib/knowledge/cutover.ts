@@ -177,8 +177,7 @@ export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
     try {
       const handlerName = phaseHandlers[requiredValue(phase)];
       if (!handlerName) continue;
-      const handler = input.ports[handlerName];
-      await handler();
+      await input.ports[handlerName]();
       completed.push(requiredValue(phase));
     } catch (error) {
       await input.ports.setState("maintenance", requiredValue(phase)).catch(() => undefined);

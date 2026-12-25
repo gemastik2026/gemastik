@@ -56,7 +56,7 @@ function jar() {
     async json(path, init = {}) {
       const response = await this.request(path, init);
       const text = await response.text();
-      let body = null;
+      let body;
       try {
         body = text ? JSON.parse(text) : null;
       } catch {
