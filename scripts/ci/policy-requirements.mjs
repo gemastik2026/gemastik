@@ -3,10 +3,18 @@ import { execFileSync } from "node:child_process";
 
 export const EXPECTED_TOOL_VERSIONS = {
   "@darraghor/eslint-plugin-nestjs-typed": "7.2.5",
-  "@eslint/js": "9.39.5",
+  "@eslint/js": "10.0.1",
+  "@next/eslint-plugin-next": "16.5.3",
   "@typescript-eslint/parser": "8.64.0",
+  "@ysknsid25/eslint-plugin-react": "1.0.1",
   "class-validator": "0.14.3",
-  eslint: "9.39.5",
+  eslint: "10.17.0",
+  "eslint-import-resolver-typescript": "4.4.6",
+  "eslint-plugin-import-x": "4.20.4",
+  "eslint-plugin-jsx-a11y-x": "0.2.1",
+  "eslint-plugin-react-hooks": "7.1.1",
+  "eslint-plugin-react-refresh": "0.5.8",
+  "eslint-plugin-security": "4.2.1",
   knip: "6.57.0",
   prettier: "3.10.2",
   typescript: "6.0.3",
@@ -199,7 +207,9 @@ export function checkTsConfigRequirements(tsConfigs, baseConfigs = new Map()) {
       );
       for (const key of Object.keys(clean)) {
         if (key in REQUIRED_TS_OPTIONS) continue;
-        if (!(key in baseClean) || JSON.stringify(baseClean[key]) !== JSON.stringify(clean[key])) {
+        const baseValue = baseClean[key];
+        const cleanValue = clean[key];
+        if (!(key in baseClean) || JSON.stringify(baseValue) !== JSON.stringify(cleanValue)) {
           review.push(`Opsi TypeScript di luar aturan pembanding berubah: ${file} ${key}`);
         }
       }
