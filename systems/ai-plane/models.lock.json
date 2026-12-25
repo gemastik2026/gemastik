@@ -1,10 +1,9 @@
 {
   "schemaVersion": 1,
   "dockerImages": {
-    "postgres:16.6-bookworm": "sha256:557fea37a744d5f4c8faab304b0a90858b53ab119735a88c131fd19dab802f36",
-    "python:3.13-slim": "sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91",
-    "python:3.13.5-slim-bookworm": "sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419",
-    "vllm/vllm-openai:v0.25.1": "sha256:e4f88a835143cd22aee2397a26ec6bb80b3a4a6fe0c882bcbc63822904766089"
+    "postgres:16.16-bookworm": "sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa",
+    "python:3.13.18-slim-trixie": "sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f",
+    "vllm/vllm-openai:v0.35.0": "sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56"
   },
   "sourceRevisions": {
     "apache/age": "2db2f060c4c9265a14d40f007eb8c56febf31e4c",
@@ -23,8 +22,8 @@
       "wheelSha256": "d2a19786738fc8c5adb14e600ad84c38cd13c0443daa8a94b4f97a7adfc8f855"
     },
     "vllm": {
-      "version": "0.25.1",
-      "wheelSha256": "16fc7a28df1576eb6f7ca0455026551b8f9adb674c19c66059359ef3e964bd1e"
+      "version": "0.35.0",
+      "wheelSha256": "c1d271311e83a8272ef2b596f28f1145599dde26acdcc38046bb306fc762475b"
     }
   },
   "lightrag": {
@@ -44,7 +43,7 @@
   },
   "mineru": {
     "version": "4.4.6",
-    "vllmVersion": "0.25.1",
+    "vllmVersion": "0.35.0",
     "opendatalab/MinerU-4_models_torch": "27bffb795f8e3f15c320c6fc6e52f3f48f91a526",
     "files": {
       "Layout/PP-DocLayoutV2/config.json": {

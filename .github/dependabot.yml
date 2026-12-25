@@ -1,0 +1,54 @@
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /packages/mcp-apps
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/ai-plane
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/ai-plane/mineru
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/ai-plane/postgres
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/dpmptsp/api
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/dpmptsp/mcp-server
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/dukcapil/api
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/dukcapil/mcp-server
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/platform/api
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/platform/web
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/ppid/api
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/ppid/mcp-server
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /systems/ppid/web
+    schedule:
+      interval: weekly
