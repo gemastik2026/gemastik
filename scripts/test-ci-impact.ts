@@ -1,0 +1,633 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { z } from "zod";
+import { analyzeImpact, formatSummary, WORKSPACE_IDS } from "./ci/impact.ts";
+
+const baseWorkspaces = [
+  "packages/mcp-apps",
+  "systems/platform/web",
+  "systems/platform/api",
+  "systems/ppid/api",
+  "systems/ppid/mcp-server",
+  "systems/ppid/web",
+  "systems/dukcapil/api",
+  "systems/dukcapil/mcp-server",
+  "systems/dpmptsp/api",
+  "systems/dpmptsp/mcp-server",
+];
+
+function write(root: string, file: string, content: string): void {
+  const target = path.join(root, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, content, "utf8");
+}
+
+function createRepo() {
+  const root = mkdtempSync(path.join(tmpdir(), "impact-test-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+  execFileSync("git", ["config", "user.name", "QA"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "qa@example.test"], { cwd: root });
+  write(root, ".gitignore", "node_modules/\n");
+  write(root, "docs/guide.md", "# Panduan\n");
+  write(root, "contracts/shared.json", '{"version":1}\n');
+  write(
+    root,
+    "package.json",
+    JSON.stringify(
+      {
+        name: "impact-fixture",
+        private: true,
+        workspaces: baseWorkspaces,
+        scripts: { verify: "node -e 0" },
+      },
+      null,
+      2,
+    ),
+  );
+  for (const workspace of baseWorkspaces) {
+    write(
+      root,
+      `${workspace}/package.json`,
+      JSON.stringify(
+        {
+          name: `@fixture/${workspace.replace(/\//g, "-")}`,
+          private: true,
+          scripts: { test: "vitest run" },
+        },
+        null,
+        2,
+      ),
+    );
+    write(root, `${workspace}/src/index.ts`, "export const value = 1;\n");
+  }
+  write(root, "systems/ai-plane/app/main.py", "def create_app():\n    return None\n");
+  write(root, "systems/ai-plane/tests/unit/test_app.py", "def test_app():\n    assert True\n");
+  write(root, "systems/ai-plane/tests/acceptance/test_live.py", "def test_live():\n    pass\n");
+  write(
+    root,
+    "systems/platform/web/tests/unit/web.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/platform/api/test/unit/api.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/platform/api/test/integration/api-db.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/ppid/api/test/api.e2e.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/ppid/mcp-server/tests/core/server.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/ppid/mcp-server/tests/integration/real-ppid-api.test.ts",
+    'import { it, expect } from "vitest";\nit("live", () => expect(true).toBe(true));\n',
+  );
+  write(
+    root,
+    "systems/dukcapil/api/test/integration.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/dukcapil/api/test/services.test.ts",
+    'import { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  write(
+    root,
+    "systems/platform/web/tests/integration/ppid.test.ts",
+    'import "../../../../ppid/mcp-server/src/index";\nimport { it, expect } from "vitest";\nit("works", () => expect(1).toBe(1));\n',
+  );
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "base"], { cwd: root });
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  return { root, base };
+}
+
+let counter = 0;
+function commitChange(root: string, base: string, mutate: (root: string) => void): string {
+  execFileSync("git", ["checkout", "-q", "-B", `case-${String(++counter)}`, base], { cwd: root });
+  mutate(root);
+  execFileSync("git", ["add", "-A"], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "change"], { cwd: root });
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+}
+
+function change(root: string, base: string, mutate: (root: string) => void, mode = "pr") {
+  const head = commitChange(root, base, mutate);
+  return analyzeImpact({ root, mode, base, head });
+}
+
+void test("perubahan metadata tidak mengganti nama status validasi kode atau membatalkan verifier", () => {
+  const workflow = (file: string): string =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const pr = workflow("pr.yml");
+  const trusted = workflow("trusted-quality.yml");
+  const metadata = "github.event.action == 'edited' && github.event.changes.base == null";
+  assert.ok(pr.includes("(" + metadata + ") && 'Metadata PR' || 'Validasi PR'"));
+  assert.ok(pr.includes("(" + metadata + ") && 'pr-metadata' || 'pr-validation'"));
+  assert.ok(pr.includes("(" + metadata + ") && '-metadata' || ''"));
+  assert.ok(
+    trusted.includes("!startsWith(github.event.workflow_run.display_title, 'Metadata PR ')"),
+  );
+  assert.ok(
+    trusted.includes(
+      "startsWith(github.event.workflow_run.display_title, 'Metadata PR ') && '-metadata' || ''",
+    ),
+  );
+  assert.ok(workflow("fast.yml").includes("name: fast-typecheck"));
+});
+
+void test("PR menghentikan Fast dan memicu Trusted setelah validasi selesai", () => {
+  const workflow = (file: string): string =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const fast = workflow("fast.yml");
+  assert.ok(fast.includes("types: [opened, reopened]"));
+  assert.ok(fast.includes("github.event.pull_request.head.repo.id || github.repository_id"));
+  assert.ok(fast.includes("github.head_ref || github.ref_name"));
+  assert.ok(fast.includes("cancel-in-progress: true"));
+  assert.ok(fast.includes("if: github.event_name == 'push' && github.event.deleted != true"));
+  const trusted = workflow("trusted-quality.yml");
+  assert.ok(trusted.includes("types: [completed]"));
+  assert.ok(trusted.includes("github.event.workflow_run.conclusion != 'cancelled'"));
+});
+
+void test("Trusted quality policy mempertahankan pemicu otomatis, manual, dan verifier base", () => {
+  const workflow = (file: string): string =>
+    readFileSync(path.join(import.meta.dirname, "../.github/workflows", file), "utf8");
+  const trusted = workflow("trusted-quality.yml");
+  assert.ok(trusted.includes("  workflow_run:\n"));
+  assert.ok(trusted.includes('    workflows: ["PR validation"]\n'));
+  assert.ok(trusted.includes("  workflow_dispatch:\n"));
+  assert.ok(trusted.includes("      pr_number:\n"));
+  assert.ok(trusted.includes("      head_sha:\n"));
+  assert.ok(trusted.includes("          ref: ${{ github.sha }}\n"));
+  assert.ok(trusted.includes("          persist-credentials: false\n"));
+  assert.ok(trusted.includes('node scripts/verify-trusted-quality.ts "$BASE" "$CANDIDATE"'));
+  assert.ok(trusted.includes('test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"'));
+  assert.ok(trusted.includes('"refs/tags/quality-approved/$CANDIDATE^{commit}"'));
+  assert.ok(trusted.includes("      statuses: write # izin: status-kualitas-tepercaya\n"));
+  const pr = workflow("pr.yml");
+  assert.ok(pr.includes("    uses: ./.github/workflows/security.yml\n"));
+  assert.ok(pr.includes("node scripts/ci/verify-required-jobs.ts --require-security"));
+});
+
+function readWorkflowJobs(relativePath: string) {
+  const content = readFileSync(path.join(import.meta.dirname, "..", relativePath), "utf8");
+  const jobs = new Map<string, { condition: string; jobTokens: string[] }>();
+  let inJobs = false;
+  let current: string | null = null;
+  for (const line of content.split(/\r?\n/)) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (!inJobs) continue;
+    if (/^\S/.test(line) && !line.startsWith("jobs:")) {
+      inJobs = false;
+      continue;
+    }
+    const jobMatch = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (jobMatch) {
+      current = jobMatch[1] ?? "";
+      jobs.set(current, { condition: "", jobTokens: [] });
+      continue;
+    }
+    if (!current) continue;
+    const conditionMatch = /^ {4}if:\s+(.+)$/.exec(line);
+    if (conditionMatch) {
+      const condition = conditionMatch[1] ?? "";
+      jobs.set(current, {
+        condition,
+        jobTokens: [
+          ...condition.matchAll(
+            /contains\(fromJSON\(needs\.changes\.outputs\.jobs\), '([^']+)'\)/g,
+          ),
+        ]
+          .map((match) => match[1])
+          .filter((token): token is string => typeof token === "string"),
+      });
+    }
+  }
+  return jobs;
+}
+
+function gatedWorkflowJobs(
+  jobs: Map<string, { condition: string; jobTokens: string[] }>,
+  selectedJobs: string[],
+): Set<string> {
+  const selected = new Set(selectedJobs);
+  const result = new Set<string>();
+  for (const [name, job] of jobs) {
+    if (name === "pr-validation") continue;
+    if (job.jobTokens.length === 0 || job.jobTokens.some((token) => selected.has(token))) {
+      result.add(name);
+    }
+  }
+  return result;
+}
+
+void test("Markdown biasa memilih dokumentasi, format, dan kebijakan", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      write(cwd, "docs/catatan.md", "# Catatan\n");
+    });
+    assert.equal(result.fullCoverage, false);
+    assert.deepEqual(result.workspaces, []);
+    assert.deepEqual(result.jobs.pr.sort(), [
+      "changes",
+      "docs",
+      "format",
+      "knip",
+      "policy",
+      "policy-config",
+    ]);
+    assert.equal(result.jobs.pr.includes("format"), true);
+    assert.equal(result.jobs.pr.includes("unit-tests"), false);
+    assert.equal(result.jobs.pr.includes("integration-tests"), false);
+    assert.match(formatSummary(result), /Cakupan penuh: `false`/);
+    const fast = change(
+      root,
+      base,
+      (cwd) => {
+        write(cwd, "docs/catatan.md", "# Catatan\n");
+      },
+      "fast",
+    );
+    assert.deepEqual(fast.jobs.fast.sort(), ["changes", "docs", "format"]);
+    const prWorkflow = readWorkflowJobs(".github/workflows/pr.yml");
+    assert.deepEqual(
+      [...gatedWorkflowJobs(prWorkflow, result.jobs.pr)].sort(),
+      [...result.jobs.pr, "security"].sort(),
+    );
+    const fastWorkflow = readWorkflowJobs(".github/workflows/fast.yml");
+    assert.deepEqual([...gatedWorkflowJobs(fastWorkflow, fast.jobs.fast)].sort(), [
+      "changes",
+      "docs",
+      "guard",
+      "secrets",
+      "tools",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Perubahan global memilih seluruh pekerjaan PR terdaftar", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      write(cwd, ".github/workflows/contoh.yml", "name: Contoh\n");
+    });
+    const expected = [
+      "changes",
+      "policy-config",
+      "policy",
+      "generated-ui",
+      "contract-checks",
+      "lint",
+      "typecheck",
+      "ts-no-any",
+      "ts-coverage",
+      "knip",
+      "format",
+      "unit-tests",
+      "integration-tests",
+      "ai-plane",
+      "sql-lint",
+      "docker-lint",
+      "build-definition",
+    ];
+    assert.equal(result.fullCoverage, true);
+    assert.deepEqual([...result.jobs.pr].sort(), [...expected].sort());
+    const prWorkflow = readWorkflowJobs(".github/workflows/pr.yml");
+    assert.deepEqual(
+      [...prWorkflow.keys()].filter((name) => name !== "pr-validation").sort(),
+      [...expected, "docs", "security"].sort(),
+    );
+    assert.deepEqual(
+      [...gatedWorkflowJobs(prWorkflow, result.jobs.pr)].sort(),
+      [...expected, "security"].sort(),
+    );
+    for (const file of [".github/workflows/fast.yml", ".github/workflows/pr.yml"]) {
+      const content = readFileSync(path.join(import.meta.dirname, "..", file), "utf8");
+      assert.equal(content.includes("contains(needs.changes.outputs.jobs"), false);
+      assert.equal(content.includes("contains(fromJSON(needs.changes.outputs.jobs)"), true);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Perubahan AI Plane saja tidak memilih job tes Node", () => {
+  const { root, base } = createRepo();
+  try {
+    const mutate = (cwd: string) => {
+      write(cwd, "systems/ai-plane/app/main.py", "def create_app():\n    return 1\n");
+    };
+    const pr = change(root, base, mutate);
+    assert.equal(pr.fullCoverage, false);
+    assert.deepEqual(pr.workspaces, ["systems/ai-plane"]);
+    assert.deepEqual(pr.suites.unit, ["systems/ai-plane:pytest"]);
+    assert.equal(pr.jobs.pr.includes("unit-tests"), false);
+    assert.equal(pr.jobs.pr.includes("integration-tests"), false);
+    assert.equal(pr.jobs.pr.includes("lint"), false);
+    assert.equal(pr.jobs.pr.includes("typecheck"), false);
+    assert.equal(pr.jobs.pr.includes("ai-plane"), true);
+    const fast = change(root, base, mutate, "fast");
+    assert.equal(fast.jobs.fast.includes("unit-tests"), false);
+    assert.equal(fast.jobs.fast.includes("lint"), false);
+    assert.equal(fast.jobs.fast.includes("python-lint"), true);
+    assert.equal(fast.jobs.fast.includes("python-format"), true);
+    assert.equal(fast.jobs.fast.includes("python-typecheck"), true);
+    assert.equal(fast.jobs.fast.includes("policy"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Perubahan AI Plane bersama Node memilih job Node dan AI Plane", () => {
+  const { root, base } = createRepo();
+  try {
+    const mutate = (cwd: string) => {
+      write(cwd, "systems/ai-plane/app/main.py", "def create_app():\n    return 2\n");
+      write(cwd, "systems/platform/web/src/index.ts", "export const value = 9;\n");
+    };
+    const pr = change(root, base, mutate);
+    assert.equal(pr.fullCoverage, false);
+    assert.ok(pr.workspaces.includes("systems/ai-plane"));
+    assert.ok(pr.workspaces.includes("systems/platform/web"));
+    assert.equal(pr.jobs.pr.includes("unit-tests"), true);
+    assert.equal(pr.jobs.pr.includes("integration-tests"), true);
+    assert.equal(pr.jobs.pr.includes("lint"), true);
+    assert.equal(pr.jobs.pr.includes("typecheck"), true);
+    assert.equal(pr.jobs.pr.includes("ai-plane"), true);
+    const fast = change(root, base, mutate, "fast");
+    assert.equal(fast.jobs.fast.includes("unit-tests"), true);
+    assert.equal(fast.jobs.fast.includes("lint"), true);
+    assert.equal(fast.jobs.fast.includes("python-lint"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("CLI impact menulis array pekerjaan aktif ke GITHUB_OUTPUT", () => {
+  const { root, base } = createRepo();
+  try {
+    const head = commitChange(root, base, (cwd) => {
+      write(cwd, "docs/catatan.md", "# Catatan\n");
+    });
+    const output = path.join(root, "github-output.txt");
+    const summary = path.join(root, "github-summary.md");
+    execFileSync(
+      process.execPath,
+      [
+        path.join(import.meta.dirname, "ci", "impact.ts"),
+        "--mode",
+        "pr",
+        "--base",
+        base,
+        "--head",
+        head,
+        "--github-summary",
+        "--github-output",
+      ],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+      },
+    );
+    const lines = readFileSync(output, "utf8").split(/\r?\n/);
+    const jobsLine = lines.find((line) => line.startsWith("jobs="));
+    assert.ok(jobsLine);
+    const parsedJobs: unknown = JSON.parse(jobsLine.slice("jobs=".length));
+    const jobs = z.array(z.string()).parse(parsedJobs);
+    assert.equal(Array.isArray(jobs), true);
+    assert.deepEqual([...jobs].sort(), [
+      "changes",
+      "docs",
+      "format",
+      "knip",
+      "policy",
+      "policy-config",
+    ]);
+    const selectionLine = lines.find((line) => line.startsWith("selection_json="));
+    assert.ok(selectionLine);
+    const selectionSchema = z
+      .object({
+        jobs: z
+          .object({
+            pr: z.array(z.string()),
+            main: z.array(z.string()),
+          })
+          .loose(),
+      })
+      .loose();
+    const selection = selectionSchema.parse(
+      JSON.parse(selectionLine.slice("selection_json=".length)),
+    );
+    assert.equal(Array.isArray(selection.jobs.pr), true);
+    assert.equal(selection.jobs.main.includes("images"), true);
+    const heredocIndex = lines.indexOf("selection<<__CI_SELECTION__");
+    assert.ok(heredocIndex >= 0);
+    const heredocText = lines[heredocIndex + 1];
+    assert.ok(heredocText);
+    const heredocSelection: unknown = JSON.parse(heredocText);
+    assert.deepEqual(heredocSelection, selection);
+    assert.equal(lines[heredocIndex + 2], "__CI_SELECTION__");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Web Platform memilih tes web terkait tanpa Pytest atau instansi lain", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      write(cwd, "systems/platform/web/src/index.ts", "export const value = 2;\n");
+    });
+    assert.equal(result.fullCoverage, false);
+    assert.deepEqual(result.workspaces, ["systems/platform/web"]);
+    assert.deepEqual(result.suites.unit, ["systems/platform/web:vitest-unit"]);
+    assert.deepEqual(result.suites.integration, ["systems/platform/web:vitest-integration"]);
+    assert.equal(result.jobs.pr.includes("ai-plane"), false);
+    assert.equal(result.jobs.pr.includes("lint"), true);
+    assert.equal(result.jobs.pr.includes("unit-tests"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("MCP Apps memilih tiga MCP server dan verifikasi generated UI", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      write(cwd, "packages/mcp-apps/src/index.ts", "export const value = 3;\n");
+    });
+    for (const workspace of [
+      "packages/mcp-apps",
+      "systems/ppid/mcp-server",
+      "systems/dukcapil/mcp-server",
+      "systems/dpmptsp/mcp-server",
+    ]) {
+      assert.ok(result.workspaces.includes(workspace), workspace);
+    }
+    assert.equal(result.jobs.pr.includes("generated-ui"), true);
+    assert.equal(result.jobs.pr.includes("knip"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("API Dukcapil memilih MCP server instansi", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      write(cwd, "systems/dukcapil/api/src/index.ts", "export const value = 4;\n");
+    });
+    assert.deepEqual(result.workspaces, ["systems/dukcapil/api", "systems/dukcapil/mcp-server"]);
+    assert.deepEqual(result.suites.integration, ["systems/dukcapil/api:sqlite-integration"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("PPID MCP dan kontrak memilih Platform API dan web terkait", () => {
+  const { root, base } = createRepo();
+  try {
+    const contract = change(root, base, (cwd) => {
+      write(cwd, "systems/ppid/contracts/ppid-integration-v1.json", '{"version":2}\n');
+    });
+    for (const workspace of [
+      "systems/ppid/api",
+      "systems/ppid/mcp-server",
+      "systems/platform/api",
+      "systems/platform/web",
+    ]) {
+      assert.ok(contract.workspaces.includes(workspace), workspace);
+    }
+    assert.equal(contract.workspaces.includes("systems/ai-plane"), false);
+    const mcp = change(root, base, (cwd) => {
+      write(cwd, "systems/ppid/mcp-server/src/index.ts", "export const value = 5;\n");
+    });
+    for (const workspace of ["systems/ppid/api", "systems/platform/api", "systems/platform/web"]) {
+      assert.ok(mcp.workspaces.includes(workspace), workspace);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Kontrak bersama memilih semua produsen dan konsumen termasuk AI Plane", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      write(cwd, "contracts/shared.json", '{"version":2}\n');
+    });
+    assert.deepEqual([...result.workspaces].sort(), [...WORKSPACE_IDS].sort());
+    assert.equal(result.jobs.pr.includes("ai-plane"), true);
+    assert.equal(result.jobs.pr.includes("integration-tests"), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Rename lintas workspace memengaruhi pemilik lama dan baru", () => {
+  const { root, base } = createRepo();
+  try {
+    const result = change(root, base, (cwd) => {
+      unlinkSync(path.join(cwd, "systems/platform/api/src/index.ts"));
+      write(cwd, "systems/platform/web/src/moved.ts", "export const value = 6;\n");
+    });
+    const files = result.files.map((item) => `${String(item.status)}:${item.path}`);
+    assert.ok(files.includes("D:systems/platform/api/src/index.ts"));
+    assert.ok(files.includes("A:systems/platform/web/src/moved.ts"));
+    assert.ok(result.workspaces.includes("systems/platform/api"));
+    assert.ok(result.workspaces.includes("systems/platform/web"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Path tidak dikenal, lock root, dan dependensi dinamis memperluas cakupan", () => {
+  const { root, base } = createRepo();
+  try {
+    const unknown = change(root, base, (cwd) => {
+      write(cwd, "misterius/data.bin", "abc");
+    });
+    assert.equal(unknown.fullCoverage, true);
+    assert.deepEqual(unknown.workspaces, [...WORKSPACE_IDS].sort());
+    const lock = change(root, base, (cwd) => {
+      write(cwd, "package-lock.json", '{"lockfileVersion":3}\n');
+    });
+    assert.equal(lock.fullCoverage, true);
+    assert.match(lock.fallbackReasons.join(" "), /lock root/);
+    const dynamic = change(root, base, (cwd) => {
+      write(
+        cwd,
+        "systems/platform/api/src/loader.ts",
+        "export async function load(name: string) { return import(name); }\n",
+      );
+    });
+    assert.equal(dynamic.fullCoverage, true);
+    assert.match(dynamic.fallbackReasons.join(" "), /dinamis/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Base tidak tersedia atau diff tidak valid memilih cakupan penuh", () => {
+  const { root, base } = createRepo();
+  try {
+    const missing = analyzeImpact({ root, mode: "pr", base: "0".repeat(40), head: base });
+    assert.equal(missing.fullCoverage, true);
+    assert.deepEqual(missing.workspaces, [...WORKSPACE_IDS].sort());
+    assert.ok(missing.jobs.pr.includes("lint"));
+    const main = analyzeImpact({ root, mode: "main", head: base });
+    assert.equal(main.fullCoverage, true);
+    assert.ok(main.jobs.main.includes("images"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Suite integrasi dan live dipisahkan", () => {
+  const { root, base } = createRepo();
+  try {
+    const ppid = change(root, base, (cwd) => {
+      write(cwd, "systems/ppid/api/src/index.ts", "export const value = 7;\n");
+    });
+    assert.ok(ppid.suites.integration.includes("systems/ppid/api:vitest-integration"));
+    assert.equal(
+      ppid.suites.unit.some((suite) => suite.startsWith("systems/ppid/api")),
+      false,
+    );
+    const platform = change(root, base, (cwd) => {
+      write(cwd, "systems/platform/api/src/index.ts", "export const value = 8;\n");
+    });
+    assert.ok(platform.suites.unit.includes("systems/platform/api:vitest-unit"));
+    assert.ok(platform.suites.integration.includes("systems/platform/api:postgres-integration"));
+    const web = change(root, base, (cwd) => {
+      write(cwd, "systems/ppid/mcp-server/tests/core/server.test.ts", 'import "vitest";\n');
+    });
+    assert.ok(web.suites.live.includes("systems/ppid/mcp-server:vitest-live"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -35,7 +35,7 @@ jobs:
           node-version: "22.24.0"
       - name: Hitung dampak perubahan penuh
         id: impact
-        run: node scripts/ci/impact.mjs --mode main --head HEAD --github-summary --github-output
+        run: node scripts/ci/impact.ts --mode main --head HEAD --github-summary --github-output
   build_plan:
     name: build_plan
     runs-on: ubuntu-latest
@@ -56,7 +56,7 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Turunkan target build unik dari Compose
         id: plan
         run: |
@@ -64,14 +64,14 @@ jobs:
           for pair in standard:standard heavy:heavy ai_db:ai-db; do
             key="${pair%%:*}"
             group="${pair#*:}"
-            matrix="$(node scripts/ci/build-plan.mjs --matrix --matrix-group "$group")"
+            matrix="$(node scripts/ci/build-plan.ts --matrix --matrix-group "$group")"
             {
               echo "$key<<__MATRIX__"
               echo "$matrix"
               echo "__MATRIX__"
             } >> "$GITHUB_OUTPUT"
           done
-          node scripts/ci/build-plan.mjs
+          node scripts/ci/build-plan.ts
   policy:
     name: policy
     needs: changes
@@ -96,8 +96,8 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Siapkan Hadolint
         run: |
           curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
@@ -106,10 +106,10 @@ jobs:
       - name: Verifikasi kebijakan global
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check policy
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check policy
       - name: Audit npm dan seluruh lockfile Python
         if: ${{ !cancelled() }}
-        run: node scripts/ci/strict.mjs npm run audit:dependencies
+        run: node scripts/ci/strict.ts npm run audit:dependencies
   generated-ui:
     name: generated-ui
     needs: changes
@@ -127,11 +127,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Verifikasi generated UI
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check generated-ui
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check generated-ui
   docs:
     name: docs
     needs: changes
@@ -149,11 +149,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Verifikasi dokumentasi
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docs
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check docs
   contract-checks:
     name: contract-checks
     needs: changes
@@ -171,11 +171,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Verifikasi kontrak layanan
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check contract-checks
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check contract-checks
   lint:
     name: lint
     needs: changes
@@ -193,12 +193,12 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs npm run build --workspace @gemastik/mcp-apps
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm run build --workspace @gemastik/mcp-apps
       - name: Jalankan ESLint penuh
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check lint
   typecheck:
     name: typecheck
     needs: changes
@@ -216,11 +216,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Jalankan compiler TypeScript penuh
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check typecheck
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check typecheck
   ts-no-any:
     name: ts-no-any
     needs: changes
@@ -238,11 +238,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Periksa tipe any tersarang
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ts-no-any
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check ts-no-any
   ts-coverage:
     name: ts-coverage
     needs: changes
@@ -260,11 +260,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Verifikasi cakupan compiler dan lint
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check ts-coverage
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check ts-coverage
   knip:
     name: knip
     needs: changes
@@ -282,11 +282,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Jalankan Knip biasa dan ketat
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check knip
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check knip
   format:
     name: format
     needs: changes
@@ -304,11 +304,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Jalankan Prettier penuh
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check format
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check format
   unit-tests:
     name: unit-tests
     needs: changes
@@ -326,12 +326,12 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs npm run build --workspace @gemastik/mcp-apps
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm run build --workspace @gemastik/mcp-apps
       - name: Jalankan seluruh unit test
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check unit-tests
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check unit-tests
   integration-tests:
     name: integration-tests
     needs: changes
@@ -349,12 +349,12 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs npm run build --workspace @gemastik/mcp-apps
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm run build --workspace @gemastik/mcp-apps
       - name: Jalankan seluruh integrasi terdampak
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check integration-tests
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check integration-tests
   sql-lint:
     name: sql-lint
     needs: changes
@@ -379,12 +379,12 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
       - name: Jalankan SQLFluff penuh
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check sql-lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check sql-lint
   docker-lint:
     name: docker-lint
     needs: changes
@@ -402,7 +402,7 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Siapkan Hadolint
         run: |
           curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
@@ -411,7 +411,7 @@ jobs:
       - name: Jalankan Hadolint penuh
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docker-lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check docker-lint
   build-definition:
     name: build-definition
     needs: changes
@@ -429,11 +429,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Validasi definisi image dan Compose
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check build-definition
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check build-definition
   ai-plane:
     name: ai-plane
     needs: changes
@@ -455,11 +455,11 @@ jobs:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock', 'systems/ai-plane/requirements.lock', 'systems/ai-plane/release/requirements.lock') }}
       - run: sudo apt-get update && sudo apt-get install -y libmagic1 bats
-      - run: node scripts/ci/strict.mjs python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
+      - run: node scripts/ci/strict.ts python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
       - name: Jalankan Pytest non-live, Bats, dan evaluasi knowledge
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-ai-plane.mjs
+        run: node scripts/ci/strict.ts node scripts/ci/run-ai-plane.ts
   build-standard:
     needs: build_plan
     strategy:
@@ -481,7 +481,7 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - name: Bangun image produksi
@@ -489,13 +489,13 @@ jobs:
           BUILD_MATRIX: ${{ toJSON(matrix) }}
           IMAGE_TAG: gemastik-ci-${{ matrix.slug }}:${{ github.sha }}
           RELEASE_SHA: ${{ github.sha }}
-        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
+        run: node scripts/ci/build-image.ts --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
       - name: Inspeksi image produksi secara offline
         env:
           IMAGE_TAG: gemastik-ci-${{ matrix.slug }}:${{ github.sha }}
           RELEASE_SHA: ${{ github.sha }}
           IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
-        run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET" --require-nonroot
+        run: node scripts/ci/inspect-image.ts "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET" --require-nonroot
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
         env:
@@ -505,7 +505,7 @@ jobs:
           SUMMARY_PATH: ${{ runner.temp }}/trivy-${{ matrix.slug }}-summary.json
         run: |
           image_id="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
-          node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs \
+          node scripts/ci/strict.ts node scripts/ci/trivy-policy.ts \
             --image "$IMAGE_TAG" \
             --image-id "$image_id" \
             --target "$IMAGE_TARGET" \
@@ -538,10 +538,10 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - run: sudo apt-get update && sudo apt-get install -y libmagic1
       - working-directory: systems/ai-plane
-        run: node ../../scripts/ci/strict.mjs python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
+        run: node ../../scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r requirements.lock
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - name: Bangun image PostgreSQL AI
@@ -549,13 +549,13 @@ jobs:
           BUILD_MATRIX: ${{ toJSON(matrix) }}
           IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
           RELEASE_SHA: ${{ github.sha }}
-        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
+        run: node scripts/ci/build-image.ts --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
       - name: Inspeksi image PostgreSQL AI secara offline
         env:
           IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
           RELEASE_SHA: ${{ github.sha }}
           IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
-        run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
+        run: node scripts/ci/inspect-image.ts "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
         env:
@@ -565,7 +565,7 @@ jobs:
           SUMMARY_PATH: ${{ runner.temp }}/trivy-ai-db-summary.json
         run: |
           image_id="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
-          node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs \
+          node scripts/ci/strict.ts node scripts/ci/trivy-policy.ts \
             --image "$IMAGE_TAG" \
             --image-id "$image_id" \
             --target "$IMAGE_TARGET" \
@@ -574,7 +574,7 @@ jobs:
       - name: Jalankan integrasi database AI Plane memakai image hasil build
         env:
           IMAGE_TAG: gemastik-ci-ai-db:${{ github.sha }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-ai-plane.mjs --integration-only --postgres-image "$IMAGE_TAG"
+        run: node scripts/ci/strict.ts node scripts/ci/run-ai-plane.ts --integration-only --postgres-image "$IMAGE_TAG"
   build-heavy:
     needs: build_plan
     strategy:
@@ -596,7 +596,7 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - name: Bangun image AI berat
@@ -604,13 +604,13 @@ jobs:
           BUILD_MATRIX: ${{ toJSON(matrix) }}
           IMAGE_TAG: gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}
           RELEASE_SHA: ${{ github.sha }}
-        run: node scripts/ci/build-image.mjs --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
+        run: node scripts/ci/build-image.ts --matrix-json "$BUILD_MATRIX" --tag "$IMAGE_TAG" --sha "$RELEASE_SHA"
       - name: Inspeksi image AI berat secara offline
         env:
           IMAGE_TAG: gemastik-ci-heavy-${{ matrix.slug }}:${{ github.sha }}
           RELEASE_SHA: ${{ github.sha }}
           IMAGE_TARGET: ${{ matrix.dockerfile }}#${{ matrix.target }}
-        run: node scripts/ci/inspect-image.mjs "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
+        run: node scripts/ci/inspect-image.ts "$IMAGE_TAG" --sha "$RELEASE_SHA" --target "$IMAGE_TARGET"
       - name: Pindai image produksi
         if: ${{ !cancelled() }}
         env:
@@ -620,7 +620,7 @@ jobs:
           SUMMARY_PATH: ${{ runner.temp }}/trivy-heavy-${{ matrix.slug }}-summary.json
         run: |
           image_id="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
-          node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs \
+          node scripts/ci/strict.ts node scripts/ci/trivy-policy.ts \
             --image "$IMAGE_TAG" \
             --image-id "$image_id" \
             --target "$IMAGE_TARGET" \

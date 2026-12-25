@@ -3,7 +3,7 @@ FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968d
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
+COPY scripts/ci/patch-vendor-types.ts scripts/ci/
 COPY packages/mcp-apps/package.json packages/mcp-apps/
 
 RUN --mount=type=cache,target=/root/.npm \

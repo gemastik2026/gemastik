@@ -3,7 +3,7 @@ FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968d
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
+COPY scripts/ci/patch-vendor-types.ts scripts/ci/
 COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY packages/mcp-apps/package.json packages/mcp-apps/
 
@@ -44,7 +44,7 @@ ENV NODE_ENV=production
 
 COPY --from=runtime-deps /usr/src/app/node_modules ./node_modules
 COPY --from=base /usr/src/app/package.json ./package.json
-COPY --from=base /usr/src/app/systems/ppid/mcp-server/package.json ./systems/ppid/mcp-server/package.json
+COPY --from=runtime-deps /usr/src/app/systems/ppid/mcp-server/ ./systems/ppid/mcp-server/
 COPY --from=builder /usr/src/app/systems/ppid/mcp-server/dist ./systems/ppid/mcp-server/dist
 COPY --from=base /usr/src/app/packages/mcp-apps/dist ./packages/mcp-apps/dist
 COPY --from=base /usr/src/app/packages/mcp-apps/package.json ./packages/mcp-apps/package.json

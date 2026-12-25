@@ -167,7 +167,7 @@ def verify_python(files: list[Path]) -> None:
     test_used = used["tests"] - {"app", "tests", "mineru", "release"} - runtime.keys()
     if "asyncio_mode" in manifest["tool"]["pytest"]["ini_options"]:
         test_used.add("pytest-asyncio")
-    commands = read(SCRIPTS / "ci/python-quality.mjs")
+    commands = read(SCRIPTS / "ci/python-quality.ts")
     if '"ruff"' in commands:
         test_used.add("ruff")
     compare("tests", tests, adapter, test_used)

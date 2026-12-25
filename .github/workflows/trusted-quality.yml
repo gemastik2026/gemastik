@@ -52,25 +52,63 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::BASE bukan SHA commit lengkap: $BASE" >&2
+            exit 1
+          fi
+          if [[ ! "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::CANDIDATE bukan SHA commit lengkap: $CANDIDATE" >&2
+            exit 1
+          fi
+          if [[ "$(git rev-parse HEAD)" != "$BASE" ]]; then
+            echo "::error::Checkout trusted main tidak cocok dengan BASE $BASE" >&2
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+            if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::PR_NUMBER tidak valid: $PR_NUMBER" >&2
+              exit 1
+            fi
           fi
           matches="$(gh api "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE/pulls" --paginate | jq -sr --arg sha "$CANDIDATE" --arg base "$BASE" --arg number "$PR_NUMBER" '
             [ .[][] | select(.state == "open" and .base.ref == "main" and .base.sha == $base and .head.sha == $sha)
               | select($number == "" or (.number | tostring) == $number) | .number ] | unique | .[]')"
-          [[ "$matches" =~ ^[1-9][0-9]*$ ]]
+          if [[ ! "$matches" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Tidak ada PR terbuka yang cocok dengan BASE $BASE dan CANDIDATE $CANDIDATE" >&2
+            exit 1
+          fi
           PR_NUMBER="$matches"
-          test "$(git ls-remote --exit-code origin "refs/pull/$PR_NUMBER/head" | cut -f1)" = "$CANDIDATE"
+          if [[ "$(git ls-remote --exit-code origin "refs/pull/$PR_NUMBER/head" | cut -f1)" != "$CANDIDATE" ]]; then
+            echo "::error::Ref PR #$PR_NUMBER tidak menunjuk ke CANDIDATE $CANDIDATE" >&2
+            exit 1
+          fi
           bash .github/ci/fetch-candidate.sh "$CANDIDATE" "$RUNNER_TEMP/verification.git"
           export GIT_DIR="$RUNNER_TEMP/verification.git"
-          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
-          if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then
-            test "$(git rev-parse "refs/tags/quality-approved/$CANDIDATE^{commit}")" = "$CANDIDATE"
+          if ! test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"; then
+            echo "::error::Kandidat yang diambil tidak cocok dengan CANDIDATE $CANDIDATE" >&2
+            exit 1
           fi
+          if git show-ref --verify --quiet "refs/tags/quality-approved/$CANDIDATE"; then
+            if ! test "$(git rev-parse "refs/tags/quality-approved/$CANDIDATE^{commit}")" = "$CANDIDATE"; then
+              echo "::error::Tag quality-approved/$CANDIDATE tidak menunjuk ke CANDIDATE" >&2
+              exit 1
+            fi
+          fi
+          run_verifier() {
+            if [[ -f scripts/verify-trusted-quality.ts ]]; then
+              node scripts/verify-trusted-quality.ts "$BASE" "$CANDIDATE"
+              return
+            fi
+            if [[ -f scripts/verify-trusted-quality.mjs ]]; then
+              node scripts/verify-trusted-quality.mjs "$BASE" "$CANDIDATE"
+              return
+            fi
+            echo "::error::Verifier trusted-quality tidak ditemukan pada checkout main $BASE" >&2
+            return 1
+          }
           state=failure
           description="Kebijakan kualitas dan input terlindungi belum lolos"
-          if node scripts/verify-trusted-quality.mjs "$BASE" "$CANDIDATE"; then
+          if run_verifier; then
             state=success
             description="Kebijakan kualitas dan input terlindungi lolos"
           fi
