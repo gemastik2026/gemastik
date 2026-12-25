@@ -1,5 +1,6 @@
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { stringifyJson } from "../lib/json.ts";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -72,7 +73,7 @@ function nestedRecord(value: unknown, keys: string[]): JsonRecord {
   let current: unknown = value;
   for (const key of keys) {
     if (!isRecord(current)) return {};
-    current = current[key];
+    current = Object.getOwnPropertyDescriptor(current, key)?.value;
   }
   return asRecord(current);
 }
@@ -324,7 +325,7 @@ export function checkTsConfigRequirements(
         if (key in REQUIRED_TS_OPTIONS) continue;
         const baseValue = baseClean[key];
         const cleanValue = clean[key];
-        if (!(key in baseClean) || JSON.stringify(baseValue) !== JSON.stringify(cleanValue)) {
+        if (!(key in baseClean) || stringifyJson(baseValue) !== stringifyJson(cleanValue)) {
           review.push(`Opsi TypeScript di luar aturan pembanding berubah: ${file} ${key}`);
         }
       }
@@ -566,7 +567,7 @@ function verifyPythonConfigs(
     const lint = isRecord(lintRaw) ? lintRaw : options;
     const previousRaw = before["lint"];
     const previous = isRecord(previousRaw) ? previousRaw : before;
-    if (JSON.stringify(lint["select"]) !== '["ALL"]') errors.push("Ruff wajib memakai seleksi ALL");
+    if (stringifyJson(lint["select"]) !== '["ALL"]') errors.push("Ruff wajib memakai seleksi ALL");
     for (const key of [...Object.keys(options), ...Object.keys(lint)]) {
       if (/exclude|extend|force-exclude|fix|preview|respect-gitignore/.test(key))
         errors.push(`Opsi Ruff yang mengubah cakupan dilarang: ${key}`);
@@ -623,7 +624,7 @@ function verifyPythonConfigs(
       if (
         pytest["asyncio_mode"] !== "auto" ||
         pytest["asyncio_default_fixture_loop_scope"] !== "function" ||
-        JSON.stringify(pytest["testpaths"]) !== '["tests"]' ||
+        stringifyJson(pytest["testpaths"]) !== '["tests"]' ||
         Object.keys(pytest).some(
           (name) =>
             !["testpaths", "asyncio_mode", "asyncio_default_fixture_loop_scope"].includes(name),

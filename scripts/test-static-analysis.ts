@@ -13,6 +13,7 @@ import { verifyStaticCoverage } from "./ci/static-coverage.ts";
 import { validateCodeqlSarif } from "./ci/validate-codeql.ts";
 import { verifyRequiredJobs } from "./ci/verify-required-jobs.ts";
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 
 function write(root: string, file: string, content: string): void {
   const target = path.join(root, file);
@@ -29,7 +30,7 @@ function createTsRepo(files: Record<string, string>): string {
   write(
     root,
     "tsconfig.json",
-    JSON.stringify(
+    stringifyJson(
       {
         compilerOptions: {
           strict: true,
@@ -69,7 +70,7 @@ void test("check-any menolak any eksplisit, inferensi, alias, dan struktur tersa
   try {
     const result = checkRepositoryForAny(root);
     assert.equal(result.ok, false);
-    assert.ok(result.findings.length >= 3, JSON.stringify(result.findings));
+    assert.ok(result.findings.length >= 3, stringifyJson(result.findings));
     assert.ok(result.findings.some((item) => /Sintaks any eksplisit/.test(item.message)));
     assert.ok(result.findings.some((item) => /Tipe any/.test(item.message)));
   } finally {
@@ -110,7 +111,7 @@ void test("check-any menerima unknown yang divalidasi guard", () => {
 
 void test("validasi SARIF CodeQL merangkum dan memblokir laporan gagal atau bertemuan", () => {
   const root = mkdtempSync(path.join(tmpdir(), "codeql-sarif-"));
-  const sarif = (runs: unknown[]) => JSON.stringify({ version: "2.1.0", runs });
+  const sarif = (runs: unknown[]) => stringifyJson({ version: "2.1.0", runs });
   const run = (overrides: Record<string, unknown> = {}) => ({
     tool: { driver: { name: "CodeQL" } },
     invocations: [{ executionSuccessful: true }],
@@ -333,8 +334,8 @@ void test("CLI verifier membaca NEEDS_JSON dan memblokir hasil wajib tidak sukse
   const run = (needs: Record<string, { result: string }>) => {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      NEEDS_JSON: JSON.stringify(needs),
-      SELECTION_JSON: JSON.stringify(selection),
+      NEEDS_JSON: stringifyJson(needs),
+      SELECTION_JSON: stringifyJson(selection),
     };
     delete env["CI_SELECTION"];
     delete env["JOB_RESULTS_JSON"];
@@ -461,7 +462,7 @@ void test("sanitizeEvidence membersihkan karakter kontrol tanpa mengubah masukan
   assert.equal(input["kunci\u0007"], "baris1\nbaris2\t\u0000\u001f\u007f");
   let deep: unknown = "akhir";
   for (let index = 0; index < 20; index += 1) deep = { next: deep };
-  assert.match(JSON.stringify(sanitizeEvidence(deep)), /\[dipotong\]/);
+  assert.match(stringifyJson(sanitizeEvidence(deep)), /\[dipotong\]/);
 });
 
 void test("skrip uji Compose memakai direktori sementara privat dan membersihkannya saat gagal", () => {

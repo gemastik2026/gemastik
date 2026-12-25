@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { API_BASE, APP_ORIGIN, env } from "./lib/acceptance-env.ts";
+import { stringifyJson } from "./lib/json.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const EVIDENCE = `${ROOT}test-results/evidence/mcp-ownership-2026-12-14`;
@@ -76,7 +77,7 @@ async function login(): Promise<void> {
   const response = await request("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       email: env["BOOTSTRAP_ADMIN_EMAIL"] || "admin@govagent.local",
       password: env["BOOTSTRAP_ADMIN_PASSWORD"],
     }),
@@ -116,7 +117,7 @@ function docker(args: string[]): string {
 const result: RecoveryResult = { startedAt: new Date().toISOString(), checks: [] };
 function record(name: string, ok: boolean, detail: unknown): void {
   result.checks.push({ name, ok, detail });
-  console.log(`${ok ? "PASS" : "FAIL"} ${name} — ${JSON.stringify(detail)}`);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name} — ${stringifyJson(detail)}`);
   if (!ok) throw new Error(`${name} failed`);
 }
 
@@ -168,7 +169,7 @@ record(
   },
 );
 result.finishedAt = new Date().toISOString();
-writeFileSync(`${EVIDENCE}/recovery-exercise.json`, `${JSON.stringify(result, null, 2)}\n`);
+writeFileSync(`${EVIDENCE}/recovery-exercise.json`, `${stringifyJson(result, null, 2)}\n`);
 console.log(
   `RECOVERY ${String(result.checks.filter((check) => check.ok).length)}/${String(result.checks.length)}`,
 );

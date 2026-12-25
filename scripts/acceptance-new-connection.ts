@@ -1,4 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, env } from "./lib/acceptance-env.ts";
@@ -102,7 +103,7 @@ function parseConnectionResponse(value: unknown): ConnectionRecord {
 
 function record(name: string, ok: boolean, detail: unknown = null): void {
   checks.push({ name, ok, detail, at: new Date().toISOString() });
-  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${JSON.stringify(detail)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${stringifyJson(detail)}` : ""}`);
   if (!ok) throw new Error(`NEW_CONNECTION_CHECK_FAILED: ${name}`);
 }
 
@@ -123,7 +124,7 @@ async function login(): Promise<void> {
   const response = await adminRequest("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    body: stringifyJson({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
   });
   if (!response.ok) {
     throw new Error(`admin login ${String(response.status)} ${await response.text()}`);
@@ -181,7 +182,7 @@ async function createConnection(): Promise<ConnectionRecord> {
   const response = await adminRequest("/platform/mcp/connections", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       name: CONNECTION_NAME,
       endpoint: env["PPID_ADAPTER_ENDPOINT"] || "http://ppid-mcp-server:8001/mcp",
       authType: "bearer_token",
@@ -201,7 +202,7 @@ async function publishConnection(connectionId: string, revision: number): Promis
   const response = await adminRequest(`/platform/mcp/connections/${connectionId}/publication`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ published: true, expectedDiscoveryRevision: revision }),
+    body: stringifyJson({ published: true, expectedDiscoveryRevision: revision }),
   });
   if (!response.ok) {
     throw new Error(`publish ${String(response.status)} ${await response.text()}`);
@@ -367,7 +368,7 @@ try {
   mkdirSync(EVIDENCE, { recursive: true });
   writeFileSync(
     `${EVIDENCE}/08-new-connection.json`,
-    sanitizeEvidence(JSON.stringify({ startedAt, checks, error: String(error) }, null, 2) + "\n"),
+    sanitizeEvidence(stringifyJson({ startedAt, checks, error: String(error) }, null, 2) + "\n"),
   );
   throw error;
 } finally {
@@ -404,7 +405,7 @@ const evidence = {
 };
 writeFileSync(
   `${EVIDENCE}/08-new-connection.json`,
-  sanitizeEvidence(JSON.stringify(evidence, null, 2) + "\n"),
+  sanitizeEvidence(stringifyJson(evidence, null, 2) + "\n"),
 );
 console.log(
   `SUMMARY ${String(evidence.summary.passed)} passed, ${String(evidence.summary.failed)} failed`,

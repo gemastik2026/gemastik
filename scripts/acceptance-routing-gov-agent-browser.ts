@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import type { Page } from "playwright";
 import { API_BASE, APP_ORIGIN, ROOT_URL, env } from "./lib/acceptance-env.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 
 const chromium = await loadChromium();
@@ -22,7 +23,7 @@ interface Check {
 const checks: Check[] = [];
 function record(name: string, ok: boolean, detail: unknown = null): void {
   checks.push({ name, ok, detail, at: new Date().toISOString() });
-  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` ${JSON.stringify(detail)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` ${stringifyJson(detail)}` : ""}`);
 }
 
 function clean(value: string | null | undefined): string {
@@ -94,7 +95,7 @@ try {
 const failed = checks.filter((check) => !check.ok).length;
 writeFileSync(
   output,
-  JSON.stringify(
+  stringifyJson(
     {
       appOrigin: APP_ORIGIN,
       apiBase: API_BASE,

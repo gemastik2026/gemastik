@@ -1,4 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import http from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -69,7 +70,7 @@ await db.connect();
 
 function record(name: string, ok: boolean, detail: unknown = null): void {
   checks.push({ name, ok, detail, at: new Date().toISOString() });
-  if (!ok) throw new Error(`CHECK_FAILED: ${name} ${detail ? JSON.stringify(detail) : ""}`);
+  if (!ok) throw new Error(`CHECK_FAILED: ${name} ${detail ? stringifyJson(detail) : ""}`);
 }
 
 function expect(condition: unknown, message: string): asserts condition {
@@ -174,7 +175,7 @@ async function uploadFormDocument(
   const intent = await citizen.json(`/gov-agent/conversations/${conversationId}/attachments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       displayName,
       declaredMime: mime,
       declaredBytes: bytes.length,
@@ -183,7 +184,7 @@ async function uploadFormDocument(
       formFieldKey: fieldKey,
     }),
   });
-  expect(intent.ok, `upload intent failed: ${JSON.stringify(intent.body)}`);
+  expect(intent.ok, `upload intent failed: ${stringifyJson(intent.body)}`);
   const intentBody = asRecord(intent.body, "upload intent");
   const uploadUrl = asString(intentBody["uploadUrl"], "uploadUrl");
   const attachmentId = asString(intentBody["attachmentId"], "attachmentId");
@@ -193,18 +194,18 @@ async function uploadFormDocument(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idempotencyKey }),
+      body: stringifyJson({ idempotencyKey }),
     },
   );
-  expect(finalized.ok, `finalize failed: ${JSON.stringify(finalized.body)}`);
+  expect(finalized.ok, `finalize failed: ${stringifyJson(finalized.body)}`);
   const status = await citizen.json(
     `/gov-agent/conversations/${conversationId}/attachments/${attachmentId}`,
   );
-  expect(status.ok, `attachment status failed: ${JSON.stringify(status.body)}`);
+  expect(status.ok, `attachment status failed: ${stringifyJson(status.body)}`);
   const statusBody = asRecord(status.body, "attachment status");
   expect(
     statusBody["transportState"] === "ready",
-    `attachment not ready: ${JSON.stringify(status.body)}`,
+    `attachment not ready: ${stringifyJson(status.body)}`,
   );
   return { attachmentId, status: statusBody };
 }
@@ -216,12 +217,12 @@ try {
   const login = await admin.json("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       email: env["BOOTSTRAP_ADMIN_EMAIL"],
       password: env["BOOTSTRAP_ADMIN_PASSWORD"],
     }),
   });
-  expect(login.ok, `admin login failed: ${JSON.stringify(login.body)}`);
+  expect(login.ok, `admin login failed: ${stringifyJson(login.body)}`);
   const connections = await db.query(
     `select id, name, endpoint from public.mcp_connections
       where endpoint ilike '%ppid-mcp-server%' or name ilike '%ppid%'
@@ -357,7 +358,7 @@ try {
   const opened = await citizen.json(`/gov-agent/conversations/${conversationId}/drafts`, {
     method: "POST",
   });
-  expect(opened.ok, `open draft failed: ${JSON.stringify(opened.body)}`);
+  expect(opened.ok, `open draft failed: ${stringifyJson(opened.body)}`);
   const draft = asRecord(opened.body, "open draft");
   artifacts["open"] = draft;
   expect(!("proposals" in draft), "form state must not expose change proposals");
@@ -367,7 +368,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: stringifyJson({}),
     },
   );
   expect(legacyProposalRoute.status === 404, "legacy proposal route must be removed");
@@ -428,7 +429,7 @@ try {
     citizen.json(`/gov-agent/conversations/${conversationId}/drafts/${draftId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      body: stringifyJson(input),
     });
 
   const firstSave = await patch({
@@ -439,7 +440,7 @@ try {
   });
   expect(
     firstSave.ok && prop(firstSave.body, "revision") === 2,
-    `first save failed: ${JSON.stringify(firstSave.body)}`,
+    `first save failed: ${stringifyJson(firstSave.body)}`,
   );
   const replay = await patch({
     baseRevision: 1,
@@ -470,7 +471,7 @@ try {
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: stringifyJson({
         baseRevision: 2,
         changeId: "other-citizen",
         changes: [{ fieldKey: "nama_lengkap", value: "Mallory" }],
@@ -517,19 +518,19 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: stringifyJson({
         purpose: "Membaca KTP sintetis untuk membantu mengisi identitas formulir.",
       }),
     },
   );
-  expect(consent.ok, `document consent failed: ${JSON.stringify(consent.body)}`);
+  expect(consent.ok, `document consent failed: ${stringifyJson(consent.body)}`);
   const read = await citizen.json(
     `/gov-agent/conversations/${conversationId}/drafts/${draftId}/documents/ktp/read`,
     { method: "POST" },
   );
   expect(
     read.ok && prop(read.body, "status") === "ready",
-    `document read failed: ${JSON.stringify(read.body)}`,
+    `document read failed: ${stringifyJson(read.body)}`,
   );
   const readText = prop(read.body, "text");
   expect(
@@ -614,7 +615,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ baseRevision: prop(researchDraft.body, "revision") }),
+      body: stringifyJson({ baseRevision: prop(researchDraft.body, "revision") }),
     },
   );
   const missingTorErrors = prop(missingTor.body, "errors");
@@ -623,7 +624,7 @@ try {
       prop(missingTor.body, "status") === "invalid" &&
       isUnknownArray(missingTorErrors) &&
       missingTorErrors.some((issue) => isRecord(issue) && issue["fieldKey"] === "tor"),
-    `research purpose without TOR must fail validation at the document field: ${JSON.stringify(missingTor.body)}`,
+    `research purpose without TOR must fail validation at the document field: ${stringifyJson(missingTor.body)}`,
   );
   record("Tujuan penelitian tanpa TOR ditolak sebelum transaksi", true);
   const filled = await patch({
@@ -632,7 +633,7 @@ try {
     changes: Object.entries(values).map(([fieldKey, value]) => ({ fieldKey, value })),
     documents: [],
   });
-  expect(filled.ok, `fill failed: ${JSON.stringify(filled.body)}`);
+  expect(filled.ok, `fill failed: ${stringifyJson(filled.body)}`);
   const beforeSubmit = await citizen.json(`/gov-agent/conversations/${conversationId}`);
   expect(
     prop(beforeSubmit.body, "prompt") === null,
@@ -645,7 +646,7 @@ try {
     citizen.json(`/gov-agent/conversations/${conversationId}/drafts/${draftId}/submit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ baseRevision: prop(filled.body, "revision") }),
+      body: stringifyJson({ baseRevision: prop(filled.body, "revision") }),
     });
   const concurrent = await Promise.all([submit(), submit()]);
   const completed = concurrent.find(
@@ -654,7 +655,7 @@ try {
   const ticketValue = prop(completed?.body, "ticketNumber");
   expect(
     typeof ticketValue === "string" && ticketValue.length > 0,
-    `submit did not produce a ticket: ${JSON.stringify(concurrent)}`,
+    `submit did not produce a ticket: ${stringifyJson(concurrent)}`,
   );
   const ticket = ticketValue;
   const submitReplay = await submit();
@@ -689,7 +690,7 @@ try {
   const reopened = await citizen.json(`/gov-agent/conversations/${conversationId}/drafts`, {
     method: "POST",
   });
-  expect(reopened.ok, `reopen draft failed: ${JSON.stringify(reopened.body)}`);
+  expect(reopened.ok, `reopen draft failed: ${stringifyJson(reopened.body)}`);
   const reopenedDraftId = String(prop(reopened.body, "draftId"));
   const appResponse = await citizen.request(
     `/gov-agent/conversations/${conversationId}/drafts/${reopenedDraftId}/app`,
@@ -764,7 +765,7 @@ try {
   };
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.json`,
-    sanitizeText(JSON.stringify({ summary, artifacts }, null, 2)),
+    sanitizeText(stringifyJson({ summary, artifacts }, null, 2)),
   );
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.txt`,
@@ -797,7 +798,7 @@ try {
   mkdirSync(EVIDENCE_DIR, { recursive: true });
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.json`,
-    sanitizeText(JSON.stringify({ summary, artifacts }, null, 2)),
+    sanitizeText(stringifyJson({ summary, artifacts }, null, 2)),
   );
   writeFileSync(
     `${EVIDENCE_DIR}/acceptance-formulir.txt`,

@@ -1,4 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
@@ -90,7 +91,7 @@ function sanitizeText(value: string): string {
 function record(name: string, ok: boolean, detail: unknown = null): void {
   checks.push({ name, ok, detail, at: new Date().toISOString() });
   if (!ok)
-    throw new Error(`RECONCILE_CHECK_FAILED: ${name} ${detail ? JSON.stringify(detail) : ""}`);
+    throw new Error(`RECONCILE_CHECK_FAILED: ${name} ${detail ? stringifyJson(detail) : ""}`);
 }
 
 const db = new pg.Client({
@@ -198,7 +199,7 @@ try {
     method: "POST",
   });
   if (!opened.ok)
-    throw new Error(`open draft ${String(opened.status)} ${JSON.stringify(opened.body)}`);
+    throw new Error(`open draft ${String(opened.status)} ${stringifyJson(opened.body)}`);
   const draft = asObject(opened.body, "draft");
   const draftId = requireString(draft, "draftId");
   artifacts.draftId = draftId;
@@ -227,7 +228,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ baseRevision: draft["revision"] }),
+      body: stringifyJson({ baseRevision: draft["revision"] }),
     },
   );
   const firstBody = asObject(first.body, "first submit");
@@ -258,7 +259,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ baseRevision: draft["revision"] }),
+      body: stringifyJson({ baseRevision: draft["revision"] }),
     },
   );
   const secondBody = asObject(second.body, "second submit");
@@ -291,7 +292,7 @@ try {
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
   writeFileSync(
     `${EVIDENCE}/reconciliation-acceptance.json`,
-    sanitizeText(JSON.stringify(artifacts, null, 2)),
+    sanitizeText(stringifyJson(artifacts, null, 2)),
   );
   writeFileSync(
     `${EVIDENCE}/reconciliation-acceptance.txt`,

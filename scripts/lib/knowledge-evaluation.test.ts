@@ -1,62 +1,150 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { z } from "zod";
 import {
   evaluateCase,
   loadJson,
+  type EvaluationClaim,
   type EvaluationDefinition,
   type SourceRecord,
 } from "./knowledge-evaluation.ts";
 
-const pilotSchema = z
-  .object({
-    cases: z.array(z.object({ id: z.string() }).loose()),
-    forbiddenDocumentIds: z.array(z.string()),
-    forbiddenStrings: z.array(z.string()),
-  })
-  .loose();
-const evaluationSchema = z
-  .object({
-    expected: z.string(),
-    claims: z
-      .array(
-        z.object({
-          source: z.string(),
-          required: z.array(z.array(z.string())),
-        }),
-      )
-      .optional(),
-    forbiddenPatterns: z.array(z.string()).optional(),
-    limitationWords: z.array(z.string()).optional(),
-  })
-  .loose();
-const labelsSchema = z
-  .object({
-    cases: z.record(z.string(), evaluationSchema),
-  })
-  .loose();
-const fixturesSchema = z
-  .object({
-    documents: z.record(
-      z.string(),
-      z
-        .object({
-          id: z.string(),
-          sourceId: z.string().nullable().optional(),
-          revisionId: z.string().nullable().optional(),
-        })
-        .loose(),
-    ),
-  })
-  .loose();
+interface PilotCase {
+  id: string;
+}
 
-const pilot = pilotSchema.parse(
-  loadJson("scripts/fixtures/knowledge/benchmark-knowledge-pilot.json"),
-);
-const labels = labelsSchema.parse(
+interface PilotData {
+  cases: PilotCase[];
+  forbiddenDocumentIds: string[];
+  forbiddenStrings: string[];
+}
+
+interface FixtureDocument {
+  id: string;
+  sourceId?: string | null;
+  revisionId?: string | null;
+}
+
+interface FixtureData {
+  documents: Record<string, FixtureDocument>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value;
+}
+
+function parseString(value: unknown, label: string): string {
+  if (typeof value !== "string") throw new Error(`${label} must be a string`);
+  return value;
+}
+
+function parseStringArray(value: unknown, label: string): string[] {
+  if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+  return (value as unknown[]).map((item, index) => parseString(item, `${label}[${String(index)}]`));
+}
+
+function parseOptionalStringArray(value: unknown, label: string): string[] | undefined {
+  return value === undefined ? undefined : parseStringArray(value, label);
+}
+
+function parseOptionalNullableString(value: unknown, label: string): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  return parseString(value, label);
+}
+
+function parseEvaluation(value: unknown, label: string): EvaluationDefinition {
+  const record = parseRecord(value, label);
+  const expected = parseString(record["expected"], `${label}.expected`);
+  const claimsRaw = record["claims"];
+  let claims: EvaluationClaim[] | undefined;
+  if (claimsRaw !== undefined) {
+    if (!Array.isArray(claimsRaw)) throw new Error(`${label}.claims must be an array`);
+    claims = (claimsRaw as unknown[]).map((item, index) => {
+      const claimLabel = `${label}.claims[${String(index)}]`;
+      const claim = parseRecord(item, claimLabel);
+      const source = parseString(claim["source"], `${claimLabel}.source`);
+      const requiredRaw = claim["required"];
+      if (!Array.isArray(requiredRaw)) {
+        throw new Error(`${claimLabel}.required must be an array`);
+      }
+      const required = (requiredRaw as unknown[]).map((group, groupIndex) =>
+        parseStringArray(group, `${claimLabel}.required[${String(groupIndex)}]`),
+      );
+      return { source, required };
+    });
+  }
+  return {
+    expected,
+    claims,
+    forbiddenPatterns: parseOptionalStringArray(
+      record["forbiddenPatterns"],
+      `${label}.forbiddenPatterns`,
+    ),
+    limitationWords: parseOptionalStringArray(
+      record["limitationWords"],
+      `${label}.limitationWords`,
+    ),
+  };
+}
+
+function parsePilot(value: unknown): PilotData {
+  const record = parseRecord(value, "pilot");
+  const casesRaw = record["cases"];
+  if (!Array.isArray(casesRaw)) throw new Error("pilot.cases must be an array");
+  return {
+    cases: (casesRaw as unknown[]).map((item, index) => {
+      const label = `pilot.cases[${String(index)}]`;
+      const entry = parseRecord(item, label);
+      return { id: parseString(entry["id"], `${label}.id`) };
+    }),
+    forbiddenDocumentIds: parseStringArray(
+      record["forbiddenDocumentIds"],
+      "pilot.forbiddenDocumentIds",
+    ),
+    forbiddenStrings: parseStringArray(record["forbiddenStrings"], "pilot.forbiddenStrings"),
+  };
+}
+
+function parseLabels(value: unknown): Record<string, EvaluationDefinition> {
+  const record = parseRecord(value, "labels");
+  const casesRaw = parseRecord(record["cases"], "labels.cases");
+  const cases: Record<string, EvaluationDefinition> = {};
+  for (const [key, item] of Object.entries(casesRaw)) {
+    cases[key] = parseEvaluation(item, `labels.cases.${key}`);
+  }
+  return cases;
+}
+
+function parseFixtures(value: unknown): FixtureData {
+  const record = parseRecord(value, "fixtures");
+  const documentsRaw = parseRecord(record["documents"], "fixtures.documents");
+  const documents: Record<string, FixtureDocument> = {};
+  for (const [key, item] of Object.entries(documentsRaw)) {
+    const label = `fixtures.documents.${key}`;
+    const document = parseRecord(item, label);
+    const parsed: FixtureDocument = {
+      id: parseString(document["id"], `${label}.id`),
+    };
+    const sourceId = parseOptionalNullableString(document["sourceId"], `${label}.sourceId`);
+    if (sourceId !== undefined) parsed.sourceId = sourceId;
+    const revisionId = parseOptionalNullableString(document["revisionId"], `${label}.revisionId`);
+    if (revisionId !== undefined) parsed.revisionId = revisionId;
+    documents[key] = parsed;
+  }
+  return { documents };
+}
+
+const pilot = parsePilot(loadJson("scripts/fixtures/knowledge/benchmark-knowledge-pilot.json"));
+const labels = parseLabels(
   loadJson("scripts/fixtures/knowledge/benchmark-knowledge-pilot.evaluation.json"),
-).cases;
-const fixtures = fixturesSchema.parse(loadJson("scripts/fixtures/knowledge/pilot-fixtures.json"));
+);
+const fixtures = parseFixtures(loadJson("scripts/fixtures/knowledge/pilot-fixtures.json"));
 const sourceIndex: Record<string, SourceRecord> = {};
 for (const document of Object.values(fixtures.documents)) {
   if (document.sourceId) {

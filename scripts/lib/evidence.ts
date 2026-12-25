@@ -12,7 +12,7 @@ function sanitizeString(value: string): string {
   return sanitized.slice(0, MAX_STRING);
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -26,7 +26,7 @@ function sanitizeValue(value: unknown, depth: number): unknown {
     return items.map((item) => sanitizeValue(item, depth + 1));
   }
   if (value instanceof Date) return value.toISOString();
-  if (isObjectRecord(value)) {
+  if (isRecord(value)) {
     const output: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value).slice(0, MAX_ITEMS)) {
       output[sanitizeString(key)] = sanitizeValue(item, depth + 1);

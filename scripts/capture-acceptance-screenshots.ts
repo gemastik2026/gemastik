@@ -2,6 +2,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
 import { z } from "zod";
 import { loadChromium } from "./lib/playwright-runtime.ts";
+import { stringifyJson } from "./lib/json.ts";
 import type { Page } from "playwright";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -114,7 +115,7 @@ const admin = await browser.newContext({
 const loginResponse = await fetch("http://localhost:4000/api/auth/login", {
   method: "POST",
   headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
-  body: JSON.stringify({
+  body: stringifyJson({
     email: env["BOOTSTRAP_ADMIN_EMAIL"],
     password: env["BOOTSTRAP_ADMIN_PASSWORD"],
   }),
@@ -170,4 +171,4 @@ for (const [name, file] of catalogPages) {
 }
 
 await browser.close();
-console.log(JSON.stringify({ output, captured }, null, 2));
+console.log(stringifyJson({ output, captured }, null, 2));

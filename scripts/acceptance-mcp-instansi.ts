@@ -1,4 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -68,11 +69,11 @@ function asNumber(value: unknown, label: string): number {
 
 function describeDetail(detail: unknown): string {
   if (typeof detail === "string") return detail;
-  if (typeof detail === "number" || typeof detail === "boolean" || typeof detail === "bigint") {
-    return String(detail);
-  }
-  if (detail === null || detail === undefined) return String(detail);
-  return JSON.stringify(detail);
+  if (typeof detail === "object") return detail ? stringifyJson(detail) : "null";
+  if (typeof detail === "symbol" || typeof detail === "function") return String(detail);
+  if (typeof detail === "bigint") return detail.toString();
+  if (typeof detail === "number" || typeof detail === "boolean") return String(detail);
+  return "undefined";
 }
 
 function firstTicket(status: JsonRecord): string | undefined {
@@ -208,7 +209,7 @@ function citizenClient(): CitizenClient {
       const intent = await json(`/gov-agent/conversations/${conversationId}/attachments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: stringifyJson({
           displayName,
           declaredMime: "image/png",
           declaredBytes: PNG.length,
@@ -228,7 +229,7 @@ function citizenClient(): CitizenClient {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idempotencyKey }),
+          body: stringifyJson({ idempotencyKey }),
         },
       );
       const status = await json(
@@ -250,7 +251,7 @@ function citizenClient(): CitizenClient {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: stringifyJson(body),
         },
       );
       const raw = await response.text();
@@ -362,7 +363,7 @@ async function seedDraft(input: SeedInput): Promise<{
   const payload = input.payload;
   const attachments = input.attachments ?? [];
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify(input.fingerprintPayload ?? payload))
+    .update(stringifyJson(input.fingerprintPayload ?? payload))
     .digest("hex");
 
   await db.query(
@@ -381,14 +382,14 @@ async function seedDraft(input: SeedInput): Promise<{
       operationId,
       input.conversationId,
       input.tool,
-      JSON.stringify(payload),
-      JSON.stringify(attachments),
-      JSON.stringify({ valid: true, seeded: true }),
+      stringifyJson(payload),
+      stringifyJson(attachments),
+      stringifyJson({ valid: true, seeded: true }),
       fingerprint,
       idempotencyKey,
       consentId,
       connection["id"],
-      JSON.stringify(review),
+      stringifyJson(review),
       expiresAt,
       connection["name"],
       review["serviceName"],
@@ -456,7 +457,7 @@ async function seedDraft(input: SeedInput): Promise<{
        gate_state = excluded.gate_state,
        run_state = excluded.run_state,
        updated_at = now()`,
-    [input.conversationId, JSON.stringify(gate)],
+    [input.conversationId, stringifyJson(gate)],
   );
   return { operationId, consentId, idempotencyKey, review };
 }
@@ -469,7 +470,7 @@ async function integrationStatus(
   const response = await fetch(`${baseUrl}/integration/v1/status`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-integration-token": token },
-    body: JSON.stringify(body),
+    body: stringifyJson(body),
   });
   if (!response.ok) throw new Error(`status ${String(response.status)} ${await response.text()}`);
   return asRecord(await response.json(), "integration status");
@@ -482,7 +483,7 @@ async function ppidStatus(nik: string): Promise<JsonRecord> {
       "Content-Type": "application/json",
       Authorization: `Bearer ${String(env["PPID_INTEGRATION_TOKEN"])}`,
     },
-    body: JSON.stringify({ nik }),
+    body: stringifyJson({ nik }),
   });
   if (!response.ok)
     throw new Error(`ppid status ${String(response.status)} ${await response.text()}`);
@@ -723,7 +724,7 @@ check(
   "Operasi PPID tersimpan submitted dengan hasil instansi",
   ppidOperation?.["state"] === "submitted" &&
     prop(prop(ppidOperation, "result"), "ticketNumber") === ppidTicket,
-  JSON.stringify(prop(ppidOperation, "result")),
+  stringifyJson(prop(ppidOperation, "result")),
 );
 const storedPpidDocuments = execFileSync("docker", [
   "exec",
@@ -1066,7 +1067,7 @@ const auditRows = await queryRecords(
     order by created_at desc`,
   [evidence.scenarios.map((scenario) => scenario.operationId)],
 );
-const leaked = auditRows.some((row) => JSON.stringify(row["metadata"]).includes("iVBORw0KGgo"));
+const leaked = auditRows.some((row) => stringifyJson(row["metadata"]).includes("iVBORw0KGgo"));
 check(
   "Agent event dapat dilacak melalui operationId tanpa byte dokumen",
   auditRows.length > 0 && !leaked,
@@ -1083,11 +1084,11 @@ evidence.summary = summary;
 mkdirSync(`${ROOT}test-results`, { recursive: true });
 writeFileSync(
   `${ROOT}test-results/acceptance-mcp-instansi.json`,
-  sanitizeText(`${JSON.stringify(evidence, null, 2)}\n`),
+  sanitizeText(`${stringifyJson(evidence, null, 2)}\n`),
 );
 writeFileSync(
   `${ROOT}test-results/acceptance-mcp-instansi.visual.json`,
-  sanitizeText(`${JSON.stringify(visualEvidence, null, 2)}\n`),
+  sanitizeText(`${stringifyJson(visualEvidence, null, 2)}\n`),
 );
 console.log(
   `\nSUMMARY ${String(summary.passed)} passed, ${String(summary.failed)} failed. Evidence written to test-results/acceptance-mcp-instansi.json`,

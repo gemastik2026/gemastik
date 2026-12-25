@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, ROOT_URL, env } from "./lib/acceptance-env.ts";
+import { stringifyJson } from "./lib/json.ts";
 
 const APPLY = process.argv.includes("--apply");
 const outputArg = process.argv.find((value) => value.startsWith("--out="));
@@ -91,7 +92,7 @@ async function login(): Promise<void> {
   const response = await api("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       email: env["BOOTSTRAP_ADMIN_EMAIL"] || "admin@govagent.local",
       password: env["BOOTSTRAP_ADMIN_PASSWORD"] || "govagent-admin-2026",
     }),
@@ -200,7 +201,7 @@ if (APPLY) {
     const published = await api(`/platform/mcp/connections/${connection.id}/publication`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: true, expectedDiscoveryRevision: revision }),
+      body: stringifyJson({ published: true, expectedDiscoveryRevision: revision }),
     });
     if (!published.ok) {
       applied.push({
@@ -239,7 +240,7 @@ const stored = await db.query<StoredRow>(`
 const storedSummary = stored.rows;
 writeFileSync(
   output,
-  JSON.stringify(
+  stringifyJson(
     {
       auditedAt: new Date().toISOString(),
       model: env["OLLAMA_MODEL"],

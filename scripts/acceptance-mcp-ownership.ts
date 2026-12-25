@@ -1,4 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import pg from "pg";
@@ -251,7 +252,7 @@ const checks: CheckEntry[] = [];
 function record(id: string, name: string, ok: boolean, detail: unknown = null): void {
   checks.push({ id, name, ok, detail, at: new Date().toISOString() });
   console.log(
-    `${ok ? "PASS" : "FAIL"} ${id} ${name}${detail ? ` — ${JSON.stringify(detail)}` : ""}`,
+    `${ok ? "PASS" : "FAIL"} ${id} ${name}${detail ? ` — ${stringifyJson(detail)}` : ""}`,
   );
   if (!ok) throw new Error(`${id}_FAILED: ${name}`);
 }
@@ -286,7 +287,7 @@ async function login(credentials: Credentials): Promise<ApiClient> {
   const response = await api.request("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(credentials),
+    body: stringifyJson(credentials),
   });
   if (!response.ok) throw new Error(`login ${credentials.email} ${String(response.status)}`);
   return api;
@@ -336,7 +337,7 @@ async function createOwned(
   const response = await api.request(`${base}/connections`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: stringifyJson(input),
   });
   const body = await json(response, "create", isRecord);
   return extractConnection(body);
@@ -364,7 +365,7 @@ async function publish(
     await api.request(`${base}/connections/${connectionId}/publication`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: true, expectedDiscoveryRevision: revision }),
+      body: stringifyJson({ published: true, expectedDiscoveryRevision: revision }),
     }),
     "publish",
     isPublishResult,
@@ -381,7 +382,7 @@ async function withdraw(
     await api.request(`${base}/connections/${connectionId}/publication`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: false, expectedDiscoveryRevision: revision }),
+      body: stringifyJson({ published: false, expectedDiscoveryRevision: revision }),
     }),
     "withdraw",
     isRecord,
@@ -536,7 +537,7 @@ try {
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: false, expectedDiscoveryRevision: 1 }),
+      body: stringifyJson({ published: false, expectedDiscoveryRevision: 1 }),
     },
   );
   record("A06", "B tidak bisa mengubah publikasi koneksi A", crossWithdraw.status === 404);
@@ -546,7 +547,7 @@ try {
   const endpointConflictResponse = await dpmptsp.request("/workspaces/dpmptsp/mcp/connections", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       name: "Alias endpoint Dukcapil",
       endpoint: "http://dukcapil-mcp-server:8101/mcp",
       authType: "bearer_token",
@@ -568,7 +569,7 @@ try {
   const sameOwnerConflictResponse = await dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       name: `Duplikat Dukcapil ${String(Date.now())}`,
       endpoint: "http://DUKCAPIL-MCP-SERVER:8101/mcp?source=acceptance",
       authType: "bearer_token",
@@ -587,7 +588,7 @@ try {
   const nameConflictResponse = await dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: stringifyJson({
       name: "dukcapil",
       endpoint: "http://host.docker.internal:9102/mcp",
       authType: "none",
@@ -614,7 +615,7 @@ try {
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: stringifyJson({
         name: `${editableName} Diperbarui`,
         endpoint: "http://HOST.DOCKER.INTERNAL:9103/mcp?source=edit",
         authType: "none",
@@ -636,7 +637,7 @@ try {
       dukcapil.request(`${dukcapilWorkspaceBase}/connections`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: stringifyJson({
           name: `${concurrentPrefix} ${suffix}`,
           endpoint: concurrentEndpoint,
           authType: "none",
@@ -760,7 +761,7 @@ try {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ arguments: {} }),
+        body: stringifyJson({ arguments: {} }),
       },
     ),
     "callA",
@@ -779,7 +780,7 @@ try {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ arguments: {} }),
+        body: stringifyJson({ arguments: {} }),
       },
     ),
     "callB",
@@ -797,7 +798,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: false }),
+      body: stringifyJson({ isActive: false }),
     },
   );
   const disabledA = await dukcapil.request(
@@ -805,7 +806,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ arguments: {} }),
+      body: stringifyJson({ arguments: {} }),
     },
   );
   const stillB = await dukcapil.request(
@@ -813,7 +814,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ arguments: {} }),
+      body: stringifyJson({ arguments: {} }),
     },
   );
   record(
@@ -827,7 +828,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: true }),
+      body: stringifyJson({ isActive: true }),
     },
   );
 
@@ -854,7 +855,7 @@ try {
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: true, expectedDiscoveryRevision: 0 }),
+      body: stringifyJson({ published: true, expectedDiscoveryRevision: 0 }),
     },
   );
   record("A08", "Publikasi tanpa discovery valid ditolak", publishBroken.status === 409, {
@@ -865,7 +866,7 @@ try {
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: true, expectedDiscoveryRevision: discoveryA.revision + 5 }),
+      body: stringifyJson({ published: true, expectedDiscoveryRevision: discoveryA.revision + 5 }),
     },
   );
   record("A08", "Publikasi dari tab dengan revisi lama ditolak", stalePublish.status === 409, {
@@ -931,7 +932,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ arguments: {} }),
+      body: stringifyJson({ arguments: {} }),
     },
   );
   const afterForeign = await counters();
@@ -1042,7 +1043,7 @@ try {
   };
   writeFileSync(
     `${EVIDENCE}/acceptance-mcp-ownership.json`,
-    sanitizeEvidence(`${JSON.stringify(summary, null, 2)}\n`),
+    sanitizeEvidence(`${stringifyJson(summary, null, 2)}\n`),
   );
   writeFileSync(
     `${EVIDENCE}/acceptance-mcp-ownership.md`,

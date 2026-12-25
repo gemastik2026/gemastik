@@ -27,7 +27,7 @@ interface Selection {
   workspaces: string[];
   mode: string;
   jobs: Record<string, string[]>;
-  suites: { integration: string[] };
+  suites: { unit: string[]; integration: string[] };
 }
 
 interface CheckOptions {
@@ -83,7 +83,10 @@ function normalizeSelection(raw: unknown): Selection {
     workspaces: stringArray(record["workspaces"]),
     mode: typeof record["mode"] === "string" ? record["mode"] : "",
     jobs,
-    suites: { integration: stringArray(suitesRaw["integration"]) },
+    suites: {
+      unit: stringArray(suitesRaw["unit"]),
+      integration: stringArray(suitesRaw["integration"]),
+    },
   };
 }
 
