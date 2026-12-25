@@ -11,9 +11,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { DockerfileParser } from "dockerfile-ast";
 
 export const TRIVY_IMAGE = process.env.TRIVY_IMAGE ?? "aquasec/trivy:0.77.0";
 const SEVERITIES = new Set(["UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]);
+const BASE_TAG_PATTERN = /^v?\d+\.\d+(?:\.\d+)?(?:[-._][A-Za-z0-9._-]+)?$/;
+const BASE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 export class TrivyPolicyError extends Error {
   constructor(message) {
     super(message);
@@ -27,6 +30,166 @@ function isRecord(value) {
 
 function normalizedString(value) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function scalarString(value) {
+  return value === undefined || value === null ? "" : String(value);
+}
+
+export function parseBaseImageReference(reference) {
+  const value = normalizedString(reference);
+  const at = value.lastIndexOf("@");
+  if (at <= 0) throw new TrivyPolicyError("Base image wajib memakai digest sha256");
+  const nameTag = value.slice(0, at);
+  const digest = value.slice(at + 1);
+  if (!BASE_DIGEST_PATTERN.test(digest)) {
+    throw new TrivyPolicyError("Digest base image harus sha256 dengan 64 digit heksadesimal");
+  }
+  const colon = nameTag.lastIndexOf(":");
+  if (colon <= nameTag.lastIndexOf("/")) {
+    throw new TrivyPolicyError("Base image wajib memakai tag versi spesifik");
+  }
+  const name = nameTag.slice(0, colon);
+  const tag = nameTag.slice(colon + 1);
+  if (!name || !BASE_TAG_PATTERN.test(tag) || tag.toLowerCase() === "latest") {
+    throw new TrivyPolicyError("Base image wajib memakai tag versi stabil yang spesifik");
+  }
+  return { reference: value, name, tag, digest };
+}
+
+export function validateBaseImageReference(reference) {
+  try {
+    parseBaseImageReference(reference);
+    return [];
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
+}
+
+export function resolveBaseImageReference(source, target = "") {
+  const docker = DockerfileParser.parse(source);
+  const stages = docker.getFROMs();
+  if (stages.length === 0) throw new TrivyPolicyError("Dockerfile tidak memiliki instruksi FROM");
+  const wanted = normalizedString(target).toLowerCase();
+  let current =
+    wanted && wanted !== "final"
+      ? stages.find((stage) => normalizedString(stage.getBuildStage()).toLowerCase() === wanted)
+      : stages.at(-1);
+  if (!current) throw new TrivyPolicyError(`Tahap Dockerfile tidak ditemukan: ${target}`);
+  const visited = new Set();
+  for (;;) {
+    const image = normalizedString(current.getImageName());
+    const tag = normalizedString(current.getImageTag());
+    const digest = normalizedString(current.getImageDigest());
+    const dependency = stages.find(
+      (stage) =>
+        stage !== current &&
+        normalizedString(stage.getBuildStage()).toLowerCase() === image.toLowerCase(),
+    );
+    if (dependency && !tag && !digest) {
+      if (!image || visited.has(image.toLowerCase())) {
+        throw new TrivyPolicyError("Rantai tahap dasar Dockerfile tidak valid");
+      }
+      visited.add(image.toLowerCase());
+      current = dependency;
+      continue;
+    }
+    const reference = `${image}:${tag}@${digest}`;
+    parseBaseImageReference(reference);
+    return reference;
+  }
+}
+
+export function baseImageFromTarget(root, target) {
+  const [dockerfile, stage = ""] = normalizedString(target).split("#");
+  if (!dockerfile) throw new TrivyPolicyError("Target Dockerfile wajib diisi");
+  const source = readFileSync(path.resolve(root, dockerfile), "utf8");
+  return resolveBaseImageReference(source, stage === "final" ? "" : stage);
+}
+
+function baseReportMatchesReference(report, reference) {
+  const parsed = parseBaseImageReference(reference);
+  const candidates = [
+    report.ArtifactName,
+    ...(Array.isArray(report.Metadata?.RepoTags) ? report.Metadata.RepoTags : []),
+    ...(Array.isArray(report.Metadata?.RepoDigests) ? report.Metadata.RepoDigests : []),
+  ]
+    .map(normalizedString)
+    .filter(Boolean);
+  return candidates.some((candidate) => candidate.includes(parsed.digest));
+}
+
+function vulnerabilityFinding(result, vuln) {
+  return {
+    kind: "vulnerability",
+    id: normalizedString(vuln.VulnerabilityID),
+    packageName: normalizedString(vuln.PkgName),
+    installedVersion: normalizedString(vuln.InstalledVersion),
+    location: resultLocation(result, vuln),
+    severity: normalizedString(vuln.Severity).toUpperCase(),
+  };
+}
+
+function vulnerabilityKey(finding) {
+  return [finding.id, finding.packageName, finding.installedVersion, finding.location].join("|");
+}
+
+function secretFinding(result, secret) {
+  return {
+    kind: "secret",
+    id: normalizedString(secret.RuleID) || "secret",
+    location: resultLocation(result, secret),
+    severity: normalizedString(secret.Severity).toUpperCase() || "UNKNOWN",
+  };
+}
+
+function secretKey(result, secret, finding) {
+  return [
+    finding.id,
+    finding.location,
+    normalizedString(secret.Title),
+    scalarString(secret.StartLine),
+    scalarString(secret.EndLine),
+  ].join("|");
+}
+
+function misconfigurationFinding(result, misconfig) {
+  return {
+    kind: "misconfiguration",
+    id: normalizedString(misconfig.ID) || normalizedString(misconfig.AVDID) || "misconfig",
+    location: resultLocation(result, misconfig),
+    severity: normalizedString(misconfig.Severity).toUpperCase() || "UNKNOWN",
+  };
+}
+
+function misconfigurationKey(result, misconfig, finding) {
+  return [
+    finding.id,
+    normalizedString(misconfig.AVDID),
+    finding.location,
+    normalizedString(misconfig.Title),
+    normalizedString(misconfig.Message),
+    scalarString(misconfig.CauseMetadata?.StartLine),
+  ].join("|");
+}
+
+function collectBaseFindings(report) {
+  const keys = { vulnerabilities: new Set(), secrets: new Set(), misconfigurations: new Set() };
+  if (!report) return keys;
+  for (const result of report.Results ?? []) {
+    for (const vuln of result.Vulnerabilities ?? []) {
+      keys.vulnerabilities.add(vulnerabilityKey(vulnerabilityFinding(result, vuln)));
+    }
+    for (const secret of result.Secrets ?? []) {
+      const finding = secretFinding(result, secret);
+      keys.secrets.add(secretKey(result, secret, finding));
+    }
+    for (const misconfig of result.Misconfigurations ?? []) {
+      const finding = misconfigurationFinding(result, misconfig);
+      keys.misconfigurations.add(misconfigurationKey(result, misconfig, finding));
+    }
+  }
+  return keys;
 }
 
 function resultLocation(result, entry) {
@@ -123,22 +286,48 @@ export function evaluateTrivyReport(report, options = {}) {
   const target = normalizedString(options.target);
   const platform = normalizedString(options.platform) || "linux/amd64";
   const scope = options.scope ?? "image";
+  const baseImage = normalizedString(options.baseImage);
   const errors = [];
   const summary = {
     image: normalizedString(report?.ArtifactName) || options.expectedImage || "unknown",
     imageId: normalizedString(report?.Metadata?.ImageID),
+    baseImage,
+    baseImageId: normalizedString(options.baseReport?.Metadata?.ImageID),
     target,
     platform,
     scope,
     totalFindings: 0,
+    baseInherited: [],
     unfixed: [],
     blockers: 0,
     remainingBlockers: [],
   };
   if (!target) errors.push("Target image wajib diisi");
   if (!platform) errors.push("Platform image wajib diisi");
+  if (scope === "image") {
+    if (baseImage) {
+      errors.push(...validateBaseImageReference(baseImage));
+    } else if (options.baseReport) {
+      errors.push("Base image wajib diisi untuk klasifikasi temuan bawaan");
+    }
+  }
   const shapeErrors = validateReportShape(report, options);
   errors.push(...shapeErrors);
+  let baseKeys = { vulnerabilities: new Set(), secrets: new Set(), misconfigurations: new Set() };
+  if (scope === "image" && options.baseReport) {
+    const baseErrors = validateReportShape(options.baseReport, { scope: "image" }).map(
+      (error) => `Laporan base: ${error}`,
+    );
+    errors.push(...baseErrors);
+    if (
+      baseImage &&
+      baseErrors.length === 0 &&
+      !baseReportMatchesReference(options.baseReport, baseImage)
+    ) {
+      errors.push("Laporan base tidak cocok dengan base image yang diverifikasi");
+    }
+    if (baseErrors.length === 0) baseKeys = collectBaseFindings(options.baseReport);
+  }
   if (errors.length > 0) {
     return { ok: false, errors, summary };
   }
@@ -148,14 +337,11 @@ export function evaluateTrivyReport(report, options = {}) {
   for (const result of report.Results) {
     for (const vuln of result.Vulnerabilities ?? []) {
       summary.totalFindings += 1;
-      const finding = {
-        kind: "vulnerability",
-        id: normalizedString(vuln.VulnerabilityID),
-        packageName: normalizedString(vuln.PkgName),
-        installedVersion: normalizedString(vuln.InstalledVersion),
-        location: resultLocation(result, vuln),
-        severity: normalizedString(vuln.Severity).toUpperCase(),
-      };
+      const finding = vulnerabilityFinding(result, vuln);
+      if (scope === "image" && baseKeys.vulnerabilities.has(vulnerabilityKey(finding))) {
+        summary.baseInherited.push({ ...finding, reason: "berasal dari image dasar" });
+        continue;
+      }
       const fix = normalizedString(vuln.FixedVersion);
       if (!fix && ["affected", "will_not_fix", "fix_deferred"].includes(vuln.Status)) {
         summary.unfixed.push(finding);
@@ -169,25 +355,25 @@ export function evaluateTrivyReport(report, options = {}) {
     }
     for (const secret of result.Secrets ?? []) {
       summary.totalFindings += 1;
+      const finding = secretFinding(result, secret);
+      const key = secretKey(result, secret, finding);
+      if (scope === "image" && baseKeys.secrets.has(key)) {
+        summary.baseInherited.push({ ...finding, reason: "berasal dari image dasar" });
+        continue;
+      }
       summary.blockers += 1;
-      blockerList.push({
-        kind: "secret",
-        id: normalizedString(secret.RuleID) || "secret",
-        location: resultLocation(result, secret),
-        severity: normalizedString(secret.Severity).toUpperCase() || "UNKNOWN",
-        reason: "rahasia selalu memblokir",
-      });
+      blockerList.push({ ...finding, reason: "rahasia selalu memblokir" });
     }
     for (const misconfig of result.Misconfigurations ?? []) {
       summary.totalFindings += 1;
+      const finding = misconfigurationFinding(result, misconfig);
+      const key = misconfigurationKey(result, misconfig, finding);
+      if (scope === "image" && baseKeys.misconfigurations.has(key)) {
+        summary.baseInherited.push({ ...finding, reason: "berasal dari image dasar" });
+        continue;
+      }
       summary.blockers += 1;
-      blockerList.push({
-        kind: "misconfiguration",
-        id: normalizedString(misconfig.ID) || normalizedString(misconfig.AVDID) || "misconfig",
-        location: resultLocation(result, misconfig),
-        severity: normalizedString(misconfig.Severity).toUpperCase() || "UNKNOWN",
-        reason: "salah konfigurasi selalu memblokir",
-      });
+      blockerList.push({ ...finding, reason: "salah konfigurasi selalu memblokir" });
     }
   }
   summary.remainingBlockers = blockerList.slice(0, 100);
@@ -255,6 +441,8 @@ export function parseArgs(argv) {
     else if (arg === "--image-id") options.expectedImageId = argv[++index];
     else if (arg === "--target") options.target = argv[++index];
     else if (arg === "--platform") options.platform = argv[++index];
+    else if (arg === "--base-image") options.baseImage = argv[++index];
+    else if (arg === "--base-report") options.baseReport = argv[++index];
     else if (arg === "--report") options.report = argv[++index];
     else if (arg === "--scope") options.scope = argv[++index];
     else if (arg === "--summary") options.summary = argv[++index];
@@ -266,22 +454,31 @@ export function parseArgs(argv) {
 
 function usage() {
   return [
-    "Pemakaian: node scripts/ci/trivy-policy.mjs --image <tag> --image-id <sha256:...> --target <dockerfile#target> --platform <platform> [--report <file.json>] [--summary <file.json>]",
+    "Pemakaian: node scripts/ci/trivy-policy.mjs --image <tag> --image-id <sha256:...> --target <dockerfile#target> --platform <platform> [--base-image <image:tag@sha256:...>] [--base-report <file.json>] [--report <file.json>] [--summary <file.json>]",
     "Untuk filesystem gunakan --scope fs --report <file.json>",
-    "Tanpa --report, skrip menjalankan aquasec/trivy:0.77.0 image dan mengevaluasi laporan JSON lengkap.",
+    "Tanpa --report, skrip menjalankan aquasec/trivy:0.77.0 image untuk image akhir dan image dasar yang terkunci tag+digest di Dockerfile.",
   ].join("\n");
 }
 
 function writeSummary(summary, result, targetPath) {
-  const lines = [
-    "## Kebijakan Trivy",
-    "",
-    "| Image | Target | Platform | Total | Belum ada perbaikan | Pemblokir |",
-    "| --- | --- | --- | ---: | ---: | ---: |",
-    `| \`${summary.image}\` | \`${summary.target}\` | \`${summary.platform}\` | ${String(summary.totalFindings)} | ${String(summary.unfixed.length)} | ${String(summary.blockers)} |`,
+  const inheritedCounts = summary.baseInherited.reduce(
+    (counts, finding) => {
+      counts[finding.kind] = (counts[finding.kind] ?? 0) + 1;
+      return counts;
+    },
+    { vulnerability: 0, secret: 0, misconfiguration: 0 },
+  );
+  const lines = ["## Kebijakan Trivy", ""];
+  if (summary.scope === "image") {
+    lines.push(`Image dasar terverifikasi: \`${summary.baseImage || "-"}\``, "");
+  }
+  lines.push(
+    "| Image | Target | Platform | Total | Bawaan image dasar | Belum ada perbaikan | Pemblokir |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: |",
+    `| \`${summary.image}\` | \`${summary.target}\` | \`${summary.platform}\` | ${String(summary.totalFindings)} | ${String(summary.baseInherited.length)} | ${String(summary.unfixed.length)} | ${String(summary.blockers)} |`,
     "",
     `Status: **${result.ok ? "lulus" : "gagal"}**`,
-  ];
+  );
   for (const blocker of summary.remainingBlockers.slice(0, 20)) {
     lines.push(
       `- ${blocker.kind} \`${blocker.id ?? "-"}\` ${blocker.packageName ? `paket \`${blocker.packageName}@${blocker.installedVersion}\`` : ""} di \`${blocker.location ?? "-"}\` (${blocker.severity}): ${blocker.reason}`,
@@ -290,6 +487,12 @@ function writeSummary(summary, result, targetPath) {
   if (result.errors.length > 0) {
     lines.push("", "Galat kebijakan:");
     for (const error of result.errors) lines.push(`- ${error}`);
+  }
+  if (summary.baseInherited.length) {
+    console.log(
+      "Temuan bawaan image dasar (nonblokir):",
+      JSON.stringify({ total: summary.baseInherited.length, ...inheritedCounts }),
+    );
   }
   if (summary.unfixed.length) {
     console.log("Temuan tanpa perbaikan (nonblokir):", JSON.stringify(summary.unfixed));
@@ -317,22 +520,42 @@ function main() {
     if (!options.expectedImageId) throw new TrivyPolicyError("--image-id wajib diisi");
   } else throw new TrivyPolicyError("Lingkup Trivy tidak valid");
   let reportPath = options.report;
-  let cleanup = () => undefined;
-  try {
-    if (!reportPath) {
-      const scan = runTrivyScan({ image: options.image });
-      reportPath = scan.reportPath;
-      cleanup = scan.cleanup;
+  let baseReportPath = options.baseReport;
+  let baseImage = options.baseImage;
+  let report;
+  let baseReport;
+  const cleanups = [];
+  const parseReport = (filePath, label) => {
+    if (!existsSync(filePath)) {
+      throw new TrivyPolicyError(`${label} Trivy tidak ditemukan: ${filePath}`);
     }
-    if (!existsSync(reportPath))
-      throw new TrivyPolicyError(`Laporan Trivy tidak ditemukan: ${reportPath}`);
-    let report;
     try {
-      report = JSON.parse(readFileSync(reportPath, "utf8"));
+      return JSON.parse(readFileSync(filePath, "utf8"));
     } catch (error) {
       throw new TrivyPolicyError(
         `Laporan Trivy bukan JSON valid: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  };
+  try {
+    if (options.scope === "image") {
+      baseImage ??= baseImageFromTarget(process.cwd(), options.target);
+      const baseErrors = validateBaseImageReference(baseImage);
+      if (baseErrors.length > 0) throw new TrivyPolicyError(baseErrors.join("; "));
+    }
+    if (reportPath) report = parseReport(reportPath, "Laporan");
+    if (baseReportPath) baseReport = parseReport(baseReportPath, "Laporan base");
+    if (options.scope === "image" && !baseReportPath) {
+      const baseScan = runTrivyScan({ image: baseImage });
+      baseReportPath = baseScan.reportPath;
+      cleanups.push(baseScan.cleanup);
+      baseReport = parseReport(baseReportPath, "Laporan base");
+    }
+    if (!reportPath) {
+      const scan = runTrivyScan({ image: options.image });
+      reportPath = scan.reportPath;
+      cleanups.push(scan.cleanup);
+      report = parseReport(reportPath, "Laporan");
     }
     const result = evaluateTrivyReport(report, {
       expectedImage: options.image,
@@ -340,11 +563,13 @@ function main() {
       target: options.target,
       platform: options.platform,
       scope: options.scope,
+      baseImage: options.scope === "image" ? baseImage : undefined,
+      baseReport,
     });
     writeSummary(result.summary, result, options.summary);
     if (!result.ok) process.exitCode = 1;
   } finally {
-    cleanup();
+    for (const cleanup of cleanups) cleanup();
   }
 }
 
