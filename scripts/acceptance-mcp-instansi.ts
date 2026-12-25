@@ -69,7 +69,7 @@ function asNumber(value: unknown, label: string): number {
 
 function describeDetail(detail: unknown): string {
   if (typeof detail === "string") return detail;
-  if (typeof detail === "object") return detail ? stringifyJson(detail) : "null";
+  if (typeof detail === "object") return stringifyJson(detail);
   if (typeof detail === "symbol" || typeof detail === "function") return String(detail);
   if (typeof detail === "bigint") return detail.toString();
   if (typeof detail === "number" || typeof detail === "boolean") return String(detail);

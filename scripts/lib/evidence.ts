@@ -13,7 +13,7 @@ function sanitizeString(value: string): string {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return Object.prototype.toString.call(value) === "[object Object]";
 }
 
 function sanitizeValue(value: unknown, depth: number): unknown {

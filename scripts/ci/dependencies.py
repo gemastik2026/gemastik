@@ -203,6 +203,7 @@ def verify_npm(files: list[Path]) -> None:
     expected = {
         Path("package.json"),
         Path("package-lock.json"),
+        Path("packages/mcp-apps/scripts/package.json"),
         *(Path(name) / "package.json" for name in workspaces),
     }
     manifests = {
