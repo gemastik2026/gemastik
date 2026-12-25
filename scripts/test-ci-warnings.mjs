@@ -12,7 +12,9 @@ const lockfile = JSON.parse(
 );
 const eslintVersion = EXPECTED_TOOL_VERSIONS.eslint;
 const eslintLock = lockfile.packages["node_modules/eslint"];
-const eslintDeprecation = `npm warn deprecated eslint@${eslintVersion}: ${eslintLock.deprecated}`;
+const deprecatedDetail =
+  "This version is no longer supported. Please see https://eslint.org/version-support for other options.";
+const eslintDeprecation = `npm warn deprecated eslint@${eslintVersion}: ${deprecatedDetail}`;
 
 function invoke(source) {
   return spawnSync(process.execPath, [strictPath, process.execPath, "-e", source], {
@@ -50,15 +52,20 @@ function writeSource(output, stream) {
   return `${target}.write(${JSON.stringify(output)});`;
 }
 
+test("pinned ESLint lock entry has no deprecated metadata", () => {
+  assert.equal(eslintLock.version, eslintVersion);
+  assert.equal(eslintLock.deprecated, undefined);
+});
+
 for (const stream of ["stdout", "stderr"]) {
-  test(`allows exact pinned ESLint deprecation on ${stream} during npm ci`, () => {
+  test(`rejects exact pinned ESLint deprecation on ${stream} during npm ci`, () => {
     assert.equal(eslintLock.version, eslintVersion);
     const result = invokeNpm(
       ["ci", "--strict-peer-deps", "--engine-strict", "--foreground-scripts", "--include=optional"],
       `${eslintDeprecation}\n`,
       stream,
     );
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
   });
 }
 
@@ -77,11 +84,11 @@ for (const args of [["install"], ["run", "ci"]]) {
 const rejectedPinnedCases = [
   [
     "another expected tool",
-    `npm warn deprecated prettier@${EXPECTED_TOOL_VERSIONS.prettier}: ${eslintLock.deprecated}\n`,
+    `npm warn deprecated prettier@${EXPECTED_TOOL_VERSIONS.prettier}: ${deprecatedDetail}\n`,
   ],
   [
     "another tool version",
-    `npm warn deprecated eslint@${EXPECTED_TOOL_VERSIONS.prettier}: ${eslintLock.deprecated}\n`,
+    `npm warn deprecated eslint@${EXPECTED_TOOL_VERSIONS.prettier}: ${deprecatedDetail}\n`,
   ],
   ["a different deprecation message", `npm warn deprecated eslint@${eslintVersion}: old\n`],
   ["extra trailing text", `${eslintDeprecation} extra\n`],
@@ -98,6 +105,7 @@ const warningCases = [
   ["npm warn deprecated", "npm warn deprecated legacy-package@1.0.0: use replacement\n"],
   ["npm ERR!", "npm ERR! code E404\n"],
   ["pip WARNING:", "WARNING: pip package is deprecated\n"],
+  ["pip DEPRECATION:", "DEPRECATION: legacy package metadata\n"],
   ["Python DeprecationWarning", "legacy.py:7: DeprecationWarning: old API\n"],
   ["node warning", "(node:1234) Warning: experimental feature\n"],
 ];
