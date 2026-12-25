@@ -465,7 +465,7 @@ export function collectTestInventory(root, revision) {
   const skips = [];
   const groups = new Map();
   for (const file of testFiles) {
-    let content = "";
+    let content;
     try {
       content = readFile(root, revision, file);
     } catch {
@@ -531,8 +531,8 @@ function changedCollectionFiles(root, base, candidate) {
     if (!file) continue;
     if (!TEST_CONFIG.some((pattern) => pattern.test(file))) continue;
     if (file.endsWith("/package.json") || file === "package.json") {
-      let before = "";
-      let after = "";
+      let before;
+      let after;
       try {
         before = readFile(root, base, file);
         after = readFile(root, candidate, file);
@@ -838,6 +838,7 @@ export function parseVitestReport(input, root = process.cwd()) {
     } catch (error) {
       throw new Error(
         `Laporan Vitest bukan JSON valid: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
       );
     }
   }

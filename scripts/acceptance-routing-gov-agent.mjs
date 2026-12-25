@@ -510,7 +510,6 @@ const results = [];
 for (const testCase of selected) {
   for (let repeat = 0; repeat < options.repeat; repeat += 1) {
     const started = Date.now();
-    let observation = null;
     try {
       const created = await createConversation();
       const conversationId = created.conversation.conversationId ?? created.conversation.id;
@@ -550,7 +549,7 @@ for (const testCase of selected) {
       const finalView = views.at(-1);
       finalView.reload = await reload(conversationId, created.cookie);
       const counts = await dbCounts(conversationId);
-      observation = {
+      const observation = {
         conversationId,
         version,
         turns: turnResults,

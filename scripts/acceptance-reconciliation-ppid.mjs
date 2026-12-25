@@ -46,7 +46,7 @@ async function request(path, init = {}) {
     jar.set(pair.slice(0, index), pair.slice(index + 1));
   }
   const text = await response.text();
-  let body = null;
+  let body;
   try {
     body = text ? JSON.parse(text) : null;
   } catch {

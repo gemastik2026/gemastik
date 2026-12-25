@@ -156,6 +156,7 @@ async function loadConnectionCount(
 }
 
 export async function getWorkspaceOverview({
+  institutionId: _institutionId,
   institutionName,
   institutionSlug,
 }: {

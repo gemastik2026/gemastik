@@ -197,9 +197,6 @@ async function resetCounters() {
 const created = [];
 let cleanupClient = null;
 const startedAt = new Date().toISOString();
-let counterFixtureA = null;
-let counterFixtureB = null;
-let brokenFixture = null;
 let browserEvidence = [];
 
 try {
@@ -429,7 +426,7 @@ try {
     endpoint: "http://host.docker.internal:9101/mcp",
     authType: "none",
   });
-  counterFixtureA = fixtureA.connection ?? fixtureA;
+  const counterFixtureA = fixtureA.connection ?? fixtureA;
   created.push(["dukcapil", counterFixtureA.id]);
   const discoveryA = await discover(dukcapil, dukcapilWorkspaceBase, counterFixtureA.id);
   const draftDetail = await detail(dukcapil, dukcapilWorkspaceBase, counterFixtureA.id);
@@ -486,7 +483,7 @@ try {
     endpoint: "http://host.docker.internal:9102/mcp",
     authType: "none",
   });
-  counterFixtureB = fixtureB.connection ?? fixtureB;
+  const counterFixtureB = fixtureB.connection ?? fixtureB;
   created.push(["dukcapil", counterFixtureB.id]);
   const discoveryB = await discover(dukcapil, dukcapilWorkspaceBase, counterFixtureB.id);
   await publish(dukcapil, dukcapilWorkspaceBase, counterFixtureB.id, discoveryB.revision);
@@ -583,7 +580,7 @@ try {
     endpoint: "http://host.docker.internal:9/mcp",
     authType: "none",
   });
-  brokenFixture = broken.connection ?? broken;
+  const brokenFixture = broken.connection ?? broken;
   created.push(["dukcapil", brokenFixture.id]);
   const failedDiscover = await dukcapil.request(
     `${dukcapilWorkspaceBase}/connections/${brokenFixture.id}/discover`,
