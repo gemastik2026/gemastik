@@ -1,11 +1,7 @@
-FROM node:22-bookworm-slim AS dependencies
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS dependencies
 
-RUN sed -i \
-      -e 's@^URIs: http://deb.debian.org/debian-security$@URIs: http://snapshot.debian.org/archive/debian-security/20261217T000000Z@' \
-      -e 's@^URIs: http://deb.debian.org/debian$@URIs: http://snapshot.debian.org/archive/debian/20261217T000000Z@' \
-      /etc/apt/sources.list.d/debian.sources \
- && apt-get -o Acquire::Check-Valid-Until=false update \
- && apt-get install -y --no-install-recommends poppler-utils=22.12.0-2+deb12u3 \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
@@ -29,14 +25,10 @@ COPY systems/platform/api systems/platform/api
 FROM base AS builder
 RUN npm run build --workspace @gemastik/platform-api
 
-FROM node:22-bookworm-slim AS production
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 
-RUN sed -i \
-      -e 's@^URIs: http://deb.debian.org/debian-security$@URIs: http://snapshot.debian.org/archive/debian-security/20261217T000000Z@' \
-      -e 's@^URIs: http://deb.debian.org/debian$@URIs: http://snapshot.debian.org/archive/debian/20261217T000000Z@' \
-      /etc/apt/sources.list.d/debian.sources \
- && apt-get -o Acquire::Check-Valid-Until=false update \
- && apt-get install -y --no-install-recommends poppler-utils=22.12.0-2+deb12u3 \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app

@@ -29,6 +29,7 @@ function main() {
   const dockerArgs = [
     "buildx",
     "build",
+    "--pull",
     "--load",
     "--platform",
     platform,
