@@ -1,4 +1,4 @@
-FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS dependencies
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS dependencies
 WORKDIR /usr/src/app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY scripts/ci/patch-vendor-types.ts scripts/ci/
@@ -26,7 +26,7 @@ FROM development AS builder
 WORKDIR /usr/src/app
 RUN npm run build --workspace @gemastik/dpmptsp-mcp-server
 
-FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS production
 WORKDIR /usr/src/app/systems/dpmptsp/mcp-server
 COPY --from=builder /usr/src/app/systems/dpmptsp/mcp-server/dist ./dist
 COPY --from=builder /usr/src/app/systems/dpmptsp/mcp-server/package.json ./
