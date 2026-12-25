@@ -3,6 +3,16 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { markdownPolicy } from "./ci/markdown.mjs";
+
+assert.equal(markdownPolicy("README.md"), "root");
+assert.equal(markdownPolicy("AGENTS.md"), "root");
+assert.equal(markdownPolicy("docs/README.md"), "forbidden");
+assert.equal(markdownPolicy("plans/ci-main.md"), "forbidden");
+assert.equal(markdownPolicy("evidence/laporan.markdown"), "forbidden");
+assert.equal(markdownPolicy("notes.MD"), "forbidden");
+assert.equal(markdownPolicy("notes.Markdown"), "forbidden");
+assert.equal(markdownPolicy("catatan.txt"), null);
 
 const cwd = mkdtempSync(join(tmpdir(), "zero-comments-"));
 function write(name, value) {
@@ -46,8 +56,6 @@ try {
   write("safe.html", '<script>const url = "https://example.com";</script>');
   write("AGENTS.md", "<!-- docs -->");
   write("README.md", "# Panduan");
-  write("plans/nested/desain.md", "# Desain");
-  write("evidence/laporan.markdown", "# Laporan");
   execFileSync("git", ["add", "."], { cwd });
   verify(0);
   verify(2, { ...process.env, PYTHONHOME: cwd });
@@ -55,6 +63,9 @@ try {
     ["docs/README.md", "# Panduan", 1, 1, "forbidden Markdown"],
     ["notes.MD", "# Catatan", 1, 1, "forbidden Markdown"],
     ["plans-extra/AGENTS.md", "", 1, 1, "forbidden Markdown"],
+    ["plans/ci-main.md", "# Rencana", 1, 1, "forbidden Markdown"],
+    ["plans/nested/desain.md", "# Desain", 1, 1, "forbidden Markdown"],
+    ["evidence/laporan.markdown", "# Laporan", 1, 1, "forbidden Markdown"],
     ["nested/evidence/report.mdx", "", 1, 1, "forbidden Markdown"],
     ["notes.Markdown", "", 1, 1, "forbidden Markdown"],
     ["module.pyi", "x: int # ty: ignore", 1, 8, "suppression"],

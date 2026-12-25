@@ -143,8 +143,8 @@ Jalur cepat juga menjalankan pemeriksaan tipe Python untuk perubahan Python. Jal
 
 CI menolak peringatan npm, Node.js, pip, dan Python meskipun proses keluar dengan kode nol. Pytest memperlakukan semua kategori peringatan sebagai galat. Konflik peer dependency dan versi engine npm juga memblokir instalasi.
 
-Markdown hanya diizinkan di `README.md` dan `AGENTS.md` pada akar repositori
-serta di `plans/` dan `evidence/`. Kedua folder lokal diabaikan Git dan Docker.
+Markdown hanya diizinkan di `README.md` dan `AGENTS.md` pada akar repositori.
+Folder lokal `plans/` dan `evidence/` diabaikan Git dan Docker.
 Periksa tautan serta nama skrip dengan `npm run verify:docs`.
 Gunakan Conventional Commits dalam bahasa Indonesia untuk commit dan PR.
 
