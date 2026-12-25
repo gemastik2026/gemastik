@@ -158,10 +158,6 @@ function secretKey(result, secret, finding) {
 }
 
 function classifyFakerCountryCodeMatch(match) {
-  // Trivy selalu menyensor bagian rahasia pada Match dan Code.Lines. Untuk
-  // kandidat yang belum disensor (mis. fixture atau versi Trivy lain), seluruh
-  // kandidat 69 karakter wajib berupa deret kode negara huruf besar Faker dan
-  // bukan format token SendGrid asli `SG.<22 karakter>.<43 karakter>`.
   if (!match.includes("*")) {
     const candidate = /SG\.[A-Za-z0-9._-]{66}/i.exec(match)?.[0];
     if (!candidate || SENDGRID_TOKEN_FORMAT.test(candidate)) return null;
