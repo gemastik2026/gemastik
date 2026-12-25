@@ -27,13 +27,13 @@ const QUALITY_TOOL_PACKAGES = [
 const QUALITY_TOOL_SET = new Set(QUALITY_TOOL_PACKAGES);
 const CONTROL_SCRIPT_PATTERNS = [
   /^scripts\/ci\//,
-  /^scripts\/quality-protected-paths\.mjs$/,
+  /^scripts\/quality-protected-paths\.[cm]?[jt]s$/,
   /^systems\/ai-plane\/patches\//,
   /^scripts\/verify-/,
-  /^scripts\/test-(?:quality-policy|strict-lint|comments|ci-[^/]+|platform-database|ppid-cross-plane|instansi-cross-plane)\.mjs$/,
+  /^scripts\/test-(?:quality-policy|strict-lint|comments|ci-[^/]+|platform-database|ppid-cross-plane|instansi-cross-plane)\.[cm]?[jt]s$/,
   /^scripts\/verify_comments\.py$/,
-  /^scripts\/lint-dockerfiles\.mjs$/,
-  /^scripts\/compose-build\.mjs$/,
+  /^scripts\/lint-dockerfiles\.[cm]?[jt]s$/,
+  /^scripts\/compose-build\.[cm]?[jt]s$/,
   /^scripts\/regenerate-ai-locks\.py$/,
   /^scripts\/requirements-(?:quality\.(?:in|lock)|lock-generator\.lock)$/,
   /^scripts\/lib\/ci-/,
@@ -46,7 +46,7 @@ const BROAD_CONFIG_PATTERNS = [
   /(?:^|\/)pyproject\.toml$/i,
 ];
 const CI_CONFIG_PATTERNS = [
-  /(?:^|\/)eslint\.config\.[cm]?js$/,
+  /(?:^|\/)eslint\.config\.[cm]?[jt]s$/,
   /(?:^|\/)tsconfig[^/]*\.json$/,
   /(?:^|\/)jsconfig[^/]*\.json$/,
   /(?:^|\/)knip\.(?:json|[cm]?[jt]s)$/,

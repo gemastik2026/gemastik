@@ -6,7 +6,9 @@ import {
   checkTsConfigRequirements,
   compareEslintSourceStatic,
   compareToolVersions,
+  isEslintConfigFile,
   parseJsonc,
+  resolveCandidateFile,
   resolveTsConfigOptions,
   verifyKnipConfig,
   verifyPackageScripts,
@@ -94,17 +96,18 @@ export function verifyTrustedQuality({ root = process.cwd(), base, candidate }) 
     errors.push(...tsCheck.review);
   }
 
-  const eslintBase = baseFiles.filter((file) => /(?:^|\/)eslint\.config\.[cm]?js$/.test(file));
-  const eslintCandidate = candidateFiles.filter((file) =>
-    /(?:^|\/)eslint\.config\.[cm]?js$/.test(file),
-  );
+  const eslintBase = baseFiles.filter(isEslintConfigFile);
+  const eslintCandidate = candidateFiles.filter(isEslintConfigFile);
+  const comparedCandidateConfigs = new Set();
   for (const file of eslintBase) {
-    if (!candidateSet.has(file)) errors.push(`Konfigurasi ESLint dihapus: ${file}`);
+    const candidateFile = resolveCandidateFile(file, candidateSet);
+    if (!candidateFile) errors.push(`Konfigurasi ESLint dihapus: ${file}`);
     else {
+      comparedCandidateConfigs.add(candidateFile);
       const compared = compareEslintSourceStatic(
         readBase(file) ?? "",
-        readCandidate(file) ?? "",
-        file,
+        readCandidate(candidateFile) ?? "",
+        candidateFile,
         approved,
       );
       errors.push(...compared.errors);
@@ -112,10 +115,9 @@ export function verifyTrustedQuality({ root = process.cwd(), base, candidate }) 
     }
   }
   for (const file of eslintCandidate) {
-    if (!baseSet.has(file)) {
-      const compared = compareEslintSourceStatic("", readCandidate(file) ?? "", file, approved);
-      errors.push(...compared.errors);
-    }
+    if (comparedCandidateConfigs.has(file) || baseSet.has(file)) continue;
+    const compared = compareEslintSourceStatic("", readCandidate(file) ?? "", file, approved);
+    errors.push(...compared.errors);
   }
 
   let manifest = null;

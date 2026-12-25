@@ -65,8 +65,11 @@ const KNOWN_ROOT_FILES = new Set([
   "package.json",
   "package-lock.json",
   "eslint.config.mjs",
+  "eslint.config.ts",
   "tsconfig.json",
   "tsconfig.base.json",
+  "tsconfig.knowledge.json",
+  "tsconfig.eslint.json",
   "knip.json",
   "compose.yml",
   "compose.dev.yml",
@@ -94,7 +97,7 @@ const COMPOSE_FILES = /(?:^|\/)compose(?:\.[^/]+)?\.ya?ml$/i;
 const LOCK_FILES =
   /(?:^|\/)(?:package-lock\.json|requirements.*\.(?:in|lock|txt)|models\.lock\.json|requirements-lock-generator\.lock)$/i;
 const CONFIG_FILES =
-  /(?:^|\/)(?:eslint\.config\.[cm]?js|tsconfig[^/]*\.json|jsconfig[^/]*\.json|knip\.[cm]?[jt]s|\.prettierrc(?:\.json)?|\.prettierignore|ruff\.toml|\.sqlfluff|\.sqlfluffignore|\.hadolint\.yaml|pyproject\.toml|vitest\.config\.[cm]?[jt]s|vite\.config\.[cm]?[jt]s)$/i;
+  /(?:^|\/)(?:eslint\.config\.[cm]?[jt]s|tsconfig[^/]*\.json|jsconfig[^/]*\.json|knip\.[cm]?[jt]s|\.prettierrc(?:\.json)?|\.prettierignore|ruff\.toml|\.sqlfluff|\.sqlfluffignore|\.hadolint\.yaml|pyproject\.toml|vitest\.config\.[cm]?[jt]s|vite\.config\.[cm]?[jt]s)$/i;
 const TEST_FILE =
   /(?:^|\/)(?:[^/]+\.(?:test|spec)\.[cm]?[jt]sx?|[^/]+_test\.py|test_[^/]+\.py|[^/]+\.bats)$/i;
 const FIXTURE_DATA =
@@ -218,7 +221,7 @@ function isKnownPath(file) {
   if (KNOWN_PREFIXES.some((prefix) => file.startsWith(prefix))) return true;
   if (/^systems\/[^/]+\/[^/]+/.test(file)) return true;
   if (file.startsWith(".github/")) return true;
-  if (/^[^/]+\.(?:md|json|ya?ml|mjs|txt)$/.test(file)) return true;
+  if (/^[^/]+\.(?:md|json|ya?ml|mjs|ts|txt)$/.test(file)) return true;
   return false;
 }
 
@@ -614,13 +617,20 @@ function classifyChanged(path, status) {
       path === "compose.yml" ||
       path === "compose.dev.yml" ||
       path === "eslint.config.mjs" ||
+      path === "eslint.config.ts" ||
       path === "tsconfig.json" ||
       path === "tsconfig.base.json" ||
+      path === "tsconfig.knowledge.json" ||
+      path === "tsconfig.eslint.json" ||
       path === "knip.json" ||
       path === "scripts/ci/impact.mjs" ||
+      path === "scripts/ci/impact.ts" ||
       path === "scripts/quality-protected-paths.mjs" ||
+      path === "scripts/quality-protected-paths.ts" ||
       path === "scripts/verify-quality-policy.mjs" ||
+      path === "scripts/verify-quality-policy.ts" ||
       path === "scripts/verify-trusted-quality.mjs" ||
+      path === "scripts/verify-trusted-quality.ts" ||
       CONFIG_FILES.test(path),
   };
 }

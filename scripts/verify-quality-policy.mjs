@@ -18,9 +18,11 @@ import {
   checkTsConfigRequirements,
   compareEslintSourceStatic,
   compareToolVersions,
+  isEslintConfigFile,
   MANDATORY_ESLINT_RULES,
   NEST_RULE_PROBES,
   parseJsonc,
+  resolveCandidateFile,
   resolveTsConfigOptions,
   verifyKnipConfig,
   verifyPackageScripts,
@@ -41,11 +43,12 @@ const NEST_WORKSPACES = new Set([
   "systems/dpmptsp/mcp-server",
 ]);
 const MATERIALIZED =
-  /(^|\/)(package\.json|tsconfig[^/]*\.json|eslint\.config\.[cm]?js|knip\.json)$/;
+  /(^|\/)(package\.json|tsconfig[^/]*\.json|eslint\.config\.[cm]?[jt]s|knip\.json)$/;
 const SAMPLE_FILES = [
   "src/main.ts",
   "src/view.tsx",
   "scripts/build.mjs",
+  "scripts/build.ts",
   "src/main.test.ts",
   "tests/main.ts",
   "tests/fixtures/demo.ts",
@@ -284,35 +287,30 @@ export async function verifyQualityPolicy({ root = process.cwd(), base, candidat
   errors.push(...tsCheck.errors);
   review.push(...tsCheck.review);
 
-  const eslintBaseFiles = baseFiles.filter((file) => /(?:^|\/)eslint\.config\.[cm]?js$/.test(file));
-  const eslintCandidateFiles = candidateFiles.filter((file) =>
-    /(?:^|\/)eslint\.config\.[cm]?js$/.test(file),
-  );
+  const eslintBaseFiles = baseFiles.filter(isEslintConfigFile);
+  const eslintCandidateFiles = candidateFiles.filter(isEslintConfigFile);
+  const comparedCandidateConfigs = new Set();
   for (const file of eslintBaseFiles) {
-    if (!candidateSet.has(file)) {
+    const candidateFile = resolveCandidateFile(file, candidateSet);
+    if (!candidateFile) {
       errors.push(`Konfigurasi ESLint dihapus: ${file}`);
       continue;
     }
+    comparedCandidateConfigs.add(candidateFile);
     const compared = compareEslintSourceStatic(
       baseRead(file) ?? "",
-      candidateRead(file) ?? "",
-      file,
+      candidateRead(candidateFile) ?? "",
+      candidateFile,
       approvedFinal,
     );
     errors.push(...compared.errors);
     review.push(...compared.review);
   }
   for (const file of eslintCandidateFiles) {
-    if (!baseSet.has(file)) {
-      const compared = compareEslintSourceStatic(
-        "",
-        candidateRead(file) ?? "",
-        file,
-        approvedFinal,
-      );
-      errors.push(...compared.errors);
-      review.push(...compared.review);
-    }
+    if (comparedCandidateConfigs.has(file) || baseSet.has(file)) continue;
+    const compared = compareEslintSourceStatic("", candidateRead(file) ?? "", file, approvedFinal);
+    errors.push(...compared.errors);
+    review.push(...compared.review);
   }
 
   const reference = mkdtempSync(path.join(tmpdir(), "quality-reference-"));

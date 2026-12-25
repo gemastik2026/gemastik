@@ -1,6 +1,25 @@
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
+function renamedTsPath(value) {
+  if (/\.mjs$/i.test(value)) return value.replace(/\.mjs$/i, ".ts");
+  if (/(?:^|\/)eslint\.config\.[cm]?js$/i.test(value)) {
+    return value.replace(/\.[cm]?js$/i, ".ts");
+  }
+  return null;
+}
+
+export function isEslintConfigFile(file) {
+  return /(?:^|\/)eslint\.config\.[cm]?[jt]s$/i.test(file);
+}
+
+export function resolveCandidateFile(file, candidateFiles) {
+  const candidates = candidateFiles instanceof Set ? candidateFiles : new Set(candidateFiles);
+  if (candidates.has(file)) return file;
+  const renamed = renamedTsPath(file);
+  return renamed && candidates.has(renamed) ? renamed : null;
+}
+
 export const EXPECTED_TOOL_VERSIONS = {
   "@darraghor/eslint-plugin-nestjs-typed": "7.2.5",
   "@eslint/js": "10.0.1",
@@ -244,6 +263,33 @@ export function compareToolVersions(manifest, lockfile, baseManifest) {
 
 export function verifyPackageScripts(manifest, baseManifest, files) {
   const errors = [];
+  const commandTokens = (command) => command.split(/\s+/).filter(Boolean);
+  const tokenMatches = (before, after) => before === after || renamedTsPath(before) === after;
+  const canonicalCommand = (command) =>
+    commandTokens(command)
+      .map((token) => renamedTsPath(token) ?? token)
+      .join(" ");
+  const hasFragment = (command, fragment) =>
+    command.includes(fragment) || command.includes(renamedTsPath(fragment) ?? fragment);
+  const checkPreservedTokens = (label, before, after, skip = () => false) => {
+    const afterTokens = commandTokens(after);
+    let position = 0;
+    for (const token of commandTokens(before)) {
+      if (skip(token)) continue;
+      let found = -1;
+      for (let index = position; index < afterTokens.length; index += 1) {
+        if (tokenMatches(token, afterTokens[index])) {
+          found = index;
+          break;
+        }
+      }
+      if (found < 0) {
+        errors.push(`${label} kehilangan langkah ${token}`);
+      } else {
+        position = found + 1;
+      }
+    }
+  };
   const ensure = (key, fragments) => {
     const hasBase = typeof baseManifest?.scripts?.[key] === "string";
     const hasCandidate = typeof manifest?.scripts?.[key] === "string";
@@ -254,7 +300,7 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
       return;
     }
     for (const fragment of fragments) {
-      if (!value.includes(fragment)) {
+      if (!hasFragment(value, fragment)) {
         errors.push(`Skrip ${key} kehilangan ${fragment}`);
       }
     }
@@ -277,10 +323,14 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
   };
   if (
     baseManifest?.scripts?.["typecheck:python"] ||
-    files?.includes("scripts/ci/python-quality.mjs")
+    files?.includes("scripts/ci/python-quality.mjs") ||
+    files?.includes("scripts/ci/python-quality.ts")
   ) {
     for (const [key, command] of Object.entries(mandatory)) {
-      if (manifest?.scripts?.[key] !== command) errors.push(`Perintah wajib berubah: ${key}`);
+      const actual = manifest?.scripts?.[key];
+      if (typeof actual !== "string" || canonicalCommand(actual) !== canonicalCommand(command)) {
+        errors.push(`Perintah wajib berubah: ${key}`);
+      }
     }
   }
   ensure("lint:sql", ["scripts/ci/lint-sql.mjs"]);
@@ -293,12 +343,12 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
       errors.push(`Skrip root ${key} dihapus`);
       continue;
     }
-    for (const token of before.split(/\s+/).filter(Boolean)) {
-      if (key === "verify" && token === "build") continue;
-      if (!after.includes(token)) {
-        errors.push(`Skrip ${key} kehilangan langkah ${token}`);
-      }
-    }
+    checkPreservedTokens(
+      `Skrip ${key}`,
+      before,
+      after,
+      (token) => key === "verify" && token === "build",
+    );
   }
   const hasKnip =
     Object.hasOwn(manifest?.devDependencies ?? {}, "knip") ||
@@ -345,9 +395,20 @@ export function verifyPackageScripts(manifest, baseManifest, files) {
         errors.push(`Skrip ${workspace} ${key} dihapus`);
         continue;
       }
-      for (const token of before.split(/\s+/).filter(Boolean)) {
-        if (!after.includes(token)) {
+      const afterTokens = commandTokens(after);
+      let position = 0;
+      for (const token of commandTokens(before)) {
+        let found = -1;
+        for (let index = position; index < afterTokens.length; index += 1) {
+          if (tokenMatches(token, afterTokens[index])) {
+            found = index;
+            break;
+          }
+        }
+        if (found < 0) {
           errors.push(`Skrip ${workspace} ${key} kehilangan langkah ${token}`);
+        } else {
+          position = found + 1;
         }
       }
     }
@@ -476,17 +537,33 @@ export function verifyToolConfigs(files, readFile, baseFiles = new Set(), readBa
       errors.push("Hadolint wajib memakai failure-threshold style");
     }
   }
-  if (exists("scripts/ci/lint-sql.mjs")) {
-    const content = readFile("scripts/ci/lint-sql.mjs") ?? "";
+  const sqlScript = ["scripts/ci/lint-sql.mjs", "scripts/ci/lint-sql.ts"].find((file) =>
+    exists(file),
+  );
+  if (sqlScript) {
+    const content = readFile(sqlScript) ?? "";
     if (!content.includes("--disable-noqa")) errors.push("SQLFluff wajib menolak noqa");
-  } else if (baseFiles.has("scripts/ci/lint-sql.mjs")) errors.push("Pemeriksa SQL dihapus");
-  if (exists("scripts/lint-dockerfiles.mjs")) {
-    const content = readFile("scripts/lint-dockerfiles.mjs") ?? "";
+  } else if (
+    ["scripts/ci/lint-sql.mjs", "scripts/ci/lint-sql.ts"].some((file) => baseFiles.has(file))
+  ) {
+    errors.push("Pemeriksa SQL dihapus");
+  }
+  const dockerScript = ["scripts/lint-dockerfiles.mjs", "scripts/lint-dockerfiles.ts"].find(
+    (file) => exists(file),
+  );
+  if (dockerScript) {
+    const content = readFile(dockerScript) ?? "";
     for (const fragment of ["--disable-ignore-pragma", "--failure-threshold", '"style"']) {
       if (!content.includes(fragment)) {
         errors.push(`scripts/lint-dockerfiles.mjs kehilangan ${fragment}`);
       }
     }
+  } else if (
+    ["scripts/lint-dockerfiles.mjs", "scripts/lint-dockerfiles.ts"].some((file) =>
+      baseFiles.has(file),
+    )
+  ) {
+    errors.push("Pemeriksa Dockerfile dihapus");
   }
   return errors;
 }
@@ -614,14 +691,14 @@ export function verifyWorkflowSafety(workflows) {
   if (
     pr &&
     (!pr.includes("uses: ./.github/workflows/security.yml") ||
-      !pr.includes("verify-required-jobs.mjs --require-security") ||
+      !/verify-required-jobs\.(?:mjs|ts) --require-security/.test(pr) ||
       !/^ {6}- security\r?$/m.test(pr))
   )
     errors.push("Pemeriksaan keamanan wajib pada PR");
   for (const [file, content] of Object.entries(workflows)) {
     if (
       /^\.github\/workflows\/main\.yml$/.test(file) &&
-      !/^ {8}run: node scripts\/ci\/strict\.mjs node scripts\/ci\/run-check\.mjs --check policy\r?\n {6}- name: [^\n]+\n {8}if: \$\{\{ !cancelled\(\) \}\}\r?\n {8}run: node scripts\/ci\/strict\.mjs npm run audit:dependencies\r?$/m.test(
+      !/^ {8}run: node scripts\/ci\/strict\.(?:mjs|ts) node scripts\/ci\/run-check\.(?:mjs|ts) --check policy\r?\n {6}- name: [^\n]+\n {8}if: \$\{\{ !cancelled\(\) \}\}\r?\n {8}run: node scripts\/ci\/strict\.(?:mjs|ts) npm run audit:dependencies\r?$/m.test(
         content,
       )
     )
@@ -630,7 +707,7 @@ export function verifyWorkflowSafety(workflows) {
       for (const line of content.split(/\r?\n/)) {
         if (
           /(?:npm ci |npm run |python -m pip install |node scripts\/ci\/run-)/.test(line) &&
-          (!line.includes("scripts/ci/strict.mjs ") ||
+          (!/scripts\/ci\/strict\.(?:mjs|ts) /.test(line) ||
             /--legacy-peer-deps|--silent|--quiet|--loglevel|--no-warnings|\|\|/.test(line))
         )
           errors.push("Perintah wajib menolak peringatan di " + file);
@@ -638,7 +715,7 @@ export function verifyWorkflowSafety(workflows) {
     }
     if (
       file === ".github/workflows/fast.yml" &&
-      !/^ {6}- run: node scripts\/ci\/strict\.mjs node scripts\/ci\/python-quality\.mjs ty check\r?$/m.test(
+      !/^ {6}- run: node scripts\/ci\/strict\.(?:mjs|ts) node scripts\/ci\/python-quality\.(?:mjs|ts) ty check\r?$/m.test(
         content,
       )
     )
