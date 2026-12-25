@@ -7,7 +7,7 @@ RUN apt-get update \
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
+COPY scripts/ci/patch-vendor-types.ts scripts/ci/
 COPY systems/platform/api/package.json systems/platform/api/
 
 RUN --mount=type=cache,target=/root/.npm \
@@ -48,6 +48,6 @@ USER 10001:10001
 EXPOSE 4000
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=12 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["node", "systems/platform/api/dist/health/http-healthcheck-cli.js"]
 
 CMD ["node", "systems/platform/api/dist/main.js"]

@@ -3,7 +3,7 @@ FROM node:22.24.0-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
+COPY scripts/ci/patch-vendor-types.ts scripts/ci/
 COPY systems/dpmptsp/api/package.json systems/dpmptsp/api/
 
 RUN --mount=type=cache,target=/root/.npm \

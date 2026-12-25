@@ -3,31 +3,31 @@
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/verify-*.mjs",
-        "scripts/test-*.mjs",
-        "scripts/ci/*.mjs",
+        "scripts/verify-*.ts",
+        "scripts/test-*.ts",
+        "scripts/ci/*.ts",
         "scripts/knowledge-verify-bplusd.ts",
-        "scripts/acceptance-*.mjs",
-        "scripts/capture-*.mjs",
-        "scripts/inspect-*.mjs",
-        "scripts/migrate-*.mjs",
-        "scripts/provision-*.mjs",
-        "scripts/audit-*.mjs",
-        "scripts/knowledge-*.mjs",
-        "scripts/test-browser-*.mjs",
-        "scripts/mcp-ownership-fixtures.mjs"
+        "scripts/acceptance-*.ts",
+        "scripts/capture-*.ts",
+        "scripts/inspect-*.ts",
+        "scripts/migrate-*.ts",
+        "scripts/provision-*.ts",
+        "scripts/audit-*.ts",
+        "scripts/knowledge-*.ts",
+        "scripts/test-browser-*.ts",
+        "scripts/mcp-ownership-fixtures.ts"
       ],
-      "project": ["scripts/**/*.{js,mjs,ts}"],
+      "project": ["scripts/**/*.ts"],
       "ignoreBinaries": ["sqlfluff"]
     },
     "packages/mcp-apps": {
       "entry": ["src/browser/form.ts!", "src/browser/read.tsx!"],
-      "project": ["src/**/*.{ts,tsx}!", "tests/**/*.ts", "scripts/**/*.mjs"]
+      "project": ["src/**/*.{ts,tsx}!", "tests/**/*.ts", "scripts/**/*.ts"]
     },
     "systems/platform/web": {
       "entry": [
-        "next.config.{js,mjs,ts}",
-        "scripts/**/*.{sh,mjs}",
+        "next.config.{js,ts}",
+        "scripts/**/*.{sh,ts}",
         "components/admin/onboarding-checklist.tsx",
         "components/knowledge/{knowledge-danger-zone,knowledge-editor,knowledge-metadata-panel,knowledge-processing-status,knowledge-source-detail}.tsx",
         "components/mcp/connection-table.tsx",
@@ -65,15 +65,15 @@
         "lib/management/pagination.ts",
         "lib/lightrag/contracts.ts"
       ],
+      "ignore": ["tests/load/**"],
       "project": [
         "app/**/*.{ts,tsx,css}!",
         "components/**/*.{ts,tsx}!",
         "lib/**/*.{ts,tsx}!",
         "hooks/**/*.ts!",
         "tests/**/*.{ts,tsx}",
-        "next.config.{js,mjs,ts}",
-        "postcss.config.{js,mjs}",
-        "eslint.config.{js,mjs}",
+        "next.config.{js,ts}",
+        "eslint.config.{js,ts}",
         "vitest*.ts"
       ]
     },
@@ -95,7 +95,9 @@
         "src/mcp/mcp.gateway.ts!",
         "src/conversations/agent/service-contract.ts!",
         "src/conversations/contracts.ts!",
-        "src/lightrag/lightrag.contracts.ts!"
+        "src/lightrag/lightrag.contracts.ts!",
+        "src/health/http-healthcheck-cli.ts!",
+        "src/health/database-healthcheck-cli.ts!"
       ],
       "project": ["src/**/*.ts!", "test/**/*.ts"]
     },

@@ -3,7 +3,7 @@ FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968d
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
+COPY scripts/ci/patch-vendor-types.ts scripts/ci/
 COPY systems/platform/web/package.json systems/platform/web/
 
 RUN --mount=type=cache,target=/root/.npm \
@@ -36,6 +36,10 @@ RUN --mount=type=cache,target=/usr/src/app/systems/platform/web/.next/cache \
 
 FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends wget \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /usr/src/app
 
 COPY --from=builder /usr/src/app/systems/platform/web/.next/standalone ./
@@ -54,6 +58,6 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=12 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
 
 CMD ["node", "systems/platform/web/server.js"]

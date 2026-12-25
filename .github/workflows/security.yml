@@ -26,11 +26,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/test-security-ci.mjs
-      - run: node --test scripts/test-trivy-policy.mjs
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/test-security-ci.ts
+      - run: node --test scripts/test-trivy-policy.ts
       - id: plan
-        run: node scripts/ci/security-plan.mjs
+        run: node scripts/ci/security-plan.ts
   scan:
     name: scan
     needs: plan
@@ -55,7 +55,7 @@ jobs:
         id: audit
         run: |
           python -m pip install --require-hashes -r scripts/requirements-quality.lock
-          node scripts/ci/strict.mjs python -I scripts/ci/dependencies.py --audit --review-output "$GITHUB_OUTPUT"
+          node scripts/ci/strict.ts python -I scripts/ci/dependencies.py --audit --review-output "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() && matrix.tool == 'audit' }}
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
@@ -87,9 +87,9 @@ jobs:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
       - if: matrix.tool == 'fs'
-        run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+        run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - if: matrix.tool == 'fs'
-        run: node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs --scope fs --report "$RUNNER_TEMP/trivy-fs.json"
+        run: node scripts/ci/strict.ts node scripts/ci/trivy-policy.ts --scope fs --report "$RUNNER_TEMP/trivy-fs.json"
       - if: matrix.tool == 'semgrep'
         run: |
           set -euo pipefail
@@ -116,7 +116,7 @@ jobs:
         env:
           CODEQL_LANGUAGE: ${{ matrix.tool }}
           SARIF_DIR: ${{ runner.temp }}/sarif
-        run: node scripts/ci/validate-codeql.mjs "$CODEQL_LANGUAGE" "$SARIF_DIR"
+        run: node scripts/ci/validate-codeql.ts "$CODEQL_LANGUAGE" "$SARIF_DIR"
   security-validation:
     name: security-validation
     needs: [plan, scan]

@@ -31,7 +31,7 @@ dari root repositori.
      Jalankan perintah berikut sekali per kunci.
 
    ```sh
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   openssl rand -base64 32
    ```
 
 2. **Buka tunnel AI Plane** di terminal pertama dan biarkan tetap berjalan.
@@ -113,9 +113,9 @@ Untuk pengujian di host, siapkan Python 3.13 dan compiler C++ untuk modul native
 Pasang dependensi dari lockfile, lalu bangun MCP Apps.
 
 ```sh
-node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional
+node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional
 npm run build --workspace @gemastik/mcp-apps
-node scripts/ci/strict.mjs python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
+node scripts/ci/strict.ts python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
 python -m pip check
 ```
 

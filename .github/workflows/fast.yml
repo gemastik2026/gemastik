@@ -82,7 +82,7 @@ jobs:
           node-version: "22.24.0"
       - name: Hitung dampak perubahan
         id: impact
-        run: node scripts/ci/impact.mjs --mode fast --github-summary --github-output
+        run: node scripts/ci/impact.ts --mode fast --github-summary --github-output
   policy:
     name: policy
     needs: changes
@@ -107,8 +107,8 @@ jobs:
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
       - name: Siapkan Hadolint
         run: |
           curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
@@ -117,7 +117,7 @@ jobs:
       - name: Jalankan kebijakan dan dokumentasi
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check policy
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check policy
   generated-ui:
     name: generated-ui
     needs: changes
@@ -135,11 +135,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Verifikasi generated UI
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check generated-ui
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check generated-ui
   docs:
     name: docs
     needs: changes
@@ -157,11 +157,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Verifikasi dokumentasi
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docs
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check docs
   lint:
     name: lint
     needs: changes
@@ -179,11 +179,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Jalankan ESLint terdampak
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check lint
   typecheck:
     name: fast-typecheck
     needs: changes
@@ -201,11 +201,11 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - name: Jalankan compiler TypeScript
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check typecheck
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check typecheck
   unit-tests:
     name: unit-tests
     needs: changes
@@ -223,12 +223,12 @@ jobs:
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs npm run build --workspace @gemastik/mcp-apps
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts npm run build --workspace @gemastik/mcp-apps
       - name: Jalankan unit test terdampak
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check unit-tests
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check unit-tests
   python-typecheck:
     name: python-typecheck
     needs: changes
@@ -245,10 +245,10 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - run: node scripts/ci/strict.mjs python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
-      - run: node scripts/ci/strict.mjs python -m pip check
-      - run: node scripts/ci/strict.mjs node --test scripts/test-ci-python.mjs
-      - run: node scripts/ci/strict.mjs node scripts/ci/python-quality.mjs ty check
+      - run: node scripts/ci/strict.ts python -m pip install --require-hashes -r scripts/requirements-quality.lock -r systems/ai-plane/release/requirements.lock -r systems/ai-plane/requirements.lock
+      - run: node scripts/ci/strict.ts python -m pip check
+      - run: node scripts/ci/strict.ts node --test scripts/test-ci-python.ts
+      - run: node scripts/ci/strict.ts node scripts/ci/python-quality.ts ty check
   tools:
     name: tools
     needs: changes
@@ -273,8 +273,8 @@ jobs:
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ runner.arch }}-py3.13-${{ hashFiles('scripts/requirements-quality.lock') }}
-      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
-      - run: node scripts/ci/strict.mjs python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
+      - run: node scripts/ci/strict.ts npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - run: node scripts/ci/strict.ts python -m pip install --cache-dir ~/.cache/pip --require-hashes -r scripts/requirements-quality.lock
       - name: Siapkan Hadolint
         run: |
           curl -fsSL -o "$RUNNER_TEMP/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
@@ -284,24 +284,24 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.jobs), 'format')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check format
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check format
       - name: Lint Python
         if: contains(fromJSON(needs.changes.outputs.jobs), 'python-lint')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check python-lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check python-lint
       - name: Format Python
         if: contains(fromJSON(needs.changes.outputs.jobs), 'python-format')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check python-format
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check python-format
       - name: Lint SQL
         if: contains(fromJSON(needs.changes.outputs.jobs), 'sql-lint')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check sql-lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check sql-lint
       - name: Lint Dockerfile
         if: contains(fromJSON(needs.changes.outputs.jobs), 'docker-lint')
         env:
           CI_SELECTION: ${{ needs.changes.outputs.selection }}
-        run: node scripts/ci/strict.mjs node scripts/ci/run-check.mjs --check docker-lint
+        run: node scripts/ci/strict.ts node scripts/ci/run-check.ts --check docker-lint

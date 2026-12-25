@@ -116,11 +116,7 @@ services:
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-govagent-internal-token-2026}
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          'node -e "fetch(''http://127.0.0.1:4000/api/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
-        ]
+      test: ["CMD", "node", "systems/platform/api/dist/health/http-healthcheck-cli.js"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -139,11 +135,7 @@ services:
       test:
         - CMD
         - node
-        - -e
-        - |
-          const { Client } = require('pg');
-          const db = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 3000 });
-          db.connect().then(() => db.query('SELECT 1')).then(() => db.end()).catch(() => process.exit(1));
+        - systems/platform/api/dist/health/database-healthcheck-cli.js
       interval: 30s
       timeout: 5s
       retries: 3
