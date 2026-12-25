@@ -1,4 +1,4 @@
-FROM node:22-alpine AS dependencies
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS dependencies
 
 WORKDIR /app
 
@@ -26,7 +26,7 @@ FROM development AS builder
 WORKDIR /app
 RUN npm run build --workspace @gemastik/ppid-web
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS production
 
 USER 101
 

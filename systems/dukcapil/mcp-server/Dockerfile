@@ -1,4 +1,4 @@
-FROM node:22-alpine AS dependencies
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS dependencies
 WORKDIR /usr/src/app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY scripts/ci/patch-vendor-types.mjs scripts/ci/
@@ -28,14 +28,15 @@ EXPOSE 8101
 FROM base AS builder
 RUN npm run build --workspace @gemastik/dukcapil-mcp-server
 
-FROM node:22-alpine AS production
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS production
 WORKDIR /usr/src/app/systems/dukcapil/mcp-server
 COPY --from=builder /usr/src/app/systems/dukcapil/mcp-server/dist ./dist
 COPY --from=base /usr/src/app/systems/dukcapil/mcp-server/package.json ./
 COPY --from=runtime-deps /usr/src/app/node_modules /usr/src/app/node_modules
 COPY --from=base /usr/src/app/packages/mcp-apps/dist /usr/src/app/packages/mcp-apps/dist
 COPY --from=base /usr/src/app/packages/mcp-apps/package.json /usr/src/app/packages/mcp-apps/package.json
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN groupadd --system appgroup \
+ && useradd --system --uid 1001 --gid appgroup --create-home appuser
 USER 1001
 EXPOSE 8101
 ENV NODE_ENV=production

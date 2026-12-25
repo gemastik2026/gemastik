@@ -23,11 +23,15 @@ def test_adapter_uses_exact_lightrag_release() -> None:
 def test_every_build_input_is_immutable() -> None:
     lock = json.loads((ROOT / "models.lock.json").read_text())
 
-    assert lock["dockerImages"]["postgres:16.6-bookworm"].startswith("sha256:")
+    assert lock["dockerImages"]["postgres:16.16-bookworm"].startswith("sha256:")
+    assert lock["dockerImages"]["python:3.13.18-slim-trixie"].startswith("sha256:")
+    assert lock["dockerImages"]["vllm/vllm-openai:v0.35.0"].startswith("sha256:")
     assert len(lock["sourceRevisions"]["apache/age"]) == 40
     assert len(lock["sourceRevisions"]["pgvector/pgvector"]) == 40
     assert lock["pythonPackages"]["mineru"]["version"] == "4.4.6"
+    assert lock["pythonPackages"]["vllm"]["version"] == "0.35.0"
     assert lock["mineru"]["version"] == "4.4.6"
+    assert lock["mineru"]["vllmVersion"] == "0.35.0"
     assert len(lock["mineru"]["opendatalab/MinerU-4_models_torch"]) == 40
     assert len(lock["mineru"]["files"]) == 12
     profile = lock["runtimeProfile"]["mineru"]
