@@ -92,7 +92,22 @@ try {
     nonModule.some((message) => message.ruleId === "@typescript-eslint/no-extraneous-class"),
     JSON.stringify(nonModule),
   );
-  console.log("Konfigurasi ESLint NestJS menolak kelas kosong biasa dan dekorator lain");
+
+  const webWorkspace = path.resolve(import.meta.dirname, "../systems/platform/web");
+  const webEslint = new ESLint({ cwd: webWorkspace });
+  const webConfig = await webEslint.calculateConfigForFile("app/page.tsx");
+  const severity = (rule) => {
+    const value = webConfig?.rules?.[rule];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  assert.equal(severity("react/jsx-key"), 2);
+  assert.equal(severity("react-hooks/rules-of-hooks"), 2);
+  assert.equal(severity("import/no-anonymous-default-export"), 1);
+  assert.equal(severity("jsx-a11y/alt-text"), 1);
+  assert.equal(severity("@next/next/no-img-element"), 1);
+  console.log(
+    "Konfigurasi ESLint NestJS menolak kelas kosong biasa dan dekorator lain; konfigurasi Next memuat aturan React, impor, aksesibilitas, dan Next",
+  );
 } finally {
   rmSync(probe, { force: true });
   rmSync(moduleProbe, { force: true });

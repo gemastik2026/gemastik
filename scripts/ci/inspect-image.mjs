@@ -65,7 +65,7 @@ export function inspectImageFilesystem(entries, config, options = {}) {
   const errors = [];
   const names = entries.map((entry) => entry.name);
   const forbiddenDirs = [
-    /(?:^|\/)node_modules\/(?:vitest|@vitest|jest|playwright|@playwright|eslint|@eslint|prettier|knip|typescript|tsx|@typescript-eslint|@darraghor)(?:\/|$)/,
+    /(?:^|\/)node_modules\/(?:vitest|@vitest|jest|playwright|@playwright|eslint|@eslint|prettier|knip|typescript|tsx|@typescript-eslint|@darraghor|@ysknsid25|@next\/eslint-plugin-next)(?:\/|$)/,
     /(?:^|\/)site-packages\/(?:pytest|_pytest|playwright|jest|vitest)(?:\/|$)/,
     /(?:^|\/)dist-packages\/(?:pytest|_pytest|playwright)(?:\/|$)/,
   ];

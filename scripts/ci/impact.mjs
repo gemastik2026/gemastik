@@ -767,7 +767,7 @@ export function analyzeImpact({
 } = {}) {
   const fallbackReasons = [];
   let baseCommit = null;
-  let headCommit = null;
+  let headCommit;
   let compareBaseTree = null;
   let compareHeadTree = null;
   let changes = [];
