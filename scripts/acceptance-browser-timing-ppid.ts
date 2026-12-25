@@ -1,4 +1,5 @@
 import { sanitizeEvidence } from "./lib/evidence.ts";
+import { stringifyJson } from "./lib/json.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -47,7 +48,7 @@ const artifacts: {
 
 function record(name: string, ok: boolean, detail: unknown = null): void {
   checks.push({ name, ok, detail, at: new Date().toISOString() });
-  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` - ${JSON.stringify(detail)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` - ${stringifyJson(detail)}` : ""}`);
   if (!ok) throw new Error(`TIMING_BROWSER_CHECK_FAILED: ${name}`);
 }
 
@@ -75,7 +76,7 @@ function ticketFrom(result: unknown): string {
   const data = isRecord(structuredContent) ? structuredContent["data"] : undefined;
   const ticket = isRecord(data) ? data["ticket_number"] : undefined;
   if (!ticket || typeof ticket !== "string") {
-    throw new Error(`MCP ticket missing: ${JSON.stringify(structuredContent)}`);
+    throw new Error(`MCP ticket missing: ${stringifyJson(structuredContent)}`);
   }
   return ticket;
 }
@@ -137,7 +138,7 @@ async function adminLogin(): Promise<string> {
   const response = await fetch(`${PPID_API_BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: ADMIN_ORIGIN },
-    body: JSON.stringify({
+    body: stringifyJson({
       username: env["FIRST_ADMIN_USERNAME"],
       password: env["FIRST_ADMIN_PASSWORD"],
     }),
@@ -462,7 +463,7 @@ try {
   await admin(`/api/admin/keberatan/${completedIds.objectionId}/start`, { method: "POST" });
   await admin(`/api/admin/keberatan/${completedIds.objectionId}/respond`, {
     method: "POST",
-    body: JSON.stringify({ admin_response: "Keberatan telah ditelaah oleh Atasan PPID." }),
+    body: stringifyJson({ admin_response: "Keberatan telah ditelaah oleh Atasan PPID." }),
   });
 
   const completionSummary: unknown = await admin("/api/admin/dashboard/summary");
@@ -668,14 +669,14 @@ try {
   artifacts.summary = `${String(checks.filter((check) => check.ok).length)}/${String(checks.length)}`;
   writeFileSync(
     `${EVIDENCE}/timing-acceptance.json`,
-    sanitizeText(`${JSON.stringify(artifacts, null, 2)}\n`),
+    sanitizeText(`${stringifyJson(artifacts, null, 2)}\n`),
   );
   writeFileSync(
     `${EVIDENCE}/timing-acceptance.txt`,
     sanitizeText(
       [
         "PPID response/resolution timing browser acceptance",
-        `Tickets: ${JSON.stringify(seeded)}`,
+        `Tickets: ${stringifyJson(seeded)}`,
         `Conversation: ${artifacts.conversationId ?? "-"}`,
         "",
         ...checks.map((check) => `[${check.ok ? "PASS" : "FAIL"}] ${check.name}`),

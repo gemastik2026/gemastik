@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { stringifyJson } from "./lib/json.ts";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -105,7 +106,7 @@ function changedKeys(beforeInput: unknown, afterInput: unknown): string[] {
     .filter((key) => {
       const beforeValue = before[key];
       const afterValue = after[key];
-      return JSON.stringify(beforeValue) !== JSON.stringify(afterValue);
+      return stringifyJson(beforeValue) !== stringifyJson(afterValue);
     })
     .sort();
 }
@@ -169,12 +170,12 @@ function manifestChangeClassification(
       const left = isRecord(beforePackages[key]) ? beforePackages[key] : {};
       const right = isRecord(afterPackages[key]) ? afterPackages[key] : {};
       if (
-        JSON.stringify({
+        stringifyJson({
           version: left["version"],
           resolved: left["resolved"],
           integrity: left["integrity"],
         }) !==
-        JSON.stringify({
+        stringifyJson({
           version: right["version"],
           resolved: right["resolved"],
           integrity: right["integrity"],
