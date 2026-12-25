@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ import { evaluateFastGuard, findOpenPullRequest } from "./ci/open-pr.mjs";
 import { verifyStaticCoverage } from "./ci/static-coverage.mjs";
 import { validateCodeqlSarif } from "./ci/validate-codeql.mjs";
 import { verifyRequiredJobs } from "./ci/verify-required-jobs.mjs";
+import { sanitizeEvidence } from "./lib/evidence.mjs";
 
 function write(root, file, content) {
   const target = path.join(root, file);
@@ -431,4 +432,34 @@ test("rencana build mengelompokkan layanan identik dan memisahkan AI berat", () 
     assert.ok(entry.slug.length <= 80);
   }
   assert.match(slugFor(plan.targets[0]), /^[a-z0-9-]+$/);
+});
+
+test("sanitizeEvidence membersihkan karakter kontrol tanpa mengubah masukan", () => {
+  const input = {
+    "kunci\u0007": "baris1\nbaris2\t\u0000\u001f\u007f",
+    nested: [{ value: "\u0001aman" }],
+  };
+  const clean = sanitizeEvidence(input);
+
+  assert.equal(clean["kunci "], "baris1\nbaris2\t   ");
+  assert.equal(clean.nested[0].value, " aman");
+  assert.equal(input["kunci\u0007"], "baris1\nbaris2\t\u0000\u001f\u007f");
+  let deep = "akhir";
+  for (let index = 0; index < 20; index += 1) deep = { next: deep };
+  assert.match(JSON.stringify(sanitizeEvidence(deep)), /\[dipotong\]/);
+});
+
+test("skrip uji Compose memakai direktori sementara privat dan membersihkannya saat gagal", () => {
+  const script = readFileSync(path.join(import.meta.dirname, "test-ppid-compose.mjs"), "utf8");
+  assert.ok(
+    script.includes('fs.mkdtempSync(path.join(os.tmpdir(), "ppid-compose-test-"))'),
+    "Direktori sementara privat tidak ditemukan",
+  );
+  assert.ok(script.includes("mode: 0o600"), "Berkas environment harus privat");
+  assert.ok(
+    script.includes(
+      '  } finally {\n    compose("down", "-v");\n    fs.rmSync(tempDir, { recursive: true, force: true });\n  }',
+    ),
+    "Pembersihan direktori sementara pada finally tidak ditemukan",
+  );
 });
