@@ -17,6 +17,10 @@ export const TRIVY_IMAGE = process.env.TRIVY_IMAGE ?? "aquasec/trivy:0.77.0";
 const SEVERITIES = new Set(["UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]);
 const BASE_TAG_PATTERN = /^v?\d+\.\d+(?:\.\d+)?(?:[-._][A-Za-z0-9._-]+)?$/;
 const BASE_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const LIGHTRAG_VENDOR_ASSET_PATH =
+  /^\/(?:opt\/venv|usr\/local)\/lib\/python3\.\d+\/site-packages\/lightrag\/api\/webui\/assets\/index-[A-Za-z0-9_-]+\.js$/;
+const SENDGRID_TOKEN_FORMAT = /^SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/;
+const SENDGRID_REDACTED_LENGTH = 69;
 export class TrivyPolicyError extends Error {
   constructor(message) {
     super(message);
@@ -151,6 +155,50 @@ function secretKey(result, secret, finding) {
     scalarString(secret.StartLine),
     scalarString(secret.EndLine),
   ].join("|");
+}
+
+function classifyFakerCountryCodeMatch(match) {
+  // Trivy selalu menyensor bagian rahasia pada Match dan Code.Lines. Untuk
+  // kandidat yang belum disensor (mis. fixture atau versi Trivy lain), seluruh
+  // kandidat 69 karakter wajib berupa deret kode negara huruf besar Faker dan
+  // bukan format token SendGrid asli `SG.<22 karakter>.<43 karakter>`.
+  if (!match.includes("*")) {
+    const candidate = /SG\.[A-Za-z0-9._-]{66}/i.exec(match)?.[0];
+    if (!candidate || SENDGRID_TOKEN_FORMAT.test(candidate)) return null;
+    if (!/^SG(?:\.[A-Z]{2}){22}\.$/.test(candidate)) return null;
+    return {
+      candidateKind: "faker-country-code-sequence",
+      evidence:
+        "kandidat 69 karakter tanpa sensor berupa deret kode negara ISO alpha-2 huruf besar Faker, bukan token SendGrid",
+    };
+  }
+  const redactedRuns = match.match(/\*+/g) ?? [];
+  if (redactedRuns.length !== 1 || redactedRuns[0].length !== SENDGRID_REDACTED_LENGTH) {
+    return null;
+  }
+  const [prefix, suffix] = match.split(redactedRuns[0]);
+  if (!/^(?:[A-Z]{2}\.){2,}$/.test(prefix)) return null;
+  if (!/^[A-Z]{2}(?:\.[A-Z]{2})+$/.test(suffix)) return null;
+  const maskedCountryCodes = SENDGRID_REDACTED_LENGTH / 3;
+  if (!Number.isInteger(maskedCountryCodes) || maskedCountryCodes < 2) return null;
+  return {
+    candidateKind: "faker-country-code-sequence-masked",
+    evidence:
+      "69 karakter tersensor dikelilingi deret kode negara ISO alpha-2 huruf besar Faker (23 kode 3 karakter)",
+  };
+}
+
+function verifiedVendorSecretFalsePositive(result, secret, finding) {
+  if (finding.id !== "sendgrid-api-token") return null;
+  const target = normalizedString(result?.Target).replace(/\\/g, "/");
+  if (!LIGHTRAG_VENDOR_ASSET_PATH.test(target)) return null;
+  const classification = classifyFakerCountryCodeMatch(normalizedString(secret.Match));
+  if (!classification) return null;
+  return {
+    ...finding,
+    reason: "false positive vendor terverifikasi (bukan kredensial)",
+    classification,
+  };
 }
 
 function misconfigurationFinding(result, misconfig) {
@@ -298,6 +346,7 @@ export function evaluateTrivyReport(report, options = {}) {
     scope,
     totalFindings: 0,
     baseInherited: [],
+    vendorFalsePositives: [],
     unfixed: [],
     blockers: 0,
     remainingBlockers: [],
@@ -359,6 +408,12 @@ export function evaluateTrivyReport(report, options = {}) {
       const key = secretKey(result, secret, finding);
       if (scope === "image" && baseKeys.secrets.has(key)) {
         summary.baseInherited.push({ ...finding, reason: "berasal dari image dasar" });
+        continue;
+      }
+      const vendorFalsePositive =
+        scope === "image" ? verifiedVendorSecretFalsePositive(result, secret, finding) : null;
+      if (vendorFalsePositive) {
+        summary.vendorFalsePositives.push(vendorFalsePositive);
         continue;
       }
       summary.blockers += 1;
@@ -468,14 +523,18 @@ function writeSummary(summary, result, targetPath) {
     },
     { vulnerability: 0, secret: 0, misconfiguration: 0 },
   );
+  const vendorFalsePositiveCounts = summary.vendorFalsePositives.reduce((counts, finding) => {
+    counts[finding.id] = (counts[finding.id] ?? 0) + 1;
+    return counts;
+  }, {});
   const lines = ["## Kebijakan Trivy", ""];
   if (summary.scope === "image") {
     lines.push(`Image dasar terverifikasi: \`${summary.baseImage || "-"}\``, "");
   }
   lines.push(
-    "| Image | Target | Platform | Total | Bawaan image dasar | Belum ada perbaikan | Pemblokir |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: |",
-    `| \`${summary.image}\` | \`${summary.target}\` | \`${summary.platform}\` | ${String(summary.totalFindings)} | ${String(summary.baseInherited.length)} | ${String(summary.unfixed.length)} | ${String(summary.blockers)} |`,
+    "| Image | Target | Platform | Total | Bawaan image dasar | FP vendor terverifikasi | Belum ada perbaikan | Pemblokir |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    `| \`${summary.image}\` | \`${summary.target}\` | \`${summary.platform}\` | ${String(summary.totalFindings)} | ${String(summary.baseInherited.length)} | ${String(summary.vendorFalsePositives.length)} | ${String(summary.unfixed.length)} | ${String(summary.blockers)} |`,
     "",
     `Status: **${result.ok ? "lulus" : "gagal"}**`,
   );
@@ -492,6 +551,21 @@ function writeSummary(summary, result, targetPath) {
     console.log(
       "Temuan bawaan image dasar (nonblokir):",
       JSON.stringify({ total: summary.baseInherited.length, ...inheritedCounts }),
+    );
+  }
+  if (summary.vendorFalsePositives.length) {
+    console.log(
+      "Temuan false-positive vendor terverifikasi (nonblokir):",
+      JSON.stringify({
+        total: summary.vendorFalsePositives.length,
+        ...vendorFalsePositiveCounts,
+        classifications: summary.vendorFalsePositives.map((finding) => ({
+          id: finding.id,
+          location: finding.location,
+          candidateKind: finding.classification?.candidateKind,
+          evidence: finding.classification?.evidence,
+        })),
+      }),
     );
   }
   if (summary.unfixed.length) {
