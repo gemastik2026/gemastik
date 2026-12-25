@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ESLint } from "eslint";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
+import reactPlugin from "eslint-plugin-react";
+
+assert.ok(Array.isArray(nextVitals) && nextVitals.length > 0);
+assert.ok(Array.isArray(nextTypescript) && nextTypescript.length > 0);
+assert.ok(typeof reactPlugin.rules?.["jsx-key"] === "object");
 
 const workspace = path.resolve(import.meta.dirname, "../systems/platform/api");
 const probe = path.join(workspace, "src", "__eslint_probe__.ts");

@@ -19,6 +19,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
       - run: node scripts/test-security-ci.mjs
       - run: node --test scripts/test-trivy-policy.mjs
       - id: plan

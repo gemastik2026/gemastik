@@ -269,13 +269,8 @@ function nextConfigs() {
         "react/jsx-no-target-blank": "off",
       },
     },
-    ...tseslint.configs.recommended.map((entry) => ({
-      ...entry,
-      files: ["**/*.{ts,tsx}"],
-    })),
+    ...tseslint.configs.recommended,
     {
-      files: ["**/*.{ts,tsx}"],
-      plugins: { "@typescript-eslint": tseslint.plugin },
       rules: {
         "@typescript-eslint/no-unused-vars": "warn",
         "@typescript-eslint/no-unused-expressions": "warn",
@@ -365,6 +360,11 @@ export function createNextConfig(tsconfigRootDir) {
     ...javascript({ ...globals.browser, ...globals.node }),
     ...nextConfigs(),
     typescript(tsconfigRootDir, { ...globals.browser, ...globals.node }),
+    {
+      rules: {
+        "@typescript-eslint/no-unused-vars": unusedVars,
+      },
+    },
     tests({ ...globals.browser, ...globals.node }),
   );
 }
