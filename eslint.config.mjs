@@ -1,11 +1,13 @@
 import security from "eslint-plugin-security";
 import js from "@eslint/js";
 import nestjsTyped from "@darraghor/eslint-plugin-nestjs-typed";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTypescript from "eslint-config-next/typescript";
-import react from "eslint-plugin-react";
+import nextPlugin from "@next/eslint-plugin-next";
+import react from "@ysknsid25/eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
+import importX, { createNodeResolver } from "eslint-plugin-import-x";
+import jsxA11y from "eslint-plugin-jsx-a11y-x";
+import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import globals from "globals";
@@ -128,6 +130,15 @@ const localPlugin = {
   },
 };
 
+const importSettings = {
+  "import-x/extensions": [".ts", ".tsx", ".cts", ".mts", ".js", ".jsx", ".cjs", ".mjs"],
+  "import-x/external-module-folders": ["node_modules", "node_modules/@types"],
+  "import-x/parsers": {
+    "@typescript-eslint/parser": [".ts", ".tsx", ".cts", ".mts"],
+  },
+  "import-x/resolver-next": [createTypeScriptImportResolver(), createNodeResolver()],
+};
+
 function javascript(environment) {
   return [
     {
@@ -219,6 +230,60 @@ function reactRules() {
   ];
 }
 
+function nextConfigs() {
+  return [
+    {
+      files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
+      plugins: {
+        react,
+        "react-hooks": reactHooks,
+        import: importX,
+        "jsx-a11y": jsxA11y,
+        "@next/next": nextPlugin,
+      },
+      settings: {
+        react: { version: "detect" },
+        ...importSettings,
+      },
+      rules: {
+        ...react.configs.flat.recommended.rules,
+        ...reactHooks.configs.flat.recommended.rules,
+        ...nextPlugin.configs.recommended.rules,
+        ...nextPlugin.configs["core-web-vitals"].rules,
+        "import/no-anonymous-default-export": "warn",
+        "react/no-unknown-property": "off",
+        "react/react-in-jsx-scope": "off",
+        "react/prop-types": "off",
+        "jsx-a11y/alt-text": [
+          "warn",
+          {
+            elements: ["img"],
+            img: ["Image"],
+          },
+        ],
+        "jsx-a11y/aria-props": "warn",
+        "jsx-a11y/aria-proptypes": "warn",
+        "jsx-a11y/aria-unsupported-elements": "warn",
+        "jsx-a11y/role-has-required-aria-props": "warn",
+        "jsx-a11y/role-supports-aria-props": "warn",
+        "react/jsx-no-target-blank": "off",
+      },
+    },
+    ...tseslint.configs.recommended.map((entry) => ({
+      ...entry,
+      files: ["**/*.{ts,tsx}"],
+    })),
+    {
+      files: ["**/*.{ts,tsx}"],
+      plugins: { "@typescript-eslint": tseslint.plugin },
+      rules: {
+        "@typescript-eslint/no-unused-vars": "warn",
+        "@typescript-eslint/no-unused-expressions": "warn",
+      },
+    },
+  ];
+}
+
 function nestConfigs(tsconfigRootDir) {
   const manifestPath = path.join(tsconfigRootDir, "package.json");
   const manifest = existsSync(manifestPath)
@@ -246,7 +311,7 @@ function moduleClassRules() {
   return [
     {
       files: ["**/*.module.ts"],
-      plugins: { local: localPlugin },
+      plugins: { "@typescript-eslint": tseslint.plugin, local: localPlugin },
       rules: {
         "@typescript-eslint/no-extraneous-class": ["error", { allowWithDecorator: true }],
         "local/require-nest-module-decorator": "error",
@@ -298,14 +363,8 @@ export function createNextConfig(tsconfigRootDir) {
     securityConfig,
     { linterOptions: { noInlineConfig: true } },
     ...javascript({ ...globals.browser, ...globals.node }),
-    ...nextVitals,
-    ...nextTypescript,
+    ...nextConfigs(),
     typescript(tsconfigRootDir, { ...globals.browser, ...globals.node }),
-    {
-      rules: {
-        "@typescript-eslint/no-unused-vars": unusedVars,
-      },
-    },
     tests({ ...globals.browser, ...globals.node }),
   );
 }

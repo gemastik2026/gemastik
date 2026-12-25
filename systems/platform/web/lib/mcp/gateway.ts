@@ -81,8 +81,7 @@ function normalizeOperationRole(
     : undefined;
 }
 
-function errorMessage(error: unknown) {
-  void error;
+function errorMessage(_error: unknown) {
   return "MCP request failed";
 }
 
@@ -239,8 +238,7 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
     response = await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) =>
       client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }),
     );
-  } catch (error) {
-    void error;
+  } catch {
     throw new Error("MCP discovery failed");
   }
   if (response.tools.length > 100) throw new Error("MCP discovery returned too many tools");

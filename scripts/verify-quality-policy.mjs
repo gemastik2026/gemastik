@@ -194,8 +194,8 @@ export async function verifyQualityPolicy({ root = process.cwd(), base, candidat
   };
   const baseRead = (file) => readBaseFile(root, base, file);
   let manifest = null;
-  let baseManifest = null;
-  let lockfile = null;
+  let baseManifest;
+  let lockfile;
   try {
     manifest = JSON.parse(
       readFileSync(path.join(root, "package.json"), "utf8").replace(/^\uFEFF/, ""),

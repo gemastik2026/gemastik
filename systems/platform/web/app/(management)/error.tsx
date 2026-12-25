@@ -5,6 +5,7 @@ import { PageState } from "@/components/admin/page-state";
 import { t } from "@/lib/i18n";
 
 export default function ManagementError({
+  error: _error,
   reset,
 }: {
   error: Error & { digest?: string | undefined };

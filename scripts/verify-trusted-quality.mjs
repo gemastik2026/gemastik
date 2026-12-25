@@ -28,7 +28,7 @@ function reader(root, revision) {
   const cache = new Map();
   return (file) => {
     if (cache.has(file)) return cache.get(file);
-    let value = null;
+    let value;
     try {
       value = git(root, ["show", `${revision}:${file}`]);
     } catch {
@@ -119,8 +119,8 @@ export function verifyTrustedQuality({ root = process.cwd(), base, candidate }) 
   }
 
   let manifest = null;
-  let baseManifest = null;
-  let lockfile = null;
+  let baseManifest;
+  let lockfile;
   try {
     manifest = JSON.parse((readCandidate("package.json") ?? "").replace(/^\uFEFF/, ""));
   } catch {
