@@ -12,7 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { verifyWorkflowSafety, verifyToolConfigs } from "./ci/policy-requirements.mjs";
+import {
+  verifyPackageScripts,
+  verifyToolConfigs,
+  verifyWorkflowSafety,
+} from "./ci/policy-requirements.mjs";
 import { readFileSync } from "node:fs";
 
 const actualRoot = join(import.meta.dirname, "..");
@@ -20,10 +24,14 @@ const source = (file) => readFileSync(join(actualRoot, file), "utf8");
 for (const workflow of [".github/workflows/pr.yml", ".github/workflows/main.yml"]) {
   const content = source(workflow);
   assert.deepEqual(verifyWorkflowSafety({ [workflow]: content }), []);
+  const typescriptContent = content.replace(/\.mjs\b/g, ".ts");
+  assert.deepEqual(verifyWorkflowSafety({ [workflow]: typescriptContent }), []);
   for (const weakened of [
     content.replace("node scripts/ci/strict.mjs npm ci", "npm ci"),
     content.replace("--strict-peer-deps", "--legacy-peer-deps"),
     content.replace("node scripts/ci/strict.mjs python -m pip", "python -m pip"),
+    typescriptContent.replace("node scripts/ci/strict.ts npm ci", "npm ci"),
+    typescriptContent.replace("node scripts/ci/strict.ts python -m pip", "python -m pip"),
   ])
     assert.ok(verifyWorkflowSafety({ [workflow]: weakened }).length);
 }
@@ -41,10 +49,103 @@ assert.ok(
     ),
   }).length,
 );
+assert.ok(
+  verifyWorkflowSafety({
+    [mainWorkflow]: source(mainWorkflow)
+      .replace(/\.mjs\b/g, ".ts")
+      .replace(
+        "node scripts/ci/strict.ts npm run audit:dependencies",
+        "npm run audit:dependencies",
+      ),
+  }).length,
+);
 const fastFile = ".github/workflows/fast.yml";
 assert.deepEqual(verifyWorkflowSafety({ [fastFile]: source(fastFile) }), []);
+assert.deepEqual(
+  verifyWorkflowSafety({ [fastFile]: source(fastFile).replace(/\.mjs\b/g, ".ts") }),
+  [],
+);
 assert.ok(
   verifyWorkflowSafety({ [fastFile]: source(fastFile).replace("ty check", "true") }).length,
+);
+assert.ok(
+  verifyWorkflowSafety({
+    [fastFile]: source(fastFile)
+      .replace(/\.mjs\b/g, ".ts")
+      .replace("ty check", "true"),
+  }).length,
+);
+
+const mandatoryBaseScripts = {
+  "format:check": "prettier --check .",
+  "lint:python": "node scripts/ci/python-quality.mjs ruff check --ignore-noqa",
+  "format:check:python": "node scripts/ci/python-quality.mjs ruff format --check",
+  "typecheck:python": "node scripts/ci/python-quality.mjs ty check",
+  "test:ci-python": "node --test scripts/test-ci-python.mjs",
+  "verify:comments": "node scripts/verify-comments.mjs",
+  "verify:docs": "node scripts/verify-docs.mjs",
+  "verify:dependencies": "python -I scripts/ci/dependencies.py",
+  "audit:dependencies": "python -I scripts/ci/dependencies.py --audit",
+  "lint:sql": "node scripts/ci/lint-sql.mjs",
+  "lint:docker": "node scripts/lint-dockerfiles.mjs",
+  lint: "npm run lint:root",
+  typecheck: "npm run typecheck:root",
+  test: "npm test",
+  build: "node scripts/compose-build.mjs",
+  verify: "npm run verify:layout && node scripts/verify-docs.mjs",
+};
+const mandatoryBaseManifest = { scripts: mandatoryBaseScripts };
+const mandatoryTsScripts = Object.fromEntries(
+  Object.entries(mandatoryBaseScripts).map(([key, value]) => [
+    key,
+    value.replace(/\.mjs\b/g, ".ts"),
+  ]),
+);
+const mandatoryTsFiles = [
+  "scripts/ci/python-quality.ts",
+  "scripts/ci/lint-sql.ts",
+  "scripts/lint-dockerfiles.ts",
+  "scripts/verify-comments.ts",
+  "scripts/verify-docs.ts",
+];
+assert.deepEqual(
+  verifyPackageScripts({ scripts: mandatoryTsScripts }, mandatoryBaseManifest, mandatoryTsFiles),
+  [],
+);
+assert.ok(
+  verifyPackageScripts(
+    {
+      scripts: Object.fromEntries(
+        Object.entries(mandatoryTsScripts).filter(([key]) => key !== "verify:comments"),
+      ),
+    },
+    mandatoryBaseManifest,
+    mandatoryTsFiles,
+  ).some((error) => error.includes("verify:comments")),
+);
+assert.ok(
+  verifyPackageScripts(
+    {
+      scripts: {
+        ...mandatoryTsScripts,
+        "verify:docs": "scripts/verify-docs.ts",
+      },
+    },
+    mandatoryBaseManifest,
+    mandatoryTsFiles,
+  ).some((error) => error.includes("verify:docs")),
+);
+assert.ok(
+  verifyPackageScripts(
+    {
+      scripts: {
+        ...mandatoryTsScripts,
+        "lint:sql": "scripts/ci/lint-sql.ts node",
+      },
+    },
+    mandatoryBaseManifest,
+    mandatoryTsFiles,
+  ).length > 0,
 );
 const configs = [
   "systems/ai-plane/ruff.toml",
@@ -195,10 +296,16 @@ const rootEslintConfig = [
   'import tseslint from "typescript-eslint";',
   "export default [",
   "  {",
-  '    files: ["**/*.{js,mjs}"],',
+  '    files: ["**/*.{js,mjs,ts,tsx}"],',
   '    plugins: { "@typescript-eslint": tseslint.plugin },',
   "    linterOptions: { noInlineConfig: true },",
   `    rules: ${rulesLiteral},`,
+  "  },",
+  "  {",
+  '    files: ["**/*.{ts,tsx}"],',
+  "    languageOptions: {",
+  "      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },",
+  "    },",
   "  },",
   "];",
   "",
@@ -210,6 +317,7 @@ const lockPackages = Object.fromEntries(
 const baseManifest = {
   name: "quality-fixture",
   private: true,
+  type: "module",
   workspaces: ["app"],
   scripts: {
     "format:check": "prettier --check .",
@@ -230,6 +338,7 @@ const baseManifest = {
 const baseAppManifest = {
   name: "app",
   private: true,
+  type: "module",
   scripts: {
     lint: "eslint . --max-warnings 0",
     typecheck: "tsc --noEmit -p tsconfig.json",
@@ -272,6 +381,7 @@ try {
     'import { spawnSync } from "node:child_process";\nexport const args = ["--disable-ignore-pragma", "--failure-threshold", "style"];\nvoid spawnSync;\n',
   );
   write("scripts/verify-comments.mjs", "process.exit(0);\n");
+  write("scripts/ci/lint-sql.mjs", 'export const args = ["--disable-noqa"];\n');
   write("scripts/fixtures/knowledge/base.json", '{"ok":true}\n');
   write("app/package.json", JSON.stringify(baseAppManifest, null, 2) + "\n");
   write(
@@ -484,6 +594,115 @@ try {
   const renamed = commit("rename source lintas berkas");
   checkTrusted(base, renamed, 0);
   checkPolicy(base, renamed, 0);
+
+  reset(base);
+  for (const [from, to] of [
+    ["eslint.config.mjs", "eslint.config.ts"],
+    ["app/eslint.config.mjs", "app/eslint.config.ts"],
+    ["scripts/ci/lint-sql.mjs", "scripts/ci/lint-sql.ts"],
+    ["scripts/lint-dockerfiles.mjs", "scripts/lint-dockerfiles.ts"],
+    ["scripts/verify-comments.mjs", "scripts/verify-comments.ts"],
+  ]) {
+    renameSync(join(cwd, from), join(cwd, to));
+  }
+  write(
+    "package.json",
+    JSON.stringify(
+      {
+        ...baseManifest,
+        scripts: Object.fromEntries(
+          Object.entries(baseManifest.scripts).map(([key, value]) => [
+            key,
+            value.replace(/\.mjs\b/g, ".ts"),
+          ]),
+        ),
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  write(
+    "tsconfig.json",
+    JSON.stringify(
+      {
+        compilerOptions: requiredCompilerOptions,
+        include: ["scripts/**/*.ts", "eslint.config.ts"],
+        exclude: ["scripts/knowledge-verify-bplusd.ts"],
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  write("scripts/knowledge-verify-bplusd.ts", "export const knowledgeVerification = true;\n");
+  write(
+    "tsconfig.knowledge.json",
+    JSON.stringify(
+      {
+        extends: "./tsconfig.json",
+        compilerOptions: {
+          ...requiredCompilerOptions,
+          experimentalDecorators: true,
+          emitDecoratorMetadata: true,
+        },
+        include: ["scripts/knowledge-verify-bplusd.ts"],
+        exclude: [],
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  write(
+    "tsconfig.eslint.json",
+    JSON.stringify(
+      {
+        extends: "./tsconfig.json",
+        compilerOptions: requiredCompilerOptions,
+        include: ["eslint.config.ts", "app/eslint.config.ts"],
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  write(
+    "app/tsconfig.json",
+    JSON.stringify(
+      {
+        extends: "../tsconfig.json",
+        compilerOptions: { noEmit: true },
+        include: ["src", "tests", "vitest.config.ts", "eslint.config.ts"],
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  const tsCandidate = commit("kandidat TypeScript");
+  checkTrusted(base, tsCandidate, 1);
+  checkPolicy(base, tsCandidate, 0);
+  tag(tsCandidate);
+  checkTrusted(base, tsCandidate, 0);
+  checkPolicy(base, tsCandidate, 0);
+
+  reset(base);
+  renameSync(join(cwd, "app/eslint.config.mjs"), join(cwd, "app/eslint.config.ts"));
+  write(
+    "app/eslint.config.ts",
+    appEslintConfig().replace(
+      '"@typescript-eslint/no-explicit-any": "error"',
+      '"@typescript-eslint/no-explicit-any": "warn"',
+    ),
+  );
+  const weakTsConfig = commit("lemahkan lint TypeScript");
+  checkTrusted(base, weakTsConfig, 1);
+  tag(weakTsConfig);
+  checkTrusted(base, weakTsConfig, 1);
+  checkPolicy(base, weakTsConfig, 1);
+
+  reset(base);
+  remove("app/eslint.config.mjs");
+  const removedConfig = commit("hapus konfigurasi ESLint");
+  checkTrusted(base, removedConfig, 1);
+  tag(removedConfig);
+  checkTrusted(base, removedConfig, 1);
 
   console.log("Kebijakan kualitas menerima perubahan rutin dan menolak pelemahan");
 } finally {

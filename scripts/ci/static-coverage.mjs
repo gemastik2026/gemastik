@@ -77,7 +77,7 @@ export function collectCompilerCoverage(root, files, configs) {
 
 export async function collectLintCoverage(root, files) {
   const configMap = new Map();
-  const configFiles = files.filter((file) => /(?:^|\/)eslint\.config\.[cm]?js$/.test(file));
+  const configFiles = files.filter((file) => /(?:^|\/)eslint\.config\.[cm]?[jt]s$/.test(file));
   for (const config of configFiles) {
     const directory = path.posix.dirname(config);
     const key = directory === "." ? "" : directory;
