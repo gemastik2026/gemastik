@@ -65,7 +65,7 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
                     image,
                     "sh",
                     "-ec",
-                    'python -m venv /tmp/lock-env; export PATH=/tmp/lock-env/bin:$PATH; pip install --require-hashes -r requirements-lock-generator.lock; exec pip-compile "$@"',
+                    'python -m venv /tmp/lock-env; export PATH=/tmp/lock-env/bin:$PATH; python -W "default:check_hostname requires server_hostname:DeprecationWarning" -m pip install --require-hashes -r requirements-lock-generator.lock; exec python -W "default:check_hostname requires server_hostname:DeprecationWarning" /tmp/lock-env/bin/pip-compile "$@"',
                     "pip-compile",
                     "--allow-unsafe",
                     "--no-header",
