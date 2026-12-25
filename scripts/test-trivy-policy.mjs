@@ -325,6 +325,115 @@ test("secret dan misconfig dari kode aplikasi tetap memblokir", () => {
   ]);
 });
 
+const VENDOR_ASSET_TARGET =
+  "/opt/venv/lib/python3.13/site-packages/lightrag/api/webui/assets/index-B-_nFRI6.js";
+const FAKER_COUNTRY_MATCH =
+  "RE.RO.RS.RU.RW.SA.SB.SC.SD.SE." + "*".repeat(69) + "TL.TM.TN.TO.TR.TT.TV";
+
+function reportWithVendorSecret(secret, target = VENDOR_ASSET_TARGET) {
+  const report = reportWith();
+  report.Results.push({
+    Target: target,
+    Class: "secret",
+    Secrets: [
+      {
+        RuleID: "sendgrid-api-token",
+        Category: "SendGrid",
+        Severity: "MEDIUM",
+        Title: "SendGrid API token",
+        StartLine: 865,
+        EndLine: 865,
+        Match: FAKER_COUNTRY_MATCH,
+        Offset: 904005,
+        ...secret,
+      },
+    ],
+  });
+  return report;
+}
+
+test("false positive LightRAG Faker terverifikasi sebagai nonblokir", () => {
+  const report = reportWithVendorSecret({});
+  const result = evaluateTrivyReport(report, options());
+  assert.equal(result.ok, true, result.errors.join("; "));
+  assert.equal(result.summary.blockers, 0);
+  assert.equal(result.summary.vendorFalsePositives.length, 1);
+  assert.equal(result.summary.vendorFalsePositives[0].id, "sendgrid-api-token");
+  assert.equal(result.summary.vendorFalsePositives[0].location, VENDOR_ASSET_TARGET);
+  assert.equal(
+    result.summary.vendorFalsePositives[0].classification.candidateKind,
+    "faker-country-code-sequence-masked",
+  );
+});
+
+test("token SendGrid format asli pada aset vendor LightRAG tetap memblokir", () => {
+  const maskedTokenLine = 'const SENDGRID_API_KEY="' + "*".repeat(69) + '";';
+  const unmaskedToken = `SG.${"A".repeat(22)}.${"B".repeat(43)}`;
+  for (const match of [maskedTokenLine, unmaskedToken]) {
+    const report = reportWithVendorSecret({ Match: match });
+    const result = evaluateTrivyReport(report, options());
+    assert.equal(result.ok, false, match);
+    assert.equal(result.summary.vendorFalsePositives.length, 0);
+    assert.equal(result.summary.blockers, 1);
+    assert.match(result.summary.remainingBlockers[0].reason, /rahasia selalu memblokir/);
+  }
+});
+
+test("secret lain pada aset vendor LightRAG tetap memblokir", () => {
+  const report = reportWithVendorSecret({ RuleID: "aws-access-key-id" });
+  const result = evaluateTrivyReport(report, options());
+  assert.equal(result.ok, false);
+  assert.equal(result.summary.vendorFalsePositives.length, 0);
+  assert.equal(result.summary.blockers, 1);
+});
+
+test("secret pada file repo atau Dockerfile tetap memblokir", () => {
+  for (const target of ["Dockerfile", "systems/platform/api/src/config/configuration.ts"]) {
+    const report = reportWithVendorSecret({}, target);
+    const result = evaluateTrivyReport(report, options());
+    assert.equal(result.ok, false, target);
+    assert.equal(result.summary.vendorFalsePositives.length, 0);
+    assert.equal(result.summary.blockers, 1);
+  }
+});
+
+test("CLI mencatat jumlah false positive vendor terverifikasi", () => {
+  const temp = mkdtempSync(path.join(tmpdir(), "trivy-policy-vendor-"));
+  try {
+    const report = path.join(temp, "report.json");
+    const baseReport = path.join(temp, "base-report.json");
+    writeFileSync(report, JSON.stringify(reportWithVendorSecret({})));
+    writeFileSync(baseReport, JSON.stringify(baseReportWith()));
+    const passed = spawnSync(
+      process.execPath,
+      [
+        "scripts/ci/trivy-policy.mjs",
+        "--image",
+        IMAGE,
+        "--image-id",
+        IMAGE_ID,
+        "--target",
+        TARGET,
+        "--platform",
+        PLATFORM,
+        "--base-image",
+        BASE_REF,
+        "--base-report",
+        baseReport,
+        "--report",
+        report,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.match(passed.stdout, /Temuan false-positive vendor terverifikasi \(nonblokir\)/);
+    assert.match(passed.stdout, /"total":1/);
+    assert.match(passed.stdout, /"sendgrid-api-token":1/);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("identitas image dan kelengkapan laporan diverifikasi", () => {
   const wrongId = reportWith();
   wrongId.Metadata.ImageID =
