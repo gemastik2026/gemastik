@@ -8,7 +8,7 @@ REPOSITORY = Path(__file__).resolve().parent.parent
 ROOT = REPOSITORY / "systems" / "ai-plane"
 GENERATOR_LOCK = Path(__file__).resolve().with_name("requirements-lock-generator.lock")
 PYTHON_313 = (
-    "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
+    "python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f"
 )
 TARGETS = [
     (GENERATOR_LOCK.parent, "requirements-quality.in", PYTHON_313, ["--no-strip-extras"]),
@@ -22,7 +22,7 @@ TARGETS = [
     (
         ROOT / "mineru",
         "requirements.in",
-        "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
         ["--no-strip-extras"],
     ),
 ]
@@ -56,14 +56,8 @@ def regenerate(directory: Path, source: str, image: str, extra: list[str], check
                     "docker",
                     "run",
                     "--rm",
-                    *(
-                        [
-                            "-e",
-                            "PYTHONWARNINGS=ignore:License classifiers are deprecated.:UserWarning:setuptools.dist",
-                        ]
-                        if directory == ROOT / "mineru"
-                        else []
-                    ),
+                    "-e",
+                    "PYTHONWARNINGS=error::DeprecationWarning",
                     "-v",
                     f"{temporary}:/work",
                     "-w",

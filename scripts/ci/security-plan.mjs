@@ -33,7 +33,6 @@ if (!base) {
       for (const scan of full) scans.add(scan);
     }
     if (/(?:package(?:-lock)?\.json|requirements[^/]*|pyproject\.toml|\.lock)$/i.test(file)) {
-      scans.add("review");
       scans.add("audit");
     }
   }

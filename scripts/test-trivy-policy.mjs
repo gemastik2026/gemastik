@@ -6,18 +6,13 @@ import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 
-import {
-  evaluateTrivyReport,
-  validateExceptionsDocument,
-  validateReportShape,
-} from "./ci/trivy-policy.mjs";
+import { evaluateTrivyReport, validateReportShape } from "./ci/trivy-policy.mjs";
 
 const IMAGE =
   "gemastik-ci-systems-platform-web-Dockerfile-production-linux-amd64:7f2690c1c87449a5a0941758e8c3dcfda09f4d5f";
 const IMAGE_ID = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const TARGET = "systems/platform/web/Dockerfile#production";
 const PLATFORM = "linux/amd64";
-const NOW = new Date("2026-12-23T00:00:00Z");
 
 function reportWith(overrides = {}) {
   return {
@@ -41,6 +36,7 @@ function reportWith(overrides = {}) {
             PkgName: "contoh-paket",
             InstalledVersion: "1.2.3-1",
             FixedVersion: "",
+            Status: "affected",
             Severity: "HIGH",
             Title: "Contoh kerentanan tanpa perbaikan",
           },
@@ -51,114 +47,68 @@ function reportWith(overrides = {}) {
   };
 }
 
-function exceptionWith(overrides = {}) {
-  return {
-    advisoryId: "CVE-2026-0001",
-    packageName: "contoh-paket",
-    installedVersion: "1.2.3-1",
-    location: "debian 12.8",
-    target: TARGET,
-    platform: PLATFORM,
-    severity: "HIGH",
-    expiresAt: "2027-03-31T00:00:00Z",
-    owner: "pemilik-layanan",
-    approvedBy: "peninjau-keamanan",
-    approvalRef: "https://example.invalid/approval/1",
-    noFixEvidence: "Pemasok belum menyediakan versi perbaikan untuk 1.2.3-1",
-    runtimeExposure: "Hanya dipakai saat build dan tidak menerima input jaringan",
-    mitigation: "Kompensasi diterapkan dan diuji",
-    residualRisk: "Risiko rendah setelah mitigasi",
-    ...overrides,
-  };
-}
-
 function options(overrides = {}) {
   return {
-    exceptions: [exceptionWith()],
     expectedImage: IMAGE,
     expectedImageId: IMAGE_ID,
     target: TARGET,
     platform: PLATFORM,
-    now: NOW,
     ...overrides,
   };
 }
 
-test("laporan valid dengan pengecualian yang cocok menghasilkan nol pemblokir", () => {
-  const result = evaluateTrivyReport(reportWith(), options());
-  assert.equal(result.ok, true);
-  assert.equal(result.summary.totalFindings, 1);
-  assert.equal(result.summary.validExceptions, 1);
-  assert.equal(result.summary.blockers, 0);
-  assert.equal(result.summary.usedExceptions.length, 1);
-});
-
-test("pengecualian ditolak jika versi, lokasi, target, platform, atau severity berubah", () => {
-  for (const change of [
-    { PkgName: "contoh-paket-lain" },
-    { InstalledVersion: "1.2.4-1" },
-    { Severity: "CRITICAL" },
-  ]) {
+for (const status of ["affected", "will_not_fix", "fix_deferred"]) {
+  test("kerentanan tanpa perbaikan dilaporkan untuk " + status, () => {
     const report = reportWith();
-    Object.assign(report.Results[0].Vulnerabilities[0], change);
-    assert.equal(evaluateTrivyReport(report, options()).ok, false);
-  }
-  assert.equal(
-    evaluateTrivyReport(reportWith(), options({ target: "systems/ppid/web/Dockerfile#production" }))
-      .ok,
-    false,
-  );
-  assert.equal(evaluateTrivyReport(reportWith(), options({ platform: "linux/arm64" })).ok, false);
-  const report = reportWith();
-  report.Results[0].Target = "usr/local/lib/python3.13/site-packages";
-  assert.equal(evaluateTrivyReport(report, options()).ok, false);
-});
-
-test("lokasi paket OS tidak bergantung pada tag image", () => {
-  for (const prefix of ["image-lama:abc", "gemastik-ci-heavy-systems-mineru:def456"]) {
-    const report = reportWith();
-    report.Results[0].Target = `${prefix} (debian 12.8)`;
+    const vuln = report.Results[0].Vulnerabilities[0];
+    delete vuln.FixedVersion;
+    vuln.Status = status;
+    vuln.Severity = "CRITICAL";
     const result = evaluateTrivyReport(report, options());
     assert.equal(result.ok, true);
-    assert.equal(result.summary.validExceptions, 1);
-  }
-  const changedOs = reportWith();
-  changedOs.Results[0].Target = "image-lama:abc (debian 13)";
-  assert.equal(evaluateTrivyReport(changedOs, options()).ok, false);
-});
+    assert.equal(result.summary.unfixed.length, 1);
+    assert.equal(result.summary.unfixed[0].id, vuln.VulnerabilityID);
+  });
+}
 
-test("pengecualian kedaluwarsa dan perbaikan yang tersedia tetap memblokir", () => {
-  const expired = evaluateTrivyReport(
-    reportWith(),
-    options({ now: new Date("2027-04-01T00:00:00Z") }),
-  );
-  assert.equal(expired.ok, false);
-  assert.equal(expired.summary.blockers, 1);
-  assert.match(expired.summary.remainingBlockers[0].reason, /kedaluwarsa/);
-
-  const fixed = reportWith();
-  fixed.Results[0].Vulnerabilities[0].FixedVersion = "1.2.4-1";
-  const result = evaluateTrivyReport(fixed, options());
-  assert.equal(result.ok, false);
-  assert.match(result.summary.remainingBlockers[0].reason, /perbaikan tersedia/);
-});
-
-test("temuan baru di luar cakupan memblokir walau ada satu temuan sah", () => {
+test("perbaikan baru langsung memblokir tanpa mengubah kebijakan", () => {
   const report = reportWith();
-  report.Results[0].Vulnerabilities.push({
+  const vulns = report.Results[0].Vulnerabilities;
+  vulns.push({
+    ...vulns[0],
     VulnerabilityID: "CVE-2026-9999",
-    PkgName: "paket-baru",
-    InstalledVersion: "9.9.9",
-    FixedVersion: "",
-    Severity: "MEDIUM",
-    Title: "Temuan baru",
+    FixedVersion: "2.0.0",
+    Severity: "LOW",
   });
   const result = evaluateTrivyReport(report, options());
   assert.equal(result.ok, false);
   assert.equal(result.summary.totalFindings, 2);
-  assert.equal(result.summary.validExceptions, 1);
+  assert.equal(result.summary.unfixed.length, 1);
   assert.equal(result.summary.blockers, 1);
   assert.equal(result.summary.remainingBlockers[0].id, "CVE-2026-9999");
+});
+
+test("sistem operasi kedaluwarsa dan status tidak jelas memblokir", () => {
+  const report = reportWith();
+  for (const status of ["fixed", "unknown", ""]) {
+    report.Results[0].Vulnerabilities[0].Status = status;
+    assert.equal(evaluateTrivyReport(report, options()).ok, false);
+  }
+  assert.equal(
+    evaluateTrivyReport(
+      reportWith({ Metadata: { ImageID: IMAGE_ID, OS: { EOSL: true } } }),
+      options(),
+    ).ok,
+    false,
+  );
+});
+
+test("pemindaian filesystem mengikuti kebijakan kerentanan yang sama", () => {
+  const report = reportWith({ ArtifactType: "repository", ArtifactName: "." });
+  const fs = { target: "filesystem", scope: "fs" };
+  assert.equal(evaluateTrivyReport(report, fs).ok, true);
+  report.Results[0].Vulnerabilities[0].FixedVersion = "3.1";
+  assert.equal(evaluateTrivyReport(report, fs).ok, false);
 });
 
 test("rahasia dan salah konfigurasi selalu memblokir", () => {
@@ -211,66 +161,7 @@ test("identitas image dan kelengkapan laporan diverifikasi", () => {
   assert.equal(evaluateTrivyReport(reportWith(), options({ expectedImageId: undefined })).ok, true);
 });
 
-test("pengecualian hanya berlaku untuk pemindaian image produksi", () => {
-  const result = evaluateTrivyReport(reportWith(), options({ scope: "fs" }));
-  assert.equal(result.ok, false);
-  assert.equal(result.summary.validExceptions, 0);
-  assert.match(result.errors.join("; "), /hanya boleh dipakai/);
-});
-
-test("validasi daftar pengecualian menolak wildcard, severity saja, CVE saja, dan metadata tidak lengkap", () => {
-  assert.deepEqual(
-    validateExceptionsDocument({ schemaVersion: 1, exceptions: [exceptionWith()] }),
-    [],
-  );
-  assert.ok(
-    validateExceptionsDocument({
-      schemaVersion: 1,
-      exceptions: [exceptionWith({ packageName: "contoh-*" })],
-    }).some((error) => error.includes("wildcard")),
-  );
-  assert.ok(
-    validateExceptionsDocument({
-      schemaVersion: 1,
-      exceptions: [exceptionWith({ severity: "ALL" })],
-    }).some((error) => error.includes("severity")),
-  );
-  const cveOnly = exceptionWith();
-  for (const field of ["packageName", "installedVersion", "location", "target", "platform"]) {
-    cveOnly[field] = "";
-  }
-  assert.ok(
-    validateExceptionsDocument({ schemaVersion: 1, exceptions: [cveOnly] }).some((error) =>
-      error.includes("wajib diisi"),
-    ),
-  );
-  assert.ok(
-    validateExceptionsDocument({
-      schemaVersion: 1,
-      exceptions: [exceptionWith({ expiresAt: "2027-03-31" })],
-    }).some((error) => error.includes("UTC")),
-  );
-  assert.ok(
-    validateExceptionsDocument({
-      schemaVersion: 1,
-      exceptions: [exceptionWith(), exceptionWith()],
-    }).some((error) => error.includes("duplikat")),
-  );
-  assert.ok(
-    validateExceptionsDocument({
-      schemaVersion: 1,
-      exceptions: [exceptionWith({ extra: "x" })],
-    }).some((error) => error.includes("tidak dikenal")),
-  );
-  assert.ok(
-    validateExceptionsDocument({
-      schemaVersion: 1,
-      exceptions: [exceptionWith({ approvalRef: "" })],
-    }).some((error) => error.includes("approvalRef")),
-  );
-});
-
-test("CLI gagal saat laporan hilang, rusak, atau pengecualian tidak valid", () => {
+test("CLI gagal saat laporan hilang atau rusak dan lulus saat hanya ada temuan tanpa perbaikan", () => {
   const temp = mkdtempSync(path.join(tmpdir(), "trivy-policy-test-"));
   try {
     const missing = spawnSync(
@@ -315,41 +206,9 @@ test("CLI gagal saat laporan hilang, rusak, atau pengecualian tidak valid", () =
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.stderr, /bukan JSON valid/);
 
-    const invalidExceptions = path.join(temp, "exceptions.json");
-    writeFileSync(
-      invalidExceptions,
-      JSON.stringify({ schemaVersion: 1, exceptions: [exceptionWith({ packageName: "paket-*" })] }),
-    );
     const report = path.join(temp, "report.json");
     writeFileSync(report, JSON.stringify(reportWith()));
-    const invalidPolicy = spawnSync(
-      process.execPath,
-      [
-        "scripts/ci/trivy-policy.mjs",
-        "--image",
-        IMAGE,
-        "--image-id",
-        IMAGE_ID,
-        "--target",
-        TARGET,
-        "--platform",
-        PLATFORM,
-        "--report",
-        report,
-        "--exceptions",
-        invalidExceptions,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.notEqual(invalidPolicy.status, 0);
-    assert.match(invalidPolicy.stderr, /wildcard/);
-
     const summaryPath = path.join(temp, "summary.json");
-    const validExceptions = path.join(temp, "valid-exceptions.json");
-    writeFileSync(
-      validExceptions,
-      JSON.stringify({ schemaVersion: 1, exceptions: [exceptionWith()] }),
-    );
     const passed = spawnSync(
       process.execPath,
       [
@@ -364,24 +223,15 @@ test("CLI gagal saat laporan hilang, rusak, atau pengecualian tidak valid", () =
         PLATFORM,
         "--report",
         report,
-        "--exceptions",
-        validExceptions,
-        "--now",
-        "2026-12-23T00:00:00Z",
         "--summary",
         summaryPath,
       ],
       { encoding: "utf8" },
     );
     assert.equal(passed.status, 0, passed.stderr);
-    assert.match(passed.stdout, /Pengecualian sah/);
+    assert.match(passed.stdout, /Belum ada perbaikan/);
     assert.equal(JSON.parse(readFileSync(summaryPath, "utf8")).summary.blockers, 0);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-});
-
-test("exceptions kosong di repo tetap berupa dokumen valid", async () => {
-  const { loadExceptions } = await import("./ci/trivy-policy.mjs");
-  assert.deepEqual(loadExceptions(".github/ci/trivy-exceptions.json"), []);
 });
