@@ -30,7 +30,6 @@ test("Seleksi keamanan mengikuti perubahan Git", () => {
           "zizmor",
           "config",
           "fs",
-          "review",
           "audit",
         ],
       ],
@@ -69,4 +68,12 @@ test("PR hanya lolos jika pemeriksaan keamanan sukses", () => {
     );
     assert.equal(run.status, result === "success" ? 0 : 1);
   }
+});
+
+test("Review PR memakai hasil audit dari langkah sebelumnya", () => {
+  const workflow = readFileSync(".github/workflows/security.yml", "utf8");
+  const audit = workflow.indexOf('--review-output "$GITHUB_OUTPUT"');
+  assert.ok(audit >= 0 && workflow.indexOf("uses: actions/dependency-review-action@") > audit);
+  assert.ok(workflow.includes("allow-ghsas: ${{ steps.audit.outputs.unfixed }}"));
+  assert.ok(workflow.includes('--scope fs --report "$RUNNER_TEMP/trivy-fs.json"'));
 });

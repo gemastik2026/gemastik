@@ -265,7 +265,30 @@ def resolve_executable(name: str) -> str:
     return executable
 
 
-async def run_npm_audit() -> int:
+Finding = tuple[str, str, list[str], list[str]]
+
+
+def parse_audit_json(stdout: bytes, returncode: int | None, tool: str) -> dict[str, object]:
+    try:
+        report = json.loads(stdout)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise RuntimeError(f"Laporan {tool} bukan JSON valid") from error
+    if returncode not in (0, 1) or not isinstance(report, dict) or "error" in report:
+        raise RuntimeError(f"Pemindai gagal untuk {tool}")
+    vulnerabilities = report.get("vulnerabilities")
+    dependencies = report.get("dependencies")
+    if returncode != 0 and not (
+        (isinstance(vulnerabilities, dict) and vulnerabilities)
+        or (
+            isinstance(dependencies, list)
+            and any(isinstance(package, dict) and package.get("vulns") for package in dependencies)
+        )
+    ):
+        raise RuntimeError("Pemindai gagal tanpa laporan kerentanan")
+    return dict(report)
+
+
+async def npm_audit_json() -> dict[str, object]:
     process = await asyncio.create_subprocess_exec(
         resolve_executable("npm"),
         "audit",
@@ -274,83 +297,142 @@ async def run_npm_audit() -> int:
         "--include=optional",
         "--include=peer",
         "--audit-level=info",
-    )
-    return await process.wait()
-
-
-PILLOW_GHSA = "GHSA-rr9w-vmjp-9cg9"
-PILLOW_CVE = "CVE-2026-137940"
-PILLOW_LOCKS = (AI / "requirements.lock", AI / "mineru/requirements.lock")
-
-
-def pillow_exception_allowed(metadata: dict[str, object]) -> bool:
-    info = metadata.get("info")
-    reports = metadata.get("vulnerabilities")
-    return bool(
-        isinstance(info, dict)
-        and info.get("name") == "pillow"
-        and info.get("version") == "13.0.0"
-        and isinstance(reports, list)
-        and any(
-            isinstance(report, dict)
-            and report.get("id") == PILLOW_GHSA
-            and PILLOW_CVE in report.get("aliases", [])
-            and report.get("fixed_in") == []
-            for report in reports
-        )
-    )
-
-
-async def pillow_metadata() -> bytes:
-    process = await asyncio.create_subprocess_exec(
-        resolve_executable("curl"),
-        "--disable",
-        "--fail",
-        "--silent",
-        "--show-error",
-        "--compressed",
-        "--max-time",
-        "30",
-        "https://pypi.org/pypi/pillow/json",
+        "--json",
         stdout=asyncio.subprocess.PIPE,
     )
     stdout, _ = await process.communicate()
-    if process.returncode != 0:
-        raise RuntimeError("Metadata Pillow tidak tersedia")
-    return stdout
+    return parse_audit_json(stdout, process.returncode, "npm")
 
 
-def pillow_exceptions() -> set[Path]:
-    eligible = {path for path in PILLOW_LOCKS if locked(path).get("pillow") == "13.0.0"}
-    if not eligible:
-        return set()
-    metadata = json.loads(asyncio.run(pillow_metadata()))
-    if not pillow_exception_allowed(metadata):
-        print(
-            "Pengecualian Pillow tidak aktif. Periksa rilis dan perbarui kedua lock.",
-            file=sys.stderr,
-        )
-        return set()
-    print(f"Pengecualian sementara Pillow 13.0.0 {PILLOW_GHSA} ({PILLOW_CVE})", file=sys.stderr)
-    return eligible
-
-
-async def run_pip_audit(lock: Path, exceptions: set[Path]) -> int:
+async def pip_audit_json(lock: Path) -> dict[str, object]:
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-I",
         "-m",
         "pip_audit",
         "--strict",
-        *(["--ignore-vuln", PILLOW_CVE] if lock in exceptions else []),
         "--require-hashes",
         "--disable-pip",
         "--progress-spinner",
         "off",
+        "--format",
+        "json",
         "-r",
         str(lock),
+        stdout=asyncio.subprocess.PIPE,
     )
-    return await process.wait()
+    stdout, _ = await process.communicate()
+    return parse_audit_json(stdout, process.returncode, "pip-audit")
+
+
+def pip_findings(report: dict[str, object]) -> list[Finding]:
+    findings: list[Finding] = []
+    packages = report.get("dependencies")
+    if not isinstance(packages, list) or not packages:
+        raise ValueError("Laporan pip-audit kosong")
+    for package in packages:
+        if not isinstance(package, dict):
+            raise ValueError("Format paket pip-audit tidak valid")
+        name = f"{package.get('name')}@{package.get('version')}"
+        if not all(
+            isinstance(package.get(key), str) and package[key] for key in ("name", "version")
+        ):
+            raise ValueError(f"Identitas paket pip-audit tidak valid: {name}")
+        vulns = package.get("vulns")
+        if not isinstance(vulns, list):
+            raise ValueError(f"Daftar kerentanan {name} tidak valid")
+        for vuln in vulns:
+            if not isinstance(vuln, dict) or not isinstance(vuln.get("id"), str) or not vuln["id"]:
+                raise ValueError(f"Kerentanan {name} tidak valid")
+            fixes = vuln.get("fix_versions")
+            if not isinstance(fixes, list) or not all(isinstance(v, str) and v for v in fixes):
+                raise ValueError(f"Versi perbaikan {name} tidak valid")
+            aliases = vuln.get("aliases", [])
+            if not isinstance(aliases, list) or not all(
+                isinstance(alias, str) for alias in aliases
+            ):
+                raise ValueError(f"Alias {name} tidak valid")
+            findings.append((name, vuln["id"], fixes, aliases))
+    return findings
+
+
+async def npm_fixes(advisory: str, name: str) -> list[str]:
+    if not re.fullmatch(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", advisory):
+        raise ValueError(f"Advisory npm tidak dapat diverifikasi: {advisory}")
+    process = await asyncio.create_subprocess_exec(
+        resolve_executable("curl"),
+        "--disable",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--max-time",
+        "30",
+        f"https://api.github.com/advisories/{advisory}",
+        stdout=asyncio.subprocess.PIPE,
+    )
+    stdout, _ = await process.communicate()
+    if process.returncode != 0:
+        raise RuntimeError(f"Metadata {advisory} tidak tersedia")
+    try:
+        metadata = json.loads(stdout)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError(f"Metadata {advisory} bukan JSON valid") from error
+    if not isinstance(metadata, dict) or metadata.get("ghsa_id") != advisory:
+        raise ValueError(f"Metadata {advisory} tidak cocok untuk {name}")
+    vulnerabilities = metadata.get("vulnerabilities")
+    if not isinstance(vulnerabilities, list):
+        raise ValueError(f"Metadata {advisory} tidak lengkap")
+    matched = False
+    versions: list[str] = []
+    for entry in vulnerabilities:
+        if not isinstance(entry, dict) or not isinstance(entry.get("package"), dict):
+            raise ValueError(f"Metadata {advisory} rusak")
+        package = entry["package"]
+        if package.get("ecosystem") != "npm" or package.get("name") != name:
+            continue
+        matched = True
+        version = entry.get("first_patched_version")
+        if version is not None and (not isinstance(version, str) or not version):
+            raise ValueError(f"Versi perbaikan {advisory} tidak valid")
+        if version:
+            versions.append(version)
+    if not matched:
+        raise ValueError(f"Metadata {advisory} tidak cocok untuk {name}")
+    return versions
+
+
+async def npm_findings(report: dict[str, object]) -> list[Finding]:
+    packages = report.get("vulnerabilities")
+    if report.get("auditReportVersion") != 2 or not isinstance(packages, dict):
+        raise ValueError("Format npm audit tidak valid")
+    findings: list[Finding] = []
+    for name, package in packages.items():
+        if not isinstance(name, str) or not isinstance(package, dict):
+            raise ValueError("Format paket npm audit tidak valid")
+        via_list = package.get("via")
+        if not isinstance(via_list, list):
+            raise ValueError(f"Daftar advisory {name} tidak valid")
+        fix = package.get("fixAvailable")
+        for via in via_list:
+            if isinstance(via, str):
+                if via not in packages:
+                    raise ValueError(f"Rujukan advisory npm hilang: {via}")
+                continue
+            if not isinstance(via, dict) or not isinstance(via.get("url"), str):
+                raise ValueError(f"Format advisory npm tidak valid: {name}")
+            advisory = via["url"].rsplit("/", 1)[-1]
+            if fix is False:
+                versions = await npm_fixes(advisory, name)
+            elif fix is True:
+                versions = ["npm audit fix"]
+            elif isinstance(fix, dict) and isinstance(fix.get("version"), str) and fix["version"]:
+                versions = [fix["version"]]
+            else:
+                raise ValueError(f"Status perbaikan {name} tidak valid")
+            findings.append((name, advisory, versions, []))
+    if packages and not findings:
+        raise ValueError("Advisory npm tidak lengkap")
+    return findings
 
 
 async def capture_git_files() -> str:
@@ -367,40 +449,54 @@ async def capture_git_files() -> str:
     return stdout.decode("utf-8")
 
 
-def audit() -> None:
-    failed = []
+async def audit(review_output: Path | None) -> None:
     print("Audit npm", flush=True)
-    if asyncio.run(run_npm_audit()):
-        failed.append("npm")
-    exceptions = pillow_exceptions()
+    npm = await npm_audit_json()
+    findings = await npm_findings(npm)
     for lock in LOCKS:
         print(f"Audit {lock}", flush=True)
-        if asyncio.run(run_pip_audit(lock, exceptions)):
-            failed.append(str(lock))
-    if failed:
-        raise SystemExit(f"Audit gagal: {', '.join(failed)}")
+        report = await pip_audit_json(lock)
+        findings.extend(pip_findings(report))
+
+    enforce_audit(findings, review_output)
+
+
+def enforce_audit(findings: list[Finding], review_output: Path | None) -> None:
+    unfixed = set()
+    fixed = set()
+    blockers = []
+    advisory_pattern = r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}"
+    for name, advisory, fixes, aliases in findings:
+        ids = [advisory, *aliases]
+        if fixes:
+            blockers.append(f"{name} {advisory} tersedia perbaikan {', '.join(fixes)}")
+            fixed.update(value for value in ids if re.fullmatch(advisory_pattern, value))
+        else:
+            print(f"Belum ada perbaikan (nonblokir) {name} {advisory}")
+            unfixed.update(value for value in ids if re.fullmatch(advisory_pattern, value))
+    unfixed -= fixed
+    for path, entry in json.loads(read(Path("package-lock.json")))["packages"].items():
+        if entry.get("deprecated"):
+            blockers.append(f"{path}@{entry['version']} deprecated")
+    if blockers:
+        raise SystemExit("Audit gagal:\n" + "\n".join(blockers))
+    if review_output:
+        with review_output.open("a", encoding="utf-8") as output:
+            print("unfixed=" + ",".join(sorted(unfixed)), file=output)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--audit", action="store_true")
-    parser.add_argument("--pillow-review", action="store_true")
+    parser.add_argument("--review-output", type=Path)
     args = parser.parse_args()
-    if args.pillow_review:
-        manifest = tomllib.loads(read(AI / "pyproject.toml"))
-        if (
-            "Pillow==13.0.0" in manifest["project"]["dependencies"]
-            and AI / "requirements.lock" in pillow_exceptions()
-        ):
-            print(PILLOW_GHSA)
-        return
     paths = asyncio.run(capture_git_files())
     files = [Path(path) for path in paths.split("\0") if path]
     verify_npm(files)
     verify_python(files)
     print("Integritas dan deklarasi dependensi npm dan Python valid", flush=True)
     if args.audit:
-        audit()
+        asyncio.run(audit(args.review_output))
 
 
 if __name__ == "__main__":

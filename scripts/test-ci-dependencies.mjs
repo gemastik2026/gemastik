@@ -159,38 +159,62 @@ for (const [name, mutate, error] of failures) {
   });
 }
 
-test("Pengecualian Pillow berhenti ketika rilis atau advisory berubah", () => {
+test("Audit menolak perbaikan tersedia, metadata rusak, dan deprecation secara terpisah", () => {
+  reset();
   const script = `
-import runpy, sys
+import asyncio, json, runpy, sys
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
 policy = runpy.run_path(sys.argv[1])
-allowed = policy["pillow_exception_allowed"]
-info = dict(name="pillow", version="13.0.0")
-report = dict(id="GHSA-rr9w-vmjp-9cg9", aliases=["CVE-2026-137940"], fixed_in=[])
-def check(package, advisory):
-    return allowed(dict(info=package, vulnerabilities=[advisory]))
-assert check(info, report)
-assert not check(dict(info, version="13.0.1"), report)
-assert not check(dict(info, name="other"), report)
-assert not check(info, dict(report, fixed_in=["13.1.0"]))
-assert not check(info, dict(report, id="other"))
-assert not check(info, dict(report, aliases=[]))
-assert not allowed(dict())
-assert not allowed(dict(info=info, vulnerabilities=[]))
+enforce = policy["enforce_audit"]
+output = Path("outputs")
+lock = Path("package-lock.json")
+lock.write_text(json.dumps(dict(packages=dict())))
+ghsa = "GHSA-abcd-abcd-abcd"
+issue = dict(id="CVE-2026-1234", aliases=[ghsa], fix_versions=[])
+package = dict(name="example", version="1", vulns=[issue])
+report = dict(dependencies=[package])
+def ensure_blocked(findings, message):
+    try:
+        enforce(findings, None)
+    except SystemExit as error:
+        assert message in str(error), error
+    else:
+        raise AssertionError("Audit seharusnya gagal")
+unfixed = policy["pip_findings"](report)
+enforce(unfixed + unfixed, output)
+assert output.read_text().splitlines() == ["unfixed=" + ghsa]
+issue["fix_versions"] = ["2"]
+ensure_blocked(unfixed + policy["pip_findings"](report), "tersedia perbaikan")
+issue["fix_versions"] = None
+try:
+    policy["pip_findings"](report)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Versi rusak tidak ditolak")
+npm = policy["npm_findings"]
+item = dict(via=[dict(url="https://github.com/advisories/" + ghsa)], fixAvailable=False)
+npm_report = dict(auditReportVersion=2, vulnerabilities=dict(example=item))
+with patch.dict(npm.__globals__, npm_fixes=AsyncMock(return_value=[])):
+    enforce(asyncio.run(npm(npm_report)), None)
+with patch.dict(npm.__globals__, npm_fixes=AsyncMock(return_value=["3"])):
+    ensure_blocked(asyncio.run(npm(npm_report)), "tersedia perbaikan")
+item["fixAvailable"] = dict(version="4")
+ensure_blocked(asyncio.run(npm(npm_report)), "tersedia perbaikan")
+lock.write_text(json.dumps(dict(packages=dict(example=dict(version="1", deprecated="old")))))
+ensure_blocked(unfixed, "deprecated")
 `;
   execFileSync(python, ["-I", "-c", script, verifier], { cwd });
 });
 
-test("Filter metadata MinerU mempertahankan peringatan lain", () => {
+test("Generator lock menolak deprecation tanpa pengecualian MinerU", () => {
   const generator = read("scripts/regenerate-ai-locks.py");
   const filter = generator.match(/PYTHONWARNINGS=([^"]+)/)?.[1];
   assert.ok(filter);
-  const script = `
-from warnings import warn_explicit
-for module, message in [("setuptools.dist", "License classifiers are deprecated."), ("setuptools.dist", "Other warning"), ("other", "License classifiers are deprecated.")]:
-    warn_explicit(message, UserWarning, "dist.py", 765, module=module)
-`;
+  assert.doesNotMatch(filter, /ignore/);
+  const script = "import warnings; warnings.warn('old API', DeprecationWarning)";
   const run = spawnSync(python, ["-I", "-W", filter, "-c", script], { cwd, encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stderr, /Other warning/);
-  assert.equal(run.stderr.match(/License classifiers/g)?.length, 1);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /DeprecationWarning: old API/);
 });
