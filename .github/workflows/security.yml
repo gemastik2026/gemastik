@@ -78,6 +78,17 @@ jobs:
           output: ${{ matrix.tool == 'fs' && format('{0}/trivy-fs.json', runner.temp) || '' }}
           ignore-unfixed: false
       - if: matrix.tool == 'fs'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.24.0"
+      - if: matrix.tool == 'fs'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-node22.24.0-npm10-${{ hashFiles('package-lock.json') }}
+      - if: matrix.tool == 'fs'
+        run: node scripts/ci/strict.mjs npm ci --strict-peer-deps --engine-strict --foreground-scripts --include=optional --prefer-offline --no-audit --no-fund
+      - if: matrix.tool == 'fs'
         run: node scripts/ci/strict.mjs node scripts/ci/trivy-policy.mjs --scope fs --report "$RUNNER_TEMP/trivy-fs.json"
       - if: matrix.tool == 'semgrep'
         run: |
