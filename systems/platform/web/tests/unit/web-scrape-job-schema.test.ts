@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_CRAWL_OPTIONS,
   DEFAULT_MAP_OPTIONS,
@@ -12,6 +12,21 @@ import {
   scrapeJobDetailQuerySchema,
   scrapeJobListQuerySchema,
 } from "@/lib/web-scraping/job-schema";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
+
+const { apiServerRequest } = vi.hoisted(() => ({
+  apiServerRequest:
+    vi.fn<
+      (
+        path: string,
+        init?: unknown,
+      ) => Promise<{ ok: boolean; status: number; error: string | null; data: unknown }>
+    >(),
+}));
+vi.mock("@/lib/api/server-request", () => ({ apiServerRequest }));
+
+import { getScrapeJobCollection, parseScrapeJobCollectionQuery } from "@/lib/web-scraping/queries";
 
 const validScrapeOptions = {
   additionalFormats: [],
@@ -683,5 +698,130 @@ describe("scrape job query schemas", () => {
   it("accepts only a UUID idempotency key", () => {
     expect(idempotencyKeySchema.safeParse(uuid).success).toBe(true);
     expect(idempotencyKeySchema.safeParse("not-a-uuid").success).toBe(false);
+  });
+});
+
+const platformActor: VerifiedActor = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "platform@example.test",
+  displayName: "Platform Admin",
+  globalRole: "platform_admin",
+  disabled: false,
+  memberships: [],
+};
+const platformContext = createPlatformKnowledgeContext(platformActor);
+
+function apiJobRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: uuid,
+    knowledge_space_id: "00000000-0000-4000-8000-000000000010",
+    operation: "scrape",
+    source_url: "https://example.go.id/informasi",
+    state: "queued",
+    attempt_count: 0,
+    counts: {},
+    last_error_code: null,
+    last_error_summary: null,
+    options_purged_at: null,
+    created_at: "2026-12-10T01:00:00.123Z",
+    updated_at: "2026-12-10T01:00:00.123Z",
+    owner_scope: "platform",
+    institution_id: null,
+    institution_slug: null,
+    institution_name: null,
+    institution_status: null,
+    ...overrides,
+  };
+}
+
+function apiOk(data: unknown) {
+  return { ok: true, status: 200, error: null, data };
+}
+
+describe("scrape job collection cursor contract", () => {
+  beforeEach(() => {
+    apiServerRequest.mockReset();
+  });
+
+  it("uses API nextCursor directly and sends it on the next page request", async () => {
+    const firstRow = apiJobRow();
+    const secondRow = apiJobRow({ id: "00000000-0000-4000-8000-000000000002" });
+    const apiStartCursor = Buffer.from(`2026-12-10T01:00:00.123600Z\x00${firstRow.id}`).toString(
+      "base64url",
+    );
+    const apiNextCursor = Buffer.from(`2026-12-10T01:00:00.123900Z\x00${firstRow.id}`).toString(
+      "base64url",
+    );
+    apiServerRequest
+      .mockResolvedValueOnce(apiOk({ items: [firstRow], nextCursor: apiNextCursor }))
+      .mockResolvedValueOnce(apiOk({ items: [secondRow], nextCursor: null }));
+
+    const firstQuery = parseScrapeJobCollectionQuery({
+      cursor: apiStartCursor,
+      page: "2",
+    });
+    expect(firstQuery.cursor).toBe(apiStartCursor);
+    expect(firstQuery.page).toBeUndefined();
+
+    const first = await getScrapeJobCollection({ context: platformContext, query: firstQuery });
+
+    expect(first.items.map((item) => item.id)).toEqual([firstRow.id]);
+    expect(first.nextCursor).toBe(apiNextCursor);
+    expect(first.nextCursor).not.toBe(
+      Buffer.from(`2026-12-10T01:00:00.123Z\x00${firstRow.id}`).toString("base64url"),
+    );
+    const firstPath = apiServerRequest.mock.calls[0]?.[0];
+    if (typeof firstPath !== "string") throw new Error("Expected request path");
+    const firstUrl = new URL(firstPath, "http://localhost");
+    expect(firstUrl.searchParams.get("mode")).toBeNull();
+    expect(firstUrl.searchParams.get("page")).toBeNull();
+    expect(firstUrl.searchParams.get("cursor")).toBe(apiStartCursor);
+    expect(firstUrl.searchParams.get("limit")).toBe("25");
+
+    const secondQuery = parseScrapeJobCollectionQuery({ cursor: apiNextCursor });
+    expect(secondQuery.page).toBeUndefined();
+    const second = await getScrapeJobCollection({ context: platformContext, query: secondQuery });
+
+    expect(second.items.map((item) => item.id)).toEqual([secondRow.id]);
+    expect(second.nextCursor).toBeNull();
+    const secondPath = apiServerRequest.mock.calls[1]?.[0];
+    if (typeof secondPath !== "string") throw new Error("Expected request path");
+    const secondUrl = new URL(secondPath, "http://localhost");
+    expect(secondUrl.searchParams.get("mode")).toBeNull();
+    expect(secondUrl.searchParams.get("page")).toBeNull();
+    expect(secondUrl.searchParams.get("cursor")).toBe(apiNextCursor);
+  });
+
+  it("requires nextCursor on cursor collection API responses", async () => {
+    const cursor = Buffer.from(`2026-12-10T01:00:00.123900Z\x00${uuid}`).toString("base64url");
+    apiServerRequest.mockResolvedValueOnce(apiOk({ items: [apiJobRow()] }));
+
+    await expect(
+      getScrapeJobCollection({
+        context: platformContext,
+        query: parseScrapeJobCollectionQuery({ cursor }),
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("keeps numbered collection behavior by default", async () => {
+    const row = apiJobRow();
+    apiServerRequest.mockResolvedValueOnce(
+      apiOk({ items: [row], page: 1, pageSize: 25, totalItems: 1, totalPages: 1 }),
+    );
+
+    const query = parseScrapeJobCollectionQuery({});
+    expect(query.cursor).toBeNull();
+    expect(query.page).toBe(1);
+    const result = await getScrapeJobCollection({ context: platformContext, query });
+
+    expect(result.items.map((item) => item.id)).toEqual([row.id]);
+    expect(result.nextCursor).toBeNull();
+    const path = apiServerRequest.mock.calls[0]?.[0];
+    if (typeof path !== "string") throw new Error("Expected request path");
+    const url = new URL(path, "http://localhost");
+    expect(url.searchParams.get("mode")).toBe("numbered");
+    expect(url.searchParams.get("page")).toBe("1");
+    expect(url.searchParams.get("cursor")).toBeNull();
   });
 });

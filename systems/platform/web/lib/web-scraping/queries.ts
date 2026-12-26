@@ -98,7 +98,10 @@ const scrapeJobNumberedCollectionSchema = z.object({
   totalItems: z.number().optional(),
   totalPages: z.number().optional(),
 });
-const scrapeJobCursorCollectionSchema = z.object({ items: z.array(scrapeJobApiRowSchema) });
+const scrapeJobCursorCollectionSchema = z.object({
+  items: z.array(scrapeJobApiRowSchema),
+  nextCursor: z.string().nullable(),
+});
 const scrapeJobStateCountsSchema: z.ZodType<Record<ScrapeJobState, number>> = z.object({
   queued: z.number().default(0),
   scraping: z.number().default(0),
@@ -178,14 +181,10 @@ export function parseScrapeJobCollectionQuery(
     state,
     search,
     cursor,
-    page: parsePageParam(input["page"]),
+    ...(cursor ? {} : { page: parsePageParam(input["page"]) }),
     pageSize: DEFAULT_PAGE_SIZE,
     limit: 25,
   };
-}
-
-function encodeCursor(createdAt: string, id: string): string {
-  return Buffer.from(`${createdAt}\x00${id}`).toString("base64url");
 }
 
 function decodeCursor(cursor: string): [string, string] {
@@ -309,7 +308,7 @@ export async function getScrapeJobCollection(input: {
   }
 
   if (input.query.cursor) params.set("cursor", input.query.cursor);
-  params.set("limit", String(limit + 1));
+  params.set("limit", String(limit));
   const result = await apiServerRequestData(
     `${scrapeApiBasePath(input.context)}/collection?${params.toString()}`,
     scrapeJobCursorCollectionSchema,
@@ -317,19 +316,13 @@ export async function getScrapeJobCollection(input: {
   if (!result.ok || !result.data) {
     throw new Error("Daftar pekerjaan tidak dapat dimuat.");
   }
-  const rows = result.data.items.slice(0, limit);
-  const hasMore = result.data.items.length > limit;
-  const items = rows.map((row) => mapJobSummary(row, ownerFromJobRow(row)));
+  const items = result.data.items
+    .slice(0, limit)
+    .map((row) => mapJobSummary(row, ownerFromJobRow(row)));
   return {
     items,
     previousCursor: null,
-    nextCursor:
-      hasMore && items.length > 0
-        ? encodeCursor(
-            requiredValue(items[items.length - 1]).createdAt,
-            requiredValue(items[items.length - 1]).id,
-          )
-        : null,
+    nextCursor: result.data.nextCursor,
   };
 }
 
@@ -397,9 +390,4 @@ export async function getScrapeJobOwnerFilterOptions(
       institutionName: institution.name,
       institutionStatus: institution.status,
     }));
-}
-
-function requiredValue<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw new Error("Nilai wajib tidak tersedia");
-  return value;
 }

@@ -315,7 +315,14 @@ describe("federated knowledge retrieval", () => {
     expect(result.diagnostics.rounds).toBe(1);
     expect(result.diagnostics.uniqueSpaces).toBe(2);
     expect(sink.events).toHaveLength(0);
-    expect(result.sections.length).toBeGreaterThan(0);
+    expect(result.sections).toHaveLength(1);
+    const section = requiredValue(result.sections[0]);
+    expect(section.heading).toBe("Jawaban");
+    expect(section.claims).toHaveLength(2);
+    expect(
+      section.claims.map((claim) => claim.citations.map((citation) => citation.referenceId)),
+    ).toEqual([["1"], ["2"]]);
+    expect(section.claims.every((claim) => claim.evidenceIds.length === 1)).toBe(true);
     expect(released).toHaveLength(2);
   });
 
@@ -967,7 +974,13 @@ describe("federated knowledge retrieval", () => {
     });
     expect(client.synthesize).toHaveBeenCalledTimes(3);
     expect(result.citations).toHaveLength(1);
-    expect(result.text.length).toBeGreaterThan(0);
+    expect(result.sections).toHaveLength(1);
+    const section = requiredValue(result.sections[0]);
+    expect(section.claims).toHaveLength(1);
+    expect(requiredValue(section.claims[0])).toMatchObject({
+      text: "Berkas izin reklame reguler terdiri dari desain reklame dan foto lokasi.",
+      evidenceIds: ["e1"],
+    });
     expect(result.text).toContain("[1]");
     expect(result.diagnostics.extractiveFallback).toBe(true);
     expect(released).toHaveLength(1);
@@ -1038,7 +1051,9 @@ describe("federated knowledge retrieval", () => {
 
     expect(result.diagnostics.mode).toBe("federated_multihop");
     expect(result.diagnostics.rounds).toBeGreaterThanOrEqual(1);
-    expect(result.citations.length).toBeGreaterThan(0);
+    expect(result.citations.map((citation) => citation.sourceId)).toEqual(
+      [DPMPTSP, DUKCAPIL].map(sourceId),
+    );
   });
 
   it("keeps validated evidence and states the gap when the planner is unavailable", async () => {
@@ -1063,7 +1078,7 @@ describe("federated knowledge retrieval", () => {
     });
 
     expect(result.diagnostics.stopReason).toBe("planner_unavailable");
-    expect(result.citations.length).toBeGreaterThan(0);
+    expect(result.citations.map((citation) => citation.sourceId)).toEqual([sourceId(DPMPTSP)]);
     expect(result.text.toLowerCase()).toContain("catatan keterbatasan");
     expect(result.diagnostics.failures).toContain("PLANNER_UNAVAILABLE");
     expect(released).toHaveLength(1);

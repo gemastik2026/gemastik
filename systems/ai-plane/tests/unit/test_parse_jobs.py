@@ -1,6 +1,8 @@
+import asyncio
 import base64
 import hashlib
 import io
+import time
 import zipfile
 from pathlib import Path
 
@@ -8,13 +10,53 @@ import pytest
 from pypdf import PdfWriter
 
 from app.admission import AdmissionController
-from app.contracts import DocumentMediaType, ParseJobMetadata, ParseProfile
+from app.contracts import DocumentMediaType, ParseJobMetadata, ParseJobResponse, ParseProfile
 from app.parse_jobs import MinerUClient, ParseJobService, canonical_markdown, markdown_statistics
 
 KEY = "f" * 64
 BODY = b"Beberapa paragraph panjang tentang kebijakan privasi dan perlindungan data pribadi sesuai dengan peraturan yang berlaku."
 CHECKSUM = hashlib.sha256(BODY).hexdigest()
 PIPELINE = "d" * 64
+TERMINAL_PARSE_STATUSES = frozenset({"completed", "failed", "deleted"})
+PARSE_SETTLE_TIMEOUT_SECONDS = 10.0
+
+
+async def wait_for_parse_job(
+    service: ParseJobService,
+    workspace: str,
+    parse_job_key: str,
+) -> ParseJobResponse:
+    timeout = PARSE_SETTLE_TIMEOUT_SECONDS
+    deadline = time.monotonic() + timeout
+    task_name = f"parse:{parse_job_key}"
+    delay = 0.001
+    while True:
+        response = await service.status(workspace, parse_job_key)
+        pending = [
+            task
+            for task in tuple(service.background_tasks)
+            if task.get_name() == task_name and not task.done()
+        ]
+        if response.status in TERMINAL_PARSE_STATUSES and not pending:
+            return response
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError(
+                f"parse job {parse_job_key} did not settle within {timeout}s: {response.status}"
+            )
+        if pending:
+            try:
+                await asyncio.wait_for(
+                    asyncio.shield(asyncio.gather(*pending, return_exceptions=True)),
+                    timeout=remaining,
+                )
+            except TimeoutError as error:
+                raise AssertionError(
+                    f"parse job {parse_job_key} task did not finish within {timeout}s"
+                ) from error
+        else:
+            await asyncio.sleep(min(delay, remaining))
+            delay = min(delay * 2, 0.05)
 
 
 def parse_metadata(
@@ -66,7 +108,16 @@ def test_default_pdf_image_limit_covers_fragmented_word_exports(
 @pytest.mark.asyncio
 async def test_completed_parse_never_receives_a_lightrag_instance(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    def forbidden_lightrag_factory(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("parse job must not create a LightRAG instance")
+
+    def forbidden_workspace_cache(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("parse job must not create a workspace cache")
+
+    monkeypatch.setattr("app.models.create_lightrag", forbidden_lightrag_factory)
+    monkeypatch.setattr("app.instances.WorkspaceCache", forbidden_workspace_cache)
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
@@ -75,11 +126,14 @@ async def test_completed_parse_never_receives_a_lightrag_instance(
         ttl_seconds=3600,
     )
     result = await service.create(KEY, parse_metadata(), BODY)
-    await service.wait_for_test_tasks()
-    status = await service.status(KEY, result.parseJobKey)
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
     assert status.status == "completed"
-    assert not hasattr(service, "rag")
-    assert not hasattr(service, "workspace_cache")
+    assert status.failure is None
+    manifest = await service.manifest(KEY, result.parseJobKey)
+    assert manifest.inputChecksum == CHECKSUM
+    artifact_path, media_type = await service.artifact(KEY, result.parseJobKey, "markdown")
+    assert media_type == "text/markdown; charset=utf-8"
+    assert artifact_path.read_bytes() == canonical_markdown(BODY.decode())
 
 
 @pytest.mark.asyncio
@@ -95,8 +149,7 @@ async def test_parse_job_goes_through_queued_parsing_completed(
     )
     result = await service.create(KEY, parse_metadata(), BODY)
     assert result.status == "queued"
-    await service.wait_for_test_tasks()
-    status = await service.status(KEY, result.parseJobKey)
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
     assert status.status == "completed"
     assert status.failure is None
 
@@ -127,7 +180,7 @@ async def test_manifest_includes_quality_statistics(
         inputChecksum=pdf_checksum,
     )
     result = await service.create(KEY, pdf_metadata, pdf_body)
-    await service.wait_for_test_tasks()
+    await wait_for_parse_job(service, KEY, result.parseJobKey)
     manifest = await service.manifest(KEY, result.parseJobKey)
     assert manifest.statistics.headingCount >= 1
     assert manifest.statistics.tableCount >= 1
@@ -185,9 +238,8 @@ async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(
     )
 
     result = await service.create(KEY, metadata, pdf_body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    status = await service.status(KEY, result.parseJobKey)
     assert status.status == "failed"
     assert status.failure is not None
     assert status.failure.retryable is True
@@ -247,9 +299,9 @@ async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(
     )
 
     result = await service.create(KEY, metadata, pdf_body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert status.status == "completed"
     assert calls == ["pipeline"]
     manifest = await service.manifest(KEY, result.parseJobKey)
     assert manifest.parserVersion == "mineru-pipeline-fast-v1"
@@ -294,9 +346,9 @@ async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(
     )
 
     result = await service.create(KEY, metadata, pdf_body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert status.status == "completed"
     assert calls == ["chat-fast"]
     assert (await service.artifact(KEY, result.parseJobKey, "markdown"))[0].read_text() == (
         "# Fast parser\n\nThis is the chat pipeline output with enough text.\n"
@@ -345,9 +397,9 @@ async def test_knowledge_image_appends_visual_description_to_ocr_markdown(
     )
 
     result = await service.create(KEY, metadata, image_body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert status.status == "completed"
     markdown = (await service.artifact(KEY, result.parseJobKey, "markdown"))[0].read_text()
     assert "## Deskripsi visual" in markdown
     assert "Visual: Infografis biru" in markdown
@@ -400,9 +452,9 @@ async def test_office_parse_forwards_original_bytes_to_mineru(
     )
 
     result = await service.create(KEY, metadata, body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert status.status == "completed"
     assert observed == {
         "body": body,
         "suffix": ".docx",
@@ -431,8 +483,7 @@ async def test_quality_floor_rejects_almost_empty_output(tmp_path: Path) -> None
         inputChecksum=short_checksum,
     )
     result = await svc.create("e" * 64, short_metadata, short_body)
-    await svc.wait_for_test_tasks()
-    status = await svc.status("e" * 64, result.parseJobKey)
+    status = await wait_for_parse_job(svc, "e" * 64, result.parseJobKey)
     assert status.status == "failed"
     assert status.failure is not None
     assert "QUALITY_FLOOR_NOT_MET" in status.failure.code
@@ -471,9 +522,7 @@ async def test_quality_floor_rejects_pdf_output_with_only_image_references(
     )
 
     result = await service.create(KEY, metadata, pdf_body)
-    await service.wait_for_test_tasks()
-
-    status = await service.status(KEY, result.parseJobKey)
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
     assert status.status == "failed"
     assert status.failure is not None
     assert status.failure.code == "QUALITY_FLOOR_NOT_MET"
@@ -513,9 +562,9 @@ async def test_quality_floor_accepts_pdf_table_content_alongside_images(
     )
 
     result = await service.create(KEY, metadata, pdf_body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert status.status == "completed"
     artifact_path, _ = await service.artifact(KEY, result.parseJobKey, "markdown")
     assert "Dr. Indra Kharisma Raharjana, S.Kom., M.T." in artifact_path.read_text()
 
@@ -581,9 +630,9 @@ async def test_quality_floor_preserves_substantive_prose_near_pdf_images(
     )
 
     result = await service.create(KEY, metadata, pdf_body)
-    await service.wait_for_test_tasks()
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert status.status == "completed"
     artifact_path, _ = await service.artifact(KEY, result.parseJobKey, "markdown")
     assert expected_text in artifact_path.read_text()
 
@@ -600,8 +649,7 @@ async def test_parse_job_rejected_on_checksum_mismatch(tmp_path: Path) -> None:
     bad_checksum = "e" * 64
     bad_metadata = parse_metadata(bad_checksum)
     result = await service.create(KEY, bad_metadata, BODY)
-    await service.wait_for_test_tasks()
-    status = await service.status(KEY, result.parseJobKey)
+    status = await wait_for_parse_job(service, KEY, result.parseJobKey)
     assert status.status == "failed"
     assert status.failure is not None
 
@@ -616,7 +664,7 @@ async def test_delete_is_idempotent(tmp_path: Path) -> None:
         ttl_seconds=3600,
     )
     result = await service.create(KEY, parse_metadata(), BODY)
-    await service.wait_for_test_tasks()
+    await wait_for_parse_job(service, KEY, result.parseJobKey)
     deleted = await service.delete(KEY, result.parseJobKey)
     assert deleted.status == "deleted"
     replayed = await service.delete(KEY, result.parseJobKey)

@@ -2,6 +2,8 @@ import { sanitizeEvidence } from "./lib/evidence.ts";
 import { stringifyJson } from "./lib/json.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { performance } from "node:perf_hooks";
+import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import pg from "pg";
 import { API_BASE, APP_ORIGIN, PLATFORM_DB, env } from "./lib/acceptance-env.ts";
 import { loadChromium } from "./lib/playwright-runtime.ts";
@@ -51,6 +53,14 @@ type CitizenConversation = { id: string; api: ApiClient; cookie: string };
 type ServiceEntry = { id: string; institution?: string };
 type Counters = { a: number; b: number };
 type ToolTestResult = { status: string };
+type FixtureChild = ReturnType<typeof spawn>;
+type FixtureRuntime = {
+  child: FixtureChild;
+  portA: number;
+  portB: number;
+  editPort: number;
+  concurrentPort: number;
+};
 type BrowserEvidence = {
   label?: string;
   path?: string;
@@ -211,29 +221,269 @@ const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "
 const EVIDENCE = `${ROOT}test-results/evidence/mcp-ownership-2026-12-14`;
 mkdirSync(EVIDENCE, { recursive: true });
 
-let fixtureProcess: ReturnType<typeof spawn> | null = null;
-async function ensureFixtures(): Promise<ReturnType<typeof spawn> | null> {
-  try {
-    await fetch("http://localhost:9101/__counts", { signal: AbortSignal.timeout(1000) });
-    return null;
-  } catch {
-    void 0;
+const FIXTURE_START_TIMEOUT_MS = 15_000;
+const FIXTURE_START_ATTEMPTS = 4;
+const FIXTURE_BIND_ERROR_PREFIX = "FIXTURE_BIND_ERROR ";
+
+class FixtureStartupError extends Error {
+  readonly bindConflict: boolean;
+
+  constructor(message: string, bindConflict: boolean) {
+    super(message);
+    this.name = "FixtureStartupError";
+    this.bindConflict = bindConflict;
   }
-  const spawned = spawn(process.execPath, [`${ROOT}scripts/mcp-ownership-fixtures.ts`], {
-    stdio: "ignore",
-  });
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 250));
+}
+
+function stopFixtureProcess(child: FixtureChild): void {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill();
+}
+
+function fixtureUrl(port: number, pathname: string): string {
+  return `http://127.0.0.1:${String(port)}${pathname}`;
+}
+
+function dockerEndpoint(port: number): string {
+  return `http://host.docker.internal:${String(port)}/mcp`;
+}
+
+function stderrHasBindConflict(stderr: string): boolean {
+  const markerIndex = stderr.lastIndexOf(FIXTURE_BIND_ERROR_PREFIX);
+  if (markerIndex < 0) return false;
+  const markerLine = stderr
+    .slice(markerIndex + FIXTURE_BIND_ERROR_PREFIX.length)
+    .split(/\r?\n/, 1)[0];
+  if (markerLine === undefined) return false;
+  try {
+    const parsed: unknown = JSON.parse(markerLine.trim());
+    return isRecord(parsed) && parsed["code"] === "EADDRINUSE";
+  } catch {
+    return false;
+  }
+}
+
+async function reserveFixturePorts(count: number): Promise<number[]> {
+  const servers: TcpServer[] = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      const server = createTcpServer();
+      await new Promise<void>((resolve, reject) => {
+        const onError = (error: Error): void => {
+          server.off("listening", onListening);
+          reject(error);
+        };
+        const onListening = (): void => {
+          server.off("error", onError);
+          resolve();
+        };
+        server.once("error", onError);
+        server.once("listening", onListening);
+        server.listen(0, "0.0.0.0");
+      });
+      servers.push(server);
+    }
+    const ports = servers.map((server) => {
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        throw new Error("Fixture port reservation returned no TCP address");
+      }
+      return address.port;
+    });
+    if (new Set(ports).size !== count) {
+      throw new Error("Fixture port reservation returned duplicate ports");
+    }
+    return ports;
+  } finally {
+    await Promise.all(
+      servers.map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.close(() => {
+              resolve();
+            });
+          }),
+      ),
+    );
+  }
+}
+
+async function fetchFixtureCounts(port: number, signal?: AbortSignal): Promise<Counters> {
+  const url = fixtureUrl(port, "/__counts");
+  const response = await fetch(url, signal ? { signal } : {});
+  if (!response.ok) {
+    throw new Error(`${url}: status ${String(response.status)}`);
+  }
+  const body: unknown = await response.json();
+  if (!isCounters(body)) throw new Error(`${url}: invalid counters`);
+  return body;
+}
+
+async function waitForFixtureReady(
+  child: FixtureChild,
+  portA: number,
+  portB: number,
+): Promise<void> {
+  let stderr = "";
+  const onStderr = (chunk: Buffer | string): void => {
+    stderr = `${stderr}${String(chunk)}`.slice(-8192);
+  };
+  child.stderr?.on("data", onStderr);
+
+  let closed: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+  let spawnError: Error | null = null;
+  let activeAbort: AbortController | null = null;
+  let wake: (() => void) | null = null;
+  const notify = (): void => {
+    activeAbort?.abort();
+    const current = wake;
+    wake = null;
+    current?.();
+  };
+  const onError = (error: Error): void => {
+    spawnError = error;
+    notify();
+  };
+  const onExit = (): void => {
+    notify();
+  };
+  const onClose = (code: number | null, signal: NodeJS.Signals | null): void => {
+    closed = { code, signal };
+    notify();
+  };
+  const failure = (): FixtureStartupError | null => {
+    if (spawnError) {
+      return new FixtureStartupError(`fixture spawn error: ${spawnError.message}`, false);
+    }
+    if (closed) {
+      const detail = stderr.trim();
+      const bindConflict = stderrHasBindConflict(stderr);
+      return new FixtureStartupError(
+        `fixture exited before ready (code=${String(closed.code)}, signal=${String(closed.signal)})${detail ? `: ${detail}` : ""}`,
+        bindConflict,
+      );
+    }
+    return null;
+  };
+  const pause = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        wake = null;
+        resolve();
+      }, ms);
+      wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+
+  child.once("error", onError);
+  child.once("exit", onExit);
+  child.once("close", onClose);
+  try {
+    const deadline = performance.now() + FIXTURE_START_TIMEOUT_MS;
+    let delayMs = 50;
+    for (;;) {
+      const failed = failure();
+      if (failed) throw failed;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) {
+        const detail = stderr.trim();
+        throw new FixtureStartupError(
+          `fixture did not become ready within ${String(FIXTURE_START_TIMEOUT_MS)}ms on ports ${String(portA)}/${String(portB)}${detail ? `: ${detail}` : ""}`,
+          false,
+        );
+      }
+      const controller = new AbortController();
+      activeAbort = controller;
+      const requestTimer = setTimeout(
+        () => {
+          controller.abort();
+        },
+        Math.min(1000, remaining),
+      );
+      try {
+        await Promise.all([
+          fetchFixtureCounts(portA, controller.signal),
+          fetchFixtureCounts(portB, controller.signal),
+        ]);
+        return;
+      } catch {
+        const failedAfterPoll = failure();
+        if (failedAfterPoll) throw failedAfterPoll;
+      } finally {
+        clearTimeout(requestTimer);
+        controller.abort();
+        if (activeAbort === controller) activeAbort = null;
+      }
+      const remainingAfterPoll = deadline - performance.now();
+      if (remainingAfterPoll <= 0) continue;
+      await pause(Math.min(delayMs, remainingAfterPoll));
+      delayMs = Math.min(Math.ceil(delayMs * 1.5), 250);
+    }
+  } finally {
+    child.off("error", onError);
+    child.off("exit", onExit);
+    child.off("close", onClose);
+    child.stderr?.off("data", onStderr);
+    activeAbort?.abort();
+  }
+}
+
+async function ensureFixtures(): Promise<FixtureRuntime> {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= FIXTURE_START_ATTEMPTS; attempt += 1) {
+    const ports = await reserveFixturePorts(4);
+    const [portA, portB, editPort, concurrentPort] = ports;
+    if (
+      portA === undefined ||
+      portB === undefined ||
+      editPort === undefined ||
+      concurrentPort === undefined
+    ) {
+      throw new Error("Fixture port reservation returned fewer than four ports");
+    }
+    const child = spawn(
+      process.execPath,
+      [
+        `${ROOT}scripts/mcp-ownership-fixtures.ts`,
+        "--port-a",
+        String(portA),
+        "--port-b",
+        String(portB),
+      ],
+      {
+        stdio: ["ignore", "ignore", "pipe"],
+        env: {
+          ...process.env,
+          MCP_FIXTURE_PORT_A: String(portA),
+          MCP_FIXTURE_PORT_B: String(portB),
+        },
+      },
+    );
+    let started = false;
     try {
-      await fetch("http://localhost:9101/__counts", { signal: AbortSignal.timeout(1000) });
-      return spawned;
-    } catch {
-      void 0;
+      await waitForFixtureReady(child, portA, portB);
+      started = true;
+      return { child, portA, portB, editPort, concurrentPort };
+    } catch (error) {
+      lastError = error;
+      const retryable =
+        error instanceof FixtureStartupError &&
+        error.bindConflict &&
+        attempt < FIXTURE_START_ATTEMPTS;
+      if (!retryable) throw error;
+      console.warn(
+        `Fixture bind conflict on attempt ${String(attempt)}/${String(FIXTURE_START_ATTEMPTS)}; retrying with fresh ports`,
+      );
+    } finally {
+      if (!started) stopFixtureProcess(child);
     }
   }
-  throw new Error("MCP fixture servers did not start on ports 9101/9102");
+  throw lastError instanceof Error ? lastError : new Error("MCP fixture servers did not start");
 }
-fixtureProcess = await ensureFixtures();
+
+const fixture = await ensureFixtures();
 
 const ADMIN: Credentials = {
   email: env["BOOTSTRAP_ADMIN_EMAIL"] || "admin@govagent.local",
@@ -305,7 +555,12 @@ async function json<T>(response: Response, label: string, guard: Guard<T>): Prom
 const db = new pg.Client({
   connectionString: `postgres://${PLATFORM_DB.user}:${PLATFORM_DB.password}@${PLATFORM_DB.host}:${String(PLATFORM_DB.port)}/${PLATFORM_DB.database}`,
 });
-await db.connect();
+try {
+  await db.connect();
+} catch (error) {
+  stopFixtureProcess(fixture.child);
+  throw error;
+}
 
 async function institutionsById(): Promise<Map<string, InstitutionRow>> {
   const rows = await db.query<InstitutionRow>(
@@ -402,6 +657,7 @@ async function remove(
   return { status: response.status };
 }
 
+const createdConversations: string[] = [];
 async function citizenConversation(): Promise<CitizenConversation> {
   const api = client();
   const created = await json(
@@ -409,6 +665,7 @@ async function citizenConversation(): Promise<CitizenConversation> {
     "conversation",
     isConversationResponse,
   );
+  createdConversations.push(created.conversationId);
   const cookie = api.cookie;
   return { id: created.conversationId, api, cookie };
 }
@@ -426,23 +683,38 @@ async function serviceSearch(
   );
 }
 
-async function fetchCounts(url: string): Promise<Counters> {
-  const response = await fetch(url);
-  const body: unknown = await response.json();
-  if (!isCounters(body)) throw new Error(`${url}: invalid counters`);
-  return body;
-}
-
 async function counters(): Promise<Counters> {
   const [a, b] = await Promise.all([
-    fetchCounts("http://localhost:9101/__counts"),
-    fetchCounts("http://localhost:9102/__counts"),
+    fetchFixtureCounts(fixture.portA),
+    fetchFixtureCounts(fixture.portB),
   ]);
   return { a: a.a, b: b.b };
 }
 async function resetCounters(): Promise<void> {
-  await fetch("http://localhost:9101/__reset", { method: "POST" });
-  await fetch("http://localhost:9102/__reset", { method: "POST" });
+  const responses = await Promise.all([
+    fetch(fixtureUrl(fixture.portA, "/__reset"), { method: "POST" }),
+    fetch(fixtureUrl(fixture.portB, "/__reset"), { method: "POST" }),
+  ]);
+  for (const response of responses) {
+    if (!response.ok) {
+      throw new Error(`fixture reset failed: ${String(response.status)}`);
+    }
+  }
+}
+
+async function deleteCreatedConversations(): Promise<void> {
+  if (createdConversations.length === 0) return;
+  const ids = [...new Set(createdConversations)];
+  await db.query(
+    `delete from public.agent_service_offers where conversation_id = any($1::uuid[])`,
+    [ids],
+  );
+  await db.query(
+    `delete from public.agent_service_sessions where conversation_id = any($1::uuid[])`,
+    [ids],
+  );
+  await db.query(`delete from public.agent_conversations where id = any($1::uuid[])`, [ids]);
+  createdConversations.length = 0;
 }
 
 const created: Array<[string, string]> = [];
@@ -590,7 +862,7 @@ try {
     headers: { "Content-Type": "application/json" },
     body: stringifyJson({
       name: "dukcapil",
-      endpoint: "http://host.docker.internal:9102/mcp",
+      endpoint: dockerEndpoint(fixture.portB),
       authType: "none",
     }),
   });
@@ -606,7 +878,7 @@ try {
   const editableName = `Fixture Edit ${String(Date.now())}`;
   const editableConnection = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: editableName,
-    endpoint: "http://host.docker.internal:9103/mcp",
+    endpoint: dockerEndpoint(fixture.editPort),
     authType: "none",
   });
   created.push(["dukcapil", editableConnection.id]);
@@ -617,7 +889,7 @@ try {
       headers: { "Content-Type": "application/json" },
       body: stringifyJson({
         name: `${editableName} Diperbarui`,
-        endpoint: "http://HOST.DOCKER.INTERNAL:9103/mcp?source=edit",
+        endpoint: `http://HOST.DOCKER.INTERNAL:${String(fixture.editPort)}/mcp?source=edit`,
         authType: "none",
         referenceAdapter: false,
       }),
@@ -630,7 +902,7 @@ try {
   const editableIndex = created.findIndex(([, id]) => id === editableConnection.id);
   if (editableIndex >= 0) created.splice(editableIndex, 1);
 
-  const concurrentEndpoint = "http://host.docker.internal:9104/mcp";
+  const concurrentEndpoint = dockerEndpoint(fixture.concurrentPort);
   const concurrentPrefix = `Serentak ${String(Date.now())}`;
   const concurrentResponses = await Promise.all(
     ["A", "B"].map((suffix) =>
@@ -676,10 +948,10 @@ try {
     if (concurrentIndex >= 0) created.splice(concurrentIndex, 1);
   }
 
-  void resetCounters();
+  await resetCounters();
   const counterFixtureA = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: `Fixture A ${String(Date.now())}`,
-    endpoint: "http://host.docker.internal:9101/mcp",
+    endpoint: dockerEndpoint(fixture.portA),
     authType: "none",
   });
   created.push(["dukcapil", counterFixtureA.id]);
@@ -735,7 +1007,7 @@ try {
 
   const counterFixtureB = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: `Fixture B ${String(Date.now())}`,
-    endpoint: "http://host.docker.internal:9102/mcp",
+    endpoint: dockerEndpoint(fixture.portB),
     authType: "none",
   });
   created.push(["dukcapil", counterFixtureB.id]);
@@ -754,7 +1026,7 @@ try {
     { toolA: toolA?.id, toolB: toolB?.id },
   );
   if (!toolA || !toolB) throw new Error("Fixture tools missing");
-  void resetCounters();
+  await resetCounters();
   const callA = await json(
     await dukcapil.request(
       `${dukcapilWorkspaceBase}/connections/${counterFixtureA.id}/tools/${toolA.id}/test`,
@@ -834,7 +1106,7 @@ try {
 
   const brokenFixture = await createOwned(dukcapil, dukcapilWorkspaceBase, {
     name: `Fixture Gagal ${String(Date.now())}`,
-    endpoint: "http://host.docker.internal:9/mcp",
+    endpoint: dockerEndpoint(9),
     authType: "none",
   });
   created.push(["dukcapil", brokenFixture.id]);
@@ -926,7 +1198,7 @@ try {
     { offer: offerState.state, session: sessionState },
   );
 
-  void resetCounters();
+  await resetCounters();
   const foreignCall = await dukcapil.request(
     `${dukcapilWorkspaceBase}/connections/${ppidConnection.id}/tools/${toolA.id}/test`,
     {
@@ -1006,12 +1278,6 @@ try {
     await remove(dukcapil, `/workspaces/${slug}/mcp`, id).catch(() => undefined);
   }
   created.length = 0;
-  await db.query(`delete from public.agent_service_sessions where conversation_id = $1`, [
-    sessionConversation.id,
-  ]);
-  await db.query(`delete from public.agent_service_offers where conversation_id = $1`, [
-    sessionConversation.id,
-  ]);
 
   const summary = {
     startedAt,
@@ -1071,12 +1337,22 @@ try {
   );
   console.log(`SUMMARY ${String(summary.passed)}/${String(summary.total)}`);
 } finally {
-  if (cleanupClient) {
-    const cleanup = cleanupClient;
-    for (const [slug, id] of created.reverse()) {
-      await remove(cleanup, `/workspaces/${slug}/mcp`, id).catch(() => undefined);
+  try {
+    if (cleanupClient) {
+      const cleanup = cleanupClient;
+      for (const [slug, id] of created.reverse()) {
+        await remove(cleanup, `/workspaces/${slug}/mcp`, id).catch(() => undefined);
+      }
+    }
+  } finally {
+    try {
+      await deleteCreatedConversations();
+    } finally {
+      try {
+        await db.end();
+      } finally {
+        stopFixtureProcess(fixture.child);
+      }
     }
   }
-  await db.end();
-  if (fixtureProcess) fixtureProcess.kill();
 }

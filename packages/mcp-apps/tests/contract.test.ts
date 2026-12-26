@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 import {
   buildAppMetadata,
   buildDocumentPolicy,
@@ -112,9 +111,41 @@ describe("shared MCP Apps contract", () => {
         reconcile: "dukcapil.reconcile_e_ktp",
       },
     });
-    expect(app.schemaVersion).toBe(1);
-    expect(app.view).toBe("form");
-    expect(app.operations.submit).toBe("dukcapil.submit_e_ktp");
-    expect(z.object({}).safeParse({}).success).toBe(true);
+    expect(app).toEqual({
+      schemaVersion: 1,
+      view: "form",
+      skillUri: "skill://dukcapil/ktp-elektronik/SKILL.md",
+      openerTool: "dukcapil.open_e_ktp",
+      resourceUri: "ui://dukcapil/e-ktp.html",
+      operations: {
+        validate: "dukcapil.validate_e_ktp",
+        submit: "dukcapil.submit_e_ktp",
+        reconcile: "dukcapil.reconcile_e_ktp",
+      },
+    });
+  });
+
+  it("defaults omitted operations and does not expose empty app tools", () => {
+    const app = buildAppMetadata({
+      view: "status",
+      skillUri: "skill://ppid/status/SKILL.md",
+      openerTool: "ppid.open_status",
+      resourceUri: "ui://ppid/status.html",
+      appTools: [],
+    });
+    expect(app.operations).toEqual({});
+    expect(app).not.toHaveProperty("appTools");
+  });
+
+  it("bounds app tools metadata carried to the host", () => {
+    const appTools = Array.from({ length: 22 }, (_, index) => `tool_${String(index)}`);
+    const app = buildAppMetadata({
+      view: "form",
+      skillUri: "skill://ppid/form/SKILL.md",
+      openerTool: "ppid.open_form",
+      resourceUri: "ui://ppid/form.html",
+      appTools,
+    });
+    expect(app.appTools).toEqual(appTools.slice(0, 20));
   });
 });

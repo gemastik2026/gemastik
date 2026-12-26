@@ -1,10 +1,16 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import type { IncomingMessage } from "node:http";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { Client } from "@modelcontextprotocol/client";
+import {
+  Client,
+  SdkError,
+  SdkErrorCode,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { z } from "zod";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createPpidServer } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/server";
 import {
@@ -14,8 +20,60 @@ import {
 } from "@/lib/integrations/ppid/contracts";
 import type { FaultConfig } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/tools";
 
+const GUARD_TIMEOUT_MS = 10_000;
 const directories: string[] = [];
 const closeables: Array<{ close(): Promise<void> }> = [];
+
+type FailureView = {
+  message: string;
+  error: { code: string; message: string; retryable: boolean } | undefined;
+  envelope?: GenericEnvelope;
+};
+
+class GuardTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GuardTimeoutError";
+  }
+}
+
+async function withGuard<T>(promise: Promise<T>, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const guard = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new GuardTimeoutError(message));
+    }, GUARD_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([promise, guard]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function closedLoopbackPort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
+  });
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Port loopback sementara tidak tersedia");
+    }
+    return address.port;
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+  }
+}
 
 async function startAdapter(options?: { dataFile?: string | undefined; faults?: FaultConfig }) {
   const directory = await mkdtemp(path.join(tmpdir(), "ppid-failure-matrix-"));
@@ -30,7 +88,7 @@ async function startAdapter(options?: { dataFile?: string | undefined; faults?: 
   const address = httpServer.address();
   if (!address || typeof address === "string") throw new Error("Alamat server tidak tersedia");
   const { port } = address;
-  return { adapter, port };
+  return { adapter, port, httpServer };
 }
 
 afterEach(async () => {
@@ -48,7 +106,7 @@ function envelopeFromResult(result: unknown) {
   return genericEnvelopeSchema.parse(parsed);
 }
 
-async function invalidIdentifier() {
+async function invalidIdentifier(): Promise<FailureView> {
   const { port } = await startAdapter();
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -84,7 +142,7 @@ async function invalidIdentifier() {
   }
 }
 
-async function missingTicket() {
+async function missingTicket(): Promise<FailureView> {
   const { port } = await startAdapter();
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -98,13 +156,14 @@ async function missingTicket() {
     return {
       message: envelope.ok ? "No information request found" : (errorOf(envelope)?.message ?? ""),
       error: errorOf(envelope),
+      envelope,
     };
   } finally {
     await client.close();
   }
 }
 
-async function tooManyLookups() {
+async function tooManyLookups(): Promise<FailureView> {
   const { port } = await startAdapter({ faults: { rateLimitAfter: 3 } });
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -130,52 +189,85 @@ async function tooManyLookups() {
   }
 }
 
-async function connectionRefused() {
+async function connectionRefused(): Promise<FailureView> {
+  const port = await closedLoopbackPort();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
-    const client = new Client({ name: "test", version: "1.0.0" });
-    const transport = new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1/mcp"));
-    await client.connect(transport);
-    await client.close();
+    await withGuard(
+      client.connect(transport),
+      "Koneksi ke adapter yang tidak tersedia tidak gagal",
+    );
     return { message: "Connected unexpectedly", error: undefined };
   } catch (error) {
+    if (error instanceof GuardTimeoutError) throw error;
     const msg = error instanceof Error ? error.message : "Connection refused";
     return {
       message: msg,
       error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
     };
-  }
-}
-
-async function delayedLookup() {
-  const { port } = await startAdapter({ faults: { delayMs: 5000 } });
-  const client = new Client({ name: "test", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
-  try {
-    await client.connect(transport);
-    const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => {
-        reject(new Error("Request timed out"));
-      }, 1000),
-    );
-    try {
-      await Promise.race([
-        client.callTool({ name: "ppid.lookup_status", arguments: { ticket_number: "SLOW" } }),
-        timeout,
-      ]);
-      return { message: "Completed too quickly", error: undefined };
-    } catch (callError) {
-      const msg = callError instanceof Error ? callError.message : "Timeout";
-      return {
-        message: msg,
-        error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
-      };
-    }
   } finally {
     await client.close();
   }
 }
 
-async function malformedStructuredContent() {
+async function delayedLookup(): Promise<FailureView> {
+  const { port, httpServer } = await startAdapter({ faults: { delayMs: 5000 } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
+  const abortController = new AbortController();
+  const requestArrived = Promise.withResolvers<true>();
+  const onRequest = (request: IncomingMessage) => {
+    if (request.method === "POST") requestArrived.resolve(true);
+  };
+  try {
+    await client.connect(transport);
+    httpServer.on("request", onRequest);
+    const call = client
+      .callTool(
+        { name: "ppid.lookup_status", arguments: { ticket_number: "SLOW" } },
+        { signal: abortController.signal },
+      )
+      .then(
+        () => "completed" as const,
+        (error: unknown) => ({ error }),
+      );
+    const first = await withGuard(
+      Promise.race([
+        requestArrived.promise.then(() => "arrived" as const),
+        call.then((outcome) => ({ outcome })),
+      ]),
+      "Permintaan lookup tidak mencapai adapter",
+    );
+    if (first !== "arrived") {
+      if (first.outcome === "completed") {
+        return { message: "Completed too quickly", error: undefined };
+      }
+      throw first.outcome.error;
+    }
+    abortController.abort("Request timed out");
+    const outcome = await withGuard(call, "Lookup tidak berhenti setelah timeout");
+    if (outcome === "completed") {
+      return { message: "Completed too quickly", error: undefined };
+    }
+    if (
+      !(outcome.error instanceof SdkError) ||
+      outcome.error.code !== SdkErrorCode.RequestTimeout
+    ) {
+      throw outcome.error;
+    }
+    const msg = outcome.error.message;
+    return {
+      message: msg,
+      error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
+    };
+  } finally {
+    httpServer.off("request", onRequest);
+    await client.close();
+  }
+}
+
+async function malformedStructuredContent(): Promise<FailureView> {
   const { port } = await startAdapter({ faults: { malformed: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -230,7 +322,7 @@ async function malformedStructuredContent() {
   }
 }
 
-async function droppedMutationResponse() {
+async function droppedMutationResponse(): Promise<FailureView> {
   const { port } = await startAdapter({ faults: { mutationTimeout: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -262,30 +354,26 @@ async function droppedMutationResponse() {
   }
 }
 
-async function streamDisconnectBeforeDispatch() {
+async function streamDisconnectBeforeDispatch(): Promise<FailureView> {
+  const port = await closedLoopbackPort();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
   try {
-    const client = new Client({ name: "test", version: "1.0.0" });
-    const transport = new StreamableHTTPClientTransport(new URL("http://127.0.0.1:18999/mcp"));
-    await Promise.race([
-      client.connect(transport),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => {
-          reject(new Error("Stream disconnected"));
-        }, 5_000),
-      ),
-    ]);
-    await client.close();
+    await withGuard(client.connect(transport), "Stream tidak terputus sebelum dispatch");
     return { message: "Connected unexpectedly", error: undefined };
   } catch (error) {
+    if (error instanceof GuardTimeoutError) throw error;
     const msg = error instanceof Error ? error.message : "Stream disconnected";
     return {
       message: msg,
       error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true },
     };
+  } finally {
+    await client.close();
   }
 }
 
-async function streamDisconnectAfterDispatch() {
+async function streamDisconnectAfterDispatch(): Promise<FailureView> {
   const { port } = await startAdapter({ faults: { mutationTimeout: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -317,7 +405,7 @@ async function streamDisconnectAfterDispatch() {
   }
 }
 
-async function validationFailure() {
+async function validationFailure(): Promise<FailureView> {
   const { port } = await startAdapter();
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -356,7 +444,7 @@ async function validationFailure() {
   }
 }
 
-async function contradictoryReceipt() {
+async function contradictoryReceipt(): Promise<FailureView> {
   const { port } = await startAdapter({ faults: { inconsistentReconciliation: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(mcpUrl(port)));
@@ -420,7 +508,22 @@ it.each([
   ["validation failure", validationFailure, "INVALID_INPUT", false],
 ])("projects %s without success", async (_label, arrange, expectedCode, retryable) => {
   const view = await arrange();
-  if (expectedCode) expect(view.error).toMatchObject({ code: expectedCode, retryable });
+  if (expectedCode) {
+    expect(view.error).toMatchObject({ code: expectedCode, retryable });
+  } else {
+    expect(view.error).toBeUndefined();
+    expect(view.envelope).toMatchObject({
+      ok: true,
+      data: {
+        items: [],
+        page: 1,
+        page_size: 1,
+        total_items: 0,
+        total_pages: 0,
+      },
+    });
+    expect(view.message).toBe("No information request found");
+  }
   expect(`${view.message} ${view.error?.message ?? ""}`).not.toMatch(
     /berhasil dibuat|berhasil diajukan/i,
   );

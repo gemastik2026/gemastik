@@ -271,7 +271,7 @@ describe("Gov-Agent UI", () => {
     renderAgent();
     await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
@@ -282,7 +282,7 @@ describe("Gov-Agent UI", () => {
 
     expect(screen.getByText("Apa saja persyaratan untuk membuat KTP?")).toBeInTheDocument();
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(
           screen.getByText(/Berdasarkan informasi dari layanan Dukcapil/i),
@@ -297,7 +297,7 @@ describe("Gov-Agent UI", () => {
     renderAgent();
     await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
@@ -317,7 +317,7 @@ describe("Gov-Agent UI", () => {
     await user.click(send);
 
     expect(screen.getByText("Bagaimana membayar PBB?")).toBeInTheDocument();
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(
           screen.getByText(/Berdasarkan informasi dari layanan Dukcapil/i),
@@ -332,7 +332,7 @@ describe("Gov-Agent UI", () => {
     renderAgent();
     await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
@@ -353,7 +353,7 @@ describe("Gov-Agent UI", () => {
     expect(screen.queryByText(/percakapan aman dan data anda dilindungi/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(body).toHaveClass("gov-agent-dialog__body--conversation");
       },
@@ -369,7 +369,7 @@ describe("Gov-Agent UI", () => {
     });
 
     await user.click(trigger);
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
@@ -379,7 +379,7 @@ describe("Gov-Agent UI", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await user.click(trigger);
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
@@ -453,14 +453,14 @@ describe("Gov-Agent UI", () => {
     const user = userEvent.setup();
     renderAgent();
     await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
       { timeout: 2000 },
     );
     await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(
           screen.getByText(/Berdasarkan informasi dari layanan Dukcapil/i),
@@ -509,7 +509,7 @@ describe("Gov-Agent UI", () => {
     renderAgent();
     await user.click(screen.getByRole("button", { name: /ceritakan kebutuhan/i }));
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.queryByRole("dialog")).toBeInTheDocument();
       },
@@ -518,7 +518,7 @@ describe("Gov-Agent UI", () => {
 
     await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(screen.getByTestId("turn-error")).toBeInTheDocument();
       },
@@ -527,7 +527,7 @@ describe("Gov-Agent UI", () => {
 
     await user.click(screen.getByRole("button", { name: /coba lagi/i }));
 
-    await vi.waitFor(
+    await waitFor(
       () => {
         expect(testVars.sendTurnCalls.length).toBe(2);
       },

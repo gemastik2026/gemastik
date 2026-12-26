@@ -1,6 +1,6 @@
 import { useReducer, useRef } from "react";
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   KnowledgeEditor,
@@ -173,6 +173,9 @@ describe("KnowledgeEditor", () => {
     await userEvent.type(markdown, " dan ketikan baru");
     deferred.resolve({ revisionId, editVersion, jobId, status: "indexing" });
     expect(await screen.findByDisplayValue("Konten terkirim dan ketikan baru")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Simpan & indeks ulang" })).toBeEnabled();
+    });
     expect(screen.getByText("Belum disimpan")).toBeVisible();
   });
 
@@ -186,6 +189,9 @@ describe("KnowledgeEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     deferred.resolve({ revisionId, editVersion, jobId, status: "indexing" });
     expect(await screen.findByDisplayValue("Konten final")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Simpan & indeks ulang" })).toBeDisabled();
+    });
     expect(screen.queryByText("Belum disimpan")).not.toBeInTheDocument();
   });
 
@@ -262,6 +268,9 @@ describe("KnowledgeEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     expect(screen.getByRole("status")).toHaveTextContent("Menyimpan...");
     deferred.resolve({ revisionId, editVersion, jobId, status: "indexing" });
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
   });
 
   it("announces the indexing progress with the revision number through role=status", () =>
@@ -396,6 +405,9 @@ describe("KnowledgeEditor", () => {
 
     second.resolve({ revisionId: "rev-3", editVersion: 3, jobId: "job-3", status: "indexing" });
     expect(await screen.findByDisplayValue("Versi saya")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Simpan & indeks ulang" })).toBeDisabled();
+    });
     expect(screen.queryByText("Belum disimpan")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Timpa dengan perubahan saya" }),

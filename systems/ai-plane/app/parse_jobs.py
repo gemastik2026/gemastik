@@ -440,10 +440,6 @@ class ParseJobService:
             status="deleted",
         )
 
-    async def wait_for_test_tasks(self) -> None:
-        if self.background_tasks:
-            await asyncio.gather(*self.background_tasks, return_exceptions=True)
-
     async def purge_expired(self) -> int:
         count = 0
         cutoff = time.time() - self.ttl_seconds

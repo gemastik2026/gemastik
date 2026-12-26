@@ -194,13 +194,21 @@ describe.skipIf(!url)("database schema invariants", () => {
     );
     expect(buckets.every((row) => !row.public)).toBe(true);
 
-    await expect(
-      dataSource.query(
+    const error = await dataSource
+      .query(
         `insert into public.agent_conversations
-           (binding_hash, institution_id, agent_id, agent_version_id, expires_at)
+           (binding_hash, institution_id, agent_id, agent_version_id, public_state, expires_at)
          values ('not-a-hash', null, '00000000-0000-4000-8000-000000000001',
-                 '00000000-0000-4000-8000-000000000002', now() + interval '1 day')`,
-      ),
-    ).rejects.toBeTruthy();
+                 '00000000-0000-4000-8000-000000000002', 'active', now() + interval '1 day')`,
+      )
+      .then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+
+    expect(error).toMatchObject({
+      code: "23514",
+      constraint: "agent_conversations_binding_hash_check",
+    });
   });
 });

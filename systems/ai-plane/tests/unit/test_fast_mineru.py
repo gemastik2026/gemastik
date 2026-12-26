@@ -216,13 +216,14 @@ async def test_fast_mineru_times_out_during_polling(
 ) -> None:
     monkeypatch.setattr("app.fast_mineru.POLL_INTERVAL_SECONDS", 0)
     started = asyncio.Event()
+    release = asyncio.Event()
 
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             return httpx.Response(202, json=task_created(upload=False), request=request)
         if request.method == "GET" and request.url.path == "/v1/tasks/task-1":
             started.set()
-            await asyncio.sleep(10)
+            await release.wait()
         raise AssertionError(f"unexpected request: {request.method} {request.url}")
 
     source = tmp_path / "input.pdf"
@@ -233,9 +234,13 @@ async def test_fast_mineru_times_out_during_polling(
         transport=httpx.MockTransport(handler),
     )
 
-    with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
-        await client.download_into(tmp_path / "raw", source)
-    assert started.is_set()
+    try:
+        async with asyncio.timeout(2):
+            with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
+                await client.download_into(tmp_path / "raw", source)
+        assert started.is_set()
+    finally:
+        release.set()
 
 
 @pytest.mark.asyncio
@@ -244,12 +249,13 @@ async def test_fast_mineru_times_out_during_download(
 ) -> None:
     monkeypatch.setattr("app.fast_mineru.POLL_INTERVAL_SECONDS", 0)
     started = asyncio.Event()
+    release = asyncio.Event()
 
     class HangingStream(httpx.AsyncByteStream):
         @override
         async def __aiter__(self) -> AsyncIterator[bytes]:
             started.set()
-            await asyncio.sleep(10)
+            await release.wait()
             yield b""
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -269,9 +275,13 @@ async def test_fast_mineru_times_out_during_download(
         transport=httpx.MockTransport(handler),
     )
 
-    with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
-        await client.download_into(tmp_path / "raw", source)
-    assert started.is_set()
+    try:
+        async with asyncio.timeout(2):
+            with pytest.raises(FastMinerUError, match="FAST_PARSER_UNAVAILABLE"):
+                await client.download_into(tmp_path / "raw", source)
+        assert started.is_set()
+    finally:
+        release.set()
 
 
 @pytest.mark.asyncio

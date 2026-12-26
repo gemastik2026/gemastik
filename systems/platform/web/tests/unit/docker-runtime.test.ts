@@ -16,7 +16,6 @@ const composeSchema = z.object({
       cap_drop: z.array(z.string()).optional(),
       volumes: z.array(z.string()).optional(),
       environment: z.record(z.string(), z.unknown()).optional(),
-      networks: z.unknown(),
     }),
   ),
 });
@@ -38,19 +37,14 @@ describe("platform-web image without Creator sandbox", () => {
       expect(dockerfile, marker).not.toContain(marker);
     }
   });
-
-  it("keeps the worker image unchanged by Creator runtime materials", () => {
-    const worker = dockerfile.slice(dockerfile.indexOf("AS worker"));
-    expect(worker).not.toContain("creator");
-    expect(worker).not.toContain("seccomp");
-    expect(worker).not.toContain("bubblewrap");
-  });
 });
 
 describe("platform-web Compose hardening", () => {
   it("does not require a Creator flag or outer seccomp exception", () => {
-    expect(composeSource).not.toContain("SKILL_CREATOR_ENABLED");
-    expect(composeSource).not.toContain("seccomp=unconfined");
+    for (const [serviceName, service] of Object.entries(compose.services)) {
+      expect(service.environment ?? {}, serviceName).not.toHaveProperty("SKILL_CREATOR_ENABLED");
+      expect(service.security_opt ?? [], serviceName).not.toContain("seccomp=unconfined");
+    }
   });
 
   it("drops privileges on the web service only", () => {

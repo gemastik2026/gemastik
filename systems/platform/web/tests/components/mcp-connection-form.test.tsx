@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -45,7 +45,7 @@ describe("ConnectionForm", () => {
 
     await user.click(screen.getByRole("button", { name: "Simpan koneksi" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledTimes(1);
     });
     expect(onSubmit).toHaveBeenCalledWith({
@@ -65,7 +65,7 @@ describe("ConnectionForm", () => {
     await user.type(screen.getByLabelText("Bearer token"), "token-baru");
     await user.click(screen.getByRole("button", { name: "Simpan koneksi" }));
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledTimes(1);
     });
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ bearerToken: "token-baru" }));
@@ -104,8 +104,14 @@ describe("ConnectionForm", () => {
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
-    finishSave?.();
-    await vi.waitFor(() => {
+    const resolveSave = finishSave;
+    expect(resolveSave).toBeTypeOf("function");
+    if (!resolveSave) throw new Error("Expected onSubmit to be pending");
+    await act(async () => {
+      resolveSave();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Koneksi MCP berhasil diperbarui.");
     });
   });

@@ -3,7 +3,9 @@ from typing import NotRequired, TypedDict
 from unittest.mock import AsyncMock
 
 import pytest
+from pydantic import AnyHttpUrl
 
+from app.config import Settings
 from app.contracts import (
     PlanRequest,
     RerankCandidate,
@@ -44,9 +46,18 @@ class SynthesisPayload(TypedDict):
     limitations: NotRequired[list[str]]
 
 
+def make_service() -> KnowledgeService:
+    return KnowledgeService(
+        Settings.model_construct(
+            query_timeout_seconds=5,
+            query_model="gemma4:26b",
+            ollama_url=AnyHttpUrl("http://host.docker.internal:11434"),
+        )
+    )
+
+
 def service_with(raw: PlanPayload | SynthesisPayload) -> KnowledgeService:
-    service = object.__new__(KnowledgeService)
-    service.timeout_seconds = 5
+    service = make_service()
     service._complete = AsyncMock(return_value=json.dumps(raw))
     return service
 
@@ -141,13 +152,19 @@ async def test_plan_rejects_a_target_or_trigger_outside_the_supplied_context() -
 
 @pytest.mark.asyncio
 async def test_plan_finishes_when_no_budget_remains_without_calling_the_model() -> None:
-    service = service_with({"action": "search"})
+    service = make_service()
+    calls: list[tuple[str, str]] = []
+
+    async def complete(system_prompt: str, prompt: str) -> str:
+        calls.append((system_prompt, prompt))
+        return json.dumps({"action": "search"})
+
+    service._complete = complete
     response = await service.plan(
         plan_request(budget={"remainingRounds": 0, "remainingCalls": 0, "remainingMs": 0})
     )
     assert response.action == "finish"
-    assert isinstance(service._complete, AsyncMock)
-    service._complete.assert_not_awaited()
+    assert calls == []
 
 
 @pytest.mark.asyncio
@@ -161,7 +178,7 @@ async def test_rerank_rejects_duplicate_or_unknown_ids(
         ]
 
     monkeypatch.setattr("app.knowledge.validated_vllm_rerank", duplicate_rerank)
-    service = object.__new__(KnowledgeService)
+    service = make_service()
     with pytest.raises(DependencyFailure, match=r"^RERANKER_UNAVAILABLE$"):
         await service.rerank(
             RerankRequest(
