@@ -52,7 +52,7 @@ async function expectAppError(
   expect(error.code).toBe(code);
 }
 
-describe.skipIf(!url)("attachment upload lifecycle", () => {
+describe("attachment upload lifecycle", () => {
   let dataSource: DataSource;
   let runner: QueryRunner;
   let service: AttachmentsService;

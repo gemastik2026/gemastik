@@ -186,14 +186,12 @@ try {
 } catch (error) {
   for (const server of servers) server.close();
   const code = errorCode(error);
-  writeSync(
-    2,
-    `FIXTURE_BIND_ERROR ${JSON.stringify({
-      code,
-      message: error instanceof Error ? error.message : String(error),
-      ports: [portA, portB],
-    })}\n`,
-  );
+  const payload = JSON.stringify({
+    code,
+    message: error instanceof Error ? error.message : String(error),
+    ports: [portA, portB],
+  });
+  writeSync(2, `FIXTURE_BIND_ERROR ${payload}\n`);
   process.exitCode = 1;
 }
 
