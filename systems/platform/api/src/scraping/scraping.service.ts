@@ -12,7 +12,7 @@ import {
   parsePageWindow,
 } from "../common/pagination";
 import { StorageService } from "../storage/storage.service";
-import { nullableTextOf, recordOf, textOf } from "../common/value";
+import { arrayOf, isArray, nullableTextOf, recordOf, textOf } from "../common/value";
 
 export type ScrapeScope = {
   actorId: string;
@@ -111,8 +111,8 @@ function nullableByteSize(value: unknown): number | null {
 }
 
 function normalizedArtifacts(kind: string, value: unknown): string[] {
-  const stored = Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
+  const stored = isArray(value)
+    ? arrayOf(value).filter((item): item is string => typeof item === "string")
     : [];
   const artifacts = kind === "content" ? [...stored] : stored;
   if (kind === "content") {

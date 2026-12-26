@@ -156,8 +156,8 @@ jobs:
           fi
           rm -rf "$RUNNER_TEMP/trusted"
           mkdir -p "$RUNNER_TEMP/trusted"
-          git archive "$POLICY_BASE" "$verifier" "$protected_paths" scripts/ci | tar -x -C "$RUNNER_TEMP/trusted"
-          if [[ ! -f "$RUNNER_TEMP/trusted/$verifier" || ! -f "$RUNNER_TEMP/trusted/$protected_paths" ]]; then
+          git archive "$POLICY_BASE" "$verifier" "$protected_paths" scripts/ci scripts/lib/json.ts scripts/lib/evidence.ts | tar -x -C "$RUNNER_TEMP/trusted"
+          if [[ ! -f "$RUNNER_TEMP/trusted/$verifier" || ! -f "$RUNNER_TEMP/trusted/$protected_paths" || ! -f "$RUNNER_TEMP/trusted/scripts/lib/json.ts" || ! -f "$RUNNER_TEMP/trusted/scripts/lib/evidence.ts" ]]; then
             echo "::error::Arsip kebijakan tepercaya tidak lengkap pada $POLICY_BASE" >&2
             exit 1
           fi
