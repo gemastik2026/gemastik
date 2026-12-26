@@ -64,7 +64,7 @@ describe("self-hosted Firecrawl deployment", () => {
     ).toBeUndefined();
   });
 
-  it("keeps the platform service set with no Vue/frontend/Nginx service", () => {
+  it("keeps the platform service allowlist", () => {
     const platformServices = Object.keys(compose.services)
       .filter((name) => name.startsWith("platform-"))
       .sort();
@@ -78,7 +78,6 @@ describe("self-hosted Firecrawl deployment", () => {
       "platform-seaweedfs-s3",
       "platform-web",
     ]);
-    expect(platformServices.some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);
   });
 
   it("publishes no new ports beyond the baseline snapshot", () => {

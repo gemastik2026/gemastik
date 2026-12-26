@@ -60,6 +60,19 @@ try {
   execFileSync("git", ["add", "."], { cwd });
   verify(0);
   verify(2, { ...process.env, PYTHONHOME: cwd });
+  write("untracked-safe.ts", "export const value = 1;");
+  verify(0);
+  write("deleted-unstaged.ts", "// note");
+  execFileSync("git", ["add", "deleted-unstaged.ts"], { cwd });
+  unlinkSync(join(cwd, "deleted-unstaged.ts"));
+  const deletedOutput = verify(0);
+  assert.ok(!deletedOutput.includes("deleted-unstaged.ts"), deletedOutput);
+  write("tracked-existing.ts", "// note");
+  execFileSync("git", ["add", "tracked-existing.ts"], { cwd });
+  const trackedOutput = verify(1);
+  assert.ok(trackedOutput.includes("tracked-existing.ts:1:1 comment"), trackedOutput);
+  assert.ok(!trackedOutput.includes("deleted-unstaged.ts"), trackedOutput);
+  unlinkSync(join(cwd, "tracked-existing.ts"));
   const failures: Failure[] = [
     ["docs/README.md", "# Panduan", 1, 1, "forbidden Markdown"],
     ["notes.MD", "# Catatan", 1, 1, "forbidden Markdown"],
@@ -188,11 +201,8 @@ try {
     ["shebang.ts", "#!/bin/false\n", 1, 1],
     ["invalid.py", "if", 1, 3, "invalid"],
     ["unrecognized.xyz", "nothing", 1, 1, "unknown format"],
-    ["missing.ts", "", 1, 1, "ENOENT"],
   ];
   for (const [name, value] of failures) write(name, value);
-  execFileSync("git", ["add", "missing.ts"], { cwd });
-  unlinkSync(join(cwd, "missing.ts"));
   const output = verify(1);
   for (const [name, , row, column, category = "comment"] of failures) {
     const expected = `${name}:${String(row)}:${String(column)} ${category}`;

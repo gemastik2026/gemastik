@@ -12,7 +12,7 @@ import {
   parsePageWindow,
 } from "../common/pagination";
 import { StorageService } from "../storage/storage.service";
-import { arrayOf, nullableTextOf, recordOf, textOf } from "../common/value";
+import { nullableTextOf, recordOf, textOf } from "../common/value";
 
 export type ScrapeScope = {
   actorId: string;
@@ -82,6 +82,7 @@ type ScrapeJobRow = {
   institution_slug?: string | null | undefined;
   institution_name?: string | null | undefined;
   institution_status?: string | null | undefined;
+  cursor_created_at?: string | undefined;
 };
 
 function escapeLike(value: string) {
@@ -90,6 +91,53 @@ function escapeLike(value: string) {
 
 function stringParameter(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
+}
+
+function nullableByteSize(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === "string") {
+    if (!/^(0|[1-9]\d*)$/.test(value)) return null;
+    const parsed = BigInt(value);
+    return parsed <= maxSafe ? Number(parsed) : null;
+  }
+  if (typeof value === "bigint") {
+    return value >= 0n && value <= maxSafe ? Number(value) : null;
+  }
+  return null;
+}
+
+function normalizedArtifacts(kind: string, value: unknown): string[] {
+  const stored = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+  const artifacts = kind === "content" ? [...stored] : stored;
+  if (kind === "content") {
+    if (!artifacts.includes("preview")) artifacts.unshift("preview");
+    if (!artifacts.includes("json")) artifacts.push("json");
+  }
+  return artifacts;
+}
+
+function knowledgeLinkFor(scope: ScrapeScope, row: Record<string, unknown>) {
+  const sourceId = textOf(row["id"]);
+  return {
+    sourceId,
+    title: textOf(row["title"]),
+    href: `${
+      scope.portal === "platform"
+        ? "/platform/knowledge"
+        : `/workspace/${String(scope.institutionSlug)}/knowledge`
+    }/${sourceId}`,
+    publicationState: row["active_revision_id"] ? ("published" as const) : ("unpublished" as const),
+  };
+}
+
+function encodeJobCursor(createdAt: string, id: string): string {
+  return Buffer.from(`${createdAt}\x00${id}`).toString("base64url");
 }
 
 function decodeJobCursor(value: string | undefined) {
@@ -273,12 +321,15 @@ export class ScrapingService {
           limit $${String(filter.params.length + 1)} offset $${String(filter.params.length + 2)}`,
         [...filter.params, window.pageSize, numberedPageOffset(page, window.pageSize)],
       );
-      return numberedPage({
-        items,
-        page,
-        pageSize: window.pageSize,
-        totalItems,
-      });
+      return {
+        ...numberedPage({
+          items,
+          page,
+          pageSize: window.pageSize,
+          totalItems,
+        }),
+        nextCursor: null,
+      };
     }
 
     const cursor = decodeJobCursor(stringParameter(query.cursor));
@@ -291,11 +342,12 @@ export class ScrapingService {
     const cursorParams = cursor ? [cursor.createdAt, cursor.id] : [];
     const limitParameter = `$${String(filter.params.length + cursorParams.length + 1)}`;
 
-    const items = await this.dataSource.query<ScrapeJobRow[]>(
+    const rows = await this.dataSource.query<ScrapeJobRow[]>(
       `select j.id, j.knowledge_space_id, j.operation::text as operation,
               j.source_url, j.state::text as state, j.attempt_count, j.counts,
               j.last_error_code, j.last_error_summary, j.options_purged_at,
               j.reviewed_at, j.terminal_at, j.created_at, j.updated_at,
+              to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_created_at,
               ks.owner_scope::text as owner_scope, ks.institution_id,
               inst.slug::text as institution_slug, inst.name as institution_name,
               inst.status::text as institution_status
@@ -305,10 +357,15 @@ export class ScrapingService {
         where ${filter.sql}${cursorSql}
         order by j.created_at desc, j.id desc
         limit ${limitParameter}`,
-      [...filter.params, ...cursorParams, limit],
+      [...filter.params, ...cursorParams, limit + 1],
     );
-
-    return { items };
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor: hasMore && last ? encodeJobCursor(textOf(last.cursor_created_at), last.id) : null,
+    };
   }
 
   async stateCounts(scope: ScrapeScope, query: ScrapeCollectionQuery) {
@@ -411,7 +468,10 @@ export class ScrapingService {
           limit $4 offset $5`,
         [jobId, spaceId, kind, pageSize, numberedPageOffset(page, pageSize)],
       );
-      return numberedPage({ items, page, pageSize, totalItems });
+      return {
+        ...numberedPage({ items, page, pageSize, totalItems }),
+        nextCursor: null,
+      };
     };
 
     const [resultsPage, discoveriesPage] = await Promise.all([
@@ -452,29 +512,10 @@ export class ScrapingService {
           [spaceId, knowledgeIds],
         )
       : [];
-    const knowledgeLinks = knowledgeRows.map((row) => ({
-      sourceId: row["id"],
-      title: row["title"],
-      href: `${
-        scope.portal === "platform"
-          ? "/platform/knowledge"
-          : `/workspace/${String(scope.institutionSlug)}/knowledge`
-      }/${String(row["id"])}`,
-      publicationState: row["active_revision_id"] ? "published" : "unpublished",
-    }));
+    const knowledgeLinks = knowledgeRows.map((row) => knowledgeLinkFor(scope, row));
 
     const mapResult = (row: Record<string, unknown>) => {
       const kind = textOf(row["result_kind"]);
-      const stored = Array.isArray(row["available_artifacts"])
-        ? arrayOf(row["available_artifacts"]).filter(
-            (item): item is string => typeof item === "string",
-          )
-        : [];
-      const artifacts = kind === "content" ? [...stored] : stored;
-      if (kind === "content") {
-        if (!artifacts.includes("preview")) artifacts.unshift("preview");
-        if (!artifacts.includes("json")) artifacts.push("json");
-      }
       const sourceId =
         typeof row["knowledge_source_id"] === "string" ? row["knowledge_source_id"] : null;
       return {
@@ -486,9 +527,9 @@ export class ScrapingService {
         title: row["title"] ?? null,
         description: row["description"] ?? null,
         mediaType: row["media_type"] ?? null,
-        byteSize: row["byte_size"] ?? null,
+        byteSize: nullableByteSize(row["byte_size"]),
         normalizedChecksum: nullableTextOf(row["normalized_checksum"]),
-        availableArtifacts: artifacts,
+        availableArtifacts: normalizedArtifacts(kind, row["available_artifacts"]),
         retryable: Boolean(row["retryable"]),
         failure: row["failure_code"]
           ? {
@@ -547,12 +588,15 @@ export class ScrapingService {
         startedAt: row["started_at"] ?? null,
         completedAt: row["completed_at"] ?? null,
       })),
-      attemptsPage: numberedPage({
-        items: [],
-        page: attemptsPageNumber,
-        pageSize,
-        totalItems: attemptTotal,
-      }),
+      attemptsPage: {
+        ...numberedPage({
+          items: [],
+          page: attemptsPageNumber,
+          pageSize,
+          totalItems: attemptTotal,
+        }),
+        nextCursor: null,
+      },
       results: {
         ...resultsPage,
         items: resultsPage.items.map(mapResult),
@@ -619,21 +663,36 @@ export class ScrapingService {
         metadata,
         created_at,
         updated_at,
+        knowledge_source_id,
       } = result;
+      const kind = textOf(result_kind);
+      const sourceId = typeof knowledge_source_id === "string" ? knowledge_source_id : null;
+      let knowledgeItem: ReturnType<typeof knowledgeLinkFor> | null = null;
+      if (sourceId) {
+        const sources = await this.dataSource.query<Array<Record<string, unknown>>>(
+          `select id, title, serving_state::text as serving_state, active_revision_id
+             from public.knowledge_sources
+            where knowledge_space_id = $1 and id = $2`,
+          [spaceId, sourceId],
+        );
+        const source = sources.at(0);
+        if (source) knowledgeItem = knowledgeLinkFor(input.scope, source);
+      }
       const payload = {
         id,
-        kind: result_kind,
+        kind,
         state,
         canonicalUrl: canonical_url,
         finalUrl: final_url,
         title,
         description,
         mediaType: media_type,
-        byteSize: byte_size,
+        byteSize: nullableByteSize(byte_size),
         normalizedChecksum: normalized_checksum ?? null,
-        availableArtifacts: available_artifacts,
+        availableArtifacts: normalizedArtifacts(kind, available_artifacts),
         retryable,
         failure: failure_code ? { code: failure_code, summary: failed_phase ?? "" } : null,
+        knowledgeItem,
         markdownExcerpt: markdown_excerpt,
         links: links ?? [],
         images: images ?? [],

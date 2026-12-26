@@ -4,7 +4,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { DataSource } from "typeorm";
 import { strToU8, zipSync } from "fflate";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app.setup";
 import { AuthService } from "../src/auth/auth.service";
@@ -794,65 +794,95 @@ describe("PPID API with real PostgreSQL", () => {
   });
 
   it("uses the WIB reporting window and keeps legacy tickets without a first response", async () => {
-    const legacy = await submit().expect(201);
-    const included = await submit({ nik: "9999999999999999", email: "batas@example.com" }).expect(
-      201,
-    );
-    const excluded = await submit({ nik: "8888888888888888", email: "luar@example.com" }).expect(
-      201,
-    );
-    const agent = await login();
+    const HOUR_MS = 60 * 60 * 1000;
+    const DAY_MS = 24 * HOUR_MS;
+    const WIB_OFFSET_MS = 7 * HOUR_MS;
 
-    const now = new Date();
-    const shifted = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-    const todayUtc = Date.UTC(
-      shifted.getUTCFullYear(),
-      shifted.getUTCMonth(),
-      shifted.getUTCDate(),
+    const [clock] = await dataSource.query<Array<{ database_now: Date | string }>>(
+      "SELECT now() AS database_now",
     );
-    const windowStart = new Date(todayUtc - 6 * 24 * 60 * 60 * 1000 - 7 * 60 * 60 * 1000);
+    const rawClock = requiredValue(clock).database_now;
+    const databaseNow = rawClock instanceof Date ? rawClock : new Date(rawClock);
+    const databaseWibDate = new Date(databaseNow.getTime() + WIB_OFFSET_MS);
+    const reference = new Date(
+      Date.UTC(
+        databaseWibDate.getUTCFullYear(),
+        databaseWibDate.getUTCMonth(),
+        databaseWibDate.getUTCDate(),
+      ) - WIB_OFFSET_MS,
+    );
+    const windowStart = new Date(reference.getTime() - 6 * DAY_MS);
 
-    await dataSource.query(
-      "UPDATE ppid.permohonan_informasi SET created_at = now() - interval '10 hours', " +
-        "first_responded_at = NULL, processed_at = now() - interval '2 hours', " +
-        "updated_at = now(), status = 'approved' WHERE id = $1",
-      [bodyOf(legacy)["id"]],
-    );
-    await dataSource.query(
-      "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = $3, " +
-        "updated_at = now(), status = 'in_progress' WHERE id = $1",
-      [bodyOf(included)["id"], new Date(windowStart.getTime() - 2 * 60 * 60 * 1000), windowStart],
-    );
-    await dataSource.query(
-      "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = $3, " +
-        "updated_at = now(), status = 'in_progress' WHERE id = $1",
-      [
-        bodyOf(excluded)["id"],
-        new Date(windowStart.getTime() - 3 * 60 * 60 * 1000),
-        new Date(windowStart.getTime() - 1),
-      ],
-    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(reference);
+    try {
+      const legacy = await submit().expect(201);
+      const included = await submit({ nik: "9999999999999999", email: "batas@example.com" }).expect(
+        201,
+      );
+      const excluded = await submit({ nik: "8888888888888888", email: "luar@example.com" }).expect(
+        201,
+      );
+      const agent = await login();
 
-    const performance = await agent
-      .get("/api/admin/dashboard/performance")
-      .query({ days: "7" })
-      .expect(200);
-    expect(at(bodyOf(performance), "requests", "first_response", "count")).toBe(1);
-    expect(at(bodyOf(performance), "requests", "first_response", "average_seconds")).toBeCloseTo(
-      7_200,
-      3,
-    );
-    expect(at(bodyOf(performance), "requests", "resolution", "count")).toBe(1);
-    expect(at(bodyOf(performance), "requests", "resolution", "average_seconds")).toBeCloseTo(
-      28_800,
-      3,
-    );
+      await dataSource.query(
+        "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = NULL, " +
+          "processed_at = $3, updated_at = $4, status = 'approved' WHERE id = $1",
+        [
+          bodyOf(legacy)["id"],
+          new Date(reference.getTime() - 10 * HOUR_MS),
+          new Date(reference.getTime() - 2 * HOUR_MS),
+          reference,
+        ],
+      );
+      await dataSource.query(
+        "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = $3, " +
+          "updated_at = $4, status = 'in_progress' WHERE id = $1",
+        [
+          bodyOf(included)["id"],
+          new Date(windowStart.getTime() - 2 * HOUR_MS),
+          windowStart,
+          reference,
+        ],
+      );
+      await dataSource.query(
+        "UPDATE ppid.permohonan_informasi SET created_at = $2, first_responded_at = $3, " +
+          "updated_at = $4, status = 'in_progress' WHERE id = $1",
+        [
+          bodyOf(excluded)["id"],
+          new Date(windowStart.getTime() - 3 * HOUR_MS),
+          new Date(windowStart.getTime() - 1),
+          reference,
+        ],
+      );
 
-    const detail = await agent
-      .get(`/api/admin/permohonan/${String(bodyOf(legacy)["id"])}`)
-      .expect(200);
-    expect(bodyOf(detail)["first_responded_at"]).toBeNull();
-    expect(bodyOf(detail)["processed_at"]).toBeTruthy();
+      const performance = await agent
+        .get("/api/admin/dashboard/performance")
+        .query({ days: "7" })
+        .expect(200);
+      expect(dateOf(at(bodyOf(performance), "period", "start")).getTime()).toBe(
+        windowStart.getTime(),
+      );
+      expect(dateOf(at(bodyOf(performance), "period", "end")).getTime()).toBe(reference.getTime());
+      expect(at(bodyOf(performance), "requests", "first_response", "count")).toBe(1);
+      expect(at(bodyOf(performance), "requests", "first_response", "average_seconds")).toBeCloseTo(
+        7_200,
+        3,
+      );
+      expect(at(bodyOf(performance), "requests", "resolution", "count")).toBe(1);
+      expect(at(bodyOf(performance), "requests", "resolution", "average_seconds")).toBeCloseTo(
+        28_800,
+        3,
+      );
+
+      const detail = await agent
+        .get(`/api/admin/permohonan/${String(bodyOf(legacy)["id"])}`)
+        .expect(200);
+      expect(bodyOf(detail)["first_responded_at"]).toBeNull();
+      expect(bodyOf(detail)["processed_at"]).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("counts rejected requests and responded objections separately", async () => {

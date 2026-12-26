@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { FormPanel } from "@/components/gov-agent/form-panel";
@@ -6,6 +6,8 @@ import { GovAgentDialog } from "@/components/gov-agent/dialog";
 import { INITIAL_STATE } from "@/components/gov-agent/reducer";
 import type { FormDraftView } from "@/components/gov-agent/form-types";
 import type { FormRuntime } from "@/components/gov-agent/use-form-draft";
+
+const appResourceHtml = "<!doctype html><html><body>Formulir</body></html>";
 
 vi.mock("@modelcontextprotocol/ext-apps/app-bridge", () => ({
   AppBridge: class {
@@ -66,7 +68,7 @@ vi.mock("@modelcontextprotocol/client", () => ({
           {
             uri: "ui://ppid/permohonan-informasi.html",
             mimeType: "text/html;profile=mcp-app",
-            text: "<!doctype html><html><body>Formulir</body></html>",
+            text: appResourceHtml,
           },
         ],
       });
@@ -233,6 +235,15 @@ function renderPanel(input: {
   );
 }
 
+async function waitForFormAppLoaded() {
+  await waitFor(() => {
+    expect(screen.getByTitle("Aplikasi formulir layanan")).toHaveAttribute(
+      "srcdoc",
+      expect.stringContaining(appResourceHtml),
+    );
+  });
+}
+
 describe("interactive service form", () => {
   it("keeps the dialog chat-only when the selected service has no MCP App", () => {
     const formRuntime = runtime({
@@ -302,8 +313,9 @@ describe("interactive service form", () => {
     expect(screen.getByLabelText("Ketik pertanyaan Anda")).toHaveValue("Pesan yang belum dikirim");
   });
 
-  it("opens the sandboxed app automatically alongside document inputs", () => {
+  it("opens the sandboxed app automatically alongside document inputs", async () => {
     renderPanel({});
+    await waitForFormAppLoaded();
     expect(screen.getByTitle("Aplikasi formulir layanan")).toHaveAttribute(
       "sandbox",
       "allow-scripts",
@@ -313,8 +325,9 @@ describe("interactive service form", () => {
     expect(screen.queryByRole("button", { name: /Buka tampilan khusus/ })).not.toBeInTheDocument();
   });
 
-  it("shows document validation at the input without a separate summary", () => {
+  it("shows document validation at the input without a separate summary", async () => {
     renderPanel({ form: { fieldErrors: { ktp: ["Unggah KTP."] } } });
+    await waitForFormAppLoaded();
     expect(screen.getAllByText("Unggah KTP.")).toHaveLength(1);
     expect(screen.queryByText("Periksa kolom berikut:")).not.toBeInTheDocument();
   });

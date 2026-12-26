@@ -185,8 +185,21 @@ def test_rejects_checksum_mismatch_and_pdf_page_limit(tmp_path: Path) -> None:
         inspect_document(pdf_bytes, pdf_meta, 20_971_520, 1, 500, 25_000_000)
 
 
-def test_document_service_accepts_original_files_up_to_100_mib() -> None:
-    assert DocumentService._MAX_BYTES == 100 * 1024 * 1024
+def test_inspect_document_enforces_byte_limit_boundary() -> None:
+    body = b"plain text"
+    limit = len(body)
+    inspect_document(body, metadata(), limit, 500, 500, 25_000_000)
+
+    oversized = body + b"!"
+    oversized_metadata = DocumentMetadata(
+        documentKey=KEY,
+        filename="policy.txt",
+        mediaType="text/plain",
+        contentChecksum=hashlib.sha256(oversized).hexdigest(),
+        pipelineHash="b" * 64,
+    )
+    with pytest.raises(DocumentError, match="DOCUMENT_LIMIT_EXCEEDED"):
+        inspect_document(oversized, oversized_metadata, limit, 500, 500, 25_000_000)
 
 
 def test_office_zip_magic_is_validated_by_package_inspection(

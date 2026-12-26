@@ -138,7 +138,7 @@ describe("conversation view service offer timeline", () => {
     const loaded = await service.loadView(conversationId, "a".repeat(64));
     expect(loaded).not.toBeNull();
     const view = requiredValue(loaded);
-    expect(conversationViewSchema.parse(view)).toBeTruthy();
+    expect(conversationViewSchema.parse(view)).toEqual(view);
     expect(view.messages.map((message) => message.id)).toEqual([
       offerA,
       userId,
@@ -237,7 +237,15 @@ describe("conversation view service offer timeline", () => {
       createdAt: "2026-12-16T11:45:00.000Z",
     });
     expect(view.messages).toHaveLength(1);
-    expect("kind" in (view.messages[0] ?? {})).toBe(true);
+    expect(requiredValue(view.messages[0])).toMatchObject({
+      kind: "service_offer",
+      id: offerA,
+      role: "assistant",
+      serviceId,
+      serviceName: "Layanan Pending",
+      state: "pending",
+      decidedAt: null,
+    });
   });
 
   it("rejects conversation views that leak non-contract fields", () => {

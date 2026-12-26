@@ -10,6 +10,7 @@ import process from "node:process";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const root = path.resolve(import.meta.dirname, "..");
+const closedChildren = new WeakSet<ChildProcess>();
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -53,6 +54,19 @@ function repoBinary(name: string): string {
   return process.platform === "win32" ? `${name}.cmd` : name;
 }
 
+const usedIdentifiers = new Set<string>();
+function uniqueSixteenDigitIdentifier(): string {
+  let identifier: string;
+  do {
+    const digits = (BigInt(`0x${randomBytes(8).toString("hex")}`) % 100_000_000n)
+      .toString()
+      .padStart(8, "0");
+    identifier = `35150000${digits}`;
+  } while (usedIdentifiers.has(identifier));
+  usedIdentifiers.add(identifier);
+  return identifier;
+}
+
 interface RunOptions {
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -73,20 +87,130 @@ function run(command: string, args: string[], options: RunOptions = {}): void {
   }
 }
 
-async function waitFor(url: string, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+async function waitFor(
+  url: string,
+  timeoutMs: number,
+  expectedStatus: string,
+  child?: ChildProcess,
+): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
   let lastError = "";
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-      lastError = `HTTP ${String(response.status)}`;
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
+  let activeController: AbortController | null = null;
+  const childErrors: Error[] = [];
+  const childIssue = (): string | null => {
+    const [childError] = childErrors;
+    if (childError) return `process error: ${childError.message}`;
+    if (!child) return null;
+    if (child.exitCode !== null) return `process exited with code ${String(child.exitCode)}`;
+    if (child.signalCode !== null) return `process terminated by signal ${child.signalCode}`;
+    return null;
+  };
+  const onExit = () => {
+    activeController?.abort();
+  };
+  const onError = (error: Error) => {
+    childErrors.push(error);
+    activeController?.abort();
+  };
+  child?.once("exit", onExit);
+  child?.once("error", onError);
+  try {
+    while (performance.now() < deadline) {
+      const issue = childIssue();
+      if (issue) {
+        throw new Error(
+          `${url} did not become ready: ${issue}${lastError ? ` (last error: ${lastError})` : ""}`,
+        );
+      }
+      const remaining = deadline - performance.now();
+      const controller = new AbortController();
+      activeController = controller;
+      const timer = setTimeout(() => {
+        controller.abort();
+      }, remaining);
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (response.ok) {
+          const payload: unknown = await response.json().catch(() => null);
+          if (
+            typeof payload === "object" &&
+            payload !== null &&
+            "status" in payload &&
+            payload.status === expectedStatus
+          ) {
+            return;
+          }
+          lastError = `HTTP ${String(response.status)} with unexpected readiness marker`;
+        } else {
+          lastError = `HTTP ${String(response.status)}`;
+        }
+      } catch (error) {
+        if (!childIssue()) {
+          lastError = error instanceof Error ? error.message : String(error);
+        }
+      } finally {
+        clearTimeout(timer);
+        activeController = null;
+      }
+      const left = deadline - performance.now();
+      if (left <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(300, left)));
     }
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  } finally {
+    child?.off("exit", onExit);
+    child?.off("error", onError);
+  }
+  const issue = childIssue();
+  if (issue) {
+    throw new Error(
+      `${url} did not become ready: ${issue}${lastError ? ` (last error: ${lastError})` : ""}`,
+    );
   }
   throw new Error(`${url} did not become ready: ${lastError}`);
+}
+
+async function stopChildren(children: readonly ChildProcess[], timeoutMs = 5_000): Promise<void> {
+  await Promise.all(
+    children.map(
+      (child) =>
+        new Promise<void>((resolve) => {
+          const alreadyExited = child.exitCode !== null || child.signalCode !== null;
+          if (alreadyExited && (closedChildren.has(child) || child.pid === undefined)) {
+            resolve();
+            return;
+          }
+          let settled = false;
+          const timer = setTimeout(() => {
+            console.error(
+              `cleanup: child process ${String(child.pid)} did not exit within ${String(timeoutMs)}ms`,
+            );
+            finish();
+          }, timeoutMs);
+          function finish() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            child.off("close", finish);
+            child.off("exit", finish);
+            child.off("error", finish);
+            resolve();
+          }
+          child.once("close", finish);
+          child.once("exit", finish);
+          child.once("error", finish);
+          if (!alreadyExited) {
+            try {
+              child.kill();
+            } catch (error) {
+              console.error(
+                `cleanup: failed to terminate child process ${String(child.pid)}: ${error instanceof Error ? error.message : String(error)}`,
+              );
+              finish();
+            }
+          }
+        }),
+    ),
+  );
 }
 
 interface StartedProcess {
@@ -98,9 +222,55 @@ function start(command: string, args: string[], options: RunOptions): StartedPro
   const child = spawn(command, args, {
     cwd: options.cwd ?? root,
     env: { ...process.env, ...(options.env ?? {}) },
-    stdio: "inherit",
+    stdio: ["inherit", "inherit", "pipe"],
   });
-  return { child, stderrText: "" };
+  const started: StartedProcess = { child, stderrText: "" };
+  child.once("close", () => {
+    closedChildren.add(child);
+  });
+  child.stderr.on("data", (chunk: Buffer | string) => {
+    const text = chunk.toString();
+    started.stderrText += text;
+    process.stderr.write(text);
+  });
+  return started;
+}
+
+interface StartReadyOptions {
+  label: string;
+  marker: string;
+  timeoutMs: number;
+  url: (port: number) => string;
+  start: (port: number) => StartedProcess;
+}
+
+async function startReady(
+  options: StartReadyOptions,
+): Promise<{ service: StartedProcess; port: number }> {
+  const maxAttempts = 4;
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await freePort();
+    const service = options.start(port);
+    children.push(service.child);
+    try {
+      await waitFor(options.url(port), options.timeoutMs, options.marker, service.child);
+      return { service, port };
+    } catch (error) {
+      await stopChildren([service.child]);
+      const message = error instanceof Error ? error.message : String(error);
+      const portInUse = /EADDRINUSE|address already in use/i.test(
+        `${message}\n${service.stderrText}`,
+      );
+      if (!portInUse || attempt >= maxAttempts) {
+        throw new Error(
+          `${message}${service.stderrText ? `\n${options.label} stderr:\n${service.stderrText}` : ""}`,
+        );
+      }
+      console.warn(
+        `${options.label}: port ${String(port)} sedang dipakai, mencoba ulang (${String(attempt)}/${String(maxAttempts)})`,
+      );
+    }
+  }
 }
 
 async function connect(base: string, token: string) {
@@ -143,10 +313,6 @@ try {
   const dpmptspDir = path.join(temp, "dpmptsp");
   mkdirSync(dukcapilDir, { recursive: true });
   mkdirSync(dpmptspDir, { recursive: true });
-  const dukcapilApiPort = await freePort();
-  const dukcapilMcpPort = await freePort();
-  const dpmptspApiPort = await freePort();
-  const dpmptspMcpPort = await freePort();
   const dukcapilIntegrationToken = randomBytes(24).toString("hex");
   const dpmptspIntegrationToken = randomBytes(24).toString("hex");
   const dukcapilMcpToken = randomBytes(24).toString("hex");
@@ -165,77 +331,85 @@ try {
     "@gemastik/dpmptsp-mcp-server",
   ]);
 
-  const dukcapilApi = start("node", ["dist/main.js"], {
-    cwd: path.join(root, "systems", "dukcapil", "api"),
-    env: {
-      NODE_ENV: "test",
-      API_PORT: String(dukcapilApiPort),
-      DUKCAPIL_DATABASE_URL: `sqlite:///${path.join(dukcapilDir, "dukcapil.db")}`,
-      DUKCAPIL_DOCUMENT_STORAGE_DIR: path.join(dukcapilDir, "documents"),
-      DUKCAPIL_INTEGRATION_TOKEN: dukcapilIntegrationToken,
-      DUKCAPIL_ADMIN_USERNAME: "admin-cross",
-      DUKCAPIL_ADMIN_PASSWORD: "admin-cross-password",
-      DUKCAPIL_SESSION_SECRET: randomBytes(24).toString("hex"),
-      DUKCAPIL_ADMIN_ORIGINS: `http://localhost:${String(dukcapilApiPort)}`,
-    },
+  const { port: dukcapilApiPort } = await startReady({
+    label: "Dukcapil API",
+    marker: "ok",
+    timeoutMs: 20_000,
+    url: (port) => `http://127.0.0.1:${String(port)}/api/health`,
+    start: (port) =>
+      start("node", ["dist/main.js"], {
+        cwd: path.join(root, "systems", "dukcapil", "api"),
+        env: {
+          NODE_ENV: "test",
+          API_PORT: String(port),
+          DUKCAPIL_DATABASE_URL: `sqlite:///${path.join(dukcapilDir, "dukcapil.db")}`,
+          DUKCAPIL_DOCUMENT_STORAGE_DIR: path.join(dukcapilDir, "documents"),
+          DUKCAPIL_INTEGRATION_TOKEN: dukcapilIntegrationToken,
+          DUKCAPIL_ADMIN_USERNAME: "admin-cross",
+          DUKCAPIL_ADMIN_PASSWORD: "admin-cross-password",
+          DUKCAPIL_SESSION_SECRET: randomBytes(24).toString("hex"),
+          DUKCAPIL_ADMIN_ORIGINS: `http://localhost:${String(port)}`,
+        },
+      }),
   });
-  children.push(dukcapilApi.child);
-  const dpmptspApi = start("node", ["dist/main.js"], {
-    cwd: path.join(root, "systems", "dpmptsp", "api"),
-    env: {
-      NODE_ENV: "test",
-      PORT: String(dpmptspApiPort),
-      DATABASE_URL: `sqlite:///${path.join(dpmptspDir, "dpmptsp.db")}`,
-      DPMPTSP_DOCUMENT_STORAGE_DIR: path.join(dpmptspDir, "documents"),
-      DPMPTSP_INTEGRATION_TOKEN: dpmptspIntegrationToken,
-      DPMPTSP_ADMIN_USERNAME: "admin-cross",
-      DPMPTSP_ADMIN_PASSWORD: "admin-cross-password",
-      DPMPTSP_SESSION_SECRET: randomBytes(24).toString("hex"),
-      DPMPTSP_ADMIN_ORIGINS: `http://localhost:${String(dpmptspApiPort)}`,
-    },
+  const { port: dpmptspApiPort } = await startReady({
+    label: "DPMPTSP API",
+    marker: "ok",
+    timeoutMs: 20_000,
+    url: (port) => `http://127.0.0.1:${String(port)}/api/health`,
+    start: (port) =>
+      start("node", ["dist/main.js"], {
+        cwd: path.join(root, "systems", "dpmptsp", "api"),
+        env: {
+          NODE_ENV: "test",
+          PORT: String(port),
+          DATABASE_URL: `sqlite:///${path.join(dpmptspDir, "dpmptsp.db")}`,
+          DPMPTSP_DOCUMENT_STORAGE_DIR: path.join(dpmptspDir, "documents"),
+          DPMPTSP_INTEGRATION_TOKEN: dpmptspIntegrationToken,
+          DPMPTSP_ADMIN_USERNAME: "admin-cross",
+          DPMPTSP_ADMIN_PASSWORD: "admin-cross-password",
+          DPMPTSP_SESSION_SECRET: randomBytes(24).toString("hex"),
+          DPMPTSP_ADMIN_ORIGINS: `http://localhost:${String(port)}`,
+        },
+      }),
   });
-  children.push(dpmptspApi.child);
-  await waitFor(`http://127.0.0.1:${String(dukcapilApiPort)}/api/health`, 20_000).catch(
-    (error: unknown) => {
-      throw new Error(
-        `${error instanceof Error ? error.message : String(error)}\nDukcapil API stderr:\n${dukcapilApi.stderrText}`,
-      );
-    },
-  );
-  await waitFor(`http://127.0.0.1:${String(dpmptspApiPort)}/api/health`, 20_000).catch(
-    (error: unknown) => {
-      throw new Error(
-        `${error instanceof Error ? error.message : String(error)}\nDPMPTSP API stderr:\n${dpmptspApi.stderrText}`,
-      );
-    },
-  );
 
-  const dukcapilMcp = start("node", ["dist/main.js"], {
-    cwd: path.join(root, "systems", "dukcapil", "mcp-server"),
-    env: {
-      DUKCAPIL_MCP_PORT: String(dukcapilMcpPort),
-      DUKCAPIL_MCP_ACCESS_TOKEN: dukcapilMcpToken,
-      DUKCAPIL_MCP_ALLOWED_ORIGINS: "",
-      DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE: "1000",
-      DUKCAPIL_API_INTERNAL_URL: `http://127.0.0.1:${String(dukcapilApiPort)}`,
-      DUKCAPIL_INTEGRATION_TOKEN: dukcapilIntegrationToken,
-    },
+  const { port: dukcapilMcpPort } = await startReady({
+    label: "Dukcapil MCP",
+    marker: "ready",
+    timeoutMs: 20_000,
+    url: (port) => `http://127.0.0.1:${String(port)}/readyz`,
+    start: (port) =>
+      start("node", ["dist/main.js"], {
+        cwd: path.join(root, "systems", "dukcapil", "mcp-server"),
+        env: {
+          DUKCAPIL_MCP_PORT: String(port),
+          DUKCAPIL_MCP_ACCESS_TOKEN: dukcapilMcpToken,
+          DUKCAPIL_MCP_ALLOWED_ORIGINS: "",
+          DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE: "1000",
+          DUKCAPIL_API_INTERNAL_URL: `http://127.0.0.1:${String(dukcapilApiPort)}`,
+          DUKCAPIL_INTEGRATION_TOKEN: dukcapilIntegrationToken,
+        },
+      }),
   });
-  children.push(dukcapilMcp.child);
-  const dpmptspMcp = start("node", ["dist/main.js"], {
-    cwd: path.join(root, "systems", "dpmptsp", "mcp-server"),
-    env: {
-      DPMPTSP_MCP_PORT: String(dpmptspMcpPort),
-      DPMPTSP_MCP_ACCESS_TOKEN: dpmptspMcpToken,
-      DPMPTSP_MCP_ALLOWED_ORIGINS: "",
-      DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE: "1000",
-      DPMPTSP_API_INTERNAL_URL: `http://127.0.0.1:${String(dpmptspApiPort)}`,
-      DPMPTSP_INTEGRATION_TOKEN: dpmptspIntegrationToken,
-    },
+  const { port: dpmptspMcpPort } = await startReady({
+    label: "DPMPTSP MCP",
+    marker: "ready",
+    timeoutMs: 20_000,
+    url: (port) => `http://127.0.0.1:${String(port)}/readyz`,
+    start: (port) =>
+      start("node", ["dist/main.js"], {
+        cwd: path.join(root, "systems", "dpmptsp", "mcp-server"),
+        env: {
+          DPMPTSP_MCP_PORT: String(port),
+          DPMPTSP_MCP_ACCESS_TOKEN: dpmptspMcpToken,
+          DPMPTSP_MCP_ALLOWED_ORIGINS: "",
+          DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE: "1000",
+          DPMPTSP_API_INTERNAL_URL: `http://127.0.0.1:${String(dpmptspApiPort)}`,
+          DPMPTSP_INTEGRATION_TOKEN: dpmptspIntegrationToken,
+        },
+      }),
   });
-  children.push(dpmptspMcp.child);
-  await waitFor(`http://127.0.0.1:${String(dukcapilMcpPort)}/readyz`, 20_000);
-  await waitFor(`http://127.0.0.1:${String(dpmptspMcpPort)}/readyz`, 20_000);
 
   const dukcapil = await connect(`http://127.0.0.1:${String(dukcapilMcpPort)}`, dukcapilMcpToken);
   const dpmptsp = await connect(`http://127.0.0.1:${String(dpmptspMcpPort)}`, dpmptspMcpToken);
@@ -248,12 +422,12 @@ try {
       data: bytes.toString("base64"),
       sha256: createHash("sha256").update(bytes).digest("hex"),
     });
-    const nik = `35150000${String(Date.now()).slice(-8)}`;
+    const nik = uniqueSixteenDigitIdentifier();
     const dukKey = randomUUID();
     const dukArguments = {
       payload: {
         nik,
-        family_card_number: `35150000${String(Date.now()).slice(-8)}`,
+        family_card_number: uniqueSixteenDigitIdentifier(),
         full_name: "Ayu Lestari",
         address: "Jalan Veteran 8, Bojonegoro",
         reason: "new",
@@ -284,7 +458,7 @@ try {
       { ticket: dukFirst["ticket_number"], total: dukStatus["total_items"] },
     );
 
-    const dpmNik = `35150000${String(Date.now() + 1).slice(-8)}`;
+    const dpmNik = uniqueSixteenDigitIdentifier();
     const dpmKey = randomUUID();
     const dpmArguments = {
       payload: {
@@ -365,8 +539,7 @@ try {
     `SUMMARY ${String(summary.summary.passed)} passed, ${String(summary.summary.failed)} failed`,
   );
 } finally {
-  for (const child of children) child.kill();
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  await stopChildren(children);
   try {
     rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   } catch (error) {

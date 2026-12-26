@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -15,12 +15,13 @@ import { z } from "zod";
 const root = resolve(import.meta.dirname, "..");
 const composeFile = resolve(root, "systems/platform/compose.yml");
 const runId = randomUUID().replace(/-/g, "").slice(0, 12);
-const projectName = "quality-browser";
-const networkName = `${projectName}-${runId}-net`;
-const postgresVolume = `${projectName}-${runId}-pg`;
-const seaweedfsVolume = `${projectName}-${runId}-fs`;
-const apiImage = `${projectName}-platform-api:${runId}`;
-const webImage = `${projectName}-platform-web:${runId}`;
+const projectPrefix = "quality-browser";
+const projectName = `${projectPrefix}-${runId}`;
+const networkName = `${projectName}-net`;
+const postgresVolume = `${projectName}-pg`;
+const seaweedfsVolume = `${projectName}-fs`;
+const apiImage = `${projectPrefix}-platform-api:${runId}`;
+const webImage = `${projectPrefix}-platform-web:${runId}`;
 const tempDir = mkdtempSync(join(tmpdir(), "quality-browser-"));
 const envFile = join(tempDir, "compose.env");
 const overrideFile = join(tempDir, "compose.override.yml");
@@ -110,6 +111,12 @@ const postgresDatabase = `qb_${randomBytes(4).toString("hex")}`;
 const storageAccessKey = `qb${randomBytes(8).toString("hex")}`;
 const storageSecretKey = randomBytes(24).toString("hex");
 const internalToken = randomToken();
+const mcpCredentialKeyBase64 = randomKeyBase64();
+const govAgentCookieHashKey = randomKeyBase64();
+const govAgentAttachmentKey = randomKeyBase64();
+const lightragServiceToken = randomToken();
+const lightragSigningSecret = randomKeyBase64();
+const lightragWorkspaceSecret = randomKeyBase64();
 const adminEmail = `admin-${runId}@example.test`;
 const adminPassword = randomBytes(18).toString("base64url");
 const institutionSlug = `qa-${runId}`;
@@ -129,124 +136,172 @@ interface ReservedPorts {
   webPort: number;
 }
 
-async function reservePorts(): Promise<ReservedPorts> {
-  const used = new Set<number>();
-  async function freePort(): Promise<number> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const candidate = 20000 + Math.floor(Math.random() * 20000);
-      if (used.has(candidate)) continue;
-      used.add(candidate);
-      const server = createServer();
-      const available = await new Promise<boolean>((resolvePort) => {
-        server.once("error", () => {
-          resolvePort(false);
-        });
-        server.listen({ host: "127.0.0.1", port: candidate }, () => {
-          server.close(() => {
-            resolvePort(true);
-          });
-        });
-      });
-      if (available) return candidate;
-    }
-    throw new Error("Unable to reserve unique high loopback ports");
-  }
-  const dbPort = await freePort();
-  const s3Port = await freePort();
-  const apiPort = await freePort();
-  const webPort = await freePort();
-  return { dbPort, s3Port, apiPort, webPort };
+function bindLoopbackEphemeralPort(): Promise<{ server: Server; port: number }> {
+  return new Promise((resolvePort, rejectPort) => {
+    const server = createServer();
+    const onError = (error: Error) => {
+      rejectPort(error);
+    };
+    server.once("error", onError);
+    server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
+      server.off("error", onError);
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        server.close();
+        rejectPort(new Error("Unable to determine reserved loopback port"));
+        return;
+      }
+      resolvePort({ server, port: address.port });
+    });
+  });
 }
 
-const { dbPort, s3Port, apiPort, webPort } = await reservePorts();
+async function reservePorts(): Promise<ReservedPorts> {
+  const results = await Promise.allSettled([
+    bindLoopbackEphemeralPort(),
+    bindLoopbackEphemeralPort(),
+    bindLoopbackEphemeralPort(),
+    bindLoopbackEphemeralPort(),
+  ]);
+  const servers = results.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
+  );
+  try {
+    for (const result of results) {
+      if (result.status === "rejected") throw result.reason;
+    }
+    const [db, s3, api, web] = servers;
+    if (!db || !s3 || !api || !web) {
+      throw new Error("Unable to reserve all loopback ports");
+    }
+    const uniquePorts = new Set(servers.map((entry) => entry.port));
+    assert.equal(uniquePorts.size, servers.length, "Loopback port reservation returned duplicates");
+    return { dbPort: db.port, s3Port: s3.port, apiPort: api.port, webPort: web.port };
+  } finally {
+    await Promise.all(
+      servers.map(
+        ({ server }) =>
+          new Promise<void>((resolveClose, rejectClose) => {
+            server.close((error) => {
+              if (error) rejectClose(error);
+              else resolveClose();
+            });
+          }),
+      ),
+    );
+  }
+}
 
-const composeEnv = {
-  NODE_ENV: "production",
-  POSTGRES_USER: postgresUser,
-  POSTGRES_PASSWORD: postgresPassword,
-  POSTGRES_DB: postgresDatabase,
-  PLATFORM_DB_PORT: String(dbPort),
-  PLATFORM_SEAWEEDFS_PORT: String(s3Port),
-  STORAGE_ACCESS_KEY: storageAccessKey,
-  STORAGE_SECRET_KEY: storageSecretKey,
-  STORAGE_PUBLIC_ENDPOINT: `http://127.0.0.1:${String(s3Port)}`,
-  STORAGE_REGION: "us-east-1",
-  STORAGE_URL_TTL_SECONDS: "300",
-  PLATFORM_API_PORT: String(apiPort),
-  PLATFORM_WEB_PORT: String(webPort),
-  APP_URL: `http://127.0.0.1:${String(webPort)}`,
-  TRUSTED_ORIGIN: "",
-  INTERNAL_API_TOKEN: internalToken,
-  MCP_CREDENTIAL_KEY_BASE64: randomKeyBase64(),
-  GOV_AGENT_COOKIE_HASH_KEY: randomKeyBase64(),
-  GOV_AGENT_ATTACHMENT_KEY: randomKeyBase64(),
-  BOOTSTRAP_ADMIN_EMAIL: adminEmail,
-  BOOTSTRAP_ADMIN_PASSWORD: adminPassword,
-  BOOTSTRAP_ADMIN_NAME: `QA-Admin-${runId}`,
-  BOOTSTRAP_INSTITUTION_NAME: institutionName,
-  BOOTSTRAP_INSTITUTION_SLUG: institutionSlug,
-  BOOTSTRAP_AGENT_NAME: `QA-Agent-${runId}`,
-  OLLAMA_BASE_URL: "http://127.0.0.1:9",
-  OLLAMA_MODEL: "qa-offline",
-  OLLAMA_EMBEDDING_MODEL: "qa-offline",
-  LIGHTRAG_ADAPTER_URL: "http://127.0.0.1:9",
-  LIGHTRAG_SERVICE_TOKEN: randomToken(),
-  LIGHTRAG_SIGNING_SECRET: randomKeyBase64(),
-  LIGHTRAG_WORKSPACE_SECRET: randomKeyBase64(),
-  FIRECRAWL_BASE_URL: "http://127.0.0.1:9",
-  SCREENSHOT_FALLBACK_BASE_URL: "http://127.0.0.1:9",
-  PLATFORM_MCP_AGGREGATE_DEV: "false",
-  GOV_AGENT_MCP_APPS_ENABLED: "false",
-  GOV_AGENT_FORM_AI_ENABLED: "false",
-  GOV_AGENT_FORM_ENABLED: "true",
-  GOV_AGENT_MAX_TOOL_STEPS: "8",
-  PLATFORM_POSTGRES_VOLUME: postgresVolume,
-  PLATFORM_SEAWEEDFS_VOLUME: seaweedfsVolume,
-  QB_API_IMAGE: apiImage,
-  QB_WEB_IMAGE: webImage,
-  QB_NETWORK_NAME: networkName,
-  QB_POSTGRES_VOLUME: postgresVolume,
-  QB_SEAWEEDFS_VOLUME: seaweedfsVolume,
-};
-const fullEnv = { ...process.env, ...composeEnv };
+function isPortBindCollision(output: string): boolean {
+  return [
+    /\bBind for 127\.0\.0\.1:\d+(?:\/tcp)? failed: port is already allocated\b/i,
+    /\blisten tcp[46]? 127\.0\.0\.1:\d+: bind: address already in use\b/i,
+    /\bfailed to bind host port(?: for)? 127\.0\.0\.1:\d+(?:\/tcp)?\b/i,
+    /\b127\.0\.0\.1:\d+(?:\/tcp)?\b[^\n]*\bEADDRINUSE\b/i,
+    /\bEADDRINUSE\b[^\n]*\b127\.0\.0\.1:\d+(?:\/tcp)?\b/i,
+    /\b127\.0\.0\.1:\d+(?:\/tcp)?\b[^\n]*port is already allocated/i,
+  ].some((pattern) => pattern.test(output));
+}
 
-writeFileSync(
-  envFile,
-  `${Object.entries(composeEnv)
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n")}\n`,
-  "utf8",
-);
-writeFileSync(
-  overrideFile,
-  [
-    "services:",
-    "  platform-db:",
-    "    ports: !override",
-    '      - "127.0.0.1:${PLATFORM_DB_PORT}:5432"',
-    "  platform-seaweedfs-s3:",
-    "    ports: !override",
-    '      - "127.0.0.1:${PLATFORM_SEAWEEDFS_PORT}:8333"',
-    "  platform-api:",
-    "    image: ${QB_API_IMAGE}",
-    "    ports: !override",
-    '      - "127.0.0.1:${PLATFORM_API_PORT}:4000"',
-    "  platform-web:",
-    "    image: ${QB_WEB_IMAGE}",
-    "    ports: !override",
-    '      - "127.0.0.1:${PLATFORM_WEB_PORT}:3000"',
-    "networks:",
-    "  default:",
-    "    name: ${QB_NETWORK_NAME}",
-    "volumes:",
-    "  platform_postgres_data:",
-    "    name: ${QB_POSTGRES_VOLUME}",
-    "  platform_seaweedfs_data:",
-    "    name: ${QB_SEAWEEDFS_VOLUME}",
-    "",
-  ].join("\n"),
-  "utf8",
-);
+let ports: ReservedPorts = { dbPort: 0, s3Port: 0, apiPort: 0, webPort: 0 };
+let composeEnv: Record<string, string> = {};
+let fullEnv: NodeJS.ProcessEnv = { ...process.env };
+let webBase = "";
+let apiBase = "";
+
+function applyComposeInputs(nextPorts: ReservedPorts): void {
+  ports = nextPorts;
+  const { dbPort, s3Port, apiPort, webPort } = nextPorts;
+  webBase = `http://127.0.0.1:${String(webPort)}`;
+  apiBase = `http://127.0.0.1:${String(apiPort)}`;
+  composeEnv = {
+    NODE_ENV: "production",
+    POSTGRES_USER: postgresUser,
+    POSTGRES_PASSWORD: postgresPassword,
+    POSTGRES_DB: postgresDatabase,
+    PLATFORM_DB_PORT: String(dbPort),
+    PLATFORM_SEAWEEDFS_PORT: String(s3Port),
+    STORAGE_ACCESS_KEY: storageAccessKey,
+    STORAGE_SECRET_KEY: storageSecretKey,
+    STORAGE_PUBLIC_ENDPOINT: `http://127.0.0.1:${String(s3Port)}`,
+    STORAGE_REGION: "us-east-1",
+    STORAGE_URL_TTL_SECONDS: "300",
+    PLATFORM_API_PORT: String(apiPort),
+    PLATFORM_WEB_PORT: String(webPort),
+    APP_URL: `http://127.0.0.1:${String(webPort)}`,
+    TRUSTED_ORIGIN: "",
+    INTERNAL_API_TOKEN: internalToken,
+    MCP_CREDENTIAL_KEY_BASE64: mcpCredentialKeyBase64,
+    GOV_AGENT_COOKIE_HASH_KEY: govAgentCookieHashKey,
+    GOV_AGENT_ATTACHMENT_KEY: govAgentAttachmentKey,
+    BOOTSTRAP_ADMIN_EMAIL: adminEmail,
+    BOOTSTRAP_ADMIN_PASSWORD: adminPassword,
+    BOOTSTRAP_ADMIN_NAME: `QA-Admin-${runId}`,
+    BOOTSTRAP_INSTITUTION_NAME: institutionName,
+    BOOTSTRAP_INSTITUTION_SLUG: institutionSlug,
+    BOOTSTRAP_AGENT_NAME: `QA-Agent-${runId}`,
+    OLLAMA_BASE_URL: "http://127.0.0.1:9",
+    OLLAMA_MODEL: "qa-offline",
+    OLLAMA_EMBEDDING_MODEL: "qa-offline",
+    LIGHTRAG_ADAPTER_URL: "http://127.0.0.1:9",
+    LIGHTRAG_SERVICE_TOKEN: lightragServiceToken,
+    LIGHTRAG_SIGNING_SECRET: lightragSigningSecret,
+    LIGHTRAG_WORKSPACE_SECRET: lightragWorkspaceSecret,
+    FIRECRAWL_BASE_URL: "http://127.0.0.1:9",
+    SCREENSHOT_FALLBACK_BASE_URL: "http://127.0.0.1:9",
+    PLATFORM_MCP_AGGREGATE_DEV: "false",
+    GOV_AGENT_MCP_APPS_ENABLED: "false",
+    GOV_AGENT_FORM_AI_ENABLED: "false",
+    GOV_AGENT_FORM_ENABLED: "true",
+    GOV_AGENT_MAX_TOOL_STEPS: "8",
+    PLATFORM_POSTGRES_VOLUME: postgresVolume,
+    PLATFORM_SEAWEEDFS_VOLUME: seaweedfsVolume,
+    QB_API_IMAGE: apiImage,
+    QB_WEB_IMAGE: webImage,
+    QB_NETWORK_NAME: networkName,
+    QB_POSTGRES_VOLUME: postgresVolume,
+    QB_SEAWEEDFS_VOLUME: seaweedfsVolume,
+  };
+  fullEnv = { ...process.env, ...composeEnv };
+
+  writeFileSync(
+    envFile,
+    `${Object.entries(composeEnv)
+      .map(([key, value]) => `${key}=${value}`)
+      .join("\n")}\n`,
+    "utf8",
+  );
+  writeFileSync(
+    overrideFile,
+    [
+      "services:",
+      "  platform-db:",
+      "    ports: !override",
+      '      - "127.0.0.1:${PLATFORM_DB_PORT}:5432"',
+      "  platform-seaweedfs-s3:",
+      "    ports: !override",
+      '      - "127.0.0.1:${PLATFORM_SEAWEEDFS_PORT}:8333"',
+      "  platform-api:",
+      "    image: ${QB_API_IMAGE}",
+      "    ports: !override",
+      '      - "127.0.0.1:${PLATFORM_API_PORT}:4000"',
+      "  platform-web:",
+      "    image: ${QB_WEB_IMAGE}",
+      "    ports: !override",
+      '      - "127.0.0.1:${PLATFORM_WEB_PORT}:3000"',
+      "networks:",
+      "  default:",
+      "    name: ${QB_NETWORK_NAME}",
+      "volumes:",
+      "  platform_postgres_data:",
+      "    name: ${QB_POSTGRES_VOLUME}",
+      "  platform_seaweedfs_data:",
+      "    name: ${QB_SEAWEEDFS_VOLUME}",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+}
 
 const composeArgs = [
   "compose",
@@ -360,15 +415,106 @@ async function sessionCookie(context: BrowserContext): Promise<string> {
   return cookie.value;
 }
 
-const webBase = `http://127.0.0.1:${String(webPort)}`;
-const apiBase = `http://127.0.0.1:${String(apiPort)}`;
 let browser: Browser | undefined;
 let db: pg.Client | undefined;
 let s3: S3Client | undefined;
 let composeTouched = false;
 const createdImageTags = [apiImage, webImage];
+let syncCleanupDone = false;
+let signalCleanupStarted = false;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error);
+}
+
+function reportCleanupFailure(label: string, error: unknown): void {
+  process.stderr.write(`Cleanup failed (${label}): ${errorText(error)}\n`);
+  if (process.exitCode === undefined || process.exitCode === 0) {
+    process.exitCode = 1;
+  }
+}
+
+function runCleanupDocker(
+  args: string[],
+  label: string,
+  options: { ignoreMissingImage?: boolean } = {},
+): void {
+  try {
+    const result = runDocker(args, { allowFailure: true, env: fullEnv });
+    if (result.status === 0) return;
+    const output = `${result.stdout}\n${result.stderr}`.trim();
+    if (options.ignoreMissingImage && /no such image/i.test(output)) return;
+    reportCleanupFailure(
+      label,
+      new Error(`docker exited with status ${String(result.status)}: ${output.slice(-2000)}`),
+    );
+  } catch (error) {
+    reportCleanupFailure(label, error);
+  }
+}
+
+function runSyncCleanup(): void {
+  if (syncCleanupDone) return;
+  syncCleanupDone = true;
+  if (composeTouched) {
+    runCleanupDocker(
+      [...composeArgs, "down", "-v", "--remove-orphans", "--timeout", "15"],
+      "compose down",
+    );
+  }
+  for (const image of createdImageTags) {
+    runCleanupDocker(["image", "rm", image], `remove image ${image}`, {
+      ignoreMissingImage: true,
+    });
+  }
+  try {
+    rmSync(tempDir, { recursive: true, force: true });
+  } catch (error) {
+    reportCleanupFailure("remove temp directory", error);
+  }
+}
+
+const cleanupSignals: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"];
+const installedSignals: NodeJS.Signals[] = [];
+
+function cleanupSignalExitCode(signal: NodeJS.Signals): number {
+  if (signal === "SIGINT") return 130;
+  if (signal === "SIGTERM") return 143;
+  if (signal === "SIGHUP") return 129;
+  if (signal === "SIGBREAK") return 149;
+  return 1;
+}
+
+function handleCleanupSignal(signal: NodeJS.Signals): void {
+  if (signalCleanupStarted) return;
+  signalCleanupStarted = true;
+  try {
+    runSyncCleanup();
+  } finally {
+    process.exit(cleanupSignalExitCode(signal));
+  }
+}
+
+function installSignalHandlers(): void {
+  for (const signal of cleanupSignals) {
+    if (signal === "SIGBREAK" && process.platform !== "win32") continue;
+    process.on(signal, handleCleanupSignal);
+    installedSignals.push(signal);
+  }
+}
+
+function detachSignalHandlers(): void {
+  for (const signal of installedSignals) {
+    process.off(signal, handleCleanupSignal);
+  }
+  installedSignals.length = 0;
+}
 
 try {
+  installSignalHandlers();
+  ports = await reservePorts();
+  applyComposeInputs(ports);
+
   const existingProjectContainers = runDocker([
     "ps",
     "-aq",
@@ -378,7 +524,7 @@ try {
   assert.equal(
     existingProjectContainers,
     "",
-    "Refusing to alter existing quality-browser project containers",
+    `Refusing to alter existing ${projectName} project containers`,
   );
   for (const image of createdImageTags) {
     const inspected = runDocker(["image", "inspect", image], { allowFailure: true });
@@ -412,19 +558,27 @@ try {
 
   compose(["build", "platform-api", "platform-web"], { env: fullEnv });
   composeTouched = true;
-  compose(
-    [
-      "up",
-      "-d",
-      "--no-build",
-      "platform-db",
-      "platform-seaweedfs",
-      "platform-seaweedfs-s3",
-      "platform-api",
-      "platform-web",
-    ],
-    { env: fullEnv },
-  );
+  const services = [
+    "platform-db",
+    "platform-seaweedfs",
+    "platform-seaweedfs-s3",
+    "platform-api",
+    "platform-web",
+  ];
+  const maxStartAttempts = 5;
+  for (let attempt = 1; ; attempt += 1) {
+    const start = compose(["up", "-d", "--no-build", ...services], {
+      allowFailure: true,
+    });
+    if (start.status === 0) break;
+    const output = `${start.stdout}\n${start.stderr}`.trim();
+    if (attempt < maxStartAttempts && isPortBindCollision(output)) {
+      compose(["down", "-v", "--remove-orphans", "--timeout", "15"]);
+      applyComposeInputs(await reservePorts());
+      continue;
+    }
+    throw new Error(`docker compose up failed (${String(start.status)}): ${output.slice(-4000)}`);
+  }
 
   await waitFor("platform API health", async () => {
     const response = await fetch(`${apiBase}/api/health`, {
@@ -445,7 +599,7 @@ try {
 
   db = new pg.Client({
     host: "127.0.0.1",
-    port: dbPort,
+    port: ports.dbPort,
     user: postgresUser,
     password: postgresPassword,
     database: postgresDatabase,
@@ -764,7 +918,7 @@ try {
 
   s3 = new S3Client({
     region: "us-east-1",
-    endpoint: `http://127.0.0.1:${String(s3Port)}`,
+    endpoint: `http://127.0.0.1:${String(ports.s3Port)}`,
     forcePathStyle: true,
     credentials: {
       accessKeyId: storageAccessKey,
@@ -1024,7 +1178,12 @@ try {
         project: projectName,
         network: networkName,
         volumes: { postgres: postgresVolume, seaweedfs: seaweedfsVolume },
-        loopbackPorts: { db: dbPort, seaweedfs: s3Port, api: apiPort, web: webPort },
+        loopbackPorts: {
+          db: ports.dbPort,
+          seaweedfs: ports.s3Port,
+          api: ports.apiPort,
+          web: ports.webPort,
+        },
         institution: { id: institution.id, slug: institution.slug },
         logo: {
           firstPath: firstLogoPath,
@@ -1071,22 +1230,33 @@ try {
     if (logs.stdout) process.stderr.write(logs.stdout);
     if (logs.stderr) process.stderr.write(logs.stderr);
   }
-  process.stderr.write(
-    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-  );
+  process.stderr.write(`${errorText(error)}\n`);
   process.exitCode = 1;
 } finally {
-  if (browser) await browser.close().catch(() => undefined);
-  if (s3) s3.destroy();
-  if (db) await db.end().catch(() => undefined);
-  if (composeTouched) {
-    runDocker([...composeArgs, "down", "-v", "--remove-orphans", "--timeout", "15"], {
-      allowFailure: true,
-      env: fullEnv,
-    });
+  try {
+    if (browser) {
+      try {
+        await browser.close();
+      } catch (error) {
+        reportCleanupFailure("close browser", error);
+      }
+    }
+    if (s3) {
+      try {
+        s3.destroy();
+      } catch (error) {
+        reportCleanupFailure("destroy storage client", error);
+      }
+    }
+    if (db) {
+      try {
+        await db.end();
+      } catch (error) {
+        reportCleanupFailure("close database client", error);
+      }
+    }
+    runSyncCleanup();
+  } finally {
+    detachSignalHandlers();
   }
-  for (const image of createdImageTags) {
-    runDocker(["image", "rm", image], { allowFailure: true });
-  }
-  rmSync(tempDir, { recursive: true, force: true });
 }

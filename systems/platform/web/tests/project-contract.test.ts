@@ -20,7 +20,6 @@ describe("Next.js project contract", () => {
       "systems/platform/.env.example",
       "systems/platform/compose.yml",
       "systems/platform/compose.dev.yml",
-      "systems/platform/web/tests/contract/ollama.test.ts",
     ];
 
     for (const relativePath of activeModelFiles) {

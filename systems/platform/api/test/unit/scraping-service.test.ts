@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { instantiate, parseJson } from "../helpers/runtime";
+import { recordOf } from "../../src/common/value";
 import { AppError } from "../../src/common/errors";
 import { ScrapingService, type ScrapeScope } from "../../src/scraping/scraping.service";
 
@@ -297,5 +298,334 @@ describe("ScrapingService Markdown drafts", () => {
         expected_checksum: null,
       },
     ]);
+  });
+});
+
+const SECOND_JOB_ID = "10000000-0000-4000-8000-000000000002";
+const ATTEMPT_ID = "30000000-0000-4000-8000-000000000001";
+const CONTENT_RESULT_ID = "20000000-0000-4000-8000-000000000011";
+const DISCOVERY_RESULT_ID = "20000000-0000-4000-8000-000000000012";
+const KNOWLEDGE_SOURCE_ID = "40000000-0000-4000-8000-000000000001";
+const TIMESTAMP = new Date("2026-12-10T00:00:00.000Z");
+
+function resultRow(
+  id: string,
+  kind: "content" | "discovery",
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    canonical_url: "https://example.test/hasil",
+    final_url: null,
+    media_type: "text/html",
+    byte_size: "128",
+    title: "Hasil",
+    description: null,
+    state: "indexed",
+    result_kind: kind,
+    failure_code: null,
+    failed_phase: null,
+    retryable: false,
+    available_artifacts: [],
+    knowledge_source_id: null,
+    normalized_checksum: null,
+    created_at: TIMESTAMP,
+    updated_at: TIMESTAMP,
+    ...overrides,
+  };
+}
+
+function attemptRow() {
+  return {
+    id: ATTEMPT_ID,
+    attempt: 1,
+    state: "completed",
+    counts: {},
+    failure_code: null,
+    failure_summary: null,
+    started_at: TIMESTAMP,
+    completed_at: TIMESTAMP,
+  };
+}
+
+function parseCursorMicros(value: string): bigint {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d{6})Z$/.exec(value);
+  if (!match?.[1] || !match[2]) throw new Error(`Unexpected cursor timestamp: ${value}`);
+  return BigInt(Date.parse(`${match[1]}Z`)) * 1_000n + BigInt(match[2]);
+}
+
+function detailServiceWithByteSize(byteSize: unknown) {
+  const query = vi.fn((sql: string, params?: unknown[]) => {
+    if (sql.includes("select knowledge_space_id from public.web_scrape_jobs")) {
+      return Promise.resolve([{ knowledge_space_id: PLATFORM_SPACE_ID }]);
+    }
+    if (sql.includes("from public.web_scrape_jobs j")) {
+      return Promise.resolve([jobRow(PLATFORM_SPACE_ID)]);
+    }
+    if (sql.includes("from public.web_scrape_item_revisions") && sql.includes("count(*)")) {
+      return Promise.resolve([{ count: params?.[2] === "content" ? "1" : "0" }]);
+    }
+    if (sql.includes("from public.web_scrape_item_revisions")) {
+      return Promise.resolve(
+        params?.[2] === "content"
+          ? [resultRow(CONTENT_RESULT_ID, "content", { byte_size: byteSize })]
+          : [],
+      );
+    }
+    return Promise.resolve([]);
+  });
+  return instantiate(ScrapingService, [{ query }, {}]);
+}
+
+describe("ScrapingService cursor page contract", () => {
+  it("serializes nextCursor null on every detail page", async () => {
+    const query = vi.fn((sql: string, params?: unknown[]) => {
+      if (sql.includes("select knowledge_space_id from public.web_scrape_jobs")) {
+        return Promise.resolve([{ knowledge_space_id: PLATFORM_SPACE_ID }]);
+      }
+      if (sql.includes("from public.web_scrape_jobs j")) {
+        return Promise.resolve([jobRow(PLATFORM_SPACE_ID)]);
+      }
+      if (sql.includes("from public.web_scrape_item_revisions") && sql.includes("count(*)")) {
+        return Promise.resolve([{ count: params?.[2] === "content" ? "2" : "1" }]);
+      }
+      if (sql.includes("from public.web_scrape_item_revisions")) {
+        const kind = params?.[2] === "discovery" ? "discovery" : "content";
+        return Promise.resolve([
+          resultRow(kind === "content" ? CONTENT_RESULT_ID : DISCOVERY_RESULT_ID, kind),
+        ]);
+      }
+      if (sql.includes("from public.web_scrape_runs") && sql.includes("count(*)")) {
+        return Promise.resolve([{ count: "2" }]);
+      }
+      if (sql.includes("from public.web_scrape_runs")) {
+        return Promise.resolve([attemptRow()]);
+      }
+      return Promise.resolve([]);
+    });
+    const service = instantiate(ScrapingService, [{ query }, {}]);
+
+    const detail = await service.get(platformScope, JOB_ID, {
+      resultsPage: 1,
+      discoveriesPage: 1,
+      attemptsPage: 1,
+      pageSize: 1,
+    });
+    const body = recordOf(parseJson(JSON.stringify(detail)));
+
+    expect(detail.results.totalPages).toBe(2);
+    expect(detail.results.items[0]?.byteSize).toBe(128);
+    expect(detail.attemptsPage.totalPages).toBe(2);
+    for (const key of [
+      "results",
+      "resultsPage",
+      "discoveries",
+      "discoveriesPage",
+      "attemptsPage",
+    ]) {
+      const page = recordOf(body[key]);
+      expect(Object.hasOwn(page, "nextCursor")).toBe(true);
+      expect(page["nextCursor"]).toBeNull();
+    }
+  });
+
+  it("keeps microseconds in cursor so rows in the same millisecond are not skipped", async () => {
+    const first = {
+      ...jobRow(PLATFORM_SPACE_ID, {
+        id: JOB_ID,
+        created_at: new Date("2026-12-10T01:00:00.123Z"),
+      }),
+      cursor_created_at: "2026-12-10T01:00:00.123900Z",
+    };
+    const second = {
+      ...jobRow(PLATFORM_SPACE_ID, {
+        id: SECOND_JOB_ID,
+        created_at: new Date("2026-12-10T01:00:00.123Z"),
+      }),
+      cursor_created_at: "2026-12-10T01:00:00.123400Z",
+    };
+    const dataset = [first, second].sort((left, right) => {
+      const leftMicros = parseCursorMicros(left.cursor_created_at);
+      const rightMicros = parseCursorMicros(right.cursor_created_at);
+      if (leftMicros !== rightMicros) return leftMicros > rightMicros ? -1 : 1;
+      return left.id.localeCompare(right.id) * -1;
+    });
+    const query = vi.fn((sql: string, params?: unknown[]) => {
+      if (!sql.includes("cursor_created_at") || !sql.includes("to_char(")) {
+        throw new Error("cursor query must select full precision cursor timestamp");
+      }
+      const limitMatch = /limit \$(\d+)/.exec(sql);
+      if (!limitMatch?.[1]) throw new Error("cursor query limit parameter missing");
+      const limit = Number(params?.[Number(limitMatch[1]) - 1]);
+      let rows = dataset;
+      const cursorMatch = /\(j\.created_at, j\.id\) < \(\$(\d+)::timestamptz, \$(\d+)::uuid\)/.exec(
+        sql,
+      );
+      if (cursorMatch?.[1] && cursorMatch[2]) {
+        const cursorCreatedAt = String(params?.[Number(cursorMatch[1]) - 1]);
+        const cursorId = String(params?.[Number(cursorMatch[2]) - 1]);
+        const cursorMicros = parseCursorMicros(cursorCreatedAt);
+        rows = rows.filter((row) => {
+          const rowMicros = parseCursorMicros(row.cursor_created_at);
+          if (rowMicros !== cursorMicros) return rowMicros < cursorMicros;
+          return row.id < cursorId;
+        });
+      }
+      return Promise.resolve(rows.slice(0, limit));
+    });
+    const service = instantiate(ScrapingService, [{ query }, {}]);
+
+    const firstPage = await service.collection(platformScope, { limit: "1" });
+    expect(firstPage.items.map((item) => item.id)).toEqual([JOB_ID]);
+    expect(firstPage.nextCursor).toBe(
+      Buffer.from(`2026-12-10T01:00:00.123900Z\x00${JOB_ID}`).toString("base64url"),
+    );
+    expect(query.mock.calls[0]?.[1]?.at(-1)).toBe(2);
+
+    const secondPage = await service.collection(platformScope, {
+      limit: "1",
+      cursor: String(firstPage.nextCursor),
+    });
+    expect(secondPage.items.map((item) => item.id)).toEqual([SECOND_JOB_ID]);
+    expect(secondPage.nextCursor).toBeNull();
+    expect(query.mock.calls[1]?.[1]).toEqual(["2026-12-10T01:00:00.123900Z", JOB_ID, 2]);
+    expect(query.mock.calls[1]?.[0]).toContain(
+      "(j.created_at, j.id) < ($1::timestamptz, $2::uuid)",
+    );
+  });
+
+  it("includes nextCursor null on numbered collection pages", async () => {
+    const row = jobRow(PLATFORM_SPACE_ID, { id: JOB_ID });
+    const query = vi.fn((sql: string, params?: unknown[]) => {
+      if (sql.includes("count(*)")) return Promise.resolve([{ count: "2" }]);
+      expect(params).toEqual([1, 0]);
+      return Promise.resolve([row]);
+    });
+    const service = instantiate(ScrapingService, [{ query }, {}]);
+
+    const numbered = await service.collection(platformScope, {
+      mode: "numbered",
+      page: "1",
+      pageSize: "1",
+    });
+    expect(Object.hasOwn(numbered, "nextCursor")).toBe(true);
+    expect(numbered.nextCursor).toBeNull();
+    expect("totalPages" in numbered ? numbered.totalPages : undefined).toBe(2);
+  });
+
+  it("serializes JSON artifact fields with the result summary contract", async () => {
+    const query = vi.fn((sql: string) => {
+      if (sql.includes("select knowledge_space_id from public.web_scrape_jobs")) {
+        return Promise.resolve([{ knowledge_space_id: PLATFORM_SPACE_ID }]);
+      }
+      if (sql.includes("from public.web_scrape_item_revisions")) {
+        return Promise.resolve([
+          {
+            ...resultRow(CONTENT_RESULT_ID, "content"),
+            links: [],
+            images: [],
+            attributes: [],
+            metadata: {},
+            markdown_excerpt: null,
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    const service = instantiate(ScrapingService, [{ query }, {}]);
+
+    const artifact = await service.artifact({
+      scope: platformScope,
+      jobId: JOB_ID,
+      resultId: CONTENT_RESULT_ID,
+      artifact: "json",
+    });
+    expect(artifact.contentType).toBe("application/json");
+    const body = recordOf(parseJson(String(artifact.body)));
+    expect(body["byteSize"]).toBe(128);
+    expect(body["availableArtifacts"]).toEqual(["preview", "json"]);
+    expect(Object.hasOwn(body, "knowledgeItem")).toBe(true);
+    expect(body["knowledgeItem"]).toBeNull();
+  });
+
+  it("aligns artifact knowledgeItem and availableArtifacts for a linked source", async () => {
+    const query = vi.fn((sql: string, _params?: unknown[]) => {
+      if (sql.includes("select knowledge_space_id from public.web_scrape_jobs")) {
+        return Promise.resolve([{ knowledge_space_id: PLATFORM_SPACE_ID }]);
+      }
+      if (sql.includes("from public.web_scrape_item_revisions")) {
+        return Promise.resolve([
+          {
+            ...resultRow(CONTENT_RESULT_ID, "content", {
+              knowledge_source_id: KNOWLEDGE_SOURCE_ID,
+              available_artifacts: ["markdown", "screenshot"],
+            }),
+            links: [],
+            images: [],
+            attributes: [],
+            metadata: {},
+            markdown_excerpt: null,
+          },
+        ]);
+      }
+      if (sql.includes("from public.knowledge_sources")) {
+        return Promise.resolve([
+          {
+            id: KNOWLEDGE_SOURCE_ID,
+            title: "Panduan Layanan",
+            serving_state: "serving",
+            active_revision_id: "50000000-0000-4000-8000-000000000001",
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    const service = instantiate(ScrapingService, [{ query }, {}]);
+
+    const artifact = await service.artifact({
+      scope: platformScope,
+      jobId: JOB_ID,
+      resultId: CONTENT_RESULT_ID,
+      artifact: "json",
+    });
+    const body = recordOf(parseJson(String(artifact.body)));
+    expect(body["availableArtifacts"]).toEqual(["preview", "markdown", "screenshot", "json"]);
+    expect(body["knowledgeItem"]).toEqual({
+      sourceId: KNOWLEDGE_SOURCE_ID,
+      title: "Panduan Layanan",
+      href: `/platform/knowledge/${KNOWLEDGE_SOURCE_ID}`,
+      publicationState: "published",
+    });
+    const knowledgeCall = query.mock.calls.find(([sql]) =>
+      sql.includes("from public.knowledge_sources"),
+    );
+    expect(knowledgeCall?.[1]).toEqual([PLATFORM_SPACE_ID, KNOWLEDGE_SOURCE_ID]);
+  });
+
+  it.each([
+    ["zero number", 0, 0],
+    ["zero string", "0", 0],
+    ["max safe number", Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+    ["max safe string", String(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER],
+    ["max safe bigint", BigInt(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER],
+    ["over max number", Number.MAX_SAFE_INTEGER + 1, null],
+    ["over max string", "9007199254740992", null],
+    ["over max bigint", BigInt(Number.MAX_SAFE_INTEGER) + 1n, null],
+    ["huge string", "99999999999999999999999999", null],
+    ["empty string", "", null],
+    ["whitespace string", " 128 ", null],
+    ["decimal string", "12.5", null],
+    ["decimal number", 12.5, null],
+    ["negative string", "-1", null],
+    ["negative number", -1, null],
+    ["NaN", Number.NaN, null],
+    ["Infinity", Number.POSITIVE_INFINITY, null],
+    ["negative Infinity", Number.NEGATIVE_INFINITY, null],
+    ["null", null, null],
+    ["undefined", undefined, null],
+  ])("normalizes byte_size %s", async (_label, input, expected) => {
+    const service = detailServiceWithByteSize(input);
+    const detail = await service.get(platformScope, JOB_ID);
+    expect(detail.results.items[0]?.byteSize).toBe(expected);
   });
 });

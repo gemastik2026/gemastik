@@ -23,8 +23,14 @@ from app.config import Settings
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 GOLDEN_PATH = FIXTURES_DIR / "lightrag-golden-evaluation.jsonl"
 TEST_ENV_PATH = FIXTURES_DIR / "compose.env"
+MODELS_LOCK_PATH = Path(__file__).parents[2] / "models.lock.json"
 DEFAULT_TEST_ENDPOINT = "http://127.0.0.1:59621"
 PRODUCTION_PORTS = {9621, 19621}
+EXPECTED_STORAGE = ["PGKVStorage", "PGVectorStorage", "PGGraphStorage", "PGDocStatusStorage"]
+EXPECTED_PARSER_RULES = (
+    "pdf:mineru-P,png:mineru-P,jpg:mineru-P,jpeg:mineru-P,"
+    "webp:mineru-P,docx:legacy-R,pptx:legacy-R,xlsx:legacy-R,*:legacy-R"
+)
 OPAQUE_KEY = re.compile(r"^[a-f0-9]{64}$")
 REFERENCE_ID = re.compile(r"^[1-9][0-9]{0,3}$")
 EXPECTED_DISTRIBUTION = {
@@ -143,14 +149,125 @@ def load_test_env() -> dict[str, str]:
     return values
 
 
+def _lock_mapping(value: object, label: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError(f"models.lock.json {label} must be an object")
+    result: dict[str, object] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise ValueError(f"models.lock.json {label} keys must be strings")
+        result[key] = item
+    return result
+
+
+def _lock_text(mapping: Mapping[str, object], key: str, label: str) -> str:
+    value = mapping.get(key)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"models.lock.json {label}.{key} must be a non-empty string")
+    return value
+
+
+def _lock_int(mapping: Mapping[str, object], key: str, label: str) -> int:
+    value = mapping.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"models.lock.json {label}.{key} must be an integer")
+    return value
+
+
+def _lock_bool(mapping: Mapping[str, object], key: str, label: str) -> bool:
+    value = mapping.get(key)
+    if not isinstance(value, bool):
+        raise ValueError(f"models.lock.json {label}.{key} must be a boolean")
+    return value
+
+
+def expected_pipeline_hash() -> str:
+    raw: object = json.loads(MODELS_LOCK_PATH.read_text(encoding="utf-8"))
+    lock = _lock_mapping(raw, "root")
+    lightrag = _lock_mapping(lock.get("lightrag"), "lightrag")
+    runtime = _lock_mapping(lock.get("runtimeProfile"), "runtimeProfile")
+    roles = _lock_mapping(runtime.get("roles"), "runtimeProfile.roles")
+    embedding = _lock_mapping(runtime.get("embedding"), "runtimeProfile.embedding")
+    reranker = _lock_mapping(runtime.get("reranker"), "runtimeProfile.reranker")
+    mineru = _lock_mapping(runtime.get("mineru"), "runtimeProfile.mineru")
+
+    role_models: dict[str, str] = {}
+    role_options: dict[str, object] = {}
+    for role in ("extract", "query", "keyword", "vlm"):
+        label = f"runtimeProfile.roles.{role}"
+        profile = _lock_mapping(roles.get(role), label)
+        model = _lock_text(profile, "model", label)
+        role_models[role] = model
+        role_options[role] = {
+            "model": model,
+            "thinking": _lock_bool(profile, "thinking", label),
+            "num_ctx": _lock_int(profile, "contextTokens", label),
+            "max_output": _lock_int(profile, "maxOutputTokens", label),
+        }
+    role_options["reranker"] = {
+        "enabled": True,
+        "chunking": True,
+        "max_tokens_per_doc": 480,
+    }
+    payload = {
+        "lightrag_commit": _lock_text(lightrag, "tagCommit", "lightrag"),
+        "storage": EXPECTED_STORAGE,
+        "models": {
+            **role_models,
+            "embedding": {
+                "model": _lock_text(embedding, "model", "runtimeProfile.embedding"),
+                "dimensions": _lock_int(embedding, "dimensions", "runtimeProfile.embedding"),
+                "prefix_policy": "none",
+            },
+            "reranker": _lock_text(reranker, "model", "runtimeProfile.reranker"),
+        },
+        "role_options": role_options,
+        "parser_rules": EXPECTED_PARSER_RULES,
+        "mineru": {
+            "api_mode": "local",
+            "local_backend": _lock_text(mineru, "backend", "runtimeProfile.mineru"),
+            "image_analysis": _lock_bool(mineru, "imageAnalysis", "runtimeProfile.mineru"),
+            "table": _lock_bool(mineru, "table", "runtimeProfile.mineru"),
+            "formula": _lock_bool(mineru, "formula", "runtimeProfile.mineru"),
+        },
+        "vlm_process_enable": _lock_bool(runtime, "vlmProcessEnable", "runtimeProfile"),
+        "models_lock_sha256": hashlib.sha256(MODELS_LOCK_PATH.read_bytes()).hexdigest(),
+        "query_mode": "mix",
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def verify_pipeline_hash(settings: Settings) -> None:
+    if os.getenv("AI_PLANE_INTEGRATION") != "1":
+        return
+    try:
+        expected = expected_pipeline_hash()
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"Acceptance pipeline guard failed: cannot derive expected pipeline hash "
+            f"from {MODELS_LOCK_PATH.name}: {exc}"
+        ) from exc
+    actual = settings.pipeline_hash
+    if actual != expected:
+        raise RuntimeError(
+            f"Acceptance pipeline hash mismatch: expected {expected} derived from "
+            f"{MODELS_LOCK_PATH.name}, got {actual}. Align pipeline configuration with "
+            "the checked-in models lock before running live acceptance tests."
+        )
+
+
 def build_test_settings() -> Settings:
     env = load_test_env()
-    return Settings(
+    settings = Settings(
         AI_PLANE_SERVICE_TOKEN=env["AI_PLANE_SERVICE_TOKEN"],
         AI_PLANE_SIGNING_SECRET=env["AI_PLANE_SIGNING_SECRET"],
         POSTGRES_PASSWORD=env["POSTGRES_PASSWORD"],
         query_timeout_seconds=int(env["QUERY_TIMEOUT_SECONDS"]),
     )
+    verify_pipeline_hash(settings)
+    return settings
 
 
 def resolve_test_endpoint() -> str:
@@ -174,22 +291,6 @@ def resolve_test_endpoint() -> str:
         raise RuntimeError("Isolated test endpoint must not include a path prefix")
     return raw.rstrip("/")
 
-
-GOLDEN_CASES = load_golden_cases()
-
-_expected_pipeline_hash = "5d54eb97538765c99624e9fbc7d53ffe76429e1e6ea841b6ad9e234413827075"
-if os.getenv("AI_PLANE_INTEGRATION") == "1":
-    try:
-        actual = build_test_settings().pipeline_hash
-    except Exception as exc:
-        raise RuntimeError(
-            "Test-release guard failed: cannot load settings for fingerprint check"
-        ) from exc
-    if actual != _expected_pipeline_hash:
-        raise RuntimeError(
-            f"Pipeline hash mismatch: expected {_expected_pipeline_hash}, "
-            f"got {actual}. Re-run with current hash or update conftest."
-        )
 
 FIXTURE_DOCUMENTS: dict[str, list[Mapping[str, str]]] = {
     "institution-a-agent-a": [
@@ -780,7 +881,12 @@ def build_adapter(scope: str | None = None) -> LiveAdapter:
 
 @pytest.fixture(scope="session")
 def golden_cases() -> list[GoldenCase]:
-    return GOLDEN_CASES
+    try:
+        return load_golden_cases()
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"Golden evaluation dataset validation failed for {GOLDEN_PATH.name}: {exc}"
+        ) from exc
 
 
 @pytest.fixture(scope="session")

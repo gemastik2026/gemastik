@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, openSync, closeSync, fstatSync, constants, lstatSync } from "node:fs";
+import {
+  readFileSync,
+  openSync,
+  closeSync,
+  existsSync,
+  fstatSync,
+  constants,
+  lstatSync,
+} from "node:fs";
 import { basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseForESLint } from "@typescript-eslint/parser";
@@ -28,7 +36,7 @@ const files = execFileSync(
   { encoding: "utf8" },
 )
   .split("\0")
-  .filter(Boolean);
+  .filter((file) => file && existsSync(file));
 const issues: Issue[] = [];
 const tasks: Task[] = [];
 const decoder = new TextDecoder("utf-8", { fatal: true });

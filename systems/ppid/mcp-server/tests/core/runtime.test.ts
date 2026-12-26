@@ -191,10 +191,10 @@ describe("createPpidMcpRuntime", () => {
 
     await runtime.close(1000);
 
-    try {
-      await fetch(`http://127.0.0.1:${port}/healthz`, {
-        signal: AbortSignal.timeout(500),
-      });
-    } catch {}
-  });
+    await expect(
+      fetch(`http://127.0.0.1:${port}/healthz`, {
+        signal: AbortSignal.timeout(1000),
+      }),
+    ).rejects.toThrow();
+  }, 10_000);
 });

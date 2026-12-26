@@ -1,5 +1,5 @@
 import type { fetchWithAgent } from "@/lib/undici-fetch";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   fetchWithAgent: vi.fn<typeof fetchWithAgent>(),
@@ -16,13 +16,19 @@ import {
   validateMcpEndpoint,
 } from "@/lib/mcp/endpoint-policy";
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
 describe("mcpEndpointOptions", () => {
   it("sets allowAggregateDevelopment only when both conditions are met", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("PLATFORM_MCP_AGGREGATE_DEV", "true");
     const opts = mcpEndpointOptions(false);
     expect(opts.allowAggregateDevelopment).toBe(true);
-    vi.unstubAllEnvs();
   });
 
   it("does not set allowAggregateDevelopment in production", () => {
@@ -30,7 +36,6 @@ describe("mcpEndpointOptions", () => {
     vi.stubEnv("PLATFORM_MCP_AGGREGATE_DEV", "true");
     const opts = mcpEndpointOptions(false);
     expect(opts.allowAggregateDevelopment).toBe(false);
-    vi.unstubAllEnvs();
   });
 
   it("does not set allowAggregateDevelopment when flag is not set", () => {
@@ -38,7 +43,6 @@ describe("mcpEndpointOptions", () => {
     vi.stubEnv("PLATFORM_MCP_AGGREGATE_DEV", "");
     const opts = mcpEndpointOptions(false);
     expect(opts.allowAggregateDevelopment).toBe(false);
-    vi.unstubAllEnvs();
   });
 });
 
@@ -76,14 +80,30 @@ describe("validateMcpEndpoint", () => {
   });
 
   it("bounds DNS resolution by the operation deadline", async () => {
-    await expect(
-      validateMcpEndpoint("https://mcp.example.go.id/mcp", {
-        nodeEnv: "production",
-        referenceAdapter: false,
-        timeoutMs: 1,
-        dnsLookup: () => new Promise(() => undefined),
-      }),
-    ).rejects.toMatchObject({ code: "MCP_DNS_TIMEOUT" });
+    vi.useFakeTimers();
+    const validation = validateMcpEndpoint("https://mcp.example.go.id/mcp", {
+      nodeEnv: "production",
+      referenceAdapter: false,
+      timeoutMs: 5_000,
+      dnsLookup: () => new Promise(() => undefined),
+    });
+    const rejection = expect(validation).rejects.toMatchObject({ code: "MCP_DNS_TIMEOUT" });
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    let settled = false;
+    void validation.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await rejection;
   });
 
   it("rejects credentials, fragments, and non-default ports", async () => {
@@ -143,10 +163,6 @@ describe("validateMcpEndpoint", () => {
 });
 
 describe("prepared MCP endpoint fetch", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("handles fetch calls without optional init", async () => {
     mocks.fetchWithAgent.mockResolvedValue(new Response(null, { status: 200 }));
     const prepared = await prepareMcpEndpoint("https://mcp.example.go.id/mcp", {

@@ -330,7 +330,7 @@ describe("JobResultReview", () => {
       z.object({ decisions: z.array(z.unknown()) }).parse(parseJsonValue(requiredValue(init).body))
         .decisions,
     ).toHaveLength(100);
-  }, 30_000);
+  });
 
   it("shows per-result errors for failed results without offering review", () => {
     const results = [

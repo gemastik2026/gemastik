@@ -1,12 +1,6 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
-import { loadEnv } from "vite";
-
-const localEnv = loadEnv("test", process.cwd(), "");
-for (const [key, value] of Object.entries(localEnv)) {
-  if (process.env[key] === undefined) process.env[key] = value;
-}
 
 const runOllamaContract = process.env["RUN_OLLAMA_CONTRACT"] === "true";
 
