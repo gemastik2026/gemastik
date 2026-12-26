@@ -1,4 +1,4 @@
-FROM python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS builder
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -28,7 +28,7 @@ RUN python3 -c "import importlib.metadata as m; assert m.version('lightrag-hku')
  && patch --batch --forward --fuzz=0 -p1 -d /opt/venv/lib/python3.13/site-packages < /tmp/postgres-age.patch \
  && python3 -c "import inspect; from lightrag.parser.external.mineru import client; payload=inspect.getsource(client.MinerURawClient._local_task_payload); local=inspect.getsource(client.MinerURawClient._download_local); module=inspect.getsource(client); assert '/v1/tasks' in local and 'client.put(' in local and 'output_formats' in payload and 'tier' in payload and 'ocr_mode' in payload and 'structured_content.json' in module"
 
-FROM python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS runtime
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 ARG AI_PLANE_RELEASE_SHA=unknown
 LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}" \
