@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { markdownPolicy } from "./ci/markdown.ts";
 
-assert.equal(markdownPolicy("README.md"), "root");
-assert.equal(markdownPolicy("AGENTS.md"), "root");
+assert.equal(markdownPolicy("README.md"), "forbidden");
+assert.equal(markdownPolicy("AGENTS.md"), "forbidden");
 assert.equal(markdownPolicy("docs/README.md"), "forbidden");
 assert.equal(markdownPolicy("plans/ci-main.md"), "forbidden");
 assert.equal(markdownPolicy("evidence/laporan.markdown"), "forbidden");
@@ -55,8 +55,6 @@ try {
     ].join("\n"),
   );
   write("safe.html", '<script>const url = "https://example.com";</script>');
-  write("AGENTS.md", "<!-- docs -->");
-  write("README.md", "# Panduan");
   execFileSync("git", ["add", "."], { cwd });
   verify(0);
   verify(2, { ...process.env, PYTHONHOME: cwd });
@@ -74,6 +72,8 @@ try {
   assert.ok(!trackedOutput.includes("deleted-unstaged.ts"), trackedOutput);
   unlinkSync(join(cwd, "tracked-existing.ts"));
   const failures: Failure[] = [
+    ["README.md", "# Panduan", 1, 1, "forbidden Markdown"],
+    ["AGENTS.md", "<!-- docs -->", 1, 1, "forbidden Markdown"],
     ["docs/README.md", "# Panduan", 1, 1, "forbidden Markdown"],
     ["notes.MD", "# Catatan", 1, 1, "forbidden Markdown"],
     ["plans-extra/AGENTS.md", "", 1, 1, "forbidden Markdown"],
