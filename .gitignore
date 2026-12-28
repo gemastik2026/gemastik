@@ -41,3 +41,6 @@ systems/ppid/api/test/.database-url
 .secrets/ai-server/
 systems/platform/connection/
 ai-server-connection*.decrypted/
+
+README.md
+AGENTS.md
